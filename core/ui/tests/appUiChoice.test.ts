@@ -3,16 +3,15 @@
  * build either editor, bound at startup rather than when Settings first opens, and storing the
  * engine's ui.nativeEditor setting.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { readPagePart } from "./pageParts";
 
 const sent: string[] = [];
 window.IPlugSendMsg = (message: unknown) => {
   sent.push(typeof message === "string" ? message : JSON.stringify(message));
 };
 
-const FOOTER = readFileSync(join(__dirname, "..", "ui-components", "footer-bar.html"), "utf8");
+const FOOTER = readPagePart("footer-bar.html");
 document.body.innerHTML = FOOTER;
 
 const { uiState } = await import("../ts/state.js");

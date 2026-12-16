@@ -14,6 +14,8 @@
  * hear. See docs/fx-library.md.
  */
 
+import { tr } from "./i18n.js";
+
 export const SPATIAL_AZIMUTH_MIN = -180;
 export const SPATIAL_AZIMUTH_MAX = 180;
 export const SPATIAL_ELEVATION_MIN = -90;
@@ -391,7 +393,7 @@ export class SpatialPannerInteraction {
     ctx.textBaseline = "top";
     ctx.fillText("FRONT", layout.radarCx, layout.radarCy - layout.radarOuter - 1);
     ctx.textBaseline = "bottom";
-    ctx.fillText(this.speakerMode ? "BEHIND *" : "BEHIND", layout.radarCx, layout.radarCy + layout.radarOuter + 1);
+    ctx.fillText(this.speakerMode ? tr("common.behind") : "BEHIND", layout.radarCx, layout.radarCy + layout.radarOuter + 1);
     ctx.textBaseline = "middle";
     ctx.textAlign = "right";
     ctx.fillText("L", layout.radarCx - layout.radarOuter - 2, layout.radarCy);
@@ -551,8 +553,8 @@ export class SpatialPannerInteraction {
       `${shown.distance.toFixed(2)} m`,
     ];
     if (this.live) {
-      lines.push(`ITD ${Math.round(this.live.itdUs)} \u00b5s`);
-      lines.push(`ILD ${this.live.ildDb >= 0 ? "+" : ""}${this.live.ildDb.toFixed(1)} dB`);
+      lines.push(tr("app.itdS", { itdUs: Math.round(this.live.itdUs) }));
+      lines.push(tr("app.ildDb", { ildDb: this.live.ildDb >= 0 ? "+" : "", ildDb2: this.live.ildDb.toFixed(1) }));
     }
     lines.forEach((line, index) => {
       ctx.fillText(line, 4, 4 + index * 11);
@@ -739,9 +741,7 @@ export class SpatialPannerInteraction {
     const height = Math.abs(p.elevation) < 1 ? "at ear level" : p.elevation > 0 ? "above" : "below";
     this.canvas.setAttribute(
       "aria-label",
-      `Spatial position: ${Math.round(Math.abs(p.azimuth))} degrees ${side}, ${depth}, ` +
-        `${height} by ${Math.round(Math.abs(p.elevation))} degrees, ${p.distance.toFixed(2)} metres away. ` +
-        `Arrow keys pan and tilt, Alt with up or down changes distance, Home re-centres.`
+      tr("app.spatialPositionDegreesByDegrees", { azimuth: Math.round(Math.abs(p.azimuth)), side, depth, height, elevation: Math.round(Math.abs(p.elevation)), distance: p.distance.toFixed(2) })
     );
   }
 

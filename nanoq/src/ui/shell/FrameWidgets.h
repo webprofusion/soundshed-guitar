@@ -6,6 +6,7 @@
 // the full layout's chain and editor.
 
 #include "ui/Drawn.h"
+#include "ui/UiText.h"
 #include "ui/input/Focus.h"
 #include "ui/widgets/Buttons.h"
 #include "ui/widgets/InlineEdit.h"
@@ -85,7 +86,7 @@ class PresetPill final : public Pressable
     [[nodiscard]] AccessInfo Describe() const override
     {
         AccessInfo info = Pressable::Describe();
-        info.name = NameOr("Preset");
+        info.name = NameOr(Tr("common.preset"));
         info.value = mName + (mDirty ? ", unsaved changes" : "") + (mFavourite ? ", favourite" : "");
         return info;
     }
@@ -167,7 +168,8 @@ class PresetPill final : public Pressable
         // The status chip (.preset-selector-status): the source, and "Unsaved" in the accent
         // while there are changes to keep; 9 px bold, padded 2 x 7, radius 4.
         const std::string badge =
-            mDirty ? (mBadge.empty() ? std::string("Unsaved") : mBadge + " \xE2\x80\xA2 Unsaved") : mBadge;
+            mDirty ? (mBadge.empty() ? std::string(Tr("app.unsaved")) : Tr("app.unsaved2", {{"badge", mBadge}}))
+                   : mBadge;
 
         if (!badge.empty())
         {
@@ -341,7 +343,7 @@ class SceneChip final : public Pressable
     {
         AccessInfo info = Pressable::Describe();
         info.role = mAdd ? AccessRole::Button : AccessRole::Tab;
-        info.name = NameOr(mAdd ? "Add scene" : "Scene " + mLabel);
+        info.name = NameOr(mAdd ? Tr("common.addScene") : Tr("common.scene", {{"index", mLabel}}));
         info.selected = mActive;
         return info;
     }
@@ -704,7 +706,7 @@ class CollapseToggle final : public Pressable
     [[nodiscard]] AccessInfo Describe() const override
     {
         AccessInfo info = Pressable::Describe();
-        info.name = NameOr((mCollapsed ? "Expand " : "Collapse ") + Lower(mLabel));
+        info.name = NameOr((mCollapsed ? Tr("app.expand") : Tr("app.collapse")) + Lower(mLabel));
         return info;
     }
 
@@ -771,7 +773,7 @@ class AbButton final : public Pressable
     {
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::Tab;
-        info.name = NameOr("Chain " + mLabel);
+        info.name = NameOr(Tr("app.chain2", {{"label", mLabel}}));
         info.selected = mActive;
         return info;
     }
@@ -831,7 +833,7 @@ class RoundAdd final : public Pressable
     [[nodiscard]] AccessInfo Describe() const override
     {
         AccessInfo info = Pressable::Describe();
-        info.name = NameOr("Add effect");
+        info.name = NameOr(Tr("common.addEffect"));
         return info;
     }
 
@@ -910,8 +912,8 @@ class SplitHandle final : public el::element, public Drawn, public Focusable
     {
         AccessInfo info;
         info.role = AccessRole::Slider;
-        info.name = NameOr("Signal chain size");
-        info.value = mFull ? "Full" : "Compact";
+        info.name = NameOr(Tr("app.signalChainSize"));
+        info.value = mFull ? Tr("common.full") : Tr("common.compact");
         info.position = mFull ? 1.0 : 0.0;
         return info;
     }

@@ -14,6 +14,7 @@ import { ChordEar, matchChord, NoteFollower, readingMidi, StrumGate } from "./li
 import { noteReadout, setReadout, showMatch, showNotes } from "./listenView.js";
 import { isScaleGuidePlaying, isScaleGuideSounding } from "./playback.js";
 import type { ScaleGuideSettings, ScaleGuideView } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 export interface ListenHost {
   settings(): ScaleGuideSettings;
@@ -110,7 +111,7 @@ export function renderListen(host: ListenHost): void {
 
   if (roundLabel) {
     roundLabel.hidden = !listening || !view?.progression;
-    roundLabel.textContent = `Round ${round}`;
+    roundLabel.textContent = tr("scaleGuide.round", { value: round });
   }
 
   if (!root || !neck || !readout || !view) {
@@ -225,7 +226,7 @@ function onCleanChord(host: ListenHost): void {
     }
 
     if (readout) {
-      setReadout(readout, "<b>✓ Clean</b>", "clean");
+      setReadout(readout, "<b>" + trHtml("scaleGuide.clean") + "</b>", "clean");
     }
 
     host.goStep(host.step() + 1);
@@ -235,7 +236,7 @@ function onCleanChord(host: ListenHost): void {
   cleanCount += 1;
 
   if (readout) {
-    setReadout(readout, `<b>✓ Clean ×${cleanCount}</b>`, "clean");
+    setReadout(readout, `<b>${trHtml("scaleGuide.clean2", { cleanCount })}</b>`, "clean");
   }
 }
 

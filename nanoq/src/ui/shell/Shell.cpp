@@ -11,6 +11,7 @@
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/VisualizerBackground.h"
 #include "uiclient/NodeLabels.h"
+#include "ui/UiText.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -67,7 +68,7 @@ Shell::Shell(UiSession& session)
     // CheckMissingModels, the web UI's offerMissingPresetResources).
     mSession.onOfferMissingModels = [this](const std::string& title, const std::string& question,
                                            std::function<void()> download) {
-        OpenConfirm(title, question, "Download", std::move(download), "Not now");
+        OpenConfirm(title, question, Tr("common.download"), std::move(download), Tr("common.notNow"));
     };
 
     // The Practice Tool's session lives as long as the window: its track plays on while other
@@ -907,7 +908,7 @@ void Shell::AnnounceRigChanges()
 
     if (now.presetId != was.presetId)
     {
-        AccessBridge::Announce("Preset " + mState.activePreset->name);
+        AccessBridge::Announce(Tr("app.preset", {{"name", mState.activePreset->name}}));
         return;
     }
 
@@ -915,7 +916,7 @@ void Shell::AnnounceRigChanges()
     {
         if (const auto* scene = mState.ActiveScene())
         {
-            AccessBridge::Announce("Scene " + scene->title);
+            AccessBridge::Announce(Tr("common.scene", {{"index", scene->title}}));
         }
 
         return;
@@ -942,14 +943,14 @@ void Shell::AnnounceRigChanges()
     {
         if (std::none_of(now.nodes.begin(), now.nodes.end(), [&id](const auto& n) { return n.first == id; }))
         {
-            said.push_back("Effect removed");
+            said.push_back(Tr("app.effectRemoved"));
         }
     }
 
     // A whole chain swapped (undo, a scene's graph): one line, not one per effect.
     if (said.size() > 3)
     {
-        AccessBridge::Announce("Chain changed");
+        AccessBridge::Announce(Tr("app.chainChanged"));
     }
     else
     {
@@ -1119,7 +1120,7 @@ void Shell::CloseSettings()
 
 Ptr Shell::BuildStarting()
 {
-    auto text = std::make_shared<Text>(mTheme, "Starting the engine...", 16.0f, Weight::Medium);
+    auto text = std::make_shared<Text>(mTheme, Tr("app.startingTheEngine"), 16.0f, Weight::Medium);
     text->Colour(mTheme.TextMuted()).Alignment(Text::Align::Centre);
     return Dressed(mTheme, mTheme.Background(), &Backdrops::main,
                    el::share(el::align_center(el::align_middle(el::hold_any(text)))));

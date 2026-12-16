@@ -20,6 +20,7 @@
 
 #include "dsp/EffectGuids.h"
 #include "presets/PresetTypesJson.h"
+#include "ui/UiText.h"
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/TextDraw.h"
 #include "uiclient/Analysis.h"
@@ -143,7 +144,7 @@ class OffsetField final : public el::element, public Drawn, public Focusable
     {
         AccessInfo info;
         info.role = mEdit.Active() ? AccessRole::Edit : AccessRole::Slider;
-        info.name = NameOr("IR B offset in ms");
+        info.name = NameOr(Tr("effects.irBOffsetInMs"));
         info.value = mEdit.Active() ? mEdit.Value() : mText;
         return info;
     }
@@ -379,7 +380,7 @@ std::string DescribeDistance(double ms)
 
     if (cm < 0.05)
     {
-        return "B where it was captured";
+        return Tr("effects.bWhereItWasCaptured");
     }
 
     char text[48];
@@ -401,16 +402,14 @@ std::string NoteFor(const guitarfx::GraphNode& node)
 {
     if (Param(node, "lrSplit", 0.0) >= 0.5)
     {
-        return "L/R Split is on: A plays left and B right, so the offset sets the stereo width rather than the tone "
-               "of a blend.";
+        return Tr("effects.lRSplitIsOn");
     }
 
     const double blend = Param(node, "irBlend", 0.0);
 
     if (blend <= 0.01 || blend >= 0.99)
     {
-        return std::string("IR Blend is all ") + (blend <= 0.01 ? "A" : "B") +
-               ", so the offset is not heard yet. Move IR Blend toward the middle.";
+        return Tr("effects.irBlendIsAllSo", {{"blend", (blend <= 0.01 ? "A" : "B")}});
     }
 
     return {};
@@ -475,7 +474,7 @@ class AlignmentWaves final : public el::element, public Drawn, public Focusable
     {
         AccessInfo info;
         info.role = AccessRole::Slider;
-        info.name = NameOr("IR B offset: drag to move IR B");
+        info.name = NameOr(Tr("effects.irBOffsetDragTo"));
         info.value = FormatOffset(mState->offsetMs);
         return info;
     }
@@ -922,17 +921,17 @@ Ptr Shell::BuildIrAlignment(const guitarfx::GraphNode& node, bool inverts)
     // The response in its plot card: with one IR, that IR's, the status in the header's range.
     auto plot = std::make_shared<ResponsePlot>(mTheme);
     plot->Range(-36.0, 18.0, 12.0); // the web UI's: a cabinet rolls the top off by far more than it lifts
-    panel.slotName = refA != nullptr ? "IR A" : "IR B";
+    panel.slotName = refA != nullptr ? Tr("common.irA") : Tr("common.irB");
     panel.lastStatus.clear();
-    plot->Card(panel.single ? panel.slotName : "A + B Response",
-               panel.single ? std::string() : "Dashed: without interference");
+    plot->Card(panel.single ? panel.slotName : Tr("effects.aBResponse"),
+               panel.single ? std::string() : Tr("effects.dashedWithoutInterference"));
     panel.plot = plot;
 
     if (panel.single)
     {
         panel.status.reset();
         SyncIrAlignment();
-        return boxed("IR Response", Col({FixedHeight(kResponseCardH, plot)}));
+        return boxed(Tr("effects.irResponse2"), Col({FixedHeight(kResponseCardH, plot)}));
     }
 
     // ── Both IRs: the alignment controls ──
@@ -985,8 +984,12 @@ Ptr Shell::BuildIrAlignment(const guitarfx::GraphNode& node, bool inverts)
         setOffset(value && std::isfinite(*value) ? *value : 0.0);
     };
     panel.offset = offsetField;
-    std::vector<Ptr> controls{Middle(caption("Offset")), HGap(6), FixedWidth(OffsetField::kWidth, offsetField), HGap(6),
-                              Middle(caption("ms")),     HGap(12)};
+    std::vector<Ptr> controls{Middle(caption(Tr("effects.offset"))),
+                              HGap(6),
+                              FixedWidth(OffsetField::kWidth, offsetField),
+                              HGap(6),
+                              Middle(caption("ms")),
+                              HGap(12)};
 
     for (const auto& [label, step] : std::vector<std::pair<const char*, double>>{{"\xE2\x88\x92"
                                                                                   "0.1",
@@ -1005,7 +1008,7 @@ Ptr Shell::BuildIrAlignment(const guitarfx::GraphNode& node, bool inverts)
         controls.push_back(HGap(step < 0.1 ? 4.0f : 12.0f));
     }
 
-    auto autoAlign = std::make_shared<AlignButton>(mTheme, "Auto Align", true);
+    auto autoAlign = std::make_shared<AlignButton>(mTheme, Tr("common.autoAlign"), true);
     autoAlign->onClick = [this, nodeId, setOffset, setParam] {
         if (!mIrAlignment || !mIrAlignment->shown || mIrAlignment->shownKey != mIrAlignment->pairKey)
         {
@@ -1031,10 +1034,10 @@ Ptr Shell::BuildIrAlignment(const guitarfx::GraphNode& node, bool inverts)
 
         setOffset(aligned);
     };
-    autoAlign->AccessName("Auto Align: move IR B, and flip it if needed, to where it lines up best with IR A");
+    autoAlign->AccessName(Tr("effects.moveIrBAndFlip"));
     panel.autoAlign = autoAlign;
-    auto zero = std::make_shared<AlignButton>(mTheme, "Zero");
-    zero->AccessName("Zero: put IR B back where its file starts it");
+    auto zero = std::make_shared<AlignButton>(mTheme, Tr("common.zero"));
+    zero->AccessName(Tr("effects.putIrBBackWhere"));
     zero->onClick = [setOffset] { setOffset(0.0); };
     controls.push_back(autoAlign);
     controls.push_back(HGap(12));
@@ -1063,8 +1066,8 @@ Ptr Shell::BuildIrAlignment(const guitarfx::GraphNode& node, bool inverts)
     // In the cards above (irAbPanel.ts), each IR's Invert is there already.
     if (inverts)
     {
-        readouts = {invert("Invert A", "slotAPolarity", panel.invertA), HGap(12),
-                    invert("Invert B", "slotBPolarity", panel.invertB), HGap(12)};
+        readouts = {invert(Tr("effects.invertA"), "slotAPolarity", panel.invertA), HGap(12),
+                    invert(Tr("effects.invertB"), "slotBPolarity", panel.invertB), HGap(12)};
     }
 
     readouts.push_back(distance);
@@ -1075,11 +1078,11 @@ Ptr Shell::BuildIrAlignment(const guitarfx::GraphNode& node, bool inverts)
     panel.note = note;
 
     // The legend: each IR's colour and name, 12 px apart, over the waveforms.
-    auto legend =
-        Row({LegendKey(mTheme, "IR A", ColourA(mTheme)), HGap(12), LegendKey(mTheme, "IR B", ColourB(mTheme))});
+    auto legend = Row({LegendKey(mTheme, Tr("common.irA"), ColourA(mTheme)), HGap(12),
+                       LegendKey(mTheme, Tr("common.irB"), ColourB(mTheme))});
 
     SyncIrAlignment();
-    return boxed("Alignment",
+    return boxed(Tr("effects.alignment"),
                  Col({FixedHeight(kHeaderH, Row({legend, HGap(12), status})), VGap(kGap), FixedHeight(kWavesH, waves),
                       VGap(kGap), FixedHeight(kStripH, strip), VGap(kGap), FixedHeight(kControlsH, Row(controls)),
                       VGap(kGap), FixedHeight(kReadoutH, Row(readouts)), VGap(kGap), FixedHeight(kResponseCardH, plot),
@@ -1164,15 +1167,15 @@ void Shell::SyncIrAlignment()
 
     if (!ready)
     {
-        status = panel.failedKey == panel.pairKey ? panel.failedError : "Analysing\xE2\x80\xA6";
+        status = panel.failedKey == panel.pairKey ? panel.failedError : Tr("effects.analysing");
     }
     else if (!panel.single)
     {
         const bool lined = std::abs(offset - panel.shown->alignedOffsetMs) < 0.02 &&
                            ((draw.polarityA * draw.polarityB < 0.0) == panel.shown->invertB);
-        status = lined ? "Lined up"
-                       : "Lines up at " + FormatOffset(panel.shown->alignedOffsetMs) +
-                             (panel.shown->invertB ? ", B inverted" : "");
+        status = lined ? Tr("effects.linedUp")
+                       : Tr("effects.linesUpAt", {{"alignedOffsetMs", FormatOffset(panel.shown->alignedOffsetMs)},
+                                                  {"polarity", (panel.shown->invertB ? ", B inverted" : "")}});
     }
 
     setText(panel.status, status);

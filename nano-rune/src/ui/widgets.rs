@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::tr;
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu, KnobValueEdit};
 use crate::assets::Assets;
@@ -321,7 +322,7 @@ where
     track = apply_control_box(track, &sw.slot, Some(h * 0.5));
 
     if with_on_label {
-        let lbl = text(if on { "ON" } else { "OFF" })
+        let lbl = text(if on { tr("common.on") } else { tr("common.offCaps") })
             .font(theme.ui_font(9.0, 700.0).tracking(0.5))
             .color(if on { Color::WHITE } else { theme.text_muted() })
             .absolute(if on { 7.0 } else { w - 24.0 }, (h - 11.0) * 0.5);
@@ -1424,7 +1425,7 @@ where
             assets,
             ButtonLook::Edged,
             Some("ui-plus"),
-            Some("Add"),
+            Some(tr("common.add")),
             None,
             28.0,
             10.0,

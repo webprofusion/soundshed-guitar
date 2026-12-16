@@ -10,6 +10,7 @@
 
 import type { BeatLevel } from "./metronomeMeters.js";
 import { beatLevels, groupHeads, nextBeatLevel } from "./metronomeMeters.js";
+import { tr } from "./i18n.js";
 
 export interface BeatGridState {
   num: number;
@@ -69,8 +70,8 @@ export class MetronomeBeatGrid {
       beat.dataset.beat = String(index);
       beat.disabled = !state.editable;
       beat.classList.toggle("is-group-head", heads.has(index));
-      beat.setAttribute("aria-label", `Beat ${index + 1}: ${LEVEL_NAME[level]}`);
-      beat.title = `Beat ${index + 1} — ${LEVEL_NAME[level]}. Click to change.`;
+      beat.setAttribute("aria-label", tr("metronome.beat", { index: index + 1, level: LEVEL_NAME[level] }));
+      beat.title = tr("metronome.beatClickToChange", { index: index + 1, level: LEVEL_NAME[level] });
 
       const dot = document.createElement("span");
       dot.className = "metro-beat-dot";
@@ -133,8 +134,8 @@ export class MetronomeBeatGrid {
 
     for (const className of Object.values(LEVEL_CLASS)) beat.classList.remove(className);
     beat.classList.add(LEVEL_CLASS[level]);
-    beat.setAttribute("aria-label", `Beat ${index + 1}: ${LEVEL_NAME[level]}`);
-    beat.title = `Beat ${index + 1} — ${LEVEL_NAME[level]}. Click to change.`;
+    beat.setAttribute("aria-label", tr("metronome.beat", { index: index + 1, level: LEVEL_NAME[level] }));
+    beat.title = tr("metronome.beatClickToChange", { index: index + 1, level: LEVEL_NAME[level] });
 
     this.onChange([...this.levels]);
   }

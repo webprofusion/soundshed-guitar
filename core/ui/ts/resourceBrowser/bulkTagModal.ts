@@ -8,6 +8,7 @@ import { classNames, htmlAttrs, htmlText } from "../htmlBuild.js";
 import { escapeHtml } from "../utils.js";
 import { createTagPillInput, type TagPillController } from "./tagPillInput.js";
 import { showTagSuggestions } from "./tagSuggestions.js";
+import { tr, trHtml } from "../i18n.js";
 
 export interface SelectionTagsDialogOptions {
   /** "3 models and IRs", "12 files": what the tags are being changed on. */
@@ -46,24 +47,24 @@ export function showSelectionTagsModal(options: SelectionTagsDialogOptions): Pro
         class: classNames("resource-browser-tag-pill", "models-tag-toggle", partial && "is-partial"),
         "data-tag": tag,
         "aria-pressed": "true",
-        title: partial ? `On ${count} of ${options.total}. Click to take it off them.` : "On all of them. Click to take it off.",
+        title: partial ? tr("library.onOfClickToTake", { count, total: options.total }) : tr("library.onAllOfThemClick"),
       })}>${htmlText(tag)}<span class="models-tag-toggle-mark" aria-hidden="true">✕</span></button>`;
     }).join("");
     backdrop.innerHTML = `
-      <div class="modal-content tag-bulk-modal-content" role="dialog" aria-modal="true" aria-label="Tags">
+      <div class="modal-content tag-bulk-modal-content" role="dialog" aria-modal="true" aria-label="${trHtml("common.tags")}">
         <div class="modal-header">
-          <h3>Tags</h3>
-          <button class="modal-close" type="button" aria-label="Close">×</button>
+          <h3>${trHtml("common.tags")}</h3>
+          <button class="modal-close" type="button" aria-label="${trHtml("common.close")}">×</button>
         </div>
         <div class="modal-body tag-bulk-modal-body">
-          <p class="tag-manager-subtitle">${escapeHtml(`On ${options.subject}`)}</p>
-          <div class="models-tags-current">${pills || `<span class="tag-manager-subtitle">No tags yet.</span>`}</div>
-          <p class="tag-manager-subtitle">Add to all of them</p>
+          <p class="tag-manager-subtitle">${escapeHtml(tr("library.on", { subject: options.subject }))}</p>
+          <div class="models-tags-current">${pills || `<span class="tag-manager-subtitle">${trHtml("library.noTagsYet")}</span>`}</div>
+          <p class="tag-manager-subtitle">${trHtml("library.addToAllOfThem")}</p>
           <div class="tag-bulk-pill-mount"></div>
         </div>
         <div class="modal-footer">
-          <button class="secondary" data-action="cancel" type="button">Cancel</button>
-          <button data-action="confirm" type="button">Apply</button>
+          <button class="secondary" data-action="cancel" type="button">${trHtml("common.cancel")}</button>
+          <button data-action="confirm" type="button">${trHtml("common.apply")}</button>
         </div>
       </div>
     `;
@@ -74,7 +75,7 @@ export function showSelectionTagsModal(options: SelectionTagsDialogOptions): Pro
     const pill: TagPillController = createTagPillInput({
       container: mount,
       suggestions: options.suggestions,
-      placeholder: "Type or pick tags…",
+      placeholder: tr("library.typeOrPickTags"),
     });
     showTagSuggestions(pill, mount, options.suggested ?? []);
 
@@ -127,19 +128,19 @@ export function showBulkCategoryModal(options: BulkCategoryDialogOptions): Promi
     backdrop.style.display = "flex";
     const fieldHtml = options.irOnly
       ? `<select class="tag-bulk-category-select">
-           <option value="cab">Cabs</option>
-           <option value="reverb">Reverbs</option>
+           <option value="cab">${trHtml("library.cabs")}</option>
+           <option value="reverb">${trHtml("library.reverbs")}</option>
          </select>`
-      : `<input type="text" class="tag-bulk-category-input" list="bulk-cat-datalist" placeholder="Choose or type a category…" autocomplete="off" />
+      : `<input type="text" class="tag-bulk-category-input" list="bulk-cat-datalist" placeholder="${trHtml("library.chooseOrTypeACategory")}" autocomplete="off" />
          <datalist id="bulk-cat-datalist">${options.categories.map((c) => `<option value="${escapeHtml(c)}"></option>`).join("")}</datalist>`;
     const warnHtml = options.hasMixedIrAndNam
-      ? `<p class="tag-bulk-category-note">An IR is a cab or a reverb, so any other category is set on the models only.</p>`
+      ? `<p class="tag-bulk-category-note">${trHtml("library.anIrIsACab")}</p>`
       : "";
     backdrop.innerHTML = `
-      <div class="modal-content tag-bulk-modal-content" role="dialog" aria-modal="true" aria-label="Set category">
+      <div class="modal-content tag-bulk-modal-content" role="dialog" aria-modal="true" aria-label="${trHtml("common.setCategory")}">
         <div class="modal-header">
           <h3>${escapeHtml(options.title)}</h3>
-          <button class="modal-close" type="button" aria-label="Close">×</button>
+          <button class="modal-close" type="button" aria-label="${trHtml("common.close")}">×</button>
         </div>
         <div class="modal-body tag-bulk-modal-body">
           <p class="tag-manager-subtitle">${escapeHtml(options.description)}</p>
@@ -147,8 +148,8 @@ export function showBulkCategoryModal(options: BulkCategoryDialogOptions): Promi
           ${warnHtml}
         </div>
         <div class="modal-footer">
-          <button class="secondary" data-action="cancel" type="button">Cancel</button>
-          <button data-action="confirm" type="button">Apply</button>
+          <button class="secondary" data-action="cancel" type="button">${trHtml("common.cancel")}</button>
+          <button data-action="confirm" type="button">${trHtml("common.apply")}</button>
         </div>
       </div>
     `;

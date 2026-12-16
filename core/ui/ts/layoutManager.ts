@@ -19,6 +19,7 @@ import { getCompositeLibrary } from "./compositeEffects.js";
 import type { LayoutLibraryEntry } from "./layoutTypes.js";
 import type { Preset, SignalGraph } from "./types.js";
 import { escapeHtml } from "./utils.js";
+import { tr, trHtml } from "./i18n.js";
 
 // ─────────────────────────────────────────────────────────────
 // DOM References
@@ -128,7 +129,7 @@ export function renderLayoutList(): void {
 
   const library = uiState.layoutLibrary;
   if (!library) {
-    layoutList.innerHTML = `<div class="layout-empty">Layout library not loaded.</div>`;
+    layoutList.innerHTML = `<div class="layout-empty">${trHtml("layouts.layoutLibraryNotLoaded")}</div>`;
     return;
   }
 
@@ -160,7 +161,7 @@ export function renderLayoutList(): void {
   if (filtered.length === 0) {
     layoutList.innerHTML = `
       <div class="layout-empty">
-        ${searchFilter ? "No layouts match your search." : "No effect layouts defined yet. Use the layout designer on an effect to create one."}
+        ${searchFilter ? trHtml("layouts.noLayoutsMatchYourSearch") : trHtml("layouts.noEffectLayoutsDefinedYet")}
       </div>`;
     return;
   }
@@ -174,31 +175,31 @@ export function renderLayoutList(): void {
       const isDefault = entry.isDefault;
       const isFactory = entry.isFactory === true;
       const inUse = isLayoutInUse(entry);
-      const blendLabel = layout.blendId ? ` — blend: ${layout.blendId}` : "";
+      const blendLabel = layout.blendId ? tr("common.blend2", { blendId: layout.blendId }) : "";
       const controlCount = layout.controls.length;
       const dims = layout.dimensions;
-      const deleteTitle = inUse ? "In use — remove layout rules or active usage before deleting" : "Delete layout";
+      const deleteTitle = inUse ? tr("layouts.inUseRemoveLayoutRules") : tr("layouts.deleteLayout");
       const deleteDisabledAttr = inUse ? " disabled" : "";
       const deleteBtn = isFactory
         ? ""
-        : `<button class="layout-delete-btn advanced-action-btn danger" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>Delete</button>`;
+        : `<button class="layout-delete-btn advanced-action-btn danger" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>${trHtml("common.delete")}</button>`;
 
       return `
       <div class="layout-list-item" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}">
-        ${layout.thumbnailDataUrl ? `<img class="layout-list-thumb" src="${escapeHtml(layout.thumbnailDataUrl)}" alt="Layout preview" />` : ""}
+        ${layout.thumbnailDataUrl ? `<img class="layout-list-thumb" src="${escapeHtml(layout.thumbnailDataUrl)}" alt="${trHtml("layouts.layoutPreview")}" />` : ""}
         <div class="layout-list-info">
           <span class="layout-list-name">${escapeHtml(layoutName)}</span>
           <span class="layout-list-meta">
-            ${escapeHtml(effectName)}${escapeHtml(blendLabel)} · ${controlCount} controls · ${dims.width}×${dims.height}
-            ${inUse ? " · <strong>In use</strong>" : ""}
-            ${isDefault ? ' · <strong>Default</strong>' : ""}
-            ${isFactory ? ' · <span class="layout-factory-badge">Factory</span>' : ""}
+            ${trHtml("layouts.controls", { effectName: escapeHtml(effectName), blendLabel: escapeHtml(blendLabel), controlCount, width: dims.width, height: dims.height })}
+            ${inUse ? " · <strong>" + trHtml("common.inUse2") + "</strong>" : ""}
+            ${isDefault ? ' · <strong>' + trHtml("common.default") + '</strong>' : ""}
+            ${isFactory ? ' · <span class="layout-factory-badge">' + trHtml("common.factory") + '</span>' : ""}
           </span>
-          ${layout.author ? `<span class="layout-list-author">by ${escapeHtml(layout.author)}</span>` : ""}
+          ${layout.author ? `<span class="layout-list-author">${trHtml("common.by", { author: escapeHtml(layout.author) })}</span>` : ""}
         </div>
         <div class="layout-list-actions">
-          <button class="layout-edit-btn advanced-action-btn" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" data-effect-type="${escapeHtml(layout.effectType)}" data-blend-id="${escapeHtml(layout.blendId ?? "")}" title="Edit in designer">Edit</button>
-          <button class="layout-duplicate-btn advanced-action-btn" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" data-effect-type="${escapeHtml(layout.effectType)}" data-blend-id="${escapeHtml(layout.blendId ?? "")}" title="Start a new layout from a copy of this one">Duplicate</button>
+          <button class="layout-edit-btn advanced-action-btn" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" data-effect-type="${escapeHtml(layout.effectType)}" data-blend-id="${escapeHtml(layout.blendId ?? "")}" title="${trHtml("layouts.editInDesigner")}">${trHtml("common.edit")}</button>
+          <button class="layout-duplicate-btn advanced-action-btn" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" data-effect-type="${escapeHtml(layout.effectType)}" data-blend-id="${escapeHtml(layout.blendId ?? "")}" title="${trHtml("layouts.startANewLayoutFrom")}">${trHtml("common.duplicate")}</button>
           ${deleteBtn}
         </div>
       </div>`;
@@ -245,7 +246,7 @@ function openLayoutInDesigner(
   const entries = library.byEffectType[key] ?? [];
   const entry = entries.find((e) => e.layoutId === layoutId);
   if (!entry) {
-    showNotification("Layout not found");
+    showNotification(tr("layouts.layoutNotFound"));
     return;
   }
 
@@ -266,12 +267,12 @@ async function confirmDeleteLayout(key: string, layoutId: string): Promise<void>
   if (!entry) return;
   if (entry.isFactory) return; // factory layouts are read-only
   if (isLayoutInUse(entry)) {
-    showNotification("Delete blocked", `"${entry.layout.name || entry.layout.effectType}" is currently in use.`);
+    showNotification(tr("common.deleteBlocked"), tr("composites.isCurrentlyInUse", { name: entry.layout.name || entry.layout.effectType }));
     return;
   }
 
   const name = entry.layout.name || entry.layout.effectType;
-  const confirmed = await showConfirm(`Delete layout "${name}"?`, "Delete Layout");
+  const confirmed = await showConfirm(tr("common.deleteLayout2", { name }), tr("common.deleteLayout"));
   if (!confirmed) return;
 
   // Send delete request to engine
@@ -303,7 +304,7 @@ async function confirmDeleteLayout(key: string, layoutId: string): Promise<void>
   }
 
   appendLog(`Layout deleted: ${layoutId}`);
-  showNotification(`Layout "${name}" deleted`);
+  showNotification(tr("layouts.layoutDeleted", { layoutName: name }));
   renderLayoutList();
 }
 

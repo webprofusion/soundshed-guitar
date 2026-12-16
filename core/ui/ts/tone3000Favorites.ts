@@ -25,6 +25,7 @@ import {
 import type { Tone3000PaginatedLike } from "./tone3000Api.js";
 import type { Tone3000Tone } from "./tone3000ApiTypes.js";
 import { clearTone3000FavoritesResultsCache, isTone3000ResultsFresh } from "./tone3000BrowserCache.js";
+import { tr } from "./i18n.js";
 
 const STORAGE_KEY = "guitarfx.tone3000Favorites.v1";
 const FAVORITES_PAGE_SIZE = 25;
@@ -236,7 +237,7 @@ export async function ensureTone3000FavoritesLoaded(options: { force?: boolean }
           return;
         }
         if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+          throw new Error(tr("common.http", { status: response.status }));
         }
         const payload = await response.json();
         if (loadGeneration !== generation || !isTone3000SignedIn()) {
@@ -341,7 +342,7 @@ export async function toggleTone3000ToneFavorite(tone: Tone3000Tone): Promise<bo
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
-      throw new Error(`HTTP ${response.status}${detail ? ` - ${detail}` : ""}`);
+      throw new Error(tr("tone3000.http", { status: response.status, value: detail ? ` - ${detail}` : "" }));
     }
     if (toggleGeneration === generation && isTone3000SignedIn()) {
       if (loadedAt !== null) {
@@ -363,7 +364,7 @@ export async function toggleTone3000ToneFavorite(tone: Tone3000Tone): Promise<bo
     const message = error instanceof Error ? error.message : String(error);
     appendLog(`tone3000 favourite toggle failed (${toneId}): ${message}`);
     showNotification(
-      nextFavorite ? "Could not favourite tone" : "Could not remove favourite",
+      nextFavorite ? tr("tone3000.couldNotFavouriteTone") : tr("tone3000.couldNotRemoveFavourite"),
       tone.title?.trim() || "Tone3000",
     );
     return wasFavorite;

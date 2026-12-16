@@ -12,6 +12,7 @@ import type { UiViewState } from "./types.js";
 import { isJamEnabled } from "./buildFlags.js";
 import { Features, isFeatureEnabled, isJamExperienceEnabled } from "./featureFlags.js";
 import { topOpenModal } from "./modalEscape.js";
+import { tr } from "./i18n.js";
 
 function getTabButtons() { return Array.from(document.querySelectorAll(".tab-button")); }
 function getTabPanels() { return Array.from(document.querySelectorAll(".tab-panel")); }
@@ -550,8 +551,8 @@ export function initControlBarCollapse(): void {
   const apply = (collapsed: boolean) => {
     bar.classList.toggle("is-collapsed", collapsed);
     btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    btn.setAttribute("aria-label", collapsed ? "Expand controls" : "Collapse controls");
-    btn.title = collapsed ? "Expand controls" : "Collapse controls";
+    btn.setAttribute("aria-label", collapsed ? tr("app.expandControls") : tr("common.collapseControls"));
+    btn.title = collapsed ? tr("app.expandControls") : tr("common.collapseControls");
   };
 
   // Restore saved state
@@ -574,8 +575,8 @@ export function initSignalPathCollapse(): void {
   const apply = (collapsed: boolean) => {
     bar.classList.toggle("is-collapsed", collapsed);
     btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    btn.setAttribute("aria-label", collapsed ? "Expand signal chain" : "Collapse signal chain");
-    btn.title = collapsed ? "Expand signal chain" : "Collapse signal chain";
+    btn.setAttribute("aria-label", collapsed ? tr("app.expandSignalChain") : tr("app.collapseSignalChain"));
+    btn.title = collapsed ? tr("app.expandSignalChain") : tr("app.collapseSignalChain");
   };
 
   // Restore saved state

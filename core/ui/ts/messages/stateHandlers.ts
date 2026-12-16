@@ -47,6 +47,7 @@ import { offerMissingPresetResources } from "../presets/missingResources.js";
 import { shouldIgnoreStatePreset } from "./echoGuard.js";
 import { normalizeGlobalSignalChain, normalizePresetResources } from "./normalize.js";
 import type { IncomingPayload } from "./types.js";
+import { tr } from "../i18n.js";
 
 export function onState(payload: IncomingPayload): void {
   const activeSceneId = (payload as { activeSceneId?: string }).activeSceneId;
@@ -283,9 +284,9 @@ export function onError(payload: IncomingPayload): void {
   console.error("Plugin error", payload);
   const requestId = (payload as { requestId?: string }).requestId;
   if (requestId) {
-    rejectPendingPresetRequest(requestId, (payload as { message?: string }).message ?? "An error occurred", (payload as { detail?: string }).detail);
+    rejectPendingPresetRequest(requestId, (payload as { message?: string }).message ?? tr("app.anErrorOccurred"), (payload as { detail?: string }).detail);
   }
-  showNotification((payload as { message?: string }).message ?? "An error occurred", (payload as { detail?: string }).detail ?? "");
+  showNotification((payload as { message?: string }).message ?? tr("app.anErrorOccurred"), (payload as { detail?: string }).detail ?? "");
   if (uiState.presetLoadingId) {
     // A backend-driven load (e.g. a setlist step onto a missing preset) failed, so the
     // "presetLoaded" that would clear the loading state is never coming.
@@ -348,6 +349,6 @@ export function onAmpCabStateChanged(payload: IncomingPayload): void {
     statePayload.ampEnabled ?? true,
     statePayload.cabEnabled ?? true
   );
-  appendLog(`Amp: ${statePayload.ampEnabled ? "ON" : "OFF"}, Cab: ${statePayload.cabEnabled ? "ON" : "OFF"}`);
+  appendLog(`Amp: ${statePayload.ampEnabled ? tr("common.on") : tr("common.offCaps")}, Cab: ${statePayload.cabEnabled ? tr("common.on") : tr("common.offCaps")}`);
 }
 

@@ -5,6 +5,7 @@
  */
 
 import { SHARED_LOOPER_LIMITS } from "../generated/uiShared.js";
+import { tr } from "../i18n.js";
 
 export type LooperStateName =
   | "empty"
@@ -337,19 +338,19 @@ export function setLooperLayersOpen(open: boolean): void {
 export function mainButtonLabel(state: LooperStateName): string {
   switch (state) {
     case "empty":
-      return "Rec";
+      return tr("common.rec");
     case "countIn":
     case "armed":
-      return "Rec now";
+      return tr("looper.recNow");
     case "recording":
-      return "Play";
+      return tr("common.play");
     case "playing":
-      return "Dub";
+      return tr("looper.dub");
     case "stopped":
-      return "Play";
+      return tr("common.play");
     case "overdubArmed":
-      return "Dub now";
+      return tr("looper.dubNow");
     case "overdubbing":
-      return "Play";
+      return tr("common.play");
   }
 }

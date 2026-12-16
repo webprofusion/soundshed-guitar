@@ -10,6 +10,7 @@ import { chordWheelMarkup, updateChordWheel } from "./chordWheel.js";
 import type { ChordMatch, EarRule } from "./listen.js";
 import { noteMarkersSvg, type NeckOptions } from "./neck.js";
 import type { ScaleGuideLabels, ScaleGuideView } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 const SHARP_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const FLAT_NAMES = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
@@ -56,7 +57,7 @@ export function showNotes(neck: HTMLElement, view: ScaleGuideView, options: Neck
 
 export function setReadout(readout: HTMLElement, html: string, state: "idle" | "in" | "out" | "clean"): void {
   readout.hidden = false;
-  readout.className = `sg-live sg-live-${state}`;
+  readout.className = tr("scaleGuide.sgLiveSgLive", { value: state });
   readout.innerHTML = html;
 }
 
@@ -64,8 +65,8 @@ export function noteReadout(view: ScaleGuideView, midi: number): { html: string;
   const note = describeNote(view, midi);
   const what = view.mode;
   return note.inView
-    ? { html: `<b>${escapeHtml(note.name)}</b><span>${escapeHtml(note.interval)} of the ${what}</span>`, state: "in" }
-    : { html: `<b>${escapeHtml(note.name)}</b><span>outside the ${what}</span>`, state: "out" };
+    ? { html: `<b>${escapeHtml(note.name)}</b><span>${trHtml("scaleGuide.ofThe", { interval: escapeHtml(note.interval), what })}</span>`, state: "in" }
+    : { html: `<b>${escapeHtml(note.name)}</b><span>${trHtml("scaleGuide.outsideThe", { what })}</span>`, state: "out" };
 }
 
 /** The chord wheel, the tones heard or missing, and the readout, for one chroma reading (null: quiet). */
@@ -97,8 +98,8 @@ export function showMatch(root: HTMLElement, view: ScaleGuideView, match: ChordM
 
   if (match && match.missing.length > 0) {
     const names = view.tones.filter((tone) => match.missing.includes(tone.pitchClass)).map((tone) => tone.name);
-    setReadout(readout, `<b>${escapeHtml(view.title)}</b><span>missing ${escapeHtml(names.join(" "))}</span>`, "out");
+    setReadout(readout, `<b>${escapeHtml(view.title)}</b><span>${trHtml("scaleGuide.missing")} ${escapeHtml(names.join(" "))}</span>`, "out");
   } else {
-    setReadout(readout, `<span>Play</span><b>${escapeHtml(view.title)}</b>`, "idle");
+    setReadout(readout, `<span>${trHtml("common.play")}</span><b>${escapeHtml(view.title)}</b>`, "idle");
   }
 }

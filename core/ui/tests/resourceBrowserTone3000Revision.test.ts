@@ -1,12 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResourceBrowserModal } from "../ts/resourceBrowser.js";
 import { formatTone3000Architecture } from "../ts/resourceBrowser/tone3000Rows.js";
 import { uiState } from "../ts/state.js";
 import { clearTone3000ResultsCache } from "../ts/tone3000BrowserCache.js";
+import { readPagePart } from "./pageParts";
 
-const markup = readFileSync(join(__dirname, "..", "ui-components", "modals", "resource-browser-modal.html"), "utf8");
+const markup = readPagePart("modals/resource-browser-modal.html");
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status });
 
 describe("Tone 3000 resource browser usability and consistency", () => {

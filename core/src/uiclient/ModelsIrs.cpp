@@ -1,6 +1,7 @@
 #include "uiclient/ModelsIrs.h"
 
 #include "uiclient/ResourceIndex.h"
+#include "uiclient/Strings.h"
 #include "util/PathEncoding.h"
 
 #include <algorithm>
@@ -94,7 +95,7 @@ std::string Architecture(const std::string& raw)
 
     if (text == "custom")
     {
-        return "Custom";
+        return Tr("common.custom");
     }
 
     return {};
@@ -151,7 +152,8 @@ std::string CategoryKey(const std::string& category)
 /// Where a known category stands in the Kind list; the others follow, A to Z.
 int KindRank(const std::string& category)
 {
-    static const char* const kOrder[] = {"Amps", "Pedals", "Preamps", "Full rigs", "Cabs", "Reverbs"};
+    static const char* const kOrder[] = {Tr("common.amps"),      Tr("common.pedals"), Tr("common.preamps"),
+                                         Tr("library.fullRigs"), Tr("library.cabs"),  Tr("library.reverbs")};
     const auto label = KindLabel(category);
 
     for (int i = 0; i < 6; ++i)
@@ -301,33 +303,33 @@ std::string KindLabel(const std::string& category)
 
     if (key == "amp" || key == "amps" || key == "amplifier" || key == "amplifiers")
     {
-        return "Amps";
+        return Tr("common.amps");
     }
 
     if (key == "pedal" || key == "pedals")
     {
-        return "Pedals";
+        return Tr("common.pedals");
     }
 
     if (key == "preamp" || key == "preamps" || key == "preamplifier" || key == "preamplifiers" || key == "outboard")
     {
-        return "Preamps";
+        return Tr("common.preamps");
     }
 
     if (key == "fullrig" || key == "fullrigs")
     {
-        return "Full rigs";
+        return Tr("library.fullRigs");
     }
 
     if (key == "cab" || key == "cabs" || key == "cabinet" || key == "cabinets" || key == "cabir" || key == "cabirs" ||
         key == "cabinetir" || key == "cabinetirs")
     {
-        return "Cabs";
+        return Tr("library.cabs");
     }
 
     if (key == "reverb" || key == "reverbs" || key == "reverbir" || key == "reverbirs")
     {
-        return "Reverbs";
+        return Tr("library.reverbs");
     }
 
     return Trim(category);
@@ -340,7 +342,7 @@ bool SameCategory(const std::string& a, const std::string& b)
 
 std::string RowKind(const std::string& type, const std::string& category)
 {
-    const std::string noun = type == "ir" ? "IR" : (type == "nam" ? "Model" : type);
+    const std::string noun = type == "ir" ? Tr("common.ir") : (type == "nam" ? Tr("common.model") : type);
     const auto label = KindLabel(category);
     return label.empty() ? noun : noun + " \xC2\xB7 " + label;
 }
@@ -441,13 +443,13 @@ std::vector<KindOption> KindOptionsFromCounts(const std::vector<LocalIndexCatego
     if (filterType == "nam" || filterType == "ir")
     {
         const bool wantIr = filterType == "ir";
-        out.push_back({"All Categories", filterType, "all", wantIr ? irs : models, false});
+        out.push_back({Tr("library.allCategories"), filterType, "all", wantIr ? irs : models, false});
         auto under = sortedUnder(wantIr ? "ir" : "nam", wantIr, false);
         out.insert(out.end(), under.begin(), under.end());
         return out;
     }
 
-    out.push_back({"All kinds", "all", "all", models + irs, false});
+    out.push_back({Tr("common.allKinds"), "all", "all", models + irs, false});
 
     const auto addType = [&](const char* label, const char* type, int count, bool wantIr) {
         if (count == 0)
@@ -460,8 +462,8 @@ std::vector<KindOption> KindOptionsFromCounts(const std::vector<LocalIndexCatego
         out.insert(out.end(), under.begin(), under.end());
     };
 
-    addType("Models", "nam", models, false);
-    addType("IRs", "ir", irs, true);
+    addType(Tr("common.models"), "nam", models, false);
+    addType(Tr("common.irs"), "ir", irs, true);
     return out;
 }
 
@@ -494,7 +496,9 @@ std::vector<lm::Item> LibraryItems(const ClientState& state)
 
 std::vector<KindOption> FolderKindOptions()
 {
-    return {{"All kinds", "all", "all", 0, false}, {"Models", "nam", "all", 0, false}, {"IRs", "ir", "all", 0, false}};
+    return {{Tr("common.allKinds"), "all", "all", 0, false},
+            {Tr("common.models"), "nam", "all", 0, false},
+            {Tr("common.irs"), "ir", "all", 0, false}};
 }
 
 std::string KindButtonLabel(const std::string& type, const std::string& category)
@@ -504,7 +508,7 @@ std::string KindButtonLabel(const std::string& type, const std::string& category
         return KindLabel(category);
     }
 
-    return type == "nam" ? "Models" : (type == "ir" ? "IRs" : "All kinds");
+    return type == "nam" ? Tr("common.models") : (type == "ir" ? Tr("common.irs") : Tr("common.allKinds"));
 }
 
 std::string ContentKey(const LibraryResource& resource)
@@ -582,12 +586,8 @@ RowFacts LibraryRowFacts(const lm::Item& item)
     }
 
     facts.toneType = ShownToneType(MetaText(r.metadata, "toneType"));
-    facts.source = lm::Origin(r);
-
-    if (facts.source == "Unknown")
-    {
-        facts.source.clear();
-    }
+    const auto origin = lm::Origin(r);
+    facts.source = origin == "unknown" ? std::string() : lm::OriginLabel(origin);
 
     if (r.fileSizeBytes > 0)
     {
@@ -671,12 +671,12 @@ std::string IndexStateLabel(const ResourceFolderListing::File& file)
 {
     if (file.indexStatus == "offline")
     {
-        return "Drive not connected";
+        return Tr("library.driveNotConnected");
     }
 
     if (file.indexStatus == "missing")
     {
-        return file.movedOrHasOtherCopy ? "Moved" : "Not found";
+        return file.movedOrHasOtherCopy ? Tr("library.moved") : Tr("library.notFound");
     }
 
     return {};
@@ -716,7 +716,8 @@ std::vector<std::string> RangeBetween(const std::vector<std::string>& listed, co
 std::string CountLabel(std::size_t shown, std::size_t total)
 {
     const auto all = Grouped(static_cast<std::int64_t>(total));
-    return shown >= total ? all : Grouped(static_cast<std::int64_t>(shown)) + " of " + all;
+    return shown >= total ? all
+                          : Tr("common.of", {{"count", Grouped(static_cast<std::int64_t>(shown))}, {"total", all}});
 }
 
 std::string CleanupResultText(int removed, int skipped, int skippedUsed)
@@ -729,20 +730,19 @@ std::string CleanupResultText(int removed, int skipped, int skippedUsed)
 
     if (removed == 0 && skippedUsed == 0 && skippedOther == 0)
     {
-        return "Nothing to remove.";
+        return Tr("library.nothingToRemove");
     }
 
-    std::string text = "Removed " + std::to_string(removed) + ".";
+    std::string text = Tr("library.removed2", {{"removed", removed}});
 
     if (skippedUsed > 0)
     {
-        text +=
-            " Skipped " + std::to_string(skippedUsed) + (skippedUsed == 1 ? " that is in use." : " that are in use.");
+        text += Tr("library.skippedThatAreInUse", {{"count", skippedUsed}});
     }
 
     if (skippedOther > 0)
     {
-        text += " Skipped " + std::to_string(skippedOther) + (skippedOther == 1 ? " other." : " others.");
+        text += Tr("library.skippedOthers", {{"count", skippedOther}});
     }
 
     return text;
@@ -759,7 +759,7 @@ std::vector<Fact> CaptureFacts(const nlohmann::json& metadata, const std::string
         }
     };
 
-    add("Creator",
+    add(Tr("common.creator"),
         FirstMeta(metadata, {"creatorName", "authorUsername", "modeledBy", "modeled_by", "creator"}, shownKeys));
     std::set<std::string> gearKeys;
     const auto gear = FormatGearDescription(FirstMeta(metadata, {"gearMake"}, &gearKeys),
@@ -771,21 +771,22 @@ std::vector<Fact> CaptureFacts(const nlohmann::json& metadata, const std::string
         shownKeys->insert(gearKeys.begin(), gearKeys.end());
     }
 
-    add("Gear", lm::IsPlaceholderGear(gear) ? std::string() : gear);
-    add("Tone type", ShownToneType(FirstMeta(metadata, {"toneType"}, shownKeys)));
+    add(Tr("common.gear"), lm::IsPlaceholderGear(gear) ? std::string() : gear);
+    add(Tr("library.toneType2"), ShownToneType(FirstMeta(metadata, {"toneType"}, shownKeys)));
 
     if (type == "nam")
     {
-        add("Architecture", Architecture(FirstMeta(
-                                metadata, {"architectureVersion", "architecture_version", "architecture"}, shownKeys)));
+        add(Tr("common.architecture"),
+            Architecture(
+                FirstMeta(metadata, {"architectureVersion", "architecture_version", "architecture"}, shownKeys)));
     }
 
     if (const auto rate = FirstMeta(metadata, {"sampleRate", "sample_rate"}, shownKeys); !rate.empty() && rate != "0")
     {
-        add("Sample rate", rate + " Hz");
+        add(Tr("library.sampleRate"), Tr("common.hz", {{"value", rate}}));
     }
 
-    add("Date", FirstMeta(metadata, {"modelDate", "date"}, shownKeys));
+    add(Tr("library.date"), FirstMeta(metadata, {"modelDate", "date"}, shownKeys));
     return facts;
 }
 

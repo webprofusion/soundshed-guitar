@@ -11,6 +11,7 @@ import { promptSaveCurrentCustomEffect } from "../customEffectActions.js";
 import { getNodeAutomaticName, getNodeUserTitle } from "../nodeLabels.js";
 import { requestNodeParamsRefresh, requestSignalPathRender } from "../render.js";
 import { nodeParamsPanelElement } from "../state.js";
+import { tr } from "../../i18n.js";
 
 export function bindCustomEffectActionControls(node: GraphNode): void {
   const designButton = nodeParamsPanelElement?.querySelector<HTMLButtonElement>(".custom-effect-design-btn");
@@ -60,7 +61,7 @@ export function bindNodeTitleEdit(node: GraphNode): void {
     input.maxLength = NODE_TITLE_MAX_LENGTH;
     input.value = getNodeUserTitle(node) || automaticName;
     input.placeholder = automaticName;
-    input.setAttribute("aria-label", "Effect name");
+    input.setAttribute("aria-label", tr("common.effectName"));
     input.spellcheck = false;
 
     let settled = false;

@@ -8,6 +8,7 @@ import {
   resetIntonationReadings,
   setIntonationReference,
 } from "./tunerIntonationView.js";
+import { tr } from "./i18n.js";
 
 // Note names for display
 const NOTE_NAMES = ["C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B"];
@@ -299,7 +300,7 @@ function syncLiveModeControls(): void {
     const muted = !tunerState.isLive;
     tunerMuteBtn.classList.toggle("muted", muted);
     tunerMuteBtn.setAttribute("aria-pressed", String(muted));
-    tunerMuteBtn.title = muted ? "Unmute output" : "Mute output while tuning";
+    tunerMuteBtn.title = muted ? tr("common.unmuteOutput") : tr("tuner.muteOutputWhileTuning");
   }
 }
 
@@ -315,7 +316,7 @@ function setLiveMode(liveMode: boolean): void {
     liveMode,
   });
 
-  appendLog(`Tuner live mode: ${liveMode ? "ON (audio through)" : "OFF (silent)"}`);
+  appendLog(`Tuner live mode: ${liveMode ? tr("tuner.onAudioThrough") : tr("tuner.offSilent")}`);
 }
 
 function toggleMute(): void {
@@ -478,7 +479,7 @@ function updateTunerDisplay(data: TunerData): void {
   } else {
     // Show frequency
     const freq = data.frequency ?? 0;
-    tunerCentsValue.textContent = `${freq.toFixed(1)} Hz`;
+    tunerCentsValue.textContent = tr("common.hz", { value: freq.toFixed(1) });
   }
 
   // Update cents indicator (flat/sharp arrow)
@@ -533,5 +534,5 @@ export function handleTunerReferenceChanged(referenceFrequency: number): void {
 export function handleTunerLiveModeChanged(liveMode: boolean): void {
   tunerState.isLive = liveMode;
   syncLiveModeControls();
-  appendLog(`Tuner live mode: ${liveMode ? "ON (audio through)" : "OFF (silent)"}`);
+  appendLog(`Tuner live mode: ${liveMode ? tr("tuner.onAudioThrough") : tr("tuner.offSilent")}`);
 }

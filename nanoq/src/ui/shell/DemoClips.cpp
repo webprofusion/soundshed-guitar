@@ -4,6 +4,7 @@
 
 #include "ui/shell/FrameParts.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/UiShared.generated.h"
 
@@ -52,7 +53,7 @@ void Shell::OpenDemoClips()
     {
         if (list == &mState.demo.riffClips && !list->empty())
         {
-            items.push_back({"Favourite riffs", false, true, {}});
+            items.push_back({Tr("common.favouriteRiffs"), false, true, {}});
         }
 
         for (const auto& clip : *list)
@@ -66,8 +67,8 @@ void Shell::OpenDemoClips()
     // room for it, so its chooser renders.
     if (current != nullptr && !mWide)
     {
-        items.push_back({"Render", false, true, {}});
-        items.push_back({"Render WAV", false, false, [this] {
+        items.push_back({Tr("app.render"), false, true, {}});
+        items.push_back({Tr("common.renderWav"), false, false, [this] {
                              const auto* c = SelectedDemoClip();
                              const int rate =
                                  static_cast<int>(NumberSetting(mState.appSettings, kDemoRenderRateSetting, 0.0));
@@ -90,11 +91,11 @@ void Shell::OpenDemoClips()
 
     if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary))
     {
-        items.push_back({"Riffs", false, true, {}});
-        items.push_back({"Riff library...", false, false, [this] { OpenRiffLibrary(); }});
+        items.push_back({Tr("app.riffs"), false, true, {}});
+        items.push_back({Tr("app.riffLibrary"), false, false, [this] { OpenRiffLibrary(); }});
     }
 
-    OpenMenu("Demo audio", std::move(items));
+    OpenMenu(Tr("common.demoAudio"), std::move(items));
 }
 
 void Shell::OpenDemoActions(el::rect anchor)
@@ -104,7 +105,7 @@ void Shell::OpenDemoActions(el::rect anchor)
     // preset.
 
     const int chosen = static_cast<int>(NumberSetting(mState.appSettings, kDemoRenderRateSetting, 0.0));
-    std::vector<MenuItem> items{{"Rate", false, true, {}}};
+    std::vector<MenuItem> items{{Tr("common.rate"), false, true, {}}};
 
     for (const auto& r : guitarfx::uiclient::shared::kRenderSampleRates)
     {
@@ -112,8 +113,8 @@ void Shell::OpenDemoActions(el::rect anchor)
                          [this, rate = r.value] { mSession.Commands().SetSetting(kDemoRenderRateSetting, rate); }});
     }
 
-    items.push_back({"Render", false, true, {}});
-    MenuItem render{"Render WAV", false, false, [this, chosen] {
+    items.push_back({Tr("app.render"), false, true, {}});
+    MenuItem render{Tr("common.renderWav"), false, false, [this, chosen] {
                         const auto* c = SelectedDemoClip();
 
                         if (c == nullptr)
@@ -130,7 +131,7 @@ void Shell::OpenDemoActions(el::rect anchor)
                             mSession.Commands().RenderRiffTake(c->takeId, chosen);
                         }
                     }};
-    render.subtitle = "Through the current preset";
+    render.subtitle = Tr("app.throughTheCurrentPreset");
     items.push_back(std::move(render));
     OpenDropdown(anchor, std::move(items), 200.0f, true);
 }

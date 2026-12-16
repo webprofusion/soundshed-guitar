@@ -12,6 +12,7 @@
 #include "ui/shell/Shell.h"
 
 #include "dsp/EffectGuids.h"
+#include "ui/UiText.h"
 #include "uiclient/Analysis.h"
 #include "uiclient/ParamFormat.h"
 
@@ -178,7 +179,7 @@ class LearnButton final : public Pressable
     [[nodiscard]] AccessInfo Describe() const override
     {
         AccessInfo info = Pressable::Describe();
-        info.name = NameOr(mListening ? "Cancel" : "Learn");
+        info.name = NameOr(mListening ? Tr("common.cancel") : Tr("common.learn"));
         return info;
     }
 
@@ -203,7 +204,7 @@ class LearnButton final : public Pressable
         cnv.stroke_style(mTheme.Accent());
         cnv.line_width(1.0f);
         cnv.stroke_round_rect(b.inset(0.5f, 0.5f), radius - 0.5f);
-        FillText(cnv, mListening ? "Cancel" : "Learn", Font(Weight::SemiBold).size(11.0f),
+        FillText(cnv, mListening ? Tr("common.cancel") : Tr("common.learn"), Font(Weight::SemiBold).size(11.0f),
                  mListening ? mTheme.Background() : mTheme.Text(), b, HAlign::Centre);
     }
 
@@ -605,7 +606,7 @@ void Shell::OpenGlobalGate(el::rect anchor)
         return t;
     };
     auto enabled = std::make_shared<ToggleSwitch>(mTheme);
-    enabled->AccessName("Noise gate on");
+    enabled->AccessName(Tr("effects.noiseGateOn"));
     enabled->onClick = [gateNode, &commands] {
         const auto* node = gateNode();
         commands.SetGlobalChainToggle("gate.enabled", node == nullptr || !node->enabled);
@@ -620,7 +621,7 @@ void Shell::OpenGlobalGate(el::rect anchor)
 
     const auto rule = [this] { return FixedHeight(1, Fill(mTheme.Border(), std::make_shared<el::element>())); };
     auto reset = std::make_shared<Button>(
-        mTheme, "Reset to defaults",
+        mTheme, Tr("settings.resetToDefaults"),
         [main, advanced, &commands] {
             for (const auto* list : {&main, &advanced})
             {
@@ -635,19 +636,20 @@ void Shell::OpenGlobalGate(el::rect anchor)
 
     // Learn sits between the header and the knobs, ruled off under its 6 px padding.
     const float learnHeight = GateLearnHeight(target);
-    std::vector<Ptr> column{FixedHeight(26, Row({Middle(heading("Noise Gate", 11.0f)), Stretch(), Middle(enabled)})),
-                            VGap(8),
-                            FixedHeight(learnHeight, BuildGateLearn(std::move(target))),
-                            VGap(6),
-                            rule(),
-                            VGap(6),
-                            BuildFlyoutParamRows(main, binding)};
+    std::vector<Ptr> column{
+        FixedHeight(26, Row({Middle(heading(Tr("common.noiseGate"), 11.0f)), Stretch(), Middle(enabled)})),
+        VGap(8),
+        FixedHeight(learnHeight, BuildGateLearn(std::move(target))),
+        VGap(6),
+        rule(),
+        VGap(6),
+        BuildFlyoutParamRows(main, binding)};
     float height = 26.0f + 8.0f + learnHeight + 6.0f + 1.0f + 6.0f + 38.0f * static_cast<float>(main.size());
 
     if (!advanced.empty())
     {
         column.push_back(VGap(6));
-        column.push_back(FixedHeight(20, Middle(heading("Advanced", 10.0f))));
+        column.push_back(FixedHeight(20, Middle(heading(Tr("common.advanced"), 10.0f))));
         column.push_back(BuildFlyoutParamRows(advanced, binding));
         height += 6.0f + 20.0f + 38.0f * static_cast<float>(advanced.size());
     }

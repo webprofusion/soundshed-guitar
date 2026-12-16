@@ -13,6 +13,7 @@ import { copyFolderLocation } from "./folderRoots.js";
 import { DEFAULT_RESOURCE_CONTEXT_KEY } from "./settings.js";
 import type { Tone3000Navigator } from "./tone3000Navigation.js";
 import type { NavigationCacheOptions, ResourceNavigationResult, ResourceNavigationState, ResourceType, Tone3000NavigationState } from "./types.js";
+import { tr } from "../i18n.js";
 
 export type NavigationView = "library" | "folder" | "tone3000";
 
@@ -76,7 +77,7 @@ export class NavigationLists {
       const folderPath = (items[0]?.filePath ?? "").replace(/[\\/][^\\/]*$/, "");
       return {
         view,
-        title: `Folder · ${fileLabel(folderPath) || folderPath}`,
+        title: tr("library.folder2", { folderPath: fileLabel(folderPath) || folderPath }),
         items: items.map((item, index) => ({
           key: `f:${index}:${item.filePath ?? item.resourceId ?? ""}`,
           label: fileLabel(item.filePath ?? "") || item.resourceId || "",
@@ -89,7 +90,7 @@ export class NavigationLists {
     const items = this.host.getLibraryState(resourceType, options)?.items ?? [];
     return {
       view,
-      title: "Library",
+      title: tr("common.library"),
       items: items.map((item, index) => {
         const resource = item.resourceId ? findResourceById(resources, item.resourceId) : undefined;
         return {
@@ -108,7 +109,7 @@ export class NavigationLists {
       const toneTitle = tone.title?.trim() || tone.name?.trim() || toneId;
       const models = state?.modelsByToneId.get(toneId);
       if (!models) {
-        items.push({ key: `t:${toneId}`, label: toneTitle, detail: "Show IRs", tone3000: { toneId } });
+        items.push({ key: `t:${toneId}`, label: toneTitle, detail: tr("library.showIrs"), tone3000: { toneId } });
         continue;
       }
       for (const model of models) {
@@ -122,7 +123,7 @@ export class NavigationLists {
         });
       }
     }
-    return { view: "tone3000", title: `Tone3000 · ${state?.tones.length ?? 0} tones`, items };
+    return { view: "tone3000", title: tr("library.tone3000Tones", { count: state?.tones.length ?? 0 }), items };
   }
 
   /**

@@ -1,17 +1,13 @@
 /** @vitest-environment jsdom */
 
-import fs from "node:fs";
-import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EffectGuids } from "../ts/effectGuids.js";
 import { EffectTypeRegistry } from "../ts/presetV2.js";
 import { uiState } from "../ts/state.js";
 import type { Preset, SignalGraph } from "../ts/types.js";
+import { readPagePart } from "./pageParts";
 
-const modalHtml = fs.readFileSync(
-  path.resolve(__dirname, "../ui-components/modals/preset-details-modal.html"),
-  "utf8",
-);
+const modalHtml = readPagePart("modals/preset-details-modal.html");
 
 function buildSampleGraph(bypassDelay = false): SignalGraph {
   return {

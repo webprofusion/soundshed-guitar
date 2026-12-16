@@ -6,6 +6,7 @@ import { renderChips } from "./tonesPanel/models/view.js";
 import type { RiffEntry } from "./types.js";
 import { escapeHtml } from "./utils.js";
 import { uiIcon } from "./uiIcon.js";
+import { tr, trHtml } from "./i18n.js";
 
 export type RiffFilterMode = "all" | "favorites" | "unused";
 
@@ -134,19 +135,19 @@ export function renderRiffCard(
   const safeRiffId = escapeHtml(riff.id);
   const safeTakeId = escapeHtml(take?.id ?? "");
   const barsLabel = take ? `${take.bars} ${take.bars === 1 ? "bar" : "bars"}` : "";
-  const bpmLabel = take ? `${Math.round(take.tempoBpm)} BPM` : "";
+  const bpmLabel = take ? tr("common.bpm", { tempo: Math.round(take.tempoBpm) }) : "";
   const meterLabel = take ? `${take.timeSigNum}/${take.timeSigDen}` : "";
   const durLabel = take ? formatRiffDuration(take.durationSec) : "";
   const metrics = take
     ? `<span class="riff-metric">${barsLabel}</span><span class="riff-metric-sep">·</span><span class="riff-metric">${bpmLabel}</span><span class="riff-metric-sep">·</span><span class="riff-metric">${meterLabel}</span><span class="riff-metric-sep">·</span><span class="riff-metric">${durLabel}</span>`
-    : "<span class=\"riff-metric\">No takes</span>";
+    : "<span class=\"riff-metric\">" + trHtml("riffs.noTakes") + "</span>";
 
   const badges: string[] = [];
   if (riff.takes.length > 1) {
-    badges.push(`<span class="riff-badge">${riff.takes.length} takes</span>`);
+    badges.push(`<span class="riff-badge">${trHtml("riffs.takes", { count: riff.takes.length })}</span>`);
   }
   if (riff.used) {
-    const usedLabel = riff.usedSongTitle ? `Used · ${escapeHtml(riff.usedSongTitle)}` : "Used";
+    const usedLabel = riff.usedSongTitle ? tr("riffs.used", { usedSongTitle: escapeHtml(riff.usedSongTitle) }) : tr("common.used");
     badges.push(`<span class="riff-badge riff-badge-used">${usedLabel}</span>`);
   }
   if (take?.presetName) {
@@ -157,7 +158,7 @@ export function renderRiffCard(
     const label = raw.trim();
     const active = activeTagKeys.has(label.toLowerCase());
     const safe = escapeHtml(label);
-    const tip = active ? `Remove "${label}" tag filter` : `Filter by "${label}"`;
+    const tip = active ? tr("riffs.removeTagFilter", { label }) : tr("common.filterBy", { tag: label });
     return (
       `<button type="button" class="riff-tag-chip${isCategory ? " riff-cat-chip" : ""}${active ? " is-active" : ""}"` +
       ` data-riff-tag="${safe}" title="${escapeHtml(tip)}" aria-pressed="${active ? "true" : "false"}">${safe}</button>`
@@ -175,10 +176,10 @@ export function renderRiffCard(
     : "";
 
   const favLabel = riff.favorite
-    ? "Remove from favourites (also removes from Demo Audio selector)"
-    : "Add to favourites (also makes it available in the Demo Audio selector)";
-  const usedTip = riff.used ? "Mark as unused" : "Mark as used";
-  const playTip = playing ? "Stop preview" : "Preview";
+    ? trHtml("riffs.removeFromFavouritesAlsoRemoves")
+    : trHtml("riffs.addToFavouritesAlsoMakes");
+  const usedTip = riff.used ? trHtml("riffs.markAsUnused") : trHtml("common.markAsUsed");
+  const playTip = playing ? trHtml("common.stopPreview") : trHtml("common.preview");
   const playBtn =
     `<button type="button" class="riff-play-btn riff-preview-btn${playing ? " is-playing" : ""}"` +
     ` data-take-id="${safeTakeId}"${take ? "" : " disabled"}` +
@@ -192,15 +193,15 @@ export function renderRiffCard(
     ` data-riff-id="${safeRiffId}" data-used="${riff.used ? "true" : "false"}"` +
     ` title="${usedTip}" aria-label="${usedTip}">${ICON_CHECK_CIRCLE}</button>`;
   const loopBtn = looperOn
-    ? `<button type="button" class="riff-action-btn riff-looper-btn" data-take-id="${safeTakeId}"${take ? "" : " disabled"} title="Add to Looper" aria-label="Add to Looper">${ICON_LOOP}</button>`
+    ? `<button type="button" class="riff-action-btn riff-looper-btn" data-take-id="${safeTakeId}"${take ? "" : " disabled"} title="${trHtml("riffs.addToLooper")}" aria-label="${trHtml("riffs.addToLooper")}">${ICON_LOOP}</button>`
     : "";
   const editBtn =
     `<button type="button" class="riff-action-btn riff-edit-btn"` +
     ` data-riff-id="${safeRiffId}" data-take-id="${safeTakeId}"` +
-    ` title="Edit riff" aria-label="Edit riff">${ICON_EDIT}</button>`;
+    ` title="${trHtml("riffs.editRiff")}" aria-label="${trHtml("riffs.editRiff")}">${ICON_EDIT}</button>`;
   const deleteBtn =
     `<button type="button" class="riff-action-btn riff-delete-btn"` +
-    ` data-riff-id="${safeRiffId}" title="Delete riff" aria-label="Delete riff">${ICON_TRASH}</button>`;
+    ` data-riff-id="${safeRiffId}" title="${trHtml("common.deleteRiff")}" aria-label="${trHtml("common.deleteRiff")}">${ICON_TRASH}</button>`;
 
   return (
     `<div class="riff-card${playing ? " is-playing" : ""}">` +
@@ -261,7 +262,7 @@ export function renderRiffLibraryListDom(options: {
     if (allRiffs.length === 0) {
       countEl.textContent = "";
     } else if (isFiltered) {
-      countEl.textContent = `${filtered.length} of ${allRiffs.length}`;
+      countEl.textContent = tr("common.of", { count: filtered.length, total: allRiffs.length });
     } else {
       countEl.textContent = `${allRiffs.length} ${allRiffs.length === 1 ? "riff" : "riffs"}`;
     }
@@ -270,8 +271,8 @@ export function renderRiffLibraryListDom(options: {
   if (!allRiffs.length) {
     list.innerHTML =
       "<div class=\"riff-empty-state\">" +
-      "<div class=\"riff-empty-title\">No riffs yet</div>" +
-      "<div class=\"riff-empty-hint\">Click New Riff to record, or import / drop a WAV, AIFF, or MP3 file.</div>" +
+      "<div class=\"riff-empty-title\">" + trHtml("riffs.noRiffsYet") + "</div>" +
+      "<div class=\"riff-empty-hint\">" + trHtml("riffs.clickNewRiffToRecord") + "</div>" +
       "</div>";
     return;
   }
@@ -279,8 +280,8 @@ export function renderRiffLibraryListDom(options: {
   if (!filtered.length) {
     list.innerHTML =
       "<div class=\"riff-empty-state\">" +
-      "<div class=\"riff-empty-title\">No matching riffs</div>" +
-      "<div class=\"riff-empty-hint\">Try clearing your search, tags, or switching the filter.</div>" +
+      "<div class=\"riff-empty-title\">" + trHtml("riffs.noMatchingRiffs") + "</div>" +
+      "<div class=\"riff-empty-hint\">" + trHtml("riffs.tryClearingYourSearchTags") + "</div>" +
       "</div>";
     return;
   }

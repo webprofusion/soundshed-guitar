@@ -25,6 +25,7 @@ import { escapeHtml } from "../../utils.js";
 import { nodeParamsPanelElement } from "../state.js";
 import { getEffectVisualizationStockImage, getNodeResourceSlotArtworkImage } from "../visualization.js";
 import { isIrCabNode } from "./irAlignmentPanel.js";
+import { tr, trHtml } from "../../i18n.js";
 
 /** Each slot's own parameters, in the order its card shows them. */
 const SLOT_KEYS = [
@@ -60,13 +61,13 @@ function shareText(node: GraphNode, index: number): string {
   const hasA = slotFilled(node, 0);
   const hasB = slotFilled(node, 1);
   if (!slotFilled(node, index)) {
-    return "Empty";
+    return tr("common.empty");
   }
   if (!hasA || !hasB) {
-    return "Alone";
+    return tr("common.alone");
   }
   if (on(node, "lrSplit")) {
-    return index === 0 ? "Left" : "Right";
+    return index === 0 ? tr("common.left") : tr("common.right");
   }
   const blend = Math.min(1, Math.max(0, node.params?.irBlend ?? 0));
   return `${Math.round((index === 0 ? 1 - blend : blend) * 100)}%`;
@@ -154,14 +155,14 @@ export function buildIrAbSectionHtml(
     const letter = index === 0 ? "a" : "b";
     const keys = SLOT_KEYS[index];
     const named = (key: string): string => control(key, nameInSlot(def(key)?.name ?? key));
-    const slotName = `IR ${letter.toUpperCase()}`;
+    const slotName = tr("effects.ir", { letter: letter.toUpperCase() });
     // Invert is a small Ø switch in the header, as a console's phase button is: the same
     // .node-param-toggle the panel binds, without the label and value a toggle cell has.
     const invertKey = keys[4];
     const inverted = on(node, invertKey);
     const invert = def(invertKey)
-      ? `<label class="ir-ab-invert" data-ir-ab-key="${escapeHtml(invertKey)}" title="${escapeHtml(`Invert ${slotName}'s polarity`)}">
-          <input class="node-param-toggle" type="checkbox" data-node-id="${escapeHtml(node.id)}" data-param-key="${escapeHtml(invertKey)}" aria-label="${escapeHtml(`Invert ${slotName}`)}"${inverted ? " checked" : ""}>
+      ? `<label class="ir-ab-invert" data-ir-ab-key="${escapeHtml(invertKey)}" title="${escapeHtml(tr("effects.invertSPolarity", { slotName }))}">
+          <input class="node-param-toggle" type="checkbox" data-node-id="${escapeHtml(node.id)}" data-param-key="${escapeHtml(invertKey)}" aria-label="${escapeHtml(tr("effects.invert", { slotName }))}"${inverted ? " checked" : ""}>
           <span aria-hidden="true">&Oslash;</span>
         </label>`
       : "";
@@ -182,14 +183,14 @@ export function buildIrAbSectionHtml(
   };
 
   return `
-    <section class="effect-inline-resource-selectors ir-ab${pickers.list.includes("is-open") ? " has-slot-list" : ""}" data-node-id="${escapeHtml(node.id)}" aria-label="IR A and IR B">
+    <section class="effect-inline-resource-selectors ir-ab${pickers.list.includes("is-open") ? " has-slot-list" : ""}" data-node-id="${escapeHtml(node.id)}" aria-label="${trHtml("effects.irAAndIrB")}">
       <div class="ir-ab-grid">
       ${card(0)}
       <div class="node-param-group-block ir-ab-centre">
         <div class="node-param-group-items ir-ab-centre-controls">
-          ${control("irBlend", "Blend")}
-          ${control("lrSplit", "L/R Split")}
-          ${control("micEmulation", "Mics")}
+          ${control("irBlend", tr("common.blend"))}
+          ${control("lrSplit", tr("effects.lRSplit"))}
+          ${control("micEmulation", tr("common.mics"))}
         </div>
       </div>
       ${card(1)}
@@ -223,10 +224,10 @@ export function updateIrAbVisualization(node: GraphNode): void {
     toggle.checked = on(node, toggle.dataset.paramKey ?? "");
   });
   const reasons: Array<[(key: string) => boolean, string]> = [
-    [(key) => PAN_KEYS.has(key) && split, "L/R Split plays A on the left and B on the right, so Pan does nothing"],
-    [(key) => MIC_KEYS.has(key) && !mics, "Turn on Mics to move this IR's mic"],
-    [(key) => key === "irBlend" && split, "L/R Split plays both IRs in full, one each side"],
-    [(key) => (key === "irBlend" || key === "lrSplit") && !both, "Load both IRs to blend them"],
+    [(key) => PAN_KEYS.has(key) && split, tr("effects.lRSplitPlaysA")],
+    [(key) => MIC_KEYS.has(key) && !mics, tr("effects.turnOnMicsToMove")],
+    [(key) => key === "irBlend" && split, tr("effects.lRSplitPlaysBoth")],
+    [(key) => (key === "irBlend" || key === "lrSplit") && !both, tr("effects.loadBothIrsToBlend")],
   ];
   root.querySelectorAll<HTMLElement>("[data-ir-ab-key]").forEach((cell) => {
     const key = cell.dataset.irAbKey ?? "";

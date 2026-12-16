@@ -15,6 +15,7 @@
 import { getAppSetting, updateAppSetting } from "./appSettingsStore.js";
 import { postMessage } from "./bridge.js";
 import { AppSetting, AppSettingDefault, AppSettingRange } from "./generated/appConfig.js";
+import { tr } from "./i18n.js";
 
 export const VISUALIZER_BACKGROUND_IMAGE_SETTING = AppSetting.uiVisualizerBackgroundImage;
 export const VISUALIZER_BACKGROUND_FADE_SETTING = AppSetting.uiVisualizerBackgroundFade;
@@ -101,7 +102,7 @@ export function refreshVisualizerBackgroundControls(): void {
   const remove = removeButton();
   if (remove) remove.disabled = !url;
   const choose = chooseButton();
-  if (choose) choose.textContent = url ? "Change Image…" : "Choose Image…";
+  if (choose) choose.textContent = url ? tr("common.changeImage") : tr("common.chooseImage");
   const input = fadeInput();
   if (input) {
     input.disabled = !url;

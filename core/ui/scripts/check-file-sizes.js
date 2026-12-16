@@ -41,7 +41,9 @@ function listFiles(dir, ext, acc = []) {
   if (!fs.existsSync(dir)) return acc;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) listFiles(full, ext, acc);
+    if (entry.isDirectory()) {
+      if (entry.name !== 'generated') listFiles(full, ext, acc); // data written by tools/gen-*.mjs
+    }
     else if (entry.name.endsWith(ext)) acc.push(full);
   }
   return acc;

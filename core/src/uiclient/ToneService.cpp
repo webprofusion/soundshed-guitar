@@ -2,6 +2,7 @@
 
 #include "controller/internal/PresetArchiveSupport.h"
 #include "uiclient/FeatureFlags.h"
+#include "uiclient/Strings.h"
 #include "util/Base64.h"
 
 #include <algorithm>
@@ -229,7 +230,7 @@ void ToneService::SearchBackingTracks(const std::string& normalizedQuery, const 
                 if (result.status < 200 || result.status >= 300)
                 {
                     auto error = result.status == 0 ? result.error : jam::DescribeError(payload);
-                    callback({}, error.empty() ? std::string("Request failed.") : error);
+                    callback({}, error.empty() ? std::string(Tr("common.requestFailed2")) : error);
                     return;
                 }
 
@@ -419,7 +420,7 @@ void ToneService::DownloadFailed(const std::string& entryId, const std::string& 
 
     if (mHost.toast)
     {
-        mHost.toast("Could not download \"" + title + "\"", reason, true);
+        mHost.toast(Tr("tones.couldNotDownload", {{"title", title}}), reason, true);
     }
 }
 
@@ -502,7 +503,7 @@ void ToneService::InstallPack(const tones::Tone& tone)
 
                     if (detail.items.empty())
                     {
-                        DownloadFailed(entryId, title, "This pack has no presets yet.");
+                        DownloadFailed(entryId, title, Tr("tones.thisPackHasNoPresets"));
                         return;
                     }
 
@@ -576,7 +577,7 @@ void ToneService::ResolveAndInstall(const nlohmann::json& entry, const std::stri
                 if (Tone3000NeedsKey())
                 {
                     DownloadFailed(entry.value("id", std::string()), entry.value("title", std::string()),
-                                   "A Tone3000 API key is needed for its models.");
+                                   Tr("tones.aTone3000ApiKeyIs"));
                     return;
                 }
 
@@ -584,7 +585,7 @@ void ToneService::ResolveAndInstall(const nlohmann::json& entry, const std::stri
             },
             [this, entry] {
                 DownloadFailed(entry.value("id", std::string()), entry.value("title", std::string()),
-                               "Import cancelled: it needs a Tone3000 API key.");
+                               Tr("tones.importCancelledItNeedsA"));
             });
         return;
     }
@@ -623,7 +624,7 @@ void ToneService::ResolveAndInstall(const nlohmann::json& entry, const std::stri
                 list += (list.empty() ? "" : ", ") + f;
             }
 
-            mHost.toast("Some Tone3000 models could not be fetched", list, true);
+            mHost.toast(Tr("tones.someTone3000ModelsCouldNot"), list, true);
         }
 
         SendInstall(entry, folder, *shared);
@@ -705,9 +706,8 @@ void ToneService::OnInstallsChanged()
         if (install->second.status == ToneInstall::Status::Installed && mHost.toast)
         {
             const auto count = install->second.presetIds.size();
-            mHost.toast("Installed \"" + it->second + "\"",
-                        std::to_string(count) + (count == 1 ? " preset" : " presets") + " added to your library",
-                        false);
+            mHost.toast(Tr("tones.installed", {{"value", it->second}}),
+                        Tr("tones.presetsAddedToYourLibrary", {{"count", count}}), false);
         }
 
         it = mAwaiting.erase(it);
@@ -811,7 +811,7 @@ void ToneService::OnTone3000OAuthRefreshedMessage(const nlohmann::json& msg)
 {
     const bool ok = msg.value("ok", false);
     const std::string token = ok ? msg.value("accessToken", std::string{}) : std::string{};
-    const std::string error = ok ? std::string{} : msg.value("error", std::string{"Tone3000 session expired"});
+    const std::string error = ok ? std::string{} : msg.value("error", std::string{Tr("tones.tone3000SessionExpired")});
 
     auto waiting = std::exchange(mT3Waiting, {});
     for (auto& w : waiting)
@@ -846,7 +846,7 @@ void ToneService::Tone3000OAuthToken(bool forceRefresh,
         }
         else
         {
-            done({}, "Sign in with Tone3000 in Settings to view your favourites.");
+            done({}, Tr("common.signInWithTone3000To"));
         }
         return;
     }
@@ -923,7 +923,7 @@ void ToneService::Tone3000Get(const std::string& url, BytesCallback done)
 
 void ToneService::VerifyTone3000Key(const std::string&, std::function<void(bool, const std::string&)> callback)
 {
-    callback(false, "Tone3000 replaced API keys with Sign in with Tone3000.");
+    callback(false, Tr("tones.tone3000ReplacedApiKeysWith"));
 }
 
 void ToneService::CheckTone3000Health(std::function<void(const std::string&)> callback)
@@ -932,11 +932,11 @@ void ToneService::CheckTone3000Health(std::function<void(const std::string&)> ca
             [callback = std::move(callback)](const HttpResult& result) {
                 if (result.status >= 200 && result.status < 300)
                 {
-                    callback("API health: OK");
+                    callback(Tr("tone3000.apiHealthOk"));
                     return;
                 }
 
-                std::string reason = result.status == 0 ? result.error : "HTTP " + std::to_string(result.status);
+                std::string reason = result.status == 0 ? result.error : Tr("common.http", {{"status", result.status}});
                 const auto payload = nlohmann::json::parse(result.body, nullptr, false);
 
                 if (payload.is_object() && payload.contains("error") && payload["error"].is_object())
@@ -949,7 +949,8 @@ void ToneService::CheckTone3000Health(std::function<void(const std::string&)> ca
                     }
                 }
 
-                callback("API health: failed (" + (reason.empty() ? std::string("no answer") : reason) + ")");
+                callback(Tr("tone3000.apiHealthFailed",
+                            {{"message", (reason.empty() ? std::string("no answer") : reason)}}));
             });
 }
 
@@ -960,8 +961,8 @@ void ToneService::SearchTone3000(const std::string& query, const std::string& ge
     Tone3000Get(url, [callback = std::move(callback)](const HttpResult& result) {
         if (result.status != 200)
         {
-            callback({}, result.status == 0 ? result.error
-                                            : "Tone3000 search failed (" + std::to_string(result.status) + ")");
+            callback({},
+                     result.status == 0 ? result.error : Tr("tones.tone3000SearchFailed", {{"status", result.status}}));
             return;
         }
 
@@ -969,7 +970,7 @@ void ToneService::SearchTone3000(const std::string& query, const std::string& ge
 
         if (body.is_discarded())
         {
-            callback({}, "Tone3000 sent an answer that could not be read");
+            callback({}, Tr("tones.tone3000SentAnAnswerThat"));
             return;
         }
 
@@ -985,9 +986,9 @@ void ToneService::Tone3000Favourites(int page, TonesCallback callback)
                     {
                         // Tone3000 answers these for a key that cannot list favourites (the web UI's wording).
                         callback({}, result.status == 401 || result.status == 403 || result.status == 404
-                                         ? std::string("Favourites are only available in BYOK direct API mode.")
+                                         ? std::string(Tr("tone3000.favouritesAreOnlyAvailableIn"))
                                      : result.status == 0 ? result.error
-                                                          : "Search failed: " + std::to_string(result.status));
+                                                          : Tr("common.searchFailed", {{"status", result.status}}));
                         return;
                     }
 
@@ -995,7 +996,7 @@ void ToneService::Tone3000Favourites(int page, TonesCallback callback)
 
                     if (body.is_discarded())
                     {
-                        callback({}, "Tone3000 sent an answer that could not be read");
+                        callback({}, Tr("tones.tone3000SentAnAnswerThat"));
                         return;
                     }
 
@@ -1255,7 +1256,9 @@ void ToneService::ToggleTone3000Favorite(const tone3000::Tone& tone, std::functi
             Changed();
             if (mHost.toast)
             {
-                mHost.toast(nextFavorite ? "Could not favourite tone" : "Could not remove favourite", title, true);
+                mHost.toast(nextFavorite ? Tr("tone3000.couldNotFavouriteTone")
+                                         : Tr("tone3000.couldNotRemoveFavourite"),
+                            title, true);
             }
             if (onDone)
             {
@@ -1346,7 +1349,7 @@ void ToneService::ImportTone3000(const tone3000::Tone& tone, const tone3000::Mod
 
     if (model.modelUrl.empty())
     {
-        callback({}, "Tone3000 gave no download for this model");
+        callback({}, Tr("tones.tone3000GaveNoDownloadFor"));
         return;
     }
 
@@ -1366,8 +1369,7 @@ void ToneService::ImportTone3000(const tone3000::Tone& tone, const tone3000::Mod
 
         if (result.status != 200 || result.body.empty())
         {
-            finish({},
-                   result.status == 0 ? result.error : "The download failed (" + std::to_string(result.status) + ")");
+            finish({}, result.status == 0 ? result.error : Tr("tones.theDownloadFailed", {{"status", result.status}}));
             return;
         }
 
@@ -1380,7 +1382,7 @@ void ToneService::ImportTone3000(const tone3000::Tone& tone, const tone3000::Mod
 
             if (!unzipped)
             {
-                finish({}, "The download holds no model");
+                finish({}, Tr("tones.theDownloadHoldsNoModel"));
                 return;
             }
 
@@ -1397,7 +1399,7 @@ void ToneService::DownloadTone3000(const tone3000::Model& model, const std::stri
 {
     if (model.modelUrl.empty())
     {
-        callback({}, "Tone3000 gave no download for this model");
+        callback({}, Tr("tones.tone3000GaveNoDownloadFor"));
         return;
     }
 
@@ -1405,7 +1407,7 @@ void ToneService::DownloadTone3000(const tone3000::Model& model, const std::stri
         if (result.status != 200 || result.body.empty())
         {
             callback({},
-                     result.status == 0 ? result.error : "The download failed (" + std::to_string(result.status) + ")");
+                     result.status == 0 ? result.error : Tr("tones.theDownloadFailed", {{"status", result.status}}));
             return;
         }
 
@@ -1417,7 +1419,7 @@ void ToneService::DownloadTone3000(const tone3000::Model& model, const std::stri
 
             if (!unzipped)
             {
-                callback({}, "The download holds no model");
+                callback({}, Tr("tones.theDownloadHoldsNoModel"));
                 return;
             }
 
@@ -1433,7 +1435,7 @@ void ToneService::Tone3000ModelsByContentHash(const std::string& contentHash, Mo
     Tone3000Get(tone3000::OfficialUrl(tone3000::ModelLookupPath(contentHash)), [callback](const HttpResult& result) {
         if (result.status != 200)
         {
-            callback({}, result.status == 0 ? result.error : "lookup failed (" + std::to_string(result.status) + ")");
+            callback({}, result.status == 0 ? result.error : Tr("tones.lookupFailed", {{"status", result.status}}));
             return;
         }
 
@@ -1454,7 +1456,7 @@ void ToneService::Tone3000Tone(const std::string& toneId, ToneCallback callback)
         if (result.status != 200)
         {
             callback(std::nullopt,
-                     result.status == 0 ? result.error : "tone lookup failed (" + std::to_string(result.status) + ")");
+                     result.status == 0 ? result.error : Tr("tones.toneLookupFailed", {{"status", result.status}}));
             return;
         }
 
@@ -1482,7 +1484,7 @@ void ToneService::FetchRemoteRef(const tone3000::RemoteRef& ref,
             if (result.status != 200 || result.body.empty())
             {
                 finished({},
-                         result.status == 0 ? result.error : "download failed (" + std::to_string(result.status) + ")");
+                         result.status == 0 ? result.error : Tr("tones.downloadFailed", {{"status", result.status}}));
             }
             else
             {
@@ -1684,8 +1686,8 @@ void ToneService::CheckMissingModels()
 
     if (!unfetchable.empty() && mHost.toast)
     {
-        mHost.toast(unfetchable.size() == 1 ? "A model is missing"
-                                            : std::to_string(unfetchable.size()) + " models are missing",
+        mHost.toast(unfetchable.size() == 1 ? Tr("common.aModelIsMissing")
+                                            : Tr("common.modelsAreMissing", {{"count", unfetchable.size()}}),
                     JoinNames(unfetchable), false);
     }
 
@@ -1705,7 +1707,8 @@ void ToneService::CheckMissingModels()
     {
         if (mHost.toast)
         {
-            mHost.toast(names.size() == 1 ? "A model is missing" : std::to_string(names.size()) + " models are missing",
+            mHost.toast(names.size() == 1 ? Tr("common.aModelIsMissing")
+                                          : Tr("common.modelsAreMissing", {{"count", names.size()}}),
                         JoinNames(names), false);
         }
 
@@ -1713,7 +1716,7 @@ void ToneService::CheckMissingModels()
     }
 
     // Asked once: what it names is reported, so the next check skips it whatever the answer.
-    mHost.offerMissingModels("Missing Tone3000 models", tone3000::MissingModelsQuestion(names),
+    mHost.offerMissingModels(Tr("common.missingTone3000Models"), tone3000::MissingModelsQuestion(names),
                              [this, fetchable] { DownloadMissingModels(fetchable); });
 }
 
@@ -1732,7 +1735,7 @@ void ToneService::DownloadMissingModels(std::vector<tone3000::RemoteRef> refs)
 
                     if (mHost.toast)
                     {
-                        mHost.toast("Download failed", "A Tone3000 API key is needed for its models.", true);
+                        mHost.toast(Tr("common.downloadFailed"), Tr("tones.aTone3000ApiKeyIs"), true);
                     }
 
                     return;
@@ -1773,11 +1776,11 @@ void ToneService::DownloadMissingModels(std::vector<tone3000::RemoteRef> refs)
         {
             if (pending->failed.empty())
             {
-                mHost.toast("Models downloaded", JoinNames(pending->fetched), false);
+                mHost.toast(Tr("common.modelsDownloaded"), JoinNames(pending->fetched), false);
             }
             else
             {
-                mHost.toast("Some models could not be downloaded", JoinNames(pending->failed), true);
+                mHost.toast(Tr("library.someModelsCouldNotBe"), JoinNames(pending->failed), true);
             }
         }
     };

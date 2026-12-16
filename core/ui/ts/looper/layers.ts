@@ -6,6 +6,7 @@
 
 import { escapeHtml } from "../utils.js";
 import type { LooperLayer } from "./state.js";
+import { tr, trHtml } from "../i18n.js";
 
 function layerHue(order: number): number {
   return (order * 67) % 360;
@@ -28,27 +29,27 @@ export function formatLayerBalance(balance: number): string {
 function renderRow(layer: LooperLayer): string {
   const id = escapeHtml(layer.id);
   const tone = layer.retoneProgress !== undefined
-    ? `Re-amping ${Math.round(layer.retoneProgress * 100)}%`
+    ? tr("looper.reAmping", { retoneProgress: Math.round(layer.retoneProgress * 100) })
     : layer.presetName ? escapeHtml(layer.presetName) : "—";
   const toneTitle = layer.wetSource === "reamp"
-    ? "Re-amped through this preset. Click to re-amp with the current rig."
-    : "Played through this preset. Click to re-amp with the current rig.";
+    ? tr("looper.reAmpedThroughThisPreset")
+    : tr("looper.playedThroughThisPresetClick");
   const revert = layer.canRevert
-    ? `<button type="button" class="looper-layer-revert" data-looper-layer-revert title="Back to the recorded tone" aria-label="Back to the recorded tone">↺</button>`
+    ? `<button type="button" class="looper-layer-revert" data-looper-layer-revert title="${trHtml("looper.backToTheRecordedTone")}" aria-label="${trHtml("looper.backToTheRecordedTone")}">↺</button>`
     : "";
   const changed = layer.toneChanged
-    ? `<span class="looper-tone-changed" title="The preset or scene changed during this take">•</span>`
+    ? `<span class="looper-tone-changed" title="${trHtml("looper.thePresetOrSceneChanged")}">•</span>`
     : "";
-  const recording = layer.recording ? `<span class="looper-layer-rec">Recording</span>` : "";
-  const level = `<input type="range" min="0" max="2" step="0.01" value="${layer.level}" data-looper-layer-level aria-label="Level" title="Double-click to reset to 100%" />`;
-  const balance = `<input type="range" min="-1" max="1" step="0.01" value="${layer.balance}" data-looper-layer-balance aria-label="Balance" title="Double-click to center" />`;
-  const mute = `<button type="button" class="looper-layer-flag${layer.muted ? " is-on" : ""}" data-looper-layer-mute aria-pressed="${layer.muted}" title="Mute" aria-label="Mute layer">M</button>`;
-  const solo = `<button type="button" class="looper-layer-flag${layer.solo ? " is-on" : ""}" data-looper-layer-solo aria-pressed="${layer.solo}" title="Solo" aria-label="Solo layer">S</button>`;
-  const remove = `<button type="button" class="looper-layer-remove" data-looper-layer-remove title="Remove layer" aria-label="Remove layer">×</button>`;
+  const recording = layer.recording ? `<span class="looper-layer-rec">${trHtml("looper.recording")}</span>` : "";
+  const level = `<input type="range" min="0" max="2" step="0.01" value="${layer.level}" data-looper-layer-level aria-label="${trHtml("common.level")}" title="${trHtml("looper.doubleClickToResetTo")}" />`;
+  const balance = `<input type="range" min="-1" max="1" step="0.01" value="${layer.balance}" data-looper-layer-balance aria-label="${trHtml("common.balance")}" title="${trHtml("looper.doubleClickToCenter")}" />`;
+  const mute = `<button type="button" class="looper-layer-flag${layer.muted ? " is-on" : ""}" data-looper-layer-mute aria-pressed="${layer.muted}" title="${trHtml("common.mute")}" aria-label="${trHtml("looper.muteLayer")}">M</button>`;
+  const solo = `<button type="button" class="looper-layer-flag${layer.solo ? " is-on" : ""}" data-looper-layer-solo aria-pressed="${layer.solo}" title="${trHtml("common.solo")}" aria-label="${trHtml("looper.soloLayer")}">S</button>`;
+  const remove = `<button type="button" class="looper-layer-remove" data-looper-layer-remove title="${trHtml("looper.removeLayer")}" aria-label="${trHtml("looper.removeLayer")}">×</button>`;
   const exportButtons = layer.recording
     ? ""
-    : `<button type="button" class="looper-layer-export" data-looper-layer-export="riff" title="Send this layer's DI to the riff library as a take">Riff</button><button type="button" class="looper-layer-export" data-looper-layer-export="wetWav" title="Save this layer's sound as a WAV file">WAV</button>`;
-  const title = `<input type="text" class="looper-layer-title" value="${escapeHtml(layer.title)}" maxlength="80" data-looper-layer-title aria-label="Layer name" />`;
+    : `<button type="button" class="looper-layer-export" data-looper-layer-export="riff" title="${trHtml("looper.sendThisLayersDiTo")}">${trHtml("common.riff")}</button><button type="button" class="looper-layer-export" data-looper-layer-export="wetWav" title="${trHtml("looper.saveThisLayersSoundAs")}">WAV</button>`;
+  const title = `<input type="text" class="looper-layer-title" value="${escapeHtml(layer.title)}" maxlength="80" data-looper-layer-title aria-label="${trHtml("looper.layerName")}" />`;
   const retoneCue = layer.retoneProgress !== undefined || layer.recording ? "" : `<span class="looper-tone-cue" aria-hidden="true">↻</span>`;
   return `
     <div class="looper-layer-row" data-layer-id="${id}" style="--looper-layer-hue: ${layerHue(layer.order)}">
@@ -56,19 +57,19 @@ function renderRow(layer: LooperLayer): string {
       ${title}
       <button type="button" class="looper-tone-chip${layer.wetSource === "reamp" ? " is-reamped" : ""}" data-looper-layer-retone title="${escapeHtml(toneTitle)}"${layer.recording || layer.retoneProgress !== undefined ? " disabled" : ""}>${tone}${changed}${retoneCue}</button>${revert}
       ${recording}
-      <label class="looper-layer-slider">Level ${level}<span class="looper-layer-val" data-looper-layer-level-val>${formatLayerLevel(layer.level)}</span></label>
-      <label class="looper-layer-slider">Balance ${balance}<span class="looper-layer-val" data-looper-layer-balance-val>${formatLayerBalance(layer.balance)}</span></label>
+      <label class="looper-layer-slider">${trHtml("looper.level", { level })}<span class="looper-layer-val" data-looper-layer-level-val>${formatLayerLevel(layer.level)}</span></label>
+      <label class="looper-layer-slider">${trHtml("looper.balance", { balance })}<span class="looper-layer-val" data-looper-layer-balance-val>${formatLayerBalance(layer.balance)}</span></label>
       ${mute}${solo}${exportButtons}${remove}
     </div>`;
 }
 
 export function renderLooperLayers(layers: readonly LooperLayer[]): string {
   if (layers.length === 0) {
-    return `<p class="looper-layers-empty">No layers yet. Press Rec and play.</p>`;
+    return `<p class="looper-layers-empty">${trHtml("looper.noLayersYetPressRec")}</p>`;
   }
 
   const busy = layers.some((l) => l.recording || l.retoneProgress !== undefined);
-  const all = `<div class="looper-layers-head"><button type="button" class="looper-retone-all" data-looper-retone-all${busy ? " disabled" : ""}>Re-amp all with the current rig</button></div>`;
+  const all = `<div class="looper-layers-head"><button type="button" class="looper-retone-all" data-looper-retone-all${busy ? " disabled" : ""}>${trHtml("looper.reAmpAllWithThe")}</button></div>`;
   return all + layers.map(renderRow).join("");
 }
 

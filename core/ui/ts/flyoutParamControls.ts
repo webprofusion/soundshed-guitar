@@ -15,6 +15,7 @@ import { enumLabel } from "./paramLabels.js";
 import type { ParameterDef } from "./presetV2.js";
 import { buildEnumPickerButtonHtml, isPickerParam } from "./signalPath/paramsPanel/enumPicker.js";
 import { escapeHtml } from "./utils.js";
+import { tr } from "./i18n.js";
 
 /** Pixels of drag for a full sweep, whatever the parameter's span. */
 export const KNOB_SWEEP_PIXELS = 200;
@@ -53,7 +54,7 @@ export function knobStep(def: ParameterDef): number {
 
 export function formatFlyoutParamValue(value: number, def: ParameterDef): string {
   if (isSwitchParam(def)) {
-    return def.labels?.[value >= 0.5 ? 1 : 0] ?? (value >= 0.5 ? "On" : "Off");
+    return def.labels?.[value >= 0.5 ? 1 : 0] ?? (value >= 0.5 ? tr("common.on2") : tr("common.off"));
   }
   if (def.labels?.length) {
     return enumLabel(value, def.labels, def.min, def.step) ?? `${Math.round(value)}`;

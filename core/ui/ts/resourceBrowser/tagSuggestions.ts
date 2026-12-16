@@ -13,6 +13,7 @@ import { getResourceTags } from "./helpers.js";
 import { libraryPackOf } from "./libraryPacks.js";
 import { normalizeTagKey } from "./tagBar.js";
 import type { TagPillController } from "./tagPillInput.js";
+import { tr } from "../i18n.js";
 
 export interface TagSuggestionSubject {
   name: string;
@@ -208,14 +209,14 @@ export function showTagSuggestions(pill: TagPillController, anchor: HTMLElement,
 
   const label = document.createElement("span");
   label.className = "tag-suggest-label";
-  label.textContent = "Suggested";
+  label.textContent = tr("common.suggested");
   row.replaceChildren(label);
   for (const tag of suggestions) {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "tag-suggest-chip";
     chip.dataset.suggestedTag = tag;
-    chip.title = `Add the tag "${tag}"`;
+    chip.title = tr("library.addTheTag", { tag });
     chip.textContent = `+ ${tag}`;
     row.appendChild(chip);
   }

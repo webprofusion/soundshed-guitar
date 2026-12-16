@@ -6,6 +6,7 @@
 #include "config/AppConfig.generated.h"
 
 #include "dsp/FiniteCheck.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -34,22 +35,23 @@ template <typename Map> std::optional<double> Find(const Map& map, const std::st
 const std::vector<DspStatusItemInfo>& DspStatusItems()
 {
     static const std::vector<DspStatusItemInfo> items = {
-        {DspStatusItem::Peak, "peak", "Peak avg", "Peak level, averaged", "Levels"},
-        {DspStatusItem::Rms, "rms", "RMS avg", "RMS level, averaged", "Levels"},
-        {DspStatusItem::Headroom, "headroom", "Headroom avg", "Room left below 0 dBFS, averaged", "Levels"},
-        {DspStatusItem::Momentary, "momentary", "Momentary", "Momentary loudness: the last 400 ms (BS.1770)",
-         "Loudness"},
-        {DspStatusItem::ShortTerm, "shortTerm", "Short-term", "Short-term loudness: the last 3 seconds (BS.1770)",
-         "Loudness"},
-        {DspStatusItem::Integrated, "integrated", "Integrated", "Integrated loudness since this readout opened",
-         "Loudness"},
-        {DspStatusItem::Processing, "processing", "Processing avg",
-         "Processing time per block, averaged, and its share of all processing", "DSP"},
-        {DspStatusItem::Latency, "latency", "Latency", "Delay this adds to the signal", "DSP"},
-        {DspStatusItem::DspLoad, "dspLoad", "DSP load avg",
-         "Processing time as a share of each block's real time, averaged", "DSP"},
-        {DspStatusItem::DspPeak, "dspPeak", "Load peak",
-         "The heaviest single block in the last 10 seconds, as a share of its real time", "DSP"},
+        {DspStatusItem::Peak, "peak", Tr("common.peakAvg"), Tr("effects.peakLevelAveraged"), Tr("effects.levels")},
+        {DspStatusItem::Rms, "rms", Tr("common.rmsAvg"), Tr("effects.rmsLevelAveraged"), Tr("effects.levels")},
+        {DspStatusItem::Headroom, "headroom", Tr("common.headroomAvg"), Tr("effects.roomLeftBelow0Dbfs"),
+         Tr("effects.levels")},
+        {DspStatusItem::Momentary, "momentary", Tr("common.momentary"), Tr("effects.momentaryLoudnessTheLast400"),
+         Tr("common.loudness")},
+        {DspStatusItem::ShortTerm, "shortTerm", Tr("common.shortTerm"), Tr("effects.shortTermLoudnessTheLast"),
+         Tr("common.loudness")},
+        {DspStatusItem::Integrated, "integrated", Tr("common.integrated"),
+         Tr("effects.integratedLoudnessSinceThisReadout"), Tr("common.loudness")},
+        {DspStatusItem::Processing, "processing", Tr("common.processingAvg"),
+         Tr("effects.processingTimePerBlockAveraged"), Tr("effects.dsp")},
+        {DspStatusItem::Latency, "latency", Tr("common.latency"), Tr("effects.delayThisAddsToThe"), Tr("effects.dsp")},
+        {DspStatusItem::DspLoad, "dspLoad", Tr("effects.dspLoadAvg"), Tr("effects.processingTimeAsAShare"),
+         Tr("effects.dsp")},
+        {DspStatusItem::DspPeak, "dspPeak", Tr("common.loadPeak"), Tr("effects.theHeaviestSingleBlockIn"),
+         Tr("effects.dsp")},
     };
     return items;
 }
@@ -74,19 +76,18 @@ const DspStatusReadout& EffectDspStatus()
 const DspStatusReadout& OutputDspStatus()
 {
     using I = DspStatusItem;
-    static const DspStatusReadout readout{
-        settings::kUiOutputStatusItems,
-        {I::Peak, I::Rms, I::Headroom, I::Momentary, I::ShortTerm, I::Integrated, I::DspLoad, I::DspPeak, I::Processing,
-         I::Latency},
-        {I::DspLoad, I::DspPeak, I::Latency, I::Peak, I::Rms},
-        {{I::Peak, "Output peak level after the master volume, averaged"},
-         {I::Rms, "Output RMS level after the master volume, averaged"},
-         {I::Headroom, "Output room left below 0 dBFS, averaged"},
-         {I::Momentary, "Momentary loudness of the output: the last 400 ms (BS.1770)"},
-         {I::ShortTerm, "Short-term loudness of the output: the last 3 seconds (BS.1770)"},
-         {I::Integrated, "Integrated loudness of the output since this readout opened"},
-         {I::Processing, "Processing time per block for the whole chain, averaged"},
-         {I::Latency, "Delay the whole chain adds to the signal"}}};
+    static const DspStatusReadout readout{settings::kUiOutputStatusItems,
+                                          {I::Peak, I::Rms, I::Headroom, I::Momentary, I::ShortTerm, I::Integrated,
+                                           I::DspLoad, I::DspPeak, I::Processing, I::Latency},
+                                          {I::DspLoad, I::DspPeak, I::Latency, I::Peak, I::Rms},
+                                          {{I::Peak, Tr("effects.outputPeakLevelAfterThe")},
+                                           {I::Rms, Tr("effects.outputRmsLevelAfterThe")},
+                                           {I::Headroom, Tr("effects.outputRoomLeftBelow0")},
+                                           {I::Momentary, Tr("effects.momentaryLoudnessOfTheOutput")},
+                                           {I::ShortTerm, Tr("effects.shortTermLoudnessOfThe")},
+                                           {I::Integrated, Tr("effects.integratedLoudnessOfTheOutput")},
+                                           {I::Processing, Tr("effects.processingTimePerBlockFor")},
+                                           {I::Latency, Tr("effects.delayTheWholeChainAdds")}}};
     return readout;
 }
 
@@ -295,14 +296,13 @@ std::string DspStatusMeter::IntegratedTitle() const
 {
     if (!mIntegratedSeconds)
     {
-        return "Integrated loudness since this readout opened";
+        return Tr("effects.integratedLoudnessSinceThisReadout");
     }
 
     const long whole = std::max(0L, static_cast<long>(*mIntegratedSeconds));
     char duration[24];
     std::snprintf(duration, sizeof(duration), "%ld:%02ld", whole / 60, whole % 60);
-    return std::string("Integrated loudness over the last ") + duration +
-           ", since this readout opened. Close and reopen it to start again.";
+    return Tr("effects.integratedLoudnessOverTheLast", {{"seconds", duration}});
 }
 
 void DspStatusMeter::Reset()

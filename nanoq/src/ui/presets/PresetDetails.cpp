@@ -4,6 +4,7 @@
 #include "ui/shell/Shell.h"
 #include "ui/widgets/TextArea.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/PresetBrowse.h"
 #include "uiclient/PresetInspect.h"
@@ -93,13 +94,13 @@ void Shell::OpenPresetDetails(bool asNew)
         return std::make_pair(el::share(el::input_box(el::hold(box), el::rect{10.0f, 8.0f, 10.0f, 8.0f})), box);
     };
     // Save As keeps the name, as the web's: the copy is told apart by its folder or a rename.
-    auto [nameElement, nameBox] = field("My Custom Preset", preset.name);
+    auto [nameElement, nameBox] = field(Tr("presets.myCustomPreset"), preset.name);
     auto [categoryElement, categoryBox] =
-        field("User", preset.category.empty() ? std::string("User") : preset.category);
+        field(Tr("common.user"), preset.category.empty() ? std::string(Tr("common.user")) : preset.category);
 
     // The description is three rows (a textarea, rows=3), and Enter starts a new line in it.
     auto descriptionBox = std::make_shared<TextArea>(
-        preset.description, Font(Weight::Regular).size(metrics::kSmallText), "Optional description…");
+        preset.description, Font(Weight::Regular).size(metrics::kSmallText), Tr("common.optionalDescription"));
     auto descriptionElement =
         VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(descriptionBox))));
 
@@ -113,8 +114,8 @@ void Shell::OpenPresetDetails(bool asNew)
 
     // ── Save Folder ──
     auto folder = std::make_shared<PickerField>(mTheme, mIcons);
-    folder->AccessName("Save Folder");
-    folder->Set(current != nullptr ? current->name : std::string("All Presets"));
+    folder->AccessName(Tr("common.saveFolder"));
+    folder->Set(current != nullptr ? current->name : std::string(Tr("common.allPresets")));
     folder->onClick = [this, st, weak = std::weak_ptr<PickerField>(folder)] {
         const auto picker = weak.lock();
 
@@ -135,7 +136,8 @@ void Shell::OpenPresetDetails(bool asNew)
         std::vector<MenuItem> items;
         // All Presets (no folder) first, then the folders sorted by name at every level
         // (populatePresetFolderSelect).
-        items.push_back({"All Presets", st->folderId.empty(), false, [choose] { choose({}, "All Presets"); }});
+        items.push_back(
+            {Tr("common.allPresets"), st->folderId.empty(), false, [choose] { choose({}, Tr("common.allPresets")); }});
         std::function<void(const std::vector<PresetFolder>&, int)> add = [&](const std::vector<PresetFolder>& unsorted,
                                                                              int depth) {
             std::vector<const PresetFolder*> folders;
@@ -252,14 +254,15 @@ void Shell::OpenPresetDetails(bool asNew)
     };
     auto rawPeak = cell(FormatPeakDb(std::nullopt), true);
     auto designedPeak = cell(FormatPeakDb(preset.designedPeakInputDbfs), true);
-    auto apply = std::make_shared<Button>(mTheme, "Apply Current", std::function<void()>{}, Button::Style::Plain);
+    auto apply =
+        std::make_shared<Button>(mTheme, Tr("common.applyCurrent"), std::function<void()>{}, Button::Style::Plain);
     apply->TextSize(11.0f).MinWidth(104);
     apply->OnClick([this, st, designedPeak] {
         const auto peak = st->hold.Peak();
 
         if (!peak)
         {
-            ShowToast("No peak data available yet", "", false);
+            ShowToast(Tr("presets.noPeakDataAvailableYet"), "", false);
             return;
         }
 
@@ -267,18 +270,20 @@ void Shell::OpenPresetDetails(bool asNew)
         designedPeak->Set(FormatPeakDb(peak));
         mSession.Repaint(*designedPeak);
     });
-    auto peakBox =
-        Over(PadXY(14, 8,
-                   Col({FixedHeight(26, Row({cell("Raw Input Peak (10s)", false), rawPeak})),
-                        FixedHeight(32, Row({cell("Designed Peak", false), designedPeak, HGap(10), Middle(apply)}))})),
-             el::share(Surface(mTheme.ModalRaised(), mTheme.ModalRule(), 8.0f)));
+    auto peakBox = Over(PadXY(14, 8,
+                              Col({FixedHeight(26, Row({cell(Tr("presets.rawInputPeak10s"), false), rawPeak})),
+                                   FixedHeight(32, Row({cell(Tr("presets.designedPeak"), false), designedPeak, HGap(10),
+                                                        Middle(apply)}))})),
+                        el::share(Surface(mTheme.ModalRaised(), mTheme.ModalRule(), 8.0f)));
 
     // On the drop-down's fill, so the two read as one kind of field.
     const auto box = [this](Ptr element) { return FixedHeight(32, Rounded(mTheme.Tertiary(), 3.0f, element)); };
-    auto details = Col({label("Save Folder"), FixedHeight(34, folder), VGap(12), label("Preset Name"), box(nameElement),
-                        VGap(12), label("Category"), box(categoryElement), VGap(12), label("Description"),
-                        FixedHeight(64, Rounded(mTheme.Tertiary(), 3.0f, descriptionElement)), VGap(12), label("Tags"),
-                        tagSlot, VGap(12), label("Input Peak Level"), FixedHeight(74, peakBox)});
+    auto details =
+        Col({label(Tr("common.saveFolder")), FixedHeight(34, folder), VGap(12), label(Tr("common.presetName")),
+             box(nameElement), VGap(12), label(Tr("common.category")), box(categoryElement), VGap(12),
+             label(Tr("common.description")), FixedHeight(64, Rounded(mTheme.Tertiary(), 3.0f, descriptionElement)),
+             VGap(12), label(Tr("common.tags")), tagSlot, VGap(12), label(Tr("presets.inputPeakLevel")),
+             FixedHeight(74, peakBox)});
 
     // ── Advanced: the JSON, read-only, with Validate and Clean Up ──
     auto code = std::make_shared<CodeBlock>(mTheme);
@@ -299,14 +304,14 @@ void Shell::OpenPresetDetails(bool asNew)
         mSession.View().refresh();
     };
     auto validate = std::make_shared<Button>(
-        mTheme, "Validate",
+        mTheme, Tr("common.validate"),
         [st, showReport] {
             auto issues = guitarfx::uiclient::ValidatePresetJson(st->cleaned ? *st->cleaned : st->json);
-            showReport(issues.empty() ? std::vector<std::string>{"No issues found."} : issues);
+            showReport(issues.empty() ? std::vector<std::string>{Tr("presets.noIssuesFound")} : issues);
         },
         Button::Style::Plain);
     auto cleanUp = std::make_shared<Button>(
-        mTheme, "Clean Up",
+        mTheme, Tr("common.cleanUp"),
         [this, st, code, showReport] {
             auto result = guitarfx::uiclient::CleanupPresetJson(st->json);
             code->Set(result.cleaned.dump(2));
@@ -318,13 +323,15 @@ void Shell::OpenPresetDetails(bool asNew)
     validate->MinWidth(88);
     cleanUp->MinWidth(88);
     auto advanced =
-        Col({label("Preset JSON (read-only)"), FixedHeight(34, Row({validate, HGap(8), cleanUp, Stretch()})), VGap(10),
-             reportSlot, FixedHeight(380, VScroll(code))});
+        Col({label(Tr("presets.presetJsonReadOnly")), FixedHeight(34, Row({validate, HGap(8), cleanUp, Stretch()})),
+             VGap(10), reportSlot, FixedHeight(380, VScroll(code))});
 
     // ── The tabs (.preset-modal-tabs) ──
     auto panel = MakeSlot();
-    auto detailsTab = std::make_shared<Button>(mTheme, "Details", std::function<void()>{}, Button::Style::Flat);
-    auto advancedTab = std::make_shared<Button>(mTheme, "Advanced", std::function<void()>{}, Button::Style::Flat);
+    auto detailsTab =
+        std::make_shared<Button>(mTheme, Tr("common.details"), std::function<void()>{}, Button::Style::Flat);
+    auto advancedTab =
+        std::make_shared<Button>(mTheme, Tr("common.advanced"), std::function<void()>{}, Button::Style::Flat);
     const auto show = [this, st, panel, details, advanced, d = detailsTab.get(), a = advancedTab.get()](int tab) {
         st->tab = tab;
         d->Selected(tab == 0);
@@ -349,7 +356,7 @@ void Shell::OpenPresetDetails(bool asNew)
 
         if (details.name.empty())
         {
-            ShowToast("Error", "Preset name is required", true);
+            ShowToast(Tr("common.error"), Tr("presets.presetNameIsRequired"), true);
             return;
         }
 
@@ -365,7 +372,7 @@ void Shell::OpenPresetDetails(bool asNew)
 
         if (!asNew)
         {
-            ShowToast("Preset updated", details.name, false);
+            ShowToast(Tr("presets.presetUpdated"), details.name, false);
         }
     };
 
@@ -379,13 +386,14 @@ void Shell::OpenPresetDetails(bool asNew)
         };
     }
 
-    ShowDialog({.title = asNew ? "Save Preset As" : "Overwrite Preset",
-                .body = Col({FixedHeight(32, Row({detailsTab, HGap(6), advancedTab, Stretch()})), VGap(12), panel}),
-                .actions = {DialogButton(
-                                "Cancel", [this] { CloseOverlay(); }, false),
-                            DialogButton(asNew ? "Save New Preset" : "Overwrite Preset", save, true)},
-                .width = 560.0f,
-                .height = kDialogHeaderHeight + kDialogFooterHeight + 36.0f + 44.0f + 536.0f});
+    ShowDialog(
+        {.title = asNew ? Tr("presets.savePresetAs") : Tr("common.overwritePreset"),
+         .body = Col({FixedHeight(32, Row({detailsTab, HGap(6), advancedTab, Stretch()})), VGap(12), panel}),
+         .actions = {DialogButton(
+                         Tr("common.cancel"), [this] { CloseOverlay(); }, false),
+                     DialogButton(asNew ? Tr("presets.saveNewPreset") : Tr("common.overwritePreset"), save, true)},
+         .width = 560.0f,
+         .height = kDialogHeaderHeight + kDialogFooterHeight + 36.0f + 44.0f + 536.0f});
 
     // The raw input's peak follows the meters while the dialog is open.
     mInstrumentSubs.push_back(mSession.Client().Subscribe(guitarfx::uiclient::Topic::Telemetry, [this, st, rawPeak] {

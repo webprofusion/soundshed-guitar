@@ -10,6 +10,7 @@ import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
 import { normalizeTagKey } from "../resourceBrowser/tagBar.js";
 import type { AppSettingValue } from "../types.js";
 import { AppSetting } from "../generated/appConfig.js";
+import { tr } from "../i18n.js";
 
 export const SAVED_LIBRARY_FILTERS_SETTING = AppSetting.resourcesSavedFilters;
 const MAX_SAVED_FILTERS = 24;
@@ -63,7 +64,7 @@ export function sameLibraryFilter(a: LibraryFilterState, b: LibraryFilterState):
 }
 
 const TYPE_LABELS: Record<string, string> = { nam: "Models", ir: "IRs" };
-const USAGE_LABELS: Record<string, string> = { used: "In use", unused: "Unused", missing: "File not found" };
+const USAGE_LABELS: Record<string, string> = { used: tr("common.inUse2"), unused: tr("common.unused"), missing: tr("library.fileNotFound") };
 const SOURCE_LABELS: Record<string, string> = { "built-in": "Built-in", local: "Local", tone3000: "Tone3000", imported: "Imported" };
 
 /** What a filter keeps, in a few words: the name it is offered under, and a chip's tooltip. */
@@ -79,7 +80,7 @@ export function describeLibraryFilter(filter: LibraryFilterState): string {
     ...filter.tags.map((tag) => `#${tag}`),
     filter.query.trim() ? `"${filter.query.trim()}"` : "",
   ].filter(Boolean);
-  return parts.length ? parts.join(" ") : "Everything";
+  return parts.length ? parts.join(" ") : tr("common.everything");
 }
 
 function asText(value: AppSettingValue | undefined, fallback: string): string {

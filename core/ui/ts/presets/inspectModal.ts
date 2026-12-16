@@ -7,6 +7,7 @@ import { stripLegacyGlobals } from "../presets/sanitize.js";
 import { clonePreset, uiState } from "../state.js";
 import type { Preset } from "../types.js";
 import { cleanupPresetForUi, stripGlobalSignalChainForSave, validatePresetForUi } from "./validate.js";
+import { tr } from "../i18n.js";
 
 export function getPresetForModal(): Preset | null {
   const activePreset = uiState.presetCache.get(uiState.activePresetId ?? "") ?? null;
@@ -64,7 +65,7 @@ export function updatePresetModalReport(lines: string[]): void {
   if (!report) {
     return;
   }
-  report.textContent = lines.length ? lines.join("\n") : "No issues found.";
+  report.textContent = lines.length ? lines.join("\n") : tr("presets.noIssuesFound");
 }
 
 export function initPresetModalAdvancedActions(modal: HTMLElement): void {
@@ -85,7 +86,7 @@ export function initPresetModalAdvancedActions(modal: HTMLElement): void {
   cleanupBtn?.addEventListener("click", () => {
     const preset = getPresetForModal();
     if (!preset) {
-      updatePresetModalReport(["No preset loaded."]);
+      updatePresetModalReport([tr("presets.noPresetLoaded")]);
       return;
     }
     const result = cleanupPresetForUi(preset);
@@ -93,14 +94,14 @@ export function initPresetModalAdvancedActions(modal: HTMLElement): void {
     updatePresetModalJson(result.cleaned);
     const reportLines: string[] = [];
     if (result.removedKeys.length) {
-      reportLines.push(`Removed fields: ${result.removedKeys.sort().join(", ")}`);
+      reportLines.push(tr("presets.removedFields", { sort: result.removedKeys.sort().join(", ") }));
     }
     if (result.normalizedAliases > 0) {
-      reportLines.push(`Normalized resource ref aliases: ${result.normalizedAliases}`);
+      reportLines.push(tr("presets.normalizedResourceRefAliases", { normalizedAliases: result.normalizedAliases }));
     }
     if (result.removedGlobalEq) {
-      reportLines.push("Removed default global EQ node.");
+      reportLines.push(tr("presets.removedDefaultGlobalEqNode"));
     }
-    updatePresetModalReport(reportLines.length ? reportLines : ["No unused fields removed."]);
+    updatePresetModalReport(reportLines.length ? reportLines : [tr("presets.noUnusedFieldsRemoved")]);
   });
 }

@@ -4,6 +4,7 @@
 
 #include "ui/effects/LayoutEditor.h"
 
+#include "ui/UiText.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 #include "uiclient/EffectLayouts.h"
@@ -26,12 +27,16 @@ struct PreviewPanelPreset
     float height;
 };
 
-constexpr PreviewPanelPreset kPreviewPanels[] = {
-    {"Narrow", 360.0f, 480.0f},
-    {"Laptop", 760.0f, 520.0f},
-    {"Desktop", 1200.0f, 700.0f},
-    {"Large", 1800.0f, 1000.0f},
-};
+const auto& PreviewPanels()
+{
+    static const PreviewPanelPreset kPanels[] = {
+        {Tr("layouts.narrow"), 360.0f, 480.0f},
+        {Tr("layouts.laptop"), 760.0f, 520.0f},
+        {Tr("layouts.desktop"), 1200.0f, 700.0f},
+        {Tr("layouts.large"), 1800.0f, 1000.0f},
+    };
+    return kPanels;
+}
 
 /// A fixed-size panel frame showing how the scaled layout sits inside the panel dimensions.
 class SizePreviewFrame final : public el::element
@@ -108,7 +113,8 @@ class BackdropStubBox final : public el::element
         cnv.stroke_style(mTheme.Accent().opacity(0.6f));
         cnv.line_width(1.0f);
         cnv.stroke_round_rect(b.inset(0.5f, 0.5f), 6.0f);
-        FillText(cnv, "Standard controls", Font(Weight::Medium).size(12.0f), mTheme.TextMuted(), b, HAlign::Centre);
+        FillText(cnv, Tr("common.standardControls"), Font(Weight::Medium).size(12.0f), mTheme.TextMuted(), b,
+                 HAlign::Centre);
     }
 
   private:
@@ -137,7 +143,7 @@ void Shell::OpenLayoutSizePreview()
 
     st->sizePreviewOpen = true;
     const int idx = std::clamp(st->sizePreviewPreset, 0, 3);
-    const auto& preset = kPreviewPanels[idx];
+    const auto& preset = PreviewPanels()[idx];
     const auto layout = ParseEffectLayout(st->draft);
     const float availW = std::max(1.0f, preset.width - 24.0f);
     const float availH = std::max(1.0f, preset.height - 24.0f);
@@ -192,7 +198,7 @@ void Shell::OpenLayoutSizePreview()
             if (const int edge = ChooseLayoutRendition(it->second, drawnW, dpr); edge > 0)
             {
                 const std::string name = it->second.fileName.empty() ? imageId : it->second.fileName;
-                copyNotes.push_back(name + " at " + std::to_string(edge) + " px");
+                copyNotes.push_back(Tr("layouts.atPx", {{"name", name}, {"edge", edge}}));
             }
         }
     }
@@ -218,8 +224,8 @@ void Shell::OpenLayoutSizePreview()
     for (int i = 0; i < 4; ++i)
     {
         char cap[48];
-        std::snprintf(cap, sizeof(cap), "%s (%d\xC3\x97%d)", kPreviewPanels[i].name,
-                      static_cast<int>(kPreviewPanels[i].width), static_cast<int>(kPreviewPanels[i].height));
+        std::snprintf(cap, sizeof(cap), "%s (%d\xC3\x97%d)", PreviewPanels()[i].name,
+                      static_cast<int>(PreviewPanels()[i].width), static_cast<int>(PreviewPanels()[i].height));
         auto btn = std::make_shared<IconButton>(mTheme, mIcons, "",
                                                 i == idx ? IconButton::Look::Primary : IconButton::Look::Boxed);
         btn->Size(MeasureTextWidth(cap, Font(Weight::Medium).size(11.0f)) + 16.0f, 28.0f).Label(cap, 11.0f);
@@ -246,9 +252,9 @@ void Shell::OpenLayoutSizePreview()
 
     const auto viewSize = ViewSize();
     DialogParts dialog;
-    dialog.title = "Preview at panel size";
+    dialog.title = Tr("layouts.previewAtPanelSize2");
     dialog.body = std::move(body);
-    dialog.actions = {DialogButton("Close", [this] { CloseLayoutSizePreview(); }, false)};
+    dialog.actions = {DialogButton(Tr("common.close"), [this] { CloseLayoutSizePreview(); }, false)};
     dialog.onClose = [this] { CloseLayoutSizePreview(); };
     dialog.width = std::clamp(viewSize.x - 48.0f, 520.0f, 1280.0f);
     dialog.height = std::clamp(viewSize.y - 48.0f, 420.0f, 820.0f);

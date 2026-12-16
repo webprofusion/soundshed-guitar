@@ -1,3 +1,4 @@
+use soundshed_nano_rune_ui::i18n::tr;
 use soundshed_nano_rune_ui::app_config;
 use rune::AppSpec;
 use soundshed_nano_rune_ui::app_state::AppState;
@@ -13,7 +14,7 @@ fn main() {
     #[cfg(target_os = "ios")]
     soundshed_nano_rune_ui::small_alloc::SmallAlloc::cache_this_thread();
     rune::run(AppSpec::<AppState> {
-        title: "Soundshed Nano (Rune)",
+        title: tr("app.soundshedNanoRune"),
         size: (1280.0, 820.0),
         min_size: Some((640.0, 420.0)),
         init: AppState::new,
@@ -308,16 +309,16 @@ fn main() {
                         id: "riff-1".into(),
                         take_id: "take-1".into(),
                         preferred_take_id: "take-1".into(),
-                        title: "Drop C Verse Chug".into(),
+                        title: tr("app.dropCVerseChug").into(),
                         tempo_bpm: 136.0,
                         time_sig_num: 4,
                         time_sig_den: 4,
                         duration_sec: 14.2,
                         favorite: true,
                         used: true,
-                        song_title: "Iron Horizon".into(),
+                        song_title: tr("app.ironHorizon").into(),
                         preset_id: s.client.preset_list.first().map(|p| p.id.clone()).unwrap_or_default(),
-                        notes: "Palm muted intro transitioning to open octave chorus".into(),
+                        notes: tr("app.palmMutedIntroTransitioningTo").into(),
                         tags: vec!["metal".into(), "drop-c".into(), "rhythm".into()],
                         takes: vec![
                             soundshed_nano_rune_ui::model_ext::RiffTake { id: "take-1".into(), tempo_bpm: 136.0, time_sig_num: 4, time_sig_den: 4, duration_sec: 14.2, ..Default::default() },
@@ -329,7 +330,7 @@ fn main() {
                         id: "riff-2".into(),
                         take_id: "take-3".into(),
                         preferred_take_id: "take-3".into(),
-                        title: "Ambient Clean Arpeggio".into(),
+                        title: tr("app.ambientCleanArpeggio").into(),
                         tempo_bpm: 92.0,
                         time_sig_num: 6,
                         time_sig_den: 8,

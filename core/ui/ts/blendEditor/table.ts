@@ -8,6 +8,7 @@ import { BLEND_PARAM_SPECS, denormalizeBlendValue, getBlendParamSpec } from "../
 import type { ResourceLibrary } from "../types.js";
 import { escapeHtml } from "../utils.js";
 import { libraryModel, modelArchitecture, MAX_LEVEL_TRIM_DB, MIN_LEVEL_TRIM_DB, type BlendEditState, type BlendWarning } from "./editState.js";
+import { tr, trHtml } from "../i18n.js";
 
 /** A captured value as the table shows it: the parameter's own scale, to one decimal. */
 export function formatParamValue(value: number | undefined, paramId: string): string {
@@ -27,13 +28,13 @@ function renderHeader(state: BlendEditState): string {
         <th class="blend-col-param" scope="col">
           <span>${escapeHtml(label)}</span>
           <button class="blend-param-remove" type="button" data-param-id="${escapeHtml(paramId)}"
-                  title="Remove ${escapeHtml(label)}" aria-label="Remove ${escapeHtml(label)}">×</button>
+                  title="${trHtml("common.remove2", { label: escapeHtml(label) })}" aria-label="${trHtml("common.remove2", { label: escapeHtml(label) })}">×</button>
         </th>`;
     })
     .join("");
   const addParam = state.axis === "params" && unused.length
     ? `<th class="blend-col-add" scope="col">
-         <select class="blend-param-add" aria-label="Add a parameter" title="Add a parameter">
+         <select class="blend-param-add" aria-label="${trHtml("blends.addAParameter")}" title="${trHtml("blends.addAParameter")}">
            <option value="">+</option>
            ${unused.map((spec) => `<option value="${escapeHtml(spec.id)}">${escapeHtml(spec.label)}</option>`).join("")}
          </select>
@@ -43,18 +44,18 @@ function renderHeader(state: BlendEditState): string {
   return `
     <thead>
       <tr>
-        <th class="blend-col-model" scope="col">Model</th>
+        <th class="blend-col-model" scope="col">${trHtml("common.model")}</th>
         ${paramHeaders}
         ${addParam}
-        <th class="blend-col-level" scope="col" title="Level trim in dB">Level</th>
-        <th class="blend-col-actions" scope="col" aria-label="Actions"></th>
+        <th class="blend-col-level" scope="col" title="${trHtml("blends.levelTrimInDb")}">${trHtml("common.level")}</th>
+        <th class="blend-col-actions" scope="col" aria-label="${trHtml("common.actions")}"></th>
       </tr>
     </thead>`;
 }
 
 export function renderBlendTable(state: BlendEditState, library: ResourceLibrary): string {
   if (!state.rows.length) {
-    return `<div class="blend-table-empty">No models yet. Add models to start the blend.</div>`;
+    return `<div class="blend-table-empty">${trHtml("blends.noModelsYetAddModels")}</div>`;
   }
 
   const params = state.axis === "params" ? state.params : [];
@@ -64,7 +65,7 @@ export function renderBlendTable(state: BlendEditState, library: ResourceLibrary
   const body = state.rows
     .map((row, index) => {
       const model = libraryModel(library, row.id);
-      const name = model?.name?.trim() || `Missing: ${row.id}`;
+      const name = model?.name?.trim() || tr("blends.missing", { row: row.id });
       const cells = params
         .map((paramId) => {
           const spec = getBlendParamSpec(paramId);
@@ -73,13 +74,13 @@ export function renderBlendTable(state: BlendEditState, library: ResourceLibrary
             <td class="blend-cell-param">
               <input class="blend-cell-value" type="number" inputmode="decimal" step="0.1"
                      min="${spec?.min ?? 0}" max="${spec?.max ?? 10}" data-index="${index}" data-param-id="${escapeHtml(paramId)}"
-                     value="${escapeHtml(formatParamValue(row.values[paramId], paramId))}" aria-label="${escapeHtml(label)} for ${escapeHtml(name)}" />
+                     value="${escapeHtml(formatParamValue(row.values[paramId], paramId))}" aria-label="${trHtml("blends.for", { label: escapeHtml(label), name: escapeHtml(name) })}" />
             </td>`;
         })
         .join("");
       const order = sweep
-        ? `<button class="blend-row-move" type="button" data-index="${index}" data-move="-1" title="Move up" aria-label="Move up" ${index === 0 ? "disabled" : ""}>↑</button>
-           <button class="blend-row-move" type="button" data-index="${index}" data-move="1" title="Move down" aria-label="Move down" ${index === state.rows.length - 1 ? "disabled" : ""}>↓</button>`
+        ? `<button class="blend-row-move" type="button" data-index="${index}" data-move="-1" title="${trHtml("common.moveUp")}" aria-label="${trHtml("common.moveUp")}" ${index === 0 ? "disabled" : ""}>↑</button>
+           <button class="blend-row-move" type="button" data-index="${index}" data-move="1" title="${trHtml("common.moveDown")}" aria-label="${trHtml("common.moveDown")}" ${index === state.rows.length - 1 ? "disabled" : ""}>↓</button>`
         : "";
       return `
         <tr data-index="${index}">
@@ -94,11 +95,11 @@ export function renderBlendTable(state: BlendEditState, library: ResourceLibrary
           <td class="blend-cell-level">
             <input class="blend-cell-trim" type="number" inputmode="decimal" step="0.5" min="${MIN_LEVEL_TRIM_DB}" max="${MAX_LEVEL_TRIM_DB}"
                    data-index="${index}" value="${escapeHtml(row.levelTrimDb ? String(row.levelTrimDb) : "")}" placeholder="0"
-                   aria-label="Level trim in dB for ${escapeHtml(name)}" />
+                   aria-label="${trHtml("blends.levelTrimInDbFor", { name: escapeHtml(name) })}" />
           </td>
           <td class="blend-cell-actions">
             ${order}
-            <button class="blend-row-remove" type="button" data-index="${index}" title="Remove from blend" aria-label="Remove ${escapeHtml(name)}">×</button>
+            <button class="blend-row-remove" type="button" data-index="${index}" title="${trHtml("blends.removeFromBlend")}" aria-label="${trHtml("common.remove2", { label: escapeHtml(name) })}">×</button>
           </td>
         </tr>`;
     })
@@ -113,7 +114,7 @@ export function renderBlendWarnings(warnings: BlendWarning[]): string {
       <li class="blend-editor-warning">
         <span>${escapeHtml(warning.text)}</span>
         ${warning.action === "split-voicings"
-          ? `<button class="blend-warning-action" type="button" data-action="split-voicings">Split by voicing</button>`
+          ? `<button class="blend-warning-action" type="button" data-action="split-voicings">${trHtml("blends.splitByVoicing2")}</button>`
           : ""}
       </li>`)
     .join("");

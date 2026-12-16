@@ -1,26 +1,26 @@
 <div id="layout-designer-modal" class="modal" style="display: none;">
       <div class="modal-content layout-designer-content">
         <div class="modal-header">
-          <h3 id="layout-designer-title">Layout Designer</h3>
+          <h3 id="layout-designer-title">{{layouts.layoutDesigner}}</h3>
           <button class="modal-close" id="layout-designer-close">×</button>
         </div>
 
         <!-- Toolbar -->
         <div class="layout-designer-toolbar">
           <div class="layout-designer-toolbar-group">
-            <span class="layout-designer-toolbar-label">Name:</span>
+            <span class="layout-designer-toolbar-label">{{layouts.name}}</span>
             <input
               type="text"
               id="layout-designer-name"
               class="layout-designer-name-input"
               maxlength="60"
               spellcheck="false"
-              placeholder="Untitled layout"
-              title="Layout name — shown in the layout picker and layout library"
-              aria-label="Layout name">
+              placeholder="{{layouts.untitledLayout}}"
+              title="{{layouts.layoutNameShownInThe}}"
+              aria-label="{{common.layoutName}}">
           </div>
           <div class="layout-designer-toolbar-group">
-            <span class="layout-designer-toolbar-label">Size:</span>
+            <span class="layout-designer-toolbar-label">{{layouts.size}}</span>
             <div class="layout-dimensions-inputs">
               <label>W<input type="number" id="layout-designer-width" min="200" max="4096" step="8"></label>
               <span class="dimension-separator">×</span>
@@ -28,66 +28,66 @@
             </div>
           </div>
           <div class="layout-designer-toolbar-group">
-            <button class="btn btn-secondary btn-sm" id="layout-designer-undo" disabled title="Undo (Ctrl+Z)">
+            <button class="btn btn-secondary btn-sm" id="layout-designer-undo" disabled title="{{layouts.undoCtrlZ}}">
               <ssg-icon name="ui-undo"></ssg-icon>
-              Undo
+              {{common.undo}}
             </button>
-            <button class="btn btn-secondary btn-sm" id="layout-designer-redo" disabled title="Redo (Ctrl+Y)">
+            <button class="btn btn-secondary btn-sm" id="layout-designer-redo" disabled title="{{layouts.redoCtrlY}}">
               <ssg-icon name="ui-redo"></ssg-icon>
-              Redo
+              {{common.redo}}
             </button>
           </div>
           <div class="layout-designer-toolbar-group">
-            <button id="layout-designer-grid-toggle" class="btn btn-secondary btn-sm active" title="Toggle Grid (G)">
+            <button id="layout-designer-grid-toggle" class="btn btn-secondary btn-sm active" title="{{layouts.toggleGridG}}">
               <ssg-icon name="ui-grid"></ssg-icon>
-              Grid
+              {{layouts.grid}}
             </button>
-            <button class="btn btn-secondary btn-sm" id="layout-designer-preview-toggle" title="Preview Mode (P)">
+            <button class="btn btn-secondary btn-sm" id="layout-designer-preview-toggle" title="{{layouts.previewModeP}}">
               <ssg-icon name="ui-eye" stroke-width="1.5"></ssg-icon>
-              Preview
+              {{common.preview}}
             </button>
           </div>
           <div class="layout-designer-toolbar-group">
-            <label class="layout-designer-checkbox-label" title="Use the standard controls instead of positioned controls. The layout provides only the visual backdrop.">
+            <label class="layout-designer-checkbox-label" title="{{layouts.useTheStandardControlsInstead}}">
               <input type="checkbox" id="layout-designer-use-default-controls">
-              Default Controls
+              {{layouts.defaultControls}}
             </label>
           </div>
           <div class="layout-designer-toolbar-group">
-            <button class="btn btn-secondary btn-sm" id="layout-designer-reset" title="Reset to Default Layout">
+            <button class="btn btn-secondary btn-sm" id="layout-designer-reset" title="{{layouts.resetToDefaultLayout}}">
               <ssg-icon name="ui-reset"></ssg-icon>
-              Reset
+              {{common.reset}}
             </button>
           </div>
           <div class="layout-designer-toolbar-group layout-designer-zoom-group">
-            <button class="btn btn-secondary btn-sm" id="layout-designer-zoom-out" title="Zoom Out">
+            <button class="btn btn-secondary btn-sm" id="layout-designer-zoom-out" title="{{layouts.zoomOut}}">
               <ssg-icon name="ui-zoom-out"></ssg-icon>
             </button>
             <span id="layout-designer-zoom-label" class="layout-designer-zoom-value">100%</span>
-            <button class="btn btn-secondary btn-sm" id="layout-designer-zoom-in" title="Zoom In">
+            <button class="btn btn-secondary btn-sm" id="layout-designer-zoom-in" title="{{layouts.zoomIn}}">
               <ssg-icon name="ui-zoom-in"></ssg-icon>
             </button>
-            <button class="btn btn-secondary btn-sm" id="layout-designer-zoom-reset" title="Reset Zoom to 100%">1:1</button>
+            <button class="btn btn-secondary btn-sm" id="layout-designer-zoom-reset" title="{{layouts.resetZoomTo100}}">1:1</button>
           </div>
         </div>
 
         <div class="layout-designer-body">
           <!-- Add tools: icons down the left of the canvas -->
-          <div class="layout-designer-tool-rail" role="toolbar" aria-orientation="vertical" aria-label="Add to layout">
-            <button type="button" class="layout-designer-tool" id="layout-designer-add-label" title="Add Text Label">
+          <div class="layout-designer-tool-rail" role="toolbar" aria-orientation="vertical" aria-label="{{layouts.addToLayout}}">
+            <button type="button" class="layout-designer-tool" id="layout-designer-add-label" title="{{layouts.addTextLabel}}">
               <ssg-icon name="ui-text"></ssg-icon>
             </button>
-            <button type="button" class="layout-designer-tool" id="layout-designer-add-control" title="Add Parameter Control">
+            <button type="button" class="layout-designer-tool" id="layout-designer-add-control" title="{{layouts.addParameterControl}}">
               <ssg-icon name="ui-add-control"></ssg-icon>
             </button>
-            <button type="button" class="layout-designer-tool" id="layout-designer-add-rect" title="Add Rectangle Overlay">
+            <button type="button" class="layout-designer-tool" id="layout-designer-add-rect" title="{{layouts.addRectangleOverlay}}">
               <ssg-icon name="ui-add-rectangle"></ssg-icon>
             </button>
             <span class="layout-designer-tool-divider" aria-hidden="true"></span>
-            <button type="button" class="layout-designer-tool" id="layout-designer-add-bg" title="Add Background Image">
+            <button type="button" class="layout-designer-tool" id="layout-designer-add-bg" title="{{layouts.addBackgroundImage}}">
               <ssg-icon name="ui-image"></ssg-icon>
             </button>
-            <button type="button" class="layout-designer-tool" id="layout-designer-add-color-bg" title="Add Color/Gradient Background">
+            <button type="button" class="layout-designer-tool" id="layout-designer-add-color-bg" title="{{layouts.addColorGradientBackground}}">
               <ssg-icon name="ui-add-background"></ssg-icon>
             </button>
           </div>
@@ -104,12 +104,12 @@
 
           <!-- Properties Sidebar -->
           <div id="layout-designer-sidebar" class="layout-designer-sidebar">
-            <div class="layout-designer-sidebar-header">Layers</div>
-            <div id="layout-designer-layers" class="layout-designer-layers" aria-label="Layers"></div>
-            <div class="layout-designer-sidebar-header">Properties</div>
+            <div class="layout-designer-sidebar-header">{{common.layers}}</div>
+            <div id="layout-designer-layers" class="layout-designer-layers" aria-label="{{common.layers}}"></div>
+            <div class="layout-designer-sidebar-header">{{common.properties}}</div>
             <div id="layout-designer-sidebar-content" class="layout-designer-sidebar-content">
               <div class="layout-designer-sidebar-empty">
-                Select a control or label to edit its properties
+                {{layouts.selectAControlOrLabel}}
               </div>
             </div>
           </div>
@@ -117,15 +117,15 @@
 
         <div class="modal-footer layout-designer-footer">
           <div class="layout-designer-footer-left">
-            <button class="btn btn-secondary" id="layout-designer-export">Export…</button>
-            <button class="btn btn-secondary" id="layout-designer-import">Import…</button>
-            <button class="btn btn-secondary" id="layout-designer-duplicate" title="Carry on as a new copy of this layout; the original keeps its last save">Duplicate</button>
+            <button class="btn btn-secondary" id="layout-designer-export">{{layouts.export}}</button>
+            <button class="btn btn-secondary" id="layout-designer-import">{{common.import}}</button>
+            <button class="btn btn-secondary" id="layout-designer-duplicate" title="{{layouts.carryOnAsANew}}">{{common.duplicate}}</button>
             <input type="file" id="layout-designer-import-file" accept=".zip,.sgfxlayout.zip" style="display: none;" />
           </div>
           <div class="layout-designer-footer-right">
-            <button class="btn btn-secondary layout-danger-btn" id="layout-designer-delete" hidden>Delete</button>
-            <button class="btn btn-secondary" id="layout-designer-cancel">Cancel</button>
-            <button class="btn btn-primary" id="layout-designer-save">Save Layout</button>
+            <button class="btn btn-secondary layout-danger-btn" id="layout-designer-delete" hidden>{{common.delete}}</button>
+            <button class="btn btn-secondary" id="layout-designer-cancel">{{common.cancel}}</button>
+            <button class="btn btn-primary" id="layout-designer-save">{{common.saveLayout}}</button>
           </div>
         </div>
       </div>

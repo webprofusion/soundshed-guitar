@@ -2,9 +2,8 @@
  * The update check, from the server's answer to what the user sees: the header's
  * update button, and the dialog it opens. Uses the real header and dialog markup.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readPagePart } from "./pageParts";
 
 vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotification: vi.fn() }));
 
@@ -17,7 +16,7 @@ window.IPlugSendMsg = (raw: string) => {
   }
 };
 
-const fragment = (path: string) => readFileSync(join(__dirname, "..", "ui-components", path), "utf8");
+const fragment = (path: string) => readPagePart(path);
 
 /** A fresh module graph each time: the check latches once per session. */
 async function load(appSettings: Record<string, unknown> = { "app.instanceId": "test-instance" }) {

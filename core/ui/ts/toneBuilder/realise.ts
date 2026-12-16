@@ -27,6 +27,7 @@ import { presetDescription } from "./text.js";
 import type { SceneBalance, SceneMeasure } from "./levels.js";
 import type { PresetCollection, PresetSpec } from "./types.js";
 import type { ProposalFallback, ProposalNode, ProposalResourceRef, ProposalSplit, ToneProposal } from "./jobTypes.js";
+import { tr } from "../i18n.js";
 
 /** Fetches a capture's file from its provider. */
 type CaptureFetcher = (ref: ProposalResourceRef) => Promise<{ data: ArrayBuffer; metadata: Record<string, string> }>;
@@ -100,7 +101,7 @@ export function captureFileName(ref: Pick<ProposalResourceRef, "title" | "key">,
 async function fetchCapture(ref: ProposalResourceRef): Promise<void> {
   const fetcher = FETCHERS[ref.provider];
   if (!fetcher) {
-    throw new Error(`Captures from ${ref.provider} cannot be downloaded by this version of the app`);
+    throw new Error(tr("toneBuilder.capturesFromCannotBeDownloaded", { provider: ref.provider }));
   }
   const { data, metadata } = await fetcher(ref);
   const extension = ref.type === "ir" ? ".wav" : ".nam";

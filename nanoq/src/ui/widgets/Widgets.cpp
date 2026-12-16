@@ -1,5 +1,6 @@
 #include "ui/widgets/Widgets.h"
 
+#include "ui/UiText.h"
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/Layout.h"
@@ -581,7 +582,7 @@ std::optional<AccessInfo> MeterBar::DescribeStatic() const
 {
     AccessInfo info;
     info.role = AccessRole::Meter;
-    info.name = mName.empty() ? std::string("Level") : mName;
+    info.name = mName.empty() ? std::string(Tr("common.level")) : mName;
     // Whole decibels: a reader polling it hears a number that holds still long enough to say.
     const double db = std::round(mPeakDb);
     info.value = db <= -60.0 ? std::string("silent") : std::to_string(static_cast<int>(db)) + " dB";

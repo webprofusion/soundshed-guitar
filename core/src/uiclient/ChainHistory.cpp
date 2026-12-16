@@ -1,5 +1,6 @@
 #include "uiclient/ChainHistory.h"
 
+#include "uiclient/Strings.h"
 #include "util/PathEncoding.h"
 
 #include <nlohmann/json.hpp>
@@ -238,7 +239,7 @@ std::string DescribeGraphChange(const SignalGraph* from, const SignalGraph& to, 
 {
     if (from == nullptr)
     {
-        return "Chain edit";
+        return Tr("effects.chainEdit");
     }
 
     std::set<std::string> fromIds, toIds;
@@ -257,7 +258,7 @@ std::string DescribeGraphChange(const SignalGraph* from, const SignalGraph& to, 
     {
         if (fromIds.count(node.id) == 0)
         {
-            return "Add " + LabelFor(&node, label);
+            return Tr("common.add2", {{"count", LabelFor(&node, label)}});
         }
     }
 
@@ -265,7 +266,7 @@ std::string DescribeGraphChange(const SignalGraph* from, const SignalGraph& to, 
     {
         if (toIds.count(node.id) == 0)
         {
-            return "Remove " + LabelFor(&node, label);
+            return Tr("common.remove2", {{"label", LabelFor(&node, label)}});
         }
     }
 
@@ -273,7 +274,7 @@ std::string DescribeGraphChange(const SignalGraph* from, const SignalGraph& to, 
     {
         if (const auto* before = from->FindNode(node.id); before != nullptr && before->type != node.type)
         {
-            return "Replace " + LabelFor(&node, label);
+            return Tr("common.replace", {{"name", LabelFor(&node, label)}});
         }
     }
 
@@ -281,7 +282,7 @@ std::string DescribeGraphChange(const SignalGraph* from, const SignalGraph& to, 
     {
         if (from->nodes[i].id != to.nodes[i].id)
         {
-            return "Reorder chain";
+            return Tr("effects.reorderChain");
         }
     }
 
@@ -297,7 +298,7 @@ std::string DescribeGraphChange(const SignalGraph* from, const SignalGraph& to, 
 
         if (before > 1 && after > 1 && before != after)
         {
-            return LabelFor(&node, label) + ": " + std::to_string(after) + " branches";
+            return Tr("effects.branches", {{"resolve", LabelFor(&node, label)}, {"after", after}});
         }
     }
 
@@ -305,7 +306,7 @@ std::string DescribeGraphChange(const SignalGraph* from, const SignalGraph& to, 
     {
         if (const auto* before = from->FindNode(node.id); before != nullptr && before->title != node.title)
         {
-            return "Rename " + LabelFor(&node, label);
+            return Tr("effects.rename", {{"resolveLabel", LabelFor(&node, label)}});
         }
     }
 
@@ -313,17 +314,17 @@ std::string DescribeGraphChange(const SignalGraph* from, const SignalGraph& to, 
 
     if (!changes)
     {
-        return "Chain edit";
+        return Tr("effects.chainEdit");
     }
 
     if (changes->empty())
     {
-        return "No change";
+        return Tr("effects.noChange");
     }
 
     if (changes->size() > 1)
     {
-        return "Edit " + std::to_string(changes->size()) + " effects";
+        return Tr("effects.editEffects", {{"count", changes->size()}});
     }
 
     const auto& first = changes->front();
@@ -347,7 +348,7 @@ std::string DescribeGraphChange(const SignalGraph* from, const SignalGraph& to, 
 void ChainHistory::Reset(const ChainSnapshot& seed)
 {
     ChainSnapshot loaded = seed;
-    loaded.label = "Loaded";
+    loaded.label = Tr("common.loaded");
     mA = Stack{{loaded}, 0};
     mB = Stack{{loaded}, 0};
     mActive = Slot::A;
@@ -469,7 +470,7 @@ bool ChainHistory::CopyActiveToOther()
     }
 
     ChainSnapshot copy = *current;
-    copy.label = std::string("Copied from ") + (mActive == Slot::A ? "A" : "B");
+    copy.label = std::string(Tr("effects.copiedFrom2")) + (mActive == Slot::A ? "A" : "B");
     PushTo(mActive == Slot::A ? mB : mA, std::move(copy));
     return true;
 }

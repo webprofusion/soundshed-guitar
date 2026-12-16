@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+use crate::i18n::tr;
 use crate::model::{EffectTypeInfo, GraphNode};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -661,7 +662,7 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                     effect_type: lv.get("effectType").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                     layout_id: layout_id.clone(),
                     blend_id: lv.get("blendId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    name: lv.get("name").and_then(|x| x.as_str()).unwrap_or("Custom Layout").to_string(),
+                    name: lv.get("name").and_then(|x| x.as_str()).unwrap_or(tr("common.customLayout")).to_string(),
                     author: lv.get("author").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                     width,
                     height,

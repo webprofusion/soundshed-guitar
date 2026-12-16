@@ -5,37 +5,35 @@
 <div id="practice-tool-eq-modal" class="modal eq-modal" style="display: none;">
       <div class="eq-modal-content">
         <div class="eq-modal-header">
-          <span class="eq-modal-title">Backing Track EQ</span>
+          <span class="eq-modal-title">{{common.backingTrackEq}}</span>
           <div class="eq-modal-controls">
             <label class="toggle-switch eq-modal-toggle">
               <input type="checkbox" id="practice-tool-eq-enabled" />
               <span class="toggle-slider"></span>
             </label>
-            <span class="eq-modal-toggle-label">Enabled</span>
-            <button id="practice-tool-eq-reset" class="practice-tool-eq-reset" type="button" title="Return every band to flat">Reset</button>
-            <button class="eq-modal-close" id="practice-tool-eq-close" title="Close EQ">×</button>
+            <span class="eq-modal-toggle-label">{{common.enabled}}</span>
+            <button id="practice-tool-eq-reset" class="practice-tool-eq-reset" type="button" title="{{practice.returnEveryBandToFlat}}">{{common.reset}}</button>
+            <button class="eq-modal-close" id="practice-tool-eq-close" title="{{common.closeEq}}">×</button>
           </div>
         </div>
         <div class="eq-modal-body">
           <div class="eq-visualizer">
             <div class="eq-visualizer-header">
-              <span>EQ Curve</span>
-              <span class="eq-visualizer-range">±12 dB</span>
+              <span>{{common.eqCurve}}</span>
+              <span class="eq-visualizer-range">{{common.12Db}}</span>
             </div>
             <canvas class="eq-curve-canvas" id="practice-tool-eq-canvas"></canvas>
           </div>
 
           <div class="eq-section">
             <div class="eq-header">
-              <span class="eq-label">PARAMETRIC EQ</span>
+              <span class="eq-label">{{common.parametricEq}}</span>
             </div>
             <div id="practice-tool-eq-bands"></div>
           </div>
 
           <div class="settings-hint">
-            Drag a band handle on the curve or turn a knob; double-click a knob to reset it, or
-            its value to type an exact one. Applies to the backing track only — your guitar
-            signal is untouched.
+            {{practice.dragABandHandleOn}}
           </div>
         </div>
       </div>

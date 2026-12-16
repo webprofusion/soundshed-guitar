@@ -6,6 +6,7 @@
 #include "uiclient/NameOrder.h"
 
 #include "uiclient/ResourceIndex.h"
+#include "uiclient/Strings.h"
 #include "util/PathEncoding.h"
 
 #include <algorithm>
@@ -356,8 +357,8 @@ std::string Grouped(std::int64_t count)
 
 std::string ShowMoreLabel(std::size_t shown, std::size_t total)
 {
-    return "Show more (" + Grouped(static_cast<std::int64_t>(shown)) + " of " +
-           Grouped(static_cast<std::int64_t>(total)) + ")";
+    return Tr("library.showMoreOf", {{"shown", Grouped(static_cast<std::int64_t>(shown))},
+                                     {"total", Grouped(static_cast<std::int64_t>(total))}});
 }
 
 std::vector<KindOption> AggregatedKindOptions(const ClientState& state, const std::string& filterType)

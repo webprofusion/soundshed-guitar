@@ -7,6 +7,7 @@
 #include "uiclient/EffectLayouts.h"
 
 #include "uiclient/NodeLabels.h"
+#include "uiclient/Strings.h"
 #include "util/Base64.h"
 
 #include <algorithm>
@@ -556,42 +557,42 @@ std::string LayoutRuleScopeLabel(const LayoutPreferenceRule& rule)
 {
     if (rule.scope == "preset")
     {
-        return "Preset: " + (!rule.presetName.empty() ? rule.presetName
-                             : !rule.presetId.empty() ? rule.presetId
-                                                      : std::string("(unknown)"));
+        return Tr("layouts.preset", {{"presetId", (!rule.presetName.empty() ? rule.presetName
+                                                   : !rule.presetId.empty() ? rule.presetId
+                                                                            : std::string("(unknown)"))}});
     }
 
     if (rule.scope == "keyword")
     {
-        return "Matching \"" + rule.keyword + "\"";
+        return Tr("layouts.matching", {{"keyword", rule.keyword}});
     }
 
-    return "This effect type";
+    return Tr("layouts.thisEffectType");
 }
 
 std::string LayoutSourceNote(const LayoutSelection& selection)
 {
     if (selection.source == "preset")
     {
-        return "Currently set by a preset rule.";
+        return Tr("layouts.currentlySetByAPreset");
     }
 
     if (selection.source == "keyword")
     {
-        return "Currently set by the \"" + (selection.rule ? selection.rule->keyword : std::string()) +
-               "\" keyword rule.";
+        return Tr("layouts.currentlySetByTheKeyword",
+                  {{"keyword", (selection.rule ? selection.rule->keyword : std::string())}});
     }
 
     if (selection.source == "effectType")
     {
-        return "Currently set for this effect type.";
+        return Tr("layouts.currentlySetForThisEffect");
     }
 
     if (selection.source == "libraryDefault")
     {
-        return "Currently using the layout library default.";
+        return Tr("layouts.currentlyUsingTheLayoutLibrary");
     }
 
-    return "No layout preference set, showing standard controls.";
+    return Tr("layouts.noLayoutPreferenceSetShowing");
 }
 } // namespace guitarfx::uiclient

@@ -11,6 +11,7 @@
 
 import { truncateTagLabel } from "../settings/libraryData.js";
 import { escapeHtml } from "../utils.js";
+import { tr, trHtml } from "../i18n.js";
 
 export interface TagCountEntry {
   tag: string;
@@ -96,7 +97,7 @@ export function renderCompactTagBar(bar: HTMLElement | null, options: CompactTag
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))
     .map(({ tag, label, entry }) => {
       const countHtml = entry ? `<span class="tag-chip-count">${entry.count}</span>` : "";
-      return `<button class="preset-tag-filter-chip active" type="button" data-tag="${escapeHtml(tag)}" title="${escapeHtml(label)} (click to remove filter)">${escapeHtml(truncateTagLabel(label))}${countHtml}<span class="tag-chip-remove" aria-hidden="true">×</span></button>`;
+      return `<button class="preset-tag-filter-chip active" type="button" data-tag="${escapeHtml(tag)}" title="${trHtml("library.clickToRemoveFilter", { label: escapeHtml(label) })}">${escapeHtml(truncateTagLabel(label))}${countHtml}<span class="tag-chip-remove" aria-hidden="true">×</span></button>`;
     });
 
   const inactive = tagCounts
@@ -111,26 +112,26 @@ export function renderCompactTagBar(bar: HTMLElement | null, options: CompactTag
   });
 
   const parts: string[] = [
-    `<button class="preset-tag-filter-chip${activeNorms.size === 0 ? " active" : ""}" type="button" data-tag="">All Tags</button>`,
+    `<button class="preset-tag-filter-chip${activeNorms.size === 0 ? " active" : ""}" type="button" data-tag="">${trHtml("common.allTags2")}</button>`,
     ...activeChips,
     ...inactiveChips,
   ];
 
   if (hiddenCount > 0) {
     parts.push(
-      `<button class="preset-tag-filter-chip tag-chip-more" type="button" data-tag="__manage__" title="Browse, filter, rename, merge or delete all tags">+${hiddenCount} more…</button>`,
+      `<button class="preset-tag-filter-chip tag-chip-more" type="button" data-tag="__manage__" title="${trHtml("library.browseFilterRenameMergeOr")}">${trHtml("library.more2", { hiddenCount })}</button>`,
     );
   }
 
   if (activeNorms.size > 0) {
     parts.push(
-      `<button class="preset-tag-filter-chip" type="button" data-tag="__clear__">Clear</button>`,
+      `<button class="preset-tag-filter-chip" type="button" data-tag="__clear__">${trHtml("common.clear")}</button>`,
     );
   }
 
   if (showManageButton) {
     parts.push(
-      `<button class="preset-tag-filter-chip tag-chip-manage" type="button" data-tag="__manage__" title="Search, rename, merge or delete tags">Manage Tags…</button>`,
+      `<button class="preset-tag-filter-chip tag-chip-manage" type="button" data-tag="__manage__" title="${trHtml("library.searchRenameMergeOrDelete")}">${trHtml("library.manageTags2")}</button>`,
     );
   }
 
@@ -158,11 +159,11 @@ function fitTagBarToOneRow(bar: HTMLElement, hiddenCount: number): void {
       more.className = "preset-tag-filter-chip tag-chip-more";
       more.setAttribute("type", "button");
       more.dataset.tag = "__manage__";
-      more.title = "Browse, filter, rename, merge or delete all tags";
+      more.title = tr("library.browseFilterRenameMergeOr");
       dropped.after(more);
     }
     dropped.remove();
     hidden += 1;
-    more.textContent = `+${hidden} more…`;
+    more.textContent = tr("library.more2", { hiddenCount: hidden });
   }
 }

@@ -6,6 +6,7 @@ import {
 } from "./state.js";
 import { isMixTabActive } from "./state.js";
 import { applySignalChainWrapState, toggleSignalChainWrap, updateSignalChainWrapRoutes } from "./chainRow.js";
+import { tr } from "../i18n.js";
 export const SIGNAL_PATH_FULL_HEIGHT = 96;
 
 export const SIGNAL_PATH_COMPACT_HEIGHT = 48;
@@ -83,7 +84,7 @@ export function syncSignalPathResizeHandleAria(height: number): void {
   handle.setAttribute("aria-valuemin", String(SIGNAL_PATH_COMPACT_HEIGHT));
   handle.setAttribute("aria-valuemax", String(SIGNAL_PATH_FULL_HEIGHT));
   handle.setAttribute("aria-valuenow", String(height));
-  handle.setAttribute("aria-valuetext", density === "compact" ? "Compact signal chain" : "Full signal chain");
+  handle.setAttribute("aria-valuetext", density === "compact" ? tr("layouts.compactSignalChain") : tr("app.fullSignalChain"));
 }
 
 /**

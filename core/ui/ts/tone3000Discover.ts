@@ -37,6 +37,7 @@ import type { Tone3000DiscoverData } from "./tone3000DiscoverModel.js";
 import { isTone3000ResultsFresh } from "./tone3000BrowserCache.js";
 import { avatarMarkup, creatorButtonMarkup, verifiedMarkup } from "./tone3000Markup.js";
 import type { Tone3000ImportState } from "./tone3000LibraryStatus.js";
+import { tr, trHtml } from "./i18n.js";
 
 export interface Tone3000DiscoverHooks {
   openDetails(tone: Tone3000Tone): void;
@@ -73,7 +74,7 @@ function toneById(toneId: string | undefined): Tone3000Tone | undefined {
 // ── Markup ──────────────────────────────────────────────────────────────────────
 
 function importLabel(tone: Tone3000Tone): string {
-  return hooks?.importStatus(tone) === "none" ? "Import" : "Re-import";
+  return hooks?.importStatus(tone) === "none" ? tr("common.import2") : tr("common.reImport");
 }
 
 function libraryBadge(tone: Tone3000Tone): string {
@@ -81,41 +82,41 @@ function libraryBadge(tone: Tone3000Tone): string {
   if (status === "none") {
     return "";
   }
-  return `<span class="t3k-badge">${status === "imported" ? "In your library" : "Partly imported"}</span>`;
+  return `<span class="t3k-badge">${status === "imported" ? trHtml("library.inYourLibrary") : trHtml("common.partlyImported")}</span>`;
 }
 
 function heroSlideMarkup(tone: Tone3000Tone, index: number): string {
   const active = index === heroIndex;
   const picture = getTone3000ImageUrl(tone);
   const toneId = escapeHtml(String(tone.id));
-  const title = escapeHtml(tone.title?.trim() || "Untitled tone");
+  const title = escapeHtml(tone.title?.trim() || tr("common.untitledTone2"));
   const signedIn = isTone3000SignedIn();
   const favorited = signedIn && isTone3000ToneFavorited(tone.id);
   const favPending = signedIn && isTone3000ToneFavoritePending(tone.id);
-  const favTitle = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+  const favTitle = favorited ? tr("tone3000.removeFromTone3000Favourites") : tr("tone3000.addToTone3000Favourites");
   const favButton = signedIn
     ? `<button type="button" class="t3k-btn t3k-btn--glass t3k-btn--favorite${favorited ? " is-active" : ""}"`
       + ` data-t3k-action="favorite" data-tone-id="${toneId}"`
       + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
       + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
       + `<span class="t3k-fav-heart" aria-hidden="true">${favorited ? "♥" : "♡"}</span>`
-      + ` ${favorited ? "Favourited" : "Favourite"}</button>`
+      + ` ${favorited ? trHtml("common.favourited") : trHtml("common.favourite")}</button>`
     : "";
   return `
-    <article class="t3k-hero-slide${active ? " is-active" : ""}" data-slide="${index}" aria-roledescription="slide" aria-label="${index + 1} of ${data?.trending.length ?? 0}"${active ? "" : " inert"}>
+    <article class="t3k-hero-slide${active ? " is-active" : ""}" data-slide="${index}" aria-roledescription="${trHtml("tone3000.slide")}" aria-label="${trHtml("common.of", { count: index + 1, total: data?.trending.length ?? 0 })}"${active ? "" : " inert"}>
       ${picture
         ? `<img class="t3k-hero-bg" src="${escapeHtml(picture)}" alt="" />`
         : `<div class="t3k-hero-bg t3k-hero-bg--empty"><span>${escapeHtml(getTone3000Initials(tone.title ?? ""))}</span></div>`}
       <div class="t3k-hero-body">
         <h3 class="t3k-hero-title">${title}</h3>
-        <div class="t3k-hero-by">${avatarMarkup(tone.user, "sm")}<span>by</span>${creatorButtonMarkup(tone.user, "t3k-hero-creator")}</div>
+        <div class="t3k-hero-by">${avatarMarkup(tone.user, "sm")}<span>${trHtml("tone3000.by")}</span>${creatorButtonMarkup(tone.user, "t3k-hero-creator")}</div>
         <div class="t3k-hero-meta">${escapeHtml(describeTone3000Contents(tone))} · ${escapeHtml(describeTone3000Gear(tone.gear))}${libraryBadge(tone)}</div>
         <div class="t3k-hero-stats">
-          <span><span aria-hidden="true">↓</span> <strong>${(tone.downloads_count ?? 0).toLocaleString()}</strong> downloads</span>
-          <span><span aria-hidden="true">♥</span> <strong>${(tone.favorites_count ?? 0).toLocaleString()}</strong> favourites</span>
+          <span><span aria-hidden="true">↓</span> <strong>${(tone.downloads_count ?? 0).toLocaleString()}</strong> ${trHtml("tone3000.downloads")}</span>
+          <span><span aria-hidden="true">♥</span> <strong>${(tone.favorites_count ?? 0).toLocaleString()}</strong> ${trHtml("tone3000.favourites")}</span>
         </div>
         <div class="t3k-hero-actions">
-          <button type="button" class="t3k-btn t3k-btn--outline" data-t3k-action="open" data-tone-id="${toneId}">Details</button>
+          <button type="button" class="t3k-btn t3k-btn--outline" data-t3k-action="open" data-tone-id="${toneId}">${trHtml("common.details")}</button>
           <button type="button" class="t3k-btn t3k-btn--glass" data-t3k-action="import" data-tone-id="${toneId}">${importLabel(tone)}</button>
           ${favButton}
         </div>
@@ -125,12 +126,12 @@ function heroSlideMarkup(tone: Tone3000Tone, index: number): string {
 
 function heroMarkup(trending: Tone3000Tone[]): string {
   if (!trending.length) {
-    return `<section class="t3k-hero t3k-hero--empty"><div class="t3k-message">Trending tones could not be loaded. <button type="button" class="t3k-text-btn" data-t3k-action="retry">Retry</button></div></section>`;
+    return `<section class="t3k-hero t3k-hero--empty"><div class="t3k-message">${trHtml("tone3000.trendingTonesCouldNotBe")} <button type="button" class="t3k-text-btn" data-t3k-action="retry">${trHtml("common.retry")}</button></div></section>`;
   }
   const dots = trending.map((tone, index) => `
-      <button type="button" class="t3k-hero-dot${index === heroIndex ? " is-active" : ""}" data-t3k-hero-index="${index}" aria-label="Go to #${index + 1}: ${escapeHtml(tone.title ?? "")}"${index === heroIndex ? ` aria-current="true"` : ""}></button>`).join("");
+      <button type="button" class="t3k-hero-dot${index === heroIndex ? " is-active" : ""}" data-t3k-hero-index="${index}" aria-label="${trHtml("tone3000.goTo", { index: index + 1, title: escapeHtml(tone.title ?? "") })}"${index === heroIndex ? ` aria-current="true"` : ""}></button>`).join("");
   return `
-    <section class="t3k-hero" aria-roledescription="carousel" aria-label="Tone3000 hot list" tabindex="0">
+    <section class="t3k-hero" aria-roledescription="${trHtml("tone3000.carousel")}" aria-label="${trHtml("tone3000.tone3000HotList")}" tabindex="0">
       ${trending.map((tone, index) => heroSlideMarkup(tone, index)).join("")}
       <div class="t3k-hero-dots">${dots}</div>
     </section>`;
@@ -143,7 +144,7 @@ function chartMarkup(trending: Tone3000Tone[]): string {
   const rows = trending.map((tone, index) => {
     const picture = getTone3000ImageUrl(tone);
     const favMark = isTone3000SignedIn() && isTone3000ToneFavorited(tone.id)
-      ? `<span class="t3k-chart-fav" title="Favourited" aria-label="Favourited">♥</span>`
+      ? `<span class="t3k-chart-fav" title="${trHtml("common.favourited")}" aria-label="${trHtml("common.favourited")}">♥</span>`
       : "";
     return `
       <li>
@@ -154,22 +155,22 @@ function chartMarkup(trending: Tone3000Tone[]): string {
             ${picture ? `<img src="${escapeHtml(picture)}" alt="" loading="lazy" />` : ""}
           </span>
           <span class="t3k-chart-text">
-            <span class="t3k-chart-title">${escapeHtml(tone.title?.trim() || "Untitled tone")}</span>
+            <span class="t3k-chart-title">${escapeHtml(tone.title?.trim() || tr("common.untitledTone2"))}</span>
             <span class="t3k-chart-creator">${escapeHtml(getTone3000CreatorLabel(tone.user))}</span>
           </span>
           ${favMark}
-          <span class="t3k-chart-downloads" title="${escapeHtml((tone.downloads_count ?? 0).toLocaleString())} downloads"><span aria-hidden="true">↓</span> ${formatTone3000CompactCount(tone.downloads_count)}</span>
+          <span class="t3k-chart-downloads" title="${trHtml("common.downloads", { downloadsCount: escapeHtml((tone.downloads_count ?? 0).toLocaleString()) })}"><span aria-hidden="true">↓</span> ${formatTone3000CompactCount(tone.downloads_count)}</span>
         </button>
       </li>`;
   }).join("");
   return `
-    <aside class="t3k-chart" aria-label="Popular">
+    <aside class="t3k-chart" aria-label="${trHtml("common.popular")}">
       <header class="t3k-chart-head">
-        <h4>Popular Captures</h4>
-        <span>The most downloaded captures right now</span>
+        <h4>${trHtml("common.popularCaptures")}</h4>
+        <span>${trHtml("tone3000.theMostDownloadedCapturesRight")}</span>
       </header>
       <ol class="t3k-chart-list">${rows}</ol>
-      <button type="button" class="t3k-text-btn t3k-chart-more" data-t3k-action="trending-all">Popular in each category →</button>
+      <button type="button" class="t3k-text-btn t3k-chart-more" data-t3k-action="trending-all">${trHtml("tone3000.popularInEachCategory")}</button>
     </aside>`;
 }
 
@@ -178,10 +179,10 @@ function creatorCardMarkup(user: Tone3000PublicUser): string {
   const label = getTone3000CreatorLabel(user);
   const tones = user.tones_count ?? 0;
   return `
-    <button type="button" class="t3k-creator" data-t3k-action="creator" data-username="${escapeHtml(username)}" data-label="${escapeHtml(label)}" title="${escapeHtml(user.bio?.trim().slice(0, 200) || `Tones by ${label}`)}">
+    <button type="button" class="t3k-creator" data-t3k-action="creator" data-username="${escapeHtml(username)}" data-label="${escapeHtml(label)}" title="${escapeHtml(user.bio?.trim().slice(0, 200) || tr("common.tonesBy", { label }))}">
       ${avatarMarkup(user, "lg")}
       <span class="t3k-creator-name">${escapeHtml(label)}${verifiedMarkup(user)}</span>
-      <span class="t3k-creator-stat">${tones.toLocaleString()} tone${tones === 1 ? "" : "s"}</span>
+      <span class="t3k-creator-stat">${trHtml("tone3000.tones", { tones: tones.toLocaleString(), count: tones })}</span>
       <span class="t3k-creator-stat"><span aria-hidden="true">↓</span> ${formatTone3000CompactCount(user.downloads_count)}</span>
     </button>`;
 }
@@ -193,17 +194,17 @@ function creatorsMarkup(): string {
   const creators = data.creators.filter((user) => user.username);
   const body = creators.length
     ? `<div class="t3k-creator-strip" id="t3k-creator-strip">${creators.map(creatorCardMarkup).join("")}</div>`
-    : `<div class="t3k-message">${data.creatorsFailed ? "Creators could not be loaded." : "No creators to show."} <button type="button" class="t3k-text-btn" data-t3k-action="retry">Retry</button></div>`;
+    : `<div class="t3k-message">${data.creatorsFailed ? trHtml("tone3000.creatorsCouldNotBeLoaded") : trHtml("tone3000.noCreatorsToShow")} <button type="button" class="t3k-text-btn" data-t3k-action="retry">${trHtml("common.retry")}</button></div>`;
   return `
-    <section class="t3k-creators" aria-label="Creators">
+    <section class="t3k-creators" aria-label="${trHtml("common.creators")}">
       <header class="t3k-section-head">
         <div>
-          <h4>Creators</h4>
-          <p>Who is behind the most downloaded captures on Tone3000. Choose one to see everything they share.</p>
+          <h4>${trHtml("common.creators")}</h4>
+          <p>${trHtml("tone3000.whoIsBehindTheMost")}</p>
         </div>
         ${creators.length ? `<div class="t3k-scroll-btns">
-          <button type="button" class="t3k-round-btn" data-t3k-action="creators-prev" aria-label="Scroll creators left">‹</button>
-          <button type="button" class="t3k-round-btn" data-t3k-action="creators-next" aria-label="Scroll creators right">›</button>
+          <button type="button" class="t3k-round-btn" data-t3k-action="creators-prev" aria-label="${trHtml("tone3000.scrollCreatorsLeft")}">‹</button>
+          <button type="button" class="t3k-round-btn" data-t3k-action="creators-next" aria-label="${trHtml("tone3000.scrollCreatorsRight")}">›</button>
         </div>` : ""}
       </header>
       ${body}
@@ -238,7 +239,7 @@ function renderMessage(message: string, retry = false): void {
   heroHovered = false;
   heroFocused = false;
   root.classList.remove("is-loading");
-  root.innerHTML = `<div class="t3k-message t3k-message--page">${escapeHtml(message)}${retry ? ` <button type="button" class="t3k-text-btn" data-t3k-action="retry">Retry</button>` : ""}</div>`;
+  root.innerHTML = `<div class="t3k-message t3k-message--page">${escapeHtml(message)}${retry ? ` <button type="button" class="t3k-text-btn" data-t3k-action="retry">${trHtml("common.retry")}</button>` : ""}</div>`;
 }
 
 function renderSkeleton(): void {
@@ -252,7 +253,7 @@ function renderSkeleton(): void {
   root.innerHTML = `
     <div class="t3k-top" aria-busy="true">
       <aside class="t3k-chart t3k-skeleton"></aside>
-      <section class="t3k-hero t3k-skeleton"><div class="t3k-message">Discovering…</div></section>
+      <section class="t3k-hero t3k-skeleton"><div class="t3k-message">${trHtml("common.discovering")}</div></section>
     </div>`;
 }
 
@@ -344,7 +345,7 @@ function settle(promise: Promise<unknown>): Promise<Settled> {
 async function fetchJson(url: string): Promise<unknown> {
   const response = await tone3000AuthenticatedFetch(url);
   if (!response.ok) {
-    throw new Error(`Tone3000 answered ${response.status}`);
+    throw new Error(tr("common.tone3000Answered", { status: response.status }));
   }
   return response.json();
 }
@@ -382,7 +383,7 @@ export async function loadTone3000Discover(options: { refresh?: boolean } = {}):
   waitingForAccess = !isTone3000AuthReady();
   if (waitingForAccess) {
     data = null;
-    renderMessage("Add a Tone3000 API key in Settings, or turn on the Soundshed Tone Search API, to discover tones.");
+    renderMessage(tr("tone3000.addATone3000ApiKeyIn"));
     hooks?.onAgeChanged(null);
     return;
   }
@@ -406,7 +407,7 @@ export async function loadTone3000Discover(options: { refresh?: boolean } = {}):
     if (data) {
       root.classList.remove("is-loading");
     } else {
-      renderMessage(`Tone3000 could not be reached (${reason}).`, true);
+      renderMessage(tr("tone3000.tone3000CouldNotBeReached", { reason }), true);
       hooks?.onAgeChanged(null);
     }
     return;

@@ -297,11 +297,12 @@ function rust() {
 
 // ── Keys and addresses typed into code ──────────────────────────────
 
-const GENERATED = ['core/ui/ts/generated/appConfig.ts', 'core/src/config/AppConfig.generated.h', 'nano-rune/src/app_config.rs'];
+const GENERATED = ['core/ui/ts/generated/appConfig.ts', 'core/src/config/AppConfig.generated.h', 'nano-rune/src/app_config.rs', 'nano-rune/src/strings_en.rs'];
 
 function checkTypedIn() {
   const keys = new Set([...settings.map((s) => s.key)]);
   const prefixes = new Set(settings.map((s) => s.key.split('.')[0]));
+  const texts = new Set(Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, 'core/ui/data/strings/en.json'), 'utf8')))); // a text's key can start with the same word
   const literal = /(["'`])([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)\1/g;
   const problems = [];
   const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'core/ui/ts', 'core/src', 'juce/source', 'nanoq/src', 'nano-rune/src'], { cwd: ROOT, encoding: 'utf8' })
@@ -315,7 +316,7 @@ function checkTypedIn() {
       const at = `${file}:${index + 1}`;
       for (const [, , word] of line.matchAll(literal)) {
         if (keys.has(word)) problems.push(`${at}: "${word}" is typed in; name it (${camel(word)})`);
-        else if (!word.endsWith('.json') && prefixes.has(word.split('.')[0])) problems.push(`${at}: "${word}" looks like an app setting, but app-settings.json does not have it`);
+        else if (!word.endsWith('.json') && !texts.has(word) && prefixes.has(word.split('.')[0])) problems.push(`${at}: "${word}" looks like an app setting, but app-settings.json does not have it`);
       }
       for (const base of ['soundshedApiOrigin', 'tone3000Api', 'youtubeSearchApi', 'tone3000Tones', 'toneSharingPack', 'youtubeWatch', 'sourceCode']) {
         if (line.includes(links[base])) problems.push(`${at}: ${links[base]} is typed in; use Links (links.json)`);

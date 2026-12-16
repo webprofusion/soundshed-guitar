@@ -6,6 +6,7 @@
 
 #include "dsp/FiniteCheck.h"
 #include "uiclient/InputLevelling.h"
+#include "uiclient/Strings.h"
 #include "uiclient/UiClient.h"
 #include "uiclient/UiCommands.h"
 
@@ -87,29 +88,31 @@ std::string InputLevellingTrainingStatus(const InputLevellingState& state)
 {
     if (state.training.clipped)
     {
-        return "Input clipped during training. Back the interface gain down and capture again.";
+        return Tr("settings.inputClippedDuringTrainingBack");
     }
 
     if (!state.training.capturedPeakDbfs)
     {
-        return "Play your loudest picking or strumming to capture a training peak.";
+        return Tr("audio.playYourLoudestPickingOr");
     }
 
-    return "Captured " + FormatInputLevelDbfs(state.training.capturedPeakDbfs) + ". Saving this profile will apply " +
-           FormatInputTrimDb(state.training.recommendedTrimDb) + " toward a " +
-           FormatInputLevelDbfs(state.targetPeakDbfs) + " target.";
+    return Tr("settings.capturedSavingThisProfileWill",
+              {{"capturedPeakDbfs", FormatInputLevelDbfs(state.training.capturedPeakDbfs)},
+               {"recommendedTrimDb", FormatInputTrimDb(state.training.recommendedTrimDb)},
+               {"targetPeakDbfs", FormatInputLevelDbfs(state.targetPeakDbfs)}});
 }
 
 std::string InputLevellingProfileNote(const InputLevellingProfile& profile, bool active)
 {
     if (active)
     {
-        return "Applies " + FormatInputTrimDb(profile.gainDb) + " toward " +
-               FormatInputLevelDbfs(profile.targetPeakDbfs);
+        return Tr("common.appliesToward", {{"gainDb", FormatInputTrimDb(profile.gainDb)},
+                                           {"targetPeakDbfs", FormatInputLevelDbfs(profile.targetPeakDbfs)}});
     }
 
-    return !profile.description.empty() ? profile.description
-                                        : "Captured " + FormatInputLevelDbfs(profile.capturedPeakDbfs);
+    return !profile.description.empty()
+               ? profile.description
+               : Tr("common.captured", {{"capturedPeakDbfs", FormatInputLevelDbfs(profile.capturedPeakDbfs)}});
 }
 
 void UiClient::RegisterInputLevellingHandlers()
@@ -177,12 +180,13 @@ void UiClient::RegisterInputLevellingHandlers()
         {
             const auto& profile = m["profile"];
             PostNotification(
-                {Notification::Kind::Info, "Input levelling profile saved",
+                {Notification::Kind::Info, Tr("common.inputLevellingProfileSaved"),
                  StringOf(profile, "name") + " • " + FormatInputTrimDb(OptionalNumber(profile, "gainDb"))});
         }
         else if (!levelling.saveOk)
         {
-            PostNotification({Notification::Kind::Error, "Input levelling profile not saved", levelling.saveMessage});
+            PostNotification(
+                {Notification::Kind::Error, Tr("settings.inputLevellingProfileNotSaved"), levelling.saveMessage});
         }
 
         Notify(Topic::InputLevelling);

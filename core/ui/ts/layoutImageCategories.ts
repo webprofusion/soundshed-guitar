@@ -9,14 +9,15 @@
 
 import type { EffectLayout, LayoutImageRef } from "./layoutTypes.js";
 import { uiState } from "./state.js";
+import { tr } from "./i18n.js";
 
 export type LayoutImageCategory = "knob" | "background" | "switch" | "general";
 
 export const LAYOUT_IMAGE_CATEGORIES: ReadonlyArray<{ id: LayoutImageCategory; label: string }> = [
-  { id: "knob", label: "Knob" },
-  { id: "background", label: "Background" },
-  { id: "switch", label: "Switch" },
-  { id: "general", label: "Misc" },
+  { id: "knob", label: tr("common.knob") },
+  { id: "background", label: tr("layouts.background") },
+  { id: "switch", label: tr("layouts.switch") },
+  { id: "general", label: tr("layouts.misc") },
 ];
 
 export function isLayoutImageCategory(value: unknown): value is LayoutImageCategory {
@@ -24,7 +25,7 @@ export function isLayoutImageCategory(value: unknown): value is LayoutImageCateg
 }
 
 export function layoutImageCategoryLabel(category: LayoutImageCategory): string {
-  return LAYOUT_IMAGE_CATEGORIES.find((entry) => entry.id === category)?.label ?? "Misc";
+  return LAYOUT_IMAGE_CATEGORIES.find((entry) => entry.id === category)?.label ?? tr("layouts.misc");
 }
 
 /** What each image is used as in `layout`: the first use found wins, backgrounds first. */

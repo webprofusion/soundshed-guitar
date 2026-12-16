@@ -31,6 +31,7 @@ import {
   filterCompositePresets,
   resolveCompositeSlotNames,
 } from "./multiPresetMixerSupport.js";
+import { tr, trHtml } from "./i18n.js";
 
 const multiRigSaveModal = document.getElementById("save-multi-rig-modal") as HTMLElement | null;
 const multiRigNameInput = document.getElementById("multi-rig-name-input") as HTMLInputElement | null;
@@ -119,7 +120,7 @@ function openSaveCompositePresetModal(): void {
   const editing = findActiveCompositePreset();
 
   if (!multiRigSaveModal || !multiRigNameInput) {
-    void showPrompt("Multi-Rig name:", editing?.name ?? "", { title: "Save Multi-Rig Mix" }).then((entered) => {
+    void showPrompt(tr("mixer.multiRigName"), editing?.name ?? "", { title: tr("mixer.saveMultiRigMix") }).then((entered) => {
       const name = (entered ?? "").trim();
       if (name) saveCompositePreset(name, editing?.description, editing?.tags, editing?.id);
     });
@@ -134,9 +135,9 @@ function openSaveCompositePresetModal(): void {
   setMultiRigTagsPickerValue(editing?.tags ?? []);
 
   const titleEl = document.getElementById("save-multi-rig-modal-title");
-  if (titleEl) titleEl.textContent = editing ? "Edit Multi-Rig Mix" : "Save Multi-Rig Mix";
+  if (titleEl) titleEl.textContent = editing ? tr("mixer.editMultiRigMix") : tr("mixer.saveMultiRigMix");
   const confirmBtn = document.getElementById("save-multi-rig-confirm");
-  if (confirmBtn) confirmBtn.textContent = editing ? "Update Mix" : "Save Mix";
+  if (confirmBtn) confirmBtn.textContent = editing ? tr("mixer.updateMix") : tr("common.saveMix");
 
   multiRigSaveModal.style.display = "flex";
   multiRigNameInput.focus();
@@ -171,7 +172,7 @@ export function renderCompositePresetList(): void {
   const presets = uiState.compositePresets ?? [];
 
   if (presets.length === 0) {
-    container.innerHTML = `<p class="composite-preset-empty">No Multi-Rig presets saved yet.<br>Switch to the <strong>Presets</strong> tab, click <strong>+ Mixer</strong> on two or more presets, then click <strong>Save</strong> in the mixer's <strong>Mix</strong> tab.</p>`;
+    container.innerHTML = `<p class="composite-preset-empty">${trHtml("mixer.noMultiRigPresetsSaved")}<br>${trHtml("mixer.switchToThe")} <strong>${trHtml("common.presets")}</strong> ${trHtml("mixer.tabClick")} <strong>${trHtml("common.mixer")}</strong> ${trHtml("mixer.onTwoOrMorePresets")} <strong>${trHtml("common.save")}</strong> ${trHtml("mixer.inTheMixers")} <strong>${trHtml("common.mix")}</strong> ${trHtml("mixer.tab")}</p>`;
     return;
   }
 
@@ -181,7 +182,7 @@ export function renderCompositePresetList(): void {
   const visible = filterCompositePresets(presets, query, slotNamesOf);
 
   if (visible.length === 0) {
-    container.innerHTML = `<p class="composite-preset-empty">No Multi-Rig presets match &quot;${escapeHtml(query.trim())}&quot;.</p>`;
+    container.innerHTML = `<p class="composite-preset-empty">${trHtml("mixer.noMultiRigPresetsMatch", { query: escapeHtml(query.trim()) })}</p>`;
     return;
   }
 
@@ -226,11 +227,11 @@ function buildCompositePresetChip(cp: CompositePreset, slotNames: readonly strin
     ? `<div class="composite-preset-tags">${cp.tags.map((tag) => `<span class="preset-category-badge">${escapeHtml(tag)}</span>`).join("")}</div>`
     : "";
   return `
-    <article class="composite-preset-chip${isActive ? " active" : ""}" data-id="${escapeHtml(cp.id)}" data-name="${escapeHtml(cp.name)}" role="button" tabindex="0" title="Load Multi-Rig &quot;${escapeHtml(cp.name)}&quot;">
+    <article class="composite-preset-chip${isActive ? " active" : ""}" data-id="${escapeHtml(cp.id)}" data-name="${escapeHtml(cp.name)}" role="button" tabindex="0" title="${trHtml("mixer.loadMultiRig", { name: escapeHtml(cp.name) })}">
       <div class="composite-preset-chip-header">
         <span class="composite-preset-name">${escapeHtml(cp.name)}</span>
-        <span class="composite-preset-slot-count">${slotCount} preset${slotCount !== 1 ? "s" : ""}</span>
-        <button type="button" class="composite-preset-delete" title="Delete Multi-Rig &quot;${escapeHtml(cp.name)}&quot;" aria-label="Delete Multi-Rig ${escapeHtml(cp.name)}">×</button>
+        <span class="composite-preset-slot-count">${trHtml("mixer.presets", { count: slotCount })}</span>
+        <button type="button" class="composite-preset-delete" title="${trHtml("mixer.deleteMultiRig", { name: escapeHtml(cp.name) })}" aria-label="${trHtml("mixer.deleteMultiRig2", { name: escapeHtml(cp.name) })}">×</button>
       </div>
       ${slots}
       ${desc}
@@ -246,7 +247,7 @@ function buildCompositePresetChip(cp: CompositePreset, slotNames: readonly strin
  */
 async function handleLoadCompositePresetFlow(preset: CompositePreset): Promise<void> {
   if (uiState.presetDirty) {
-    const confirmDiscard = await showConfirm("Discard unsaved changes?", "Unsaved changes");
+    const confirmDiscard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
     if (!confirmDiscard) return;
     setPresetDirty(false);
   }
@@ -261,14 +262,14 @@ export function handleSaveCompositePresetFlow(): void {
   const activeCount =
     uiState.mixer?.activePresetIds?.length ?? 0;
   if (activeCount < 2) {
-    showNotification("Add at least 2 presets to the mixer before saving a Multi-Rig.");
+    showNotification(tr("mixer.addAtLeast2Presets"));
     return;
   }
   openSaveCompositePresetModal();
 }
 
 async function handleDeleteCompositePresetFlow(preset: CompositePreset): Promise<void> {
-  const confirmed = await showConfirm(`Delete Multi-Rig "${preset.name}"? This cannot be undone.`, "Delete Multi-Rig");
+  const confirmed = await showConfirm(tr("mixer.deleteMultiRigThisCannot", { name: preset.name }), tr("mixer.deleteMultiRig3"));
   if (!confirmed) return;
   removeCompositePreset(preset.id);
   if (uiState.activeCompositePresetId === preset.id) {
@@ -284,7 +285,7 @@ async function handleDeleteCompositePresetFlow(preset: CompositePreset): Promise
 async function handleDeleteActiveCompositePresetFlow(): Promise<void> {
   const editing = findActiveCompositePreset();
   if (!editing) {
-    showNotification("No Multi-Rig preset is loaded to delete.");
+    showNotification(tr("mixer.noMultiRigPresetIs"));
     return;
   }
   await handleDeleteCompositePresetFlow(editing);
@@ -326,14 +327,14 @@ export function handleCompositePresetList(presets: CompositePreset[]): void {
 
 export function handleCompositePresetSaved(id: string, name: string): void {
   uiState.activeCompositePresetId = id;
-  showNotification(`Multi-Rig "${name}" saved.`);
+  showNotification(tr("mixer.multiRigSaved", { name }));
   getCompositePresetList();
   renderSignalPathBar(); // refresh mixer toolbar (Delete becomes available)
 }
 
 export function handleCompositePresetLoaded(id: string, name: string): void {
   uiState.activeCompositePresetId = id;
-  showNotification(`Multi-Rig "${name}" loaded.`);
+  showNotification(tr("mixer.multiRigLoaded", { name }));
   renderCompositePresetList(); // highlight the loaded card
 }
 

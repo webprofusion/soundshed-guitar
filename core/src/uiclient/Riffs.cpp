@@ -3,6 +3,7 @@
  */
 
 #include "uiclient/Riffs.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -212,7 +213,7 @@ std::string RiffCaptureStatus(const RiffCapture& capture, double sampleRate)
 
         if (!capture.hasAudio)
         {
-            return "Nothing was recorded";
+            return Tr("riffs.nothingWasRecorded");
         }
 
         std::snprintf(text, sizeof(text), "Captured \xC2\xB7 %.1f s, %d bar%s", RiffCaptureSeconds(capture, sampleRate),
@@ -222,7 +223,7 @@ std::string RiffCaptureStatus(const RiffCapture& capture, double sampleRate)
         break;
     }
 
-    return "Ready";
+    return Tr("common.ready");
 }
 
 std::string RiffTakeSummary(const RiffTake& take)
@@ -244,12 +245,13 @@ std::string RiffMeta(const Riff& riff)
 
     if (!riff.tags.empty())
     {
-        meta += "Tags: " + Join(riff.tags) + " \xC2\xB7 ";
+        meta += Tr("riffs.tags", {{"tags", Join(riff.tags)}});
     }
 
-    meta += riff.used ? (riff.usedSongTitle.empty() ? std::string("Used") : "Used (" + riff.usedSongTitle + ")")
-                      : std::string("Unused");
-    meta += " \xC2\xB7 Takes: " + std::to_string(riff.takes.size());
+    meta += riff.used ? (riff.usedSongTitle.empty() ? std::string(Tr("common.used"))
+                                                    : Tr("riffs.used2", {{"usedSongTitle", riff.usedSongTitle}}))
+                      : std::string(Tr("common.unused"));
+    meta += Tr("riffs.takes2", {{"count", riff.takes.size()}});
     return meta;
 }
 

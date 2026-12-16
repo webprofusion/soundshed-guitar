@@ -18,6 +18,7 @@ import { EffectTypeRegistry } from "./presetV2.js";
 import { uiState } from "./state.js";
 import type { GraphEdge, GraphNode, SignalGraph, SignalLevelDiagnostics, SignalLevelMetrics, SignalLevelNodeMetrics, SignalPeakHold } from "./types.js";
 import { escapeHtml } from "./utils.js";
+import { tr, trHtml } from "./i18n.js";
 
 const DASH = "—";
 
@@ -36,8 +37,8 @@ function sortGraphEdges(edges: GraphEdge[]): GraphEdge[] {
 
 export function getFriendlyGraphNodeName(node: GraphNode | undefined, fallbackNodeType: string, fallbackNodeId: string): string {
   if (node) {
-    if (node.id === "__input__" || node.type === "input") return "Input";
-    if (node.id === "__output__" || node.type === "output") return "Output";
+    if (node.id === "__input__" || node.type === "input") return tr("common.input");
+    if (node.id === "__output__" || node.type === "output") return tr("common.output");
     if (typeof node.displayName === "string" && node.displayName.trim()) {
       return node.displayName.trim();
     }
@@ -101,7 +102,7 @@ function getSplitterBranchSuffix(graph: SignalGraph | undefined, nodeId: string)
     const upstreamOutgoing = sortGraphEdges(outgoingByNode.get(upstreamNode.id) ?? []);
     if (upstreamNode.type === EffectGuids.kSplitter || upstreamOutgoing.length > 1) {
       const splitterName = getFriendlyGraphNodeName(upstreamNode, upstreamNode.type, upstreamNode.id);
-      return ` (${splitterName} ch ${incomingEdge.fromPort + 1})`;
+      return tr("effects.ch", { splitterName, fromPort: incomingEdge.fromPort + 1 });
     }
 
     currentNodeId = upstreamNode.id;
@@ -162,7 +163,7 @@ function renderRow(row: TableRow, odd: boolean): string {
     ? row.latencySamples
     : null;
   const latencyText = latency == null ? DASH : (sampleRate > 0 ? `${((latency / sampleRate) * 1000).toFixed(2)} ms` : `${latency} smp`);
-  const latencyTitle = latency == null ? "" : ` title="${latency} samples"`;
+  const latencyTitle = latency == null ? "" : ` title="${trHtml("effects.samples", { latency })}"`;
   const clip = row.clipped
     ? `<span class="clip-indicator"></span>${row.clipCount}`
     : "<span class=\"clip-indicator\"></span>";
@@ -179,13 +180,13 @@ function renderRow(row: TableRow, odd: boolean): string {
 }
 
 const HEADER = "<thead><tr>"
-  + "<th class=\"name\">Node</th>"
-  + "<th title=\"Channels the node ran with in the last block\">Ch</th>"
+  + "<th class=\"name\">" + trHtml("common.node") + "</th>"
+  + "<th title=\"Channels the node ran with in the last block\">" + trHtml("common.ch") + "</th>"
   + "<th title=\"Processing time in the last block, in microseconds\" class=\"unit\">µs</th>"
   + "<th title=\"Share of the chain's processing time\">%</th>"
-  + "<th title=\"Latency the node adds\">Latency</th>"
-  + "<th title=\"Peak level, held for 10 seconds, in dBFS\">Peak</th>"
-  + "<th title=\"Clipping\">Clip</th>"
+  + "<th title=\"Latency the node adds\">" + trHtml("common.latency") + "</th>"
+  + "<th title=\"Peak level, held for 10 seconds, in dBFS\">" + trHtml("common.peak") + "</th>"
+  + "<th title=\"Clipping\">" + trHtml("common.clip") + "</th>"
   + "</tr></thead>";
 
 /** The table for one diagnostics frame: the chain input, then each chain's nodes in signal order. */
@@ -224,7 +225,7 @@ export function renderDspNodeTableHtml(
   }
 
   const parts: string[] = [renderRow({
-    label: "Chain input",
+    label: tr("effects.chainInput"),
     channelCount: null,
     timeUs: null,
     latencySamples: null,
@@ -240,7 +241,7 @@ export function renderDspNodeTableHtml(
     const order = key === "pre" ? preOrder : key === "post" ? postOrder : presetOrder(presetId);
     nodes.sort((a, b) => (order.get(a.nodeId) ?? 9999) - (order.get(b.nodeId) ?? 9999));
 
-    const title = key === "pre" ? "Global pre chain" : key === "post" ? "Global post chain" : getPresetGraph(presetId).name;
+    const title = key === "pre" ? tr("effects.globalPreChain") : key === "post" ? tr("effects.globalPostChain") : getPresetGraph(presetId).name;
     parts.push(`<tr class="dsp-node-group"><th colspan="7">${escapeHtml(title)}</th></tr>`);
 
     nodes.forEach((node, index) => {

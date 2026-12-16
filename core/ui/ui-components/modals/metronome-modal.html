@@ -2,23 +2,23 @@
       <div class="metronome-content">
         <div class="metronome-card">
           <div class="metronome-card-header">
-            <span class="metronome-card-title">Metronome</span>
+            <span class="metronome-card-title">{{common.metronome}}</span>
             <div class="metronome-header-controls">
               <span class="metronome-source" id="metronome-source"></span>
-              <button class="metronome-close-btn" id="metronome-close-btn" title="Close metronome">×</button>
+              <button class="metronome-close-btn" id="metronome-close-btn" title="{{metronome.closeMetronome}}">×</button>
             </div>
           </div>
           <div class="metronome-card-body">
             <div class="metronome-top-row">
               <div class="metronome-control-block">
-                <span class="metronome-label knob-label">Volume</span>
+                <span class="metronome-label knob-label">{{common.volume}}</span>
                 <div class="knob" data-param="metronome_volume" data-value="-12">
                   <div class="knob-indicator"></div>
                 </div>
-                <span class="metronome-value" id="metronome-volume-value">-12.0 dB</span>
+                <span class="metronome-value" id="metronome-volume-value">{{metronome.120Db}}</span>
               </div>
               <div class="metronome-control-block wide">
-                <span class="metronome-label" id="metronome-timesig-label">Time Signature</span>
+                <span class="metronome-label" id="metronome-timesig-label">{{common.timeSignature}}</span>
                 <div class="metro-select">
                   <button type="button" class="metro-select-trigger" id="metronome-timesig-trigger" aria-labelledby="metronome-timesig-label">
                     <span class="metro-select-label">4/4</span>
@@ -28,17 +28,17 @@
                 </div>
               </div>
               <div class="metronome-control-block wide">
-                <span class="metronome-label" id="metronome-sound-label">Sound</span>
+                <span class="metronome-label" id="metronome-sound-label">{{metronome.sound}}</span>
                 <div class="metro-select">
                   <button type="button" class="metro-select-trigger" id="metronome-sound-trigger" aria-labelledby="metronome-sound-label">
-                    <span class="metro-select-label">Drum Kit</span>
+                    <span class="metro-select-label">{{common.drumKit}}</span>
                     <ssg-icon name="ui-caret" class="metro-select-chevron"></ssg-icon>
                   </button>
                   <div class="metro-select-panel" id="metronome-sound-panel" hidden></div>
                 </div>
               </div>
               <div class="metronome-control-block">
-                <span class="metronome-label knob-label">Pan</span>
+                <span class="metronome-label knob-label">{{common.pan}}</span>
                 <div class="knob" data-param="metronome_pan" data-value="0">
                   <div class="knob-indicator"></div>
                 </div>
@@ -53,15 +53,15 @@
                 <span class="metronome-label">BPM</span>
                 <div class="metronome-bpm-control">
                   <div class="metronome-bpm-buttons">
-                    <button class="metronome-bpm-btn" id="metronome-bpm-up" type="button" title="Faster (hold Shift for 0.1)" aria-label="Increase tempo">▲</button>
-                    <button class="metronome-bpm-btn" id="metronome-bpm-down" type="button" title="Slower (hold Shift for 0.1)" aria-label="Decrease tempo">▼</button>
+                    <button class="metronome-bpm-btn" id="metronome-bpm-up" type="button" title="{{metronome.fasterHoldShiftFor0}}" aria-label="{{metronome.increaseTempo}}">▲</button>
+                    <button class="metronome-bpm-btn" id="metronome-bpm-down" type="button" title="{{metronome.slowerHoldShiftFor0}}" aria-label="{{metronome.decreaseTempo}}">▼</button>
                   </div>
-                  <input type="number" id="metronome-bpm" min="30" max="300" step="0.1" class="metronome-bpm-input" title="Scroll to change, Shift for tenths" aria-label="Tempo in beats per minute" />
+                  <input type="number" id="metronome-bpm" min="30" max="300" step="0.1" class="metronome-bpm-input" title="{{metronome.scrollToChangeShiftFor}}" aria-label="{{metronome.tempoInBeatsPerMinute}}" />
                 </div>
               </div>
-              <button class="metronome-tap" id="metronome-tap" type="button" title="Tap tempo (or press Space)">TAP</button>
+              <button class="metronome-tap" id="metronome-tap" type="button" title="{{metronome.tapTempoOrPressSpace}}">{{common.tap}}</button>
               <div class="metronome-control-block wide metronome-rhythm-block">
-                <span class="metronome-label" id="metronome-rhythm-label">Rhythm</span>
+                <span class="metronome-label" id="metronome-rhythm-label">{{common.rhythm}}</span>
                 <div class="metro-select">
                   <button type="button" class="metro-select-trigger" id="metronome-rhythm-trigger" aria-labelledby="metronome-rhythm-label">
                     <span class="metro-select-label">1/4</span>
@@ -70,18 +70,18 @@
                   <div class="metro-select-panel" id="metronome-rhythm-panel" hidden></div>
                 </div>
               </div>
-              <button class="metronome-play" id="metronome-toggle" type="button" aria-label="Start metronome">
+              <button class="metronome-play" id="metronome-toggle" type="button" aria-label="{{common.startMetronome}}">
                 <span class="metronome-play-icon">
                   <ssg-icon name="ui-play" width="20" height="20"></ssg-icon>
                 </span>
               </button>
             </div>
 
-            <div class="metro-beats" id="metronome-beats" role="group" aria-label="Beat accents"></div>
+            <div class="metro-beats" id="metronome-beats" role="group" aria-label="{{metronome.beatAccents}}"></div>
 
             <div class="metronome-footer">
-              <span id="metronome-status">Stopped</span>
-              <span class="metronome-hint">Click a beat to cycle accent → medium → normal → off</span>
+              <span id="metronome-status">{{common.stopped}}</span>
+              <span class="metronome-hint">{{metronome.clickABeatToCycle}}</span>
             </div>
           </div>
         </div>

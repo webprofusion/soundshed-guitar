@@ -30,6 +30,7 @@ import type {
 import { layoutLookupKey } from "./layoutTypes.js";
 import type { GraphNode } from "./types.js";
 import { isNodeBypassed } from "./graphNodes.js";
+import { tr, trHtml } from "./i18n.js";
 
 export interface LayoutResourceControlDef {
   resourceControlKey: string;
@@ -678,11 +679,11 @@ function resourceSlotControlsHtml(node: GraphNode, def: LayoutResourceControlDef
     `data-resource-index="${def.resourceIndex}"`,
     def.exposedResourceId ? `data-exposed-resource-id="${escapeHtml(def.exposedResourceId)}"` : "",
   ].filter(Boolean).join(" ");
-  const name = def.currentDisplayName || "No resource selected";
+  const name = def.currentDisplayName || tr("layouts.noResourceSelected");
   return `
     <div class="resource-controls">
       <div class="resource-picker-label" ${attrs} title="${escapeHtml(name)}">${escapeHtml(name)}</div>
-      ${(def.allowBrowseFile ?? true) ? `<button class="resource-browse-btn" ${attrs} title="Browse for file...">${renderIcon(def.resourceType === "plugin" ? "ui-plus" : "ui-folder", "resource-browse-icon")}</button>` : ""}
+      ${(def.allowBrowseFile ?? true) ? `<button class="resource-browse-btn" ${attrs} title="${trHtml("common.browseForFile")}">${renderIcon(def.resourceType === "plugin" ? "ui-plus" : "ui-folder", "resource-browse-icon")}</button>` : ""}
     </div>
   `;
 }

@@ -11,6 +11,7 @@ import { postMessage } from "./bridge.js";
 import { makeRendition, renditionEdgesFor } from "./layoutRenditions.js";
 import type { LayoutImageRef } from "./layoutTypes.js";
 import { arrayBufferToBase64 } from "./utils.js";
+import { tr } from "./i18n.js";
 
 export interface RenditionMakerDeps {
   fetchBlob: (url: string) => Promise<Blob>;
@@ -22,7 +23,7 @@ export interface RenditionMakerDeps {
 const defaultDeps: RenditionMakerDeps = {
   fetchBlob: async (url) => {
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw new Error(tr("common.http", { status: response.status }));
     return response.blob();
   },
   make: makeRendition,

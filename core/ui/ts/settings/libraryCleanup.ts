@@ -26,7 +26,7 @@ export function isAppDataManagedResource(item: LibraryItem): boolean {
     return item.inAppData;
   }
   const origin = inferResourceOrigin(item.filePath, item.metadata);
-  return origin === "Tone3000" || origin === "Imported";
+  return origin === "tone3000" || origin === "imported";
 }
 
 export interface AppDataCleanupSummary {

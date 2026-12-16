@@ -8,6 +8,7 @@
 // While the page is on screen the input meter runs on uiclient's level lease, which it renews
 // itself; leaving the page lets it go.
 
+#include "ui/UiText.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
@@ -179,7 +180,7 @@ std::vector<Option> DeviceOptions(const std::vector<std::string>& devices, const
 
     if (!selected.empty() && std::find(devices.begin(), devices.end(), selected) == devices.end())
     {
-        options.emplace_back(selected, selected + " (disconnected)");
+        options.emplace_back(selected, Tr("settings.disconnected", {{"selected", selected}}));
     }
 
     for (const auto& name : devices)
@@ -214,34 +215,32 @@ std::optional<Alert> DeviceAlert(const Json& s, const std::string& error)
 {
     if (Str(s, "inputPermission") == "denied")
     {
-        return Alert{"Microphone access is off, so the amp can't hear your instrument.", "Allow Access",
-                     "requestInputPermission"};
+        return Alert{Tr("settings.microphoneAccessIsOffSo"), Tr("common.allowAccess"), "requestInputPermission"};
     }
 
     if (!error.empty())
     {
-        return Alert{error, "Reset Device", "resetDevice"};
+        return Alert{error, Tr("common.resetDevice"), "resetDevice"};
     }
 
     if (Str(s, "inputDevice").empty() && Str(s, "outputDevice").empty())
     {
-        return Alert{"No audio device is selected.", {}, {}};
+        return Alert{Tr("settings.noAudioDeviceIsSelected"), {}, {}};
     }
 
     if (!Flag(s, "deviceOpen"))
     {
-        return Alert{"The audio device couldn't be opened. Plug it back in and retry, or choose another device.",
-                     "Retry", "resetDevice"};
+        return Alert{Tr("settings.theAudioDeviceCouldntBe"), Tr("common.retry"), "resetDevice"};
     }
 
     if (Str(s, "outputDevice").empty() || !AnyActive(s, "outputChannels"))
     {
-        return Alert{"No output is selected, so nothing will be heard.", {}, {}};
+        return Alert{Tr("settings.noOutputIsSelectedSo"), {}, {}};
     }
 
     if (Str(s, "inputDevice").empty() || !AnyActive(s, "inputChannels"))
     {
-        return Alert{"No input is selected, so the amp hears nothing.", {}, {}};
+        return Alert{Tr("settings.noInputIsSelectedSo"), {}, {}};
     }
 
     return std::nullopt;
@@ -251,20 +250,20 @@ std::string MuteHint(bool muted, bool risk)
 {
     if (muted && risk)
     {
-        return "Muted because the built-in microphone can hear the speakers. Plug in headphones or an interface, then turn this off.";
+        return Tr("settings.mutedBecauseTheBuiltIn");
     }
 
     if (muted)
     {
-        return "The amp hears nothing while the input is muted.";
+        return Tr("settings.theAmpHearsNothingWhile");
     }
 
     if (risk)
     {
-        return "The built-in microphone can hear the speakers, which can howl. Use headphones, or mute the input.";
+        return Tr("settings.theBuiltInMicrophoneCan");
     }
 
-    return "Silences the input, to stop feedback when a microphone can hear the speakers.";
+    return Tr("settings.silencesTheInputToStop");
 }
 } // namespace
 
@@ -389,7 +388,7 @@ Ptr Shell::BuildDeviceContent(bool midi)
     {
         // ── MIDI Devices: one full-width row per input (their names are long), then the output ──
         {
-            auto title = std::make_shared<Text>(mTheme, "MIDI INPUTS", 11.0f, Weight::SemiBold);
+            auto title = std::make_shared<Text>(mTheme, TrUpper("common.midiInputs"), 11.0f, Weight::SemiBold);
             title->Colour(mTheme.TextSecondary());
             rows.push_back(FixedHeight(28, Middle(title)));
         }
@@ -423,15 +422,14 @@ Ptr Shell::BuildDeviceContent(bool midi)
 
         if (!anyPort)
         {
-            auto none = std::make_shared<Text>(mTheme, "None", metrics::kTextSize);
+            auto none = std::make_shared<Text>(mTheme, Tr("common.none"), metrics::kTextSize);
             none->Colour(mTheme.TextMuted());
             rows.push_back(FixedHeight(32, Row({HGap(12), Middle(none)})));
         }
 
         {
-            auto p = std::make_shared<Paragraph>(mTheme,
-                                                 "Enabled inputs drive MIDI learn, automation and setlist switching.",
-                                                 std::max(160.0f, room), 11.5f);
+            auto p = std::make_shared<Paragraph>(mTheme, Tr("midi.enabledInputsDriveMidiLearn"), std::max(160.0f, room),
+                                                 11.5f);
             p->Colour(mTheme.TextSecondary());
             rows.push_back(VGap(4));
             rows.push_back(Row({el::share(el::hold_any(p)), Stretch()}));
@@ -464,13 +462,13 @@ Ptr Shell::BuildDeviceContent(bool midi)
                 outputs.insert(outputs.begin(), Option{chosen, "(disconnected)"});
             }
 
-            outputs.emplace_back("", "None");
-            row("MIDI Output",
+            outputs.emplace_back("", Tr("common.none"));
+            row(Tr("common.midiOutput"),
                 {select(
                     outputs, chosen, wideWidth, true,
                     [this](const std::string& v) { DeviceRequest("setMidiOutput", {{"identifier", v}}); },
-                    "MIDI Output")});
-            hint("Where the preset name goes for a controller's display.");
+                    Tr("common.midiOutput"))});
+            hint(Tr("midi.whereThePresetNameGoes"));
         }
 
         return Col(rows);
@@ -478,7 +476,7 @@ Ptr Shell::BuildDeviceContent(bool midi)
 
     if (!device.known)
     {
-        hint("Looking for audio devices...");
+        hint(Tr("settings.lookingForAudioDevices"));
         return Col(rows);
     }
 
@@ -517,10 +515,11 @@ Ptr Shell::BuildDeviceContent(bool midi)
             options.emplace_back(t, t);
         }
 
-        row("Audio Driver", {select(
-                                options, Str(s, "deviceType"), narrowWidth, true,
-                                [this](const std::string& v) { DeviceRequest("setDeviceType", {{"deviceType", v}}); },
-                                "Audio Driver")});
+        row(Tr("common.audioDriver"),
+            {select(
+                options, Str(s, "deviceType"), narrowWidth, true,
+                [this](const std::string& v) { DeviceRequest("setDeviceType", {{"deviceType", v}}); },
+                Tr("common.audioDriver"))});
     }
 
     const bool separate = Flag(s, "separateIO", true);
@@ -528,20 +527,21 @@ Ptr Shell::BuildDeviceContent(bool midi)
     if (separate)
     {
         const auto input = Str(s, "inputDevice");
-        row("Input Device",
+        row(Tr("common.inputDevice"),
             {select(
-                DeviceOptions(Strings(s, "inputDevices"), input, "No input"), input, wideWidth, true,
+                DeviceOptions(Strings(s, "inputDevices"), input, Tr("settings.noInput")), input, wideWidth, true,
                 [this](const std::string& v) { DeviceRequest("setDevice", {{"kind", "input"}, {"name", v}}); },
-                "Input Device")});
+                Tr("common.inputDevice"))});
     }
 
     {
         const auto output = Str(s, "outputDevice");
         const bool open = Flag(s, "deviceOpen");
-        auto test = button("Test", [this] { DeviceRequest("playTestTone"); }, open && !output.empty());
-        const char* title = separate ? "Output Device" : "Device";
+        auto test = button(Tr("common.test"), [this] { DeviceRequest("playTestTone"); }, open && !output.empty());
+        const char* title = separate ? Tr("common.outputDevice") : Tr("settings.device");
         row(title, {select(
-                        DeviceOptions(Strings(s, "outputDevices"), output, separate ? "No output" : "No device"),
+                        DeviceOptions(Strings(s, "outputDevices"), output,
+                                      separate ? Tr("settings.noOutput") : Tr("settings.noDevice")),
                         output, wideWidth, true,
                         [this, separate](const std::string& v) {
                             DeviceRequest("setDevice", {{"kind", separate ? "output" : "linked"}, {"name", v}});
@@ -552,7 +552,7 @@ Ptr Shell::BuildDeviceContent(bool midi)
 
     // ── Channels: the input's with its meter beside them (while this page shows), then the output's ──
     const auto groups = [&](const char* key) {
-        std::vector<Option> options{{"-1", "None"}};
+        std::vector<Option> options{{"-1", Tr("common.none")}};
         int active = -1;
         const auto it = s.find(key);
 
@@ -578,7 +578,7 @@ Ptr Shell::BuildDeviceContent(bool midi)
     };
     auto meter = [&]() -> Ptr {
         auto bar = std::make_shared<MeterBar>(mTheme);
-        bar->Name("Input level");
+        bar->Name(Tr("common.inputLevel2"));
         mLive.Feed(
             bar, [this](MeterBar& m) { return m.Set(mState.device.inputLevelDb, mState.device.inputLevelDb > -0.5); });
         auto level = std::make_shared<Text>(mTheme, "", metrics::kSmallText);
@@ -597,16 +597,16 @@ Ptr Shell::BuildDeviceContent(bool midi)
 
         if (options.size() > 1)
         {
-            row("Input Channels",
+            row(Tr("common.inputChannels"),
                 {select(
                      options, std::to_string(active), narrowWidth, true,
                      [this](const std::string& v) { DeviceRequest("setInputChannels", {{"group", std::stoi(v)}}); },
-                     "Input Channels"),
+                     Tr("common.inputChannels")),
                  HGap(8), meter()});
         }
         else if (!Str(s, "inputDevice").empty())
         {
-            row("Input Level", {meter()});
+            row(Tr("common.inputLevel"), {meter()});
         }
     }
 
@@ -616,11 +616,11 @@ Ptr Shell::BuildDeviceContent(bool midi)
 
         if (options.size() > 2 || (options.size() > 1 && active < 0))
         {
-            row("Output Channels",
+            row(Tr("common.outputChannels"),
                 {select(
                     options, std::to_string(active), narrowWidth, true,
                     [this](const std::string& v) { DeviceRequest("setOutputChannels", {{"group", std::stoi(v)}}); },
-                    "Output Channels")});
+                    Tr("common.outputChannels"))});
         }
     }
 
@@ -633,21 +633,19 @@ Ptr Shell::BuildDeviceContent(bool midi)
 
         for (const double r : rates)
         {
-            rateOptions.emplace_back(Integer(r), Integer(r) + " Hz");
+            rateOptions.emplace_back(Integer(r), Tr("common.hz", {{"value", Integer(r)}}));
         }
 
-        row("Sample Rate",
+        row(Tr("common.sampleRate"),
             {select(
                 rateOptions, Integer(rate), narrowWidth, rates.size() > 1,
                 [this](const std::string& v) { DeviceRequest("setSampleRate", {{"sampleRate", std::stod(v)}}); },
-                "Sample Rate")});
+                Tr("common.sampleRate"))});
 
         if (Numbers(s, "sampleRates").size() <= 1)
         {
-            hint(Str(s, "deviceType") == "Windows Audio"
-                     ? "Windows fixes the rate in shared mode. Choose Windows Audio (Exclusive Mode) as the driver "
-                       "for other rates."
-                     : "The audio driver sets the sample rate.");
+            hint(Str(s, "deviceType") == "Windows Audio" ? Tr("settings.windowsFixesTheRateIn")
+                                                         : Tr("settings.theAudioDriverSetsThe"));
         }
 
         const double buffer = Num(s, "bufferSize");
@@ -656,21 +654,21 @@ Ptr Shell::BuildDeviceContent(bool midi)
 
         for (const double b : sizes)
         {
-            sizeOptions.emplace_back(Integer(b), Integer(b) + " samples" +
-                                                     (rate > 0.0 ? " (" + Ms(b, rate) + " ms)" : std::string()));
+            sizeOptions.emplace_back(Integer(b),
+                                     Integer(b) + " samples" +
+                                         (rate > 0.0 ? Tr("common.ms", {{"sampleRate", Ms(b, rate)}}) : std::string()));
         }
 
-        row("Buffer Size",
+        row(Tr("common.bufferSize"),
             {select(
                 sizeOptions, Integer(buffer), narrowWidth, sizes.size() > 1,
                 [this](const std::string& v) { DeviceRequest("setBufferSize", {{"bufferSize", std::stoi(v)}}); },
-                "Buffer Size")});
+                Tr("common.bufferSize"))});
 
         if (Numbers(s, "bufferSizes").size() <= 1)
         {
-            hint(Flag(s, "hasControlPanel")
-                     ? "This driver sets its own buffer size. Change it in the driver's Control Panel below."
-                     : "The audio driver sets the buffer size.");
+            hint(Flag(s, "hasControlPanel") ? Tr("settings.thisDriverSetsItsOwn")
+                                            : Tr("settings.theAudioDriverSetsTheBuffer"));
         }
 
         const double in = Num(s, "inputLatency");
@@ -678,8 +676,8 @@ Ptr Shell::BuildDeviceContent(bool midi)
 
         if ((in > 0.0 || out > 0.0) && rate > 0.0)
         {
-            hint("Latency reported by the driver: " + Ms(in + out, rate) + " ms (" + Ms(in, rate) + " ms in, " +
-                 Ms(out, rate) + " ms out).");
+            hint(Tr("settings.latencyReportedByTheDriver",
+                    {{"total", Ms(in + out, rate)}, {"input", Ms(in, rate)}, {"output", Ms(out, rate)}}));
         }
     }
 
@@ -693,7 +691,7 @@ Ptr Shell::BuildDeviceContent(bool midi)
         text->Colour(mTheme.TextSecondary());
         mLive.Bind(
             text, [this] { return mState.device.xruns; },
-            [](Text& t, int xruns) { t.Set("Dropouts since the device opened: " + std::to_string(xruns) + "."); });
+            [](Text& t, int xruns) { t.Set(Tr("settings.dropoutsSinceTheDeviceOpened", {{"xruns", xruns}})); });
         rows.push_back(Row({HGap(labelWidth), Middle(text), Stretch()}));
         rows.push_back(VGap(8));
     }
@@ -703,8 +701,8 @@ Ptr Shell::BuildDeviceContent(bool midi)
     {
         const bool muted = Flag(s, "inputMuted");
         const bool risk = Flag(s, "feedbackRisk");
-        row("Mute Input",
-            {toggle("Mute Input", muted, [this, muted] { DeviceRequest("setInputMuted", {{"muted", !muted}}); })});
+        row(Tr("common.muteInput"), {toggle(Tr("common.muteInput"), muted,
+                                            [this, muted] { DeviceRequest("setInputMuted", {{"muted", !muted}}); })});
         hint(MuteHint(muted, risk), muted || risk);
     }
 
@@ -714,14 +712,14 @@ Ptr Shell::BuildDeviceContent(bool midi)
 
         if (Flag(s, "hasControlPanel"))
         {
-            buttons.push_back(button("Control Panel", [this] { DeviceRequest("showControlPanel"); }));
+            buttons.push_back(button(Tr("common.controlPanel"), [this] { DeviceRequest("showControlPanel"); }));
             buttons.push_back(HGap(8));
         }
 
-        buttons.push_back(button("Reset Device", [this] { DeviceRequest("resetDevice"); }));
+        buttons.push_back(button(Tr("common.resetDevice"), [this] { DeviceRequest("resetDevice"); }));
         buttons.push_back(HGap(8));
-        buttons.push_back(button("Rescan", [this] { DeviceRequest("getState", {{"rescan", true}}); }));
-        row("Driver", std::move(buttons));
+        buttons.push_back(button(Tr("common.rescan"), [this] { DeviceRequest("getState", {{"rescan", true}}); }));
+        row(Tr("common.driver"), std::move(buttons));
     }
 
     return Col(rows);

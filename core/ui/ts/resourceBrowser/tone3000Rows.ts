@@ -10,6 +10,7 @@ import { getPlaySvg, getStopSvg } from "../iconAssets.js";
 import type { Tone3000Model, Tone3000Tone } from "../tone3000ApiTypes.js";
 import { escapeHtml } from "../utils.js";
 import { DOUBLE_CLICK_SELECTS_ATTR } from "./helpers.js";
+import { tr, trHtml } from "../i18n.js";
 
 /**
  * Who made the tone, how many models it has and how popular it is. A search is
@@ -48,7 +49,7 @@ export function formatTone3000Architecture(version: string | null | undefined): 
     return "";
   }
   if (trimmed.toLowerCase() === "custom") {
-    return "Custom";
+    return tr("common.custom");
   }
   return trimmed.startsWith("A") || trimmed.startsWith("a") ? trimmed.toUpperCase() : `A${trimmed}`;
 }
@@ -67,16 +68,16 @@ export function renderToneModelRow(tone: Tone3000Tone, model: Tone3000Model, sta
     : isLoadingPreview
       ? `<span class="resource-browser-preview-spinner" aria-hidden="true"></span>`
       : getPlaySvg();
-  const previewTitle = isPreviewing ? "Stop preview" : isLoadingPreview ? "Loading preview…" : "Preview in the effect";
+  const previewTitle = isPreviewing ? trHtml("common.stopPreview") : isLoadingPreview ? trHtml("tone3000.loadingPreview") : trHtml("tone3000.previewInTheEffect");
   const toneId = escapeHtml(String(tone.id));
   const modelId = escapeHtml(String(model.id));
   const modelUrl = escapeHtml(model.model_url);
   const archLabel = formatTone3000Architecture(model.architecture_version);
   const archBadge = archLabel ? `<span class="resource-browser-model-arch">${escapeHtml(archLabel)}</span>` : "";
   const simBadge = similarityLabel ? `<span class="resource-browser-model-similarity">${escapeHtml(similarityLabel)}</span>` : "";
-  const importedBadge = isImported ? `<span class="resource-browser-model-imported" title="Already in your library">In library</span>` : "";
+  const importedBadge = isImported ? `<span class="resource-browser-model-imported" title="${trHtml("tone3000.alreadyInYourLibrary")}">${trHtml("common.inLibrary")}</span>` : "";
   const similarBtn = canFindSimilar
-    ? `<button class="resource-browser-model-similar" type="button" data-tone-id="${toneId}" data-model-id="${modelId}" title="Find similar A2 captures using Tone2Vec">Similar</button>`
+    ? `<button class="resource-browser-model-similar" type="button" data-tone-id="${toneId}" data-model-id="${modelId}" title="${trHtml("tone3000.findSimilarA2CapturesUsing")}">${trHtml("tone3000.similar")}</button>`
     : "";
 
   return `
@@ -97,8 +98,8 @@ export function renderToneModelRow(tone: Tone3000Tone, model: Tone3000Model, sta
         <button class="resource-browser-model-select" type="button" ${DOUBLE_CLICK_SELECTS_ATTR}
                 data-tone-id="${toneId}" data-model-id="${modelId}" data-model-url="${modelUrl}"
                 data-model-name="${escapeHtml(model.name)}"
-                title="Import it and use it in the effect">
-          Select
+                title="${trHtml("tone3000.importItAndUseIt")}">
+          ${trHtml("common.select2")}
         </button>
       </div>
     </div>
@@ -106,7 +107,7 @@ export function renderToneModelRow(tone: Tone3000Tone, model: Tone3000Model, sta
 }
 
 export function renderToneDetails(tone: Tone3000Tone): string {
-  const description = tone.description?.trim() || "No description provided.";
+  const description = tone.description?.trim() || tr("common.noDescriptionProvided");
   const tags = Array.isArray(tone.tags)
     ? tone.tags.map((tag) => tag?.name?.trim()).filter((name): name is string => Boolean(name))
     : [];
@@ -132,7 +133,7 @@ export function renderToneDetails(tone: Tone3000Tone): string {
       <div class="resource-browser-tone-details-tags">
         ${tags.length
           ? tags.map((tag) => `<span class="resource-browser-tone-details-tag">${escapeHtml(tag)}</span>`).join("")
-          : `<span class="resource-browser-tone-details-tag is-empty">No tags</span>`}
+          : `<span class="resource-browser-tone-details-tag is-empty">${trHtml("common.noTags")}</span>`}
       </div>
     </div>
   `;

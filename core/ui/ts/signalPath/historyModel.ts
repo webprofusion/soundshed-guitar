@@ -19,6 +19,7 @@
 
 import type { GraphEdge, GraphNode, SignalGraph } from "../types.js";
 import { isNodeBypassed } from "../graphNodes.js";
+import { tr } from "../i18n.js";
 
 /** How many edits one slot remembers before the oldest falls off. */
 export const CHAIN_HISTORY_LIMIT = 100;
@@ -248,7 +249,7 @@ function describeBranchCountChange(from: SignalGraph, to: SignalGraph, resolve: 
     const before = branchCount(from, node.id);
     const after = branchCount(to, node.id);
     if (before > 1 && after > 1 && before !== after) {
-      return `${labelFor(node, resolve)}: ${after} branches`;
+      return tr("effects.branches", { resolve: labelFor(node, resolve), after });
     }
   }
   return null;
@@ -264,7 +265,7 @@ export function describeGraphChange(
   resolveLabel: NodeLabelResolver = fallbackNodeLabel,
 ): string {
   if (!from) {
-    return "Chain edit";
+    return tr("effects.chainEdit");
   }
 
   const fromNodes = from.nodes ?? [];
@@ -274,20 +275,20 @@ export function describeGraphChange(
 
   const added = toNodes.filter((node) => !fromIds.has(node.id));
   if (added.length) {
-    return `Add ${labelFor(added[0], resolveLabel)}`;
+    return tr("common.add2", { count: labelFor(added[0], resolveLabel) });
   }
   const removed = fromNodes.filter((node) => !toIds.has(node.id));
   if (removed.length) {
-    return `Remove ${labelFor(removed[0], resolveLabel)}`;
+    return tr("common.remove2", { label: labelFor(removed[0], resolveLabel) });
   }
 
   const fromById = new Map(fromNodes.map((node) => [node.id, node]));
   const replaced = toNodes.find((node) => fromById.get(node.id)?.type !== node.type);
   if (replaced) {
-    return `Replace ${labelFor(replaced, resolveLabel)}`;
+    return tr("common.replace", { name: labelFor(replaced, resolveLabel) });
   }
   if (fromNodes.some((node, index) => toNodes[index]?.id !== node.id)) {
-    return "Reorder chain";
+    return tr("effects.reorderChain");
   }
 
   const branches = describeBranchCountChange(from, to, resolveLabel);
@@ -297,18 +298,18 @@ export function describeGraphChange(
 
   const renamed = toNodes.find((node) => (fromById.get(node.id)?.title ?? "") !== (node.title ?? ""));
   if (renamed) {
-    return `Rename ${labelFor(renamed, resolveLabel)}`;
+    return tr("effects.rename", { resolveLabel: labelFor(renamed, resolveLabel) });
   }
 
   const changes = diffNodeStates(from, to);
   if (changes === null) {
-    return "Chain edit";
+    return tr("effects.chainEdit");
   }
   if (!changes.length) {
-    return "No change";
+    return tr("effects.noChange");
   }
   if (changes.length > 1) {
-    return `Edit ${changes.length} effects`;
+    return tr("effects.editEffects", { count: changes.length });
   }
 
   const first = changes[0];
@@ -346,8 +347,8 @@ export class ChainHistory {
    * before editing anything is silent, and A is made live again.
    */
   reset(seed: ChainSnapshot): void {
-    this.slots.A = { entries: [{ ...seed, label: "Loaded" }], index: 0 };
-    this.slots.B = { entries: [{ ...seed, graph: cloneGraph(seed.graph), label: "Loaded" }], index: 0 };
+    this.slots.A = { entries: [{ ...seed, label: tr("common.loaded") }], index: 0 };
+    this.slots.B = { entries: [{ ...seed, graph: cloneGraph(seed.graph), label: tr("common.loaded") }], index: 0 };
     this.active = "A";
   }
 
@@ -464,7 +465,7 @@ export class ChainHistory {
     const copy: ChainSnapshot = {
       ...current,
       graph: cloneGraph(current.graph),
-      label: `Copied from ${this.active}`,
+      label: tr("effects.copiedFrom", { active: this.active }),
     };
     if (other.entries[other.index]?.signature === copy.signature) {
       return otherId;

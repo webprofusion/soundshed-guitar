@@ -3,6 +3,7 @@
 // The Models & IRs page's small pieces (ModelsIrsPage.h): an entry of its rail, a filter chip, a
 // pack's header, a line of the Tags list and a tag pill of the tags dialog.
 
+#include "ui/UiText.h"
 #include "ui/library/ResourceRow.h"
 
 namespace nanoq::ui::resource_browser
@@ -29,7 +30,7 @@ class RailEntry final : public Pressable
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::Tab;
         info.name = NameOr(mLabel);
-        info.value = warn ? "Drive not connected" : mCount;
+        info.value = warn ? Tr("library.driveNotConnected") : mCount;
         info.selected = mActive;
         return info;
     }
@@ -133,7 +134,9 @@ class RailEntry final : public Pressable
             return sideTooltip;
         }
 
-        return warn ? "Drive not connected" + (mTooltip.empty() ? std::string() : ": " + mTooltip) : mTooltip;
+        return warn ? Tr("library.driveNotConnected2",
+                         {{"tooltip", (mTooltip.empty() ? std::string() : ": " + mTooltip)}})
+                    : mTooltip;
     }
 
   private:
@@ -158,7 +161,7 @@ class FilterChip final : public Pressable
     [[nodiscard]] AccessInfo Describe() const override
     {
         AccessInfo info = Pressable::Describe();
-        info.name = NameOr(mCross ? "Remove filter: " + mLabel : mLabel);
+        info.name = NameOr(mCross ? Tr("library.removeFilter", {{"label", mLabel}}) : mLabel);
         return info;
     }
 
@@ -347,7 +350,7 @@ class PackHeader final : public Pressable
 
     [[nodiscard]] std::string TooltipText() const override
     {
-        return mOverMenu ? std::string("More") : mTooltip;
+        return mOverMenu ? std::string(Tr("common.more3")) : mTooltip;
     }
 
   private:
@@ -511,7 +514,8 @@ class TagPill final : public Pressable
 
     [[nodiscard]] std::string TooltipText() const override
     {
-        return mOverCross ? std::string("Remove from the selection") : (mPartial ? partialTooltip : std::string());
+        return mOverCross ? std::string(Tr("library.removeFromTheSelection"))
+                          : (mPartial ? partialTooltip : std::string());
     }
 
   private:

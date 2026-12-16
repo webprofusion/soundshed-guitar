@@ -14,6 +14,7 @@ import {
   type IntonationView,
   type PitchReading,
 } from "./tunerIntonation.js";
+import { tr } from "./i18n.js";
 
 const test = new IntonationTest();
 let enabled = false;
@@ -138,7 +139,7 @@ function render(view: IntonationView): void {
   if (setOpenBtn) {
     setOpenBtn.hidden = view.phase !== "open";
     setOpenBtn.disabled = !view.candidate;
-    setOpenBtn.textContent = view.candidate ? `Set ${view.candidate.name} as open string` : "Set open string";
+    setOpenBtn.textContent = view.candidate ? tr("tuner.setAsOpenString", { name: view.candidate.name }) : tr("tuner.setOpenString");
   }
   if (newStringBtn) newStringBtn.hidden = view.phase !== "fret";
 
@@ -149,15 +150,15 @@ function render(view: IntonationView): void {
 function hintText(view: IntonationView): string {
   if (view.phase === "open") {
     if (!view.candidate) {
-      return "Tune an open string, pick it gently and let it ring, then set it as the reference.";
+      return tr("tuner.tuneAnOpenStringPick");
     }
-    return `Heard ${view.candidate.name} (${formatCents(view.candidate.cents)}). Set it as the open string, or retune and play it again.`;
+    return tr("tuner.heardSetItAsThe", { name: view.candidate.name, cents: formatCents(view.candidate.cents) });
   }
   const name = view.string?.name ?? "";
   if (view.offString) {
-    return `That note isn't on the ${name} string (below it, or past fret ${kIntonationMaxFret}). Play this string, or start a new one.`;
+    return tr("tuner.thatNoteIsntOnThe", { name, kIntonationMaxFret });
   }
-  return `Play the ${name} string at any fret, picking gently and letting it ring; the 12th is the usual check. The fret is found from the pitch.`;
+  return tr("tuner.playTheStringAtAny", { name });
 }
 
 function renderMeasurement(view: IntonationView): void {
@@ -166,14 +167,14 @@ function renderMeasurement(view: IntonationView): void {
   result.hidden = view.phase !== "fret";
   if (!m) {
     result.dataset.quality = "";
-    resultFret.textContent = "Fret –";
+    resultFret.textContent = tr("common.fret2");
     resultCents.textContent = "";
-    resultQuality.textContent = "Waiting for a steady note";
+    resultQuality.textContent = tr("tuner.waitingForASteadyNote");
     advice.textContent = "";
     return;
   }
   result.dataset.quality = m.quality;
-  resultFret.textContent = m.fret === 0 ? "Open" : `Fret ${m.fret}`;
+  resultFret.textContent = m.fret === 0 ? tr("common.open") : tr("common.fret", { fretFrom: m.fret });
   resultCents.textContent = formatCents(m.cents);
   resultQuality.textContent = kIntonationQualityLabels[m.quality];
   advice.textContent = intonationAdvice(m.fret, m.cents);
@@ -195,14 +196,14 @@ function renderStrings(view: IntonationView): void {
     if (!string.frets.length) {
       const empty = document.createElement("span");
       empty.className = "tuner-intonation-string-empty";
-      empty.textContent = "No frets checked yet";
+      empty.textContent = tr("tuner.noFretsCheckedYet");
       frets.appendChild(empty);
     }
     for (const fret of string.frets) {
       const chip = document.createElement("span");
       chip.className = "tuner-intonation-chip";
       chip.dataset.quality = fret.quality;
-      chip.title = `Fret ${fret.fret}: ${formatCents(fret.cents)}, ${kIntonationQualityLabels[fret.quality]}`;
+      chip.title = tr("tuner.fret", { fret: fret.fret, cents: formatCents(fret.cents), quality: kIntonationQualityLabels[fret.quality] });
       const n = document.createElement("b");
       n.textContent = String(fret.fret);
       chip.appendChild(n);

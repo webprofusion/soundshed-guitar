@@ -2,27 +2,27 @@
           <section class="preset-library" id="preset-library">
             <div class="preset-library-header">
               <div class="preset-library-tabs" role="tablist" hidden>
-                <button id="preset-lib-tab-presets" type="button" class="preset-lib-tab active" role="tab" aria-selected="true" aria-controls="preset-library-presets-panel">Presets</button>
-                <button id="preset-lib-tab-multi-rig" type="button" class="preset-lib-tab" role="tab" aria-selected="false" aria-controls="preset-library-multi-rig-panel">Multi-Rig</button>
+                <button id="preset-lib-tab-presets" type="button" class="preset-lib-tab active" role="tab" aria-selected="true" aria-controls="preset-library-presets-panel">{{common.presets}}</button>
+                <button id="preset-lib-tab-multi-rig" type="button" class="preset-lib-tab" role="tab" aria-selected="false" aria-controls="preset-library-multi-rig-panel">{{common.multiRig}}</button>
               </div>
-              <input type="text" id="preset-search" placeholder="Search presets…" />
-              <div class="preset-source-filter" id="preset-source-filter" role="group" aria-label="Filter presets by source">
-                <button type="button" class="preset-source-filter-btn active" data-source-filter="all" aria-pressed="true">All</button>
-                <button type="button" class="preset-source-filter-btn" data-source-filter="user" aria-pressed="false">User</button>
-                <button type="button" class="preset-source-filter-btn" data-source-filter="factory" aria-pressed="false">Factory</button>
+              <input type="text" id="preset-search" placeholder="{{common.searchPresets}}" />
+              <div class="preset-source-filter" id="preset-source-filter" role="group" aria-label="{{presets.filterPresetsBySource}}">
+                <button type="button" class="preset-source-filter-btn active" data-source-filter="all" aria-pressed="true">{{common.all}}</button>
+                <button type="button" class="preset-source-filter-btn" data-source-filter="user" aria-pressed="false">{{common.user}}</button>
+                <button type="button" class="preset-source-filter-btn" data-source-filter="factory" aria-pressed="false">{{common.factory}}</button>
               </div>
               <div class="preset-library-actions">
-                <button id="preset-export-folder-btn" type="button" class="preset-library-export-btn" title="Export presets" aria-label="Export presets">
+                <button id="preset-export-folder-btn" type="button" class="preset-library-export-btn" title="{{library.exportPresets}}" aria-label="{{library.exportPresets}}">
                   <ssg-icon name="ui-upload"></ssg-icon>
                 </button>
               </div>
-              <button id="preset-library-close-btn" type="button" class="preset-library-close-btn modal-close" aria-label="Close preset selector" title="Close">×</button>
+              <button id="preset-library-close-btn" type="button" class="preset-library-close-btn modal-close" aria-label="{{library.closePresetSelector}}" title="{{common.close}}">×</button>
             </div>
             <!-- On a short screen the folder tree folds into the picker at the start of the tag row
                  (presets/folderPicker.ts); elsewhere the row is only the tags. -->
             <div class="preset-library-filter-row">
-              <button id="preset-folder-picker" type="button" class="preset-folder-picker" aria-haspopup="true" aria-expanded="false" aria-controls="preset-folder-tree" title="Choose a folder">
-                <span class="preset-folder-picker-name">All Presets</span>
+              <button id="preset-folder-picker" type="button" class="preset-folder-picker" aria-haspopup="true" aria-expanded="false" aria-controls="preset-folder-tree" title="{{library.chooseAFolder}}">
+                <span class="preset-folder-picker-name">{{common.allPresets}}</span>
                 <span class="preset-folder-picker-count"></span>
                 <ssg-icon name="ui-caret" width="14" height="14"></ssg-icon>
               </button>
@@ -33,14 +33,14 @@
               <div class="preset-folder-tree" id="preset-folder-tree"></div>
               <div class="preset-list-column">
                 <div class="preset-folder-toolbar" id="preset-folder-toolbar">
-                  <input type="text" id="preset-folder-name" placeholder="New Folder Name" />
-                  <button id="preset-folder-add" type="button" class="preset-folder-toolbar-btn" title="Create folder in current folder" aria-label="Create folder in current folder">
+                  <input type="text" id="preset-folder-name" placeholder="{{common.newFolderName}}" />
+                  <button id="preset-folder-add" type="button" class="preset-folder-toolbar-btn" title="{{library.createFolderInCurrentFolder}}" aria-label="{{library.createFolderInCurrentFolder}}">
                     <ssg-icon name="ui-folder-add"></ssg-icon>
                   </button>
-                  <button id="preset-folder-rename" type="button" class="preset-folder-toolbar-btn" title="Rename current folder" aria-label="Rename current folder">
+                  <button id="preset-folder-rename" type="button" class="preset-folder-toolbar-btn" title="{{library.renameCurrentFolder}}" aria-label="{{library.renameCurrentFolder}}">
                     <ssg-icon name="ui-folder-rename"></ssg-icon>
                   </button>
-                  <button id="preset-folder-delete" type="button" class="preset-folder-toolbar-btn preset-folder-toolbar-btn-danger" title="Delete current folder" aria-label="Delete current folder">
+                  <button id="preset-folder-delete" type="button" class="preset-folder-toolbar-btn preset-folder-toolbar-btn-danger" title="{{library.deleteCurrentFolder}}" aria-label="{{library.deleteCurrentFolder}}">
                     <ssg-icon name="ui-trash"></ssg-icon>
                   </button>
                 </div>

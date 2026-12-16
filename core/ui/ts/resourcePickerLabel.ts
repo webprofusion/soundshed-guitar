@@ -1,5 +1,6 @@
 import { renderIcon } from "./iconAssets.js";
 import { escapeHtml } from "./utils.js";
+import { tr, trHtml } from "./i18n.js";
 
 export type ResourcePickerLabelLike = {
   dataset: {
@@ -68,9 +69,9 @@ export interface ResourcePickerLabelState {
 
 export function getResourcePickerPrompt(resourceType: string, isOptional = false): string {
   if (resourceType === "ir") {
-    return isOptional ? "Add a second IR" : "Choose an IR";
+    return isOptional ? tr("library.addASecondIr") : tr("library.chooseAnIr");
   }
-  return resourceType === "nam" ? "Choose a model" : "Choose a resource";
+  return resourceType === "nam" ? tr("library.chooseAModel") : tr("library.chooseAResource");
 }
 
 /** Matches what a drop onto the slot accepts (`inferResourceTypeFromFile`). */
@@ -111,7 +112,7 @@ export function renderResourcePickerLabelContent(state: ResourcePickerLabelState
     + `<span class="resource-picker-label-text">${escapeHtml(getResourcePickerPrompt(state.resourceType, state.isOptional))}</span>`
     + `${hint ? `<span class="resource-picker-label-hint">${escapeHtml(hint)}</span>` : ""}`
     + `</span>`
-    + `<span class="resource-picker-label-action" aria-hidden="true">Browse</span>`;
+    + `<span class="resource-picker-label-action" aria-hidden="true">${trHtml("common.browse")}</span>`;
 }
 
 /** Redraws a rendered label in place after a pick, a step or a clear. */

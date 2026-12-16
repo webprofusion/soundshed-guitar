@@ -4,6 +4,7 @@
 
 #include "uiclient/Looper.h"
 
+#include "uiclient/Strings.h"
 #include "uiclient/UiShared.generated.h"
 
 #include <algorithm>
@@ -29,39 +30,39 @@ std::string LooperMainButtonLabel(const std::string& state)
 {
     if (state == "countIn" || state == "armed")
     {
-        return "Rec now";
+        return Tr("looper.recNow");
     }
 
     if (state == "recording" || state == "stopped" || state == "overdubbing")
     {
-        return "Play";
+        return Tr("common.play");
     }
 
     if (state == "playing")
     {
-        return "Dub";
+        return Tr("looper.dub");
     }
 
     if (state == "overdubArmed")
     {
-        return "Dub now";
+        return Tr("looper.dubNow");
     }
 
-    return "Rec";
+    return Tr("common.rec");
 }
 
 std::string LooperStatusLabel(const std::string& state)
 {
-    static const std::map<std::string, std::string> kLabels{{"empty", "Ready"},
-                                                            {"countIn", "Count-in"},
-                                                            {"armed", "Play to start"},
-                                                            {"recording", "Recording"},
-                                                            {"playing", "Playing"},
-                                                            {"overdubArmed", "Play to overdub"},
-                                                            {"overdubbing", "Overdubbing"},
-                                                            {"stopped", "Stopped"}};
+    static const std::map<std::string, std::string> kLabels{{"empty", Tr("common.ready")},
+                                                            {"countIn", Tr("common.countIn")},
+                                                            {"armed", Tr("looper.playToStart")},
+                                                            {"recording", Tr("looper.recording")},
+                                                            {"playing", Tr("common.playing2")},
+                                                            {"overdubArmed", Tr("looper.playToOverdub")},
+                                                            {"overdubbing", Tr("looper.overdubbing")},
+                                                            {"stopped", Tr("common.stopped")}};
     const auto it = kLabels.find(state);
-    return it != kLabels.end() ? it->second : std::string("Ready");
+    return it != kLabels.end() ? it->second : std::string(Tr("common.ready"));
 }
 
 std::string LooperTimeText(const LooperState& looper, double positionSec)
@@ -81,7 +82,7 @@ std::string LooperBarText(const LooperState& looper)
 
     if (looper.bars > 0 && looper.barIndex > 0)
     {
-        return "bar " + std::to_string(looper.barIndex) + " of " + std::to_string(looper.bars) + " \xC2\xB7 " + layers;
+        return Tr("looper.barOf2", {{"barIndex", looper.barIndex}, {"bars", looper.bars}, {"layers", layers}});
     }
 
     return layers;

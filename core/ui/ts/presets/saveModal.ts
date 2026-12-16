@@ -24,6 +24,7 @@ import { requestPresetUIRender } from "./refresh.js";
 import type { SavePresetMode } from "./savePresetMessage.js";
 import { updatePresetActionButtons } from "./toolbar.js";
 import { stripGlobalSignalChainForSave, summarizePresetForSaveLog } from "./validate.js";
+import { tr } from "../i18n.js";
 
 // Save preset modal helpers: the modal saves the working copy, never an import.
 export type SavePresetModalMode = Exclude<SavePresetMode, "import">;
@@ -32,15 +33,15 @@ export function configureSavePresetModalLabels(mode: SavePresetModalMode): void 
   const title = document.getElementById("save-preset-modal-title");
   const confirmBtn = document.getElementById("save-preset-confirm");
   const titleText = mode === "overwrite"
-    ? "Overwrite Preset"
+    ? tr("common.overwritePreset")
     : mode === "save-new"
-      ? "Save Preset"
-      : "Save Preset As";
+      ? tr("common.savePreset")
+      : tr("presets.savePresetAs");
   const confirmText = mode === "overwrite"
-    ? "Overwrite Preset"
+    ? tr("common.overwritePreset")
     : mode === "save-new"
-      ? "Save Preset"
-      : "Save New Preset";
+      ? tr("common.savePreset")
+      : tr("presets.saveNewPreset");
 
   if (title) {
     title.textContent = titleText;
@@ -162,7 +163,7 @@ export function adoptCreatedPreset(preset: Preset): void {
   setActivePresetIsNew(true);
   populatePresetDropdown();
   requestPresetUIRender(clonePreset(preset));
-  showNotification("Preset created", preset.name);
+  showNotification(tr("presets.presetCreated"), preset.name);
   updatePresetActionButtons();
 }
 
@@ -179,7 +180,7 @@ export function saveCurrentPreset(): void {
   const tags = getPresetTagsPickerValue();
 
   if (!name) {
-    showNotification("Error", "Preset name is required");
+    showNotification(tr("common.error"), tr("presets.presetNameIsRequired"));
     return;
   }
 
@@ -251,7 +252,7 @@ export function saveCurrentPreset(): void {
       requestPresetUIRender(clonePreset(updatedPreset));
       movePresetToFolder(editingPresetId, selectedFolderId);
       closeSavePresetModal();
-      showNotification("Preset updated", name);
+      showNotification(tr("presets.presetUpdated"), name);
       setActivePresetIsNew(false);
       setActivePresetSnapshot(updatedPreset);
       setActivePresetDraft(updatedPreset);
@@ -306,7 +307,7 @@ export function saveCurrentPreset(): void {
   populatePresetDropdown();
   requestPresetUIRender(clonePreset(newPreset));
   closeSavePresetModal();
-  showNotification("Preset saved", newPreset.name);
+  showNotification(tr("common.presetSaved"), newPreset.name);
   setActivePresetIsNew(false);
   setActivePresetSnapshot(newPreset);
   setActivePresetDraft(newPreset);
@@ -411,7 +412,7 @@ export function initializeSavePresetModal(): void {
     applyPeakBtn.addEventListener("click", () => {
       const rawPeak = uiState.signalPeakHold?.rawInput.peakDbfs;
       if (rawPeak == null || !isFinite(rawPeak)) {
-        showNotification("No peak data available yet");
+        showNotification(tr("presets.noPeakDataAvailableYet"));
         return;
       }
       modal.dataset.stagedDesignedPeak = String(rawPeak);

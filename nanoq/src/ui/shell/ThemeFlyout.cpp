@@ -16,6 +16,7 @@
 #include "ui/shell/Shell.h"
 
 #include "IPluginHost.h"
+#include "ui/UiText.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/input/AccessBridge.h"
 #include "uiclient/UiShared.generated.h"
@@ -204,7 +205,10 @@ std::shared_ptr<IconButton> Shell::BuildThemeButton()
     // The web UI's palette and "Theme" (#footer-theme-btn): the flyout says which theme is on.
     auto button = std::make_shared<IconButton>(mTheme, mIcons, "ui-theme",
                                                mWide ? IconButton::Look::Footer : IconButton::Look::Boxed);
-    button->Size(mWide ? 76.0f : 84.0f, 28).IconSize(15).Label("Theme", 11.0f).AccessName("Theme and zoom");
+    button->Size(mWide ? 76.0f : 84.0f, 28)
+        .IconSize(15)
+        .Label(Tr("common.theme"), 11.0f)
+        .AccessName(Tr("app.themeAndZoom"));
     button->onClick = [this, b = button.get()] { ToggleThemeFlyout(b->Bounds()); };
     return button;
 }
@@ -280,13 +284,13 @@ void Shell::OpenThemeFlyout(el::rect anchor)
     const float height = std::min(2.0f * kFlyoutPad + headerHeight + grid.height, room);
 
     // The header: the title, and the zoom's select at the right.
-    auto title = std::make_shared<Text>(mTheme, "THEME", 11.0f, Weight::SemiBold);
+    auto title = std::make_shared<Text>(mTheme, TrUpper("common.theme"), 11.0f, Weight::SemiBold);
     title->Colour(mTheme.TextSecondary()).Fixed(true);
     std::vector<Ptr> header{Middle(title), Stretch()};
 
     if (mSession.getZoom && mSession.setZoom)
     {
-        auto label = std::make_shared<Text>(mTheme, "Zoom", 11.0f);
+        auto label = std::make_shared<Text>(mTheme, Tr("app.zoom"), 11.0f);
         label->Colour(mTheme.TextSecondary()).Fixed(true);
         header.insert(header.end(), {Middle(label), HGap(8), BuildZoomPicker()});
     }
@@ -386,11 +390,12 @@ Ptr Shell::BuildAppUiChoice(float& height)
 
     // This UI is up, so it is the choice unless a plugin has been told to open the web UI next.
     const bool native = FlagSetting(mState.appSettings, guitarfx::kNativeEditorSettingKey, true);
-    auto label = std::make_shared<Text>(mTheme, "APP UI", 11.0f, Weight::SemiBold);
+    auto label = std::make_shared<Text>(mTheme, TrUpper("app.appUi"), 11.0f, Weight::SemiBold);
     label->Colour(mTheme.TextSecondary()).Fixed(true);
-    auto choice = std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Standard", "Native (Nano)"});
-    choice->Joined().Badge(1, "BETA");
-    choice->AccessName("App UI");
+    auto choice =
+        std::make_shared<Segmented>(mTheme, std::vector<std::string>{Tr("common.standard"), Tr("app.nativeNano")});
+    choice->Joined().Badge(1, TrUpper("app.beta"));
+    choice->AccessName(Tr("app.appUi"));
     choice->Select(native ? 1 : 0);
     // The standalone swaps its editor at once; a plugin's next window follows, so the choice is
     // marked here until then.
@@ -407,7 +412,7 @@ Ptr Shell::BuildAppUiChoice(float& height)
 
     if (!mState.environment.standalone)
     {
-        auto hint = std::make_shared<Text>(mTheme, "A change takes effect when the plugin window next opens.", 11.0f);
+        auto hint = std::make_shared<Text>(mTheme, Tr("app.aChangeTakesEffectWhen"), 11.0f);
         hint->Colour(mTheme.TextSecondary());
         lines.insert(lines.end(), {VGap(6), FixedHeight(kAppUiHintHeight, Row({Middle(hint), Stretch()}))});
         height += 6.0f + kAppUiHintHeight;
@@ -447,23 +452,18 @@ void Shell::ShowNativeUiBetaNoticeOnce()
         p->Colour(mTheme.ModalTextSecondary());
         return p;
     };
-    auto body = Col({paragraph("The native UI (Nano) is a beta feature, still in development: not everything is "
-                               "there yet, and you may find bugs. Please report any you find, so they can be fixed."),
-                     VGap(10),
-                     paragraph("To go back to the standard UI, choose Standard under App UI in the Theme flyout, "
-                               "in the footer."),
-                     Stretch()});
-    ShowDialog({.title = "Native UI (Nano) is in beta",
+    auto body = Col({paragraph(Tr("app.theNativeUiNanoIs")), VGap(10), paragraph(Tr("app.toGoBackToThe")), Stretch()});
+    ShowDialog({.title = Tr("app.nativeUiNanoIsIn"),
                 .body = body,
                 .actions = {DialogButton(
-                                "Report a bug",
+                                Tr("app.reportABug"),
                                 [this] {
                                     CloseOverlay();
                                     mSession.Commands().OpenUrl(kBugReports);
                                 },
                                 false),
                             DialogButton(
-                                "OK", [this] { CloseOverlay(); }, true)},
+                                Tr("common.ok"), [this] { CloseOverlay(); }, true)},
                 .width = width,
                 .height = kDialogHeaderHeight + kDialogFooterHeight + 150.0f});
 }
@@ -478,11 +478,9 @@ bool Shell::OfferStandardUiForScreenReader()
     }
 
     const bool standalone = mState.environment.standalone;
-    OpenConfirm("A screen reader is running",
-                std::string("The native UI (Nano) can't be read by a screen reader on this system yet. The standard "
-                            "UI can. Use the standard UI?") +
-                    (standalone ? "" : " It opens when the plugin window next opens."),
-                "Use the standard UI",
+    OpenConfirm(Tr("app.aScreenReaderIsRunning"),
+                std::string(Tr("app.theNativeUiNanoCant")) + (standalone ? "" : Tr("app.itOpensWhenThePlugin")),
+                Tr("app.useTheStandardUi"),
                 [this] { mSession.Commands().SetSetting(guitarfx::kNativeEditorSettingKey, false); });
     return true;
 }
@@ -490,7 +488,7 @@ bool Shell::OfferStandardUiForScreenReader()
 Ptr Shell::BuildZoomPicker()
 {
     auto button = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    button->Size(80, 28).Caret(true).AccessName("UI zoom level");
+    button->Size(80, 28).Caret(true).AccessName(Tr("app.uiZoomLevel"));
     // Bound: a zoom chosen here, or by the host, shows without rebuilding the flyout.
     mLive.Bind(
         button, [this] { return ZoomPercent(CurrentZoom()); },

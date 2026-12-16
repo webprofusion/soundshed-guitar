@@ -1,4 +1,5 @@
 import type { Preset, PresetScene, SignalGraph } from "./types.js";
+import { tr } from "./i18n.js";
 
 function cloneGraph(graph?: SignalGraph | null): SignalGraph {
   return JSON.parse(JSON.stringify(graph ?? { nodes: [], edges: [] })) as SignalGraph;
@@ -13,7 +14,7 @@ function buildDefaultSceneId(index: number): string {
 }
 
 function buildDefaultSceneTitle(index: number): string {
-  return `Scene ${index + 1}`;
+  return tr("common.scene", { index: index + 1 });
 }
 
 export function findPresetScene(preset: Preset | null | undefined, sceneId: string | null | undefined): PresetScene | null {
@@ -30,7 +31,7 @@ export function selectPresetScene(preset: Preset | null | undefined, sceneId?: s
 
   const baseGraph = cloneGraph(preset.graph);
   if (!Array.isArray(preset.scenes) || preset.scenes.length === 0) {
-    preset.scenes = [{ id: "scene-1", title: "Scene 1", graph: baseGraph }];
+    preset.scenes = [{ id: "scene-1", title: tr("presets.scene1"), graph: baseGraph }];
   }
   else if (preset.scenes.length === 1 && hasGraphContent(preset.graph) && !hasGraphContent(preset.scenes[0]?.graph)) {
     preset.scenes[0].graph = baseGraph;

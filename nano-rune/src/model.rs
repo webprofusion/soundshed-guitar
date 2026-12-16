@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::tr;
 use crate::app_config;
 use crate::model_ext::ExtendedState;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -451,7 +452,7 @@ pub struct EnumMenuState {
 pub fn boundary_gain_param() -> EffectParamInfo {
     EffectParamInfo {
         key: BOUNDARY_GAIN_PARAM.to_string(),
-        name: "Gain".to_string(),
+        name: tr("common.gain2").to_string(),
         unit: "dB".to_string(),
         group: String::new(),
         min_value: -24.0,
@@ -536,9 +537,9 @@ pub fn format_param_value(p: &EffectParamInfo, value: f64) -> String {
         return if p.labels.len() == 2 {
             p.labels[if on { 1 } else { 0 }].clone()
         } else if on {
-            "On".to_string()
+            tr("common.on2").to_string()
         } else {
-            "Off".to_string()
+            tr("common.off").to_string()
         };
     }
 
@@ -753,7 +754,7 @@ impl Default for ClientState {
             missing_node_resources: HashSet::new(),
             demo_clips: vec![DemoClip {
                 id: "di-riff-01".to_string(),
-                name: "Guitar Riff 01".to_string(),
+                name: tr("app.guitarRiff01").to_string(),
             }],
             active_demo_clip_id: "di-riff-01".to_string(),
             demo_playing: false,
@@ -861,15 +862,15 @@ impl ClientState {
         if let Some(s) = self.find_preset_summary(&self.active_preset_id) {
             return s.name.clone();
         }
-        "Untitled Preset".to_string()
+        tr("common.untitledPreset").to_string()
     }
 
     pub fn node_display_name(&self, node: &GraphNode) -> String {
         if node.id == INPUT_NODE_ID {
-            return "Input".to_string();
+            return tr("common.input").to_string();
         }
         if node.id == OUTPUT_NODE_ID {
-            return "Output".to_string();
+            return tr("common.output").to_string();
         }
         // User-given custom title comes first (matches NodeLabels.cpp).
         let title = node.title.trim();
@@ -908,10 +909,10 @@ impl ClientState {
             return label.to_string();
         }
         if node.node_type.eq_ignore_ascii_case(GUID_SPLITTER) {
-            return "Split".to_string();
+            return tr("common.split").to_string();
         }
         if node.node_type.eq_ignore_ascii_case(GUID_MIXER) {
-            return "Mix".to_string();
+            return tr("common.mix").to_string();
         }
         if let Some(info) = type_info {
             if !info.name.is_empty() {

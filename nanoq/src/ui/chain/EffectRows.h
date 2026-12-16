@@ -2,6 +2,7 @@
 
 // The effect picker's rows, and the chip that follows an effect dragged out of it onto the chain.
 
+#include "ui/UiText.h"
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/Pressable.h"
 
@@ -195,11 +196,11 @@ class EffectRow final : public Pressable
             {
                 // A word in a pill, as the web's "Custom".
                 const auto font = Font(Weight::SemiBold).size(9.0f);
-                const float w = MeasureTextWidth("Custom", font) + 10.0f;
+                const float w = MeasureTextWidth(Tr("common.custom"), font) + 10.0f;
                 const el::rect pill{labelRight - w, cy - 8.0f, labelRight, cy + 8.0f};
                 cnv.fill_style(mTheme.DarkOr(el::rgba(255, 255, 255, 26), mTheme.Text().opacity(0.08f)));
                 cnv.fill_round_rect(pill, 8.0f);
-                FillText(cnv, "Custom", font, mTheme.TextSecondary(), pill, HAlign::Centre);
+                FillText(cnv, Tr("common.custom"), font, mTheme.TextSecondary(), pill, HAlign::Centre);
             }
             else
             {
@@ -218,12 +219,12 @@ class EffectRow final : public Pressable
         if (mCurrent)
         {
             const auto font = Font(Weight::SemiBold).size(9.0f);
-            const float w = TrackedWidth(cnv, "CURRENT", font, 0.045f) + 12.0f;
+            const float w = TrackedWidth(cnv, TrUpper("common.current"), font, 0.045f) + 12.0f;
             const float cy = b.top + b.height() * 0.5f;
             const el::rect pill{labelRight - w, cy - 8.0f, labelRight, cy + 8.0f};
             cnv.fill_style(mTheme.DarkOr(el::rgba(255, 255, 255, 26), mTheme.Text().opacity(0.08f)));
             cnv.fill_round_rect(pill, 8.0f);
-            FillTrackedText(cnv, "CURRENT", font, mTheme.TextSecondary(), pill, HAlign::Centre, 0.045f);
+            FillTrackedText(cnv, TrUpper("common.current"), font, mTheme.TextSecondary(), pill, HAlign::Centre, 0.045f);
         }
 
         // The star (.fx-favorite-toggle): the accent when starred, faint until hovered otherwise.

@@ -22,6 +22,7 @@ import {
 import { getUiZoom } from "./pointerDrag.js";
 import { uiIcon } from "./uiIcon.js";
 import { AppSetting } from "./generated/appConfig.js";
+import { tr } from "./i18n.js";
 
 type InputModeName = "mono1" | "mono2" | "monoSum" | "stereo" | "dualMono";
 type EffectiveMode = "mono" | "stereo" | "dualMono";
@@ -135,7 +136,7 @@ function unavailableReason(mode: InputModeName): string | null {
 
   if (inputCapabilities.hostControlled) {
     if (mode === "dualMono" && !(twoInputs && twoOutputs)) {
-      return twoInputs ? "Needs a stereo output" : "Needs a stereo track";
+      return twoInputs ? tr("audio.needsAStereoOutput") : tr("audio.needsAStereoTrack");
     }
     return null;
   }
@@ -145,10 +146,10 @@ function unavailableReason(mode: InputModeName): string | null {
   }
 
   if (mode === "dualMono" && !(twoInputs && twoOutputs)) {
-    return twoInputs ? "Needs two outputs" : "Needs two inputs and two outputs";
+    return twoInputs ? tr("audio.needsTwoOutputs") : tr("audio.needsTwoInputsAndTwo");
   }
 
-  return twoInputs ? null : "Needs a second input";
+  return twoInputs ? null : tr("audio.needsASecondInput");
 }
 
 /** The mode the trigger shows: in a DAW anything but dual mono is "as the track is". */
@@ -159,20 +160,20 @@ function displayedMode(): InputModeName {
 function presentMode(mode: InputModeName): ModePresentation {
   switch (mode) {
     case "mono1":
-      return { icon: "mono1", name: "Mono In 1", description: "Input 1 on both sides" };
+      return { icon: "mono1", name: tr("audio.monoIn1"), description: tr("audio.input1OnBothSides") };
     case "mono2":
-      return { icon: "mono2", name: "Mono In 2", description: "Input 2 on both sides" };
+      return { icon: "mono2", name: tr("audio.monoIn2"), description: tr("audio.input2OnBothSides") };
     case "monoSum":
-      return { icon: "monoSum", name: "Mono 1+2", description: "Inputs 1 and 2 summed" };
+      return { icon: "monoSum", name: tr("audio.mono12"), description: tr("audio.inputs1And2Summed") };
     case "dualMono":
-      return { icon: "dualMono", name: "Dual mono", description: "A separate rig per input" };
+      return { icon: "dualMono", name: tr("common.dualMono"), description: tr("audio.aSeparateRigPerInput") };
     case "stereo":
       if (inputCapabilities.hostControlled) {
         return inputCapabilities.inputChannels >= 2
-          ? { icon: "stereo", name: "Track", description: "Stereo, as the track is" }
-          : { icon: "mono", name: "Track", description: "Mono, as the track is" };
+          ? { icon: "stereo", name: "Track", description: tr("audio.stereoAsTheTrackIs") }
+          : { icon: "mono", name: "Track", description: tr("audio.monoAsTheTrackIs") };
       }
-      return { icon: "stereo", name: "Stereo", description: "Input 1 left, input 2 right" };
+      return { icon: "stereo", name: "Stereo", description: tr("audio.input1LeftInput2") };
   }
 }
 
@@ -189,9 +190,9 @@ function intendedEffectiveMode(mode: InputModeName): EffectiveMode {
 
 function effectiveModeName(mode: EffectiveMode): string {
   switch (mode) {
-    case "stereo": return "Stereo";
-    case "dualMono": return "Dual mono";
-    default: return "Mono";
+    case "stereo": return tr("common.stereo");
+    case "dualMono": return tr("common.dualMono");
+    default: return tr("common.mono");
   }
 }
 
@@ -203,19 +204,19 @@ function sharedPluginCount(): number {
 function statusNote(): string {
   const shared = sharedPluginCount();
   if (shared > 0) {
-    return `${shared} hosted plugin${shared === 1 ? "" : "s"} hear${shared === 1 ? "s" : ""} both inputs: a plugin cannot be doubled up for dual mono.`;
+    return tr("audio.hostedPluginsHearBothInputs", { count: shared });
   }
 
   if (inputCapabilities.hostControlled) {
-    return "Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs.";
+    return tr("audio.yourDawTrackDecidesMono");
   }
 
   if (inputCapabilities.inputChannels < 2) {
-    return "The audio device has one input, so the chain runs in mono.";
+    return tr("audio.theAudioDeviceHasOne");
   }
 
   if (currentInputMode === "dualMono" && inputCapabilities.outputChannels < 2) {
-    return "Dual mono needs two outputs, so both inputs are summed to mono.";
+    return tr("audio.dualMonoNeedsTwoOutputs");
   }
 
   return "";
@@ -241,10 +242,10 @@ function renderTrigger(): void {
   trigger.classList.toggle("is-fallback", fallback);
   trigger.classList.toggle("has-shared-plugins", sharedPluginCount() > 0);
 
-  const running = fallback ? ` Running in ${effectiveModeName(inputCapabilities.effectiveMode).toLowerCase()}.` : "";
+  const running = fallback ? tr("audio.runningIn", { effectiveMode: effectiveModeName(inputCapabilities.effectiveMode).toLowerCase() }) : "";
   const note = statusNote();
-  trigger.title = `Input: ${presentation.name}. ${presentation.description}.${running}${note ? ` ${note}` : ""}`;
-  trigger.setAttribute("aria-label", `Input mode: ${presentation.name}`);
+  trigger.title = tr("audio.input", { name: presentation.name, description: presentation.description, running, note: note ? ` ${note}` : "" });
+  trigger.setAttribute("aria-label", tr("audio.inputMode", { name: presentation.name }));
 }
 
 // ── Flyout ───────────────────────────────────────────────────────────────────
@@ -300,14 +301,14 @@ function renderFlyout(): void {
   header.className = "input-mode-flyout-header";
   const title = document.createElement("span");
   title.className = "input-mode-flyout-title";
-  title.textContent = "Input mode";
+  title.textContent = tr("common.inputMode");
   header.append(title);
 
   // Said only when it is not what the ticked mode would run: Stereo on a one-input device.
   if (intendedEffectiveMode(displayedMode()) !== inputCapabilities.effectiveMode) {
     const running = document.createElement("span");
     running.className = "input-mode-flyout-running";
-    running.textContent = `Running ${effectiveModeName(inputCapabilities.effectiveMode).toLowerCase()}`;
+    running.textContent = tr("common.running", { effectiveMode: effectiveModeName(inputCapabilities.effectiveMode).toLowerCase() });
     header.append(running);
   }
 

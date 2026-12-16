@@ -5,6 +5,7 @@
 #include "uiclient/PresetBrowse.h"
 
 #include "uiclient/FeatureFlags.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -220,10 +221,10 @@ std::string SetlistBankLabel(const Setlist* setlist)
 {
     if (setlist == nullptr)
     {
-        return "No bank";
+        return Tr("common.noBank");
     }
 
-    return setlist->bank ? "Bank " + std::to_string(*setlist->bank) : std::string("Unassigned bank");
+    return setlist->bank ? Tr("common.bank", {{"bank", *setlist->bank}}) : std::string(Tr("common.unassignedBank"));
 }
 
 int PerformancePadCount(const ClientState& state)

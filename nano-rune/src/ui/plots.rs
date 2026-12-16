@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::{tr, tr_upper};
 use crate::app_state::{AppState, EqDragState, EqHandleKind};
 use crate::model::*;
 use crate::theme::{Theme, apply_control_box, argb, set_alpha};
@@ -662,7 +663,7 @@ fn build_eq_response_card(
     }
 
     let axis_row = build_log_axis_row(plot_w, EQ_PAD, theme);
-    wrap_plot_card(theme, "FREQUENCY RESPONSE", "±18 dB", plot_box, axis_row)
+    wrap_plot_card(theme, tr("app.frequencyResponse"), "±18 dB", plot_box, axis_row)
 }
 
 /// Interactive 4-Band Global EQ curve + aligned handles & Q wings (for the Global EQ modal).
@@ -990,11 +991,11 @@ fn build_frequency_response_card(
     let axis_row = build_log_axis_row(plot_w, EQ_PAD, theme);
 
     let title = if is_pickup {
-        "PICKUP CONVERSION"
+        tr_upper("common.pickupConversion")
     } else if info.name.to_lowercase().contains("cab") {
-        "CABINET RESPONSE"
+        tr_upper("common.cabinetResponse")
     } else {
-        "FREQUENCY RESPONSE"
+        tr("app.frequencyResponse")
     };
     wrap_plot_card(theme, title, range_label, plot_box, axis_row)
 }

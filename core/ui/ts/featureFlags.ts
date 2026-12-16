@@ -1,6 +1,7 @@
 import { AppSetting, FEATURE_GROUPS, Features } from "./generated/appConfig.js";
 import type { FeatureDefinition, FeatureGroupDefinition, FeatureId } from "./generated/appConfig.js";
 import { uiState } from "./state.js";
+import { tr } from "./i18n.js";
 
 export const FEATURE_FLAGS_CHANGED_EVENT = "featureFlagsChanged";
 
@@ -17,7 +18,7 @@ const JAM_PANEL_FEATURE_IDS: FeatureId[] = [Features.Jam, Features.RiffLibrary, 
 function getFeatureDefinition(featureId: FeatureId): FeatureDefinition {
   const definition = FEATURE_MAP.get(featureId);
   if (!definition) {
-    throw new Error(`Unknown feature flag: ${featureId}`);
+    throw new Error(tr("app.unknownFeatureFlag", { featureId }));
   }
   return definition;
 }

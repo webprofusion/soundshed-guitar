@@ -6,6 +6,7 @@
 
 import { uiState } from "./state.js";
 import type { DSPPerformanceStats } from "./types.js";
+import { tr } from "./i18n.js";
 
 let dspPerformancePlotRafId: number | null = null;
 
@@ -165,7 +166,7 @@ function formatLatencyValue(stats: DSPPerformanceStats | null | undefined): stri
   const sampleRate = stats.sampleRate ?? 0;
   if (sampleRate > 0) {
     const latencyMs = (latencySamples / sampleRate) * 1000.0;
-    return `${latencySamples} samples (${latencyMs.toFixed(2)} ms)`;
+    return tr("common.samplesMs", { latencySamples, latencyMs: latencyMs.toFixed(2) });
   }
 
   return `${latencySamples} samples`;

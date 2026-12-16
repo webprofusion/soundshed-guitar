@@ -13,6 +13,7 @@
 #include "ui/shell/FrameParts.h"
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/Looper.h"
 #include "uiclient/Riffs.h"
 #include "uiclient/UiShared.generated.h"
@@ -87,7 +88,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
 
         if (draft->pickingPreset)
         {
-            auto [searchEl, searchBox] = el::input_box("Search presets...", Font(Weight::Regular), 1.0f);
+            auto [searchEl, searchBox] = el::input_box(Tr("common.searchPresets"), Font(Weight::Regular), 1.0f);
             std::shared_ptr<el::basic_input_box> search = searchBox;
             search->set_text(draft->presetSearch);
             search->on_text = [draft, search, scheduleRebuild](std::string_view) {
@@ -115,16 +116,17 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
                 rows.push_back(VGap(2));
             };
 
-            addChoice("", "", "None (use active preset)");
+            addChoice("", "", Tr("riffs.noneUseActivePreset"));
 
             for (const auto* p : FilterPresetsForRiff(mState.presetList, draft->presetSearch))
             {
                 const std::string rawName = p->name.empty() ? p->id : p->name;
-                addChoice(p->id, rawName, p->id == mState.activePresetId ? rawName + " (Active)" : rawName);
+                addChoice(p->id, rawName,
+                          p->id == mState.activePresetId ? Tr("riffs.active", {{"label", rawName}}) : rawName);
             }
 
             auto backBtn = std::make_shared<Button>(
-                mTheme, "Back",
+                mTheme, Tr("common.back"),
                 [draft, scheduleRebuild] {
                     draft->pickingPreset = false;
                     scheduleRebuild();
@@ -132,7 +134,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
                 Button::Style::Plain);
             backBtn->MinWidth(84);
 
-            ShowDialog({.title = "Choose Riff Preset",
+            ShowDialog({.title = Tr("riffs.chooseRiffPreset"),
                         .body = Col({FixedHeight(34, PadXY(0, 1, el::share(std::move(searchEl)))), VGap(8),
                                      KeptVScroll(Pad(0, 0, 12, 0, Col(std::move(rows))), *presetScroll)}),
                         .actions = {backBtn},
@@ -143,19 +145,19 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
         }
 
         // ── Metadata fields ──
-        auto [titleEl, titleBox] = el::input_box("Title", Font(Weight::Regular), 1.0f);
-        auto [catAddEl, catAddBox] = el::input_box("Add category...", Font(Weight::Regular), 1.0f);
-        auto [tagAddEl, tagAddBox] = el::input_box("Add tag...", Font(Weight::Regular), 1.0f);
-        auto [notesEl, notesBox] = el::input_box("Notes", Font(Weight::Regular), 1.0f);
-        auto [songEl, songBox] = el::input_box("Song or project title (optional)", Font(Weight::Regular), 1.0f);
+        auto [titleEl, titleBox] = el::input_box(Tr("common.title"), Font(Weight::Regular), 1.0f);
+        auto [catAddEl, catAddBox] = el::input_box(Tr("riffs.addCategory"), Font(Weight::Regular), 1.0f);
+        auto [tagAddEl, tagAddBox] = el::input_box(Tr("common.addTag"), Font(Weight::Regular), 1.0f);
+        auto [notesEl, notesBox] = el::input_box(Tr("common.notes"), Font(Weight::Regular), 1.0f);
+        auto [songEl, songBox] = el::input_box(Tr("riffs.songOrProjectTitleOptional"), Font(Weight::Regular), 1.0f);
         std::shared_ptr<el::basic_input_box> title = titleBox, catAdd = catAddBox, tagAdd = tagAddBox, notes = notesBox,
                                              song = songBox;
         title->set_text(draft->title);
         notes->set_text(draft->notes);
         song->set_text(draft->usedSongTitle);
 
-        auto favourite = std::make_shared<CheckBox>(mTheme, "Favourite");
-        auto usedCheck = std::make_shared<CheckBox>(mTheme, "Used");
+        auto favourite = std::make_shared<CheckBox>(mTheme, Tr("common.favourite"));
+        auto usedCheck = std::make_shared<CheckBox>(mTheme, Tr("common.used"));
 
         const auto captureInputsIntoDraft = [draft, title, catAdd, tagAdd, notes, song] {
             draft->title = title->get_utf8();
@@ -235,9 +237,9 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
         // ── Preset controls ──
         auto presetValueText = std::make_shared<Text>(mTheme, "", 11.5f);
         presetValueText->Colour(mTheme.Ink());
-        auto presetChooseBtn = smallBtn("Choose...", 82.0f);
-        auto presetActiveBtn = smallBtn("Use Active", 86.0f);
-        auto presetClearBtn = smallBtn("Clear", 54.0f);
+        auto presetChooseBtn = smallBtn(Tr("common.choose2"), 82.0f);
+        auto presetActiveBtn = smallBtn(Tr("common.useActive"), 86.0f);
+        auto presetClearBtn = smallBtn(Tr("common.clear"), 54.0f);
 
         // ── Timing controls ──
         auto tempoText = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
@@ -247,8 +249,8 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
         auto sigText = std::make_shared<Text>(mTheme, "", 11.5f, Weight::SemiBold);
         sigText->Alignment(HAlign::Centre);
         auto sigDenBtn = smallBtn("/4", 36.0f);
-        auto clickCheck = std::make_shared<CheckBox>(mTheme, "Click");
-        auto metronomeBtn = smallBtn("Metronome...", 98.0f);
+        auto clickCheck = std::make_shared<CheckBox>(mTheme, Tr("common.click"));
+        auto metronomeBtn = smallBtn(Tr("riffs.metronome"), 98.0f);
 
         // ── Optional Advanced toggle & controls ──
         auto advToggle = std::make_shared<Button>(
@@ -266,20 +268,21 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
         endText->Alignment(HAlign::Right);
         endText->Colour(mTheme.TextSecondary());
 
-        auto previewBtn = smallBtn("Play", 74.0f);
-        auto repeatCheck = std::make_shared<CheckBox>(mTheme, "Repeat");
-        auto resetTrimBtn = smallBtn("Reset Bounds", 104.0f);
+        auto previewBtn = smallBtn(Tr("common.play"), 74.0f);
+        auto repeatCheck = std::make_shared<CheckBox>(mTheme, Tr("common.repeat"));
+        auto resetTrimBtn = smallBtn(Tr("riffs.resetBounds"), 104.0f);
 
         auto exportHint = std::make_shared<Text>(mTheme, "", 10.5f);
         exportHint->Colour(mTheme.TextMuted());
-        auto exportDiBtn = smallBtn("Export DI", 92.0f);
-        auto exportRenderedBtn = smallBtn("Export Rendered", 122.0f);
+        auto exportDiBtn = smallBtn(Tr("riffs.exportDi"), 92.0f);
+        auto exportRenderedBtn = smallBtn(Tr("riffs.exportRendered"), 122.0f);
         auto rateBtn = smallBtn(shared::kRenderSampleRates[draft->renderRateIndex].label, 96.0f);
 
         auto saveBtn =
-            std::make_shared<Button>(mTheme, "Save Changes", std::function<void()>{}, Button::Style::Primary);
+            std::make_shared<Button>(mTheme, Tr("riffs.saveChanges"), std::function<void()>{}, Button::Style::Primary);
         saveBtn->MinWidth(120);
-        auto cancelBtn = std::make_shared<Button>(mTheme, "Cancel", [this] { CloseOverlay(); }, Button::Style::Plain);
+        auto cancelBtn =
+            std::make_shared<Button>(mTheme, Tr("common.cancel"), [this] { CloseOverlay(); }, Button::Style::Plain);
         cancelBtn->MinWidth(84);
 
         const auto previewing = [this, draft] {
@@ -346,7 +349,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
             if (draft->advanced && draft->hasTake)
             {
                 wave->Peaks(haveAudio ? editAudio.peaks : std::vector<float>{});
-                wave->Empty(haveAudio ? std::string() : "Loading waveform...");
+                wave->Empty(haveAudio ? std::string() : Tr("riffs.loadingWaveform"));
                 wave->RangeEnabled(haveAudio);
                 wave->Range(draft->trimStart, draft->trimEnd);
 
@@ -354,19 +357,19 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
                 const double endSec = draft->fullDurationSec * draft->trimEnd;
                 const double spanSec = std::max(0.0, endSec - startSec);
                 const int bars = ComputeBars(spanSec, draft->tempoBpm, draft->timeSigNum, draft->timeSigDen);
-                startText->Set("Start " + guitarfx::uiclient::FormatRiffSeconds(startSec));
-                endText->Set("End " + guitarfx::uiclient::FormatRiffSeconds(endSec));
+                startText->Set(Tr("riffs.start", {{"marks", guitarfx::uiclient::FormatRiffSeconds(startSec)}}));
+                endText->Set(Tr("riffs.end", {{"marks", guitarfx::uiclient::FormatRiffSeconds(endSec)}}));
                 std::snprintf(buf, sizeof(buf), "%.2f s \xC2\xB7 %d bar%s", spanSec, bars, bars == 1 ? "" : "s");
                 summaryText->Set(buf);
 
-                previewBtn->Set(previewing() ? "Stop" : "Play").Enabled(!draft->takeId.empty());
+                previewBtn->Set(previewing() ? Tr("common.stop") : Tr("common.play")).Enabled(!draft->takeId.empty());
                 repeatCheck->Set(draft->repeat);
                 resetTrimBtn->Enabled(draft->trimStart > 0.0001f || draft->trimEnd < 0.9999f);
 
                 const std::string presetName = mState.activePreset && !mState.activePreset->name.empty()
                                                    ? mState.activePreset->name
-                                                   : std::string("Current signal chain");
-                exportHint->Set("Rendered uses active preset: " + presetName);
+                                                   : std::string(Tr("riffs.currentSignalChain"));
+                exportHint->Set(Tr("riffs.renderedUsesActivePreset", {{"presetName", presetName}}));
                 exportDiBtn->Enabled(!draft->exportBusy && !draft->takeId.empty());
                 exportRenderedBtn->Enabled(!draft->exportBusy && !draft->takeId.empty());
                 rateBtn->Set(shared::kRenderSampleRates[draft->renderRateIndex].label);
@@ -679,37 +682,37 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
         song->on_escape = [this] { CloseOverlay(); };
 
         std::vector<Ptr> body;
-        body.push_back(FixedHeight(38, Row({FixedWidth(84, label("TITLE")), PadXY(0, 2, el::share(std::move(titleEl))),
-                                            HGap(8), Middle(favourite)})));
+        body.push_back(FixedHeight(38, Row({FixedWidth(84, label(TrUpper("common.title"))),
+                                            PadXY(0, 2, el::share(std::move(titleEl))), HGap(8), Middle(favourite)})));
         body.push_back(VGap(2));
-        body.push_back(FixedHeight(62, Row({FixedWidth(84, label("CATEGORIES")),
+        body.push_back(FixedHeight(62, Row({FixedWidth(84, label(TrUpper("common.categories"))),
                                             buildPillStrip(true, catAdd, el::share(std::move(catAddEl)))})));
         body.push_back(VGap(2));
-        body.push_back(FixedHeight(
-            62, Row({FixedWidth(84, label("TAGS")), buildPillStrip(false, tagAdd, el::share(std::move(tagAddEl)))})));
+        body.push_back(FixedHeight(62, Row({FixedWidth(84, label(TrUpper("common.tags"))),
+                                            buildPillStrip(false, tagAdd, el::share(std::move(tagAddEl)))})));
         body.push_back(VGap(2));
-        body.push_back(
-            FixedHeight(38, Row({FixedWidth(84, label("NOTES")), PadXY(0, 2, el::share(std::move(notesEl)))})));
-        body.push_back(FixedHeight(38, Row({FixedWidth(84, label("USED")), Middle(usedCheck), HGap(8),
+        body.push_back(FixedHeight(
+            38, Row({FixedWidth(84, label(TrUpper("common.notes"))), PadXY(0, 2, el::share(std::move(notesEl)))})));
+        body.push_back(FixedHeight(38, Row({FixedWidth(84, label(TrUpper("common.used"))), Middle(usedCheck), HGap(8),
                                             PadXY(0, 2, el::share(std::move(songEl)))})));
 
         if (draft->hasTake)
         {
             body.push_back(VGap(4));
-            body.push_back(FixedHeight(32, Row({FixedWidth(84, label("PRESET")), Middle(presetValueText), Stretch(),
-                                                presetChooseBtn, HGap(4), presetActiveBtn, HGap(4), presetClearBtn})));
+            body.push_back(
+                FixedHeight(32, Row({FixedWidth(84, label(TrUpper("common.preset"))), Middle(presetValueText),
+                                     Stretch(), presetChooseBtn, HGap(4), presetActiveBtn, HGap(4), presetClearBtn})));
             body.push_back(VGap(4));
             body.push_back(FixedHeight(
-                34, Row({FixedWidth(84, label("TIMING")), tempoDown, HGap(4), FixedWidth(74, tempoText), HGap(4),
-                         tempoUp, HGap(10), sigNumDown, HGap(2), FixedWidth(24, sigText), HGap(2), sigNumUp, HGap(4),
-                         sigDenBtn, HGap(10), Middle(clickCheck), Stretch(), metronomeBtn})));
+                34, Row({FixedWidth(84, label(TrUpper("riffs.timing"))), tempoDown, HGap(4), FixedWidth(74, tempoText),
+                         HGap(4), tempoUp, HGap(10), sigNumDown, HGap(2), FixedWidth(24, sigText), HGap(2), sigNumUp,
+                         HGap(4), sigDenBtn, HGap(10), Middle(clickCheck), Stretch(), metronomeBtn})));
             body.push_back(VGap(8));
             body.push_back(FixedHeight(32, advToggle));
 
             if (draft->advanced)
             {
-                auto trimHint = std::make_shared<Text>(
-                    mTheme, "Non-destructive bounds \xE2\x80\x94 full recording stays on disk.", 10.5f);
+                auto trimHint = std::make_shared<Text>(mTheme, Tr("riffs.nonDestructiveFullRecordingStays"), 10.5f);
                 trimHint->Colour(mTheme.TextMuted());
 
                 body.push_back(VGap(8));
@@ -720,16 +723,16 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
                 body.push_back(FixedHeight(32, Row({previewBtn, HGap(6), Middle(repeatCheck), HGap(8), resetTrimBtn,
                                                     HGap(8), Middle(trimHint), Stretch()})));
                 body.push_back(VGap(10));
-                body.push_back(FixedHeight(16, Row({label("EXPORT WAV (16-BIT)"), Stretch(), exportHint})));
+                body.push_back(FixedHeight(16, Row({label(TrUpper("riffs.exportWav16Bit")), Stretch(), exportHint})));
                 body.push_back(VGap(4));
                 body.push_back(FixedHeight(34, Row({exportDiBtn, HGap(8), exportRenderedBtn, Stretch(),
-                                                    Middle(label("RATE")), HGap(6), rateBtn})));
+                                                    Middle(label(TrUpper("common.rate"))), HGap(6), rateBtn})));
             }
         }
 
         const float dialogHeight = !draft->hasTake ? 410.0f : (draft->advanced ? 744.0f : 516.0f);
 
-        ShowDialog({.title = "Edit Riff",
+        ShowDialog({.title = Tr("common.editRiff"),
                     .body = Col(std::move(body)),
                     .actions = {cancelBtn, saveBtn},
                     .width = 680.0f,

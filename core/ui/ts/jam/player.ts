@@ -23,6 +23,7 @@ import {
   persistPlayerUi,
   toggleFavoriteVideo,
 } from "./state.js";
+import { tr, trHtml } from "../i18n.js";
 
 function getDockHostRect(): DOMRect | null {
   const dockHost = document.getElementById("jam-player-dock");
@@ -212,7 +213,7 @@ export function renderFloatingPlayer(): void {
           <div class="jam-floating-player-actions">
             <button type="button" id="jam-player-favorite" class="jam-favorite-toggle">${renderIcon("ui-star", "jam-player-favorite-icon")}</button>
             <button type="button" id="jam-player-minimize"></button>
-            <button type="button" id="jam-player-close" aria-label="Close player" title="Close player">${getXMarkSvg()}</button>
+            <button type="button" id="jam-player-close" aria-label="${trHtml("jam.closePlayer")}" title="${trHtml("jam.closePlayer")}">${getXMarkSvg()}</button>
           </div>
         </div>
         <div class="jam-floating-player-frame">
@@ -272,8 +273,8 @@ export function renderFloatingPlayer(): void {
   }
   if (minimizeButton) {
     minimizeButton.textContent = jam.player.minimized ? "▢" : "—";
-    minimizeButton.setAttribute("aria-label", jam.player.minimized ? "Restore player" : "Minimize player");
-    minimizeButton.title = jam.player.minimized ? "Restore player" : "Minimize player";
+    minimizeButton.setAttribute("aria-label", jam.player.minimized ? tr("jam.restorePlayer") : tr("jam.minimizePlayer"));
+    minimizeButton.title = jam.player.minimized ? tr("jam.restorePlayer") : tr("jam.minimizePlayer");
     minimizeButton.onclick = () => toggleMinimized();
   }
   if (closeButton) {
@@ -281,7 +282,7 @@ export function renderFloatingPlayer(): void {
   }
   if (favoriteButton) {
     const favorite = isFavorite(video.videoId);
-    const label = favorite ? "Remove from favourites" : "Add to favourites";
+    const label = favorite ? tr("common.removeFromFavourites") : tr("common.addToFavourites");
     favoriteButton.classList.toggle("is-active", favorite);
     favoriteButton.setAttribute("aria-pressed", favorite ? "true" : "false");
     favoriteButton.title = label;

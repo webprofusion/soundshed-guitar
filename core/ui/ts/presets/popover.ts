@@ -22,6 +22,7 @@ import { syncPresetLibraryTabsVisibility } from "./libraryTabs.js";
 import { requestPresetUIRender } from "./refresh.js";
 import { PRESET_FOLDER_ALL_ID } from "./sorting.js";
 import { updatePresetActionButtons } from "./toolbar.js";
+import { tr } from "../i18n.js";
 
 export function syncPresetHeaderPopoverLayer(): void {
   const hasOpenPopover = Boolean(
@@ -80,9 +81,9 @@ export function openPresetLibraryPopover(): void {
   controlBar?.classList.remove("is-collapsed");
   const collapseButton = document.getElementById("control-bar-collapse-btn");
   collapseButton?.setAttribute("aria-expanded", "true");
-  collapseButton?.setAttribute("aria-label", "Collapse controls");
+  collapseButton?.setAttribute("aria-label", tr("common.collapseControls"));
   if (collapseButton instanceof HTMLElement) {
-    collapseButton.title = "Collapse controls";
+    collapseButton.title = tr("common.collapseControls");
   }
   presetLibraryPopover.classList.add("open");
   presetLibraryPopover.setAttribute("aria-hidden", "false");

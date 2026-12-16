@@ -6,6 +6,7 @@
 #include "uiclient/Analysis.h"
 
 #include "dsp/FiniteCheck.h"
+#include "uiclient/Strings.h"
 #include "util/Base64.h"
 
 #include <algorithm>
@@ -128,10 +129,12 @@ std::vector<AnalyzerReadout> AnalyzerReadouts(const AnalyzerFrame* frame, int co
     };
 
     std::vector<AnalyzerReadout> readouts = {
-        {"Peak (dBFS)", kNone, {}},       {"RMS (dBFS)", kNone, {}},       {"Peak (%FS)", kNone, {}},
-        {"RMS (%FS)", kNone, {}},         {"RMS (dBu)", kNone, {}},        {"RMS (dBV)", kNone, {}},
-        {"RMS (Vrms)", kNone, {}},        {"Momentary (LUFS)", kNone, {}}, {"Short-term (LUFS)", kNone, {}},
-        {"Integrated (LUFS)", kNone, {}}, {"Channels", kNone, {}}};
+        {Tr("common.peakDbfs"), kNone, {}},       {Tr("common.rmsDbfs"), kNone, {}},
+        {Tr("common.peakFs"), kNone, {}},         {Tr("common.rmsFs"), kNone, {}},
+        {Tr("common.rmsDbu"), kNone, {}},         {Tr("common.rmsDbv"), kNone, {}},
+        {Tr("common.rmsVrms"), kNone, {}},        {Tr("common.momentaryLufs"), kNone, {}},
+        {Tr("effects.shortTermLufs"), kNone, {}}, {Tr("common.integratedLufs"), kNone, {}},
+        {Tr("common.channels"), kNone, {}}};
 
     if (frame == nullptr)
     {
@@ -144,7 +147,7 @@ std::vector<AnalyzerReadout> AnalyzerReadouts(const AnalyzerFrame* frame, int co
     readouts[3].value = number(frame->rmsPercent, "%", 1);
     readouts[4].value = number(frame->rmsDbu, "dBu", 1);
     readouts[5].value = number(frame->rmsDbv, "dBV", 1);
-    readouts[6].value = number(frame->rmsVolts, "Vrms", 3);
+    readouts[6].value = number(frame->rmsVolts, Tr("app.vrms"), 3);
     readouts[7].value = lufs(frame->momentaryLufs);
     readouts[8].value = lufs(frame->shortTermLufs);
     readouts[9].value = lufs(frame->integratedLufs);
@@ -155,16 +158,16 @@ std::vector<AnalyzerReadout> AnalyzerReadouts(const AnalyzerFrame* frame, int co
 
     if (configuredChannels == 1)
     {
-        channels.value = "Mono";
+        channels.value = Tr("common.mono");
     }
     else if (configuredChannels == 2)
     {
-        channels.value = "Stereo";
+        channels.value = Tr("common.stereo");
         channels.hint = frame->activeChannelCount == 1 ? "one side silent" : frame->stereo ? "" : "sides identical";
     }
     else
     {
-        channels.value = frame->stereo ? "Stereo" : "Mono";
+        channels.value = frame->stereo ? Tr("common.stereo") : Tr("common.mono");
 
         if (frame->activeChannelCount > 0)
         {
@@ -205,10 +208,15 @@ std::string PickupDesignSummary(const std::map<std::string, double>& summary, co
     };
     const std::string dotSep = " \xC2\xB7 ";
     const std::string sign = *level >= 0 ? "+" : "\xE2\x88\x92";
-    return format(*length, 0) + " m of wire" + dotSep + format(*inductance, 2) + " H" + dotSep +
-           format(*resistance, 2) + " k\xCE\xA9" + dotSep + format(*capacitance, 0) + " pF \xE2\x86\x92 peak " +
-           format(*peak / 1000.0, 2) + " kHz, Q " + format(*q, 2) + ", output " + sign + format(std::abs(*level), 1) +
-           " dB";
+    return Tr("app.mOfWireHK", {{"length", format(*length, 0)},
+                                {"dotSep", dotSep},
+                                {"inductance", format(*inductance, 2)},
+                                {"resistance", format(*resistance, 2)},
+                                {"capacitance", format(*capacitance, 0)},
+                                {"peak", format(*peak / 1000.0, 2)},
+                                {"value", format(*q, 2)},
+                                {"sign", sign},
+                                {"level", format(std::abs(*level), 1)}});
 }
 
 std::string GateLearnStatusText(const GateLearnStatus* status, double floorDb)
@@ -221,12 +229,12 @@ std::string GateLearnStatusText(const GateLearnStatus* status, double floorDb)
 
     if (status == nullptr || status->state.empty())
     {
-        return "Mute the strings, then Learn.";
+        return Tr("app.muteTheStringsThenLearn");
     }
 
     if (status->state == "listening")
     {
-        return "Listening\xE2\x80\xA6 keep the strings quiet";
+        return Tr("app.listeningKeepTheStringsQuiet");
     }
 
     if (status->state == "done")
@@ -245,43 +253,44 @@ std::string GateLearnStatusText(const GateLearnStatus* status, double floorDb)
 
             if (!loudest)
             {
-                return "Thresholds set";
+                return Tr("app.thresholdsSet");
             }
 
-            const auto noise = *loudest < floorDb ? "under " + db(floorDb) : "up to " + db(*loudest);
-            return "Noise " + noise + " \xC2\xB7 each band's threshold set just above it";
+            const auto noise =
+                *loudest < floorDb ? "under " + db(floorDb) : Tr("app.upTo", {{"loudest", db(*loudest)}});
+            return Tr("app.noiseEachBandsThresholdSet", {{"noise", noise}});
         }
 
         if (!status->noiseFloorDb || !status->thresholdDb)
         {
-            return "Threshold set";
+            return Tr("app.thresholdSet");
         }
 
         const auto noise = *status->noiseFloorDb < floorDb ? "under " + db(floorDb) : db(*status->noiseFloorDb);
-        return "Noise " + noise + " \xC2\xB7 threshold set to " + db(*status->thresholdDb);
+        return Tr("app.noiseThresholdSetTo", {{"noise", noise}, {"thresholdDb", db(*status->thresholdDb)}});
     }
 
     if (status->state == "failed")
     {
         if (status->reason == "playing")
         {
-            return "Heard playing. Mute the strings and try again.";
+            return Tr("app.heardPlayingMuteTheStrings");
         }
 
         if (status->reason == "noSignal")
         {
-            return "No audio reached the gate. Is the audio device running?";
+            return Tr("app.noAudioReachedTheGate");
         }
 
-        return "This gate is not in the running chain.";
+        return Tr("app.thisGateIsNotIn");
     }
 
     if (status->state == "cancelled")
     {
-        return "Learn cancelled.";
+        return Tr("app.learnCancelled");
     }
 
-    return "Mute the strings, then Learn.";
+    return Tr("app.muteTheStringsThenLearn");
 }
 
 std::optional<ResponseCurve> ParseResponseCurve(const nlohmann::json& reply)

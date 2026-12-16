@@ -20,6 +20,7 @@ import {
 import { libraryThumbnailAttr, libraryThumbnailSlot } from "./libraryThumbnails.js";
 import { isPlaceholderGear } from "./tagSuggestions.js";
 import type { FolderListingFile, ResourceType } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 export type ResourceRowStatus = "ok" | "notFound" | "moved" | "offline";
 
@@ -41,7 +42,7 @@ export interface ResourceRow {
   /** The gear captured, or "" when it was never filled in (a placeholder is not shown). */
   gear: string;
   toneType: string;
-  /** "Built-in", "Local", "Tone3000", "Imported"; "" for a file. */
+  /** A ResourceOrigin (settings/libraryData.ts); "" for a file. */
   source: string;
   sizeBytes: number;
   /** Plain facts shown as they are: an IR's channels and length, a sample rate. */
@@ -101,7 +102,7 @@ export interface ResourceRowContext {
   activeChain?: { keys: Set<string>; paths: Set<string> };
   /** How many library entries share a content hash, by `type:hash`. */
   copiesByHash?: Map<string, number>;
-  /** "Built-in", "Local", … for a library entry. */
+  /** A library entry's ResourceOrigin. */
   sourceOf?(resource: LibraryResource): string;
   /** The library entry a folder file is filed under, when it has one. */
   libraryEntryOf?(file: FolderListingFile): LibraryResource | undefined;
@@ -163,8 +164,8 @@ export function rowFromLibraryResource(resource: LibraryResource, resourceType: 
     status: resource.fileMissing ? "notFound" : "ok",
     inUse: live || used,
     inUseTitle: live
-      ? "Loaded in the chain now"
-      : usedByCount > 0 ? `Used by ${usedByCount} preset${usedByCount === 1 ? "" : "s"}` : "Used by a preset or a blend",
+      ? tr("library.loadedInTheChainNow")
+      : usedByCount > 0 ? tr("library.usedByPresets", { count: usedByCount }) : tr("library.usedByAPresetOr"),
     builtIn: isBuiltInProvider(metadata.provider),
     favourite: context.isFavourite(resource.id),
     metadataPending: false,
@@ -200,7 +201,7 @@ export function rowFromFolderFile(file: FolderListingFile, context: ResourceRowC
   const extra: string[] = [];
   if (!isNam && metadata.channels) extra.push(`${metadata.channels} ch`);
   if (!isNam && metadata.durationSec) extra.push(`${metadata.durationSec} s`);
-  if (metadata.sampleRate) extra.push(`${metadata.sampleRate} Hz`);
+  if (metadata.sampleRate) extra.push(tr("common.hz", { value: metadata.sampleRate }));
   const indexStatus = file.indexStatus ?? "present";
   const status: ResourceRowStatus = indexStatus === "offline"
     ? "offline"
@@ -233,7 +234,7 @@ export function rowFromFolderFile(file: FolderListingFile, context: ResourceRowC
     copies: Math.max(1, file.duplicateCount ?? 1),
     status,
     inUse: live || used,
-    inUseTitle: live ? "Loaded in the chain now" : "Used by a preset or a blend",
+    inUseTitle: live ? tr("library.loadedInTheChainNow") : tr("library.usedByAPresetOr"),
     builtIn: false,
     favourite: Boolean(libraryId) && libraryId !== "?" && context.isFavourite(libraryId),
     metadataPending: Boolean(file.metadataPending),
@@ -262,11 +263,11 @@ export function isRowAvailable(row: ResourceRow): boolean {
 
 /** "Model" or "IR": the row label of the two types. */
 export function kindLabel(resourceType: string): string {
-  return resourceType === "ir" ? "IR" : "Model";
+  return resourceType === "ir" ? tr("common.ir") : tr("common.model");
 }
 
 const KIND_NAMES: Array<[pattern: RegExp, label: string]> = [
-  [/^full[\s-]?rigs?$/, "Full rigs"],
+  [/^full[\s-]?rigs?$/, tr("library.fullRigs")],
   [/^pre[\s-]?amp(s|lifiers?)?$/, "Preamps"],
   [/^amp(s|lifiers?)?$/, "Amps"],
   [/^pedals?$/, "Pedals"],
@@ -281,7 +282,7 @@ export function kindName(category: string): string {
   return KIND_NAMES.find(([pattern]) => pattern.test(normalized))?.[1] ?? text;
 }
 
-export const LISTEN_TITLE = "Listen to it in the first node of the chain that takes one. Keep or revert afterwards.";
+export const LISTEN_TITLE = tr("library.listenToItInThe");
 
 export type ResourceRowMenuAction = "edit" | "add" | "reveal" | "copyPath" | "delete" | "removeFromIndex";
 
@@ -294,27 +295,27 @@ export function resourceRowMenu(row: ResourceRow): PopupMenuItem[] {
   const items: PopupMenuItem[] = [];
   const available = isRowAvailable(row);
   if (!row.builtIn && (row.origin === "library" || available)) {
-    items.push({ id: "edit", label: "Edit…" });
+    items.push({ id: "edit", label: tr("library.edit2") });
   }
   if (row.origin === "file" && !isRowInLibrary(row) && available) {
-    items.push({ id: "add", label: "Add to library" });
+    items.push({ id: "add", label: tr("library.addToLibrary") });
   }
   if (row.filePath) {
-    items.push({ id: "reveal", label: "Show in folder", disabled: !available });
-    items.push({ id: "copyPath", label: "Copy path" });
+    items.push({ id: "reveal", label: tr("library.showInFolder"), disabled: !available });
+    items.push({ id: "copyPath", label: tr("library.copyPath") });
   }
   if (row.origin === "library" && !row.builtIn) {
     items.push({
       id: "delete",
-      label: "Delete…",
+      label: tr("common.delete3"),
       separator: items.length > 0,
       danger: true,
       disabled: row.inUse,
-      hint: row.inUse ? "In use" : undefined,
-      title: row.inUse ? "In use, so it cannot be deleted" : undefined,
+      hint: row.inUse ? tr("common.inUse2") : undefined,
+      title: row.inUse ? tr("library.inUseSoItCannot") : undefined,
     });
   } else if (row.origin === "file" && row.indexEntryId && (row.status === "notFound" || row.status === "moved")) {
-    items.push({ id: "removeFromIndex", label: "Remove from index…", separator: items.length > 0, danger: true });
+    items.push({ id: "removeFromIndex", label: tr("library.removeFromIndex"), separator: items.length > 0, danger: true });
   }
   return items;
 }
@@ -358,14 +359,14 @@ function renderBadges(row: ResourceRow, clickableInUse: boolean): string {
       type: "button",
       class: "resource-browser-badge resource-browser-badge--clickable",
       "data-row-action": "copies",
-      title: `Show the ${row.copies} copies of this file`,
+      title: tr("library.showTheCopiesOfThis", { copies: row.copies }),
     }, htmlText(`${row.copies} copies`)));
   }
-  if (row.status === "notFound") badges.push(badge("Not found", "warn", "The file is not where it was. Its details are kept until you remove the entry."));
-  if (row.status === "moved") badges.push(badge("Moved", "warn", "The file is gone from here, and the same file is somewhere else in your folders."));
-  if (row.status === "offline") badges.push(badge("Drive not connected", "warn", "The drive or folder this file is on is not connected."));
+  if (row.status === "notFound") badges.push(badge(tr("library.notFound"), "warn", tr("library.theFileIsNotWhere")));
+  if (row.status === "moved") badges.push(badge(tr("library.moved"), "warn", tr("library.theFileIsGoneFrom")));
+  if (row.status === "offline") badges.push(badge(tr("library.driveNotConnected"), "warn", tr("library.theDriveOrFolderThis")));
   if (row.notIndexed) {
-    badges.push(badge("Not indexed", "", "Not indexed yet. Rescan folders from the ⋯ menu to index its details and make it searchable."));
+    badges.push(badge(tr("library.notIndexed"), "", tr("library.notIndexedYetRescanFolders")));
   }
   if (row.inUse) {
     if (clickableInUse) {
@@ -373,10 +374,10 @@ function renderBadges(row: ResourceRow, clickableInUse: boolean): string {
         type: "button",
         class: "resource-browser-badge resource-browser-badge--accent resource-browser-badge--clickable",
         "data-row-action": "used-by",
-        title: `${row.inUseTitle}. Click to see where it is used.`,
-      }, htmlText("In use")));
+        title: tr("library.clickToSeeWhereIt", { inUseTitle: row.inUseTitle }),
+      }, htmlText(tr("common.inUse2"))));
     } else {
-      badges.push(badge("In use", "accent", row.inUseTitle));
+      badges.push(badge(tr("common.inUse2"), "accent", row.inUseTitle));
     }
   }
   return badges.length ? `<span class="resource-browser-item-badges">${badges.join("")}</span>` : "";
@@ -406,10 +407,10 @@ function renderMeta(row: ResourceRow, options: ResourceRowRenderOptions): string
         type: "button",
         class: "resource-browser-creator resource-row-creator",
         "data-filter-creator": row.creator,
-        title: `Show everything by ${row.creator}`,
+        title: tr("library.showEverythingBy", { creator: row.creator }),
       }, htmlText(`by ${row.creator}`))
       : "",
-    metaSpan(row.architecture, "resource-browser-architecture-badge", "Model architecture"),
+    metaSpan(row.architecture, "resource-browser-architecture-badge", tr("common.modelArchitecture")),
     metaSpan(gear, "resource-browser-gear-desc", gear),
     metaSpan(row.toneType, "resource-browser-tone-type"),
   ].filter(Boolean);
@@ -418,20 +419,20 @@ function renderMeta(row: ResourceRow, options: ResourceRowRenderOptions): string
       type: "button",
       class: "resource-browser-tag-pill resource-browser-tag-pill--clickable",
       "data-filter-tag": tag,
-      title: `Filter by "${tag}"`,
+      title: tr("common.filterBy", { tag }),
     }, htmlText(tag.length > 24 ? `${tag.slice(0, 23)}…` : tag))).join("");
-    parts.push(`<span class="resource-browser-tag-list" title="Tags">${pills}</span>`);
+    parts.push(`<span class="resource-browser-tag-list" title="${trHtml("common.tags")}">${pills}</span>`);
   }
   if (row.folderLabel) {
     parts.push(htmlTag("button", {
       type: "button",
       class: "resource-row-folder",
       "data-jump-folder": row.folderPath,
-      title: `Open ${row.folderPath}`,
-    }, htmlText(`in ${leafFolderName(row.folderLabel)}`)));
+      title: tr("common.open2", { folderPath: row.folderPath }),
+    }, htmlText(tr("library.in", { folderLabel: leafFolderName(row.folderLabel) }))));
   }
   if (!parts.length && row.metadataPending) {
-    return `<span class="resource-browser-meta-pending" title="Reading its details…">…</span>`;
+    return `<span class="resource-browser-meta-pending" title="${trHtml("library.readingItsDetails")}">…</span>`;
   }
   return parts.join("");
 }
@@ -450,13 +451,13 @@ function renderActions(row: ResourceRow, options: ResourceRowRenderOptions): str
   let add = "";
   if (row.origin === "file" && available) {
     add = inLibrary
-      ? `<span class="resource-row-in-library" title="This file is in your library">✓ In library</span>`
+      ? `<span class="resource-row-in-library" title="${trHtml("library.thisFileIsInYour")}">${trHtml("library.inLibrary")}</span>`
       : htmlTag("button", {
         class: `${BUTTON_CLASS} resource-row-add-btn`,
         type: "button",
         "data-row-action": "add",
-        title: "Add to library",
-        "aria-label": `Add ${row.name} to library`,
+        title: tr("library.addToLibrary"),
+        "aria-label": tr("library.addToLibrary2", { name: row.name }),
       }, "＋");
   }
 
@@ -468,7 +469,7 @@ function renderActions(row: ResourceRow, options: ResourceRowRenderOptions): str
         type: "button",
         "data-row-action": "listen",
         title: LISTEN_TITLE,
-        "aria-label": `Listen to ${row.name}`,
+        "aria-label": tr("library.listenTo", { name: row.name }),
       }, getPlaySvg());
     }
   } else if (available && (!options.wantedType || options.wantedType === row.resourceType)) {
@@ -479,8 +480,8 @@ function renderActions(row: ResourceRow, options: ResourceRowRenderOptions): str
       [DOUBLE_CLICK_SELECTS_ATTR]: true,
       "data-row-action": "listen",
       ...target,
-      title: "Listen to it in this slot. Double click, or OK, to keep it.",
-      "aria-label": `Listen to ${row.name} in this slot`,
+      title: tr("library.listenToItInThis"),
+      "aria-label": tr("library.listenToInThisSlot", { name: row.name }),
       "aria-pressed": String(active),
     }, getPlaySvg());
   }
@@ -491,8 +492,8 @@ function renderActions(row: ResourceRow, options: ResourceRowRenderOptions): str
       type: "button",
       "data-row-action": "favourite",
       ...target,
-      title: row.favourite ? "Remove from favourites" : inLibrary ? "Add to favourites" : "Add to your library and favourites",
-      "aria-label": `Favourite ${row.name}`,
+      title: row.favourite ? tr("common.removeFromFavourites") : inLibrary ? tr("common.addToFavourites") : tr("library.addToYourLibraryAnd"),
+      "aria-label": tr("library.favourite", { name: row.name }),
       "aria-pressed": String(row.favourite),
     }, row.favourite ? "★" : "☆")
     : SPACER;
@@ -502,8 +503,8 @@ function renderActions(row: ResourceRow, options: ResourceRowRenderOptions): str
     type: "button",
     "data-row-action": "details",
     ...target,
-    title: options.expanded ? "Hide details" : "Show details",
-    "aria-label": `Details of ${row.name}`,
+    title: options.expanded ? tr("library.hideDetails") : tr("library.showDetails"),
+    "aria-label": tr("common.detailsOf", { name: row.name }),
     "aria-expanded": String(Boolean(options.expanded)),
   }, "ℹ");
 
@@ -511,8 +512,8 @@ function renderActions(row: ResourceRow, options: ResourceRowRenderOptions): str
     class: `${BUTTON_CLASS} resource-row-menu-btn`,
     type: "button",
     "data-row-action": "menu",
-    title: "More actions",
-    "aria-label": `More actions for ${row.name}`,
+    title: tr("library.moreActions"),
+    "aria-label": tr("library.moreActionsFor", { name: row.name }),
     "aria-haspopup": "menu",
     "aria-expanded": "false",
   }, "⋯");
@@ -545,7 +546,7 @@ export function renderResourceRow(row: ResourceRow, options: ResourceRowRenderOp
       type: "checkbox",
       class: "resource-row-check",
       "data-row-action": "check",
-      "aria-label": `Select ${row.name}`,
+      "aria-label": tr("common.select", { name: row.name }),
       checked: Boolean(options.checked),
       disabled: !available && !library,
     })} />`

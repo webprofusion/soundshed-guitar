@@ -28,6 +28,7 @@ import { layoutDesigner } from "./layoutDesigner.js";
 import { getActivePresetForRender, setPresetDirty, uiState } from "./state.js";
 import type { GraphNode, Preset, SignalGraph } from "./types.js";
 import { escapeHtml } from "./utils.js";
+import { tr, trHtml } from "./i18n.js";
 
 // ─────────────────────────────────────────────────────────────
 // DOM References
@@ -162,19 +163,19 @@ export function openCompositeForEdit(id: string): void {
 export function saveCurrentPresetAsComposite(): void {
   const preset = getActivePresetForRender();
   if (!preset) {
-    showNotification("No active preset", "Load or build a signal chain first.");
+    showNotification(tr("common.noActivePreset"), tr("composites.loadOrBuildASignal"));
     return;
   }
   const graph = getPrimaryGraph(preset);
   const effectCount = graph.nodes.filter((n) => n.type !== "input" && n.type !== "output").length;
   if (effectCount === 0) {
-    showNotification("Signal chain is empty", "Add at least one effect before saving as a composite.");
+    showNotification(tr("composites.signalChainIsEmpty"), tr("composites.addAtLeastOneEffect"));
     return;
   }
 
   initCompositeEditor();
   activeCompositeTab = "properties";
-  const baseName = preset.composite ? preset.name : `${preset.name || "Untitled"} Composite`;
+  const baseName = preset.composite ? preset.name : tr("common.composite", { name: preset.name || tr("common.untitled") });
   postMessage({
     type: "saveActiveAsComposite",
     saveAsNew: !preset.composite,
@@ -187,7 +188,7 @@ export function saveCurrentPresetAsComposite(): void {
     exposedResources: preset.composite?.exposedResources ?? [],
   });
   focusCompositeEditorPanel();
-  showNotification("Saved as Composite Effect", baseName);
+  showNotification(tr("composites.savedAsCompositeEffect"), baseName);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -228,15 +229,15 @@ function validateSpec(spec: CompositeSpec): string | null {
   const seenParams = new Set<string>();
   for (const ep of spec.exposedParams) {
     const id = ep.paramId.trim();
-    if (!id) return "Every exposed parameter needs a Parameter ID.";
-    if (seenParams.has(id)) return `Duplicate exposed parameter ID: "${id}".`;
+    if (!id) return tr("composites.everyExposedParameterNeedsA");
+    if (seenParams.has(id)) return tr("composites.duplicateExposedParameterId", { value: id });
     seenParams.add(id);
   }
   const seenRes = new Set<string>();
   for (const er of spec.exposedResources ?? []) {
     const id = er.resourceId.trim();
-    if (!id) return "Every exposed resource needs a Resource ID.";
-    if (seenRes.has(id)) return `Duplicate exposed resource ID: "${id}".`;
+    if (!id) return tr("composites.everyExposedResourceNeedsA");
+    if (seenRes.has(id)) return tr("composites.duplicateExposedResourceId", { value: id });
     seenRes.add(id);
   }
   return null;
@@ -325,7 +326,7 @@ export function renderCompositeList(): void {
   if (filtered.length === 0) {
     compositeList.innerHTML = `
       <div class="composite-empty">
-        ${searchFilter ? "No composites match your search." : "No composite effects defined yet. Click <strong>+ New Composite</strong> or save any preset as a composite."}
+        ${searchFilter ? trHtml("composites.noCompositesMatchYourSearch") : "" + trHtml("composites.noCompositeEffectsDefinedYet") + " <strong>" + trHtml("common.newComposite") + "</strong> " + trHtml("composites.orSaveAnyPresetAs") + ""}
       </div>`;
     return;
   }
@@ -336,20 +337,20 @@ export function renderCompositeList(): void {
       const idEsc = escapeHtml(def.id);
       const effectCount = def.innerGraph.nodes.filter((n) => n.type !== "input" && n.type !== "output").length;
       const resCount = def.exposedResources?.length ?? 0;
-      const resMeta = resCount > 0 ? ` · ${resCount} resource${resCount === 1 ? "" : "s"}` : "";
-      const deleteTitle = inUse ? "In use — remove from presets or chains before deleting" : "Delete";
+      const resMeta = resCount > 0 ? tr("composites.resources", { count: resCount }) : "";
+      const deleteTitle = inUse ? tr("composites.inUseRemoveFromPresets") : tr("common.delete");
       const deleteDisabledAttr = inUse ? " disabled" : "";
-      const deleteBtn = `<button class="composite-delete-btn advanced-action-btn danger" data-composite-id="${idEsc}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>Delete</button>`;
+      const deleteBtn = `<button class="composite-delete-btn advanced-action-btn danger" data-composite-id="${idEsc}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>${trHtml("common.delete")}</button>`;
       return `
     <div class="composite-list-item" data-composite-id="${idEsc}">
       <div class="composite-list-info">
         <span class="composite-list-name">${escapeHtml(def.name)}</span>
-        <span class="composite-list-meta">${inUse ? "In use · " : ""}${escapeHtml(def.category)} · ${effectCount} effects · ${def.exposedParams.length} params${resMeta}</span>
+        <span class="composite-list-meta">${trHtml("composites.effectsParams", { inUse: inUse ? trHtml("common.inUse") : "", category: escapeHtml(def.category), effectCount, count: def.exposedParams.length, resMeta })}</span>
         ${def.description ? `<span class="composite-list-desc">${escapeHtml(def.description)}</span>` : ""}
       </div>
       <div class="composite-list-actions">
-        <button class="composite-edit-btn advanced-action-btn" data-composite-id="${idEsc}" title="Open as active preset to edit">Edit</button>
-        <button class="composite-clone-btn advanced-action-btn" data-composite-id="${idEsc}" title="Clone as new">Clone</button>
+        <button class="composite-edit-btn advanced-action-btn" data-composite-id="${idEsc}" title="${trHtml("composites.openAsActivePresetTo")}">${trHtml("common.edit")}</button>
+        <button class="composite-clone-btn advanced-action-btn" data-composite-id="${idEsc}" title="${trHtml("composites.cloneAsNew")}">${trHtml("common.clone")}</button>
         ${deleteBtn}
       </div>
     </div>`;
@@ -394,7 +395,7 @@ export function renderActiveCompositeEditor(): void {
   syncCompositeMainView();
   if (!preset?.composite) return;
 
-  if (compositeEditorTitle) compositeEditorTitle.textContent = `Composite: ${preset.name}`;
+  if (compositeEditorTitle) compositeEditorTitle.textContent = tr("common.composite2", { name: preset.name });
   if (editName && document.activeElement !== editName) editName.value = preset.name;
   if (editCategory) editCategory.value = preset.composite.effectCategory || preset.category || "channel";
   if (editDescription && document.activeElement !== editDescription) editDescription.value = preset.description || "";
@@ -411,7 +412,7 @@ function saveActiveComposite(saveAsNew: boolean): void {
 
   const validationError = validateSpec(preset.composite);
   if (validationError) {
-    showNotification("Cannot save composite", validationError);
+    showNotification(tr("library.cannotSaveComposite"), validationError);
     return;
   }
 
@@ -428,7 +429,7 @@ function saveActiveComposite(saveAsNew: boolean): void {
     exposedResources: preset.composite.exposedResources ?? [],
   });
   setPresetDirty(false);
-  showNotification(`Composite "${preset.name}" saved`);
+  showNotification(tr("composites.compositeSaved", { name: preset.name }));
   appendLog(`Composite saved: ${preset.id}`);
 }
 
@@ -436,7 +437,7 @@ function openLayoutForActiveComposite(): void {
   const preset = getActiveCompositePreset();
   if (!preset) return;
   if (!getCompositeDefinition(preset.id)) {
-    showNotification("Save composite first", "Save the composite so its exposed controls are registered, then design its layout.");
+    showNotification(tr("composites.saveCompositeFirst"), tr("composites.saveTheCompositeSoIts"));
     return;
   }
   const effectType = compositeEffectTypeId(preset.id);
@@ -449,10 +450,10 @@ async function confirmDeleteComposite(id: string): Promise<void> {
   const def = getCompositeDefinition(id);
   if (!def) return;
   if (isCompositeInUse(id)) {
-    showNotification("Delete blocked", `"${def.name}" is currently in use.`);
+    showNotification(tr("common.deleteBlocked"), tr("composites.isCurrentlyInUse", { name: def.name }));
     return;
   }
-  const confirmed = await showConfirm(`Delete composite "${def.name}"? This cannot be undone.`, "Delete Composite");
+  const confirmed = await showConfirm(tr("composites.deleteCompositeThisCannotBe", { name: def.name }), tr("composites.deleteComposite"));
   if (!confirmed) return;
   deleteCompositeDefinition(id);
   renderCompositeList();
@@ -468,7 +469,7 @@ function renderExposedParams(preset: Preset): void {
   const params = preset.composite.exposedParams;
 
   if (params.length === 0) {
-    exposedParamsEl.innerHTML = `<div class="composite-empty">No exposed parameters. Click <strong>+ Expose Parameter</strong> to surface an inner knob or switch.</div>`;
+    exposedParamsEl.innerHTML = `<div class="composite-empty">${trHtml("composites.noExposedParametersClick")} <strong>${trHtml("common.exposeParameter")}</strong> ${trHtml("composites.toSurfaceAnInnerKnob")}</div>`;
     return;
   }
 
@@ -477,20 +478,20 @@ function renderExposedParams(preset: Preset): void {
     .map((ep, idx) => {
       const missingNode = ep.nodeId && !nodeIds.has(ep.nodeId);
       const curve = ep.curve ?? "linear";
-      const missingBadge = missingNode ? `<span class="composite-missing-ref" title="Target node was removed">Missing node</span>` : "";
+      const missingBadge = missingNode ? `<span class="composite-missing-ref" title="${trHtml("composites.targetNodeWasRemoved")}">${trHtml("composites.missingNode")}</span>` : "";
       const rowHead = `<div class="exposed-param-row" data-param-index="${idx}"><div class="exposed-param-fields">`;
-      const f1 = `<input type="text" class="ep-param-id" value="${escapeHtml(ep.paramId)}" placeholder="Param ID" title="Parameter ID" />`;
-      const f2 = `<input type="text" class="ep-display-name" value="${escapeHtml(ep.displayName)}" placeholder="Display Name" title="Display name" />`;
-      const f3 = `<select class="ep-node-id" title="Target node">${getInnerEffectNodeOptions(graph, ep.nodeId)}</select>`;
-      const f4 = `<select class="ep-node-param" title="Node parameter">${getNodeParamOptions(graph, ep.nodeId, ep.nodeParamKey)}</select>`;
-      const f5 = `<input type="number" class="ep-min" value="${ep.minValue ?? 0}" step="any" title="Min" placeholder="Min" />`;
-      const f6 = `<input type="number" class="ep-max" value="${ep.maxValue ?? 1}" step="any" title="Max" placeholder="Max" />`;
-      const f7 = `<input type="number" class="ep-default" value="${ep.defaultValue ?? 0}" step="any" title="Default" placeholder="Default" />`;
-      const f8 = `<input type="text" class="ep-unit" value="${escapeHtml(ep.unit ?? "")}" placeholder="Unit" title="Unit" />`;
-      const f9 = `<select class="ep-curve" title="Taper curve"><option value="linear"${curve === "linear" ? " selected" : ""}>Linear</option><option value="log"${curve === "log" ? " selected" : ""}>Log</option><option value="exp"${curve === "exp" ? " selected" : ""}>Exp</option></select>`;
-      const upBtn = `<button class="exposed-param-up advanced-action-btn" data-param-index="${idx}" title="Move up"${idx === 0 ? " disabled" : ""}>↑</button>`;
-      const downBtn = `<button class="exposed-param-down advanced-action-btn" data-param-index="${idx}" title="Move down"${idx === params.length - 1 ? " disabled" : ""}>↓</button>`;
-      const rmBtn = `<button class="exposed-param-remove advanced-action-btn danger" data-param-index="${idx}" title="Remove">×</button>`;
+      const f1 = `<input type="text" class="ep-param-id" value="${escapeHtml(ep.paramId)}" placeholder="${trHtml("composites.paramId")}" title="${trHtml("common.parameterId")}" />`;
+      const f2 = `<input type="text" class="ep-display-name" value="${escapeHtml(ep.displayName)}" placeholder="${trHtml("common.displayName")}" title="${trHtml("composites.displayName")}" />`;
+      const f3 = `<select class="ep-node-id" title="${trHtml("composites.targetNode")}">${getInnerEffectNodeOptions(graph, ep.nodeId)}</select>`;
+      const f4 = `<select class="ep-node-param" title="${trHtml("composites.nodeParameter")}">${getNodeParamOptions(graph, ep.nodeId, ep.nodeParamKey)}</select>`;
+      const f5 = `<input type="number" class="ep-min" value="${ep.minValue ?? 0}" step="any" title="${trHtml("common.min")}" placeholder="${trHtml("common.min")}" />`;
+      const f6 = `<input type="number" class="ep-max" value="${ep.maxValue ?? 1}" step="any" title="${trHtml("common.max")}" placeholder="${trHtml("common.max")}" />`;
+      const f7 = `<input type="number" class="ep-default" value="${ep.defaultValue ?? 0}" step="any" title="${trHtml("common.default")}" placeholder="${trHtml("common.default")}" />`;
+      const f8 = `<input type="text" class="ep-unit" value="${escapeHtml(ep.unit ?? "")}" placeholder="${trHtml("composites.unit")}" title="${trHtml("composites.unit")}" />`;
+      const f9 = `<select class="ep-curve" title="${trHtml("composites.taperCurve")}"><option value="linear"${curve === "linear" ? " selected" : ""}>${trHtml("composites.linear")}</option><option value="log"${curve === "log" ? " selected" : ""}>${trHtml("composites.log")}</option><option value="exp"${curve === "exp" ? " selected" : ""}>${trHtml("composites.exp")}</option></select>`;
+      const upBtn = `<button class="exposed-param-up advanced-action-btn" data-param-index="${idx}" title="${trHtml("common.moveUp")}"${idx === 0 ? " disabled" : ""}>↑</button>`;
+      const downBtn = `<button class="exposed-param-down advanced-action-btn" data-param-index="${idx}" title="${trHtml("common.moveDown")}"${idx === params.length - 1 ? " disabled" : ""}>↓</button>`;
+      const rmBtn = `<button class="exposed-param-remove advanced-action-btn danger" data-param-index="${idx}" title="${trHtml("common.remove")}">×</button>`;
       return rowHead + f1 + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + `</div>${missingBadge}${upBtn}${downBtn}${rmBtn}</div>`;
     })
     .join("");
@@ -602,7 +603,7 @@ function addExposedParam(): void {
 
   preset.composite.exposedParams.push({
     paramId: `param${preset.composite.exposedParams.length + 1}`,
-    displayName: firstParam?.name ?? "Parameter",
+    displayName: firstParam?.name ?? tr("common.parameter"),
     nodeId: firstNode?.id ?? "",
     nodeParamKey: firstParam?.key ?? "",
     minValue: firstParam?.min ?? 0,
@@ -637,7 +638,7 @@ function renderExposedResources(preset: Preset): void {
   const graph = getPrimaryGraph(preset);
   const resources = preset.composite.exposedResources ?? [];
   if (resources.length === 0) {
-    exposedResourcesEl.innerHTML = `<div class="composite-empty">No exposed resources. Click <strong>+ Expose Resource</strong> to surface an inner model or IR slot.</div>`;
+    exposedResourcesEl.innerHTML = `<div class="composite-empty">${trHtml("composites.noExposedResourcesClick")} <strong>${trHtml("common.exposeResource")}</strong> ${trHtml("composites.toSurfaceAnInnerModel")}</div>`;
     return;
   }
 
@@ -656,14 +657,14 @@ function renderExposedResources(preset: Preset): void {
         ? `<option value="${escapeHtml(er.nodeId)}" selected>${escapeHtml(er.nodeId)}</option>`
         : "";
       const rowHead = `<div class="exposed-param-row" data-resource-index="${idx}"><div class="exposed-param-fields">`;
-      const f1 = `<input type="text" class="er-id" value="${escapeHtml(er.resourceId)}" placeholder="Resource ID" title="Resource ID" />`;
-      const f2 = `<input type="text" class="er-display" value="${escapeHtml(er.displayName)}" placeholder="Display Name" title="Display name" />`;
-      const f3 = `<select class="er-node" title="Target node">${fallbackOpt}${nodeOptions}</select>`;
-      const f4 = `<input type="text" class="er-type" value="${escapeHtml(er.resourceType)}" placeholder="Type (nam/ir)" title="Resource type" />`;
-      const f5 = `<input type="number" class="er-slot" value="${er.resourceIndex ?? 0}" min="0" step="1" title="Inner slot index" />`;
-      const f6 = `<label class="er-browse-label" title="Allow browsing local files"><input type="checkbox" class="er-browse"${er.allowBrowseFile !== false ? " checked" : ""} /> Browse</label>`;
-      const missing = missingNode ? `<span class="composite-missing-ref">Missing node</span>` : "";
-      const rm = `</div>${missing}<button class="exposed-resource-remove advanced-action-btn danger" data-resource-index="${idx}" title="Remove">×</button></div>`;
+      const f1 = `<input type="text" class="er-id" value="${escapeHtml(er.resourceId)}" placeholder="${trHtml("common.resourceId")}" title="${trHtml("common.resourceId")}" />`;
+      const f2 = `<input type="text" class="er-display" value="${escapeHtml(er.displayName)}" placeholder="${trHtml("common.displayName")}" title="${trHtml("composites.displayName")}" />`;
+      const f3 = `<select class="er-node" title="${trHtml("composites.targetNode")}">${fallbackOpt}${nodeOptions}</select>`;
+      const f4 = `<input type="text" class="er-type" value="${escapeHtml(er.resourceType)}" placeholder="${trHtml("composites.typeNamIr")}" title="${trHtml("composites.resourceType")}" />`;
+      const f5 = `<input type="number" class="er-slot" value="${er.resourceIndex ?? 0}" min="0" step="1" title="${trHtml("composites.innerSlotIndex")}" />`;
+      const f6 = `<label class="er-browse-label" title="${trHtml("composites.allowBrowsingLocalFiles")}"><input type="checkbox" class="er-browse"${er.allowBrowseFile !== false ? " checked" : ""} /> ${trHtml("common.browse")}</label>`;
+      const missing = missingNode ? `<span class="composite-missing-ref">${trHtml("composites.missingNode")}</span>` : "";
+      const rm = `</div>${missing}<button class="exposed-resource-remove advanced-action-btn danger" data-resource-index="${idx}" title="${trHtml("common.remove")}">×</button></div>`;
       return rowHead + f1 + f2 + f3 + f4 + f5 + f6 + rm;
     })
     .join("");
@@ -714,7 +715,7 @@ function addExposedResource(): void {
   const first = capable[0];
   const entry: ExposedResource = {
     resourceId: `resource${preset.composite.exposedResources.length + 1}`,
-    displayName: first ? (first.resourceType === "nam" ? "Amp Model" : first.resourceType === "ir" ? "Cabinet IR" : "Resource") : "Resource",
+    displayName: first ? (first.resourceType === "nam" ? tr("common.ampModel") : first.resourceType === "ir" ? tr("common.cabinetIr") : tr("common.resource")) : tr("common.resource"),
     nodeId: first?.node.id ?? "",
     resourceType: first?.resourceType ?? "nam",
     resourceIndex: 0,

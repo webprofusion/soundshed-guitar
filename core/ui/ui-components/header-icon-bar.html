@@ -1,7 +1,7 @@
     <header class="icon-bar film-grain">
-      <span class="app-title">Soundshed Guitar</span>
+      <span class="app-title">{{common.soundshedGuitar}}</span>
       <span class="icon-bar-spacer"></span>
-      <nav class="nav-tabs" aria-label="Main navigation">
+      <nav class="nav-tabs" aria-label="{{app.mainNavigation}}">
         <!--
           Chain and Effect exist for the compact landscape rail alone
           (html[data-compact-layout="rail"]), where they stand in for Play: the two
@@ -10,29 +10,29 @@
           shows them. The icons on Tones and Jam are the rail's too — the bars
           show only the words.
         -->
-        <button class="nav-tab nav-rail-stage" type="button" data-compact-destination="chain" title="Signal chain">
+        <button class="nav-tab nav-rail-stage" type="button" data-compact-destination="chain" title="{{app.signalChain}}">
           <ssg-icon name="ui-chain" class="nav-tab-icon"></ssg-icon>
-          <span class="nav-tab-label">Chain</span>
+          <span class="nav-tab-label">{{app.chain}}</span>
         </button>
-        <button class="nav-tab nav-rail-stage" type="button" data-compact-destination="detail" title="Effect controls">
+        <button class="nav-tab nav-rail-stage" type="button" data-compact-destination="detail" title="{{app.effectControls}}">
           <ssg-icon name="ui-effect" class="nav-tab-icon nav-tab-icon-effect"></ssg-icon>
           <ssg-icon name="ui-pads" class="nav-tab-icon nav-tab-icon-setlist"></ssg-icon>
-          <span class="nav-tab-label" data-compact-stage-detail-label>Effect</span>
+          <span class="nav-tab-label" data-compact-stage-detail-label>{{common.effect}}</span>
         </button>
         <!-- On the rail Play is shown only when the chain and the effect share the
              stage (data-compact-split): with nothing to take turns between, Chain
              and Effect give way to it, wearing the chain's glyph. -->
-        <button class="icon-btn nav-tab" data-panel="visualizer" title="Play">
+        <button class="icon-btn nav-tab" data-panel="visualizer" title="{{common.play}}">
           <ssg-icon name="ui-chain" class="nav-tab-icon"></ssg-icon>
-          <span class="nav-tab-label">PLAY</span>
+          <span class="nav-tab-label">{{common.playCaps}}</span>
         </button>
-        <button class="icon-btn nav-tab" data-panel="sharing" title="Tones">
+        <button class="icon-btn nav-tab" data-panel="sharing" title="{{app.tones}}">
           <ssg-icon name="ui-tones" class="nav-tab-icon"></ssg-icon>
-          <span class="nav-tab-label">TONES</span>
+          <span class="nav-tab-label">{{app.tonesCaps}}</span>
         </button>
-        <button class="icon-btn nav-tab" data-panel="jam" title="Jam">
+        <button class="icon-btn nav-tab" data-panel="jam" title="{{app.jam}}">
           <ssg-icon name="ui-jam" class="nav-tab-icon"></ssg-icon>
-          <span class="nav-tab-label">JAM</span>
+          <span class="nav-tab-label">{{app.jamCaps}}</span>
         </button>
       </nav>
       <span class="icon-bar-spacer"></span>
@@ -40,19 +40,19 @@
       <!-- The rail's tools (css/compact/rail.css), over the gear: the tuner, and the looper
            while its feature is on (looper.ts hides it with the footer's Loop). Hidden off the rail,
            where the footer has both. -->
-      <button class="icon-btn nav-rail-tool" id="nav-rail-tuner-btn" type="button" title="Tuner" aria-label="Tuner">
+      <button class="icon-btn nav-rail-tool" id="nav-rail-tuner-btn" type="button" title="{{common.tuner}}" aria-label="{{common.tuner}}">
         <ssg-icon name="ui-tuner"></ssg-icon>
       </button>
-      <button class="icon-btn nav-rail-tool" id="nav-rail-looper-btn" type="button" title="Looper" aria-label="Looper" aria-pressed="false" hidden>
+      <button class="icon-btn nav-rail-tool" id="nav-rail-looper-btn" type="button" title="{{app.looper}}" aria-label="{{app.looper}}" aria-pressed="false" hidden>
         <ssg-icon name="ui-loop"></ssg-icon>
       </button>
       <!-- Shown by updateCheck.ts when the update server names a newer release;
            opens #update-modal. Stays up for the session once shown. -->
-      <button class="header-update-btn" id="header-update-btn" type="button" title="A new version is available" hidden>
+      <button class="header-update-btn" id="header-update-btn" type="button" title="{{app.aNewVersionIsAvailable}}" hidden>
         <ssg-icon name="ui-download"></ssg-icon>
-        <span class="header-update-label">Update <span id="header-update-version"></span></span>
+        <span class="header-update-label">{{common.update}} <span id="header-update-version"></span></span>
       </button>
-      <button class="icon-btn nav-settings-btn" data-panel="settings" title="Settings" aria-label="Settings">
+      <button class="icon-btn nav-settings-btn" data-panel="settings" title="{{common.settings}}" aria-label="{{common.settings}}">
         <ssg-icon name="ui-gear"></ssg-icon>
       </button>
 

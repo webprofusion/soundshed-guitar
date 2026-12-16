@@ -15,6 +15,7 @@ import { RENDITION_MIN_SOURCE_EDGE } from "../layoutRenditions.js";
 import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";
 import type { LayoutPropertiesHost } from "./propertiesHost.js";
+import { tr, trHtml } from "../i18n.js";
 
 /** The tallest strip most GPUs draw as one texture. */
 const MAX_TEXTURE_EDGE = 16384;
@@ -31,7 +32,7 @@ export interface LayoutAssetRow {
 }
 
 function megabytes(bytes: number): string {
-  return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return bytes >= 1024 * 1024 ? tr("common.mb", { bytes: (bytes / (1024 * 1024)).toFixed(1) }) : tr("common.kb", { bytes: Math.max(1, Math.round(bytes / 1024)) });
 }
 
 /** One row per image the layout draws on, in the order the layout uses them. */
@@ -57,15 +58,15 @@ export function layoutAssets(layout: EffectLayout): LayoutAssetRow[] {
   for (const row of rows.values()) {
     const { image } = row;
     if (!image) {
-      row.warnings.push("Not in the image library, so nothing is drawn for it.");
+      row.warnings.push(tr("layouts.notInTheImageLibrary"));
       continue;
     }
     const longest = Math.max(image.width ?? 0, image.height ?? 0);
     if (row.decodedBytes && row.decodedBytes > LARGE_DECODE_BYTES) {
-      row.warnings.push(`Decodes to ${megabytes(row.decodedBytes)} at full size${longest > RENDITION_MIN_SOURCE_EDGE ? "; smaller copies are drawn where they are sharp enough" : ""}.`);
+      row.warnings.push(tr("layouts.decodesToAtFullSize", { decodedBytes: megabytes(row.decodedBytes), limit: longest > RENDITION_MIN_SOURCE_EDGE ? "; smaller copies are drawn where they are sharp enough" : "" }));
     }
     if (filmstrips.has(row.imageId) && (image.height ?? 0) > MAX_TEXTURE_EDGE) {
-      row.warnings.push(`Taller than ${MAX_TEXTURE_EDGE.toLocaleString("en")} px, which many GPUs cannot draw in one piece: lay the frames out in columns.`);
+      row.warnings.push(tr("layouts.tallerThanPxWhichMany", { limit: MAX_TEXTURE_EDGE.toLocaleString("en") }));
     }
   }
   return [...rows.values()];
@@ -88,18 +89,18 @@ function setLayoutImageCredit(imageId: string, license: string, credit: string):
 function creditRows(imageId: string, image: LayoutImageRef): string {
   return `
           <div class="layout-property-row">
-            <span class="layout-property-label">Licence</span>
+            <span class="layout-property-label">${trHtml("layouts.licence")}</span>
             <div class="layout-property-input">
-              <select class="layout-asset-license" data-image-id="${escapeHtml(imageId)}" title="The licence the image was shared under">
-                <option value="">Not set</option>
+              <select class="layout-asset-license" data-image-id="${escapeHtml(imageId)}" title="${trHtml("layouts.theLicenceTheImageWas")}">
+                <option value="">${trHtml("layouts.notSet")}</option>
                 ${LAYOUT_IMAGE_LICENSES.map((license) => `<option value="${escapeHtml(license.id)}" ${image.license === license.id ? "selected" : ""}>${escapeHtml(license.label)}</option>`).join("")}
               </select>
             </div>
           </div>
           <div class="layout-property-row">
-            <span class="layout-property-label">Credit</span>
+            <span class="layout-property-label">${trHtml("layouts.credit")}</span>
             <div class="layout-property-input">
-              <input type="text" class="layout-asset-credit" data-image-id="${escapeHtml(imageId)}" maxlength="300" placeholder="Author, source" value="${escapeHtml(image.credit ?? "")}" title="The credit the image's licence asks for">
+              <input type="text" class="layout-asset-credit" data-image-id="${escapeHtml(imageId)}" maxlength="300" placeholder="${trHtml("layouts.authorSource")}" value="${escapeHtml(image.credit ?? "")}" title="${trHtml("layouts.theCreditTheImagesLicence")}">
             </div>
           </div>`;
 }
@@ -131,16 +132,16 @@ export function renderLayoutAssetsGroup(layout: EffectLayout, imageOptions: (sel
           </div>
           ${row.warnings.map((warning) => `<div class="layout-asset-warning">${escapeHtml(warning)}</div>`).join("")}
           <div class="layout-property-row">
-            <span class="layout-property-label">Replace</span>
+            <span class="layout-property-label">${trHtml("common.replace2")}</span>
             <div class="layout-property-input">
-              <select class="layout-asset-replace" data-image-id="${escapeHtml(row.imageId)}" title="Use another library image everywhere this one is used">${imageOptions(row.imageId)}</select>
+              <select class="layout-asset-replace" data-image-id="${escapeHtml(row.imageId)}" title="${trHtml("layouts.useAnotherLibraryImageEverywhere")}">${imageOptions(row.imageId)}</select>
             </div>
           </div>${image && !image.factory ? creditRows(row.imageId, image) : ""}
         </div>`;
   });
   return `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Images in this Layout</div>${items.join("")}
+        <div class="layout-property-group-title">${trHtml("layouts.imagesInThisLayout")}</div>${items.join("")}
       </div>`;
 }
 

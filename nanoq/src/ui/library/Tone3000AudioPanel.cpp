@@ -1,5 +1,6 @@
 #include "ui/library/Tone3000AudioPanel.h"
 
+#include "ui/UiText.h"
 #include "ui/library/Tone3000Parts.h"
 #include "uiclient/ToneService.h"
 
@@ -39,7 +40,8 @@ std::string FormatSnippetReadout(double startSec, double endSec)
     const double span = std::max(0.0, endSec - startSec);
     char spanBuf[32];
     std::snprintf(spanBuf, sizeof(spanBuf), "%.1f s", span);
-    return "Snippet: " + FormatTimeSec(startSec) + " \xE2\x80\x93 " + FormatTimeSec(endSec) + " (" + spanBuf + ")";
+    return Tr("tone3000.snippet",
+              {{"startSec", FormatTimeSec(startSec)}, {"endSec", FormatTimeSec(endSec)}, {"spanBuf", spanBuf}});
 }
 
 void ClampSnippetBounds(double& startSec, double& endSec, double durationSec, int movedEdge)
@@ -96,7 +98,7 @@ class AudioSnippetWave final : public el::element, public Drawn, public Focusabl
     {
         AccessInfo info;
         info.role = AccessRole::Slider;
-        info.name = "Audio snippet waveform selection";
+        info.name = Tr("tone3000.audioSnippetWaveformSelection");
 
         if (mState && mState->source)
         {
@@ -405,7 +407,7 @@ void RunSimilarWithEmbedding(const std::shared_ptr<Tone3000AudioSearchState>& st
     req.gear = t3::MapTone2VecGearFilterToApi(state->gearFilter);
     req.verified = state->verifiedOnly;
 
-    state->status = "Finding closest A2 captures\xE2\x80\xA6";
+    state->status = Tr("tone3000.findingClosestA2Captures");
     state->statusError = false;
 
     if (host.onStateChanged)
@@ -433,8 +435,8 @@ void RunSimilarWithEmbedding(const std::shared_ptr<Tone3000AudioSearchState>& st
             else
             {
                 ApplyMatches(*st, matches);
-                st->status = matches.empty() ? "No matching captures found for these filters."
-                                             : "Found " + std::to_string(matches.size()) + " closest A2 captures.";
+                st->status = matches.empty() ? Tr("tone3000.noMatchingCapturesFoundFor")
+                                             : Tr("tone3000.foundClosestA2Captures", {{"count", matches.size()}});
                 st->statusError = false;
             }
 
@@ -457,7 +459,7 @@ void RunAudioSearch(const std::shared_ptr<Tone3000AudioSearchState>& state, cons
 
     if (span < t3::kTone2VecMinSeconds - 0.01 || span > t3::kTone2VecMaxSeconds + 0.01)
     {
-        state->status = "Select a snippet between 2 and 60 seconds.";
+        state->status = Tr("tone3000.selectASnippetBetween2");
         state->statusError = true;
 
         if (host.onStateChanged)
@@ -478,7 +480,7 @@ void RunAudioSearch(const std::shared_ptr<Tone3000AudioSearchState>& state, cons
         return;
     }
 
-    state->status = "Preparing 48 kHz mono WAV snippet\xE2\x80\xA6";
+    state->status = Tr("tone3000.preparing48KhzMonoWav");
 
     if (host.onStateChanged)
     {
@@ -511,7 +513,7 @@ void RunAudioSearch(const std::shared_ptr<Tone3000AudioSearchState>& state, cons
             if (!wavError.empty() || wavBytes.empty())
             {
                 st->busy = false;
-                st->status = wavError.empty() ? "Could not prepare audio snippet." : wavError;
+                st->status = wavError.empty() ? Tr("tone3000.couldNotPrepareAudioSnippet") : wavError;
                 st->statusError = true;
 
                 if (notify)
@@ -532,8 +534,8 @@ void RunAudioSearch(const std::shared_ptr<Tone3000AudioSearchState>& state, cons
                         return;
                     }
 
-                    cur->status = stage == "uploading" ? "Uploading snippet to Tone3000\xE2\x80\xA6"
-                                                       : "Analysing guitar tone with Tone2Vec\xE2\x80\xA6";
+                    cur->status = stage == "uploading" ? Tr("tone3000.uploadingSnippetToTone3000")
+                                                       : Tr("tone3000.analysingGuitarToneWithTone2vec");
                     cur->statusError = false;
 
                     if (notify)
@@ -553,7 +555,7 @@ void RunAudioSearch(const std::shared_ptr<Tone3000AudioSearchState>& state, cons
                     if (!error.empty() || !embedded)
                     {
                         cur->busy = false;
-                        cur->status = error.empty() ? "Could not analyse audio snippet." : error;
+                        cur->status = error.empty() ? Tr("tone3000.couldNotAnalyseAudioSnippet2") : error;
                         cur->statusError = true;
 
                         if (notify)
@@ -583,7 +585,7 @@ void RunSimilarByModel(const std::shared_ptr<Tone3000AudioSearchState>& state, c
 
     const int seq = ++state->requestSeq;
     state->busy = true;
-    state->status = "Finding similar A2 captures\xE2\x80\xA6";
+    state->status = Tr("tone3000.findingSimilarA2Captures");
     state->statusError = false;
 
     if (host.onStateChanged)
@@ -617,8 +619,8 @@ void RunSimilarByModel(const std::shared_ptr<Tone3000AudioSearchState>& state, c
             else
             {
                 ApplyMatches(*st, matches);
-                st->status = matches.empty() ? "No matching captures found for these filters."
-                                             : "Found " + std::to_string(matches.size()) + " similar A2 captures.";
+                st->status = matches.empty() ? Tr("tone3000.noMatchingCapturesFoundFor")
+                                             : Tr("tone3000.foundSimilarA2Captures", {{"count", matches.size()}});
                 st->statusError = false;
             }
 
@@ -723,7 +725,7 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
             }
 
             st->similarTarget.reset();
-            st->status = "Decoding audio file\xE2\x80\xA6";
+            st->status = Tr("tone3000.decodingAudioFile");
             st->statusError = false;
 
             if (notify)
@@ -745,7 +747,7 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
 
                     if (!loaded)
                     {
-                        cur->status = error.empty() ? "Could not decode audio file." : error;
+                        cur->status = error.empty() ? Tr("tone3000.couldNotDecodeAudioFile2") : error;
                         cur->statusError = true;
                     }
                     else
@@ -782,15 +784,15 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
     {
         const auto& tone = state->similarTarget->first;
         const auto& model = state->similarTarget->second;
-        const std::string title = tone.title.empty() ? "Tone" : tone.title;
+        const std::string title = tone.title.empty() ? Tr("common.tone") : tone.title;
         const std::string modelName = model.name.empty() ? model.id : model.name;
 
-        auto eyebrow = std::make_shared<Text>(theme, "SIMILAR TO A2 MODEL", 10.0f, Weight::SemiBold);
+        auto eyebrow = std::make_shared<Text>(theme, TrUpper("tone3000.similarToA2Model"), 10.0f, Weight::SemiBold);
         eyebrow->Colour(theme.Accent()).Fixed(true);
         auto desc = std::make_shared<Text>(theme, title + " \xE2\x80\x94 " + modelName, 12.0f, Weight::SemiBold);
         desc->Colour(theme.Text());
         auto clearBtn = std::make_shared<IconButton>(theme, icons, "", IconButton::Look::Boxed);
-        clearBtn->Size(164, 28).Label("Search by Audio File", 11.0f);
+        clearBtn->Size(164, 28).Label(Tr("tone3000.searchByAudioFile"), 11.0f);
         clearBtn->onClick = [state, host] {
             state->ClearModelTarget();
 
@@ -814,7 +816,7 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
         fileMeta->Colour(theme.Text());
 
         auto changeBtn = std::make_shared<IconButton>(theme, icons, "", IconButton::Look::Boxed);
-        changeBtn->Size(102, 26).Label("Change File\xE2\x80\xA6", 11.0f);
+        changeBtn->Size(102, 26).Label(Tr("tone3000.changeFile"), 11.0f);
         changeBtn->onClick = chooseFile;
         rows.push_back(FixedHeight(28, Row({Middle(fileMeta), HGap(8), Middle(changeBtn)})));
         rows.push_back(VGap(6));
@@ -833,27 +835,20 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
         auto readout = std::make_shared<Text>(theme, FormatSnippetReadout(src.startSec, src.endSec), 11.5f,
                                               validSpan ? Weight::Regular : Weight::SemiBold);
         readout->Colour(validSpan ? theme.Text() : theme.Error()).Fixed(true);
-        auto privacy = std::make_shared<Text>(theme,
-                                              "Drag handles (2\xE2\x80\x93"
-                                              "60 s isolated guitar). Tone3000 stores uploads.",
-                                              10.5f);
+        auto privacy = std::make_shared<Text>(theme, Tr("tone3000.dragHandles260S"), 10.5f);
         privacy->Colour(theme.TextMuted());
         rows.push_back(FixedHeight(18, Row({Middle(readout), HGap(12), Middle(privacy)})));
     }
     else
     {
         auto browseBtn = std::make_shared<IconButton>(theme, icons, "", IconButton::Look::Primary);
-        browseBtn->Size(148, 30).Label("Choose Audio File\xE2\x80\xA6", 11.5f);
+        browseBtn->Size(148, 30).Label(Tr("tone3000.chooseAudioFile"), 11.5f);
         browseBtn->onClick = chooseFile;
-        auto hint = std::make_shared<Text>(theme,
-                                           "WAV, AIFF, or MP3 \xC2\xB7 Select 2\xE2\x80\x93"
-                                           "60 s of isolated guitar (A2 NAM captures)",
-                                           11.0f);
+        auto hint = std::make_shared<Text>(theme, Tr("tone3000.wavAiffOrMp3Select"), 11.0f);
         hint->Colour(theme.TextMuted());
         rows.push_back(FixedHeight(32, Row({Middle(browseBtn), HGap(10), Middle(hint)})));
         rows.push_back(VGap(4));
-        auto note =
-            std::make_shared<Text>(theme, "Tone3000 stores uploaded snippets to compute your tone match.", 10.5f);
+        auto note = std::make_shared<Text>(theme, Tr("tone3000.tone3000StoresUploadedSnippetsTo"), 10.5f);
         note->Colour(theme.TextMuted());
         rows.push_back(FixedHeight(16, note));
     }
@@ -863,7 +858,7 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
     // Filter & action row: Gear dropdown | Verified creators toggle | Find Matching Tones
     auto gearBtn = std::make_shared<IconButton>(theme, icons, "", IconButton::Look::Boxed);
     gearBtn->Size(156, 28).Label(t3::Tone2VecGearFilterById(state->gearFilter).label, 11.0f).Caret(true);
-    gearBtn->AccessName("Gear filter");
+    gearBtn->AccessName(Tr("tone3000.gearFilter"));
     gearBtn->onClick = [state, host, g = gearBtn.get()] {
         if (!host.openDropdown)
         {
@@ -895,9 +890,9 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
 
     auto verifiedBtn = std::make_shared<IconButton>(theme, icons, "", IconButton::Look::Boxed);
     verifiedBtn->Size(118, 28)
-        .Label(state->verifiedOnly ? "\xE2\x9C\x93 Verified only" : "Verified only", 11.0f)
+        .Label(state->verifiedOnly ? "\xE2\x9C\x93 Verified only" : Tr("tone3000.verifiedOnly"), 11.0f)
         .Lit(state->verifiedOnly);
-    verifiedBtn->Tooltip("Limit results to verified Tone3000 creators");
+    verifiedBtn->Tooltip(Tr("tone3000.limitResultsToVerifiedTone3000"));
     verifiedBtn->onClick = [state, host] {
         state->verifiedOnly = !state->verifiedOnly;
 
@@ -910,19 +905,19 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
     };
 
     bool canSearch = false;
-    std::string searchLabel = "Find Matching Tones";
+    std::string searchLabel = Tr("tone3000.findMatchingTones");
 
     if (state->similarTarget)
     {
         canSearch = !state->busy;
-        searchLabel = state->busy ? "Searching\xE2\x80\xA6" : "Refresh Similar";
+        searchLabel = state->busy ? Tr("common.searching") : Tr("tone3000.refreshSimilar");
     }
     else if (state->source)
     {
         const double span = state->source->endSec - state->source->startSec;
         canSearch = !state->busy && state->source->durationSec >= t3::kTone2VecMinSeconds &&
                     span >= t3::kTone2VecMinSeconds - 0.01 && span <= t3::kTone2VecMaxSeconds + 0.01;
-        searchLabel = state->busy ? "Matching\xE2\x80\xA6" : "Find Matching Tones";
+        searchLabel = state->busy ? Tr("common.matching") : Tr("tone3000.findMatchingTones");
     }
 
     auto searchBtn = std::make_shared<IconButton>(theme, icons, "", IconButton::Look::Primary);

@@ -7,6 +7,7 @@
 
 #include "ui/library/ModelsIrsPage.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ResourceIndex.h"
 #include "uiclient/Tone3000.h"
@@ -32,7 +33,7 @@ std::string CountOf(std::size_t count, const std::string& type)
 
     if (type == "ir")
     {
-        return number + (count == 1 ? " IR" : " IRs");
+        return number + (count == 1 ? Tr("common.irCaps") : Tr("library.irs"));
     }
 
     if (type == "nam")
@@ -559,20 +560,20 @@ void ModelsIrsPage::OpenPackMenu(const std::string& title, std::vector<std::pair
 {
     std::vector<MenuItem> items;
     const auto count = unused.size();
-    items.push_back({"Delete unused (" + mi::Grouped(static_cast<std::int64_t>(count)) + ")\xE2\x80\xA6", false, false,
-                     [this, title, unused = std::move(unused), count] {
+    items.push_back({Tr("library.deleteUnused", {{"count", mi::Grouped(static_cast<std::int64_t>(count))}}), false,
+                     false, [this, title, unused = std::move(unused), count] {
                          s.mSession.View().post([this, title, unused, count, alive = std::weak_ptr<bool>(s.mAlive)] {
                              if (!alive.lock())
                              {
                                  return;
                              }
 
-                             s.OpenConfirm("Delete unused",
-                                           "Delete the " + mi::Grouped(static_cast<std::int64_t>(count)) + " of \"" +
-                                               title + "\" that no preset or blend uses? The rest are kept.",
-                                           "Delete", [this, unused] {
-                                               s.mSession.Commands().CleanupResourceLibrary("all", unused, true);
-                                           });
+                             s.OpenConfirm(
+                                 Tr("library.deleteUnused2"),
+                                 Tr("library.deleteTheOfThatNo",
+                                    {{"count", mi::Grouped(static_cast<std::int64_t>(count))}, {"title", title}}),
+                                 Tr("common.delete"),
+                                 [this, unused] { s.mSession.Commands().CleanupResourceLibrary("all", unused, true); });
                          });
                      }});
     s.OpenDropdown(anchor, std::move(items), 200.0f);
@@ -615,18 +616,17 @@ void ModelsIrsPage::AddAllRows(std::vector<VirtualRow>& rows)
     {
         if (loadingIndex)
         {
-            AddMessage(rows, "Loading\xE2\x80\xA6", "Searching your library and folders.");
+            AddMessage(rows, Tr("common.loading"), Tr("library.searchingYourLibraryAndFolders"));
         }
         else if (AnythingFiltered())
         {
-            AddMessage(rows, "Nothing matches", {}, "Clear filters", [this] { ResetFilters(); });
+            AddMessage(rows, Tr("common.nothingMatches"), {}, Tr("library.clearFilters2"), [this] { ResetFilters(); });
         }
         else
         {
-            AddMessage(rows, "Nothing in your library yet",
-                       s.mWide ? "Add a folder on the left, or import files from the \xE2\x8B\xAF menu."
-                               : "Add a folder, or import files from the \xE2\x8B\xAF menu.",
-                       "Import files\xE2\x80\xA6", [this] { ImportFiles(); });
+            AddMessage(rows, Tr("library.nothingInYourLibraryYet2"),
+                       s.mWide ? Tr("library.addAFolderOnThe") : Tr("library.addAFolderOrImport"),
+                       Tr("library.importFiles"), [this] { ImportFiles(); });
         }
 
         return;
@@ -671,7 +671,7 @@ void ModelsIrsPage::AddAllRows(std::vector<VirtualRow>& rows)
         Push(rows, 40.0f, [this]() -> Ptr {
             auto more = std::make_shared<Button>(
                 s.mTheme,
-                mPages.loading ? std::string("Loading\xE2\x80\xA6")
+                mPages.loading ? std::string(Tr("common.loading"))
                                : mi::ShowMoreLabel(mPages.files.size(), static_cast<std::size_t>(mPages.total)),
                 [this] {
                     if (const auto id = mPages.More(); !id.empty())
@@ -698,19 +698,17 @@ void ModelsIrsPage::AddLibraryRows(std::vector<VirtualRow>& rows)
 
     if (all.empty())
     {
-        AddMessage(rows, "Nothing in your library yet",
-                   s.mWide ? "Add a folder on the left, or import files from the \xE2\x8B\xAF menu."
-                           : "Add a folder, or import files from the \xE2\x8B\xAF menu.",
-                   "Import files\xE2\x80\xA6", [this] { ImportFiles(); });
+        AddMessage(rows, Tr("library.nothingInYourLibraryYet2"),
+                   s.mWide ? Tr("library.addAFolderOnThe") : Tr("library.addAFolderOrImport"),
+                   Tr("library.importFiles"), [this] { ImportFiles(); });
         return;
     }
 
     if (items.empty())
     {
-        AddMessage(rows, "Nothing matches",
-                   mSource == Source::Favourites && !AnythingFiltered() ? "Star a model or an IR to keep it here."
-                                                                        : std::string(),
-                   AnythingFiltered() ? "Clear filters" : std::string(), [this] { ResetFilters(); });
+        AddMessage(rows, Tr("common.nothingMatches"),
+                   mSource == Source::Favourites && !AnythingFiltered() ? Tr("library.starAModelOrAn") : std::string(),
+                   AnythingFiltered() ? Tr("library.clearFilters2") : std::string(), [this] { ResetFilters(); });
         return;
     }
 
@@ -780,8 +778,9 @@ void ModelsIrsPage::AddLibraryRows(std::vector<VirtualRow>& rows)
         }
 
         std::string meta = CountOf(entry.items.size(), entry.resourceType);
-        meta += entry.creator.empty() ? std::string() : " \xC2\xB7 by " + entry.creator;
-        meta += used == 0 ? std::string() : " \xC2\xB7 " + mi::Grouped(static_cast<std::int64_t>(used)) + " in use";
+        meta += entry.creator.empty() ? std::string() : Tr("common.by2", {{"author", entry.creator}});
+        meta +=
+            used == 0 ? std::string() : Tr("library.inUse", {{"used", mi::Grouped(static_cast<std::int64_t>(used))}});
         const auto first = entry.items.front();
         Push(rows, PackHeader::kHeight,
              [this, packKey = entry.packKey, title = entry.title, meta, open, type = first.type,
@@ -852,10 +851,11 @@ void ModelsIrsPage::AddLibraryRows(std::vector<VirtualRow>& rows)
             {
                 const auto secIt = mOpenPackSections.find(entry.packKey);
                 section = secIt != mOpenPackSections.end() ? secIt->second : "models";
-                const std::string modelsLabel = (hasNam && hasIr) ? "Models & IRs" : (hasIr ? "IRs" : "Models");
+                const std::string modelsLabel =
+                    (hasNam && hasIr) ? Tr("library.modelsIrs") : (hasIr ? Tr("common.irs") : Tr("common.models"));
                 Push(rows, 36.0f, [this, packKey = entry.packKey, section, modelsLabel]() -> Ptr {
-                    auto sections =
-                        std::make_shared<Segmented>(s.mTheme, std::vector<std::string>{modelsLabel, "Details"});
+                    auto sections = std::make_shared<Segmented>(
+                        s.mTheme, std::vector<std::string>{modelsLabel, Tr("common.details")});
                     sections->Select(section == "details" ? 1 : 0);
                     sections->onSelect = [this, packKey](int index) {
                         mOpenPackSections[packKey] = index == 1 ? "details" : "models";
@@ -902,17 +902,16 @@ void ModelsIrsPage::AddFolderRows(std::vector<VirtualRow>& rows)
 
     if (!held)
     {
-        AddMessage(rows, "Loading\xE2\x80\xA6", "Reading this folder.");
+        AddMessage(rows, Tr("common.loading"), Tr("library.readingThisFolder"));
         return;
     }
 
     if (!mFilesError.empty())
     {
-        AddMessage(rows, "This folder cannot be read",
-                   "If it is on a drive that is not connected, connect it and try again.", "Try again", [this] {
-                       EnsureData(true);
-                       Refresh(kList);
-                   });
+        AddMessage(rows, Tr("library.thisFolderCannotBeRead"), Tr("library.ifItIsOnA"), Tr("library.tryAgain"), [this] {
+            EnsureData(true);
+            Refresh(kList);
+        });
         return;
     }
 
@@ -921,7 +920,7 @@ void ModelsIrsPage::AddFolderRows(std::vector<VirtualRow>& rows)
         Push(rows, ResourceRow::kHeight, [this, dir]() -> Ptr {
             auto row = std::make_shared<ResourceRow>(s.mTheme, s.mIcons, dir.name);
             row->icon = "ui-folder";
-            row->kind = "Folder";
+            row->kind = Tr("common.folder");
             row->tickSpace = true;
             row->onClick = [this, path = dir.path] { OpenFolder(path, false); };
             return row;
@@ -954,18 +953,17 @@ void ModelsIrsPage::AddFolderRows(std::vector<VirtualRow>& rows)
 
     if (mDirs.empty() && mFiles.empty())
     {
-        AddMessage(rows, "Nothing here", "This folder holds no models or IRs.");
+        AddMessage(rows, Tr("library.nothingHere"), Tr("library.thisFolderHoldsNoModels"));
     }
     else if (mDirs.empty() && mShown == 0)
     {
-        AddMessage(rows, "Nothing matches", {}, "Clear filters", [this] { ResetFilters(); });
+        AddMessage(rows, Tr("common.nothingMatches"), {}, Tr("library.clearFilters2"), [this] { ResetFilters(); });
     }
 
     if (mFilesTruncated)
     {
         Push(rows, 36.0f, [this]() -> Ptr {
-            auto more = std::make_shared<Text>(
-                s.mTheme, "This folder holds more files than are listed here. Search to find the rest.", 11.0f);
+            auto more = std::make_shared<Text>(s.mTheme, Tr("library.thisFolderHoldsMoreThan"), 11.0f);
             more->Colour(s.mTheme.TextMuted());
             return Pad(12, 8, 12, 8, more);
         });
@@ -981,29 +979,29 @@ void ModelsIrsPage::AddIndexRows(std::vector<VirtualRow>& rows)
     {
         if (!mPages.answered)
         {
-            AddMessage(rows, "Loading\xE2\x80\xA6", "Looking through your folders.");
+            AddMessage(rows, Tr("common.loading"), Tr("library.lookingThroughYourFolders"));
         }
         else if (AnythingFiltered())
         {
-            AddMessage(rows, "Nothing matches", {}, "Clear filters", [this] { ResetFilters(); });
+            AddMessage(rows, Tr("common.nothingMatches"), {}, Tr("library.clearFilters2"), [this] { ResetFilters(); });
         }
         else if (mi::SavedFolders(s.mState.appSettings).empty())
         {
-            AddMessage(rows, "No folders yet", "Add a folder to list the models and IRs it holds.",
-                       "Add folder\xE2\x80\xA6", [this] { AddFolder(); });
+            AddMessage(rows, Tr("library.noFoldersYet"), Tr("library.addAFolderToList"), Tr("common.addFolder"),
+                       [this] { AddFolder(); });
         }
         else if (s.mState.localIndex.maintenanceAvailable)
         {
-            AddMessage(rows, s.mState.localIndex.running ? "Scanning\xE2\x80\xA6" : "Nothing indexed yet",
-                       "Your folders are listed here once they have been scanned.",
-                       s.mState.localIndex.running ? std::string() : std::string("Rescan folders"), [this] {
+            AddMessage(rows, s.mState.localIndex.running ? Tr("common.scanning") : Tr("library.nothingIndexedYet"),
+                       Tr("library.yourFoldersAreListedHere"),
+                       s.mState.localIndex.running ? std::string() : std::string(Tr("library.rescanFolders")), [this] {
                            s.mSession.Commands().ReindexLocalFolders();
                            s.mSession.Commands().GetLocalIndexStatus();
                        });
         }
         else
         {
-            AddMessage(rows, "Nothing indexed yet", "Folders are scanned by the standalone app.");
+            AddMessage(rows, Tr("library.nothingIndexedYet"), Tr("library.foldersAreScannedByThe"));
         }
 
         return;
@@ -1030,7 +1028,7 @@ void ModelsIrsPage::AddIndexRows(std::vector<VirtualRow>& rows)
     // The next page, asked for from its row: the engine holds the rest.
     if (mPages.hasMore)
     {
-        const auto label = mPages.loading ? std::string("Loading\xE2\x80\xA6")
+        const auto label = mPages.loading ? std::string(Tr("common.loading"))
                                           : mi::ShowMoreLabel(mFiles.size(), static_cast<std::size_t>(mPages.total));
         Push(rows, 44.0f, [this, label, loading = mPages.loading]() -> Ptr {
             auto more = std::make_shared<Button>(

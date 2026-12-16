@@ -11,6 +11,7 @@
 
 import { escapeHtml } from "../utils.js";
 import type { ScaleGuideDot, ScaleGuideLabels, ScaleGuideView } from "./types.js";
+import { trHtml } from "../i18n.js";
 
 export interface NeckOptions {
   labels: ScaleGuideLabels;
@@ -173,7 +174,7 @@ export function renderNeckSvg(view: ScaleGuideView, options: NeckOptions): strin
   // LISTEN draws here: rings for a played note the scale or chord does not have (noteMarkersSvg).
   parts.push('<g class="sg-live-layer"></g>');
 
-  return `<svg class="sg-neck-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(view.title)} on the neck">${parts.join("")}</svg>`;
+  return `<svg class="sg-neck-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${trHtml("scaleGuide.onTheNeck", { title: escapeHtml(view.title) })}">${parts.join("")}</svg>`;
 }
 
 /**

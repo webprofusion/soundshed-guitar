@@ -30,6 +30,7 @@ import {
   signalPathNodesElement,
 } from "./state.js";
 import { updateSignalPathFlow } from "./signalFlow.js";
+import { tr } from "../i18n.js";
 
 let selectedNodeDspStatusVisible = false;
 
@@ -132,8 +133,8 @@ export function updateSelectedNodePeakMeter(): void {
 
   if (!shown || rail.matches(":hover")) {
     const title = inactive
-      ? "No diagnostics data for this node"
-      : `Node peak: ${metrics.peakDbfs.toFixed(1)} dBFS · Headroom: ${metrics.headroomDb.toFixed(1)} dB`;
+      ? tr("effects.noDiagnosticsDataForThis")
+      : tr("effects.nodePeakDbfsHeadroomDb", { peakDbfs: metrics.peakDbfs.toFixed(1), headroomDb: metrics.headroomDb.toFixed(1) });
     if (rail.title !== title) {
       rail.title = title;
     }
@@ -226,11 +227,11 @@ export function bindSelectedNodeDspStatusToggle(): void {
     selectedNodeDspStatusVisible = visible;
     meterToggle?.setAttribute("aria-expanded", String(visible));
     if (meterToggle) {
-      meterToggle.title = visible ? "Hide DSP status" : "Show DSP status";
+      meterToggle.title = visible ? tr("effects.hideDspStatus") : tr("effects.showDspStatus");
     }
     if (dspBadge) {
       dspBadge.setAttribute("aria-expanded", String(visible));
-      dspBadge.title = visible ? "Hide DSP status" : "Show DSP status";
+      dspBadge.title = visible ? tr("effects.hideDspStatus") : tr("effects.showDspStatus");
       dspBadge.classList.toggle("is-active", visible);
     }
     status!.hidden = !visible;
@@ -308,7 +309,7 @@ export function formatAnalyzerLufs(value: number | undefined, enabled = true): s
   if (!enabled || !Number.isFinite(value)) {
     return "—";
   }
-  return `${value!.toFixed(1)} LUFS`;
+  return tr("common.lufs", { value: value!.toFixed(1) });
 }
 
 export function percentFsToDbfs(percentFs: number): number {
@@ -462,7 +463,7 @@ export function updateSelectedNodeAnalyzerPanel(): void {
     if (channelHintEl) channelHintEl.textContent = "";
     if (peakDbfsEl) peakDbfsEl.textContent = "—";
     if (rmsDbfsEl) rmsDbfsEl.textContent = "—";
-    if (updatedAtEl) updatedAtEl.textContent = "Waiting for live analyzer data…";
+    if (updatedAtEl) updatedAtEl.textContent = tr("effects.waitingForLiveAnalyzerData");
     if (canvas) {
       drawAnalyzerSpectrogram(canvas, [], -120, 0);
     }
@@ -488,8 +489,8 @@ export function updateSelectedNodeAnalyzerPanel(): void {
 
   if (updatedAtEl) {
     updatedAtEl.textContent = Number.isFinite(spectrogram.generatedAtMs)
-      ? `Updated: ${new Date(Number(spectrogram.generatedAtMs)).toLocaleTimeString()}`
-      : "Updated: live";
+      ? tr("effects.updated", { toLocaleTimeString: new Date(Number(spectrogram.generatedAtMs)).toLocaleTimeString() })
+      : tr("effects.updatedLive");
   }
 
   const history = analyzerSpectrogramHistoryByNode.get(nodeId) ?? [];
@@ -568,7 +569,7 @@ export function updateSignalPathClipIndicators(): void {
     let title: string;
     if (!diagnostics) {
       state = "clip-inactive";
-      title = "Waiting for diagnostics data";
+      title = tr("effects.waitingForDiagnosticsData");
     } else {
       const nodeId = el.dataset.nodeId ?? "";
       let clipped: boolean | undefined;
@@ -583,13 +584,13 @@ export function updateSignalPathClipIndicators(): void {
 
       if (clipped === true) {
         state = "clip-on";
-        title = "Clipping detected";
+        title = tr("effects.clippingDetected");
       } else if (clipped === false) {
         state = "clip-off";
-        title = "No clipping";
+        title = tr("effects.noClipping");
       } else {
         state = "clip-unknown";
-        title = "No diagnostics data";
+        title = tr("effects.noDiagnosticsData");
       }
     }
 

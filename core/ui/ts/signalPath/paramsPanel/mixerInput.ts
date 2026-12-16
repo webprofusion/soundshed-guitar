@@ -8,6 +8,7 @@ import { getNodeEffectInfo } from "../../presetV2.js";
 import type { GraphNode, Preset } from "../../types.js";
 import { escapeHtml } from "../../utils.js";
 import { buildGraphMaps } from "../graph.js";
+import { tr, trHtml } from "../../i18n.js";
 
 /**
  * Per-input level controls for a mixer node, built from the graph edges that
@@ -30,7 +31,7 @@ export function buildMixerInputControlsHtml(node: GraphNode, preset: Preset): st
           const edge = incomingEdges.find(e => e.toPort === portIndex);
           const sourceNode = edge ? preset.graph?.nodes?.find(n => n.id === edge.from) : null;
           const sourceTypeInfo = sourceNode ? getNodeEffectInfo(sourceNode) : null;
-          const inputLabel = sourceTypeInfo?.displayName ?? sourceNode?.type ?? `Input ${portIndex + 1}`;
+          const inputLabel = sourceTypeInfo?.displayName ?? sourceNode?.type ?? tr("common.input3", { portIndex: portIndex + 1 });
           
           // Get current values from node params
           const levelKey = `level_${portIndex}`;
@@ -52,11 +53,11 @@ export function buildMixerInputControlsHtml(node: GraphNode, preset: Preset): st
                          data-node-id="${escapeHtml(node.id)}" data-param-key="${escapeHtml(muteKey)}" ${muteValue ? "checked" : ""}>
                   <span class="toggle-slider"></span>
                 </label>
-                <span class="mixer-mute-label">${muteValue ? "Muted" : "Active"}</span>
+                <span class="mixer-mute-label">${muteValue ? trHtml("common.muted") : trHtml("common.active")}</span>
               </div>
               <div class="mixer-input-controls">
                 <div class="node-param-group mixer-param">
-                  <span class="node-param-label">Level</span>
+                  <span class="node-param-label">${trHtml("common.level")}</span>
                   <div class="knob node-param-knob" 
                        data-node-id="${escapeHtml(node.id)}" 
                        data-param-key="${escapeHtml(levelKey)}"
@@ -70,7 +71,7 @@ export function buildMixerInputControlsHtml(node: GraphNode, preset: Preset): st
                   <span class="node-param-value">${levelValue.toFixed(1)}dB</span>
                 </div>
                 <div class="node-param-group mixer-param">
-                  <span class="node-param-label">Pan</span>
+                  <span class="node-param-label">${trHtml("common.pan")}</span>
                   <div class="knob node-param-knob" 
                        data-node-id="${escapeHtml(node.id)}" 
                        data-param-key="${escapeHtml(panKey)}"
@@ -84,7 +85,7 @@ export function buildMixerInputControlsHtml(node: GraphNode, preset: Preset): st
                   <span class="node-param-value">${panValue === 0 ? "C" : (panValue < 0 ? `L${Math.abs(panValue * 100).toFixed(0)}` : `R${(panValue * 100).toFixed(0)}`)}</span>
                 </div>
                 <div class="node-param-group mixer-param">
-                  <span class="node-param-label">Delay</span>
+                  <span class="node-param-label">${trHtml("common.delay")}</span>
                   <div class="knob node-param-knob" 
                        data-node-id="${escapeHtml(node.id)}" 
                        data-param-key="${escapeHtml(delayKey)}"
@@ -104,7 +105,7 @@ export function buildMixerInputControlsHtml(node: GraphNode, preset: Preset): st
         
         mixerInputControls = `
           <div class="mixer-inputs-section">
-            <div class="mixer-inputs-header">Input Channels</div>
+            <div class="mixer-inputs-header">${trHtml("common.inputChannels")}</div>
             ${inputPorts.map(renderMixerInputControl).join("")}
           </div>
         `;
@@ -112,8 +113,8 @@ export function buildMixerInputControlsHtml(node: GraphNode, preset: Preset): st
         // Show placeholder when no inputs connected
         mixerInputControls = `
           <div class="mixer-inputs-section">
-            <div class="mixer-inputs-header">Input Channels</div>
-            <div class="mixer-no-inputs">No inputs connected. Connect effects to the mixer to control per-input levels.</div>
+            <div class="mixer-inputs-header">${trHtml("common.inputChannels")}</div>
+            <div class="mixer-no-inputs">${trHtml("common.noInputsConnectedConnectEffects")}</div>
           </div>
         `;
       }

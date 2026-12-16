@@ -4,6 +4,7 @@
  */
 
 import type { LibraryResource } from "../types.js";
+import { tr } from "../i18n.js";
 
 export function normalizeFilterValue(value: string): string {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
@@ -168,7 +169,7 @@ export function normalizeArchitectureBadge(raw: string): string {
     return "A1";
   }
   if (normalized === "custom") {
-    return "Custom";
+    return tr("common.custom");
   }
   return "";
 }

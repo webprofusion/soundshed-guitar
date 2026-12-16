@@ -11,6 +11,7 @@
 #include "uiclient/ToneService.h"
 
 #include "controller/internal/PresetArchiveSupport.h"
+#include "uiclient/Strings.h"
 #include "util/Base64.h"
 #include "util/PathEncoding.h"
 
@@ -111,7 +112,7 @@ void ToneService::Preview(const tones::Tone& item, std::string sceneId, std::fun
 
             if (!controller_detail::ParseFactoryPresetArchive(util::PathFromUtf8("preview"), bytes, error))
             {
-                PreviewFailed(generation, error.empty() ? std::string("The download is not a preset archive.") : error);
+                PreviewFailed(generation, error.empty() ? std::string(Tr("tones.theDownloadIsNotA")) : error);
                 return;
             }
 
@@ -153,8 +154,8 @@ void ToneService::Preview(const tones::Tone& item, std::string sceneId, std::fun
                         names += (names.empty() ? "" : ", ") + name;
                     }
 
-                    mHost.toast("The preview plays without some models",
-                                names + " could not be fetched. Installing the tone tries again.", true);
+                    mHost.toast(Tr("tones.thePreviewPlaysWithoutSome"),
+                                Tr("tones.couldNotBeFetchedInstalling", {{"names", names}}), true);
                 }
 
                 SendPreview(generation, item, pending->archive, pending->fetched);
@@ -257,7 +258,7 @@ void ToneService::PreviewFailed(int generation, const std::string& reason)
 
     if (mHost.toast)
     {
-        mHost.toast("Could not preview \"" + title + "\"", reason, true);
+        mHost.toast(Tr("tones.couldNotPreview", {{"title", title}}), reason, true);
     }
 }
 
@@ -283,7 +284,7 @@ void ToneService::FetchItemArchive(
                     const auto err = result.status == 0
                                          ? result.error
                                          : tones::ParseResponse(result.status, result.body).error;
-                    cb(std::nullopt, err.empty() ? std::string("Failed to download preset archive") : err);
+                    cb(std::nullopt, err.empty() ? std::string(Tr("tones.failedToDownloadPresetArchive")) : err);
                     return;
                 }
 
@@ -293,7 +294,7 @@ void ToneService::FetchItemArchive(
                     util::PathFromUtf8("detail"), bytes, error, /*withResourceBytes=*/false);
                 if (!parsed || parsed->presets.empty())
                 {
-                    cb(std::nullopt, error.empty() ? std::string("Archive did not contain a preset") : error);
+                    cb(std::nullopt, error.empty() ? std::string(Tr("tones.archiveDidNotContainA")) : error);
                     return;
                 }
 

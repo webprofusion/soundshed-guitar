@@ -13,6 +13,7 @@ import { resourceBrowserModal } from "./resourceBrowser.js";
 import { getResourcePickerLabelClass, getResourcePickerLabelTitle, renderResourcePickerLabelContent } from "./resourcePickerLabel.js";
 import type { ResourcePickerLabelState } from "./resourcePickerLabel.js";
 import { escapeHtml } from "./utils.js";
+import { trHtml } from "./i18n.js";
 
 export interface LibraryPickerSlot {
   nodeId: string;
@@ -65,13 +66,13 @@ export function libraryPickerControlsHtml(slot: LibraryPickerSlot): string {
     slot.exposedResourceId ? `data-exposed-resource-id="${escapeHtml(slot.exposedResourceId)}"` : "",
   ].filter(Boolean).join(" ");
   const navButton = (direction: "prev" | "next", enabled: boolean) => {
-    const title = direction === "prev" ? "Previous resource" : "Next resource";
+    const title = direction === "prev" ? trHtml("library.previousResource") : trHtml("library.nextResource");
     return `<button type="button" class="preset-action-btn resource-nav-btn resource-nav-${direction}-btn" ${attrs} data-nav-direction="${direction}" title="${title}" aria-label="${title}"${enabled ? "" : " disabled"}>${renderIcon(direction === "prev" ? "ui-prev" : "ui-next", "resource-nav-icon")}</button>`;
   };
   const filePath = slot.currentFilePath ?? "";
   return `
     <div class="resource-controls">
-      ${slot.showBrowseButton ? `<button class="resource-picker-btn" ${attrs}>Browse</button>` : ""}
+      ${slot.showBrowseButton ? `<button class="resource-picker-btn" ${attrs}>${trHtml("common.browse")}</button>` : ""}
       ${slot.navigation ? navButton("prev", slot.navigation.canPrev) : ""}
       <button
         type="button"
@@ -82,7 +83,7 @@ export function libraryPickerControlsHtml(slot: LibraryPickerSlot): string {
         aria-haspopup="dialog"
       >${renderResourcePickerLabelContent(slot.labelState)}</button>
       ${slot.navigation ? navButton("next", slot.navigation.canNext) : ""}
-      <button class="resource-clear-btn" ${attrs} title="Clear selected resource"${slot.hasCurrentSelection ? "" : " disabled"}>${renderIcon("ui-close", "resource-clear-icon")}</button>
+      <button class="resource-clear-btn" ${attrs} title="${trHtml("library.clearSelectedResource")}"${slot.hasCurrentSelection ? "" : " disabled"}>${renderIcon("ui-close", "resource-clear-icon")}</button>
     </div>
     ${filePath ? `<div class="resource-path-info" title="${escapeHtml(filePath)}">${escapeHtml(filePath)}</div>` : ""}
   `;

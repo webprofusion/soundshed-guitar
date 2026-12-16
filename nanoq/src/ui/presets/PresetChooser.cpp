@@ -14,6 +14,7 @@
 #include "ui/shell/Shell.h"
 #include "ui/widgets/Spinner.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/PresetBrowse.h"
 #include "uiclient/ToneSharing.h"
@@ -183,7 +184,7 @@ class PresetCard final : public Pressable
             cnv.fill_round_rect(m, 5.0f);
             cnv.stroke_style(mInMixer ? mTheme.Accent().opacity(0.7f) : mTheme.BorderStrong());
             cnv.stroke_round_rect(m.inset(0.5f, 0.5f), 5.0f);
-            FillText(cnv, mInMixer ? "\xE2\x9C\x93 In Mixer" : "+ Mixer", Font(Weight::SemiBold).size(10.0f),
+            FillText(cnv, mInMixer ? "\xE2\x9C\x93 In Mixer" : Tr("common.mixer"), Font(Weight::SemiBold).size(10.0f),
                      mInMixer ? mTheme.Accent() : mTheme.TextSecondary(), m, HAlign::Centre);
         }
 
@@ -254,7 +255,7 @@ class PresetCard final : public Pressable
         // The rating: "3/5" or "Not Rated" at the left, the stars at the right.
         const auto ratingFont = Font(Weight::Regular).size(11.0f);
         const float ratingRight = metrics::Touch() ? StarSlot(b, 0).left - 4.0f : b.right - 110.0f;
-        const std::string rating = mRating > 0 ? std::to_string(mRating) + "/5" : std::string("Not Rated");
+        const std::string rating = mRating > 0 ? std::to_string(mRating) + "/5" : std::string(Tr("common.notRated"));
         FillText(cnv, Ellipsize(cnv, rating, ratingFont, std::max(0.0f, ratingRight - b.left - 12.0f)), ratingFont,
                  mTheme.TextSecondary(), el::rect{b.left + 12.0f, b.bottom - 26.0f, ratingRight, b.bottom - 8.0f},
                  HAlign::Left);
@@ -526,9 +527,9 @@ Ptr Shell::BuildPresetChooser()
             b->MinWidth(shortScreen ? 72 : 84);
             return b;
         };
-        header.push_back(tab("Presets", false));
+        header.push_back(tab(Tr("common.presets"), false));
         header.push_back(HGap(6));
-        header.push_back(tab("Multi-Rig", true));
+        header.push_back(tab(Tr("common.multiRig"), true));
         header.push_back(HGap(12));
     }
 
@@ -536,7 +537,7 @@ Ptr Shell::BuildPresetChooser()
     {
         // Made once and kept: the chooser is rebuilt as the library changes, and a search box
         // made afresh each time would lose what is typed in it, and its focus.
-        auto [element, box] = el::input_box("Search presets\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+        auto [element, box] = el::input_box(Tr("common.searchPresets"), Font(Weight::Regular), 1.0f);
         mSearchBox = box;
         mSearchElement = el::share(std::move(element));
         mSearchBox->on_text = [this](std::string_view text) {
@@ -553,7 +554,7 @@ Ptr Shell::BuildPresetChooser()
         const auto sourceBtn = [this, sourceFilter](const char* label, float width, PresetSourceFilter value) {
             auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
             b->Size(width, 30).Label(label, 11.0f).Lit(sourceFilter == value);
-            b->AccessName(std::string("Filter presets: ") + label);
+            b->AccessName(std::string(Tr("common.filterPresets")) + label);
             b->onClick = [this, value] {
                 if (ActivePresetSourceFilter(mState) != value)
                 {
@@ -564,11 +565,11 @@ Ptr Shell::BuildPresetChooser()
             };
             return Middle(b);
         };
-        header.push_back(sourceBtn("All", 34.0f, PresetSourceFilter::All));
+        header.push_back(sourceBtn(Tr("common.all"), 34.0f, PresetSourceFilter::All));
         header.push_back(HGap(2));
-        header.push_back(sourceBtn("User", 42.0f, PresetSourceFilter::User));
+        header.push_back(sourceBtn(Tr("common.user"), 42.0f, PresetSourceFilter::User));
         header.push_back(HGap(2));
-        header.push_back(sourceBtn("Factory", 54.0f, PresetSourceFilter::Factory));
+        header.push_back(sourceBtn(Tr("common.factory"), 54.0f, PresetSourceFilter::Factory));
     }
 
     header.push_back(HGap(10));
@@ -588,16 +589,17 @@ Ptr Shell::BuildPresetChooser()
     }
     const auto* exportFolder = FindPresetFolder(mState.presetFolders, mQuery.folderId);
     const bool exportAll = mQuery.folderId.empty() || mQuery.folderId == kPresetFolderAll;
-    const std::string exportName = exportAll                                   ? std::string("All Presets")
-                                   : mQuery.folderId == kPresetFolderFavorites ? std::string("Favourites")
-                                   : mQuery.folderId == kPresetFolderRecents   ? std::string("Recents")
+    const std::string exportName = exportAll                                   ? std::string(Tr("common.allPresets"))
+                                   : mQuery.folderId == kPresetFolderFavorites ? std::string(Tr("common.favourites"))
+                                   : mQuery.folderId == kPresetFolderRecents   ? std::string(Tr("common.recents"))
                                    : exportFolder != nullptr                   ? exportFolder->name
-                                                                               : std::string("Folder");
+                                                                               : std::string(Tr("common.folder"));
     const std::string exportCount = std::to_string(exportIds.size());
     const std::string exportTitle =
-        !exportIds.empty() ? (exportAll ? "Export all presets (" + exportCount + ")"
-                                        : "Export " + exportName + " (" + exportCount + ")")
-                           : (exportAll ? std::string("No presets to export") : "No presets in " + exportName);
+        !exportIds.empty() ? (exportAll ? Tr("presets.exportAllPresets", {{"count", exportCount}})
+                                        : Tr("presets.export", {{"folderName", exportName}, {"count", exportCount}}))
+                           : (exportAll ? std::string(Tr("presets.noPresetsToExport"))
+                                        : Tr("presets.noPresetsIn", {{"folderName", exportName}}));
     auto exportButton = std::make_shared<IconButton>(mTheme, mIcons, "ui-upload", IconButton::Look::Boxed);
     exportButton->Size(32, 30).IconSize(15).Disabled(exportIds.empty());
     exportButton->AccessName(exportTitle);
@@ -605,8 +607,8 @@ Ptr Shell::BuildPresetChooser()
     exportButton->onClick = [this, exportIds, exportName, exportAll] {
         if (!exportIds.empty())
         {
-            mSession.Commands().ExportPresetArchive(exportIds, exportAll ? std::string("Presets") : exportName,
-                                                    mQuery.folderId, true);
+            mSession.Commands().ExportPresetArchive(
+                exportIds, exportAll ? std::string(Tr("common.presets")) : exportName, mQuery.folderId, true);
         }
     };
     header.push_back(Middle(exportButton));
@@ -663,12 +665,13 @@ Ptr Shell::BuildPresetChooser()
     {
         // The folder on show as a drop-down, the folder tools behind "...", then the chips.
         const auto* current = FindPresetFolder(mState.presetFolders, mQuery.folderId);
-        const std::string folderLabel = current != nullptr                          ? current->name
-                                        : mQuery.folderId == kPresetFolderRecents   ? std::string("Recents")
-                                        : mQuery.folderId == kPresetFolderFavorites ? std::string("Favourites")
-                                                                                    : std::string("All Presets");
+        const std::string folderLabel = current != nullptr                        ? current->name
+                                        : mQuery.folderId == kPresetFolderRecents ? std::string(Tr("common.recents"))
+                                        : mQuery.folderId == kPresetFolderFavorites
+                                            ? std::string(Tr("common.favourites"))
+                                            : std::string(Tr("common.allPresets"));
         auto folders = std::make_shared<PickerField>(mTheme, mIcons);
-        folders->AccessName("Folder");
+        folders->AccessName(Tr("common.folder"));
         folders->Set(folderLabel);
         folders->onClick = [this, f = folders.get()] {
             // The folder tree, as the side list shows it: the three lists, then the folders.
@@ -685,14 +688,14 @@ Ptr Shell::BuildPresetChooser()
                                      std::to_string(count) + ")",
                                  mQuery.folderId == id, false, [this, id] { SelectPresetBrowserFolder(id); }});
             };
-            add(kPresetFolderRecents, "Recents", listed(kPresetFolderRecents), 0);
-            add(kPresetFolderFavorites, "Favourites", listed(kPresetFolderFavorites), 0);
-            add(kPresetFolderAll, "All Presets", listed(kPresetFolderAll), 0);
+            add(kPresetFolderRecents, Tr("common.recents"), listed(kPresetFolderRecents), 0);
+            add(kPresetFolderFavorites, Tr("common.favourites"), listed(kPresetFolderFavorites), 0);
+            add(kPresetFolderAll, Tr("common.allPresets"), listed(kPresetFolderAll), 0);
             const auto flat = FlattenPresetFolders(mState.presetFolders);
 
             if (!flat.empty())
             {
-                items.push_back({"Folders", false, true, {}});
+                items.push_back({Tr("common.folders"), false, true, {}});
             }
 
             for (const auto& [folder, depth] : flat)
@@ -704,11 +707,11 @@ Ptr Shell::BuildPresetChooser()
         };
         auto more = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         more->Size(32, 30).Label("\xE2\x80\xA6", 14.0f);
-        more->AccessName("Folder tools");
+        more->AccessName(Tr("presets.folderTools"));
         more->onClick = [this, m = more.get(), id = current != nullptr ? current->id : std::string()] {
             // The folder tools: a new folder (inside the one on show), and the one on show's own.
-            std::vector<MenuItem> items{{"New folder...", false, false, [this, id] {
-                                             PostPrompt("New folder", "", "Create",
+            std::vector<MenuItem> items{{Tr("common.newFolder"), false, false, [this, id] {
+                                             PostPrompt(Tr("presets.newFolder"), "", Tr("presets.create"),
                                                         [this, id](const std::string& name) {
                                                             mSession.Commands().CreatePresetFolder(name, id);
                                                         });
@@ -716,7 +719,7 @@ Ptr Shell::BuildPresetChooser()
 
             if (!id.empty())
             {
-                items.push_back({"This folder...", false, false, [this, id] {
+                items.push_back({Tr("presets.thisFolder"), false, false, [this, id] {
                                      mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), id] {
                                          if (alive.lock())
                                          {
@@ -789,7 +792,7 @@ Ptr Shell::BuildPresetChooser()
         // ── The folder tools (.preset-folder-toolbar) ──
         if (!mFolderNameBox)
         {
-            auto [element, box] = el::input_box("New Folder Name", Font(Weight::Regular), 1.0f);
+            auto [element, box] = el::input_box(Tr("common.newFolderName"), Font(Weight::Regular), 1.0f);
             mFolderNameBox = box;
             mFolderNameElement = el::share(std::move(element));
         }
@@ -815,9 +818,10 @@ Ptr Shell::BuildPresetChooser()
 
             if (first == std::string::npos)
             {
-                OpenPrompt("New folder", "", "Create", [this, folderId](const std::string& entered) {
-                    mSession.Commands().CreatePresetFolder(entered, folderId);
-                });
+                OpenPrompt(Tr("presets.newFolder"), "", Tr("presets.create"),
+                           [this, folderId](const std::string& entered) {
+                               mSession.Commands().CreatePresetFolder(entered, folderId);
+                           });
                 return;
             }
 
@@ -825,15 +829,17 @@ Ptr Shell::BuildPresetChooser()
             mFolderNameBox->set_text("");
         });
         auto rename = tool("ui-folder-rename", current != nullptr, [this, folderId, folderName] {
-            OpenPrompt("Rename folder", folderName, "Rename", [this, folderId](const std::string& entered) {
-                mSession.Commands().RenamePresetFolder(folderId, entered);
-            });
+            OpenPrompt(Tr("common.renameFolder"), folderName, Tr("common.rename"),
+                       [this, folderId](const std::string& entered) {
+                           mSession.Commands().RenamePresetFolder(folderId, entered);
+                       });
         });
         auto remove = tool(
             "ui-trash", current != nullptr,
             [this, folderId, folderName] {
-                OpenConfirm("Delete folder", "Delete \"" + folderName + "\"? Its presets stay in the library.",
-                            "Delete", [this, folderId] { mSession.Commands().DeletePresetFolder(folderId); });
+                OpenConfirm(Tr("common.deleteFolder"),
+                            Tr("presets.deleteItsPresetsStayIn", {{"folderName", folderName}}), Tr("common.delete"),
+                            [this, folderId] { mSession.Commands().DeletePresetFolder(folderId); });
             },
             true);
 

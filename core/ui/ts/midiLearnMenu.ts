@@ -48,6 +48,7 @@ import { getActivePresetForRender, uiState } from "./state.js";
 import type { AutomationSlot, GraphNode } from "./types.js";
 import { initializeTouchLongPress } from "./touchLongPress.js";
 import { escapeHtml } from "./utils.js";
+import { tr, trHtml } from "./i18n.js";
 
 /** How far inside the window the menu's edges are kept. */
 const VIEWPORT_MARGIN_PX = 4;
@@ -145,7 +146,7 @@ function openMenu(target: MidiLearnTarget, x: number, y: number): void {
   const menu = document.createElement("div");
   menu.className = "midi-learn-menu";
   menu.setAttribute("role", "menu");
-  menu.setAttribute("aria-label", "MIDI Learn");
+  menu.setAttribute("aria-label", tr("midi.midiLearn"));
   menu.innerHTML = `
     <div class="midi-learn-menu-title">${escapeHtml(slot?.label || presetSlot?.label || target.label)}</div>
     ${items.map((item) => `
@@ -214,7 +215,7 @@ function runMenuAction(
  */
 function clearMidiMapping(slot: AutomationSlot): void {
   postMessage({ type: "setAutomationSlot", slotId: slot.slotId, midiMap: null });
-  showNotification(`Cleared MIDI mapping for ${slot.label}`);
+  showNotification(tr("midi.clearedMidiMappingFor", { label: slot.label }));
 }
 
 /**
@@ -227,7 +228,7 @@ function clearPresetMapping(slot: AutomationSlot): void {
     cancelMidiLearn();
   }
   postMessage({ type: "removeAutomationSlot", slotId: slot.slotId });
-  showNotification(`Cleared MIDI mapping for ${slot.label} in ${presetDisplayName(slot.presetId ?? "")}`);
+  showNotification(tr("midi.clearedMidiMappingForIn", { label: slot.label, presetId: presetDisplayName(slot.presetId ?? "") }));
 }
 
 /**
@@ -247,7 +248,7 @@ function startMidiLearn(target: MidiLearnTarget, presetId: string | null, mode?:
   if (!slotId && presetId) {
     const maxPresetSlots = getMaxPresetSlots();
     if (countPresetSlots(slots, presetId) >= maxPresetSlots) {
-      showNotification("MIDI Learn unavailable", `this preset already has ${maxPresetSlots} mappings`);
+      showNotification(tr("midi.midiLearnUnavailable"), tr("midi.thisPresetAlreadyHasMappings", { maxPresetSlots }));
       return;
     }
     slotId = nextPresetSlotId(slots);
@@ -259,7 +260,7 @@ function startMidiLearn(target: MidiLearnTarget, presetId: string | null, mode?:
   } else if (!slotId) {
     const maxCustomSlots = uiState.automation?.maxCustomSlots ?? 16;
     if (countCustomSlots(slots) >= maxCustomSlots) {
-      showNotification("MIDI Learn unavailable", `all ${maxCustomSlots} custom slots are in use`);
+      showNotification(tr("midi.midiLearnUnavailable"), tr("midi.allCustomSlotsAreIn", { maxCustomSlots }));
       return;
     }
     slotId = nextCustomSlotId(slots);
@@ -282,7 +283,7 @@ function handleMidiLearnChange(armedSlotId: string | null, capture: MidiLearnCap
   if (capture?.slotId === listening.slotId) {
     const scope = listening.presetName ? ` for ${listening.presetName}` : "";
     const how = listening.toggle ? " as a toggle" : "";
-    showNotification(`Mapped ${describeMidiMap(capture)} to ${listening.label}${scope}${how}`);
+    showNotification(tr("midi.mappedTo", { capture: describeMidiMap(capture), label: listening.label, scope, how }));
   }
   if (armedSlotId !== listening.slotId) {
     // Captured, cancelled, or replaced by a learn armed from the MIDI panel.
@@ -328,8 +329,8 @@ function showListeningStatus(learn: { label: string; presetName: string | null; 
   }
   statusElement.innerHTML = `
     <span class="midi-learn-status-dot" aria-hidden="true"></span>
-    <span class="midi-learn-status-text">Move a MIDI control to ${learn.toggle ? "toggle" : "map"} <strong>${escapeHtml(learn.label)}</strong>${learn.presetName ? ` for <strong>${escapeHtml(learn.presetName)}</strong>` : ""}</span>
-    <button class="midi-learn-status-cancel" type="button">Cancel</button>
+    <span class="midi-learn-status-text">${trHtml("midi.moveAMidiControlTo", { toggle: learn.toggle ? "toggle" : "map" })} <strong>${escapeHtml(learn.label)}</strong>${learn.presetName ? ` ${trHtml("midi.for")} <strong>${escapeHtml(learn.presetName)}</strong>` : ""}</span>
+    <button class="midi-learn-status-cancel" type="button">${trHtml("common.cancel")}</button>
   `;
   statusElement.hidden = false;
 }

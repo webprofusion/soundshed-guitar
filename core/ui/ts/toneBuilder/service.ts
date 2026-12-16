@@ -9,6 +9,7 @@
 import { apiFetch, toneSharingFetch } from "../toneSharingPanel/api.js";
 import type { ToneBrief, ToneBuilderJob } from "./jobTypes.js";
 import type { InventoryEffect } from "./types.js";
+import { tr } from "../i18n.js";
 
 const POLL_INTERVAL_MS = 3000;
 const JOB_TIMEOUT_MS = 15 * 60 * 1000;
@@ -43,7 +44,7 @@ export async function ensureEffectCatalogue(effects: InventoryEffect[]): Promise
     return hash;
   }
   if (existing.status !== 404) {
-    throw new Error(`Could not check the effect catalogue (${existing.status})`);
+    throw new Error(tr("toneBuilder.couldNotCheckTheEffect", { status: existing.status }));
   }
   await apiFetch(`/tone-builder/catalogues/${hash}`, {
     method: "PUT",
@@ -77,11 +78,11 @@ export async function waitForToneBuilderJob(
 ): Promise<ToneBuilderJob> {
   const started = Date.now();
   for (;;) {
-    if (signal?.aborted) throw new Error("Cancelled");
+    if (signal?.aborted) throw new Error(tr("toneBuilder.cancelled"));
     const job = await getToneBuilderJob(jobId);
     onUpdate(job);
     if (job.status === "done" || job.status === "failed") return job;
-    if (Date.now() - started > JOB_TIMEOUT_MS) throw new Error("The tone builder is taking too long; try again later");
+    if (Date.now() - started > JOB_TIMEOUT_MS) throw new Error(tr("toneBuilder.theToneBuilderIsTaking"));
     await sleep(POLL_INTERVAL_MS);
   }
 }

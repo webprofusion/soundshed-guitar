@@ -8,6 +8,7 @@
 
 import type { EffectLayout } from "./layoutTypes.js";
 import type { GraphNode, GraphEdge, SignalGraph } from "./types.js";
+import { tr } from "./i18n.js";
 
 /**
  * Maps a user-facing parameter to an inner node parameter.
@@ -131,13 +132,13 @@ export function createEmptyCompositeDefinition(id?: string): CompositeEffectDefi
   const defId = id ?? `composite-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   return {
     id: defId,
-    name: "New Composite Effect",
+    name: tr("composites.newCompositeEffect"),
     category: "channel",
     version: 1,
     innerGraph: {
       nodes: [
-        { id: "in", type: "input", displayName: "Input", category: "utility", bypassed: false, params: {}, config: {} },
-        { id: "out", type: "output", displayName: "Output", category: "utility", bypassed: false, params: {}, config: {} },
+        { id: "in", type: "input", displayName: tr("common.input"), category: "utility", bypassed: false, params: {}, config: {} },
+        { id: "out", type: "output", displayName: tr("common.output"), category: "utility", bypassed: false, params: {}, config: {} },
       ],
       edges: [
         { from: "in", to: "out", fromPort: 0, toPort: 0, gain: 1.0 },
@@ -183,7 +184,7 @@ export function createCompositeFromNodes(
   const inputNode: GraphNode = {
     id: "__comp_in",
     type: "input",
-    displayName: "Input",
+    displayName: tr("common.input"),
     category: "utility",
     bypassed: false,
     params: {},
@@ -193,7 +194,7 @@ export function createCompositeFromNodes(
   const outputNode: GraphNode = {
     id: "__comp_out",
     type: "output",
-    displayName: "Output",
+    displayName: tr("common.output"),
     category: "utility",
     bypassed: false,
     params: {},

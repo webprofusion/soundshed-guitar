@@ -25,6 +25,8 @@
  */
 
 /** Where one footer item lives at full density, on the compact bar, and in the compact sheet. */
+import { tr } from "./i18n.js";
+
 interface FooterItem {
   elements: HTMLElement[];
   /** Placeholders where the elements sit at full density. */
@@ -116,7 +118,7 @@ export function initializeFooterFit(isActive: () => boolean): void {
     }
     const homeOnBar = elements[0].closest(".footer-chain-history") !== null;
     const home = elements.map((element) => {
-      const marker = document.createComment(`footer home: ${element.id || element.className}`);
+      const marker = document.createComment(tr("app.footerHome", { className: element.id || element.className }));
       element.before(marker);
       return marker;
     });

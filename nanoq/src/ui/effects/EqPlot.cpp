@@ -12,6 +12,7 @@
 #include "ui/shell/Shell.h"
 
 #include "dsp/EffectGuids.h"
+#include "ui/UiText.h"
 #include "uiclient/Analysis.h"
 #include "uiclient/ParamFormat.h"
 
@@ -36,10 +37,14 @@ struct BandKeys
     const char* shape; // the shelf/bell switch, for the outer bands
 };
 
-constexpr BandKeys kParametricBands[] = {{"low", "Low", "lowShape"},
-                                         {"lowMid", "Low Mid", nullptr},
-                                         {"highMid", "High Mid", nullptr},
-                                         {"high", "High", "highShape"}};
+const auto& ParametricBands()
+{
+    static const BandKeys kParametricBands[] = {{"low", Tr("common.low"), "lowShape"},
+                                                {"lowMid", Tr("common.lowMid"), nullptr},
+                                                {"highMid", Tr("common.highMid"), nullptr},
+                                                {"high", Tr("common.high"), "highShape"}};
+    return kParametricBands;
+}
 
 const EffectParamInfo* FindParam(const guitarfx::uiclient::EffectTypeInfo* type, const std::string& key)
 {
@@ -90,7 +95,7 @@ Ptr Shell::MakeEqPlot(EqPlotSource source, bool overlay)
 
         if (!overlay)
         {
-            plot->Card("Cabinet Response", "+18 / -36 dB");
+            plot->Card(Tr("common.cabinetResponse"), "+18 / -36 dB");
         }
     }
     else if (source.effectType == guids::kPickupMatch)
@@ -99,8 +104,8 @@ Ptr Shell::MakeEqPlot(EqPlotSource source, bool overlay)
 
         if (!overlay)
         {
-            plot->Card("Pickup Conversion", "\xC2\xB1"
-                                            "24 dB");
+            plot->Card(Tr("common.pickupConversion"), "\xC2\xB1"
+                                                      "24 dB");
         }
     }
     else
@@ -110,8 +115,8 @@ Ptr Shell::MakeEqPlot(EqPlotSource source, bool overlay)
         // The graphic EQ's curve is drawn behind its sliders without a card (BuildGraphicEq).
         if (!overlay && source.effectType != guids::kEqGraphic)
         {
-            plot->Card("EQ Curve", "\xC2\xB1"
-                                   "18 dB");
+            plot->Card(Tr("common.eqCurve"), "\xC2\xB1"
+                                             "18 dB");
         }
     }
 
@@ -121,12 +126,12 @@ Ptr Shell::MakeEqPlot(EqPlotSource source, bool overlay)
     const auto writeBand = [this, overlay](int band, double freq, double gainDb, double q, bool commit) {
         auto& state = overlay ? mOverlayPlot : mEffectPlot;
 
-        if (!state || band < 0 || band >= static_cast<int>(std::size(kParametricBands)))
+        if (!state || band < 0 || band >= static_cast<int>(std::size(ParametricBands())))
         {
             return;
         }
 
-        const std::string prefix = kParametricBands[band].prefix;
+        const std::string prefix = ParametricBands()[band].prefix;
         state->source.write(prefix + "Freq", freq, commit);
         state->source.write(prefix + "Gain", gainDb, commit);
         state->source.write(prefix + "Q", q, commit);
@@ -136,13 +141,13 @@ Ptr Shell::MakeEqPlot(EqPlotSource source, bool overlay)
     plot->onBandReset = [this, overlay](int band) {
         auto& state = overlay ? mOverlayPlot : mEffectPlot;
 
-        if (!state || band < 0 || band >= static_cast<int>(std::size(kParametricBands)))
+        if (!state || band < 0 || band >= static_cast<int>(std::size(ParametricBands())))
         {
             return;
         }
 
         const auto* type = mState.FindEffectType(state->source.effectType);
-        const std::string prefix = kParametricBands[band].prefix;
+        const std::string prefix = ParametricBands()[band].prefix;
 
         for (const char* suffix : {"Freq", "Gain", "Q"})
         {
@@ -169,7 +174,7 @@ void Shell::SyncEqPlot(EqPlotState& state)
         const auto* type = mState.FindEffectType(state.source.effectType);
         std::vector<PlotBand> bands;
 
-        for (const auto& keys : kParametricBands)
+        for (const auto& keys : ParametricBands())
         {
             const std::string prefix = keys.prefix;
             const auto* freq = FindParam(type, prefix + "Freq");
@@ -297,11 +302,12 @@ namespace
 constexpr const char* kPickupSides[] = {"source", "target"};
 constexpr const char* kDesignSuffixes[] = {"DesignType", "Resistance", "Gauge",          "Magnet",
                                            "Cover",      "Wiring",     "CapacitanceTrim"};
-constexpr const char* kDesignNote =
-    "Predicted from construction, using fits to 397 measured pickups: the peak to about a semitone and its height to "
-    "about 0.7 dB. Magnet grade changes inductance only. Capacitance Trim stands in for insulation and wind pattern, "
-    "which measurements cannot predict. The brass cover comes from two measured pickups. Coil wiring applies to "
-    "humbuckers and assumes matched coils.";
+
+const char* DesignNote()
+{
+    return Tr("pickup.predictedFromConstructionUsingFits");
+}
+
 // The effect page's group box (EffectPage.cpp): cells 72 high, 4 apart, padded 11 at the sides,
 // a title over them.
 constexpr float kDesignCellHeight = 72.0f;
@@ -597,11 +603,11 @@ Ptr Shell::BuildPickupDesignBlocks(const guitarfx::GraphNode& node, float width,
         }
 
         const float noteHeight =
-            std::ceil(static_cast<float>(WrapWords(kDesignNote, Font(Weight::Regular).size(kNoteSize), width).size()) *
+            std::ceil(static_cast<float>(WrapWords(DesignNote(), Font(Weight::Regular).size(kNoteSize), width).size()) *
                       kNoteLine);
         parts.push_back(VGap(6));
         parts.push_back(FixedHeight(noteHeight, std::make_shared<DesignText>(
-                                                    mTheme, [] { return std::string(kDesignNote); }, kNoteSize,
+                                                    mTheme, [] { return std::string(DesignNote()); }, kNoteSize,
                                                     kNoteLine, mTheme.TextSecondary(), false)));
         blockHeight += 6.0f + noteHeight;
 
@@ -699,7 +705,7 @@ Ptr Shell::BuildCabTools(const guitarfx::GraphNode& node)
     status->Colour(mTheme.TextSecondary());
     mIrExportStatus = status;
 
-    auto match = std::make_shared<PlotToolButton>(mTheme, "Match an IR\xE2\x80\xA6");
+    auto match = std::make_shared<PlotToolButton>(mTheme, Tr("effects.matchAnIr"));
     mCabMatchButton = match;
     match->onClick = [this, nodeId] {
         OpenResourceBrowser(
@@ -723,7 +729,7 @@ Ptr Shell::BuildCabTools(const guitarfx::GraphNode& node)
 
                         if (!result)
                         {
-                            ShowToast("Match failed", error, true);
+                            ShowToast(Tr("effects.matchFailed"), error, true);
                             return;
                         }
 
@@ -736,13 +742,14 @@ Ptr Shell::BuildCabTools(const guitarfx::GraphNode& node)
                         Mark(kValues);
                         char detail[64];
                         std::snprintf(detail, sizeof(detail), " (shape within %.1f dB)", result->rmsErrorDb);
-                        ShowToast("Cabinet matched", irName + (std::isfinite(result->rmsErrorDb) ? detail : ""), false);
+                        ShowToast(Tr("effects.cabinetMatched"),
+                                  irName + (std::isfinite(result->rmsErrorDb) ? detail : ""), false);
                     });
             },
-            "Match an IR", "cab");
+            Tr("effects.matchAnIr2"), "cab");
     };
 
-    auto exportIr = std::make_shared<PlotToolButton>(mTheme, "Export as IR");
+    auto exportIr = std::make_shared<PlotToolButton>(mTheme, Tr("effects.exportAsIr"));
     mIrExportButton = exportIr;
     exportIr->onClick = [this, nodeId] {
         const auto* n = mState.activePreset ? mState.activePreset->graph.FindNode(nodeId) : nullptr;
@@ -753,7 +760,7 @@ Ptr Shell::BuildCabTools(const guitarfx::GraphNode& node)
         }
 
         // "Simple Cab 2x12 Open Ribbon": what the export is called until the user renames it.
-        std::string name = "Simple Cab";
+        std::string name = Tr("effects.simpleCab");
 
         if (const auto* type = mState.FindEffectType(n->type))
         {
@@ -799,7 +806,7 @@ void Shell::ShowCabToolsState()
 
     if (const auto status = mIrExportStatus.lock())
     {
-        status->Set(mCabMatchPending ? "Matching\xE2\x80\xA6" : exporting ? "Exporting\xE2\x80\xA6" : "");
+        status->Set(mCabMatchPending ? Tr("common.matching") : exporting ? Tr("effects.exporting") : "");
         mSession.Repaint(*status);
     }
 
@@ -839,11 +846,11 @@ void Shell::SyncIrExport()
     if (result.status == guitarfx::uiclient::ResourceImport::Status::Imported)
     {
         const auto* ir = mState.FindLibraryResource("ir", result.resourceId);
-        ShowToast("IR saved to your library", ir != nullptr ? ir->name : result.resourceId, false);
+        ShowToast(Tr("effects.irSavedToYourLibrary"), ir != nullptr ? ir->name : result.resourceId, false);
     }
     else
     {
-        ShowToast("IR export failed", result.detail, true);
+        ShowToast(Tr("effects.irExportFailed"), result.detail, true);
     }
 }
 

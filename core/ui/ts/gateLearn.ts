@@ -19,6 +19,7 @@
 import { postMessage } from "./bridge.js";
 import type { IncomingPayload } from "./messages/types.js";
 import { escapeHtml } from "./utils.js";
+import { tr, trHtml } from "./i18n.js";
 
 export type GateLearnScope = "global" | "preset";
 
@@ -189,15 +190,15 @@ export function gateLearnMeterHtml(target: GateLearnTarget, bandLabels?: readonl
   const meters = bandLabels
     ? bandLabels.map((label) => `
       <div class="gate-learn-band">
-        <span class="gate-learn-band-label">${escapeHtml(label)}</span>${meterHtml(`${label}: noise floor and threshold`)}
+        <span class="gate-learn-band-label">${escapeHtml(label)}</span>${meterHtml(tr("app.noiseFloorAndThreshold", { label }))}
       </div>`).join("")
-    : meterHtml("Noise floor and threshold");
+    : meterHtml(tr("app.noiseFloorAndThreshold2"));
   const learns = bandLabels ? "each band's threshold" : "Threshold";
   return `
     <div class="gate-learn${bandLabels ? " is-multiband" : ""}" data-gate-learn-key="${escapeHtml(gateLearnKey(target))}">${meters}
       <div class="gate-learn-scale" aria-hidden="true"><span class="gate-learn-scale-min"></span><span class="gate-learn-scale-max"></span></div>
       <div class="gate-learn-row">
-        <button type="button" class="gate-learn-button" title="Mute the strings, then listen for two seconds and set ${learns} just above the noise">Learn</button>
+        <button type="button" class="gate-learn-button" title="${trHtml("app.muteTheStringsThenListen", { learns: escapeHtml(learns) })}">${trHtml("common.learn")}</button>
         <span class="gate-learn-status" aria-live="polite"></span>
       </div>
     </div>`;
@@ -249,35 +250,35 @@ function formatDb(value: number): string {
 function statusText(status: GateLearnStatus, floorDb: number): string {
   switch (status.state) {
     case "listening":
-      return "Listening… keep the strings quiet";
+      return tr("app.listeningKeepTheStringsQuiet");
     case "done": {
       if (status.bands) {
         const floors = status.bands.flatMap((band) => band.noiseFloorDb !== undefined ? [band.noiseFloorDb] : []);
         if (floors.length === 0) {
-          return "Thresholds set";
+          return tr("app.thresholdsSet");
         }
         const loudest = Math.max(...floors);
-        const noise = loudest < floorDb ? `under ${formatDb(floorDb)}` : `up to ${formatDb(loudest)}`;
-        return `Noise ${noise} · each band's threshold set just above it`;
+        const noise = loudest < floorDb ? `under ${formatDb(floorDb)}` : tr("app.upTo", { loudest: formatDb(loudest) });
+        return tr("app.noiseEachBandsThresholdSet", { noise });
       }
       if (status.noiseFloorDb === undefined || status.thresholdDb === undefined) {
-        return "Threshold set";
+        return tr("app.thresholdSet");
       }
       const noise = status.noiseFloorDb < floorDb ? `under ${formatDb(floorDb)}` : formatDb(status.noiseFloorDb);
-      return `Noise ${noise} · threshold set to ${formatDb(status.thresholdDb)}`;
+      return tr("app.noiseThresholdSetTo", { noise, thresholdDb: formatDb(status.thresholdDb) });
     }
     case "failed":
       if (status.reason === "playing") {
-        return "Heard playing. Mute the strings and try again.";
+        return tr("app.heardPlayingMuteTheStrings");
       }
       if (status.reason === "noSignal") {
-        return "No audio reached the gate. Is the audio device running?";
+        return tr("app.noAudioReachedTheGate");
       }
-      return "This gate is not in the running chain.";
+      return tr("app.thisGateIsNotIn");
     case "cancelled":
-      return "Learn cancelled.";
+      return tr("app.learnCancelled");
     default:
-      return "Mute the strings, then Learn.";
+      return tr("app.muteTheStringsThenLearn");
   }
 }
 
@@ -332,9 +333,9 @@ function renderGateLearnView(root: HTMLElement, binding: GateLearnViewBinding): 
     meter.style.setProperty("--gate-learn-level", reading.levelDb !== undefined ? percent(reading.levelDb) : "0%");
     meter.style.setProperty("--gate-learn-progress", `${(status.progress * 100).toFixed(1)}%`);
     meter.classList.toggle("has-noise-floor", reading.noiseFloorDb !== undefined);
-    const noise = reading.noiseFloorDb !== undefined ? `, noise at ${formatDb(reading.noiseFloorDb)}` : "";
+    const noise = reading.noiseFloorDb !== undefined ? tr("app.noiseAt", { noiseFloorDb: formatDb(reading.noiseFloorDb) }) : "";
     const band = meter.closest(".gate-learn-band")?.querySelector(".gate-learn-band-label")?.textContent;
-    meter.setAttribute("aria-label", `${band ? `${band}: threshold` : "Threshold"} ${formatDb(reading.threshold)}${noise}`);
+    meter.setAttribute("aria-label", `${band ? tr("app.threshold", { band }) : tr("app.threshold2")} ${formatDb(reading.threshold)}${noise}`);
   });
 
   const scaleMin = root.querySelector(".gate-learn-scale-min");
@@ -344,7 +345,7 @@ function renderGateLearnView(root: HTMLElement, binding: GateLearnViewBinding): 
 
   const button = root.querySelector<HTMLButtonElement>(".gate-learn-button");
   if (button) {
-    button.textContent = listening ? "Cancel" : "Learn";
+    button.textContent = listening ? tr("common.cancel") : tr("common.learn");
     button.classList.toggle("is-active", listening);
   }
 

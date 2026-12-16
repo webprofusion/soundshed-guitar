@@ -2701,9 +2701,9 @@ void TestLibraryManager()
     };
     state.resources["nam"][3].fileMissing = true;
 
-    Expect(lm::Origin(*lm::AllItems(state)[0].resource) == "Tone3000" &&
-               lm::Origin(state.resources["nam"][2]) == "Built-in" &&
-               lm::Origin(state.resources["nam"][3]) == "Local" && lm::Origin(state.resources["ir"][0]) == "Imported",
+    Expect(lm::Origin(*lm::AllItems(state)[0].resource) == "tone3000" &&
+               lm::Origin(state.resources["nam"][2]) == "built-in" &&
+               lm::Origin(state.resources["nam"][3]) == "local" && lm::Origin(state.resources["ir"][0]) == "imported",
            "an entry's origin is its provider, else its file's place");
 
     const auto all = lm::AllItems(state);

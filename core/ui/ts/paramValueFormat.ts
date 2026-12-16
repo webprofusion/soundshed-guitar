@@ -5,6 +5,7 @@
 
 import { enumLabel, wholeStepLabel } from "./paramLabels.js";
 import { formatTaperedValue, parseParamTaper, type ParamTaper } from "./paramTaper.js";
+import { tr } from "./i18n.js";
 
 /**
  * Format a parameter value for display.
@@ -22,7 +23,7 @@ export function formatParamValue(
   step?: number,
 ): string {
   if (unit === "toggle") {
-    return value >= 0.5 ? "On" : "Off";
+    return value >= 0.5 ? tr("common.on2") : tr("common.off");
   }
   if (unit === "enum" && Array.isArray(labels)) {
     return enumLabel(value, labels, min, step) ?? `${Math.round(value)}`;

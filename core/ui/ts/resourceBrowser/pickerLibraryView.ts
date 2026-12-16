@@ -52,6 +52,7 @@ import type {
   ResourceNavigationState, ResourceType,
 } from "./types.js";
 import { VirtualList } from "./virtualList.js";
+import { tr } from "../i18n.js";
 
 const SEARCH_DELAY_MS = 140;
 const NEAR_END_PX = 900;
@@ -341,7 +342,7 @@ export class PickerLibraryView {
       if (!detail?.success || !detail.path) return;
       const { root, added } = addFolderRoot(detail.path, detail.name ?? "");
       this.setSource({ group: "folders", id: "root", rootId: root.id });
-      if (added) showNotification("Folder added", "Its files are listed where they are; nothing is copied.");
+      if (added) showNotification(tr("library.folderAdded"), tr("library.itsFilesAreListedWhere"));
     });
     document.addEventListener("resource-browser:local-index-status", (event) => {
       if (!this.host.isModalOpen() || !this.host.isLibraryTabActive()) return;
@@ -366,7 +367,7 @@ export class PickerLibraryView {
 
     if (this.els) {
       this.els.browseBtn.hidden = !options.nodeId;
-      this.els.search.placeholder = options.resourceType === "ir" ? "Search IRs…" : "Search models…";
+      this.els.search.placeholder = options.resourceType === "ir" ? tr("library.searchIrs") : tr("common.searchModels");
     }
 
     this.kindOptions = pickerKindOptions(options.resourceType);
@@ -702,7 +703,7 @@ export class PickerLibraryView {
         filePath: path,
         resourceIndex: options.resourceIndex ?? 0,
       });
-      showNotification("Previewing", `${this.folders.folderFileDisplayName(path)} - click OK to confirm`);
+      showNotification(tr("common.previewing"), tr("library.clickOkToConfirm", { resourceId: this.folders.folderFileDisplayName(path) }));
     }
     this.host.updateSelectButtonState();
     if (!this.els) return;

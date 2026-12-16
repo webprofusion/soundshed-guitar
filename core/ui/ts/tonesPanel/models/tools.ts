@@ -14,6 +14,7 @@ import type { ResourceRow } from "../../resourceBrowser/resourceRow.js";
 import type { FolderListingFile, LocalIndexStatusPayload } from "../../resourceBrowser/types.js";
 import { getAppDataCleanupSummary } from "../../settings/libraryCleanup.js";
 import type { ModelsSourceGroup } from "./model.js";
+import { tr } from "../../i18n.js";
 
 export type ToolId = "import" | "rescan" | "identify" | "remove-not-found" | "remove-unused" | "manage-tags";
 
@@ -37,18 +38,18 @@ export function toolsMenuItems(options: {
 }): PopupMenuItem[] {
   const items: PopupMenuItem[] = [];
   if (options.group === "library" || options.group === "all") {
-    items.push({ id: "import", label: "Import files…" });
+    items.push({ id: "import", label: tr("library.importFiles") });
   }
 
   const status = options.status;
   if (status.maintenanceAvailable === false) {
-    items.push({ id: "", label: "Folders are scanned by the standalone app", note: true, separator: items.length > 0 });
+    items.push({ id: "", label: tr("library.foldersAreScannedByThe"), note: true, separator: items.length > 0 });
   } else {
     const running = Boolean(status.running);
-    items.push({ id: "rescan", label: running ? "Scanning…" : "Rescan folders", disabled: running, separator: items.length > 0 });
+    items.push({ id: "rescan", label: running ? tr("common.scanning") : tr("library.rescanFolders"), disabled: running, separator: items.length > 0 });
     const notFound = status.stats?.missingLocations ?? 0;
     if (notFound > 0) {
-      items.push({ id: "remove-not-found", label: `Remove not-found entries (${count(notFound)})…`, disabled: running });
+      items.push({ id: "remove-not-found", label: tr("library.removeNotFoundEntries", { notFound: count(notFound) }), disabled: running });
     }
   }
 
@@ -57,26 +58,26 @@ export function toolsMenuItems(options: {
     items.push({
       id: "identify",
       label: identify > FOLDER_LOOKUP_BATCH
-        ? `Identify on Tone3000 (next ${FOLDER_LOOKUP_BATCH} of ${count(identify)})`
-        : `Identify on Tone3000 (${identify})`,
+        ? tr("library.identifyOnTone3000NextOf", { batch: FOLDER_LOOKUP_BATCH, count: count(identify) })
+        : tr("library.identifyOnTone30002", { count: identify }),
       disabled: isFolderLookupRunning(),
-      title: "Looks each listed file up on Tone3000 by its content, whatever it is called",
+      title: tr("library.looksEachListedFileUp"),
     });
   }
 
   const summary = getAppDataCleanupSummary("all");
   if (isFeatureEnabled(Features.ResourceCleanup) && isFeatureEnabled(Features.ResourceLibrary) && summary.unusedCount > 0) {
     const size = summary.unusedBytes > 0 ? `, ${formatBytes(summary.unusedBytes)}` : "";
-    items.push({ id: "remove-unused", label: `Remove unused (${count(summary.unusedCount)}${size})…`, separator: true });
+    items.push({ id: "remove-unused", label: tr("library.removeUnused", { unusedCount: count(summary.unusedCount), size }), separator: true });
   }
-  items.push({ id: "manage-tags", label: "Manage tags…", separator: true });
+  items.push({ id: "manage-tags", label: tr("common.manageTags"), separator: true });
   if (summary.totalBytes > 0) {
     items.push({
       id: "",
-      label: `Stored by the app: ${formatBytes(summary.totalBytes)}`,
+      label: tr("library.storedByTheApp", { totalBytes: formatBytes(summary.totalBytes) }),
       note: true,
       separator: true,
-      title: "Space taken by the models and IRs the app keeps its own copy of",
+      title: tr("library.spaceTakenByTheModels"),
     });
   }
   return items;
@@ -90,9 +91,9 @@ export async function removeNotFoundEntries(status: LocalIndexStatusPayload): Pr
   const notFound = status.stats?.missingLocations ?? 0;
   if (notFound <= 0) return;
   const confirmed = await showConfirm(
-    `Remove ${count(notFound)} not-found ${notFound === 1 ? "entry" : "entries"} from the index? Their tags and Tone3000 matches are forgotten. No file is touched.`,
-    "Remove not-found entries",
-    { ok: "Remove" },
+    tr("library.removeNotFoundEntriesFrom", { notFound: count(notFound), count: notFound }),
+    tr("library.removeNotFoundEntries2"),
+    { ok: tr("common.remove") },
   );
   if (confirmed) postMessage({ type: "removeMissingLocalIndexEntries" });
 }
@@ -101,15 +102,14 @@ export async function removeNotFoundEntries(status: LocalIndexStatusPayload): Pr
 export async function removeUnused(): Promise<void> {
   const summary = getAppDataCleanupSummary("all");
   if (!summary.deletable.length) {
-    showNotification("Nothing to remove.");
+    showNotification(tr("library.nothingToRemove"));
     return;
   }
   const size = summary.unusedBytes > 0 ? ` (${formatBytes(summary.unusedBytes)})` : "";
   const confirmed = await showConfirm(
-    `Remove ${count(summary.deletable.length)} unused ${summary.deletable.length === 1 ? "model or IR" : "models and IRs"} stored by the app${size}?`
-      + "\n\nAnything a preset or a blend uses, the built-in ones and files in your own folders are never removed.",
-    "Remove unused",
-    { ok: "Remove" },
+    tr("library.removeUnusedModelsAndIrs", { total: count(summary.deletable.length), size, count: summary.deletable.length }),
+    tr("library.removeUnused2"),
+    { ok: tr("common.remove") },
   );
   if (!confirmed) return;
   postMessage({

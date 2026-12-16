@@ -8,6 +8,7 @@
 #include "ui/shell/Shell.h"
 
 #include "dsp/EffectGuids.h"
+#include "ui/UiText.h"
 #include "uiclient/ParamFormat.h"
 #include "uiclient/PracticeTool.h"
 
@@ -68,8 +69,10 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
     const float bandCard = 3.0f * bandKnob + kBandCardSlack;
 
     std::vector<Ptr> bandCards;
-    const std::pair<const char*, const char*> bands[] = {
-        {"low", "Low"}, {"lowMid", "Low Mid"}, {"highMid", "High Mid"}, {"high", "High"}};
+    const std::pair<const char*, const char*> bands[] = {{"low", Tr("common.low")},
+                                                         {"lowMid", Tr("common.lowMid")},
+                                                         {"highMid", Tr("common.highMid")},
+                                                         {"high", Tr("common.high")}};
 
     for (const auto& [prefix, label] : bands)
     {
@@ -125,7 +128,7 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
 
         if (band == "low" || band == "high")
         {
-            const std::string shapeKey = band + "Shape";
+            const std::string shapeKey = Tr("effects.shape", {{"band", band}});
             auto shape = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
             shape->Size(60, 22).Caret(true);
             shape->onClick = [this, shapeKey, read, write, resync, s = shape.get()] {
@@ -133,12 +136,12 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
                 const auto found = params.find(shapeKey);
                 const bool bell = found != params.end() && found->second >= 0.5;
                 OpenDropdown(s->Bounds(),
-                             {{"Shelf", !bell, false,
+                             {{Tr("common.shelf"), !bell, false,
                                [shapeKey, write, resync] {
                                    write(shapeKey, 0.0, true);
                                    resync();
                                }},
-                              {"Bell", bell, false,
+                              {Tr("common.bell"), bell, false,
                                [shapeKey, write, resync] {
                                    write(shapeKey, 1.0, true);
                                    resync();
@@ -148,7 +151,8 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
             syncs->push_back([this, shape, shapeKey, read] {
                 const auto params = read();
                 const auto found = params.find(shapeKey);
-                shape->Label(found != params.end() && found->second >= 0.5 ? "Bell" : "Shelf", 11.0f);
+                shape->Label(found != params.end() && found->second >= 0.5 ? Tr("common.bell") : Tr("common.shelf"),
+                             11.0f);
                 mSession.Repaint(*shape);
             });
             heading = Row({Stretch(), Middle(name), HGap(8), Middle(shape), Stretch()});
@@ -209,14 +213,14 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
         return t;
     };
     auto curve = Over(Pad(12, 10, 12, 12,
-                          Col({FixedHeight(16, Row({small("EQ Curve", HAlign::Left), small("\xC2\xB1"
-                                                                                           "12 dB",
-                                                                                           HAlign::Right)})),
+                          Col({FixedHeight(16, Row({small(Tr("common.eqCurve"), HAlign::Left), small("\xC2\xB1"
+                                                                                                     "12 dB",
+                                                                                                     HAlign::Right)})),
                                VGap(8), FixedHeight(curveHeight, plot)})),
                       el::share(Surface(mTheme.ModalBg(), mTheme.ModalRule(), 8.0f)));
 
     // ── The Parametric EQ card (.eq-section) ──
-    auto sectionTitle = std::make_shared<Text>(mTheme, "PARAMETRIC EQ", 14.0f, Weight::SemiBold);
+    auto sectionTitle = std::make_shared<Text>(mTheme, Tr("common.parametricEq"), 14.0f, Weight::SemiBold);
     sectionTitle->Colour(mTheme.ModalText()).Alignment(HAlign::Centre);
     auto section = Over(Pad(kSectionPad, kSectionPad, kSectionPad, 18,
                             Col({FixedHeight(24, sectionTitle), VGap(16), FixedHeight(bandsHeight, Col(bandRows))})),
@@ -224,20 +228,20 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
 
     // ── The header: Enabled, and Reset where the dialog has one ──
     auto enabled = std::make_shared<ToggleSwitch>(mTheme, spec.enabled());
-    enabled->AccessName("Enabled");
+    enabled->AccessName(Tr("common.enabled"));
     enabled->onClick = [enabled, getter = spec.enabled, setter = spec.setEnabled, this] {
         setter(!getter());
         enabled->Set(getter());
         mSession.Repaint(*enabled);
     };
-    auto enabledLabel = std::make_shared<Text>(mTheme, "ENABLED", 11.0f, Weight::SemiBold);
+    auto enabledLabel = std::make_shared<Text>(mTheme, TrUpper("common.enabled"), 11.0f, Weight::SemiBold);
     enabledLabel->Colour(mTheme.ModalTextSecondary()).Fixed(true);
     std::vector<Ptr> header{Tight({Middle(enabled), HGap(8), Middle(enabledLabel)})};
 
     if (spec.reset)
     {
         auto reset = std::make_shared<Button>(
-            mTheme, "Reset",
+            mTheme, Tr("common.reset"),
             [reset = spec.reset, syncs, resync] {
                 reset();
 
@@ -312,7 +316,7 @@ void Shell::OpenGlobalEq()
     };
 
     EqDialogSpec spec;
-    spec.title = "Global EQ";
+    spec.title = Tr("common.globalEq");
     spec.source.effectType = guitarfx::EffectGuids::kEqParametric;
     spec.source.address = {"post", "global_eq", {}};
     spec.source.feedKeys = {"post::global_eq"};
@@ -330,7 +334,7 @@ void Shell::OpenPracticeEq()
 {
     // The backing-track EQ: the same ParametricEQEffect as the signal path's, on the track only.
     EqDialogSpec spec;
-    spec.title = "Backing Track EQ";
+    spec.title = Tr("common.backingTrackEq");
     spec.source.effectType = guitarfx::EffectGuids::kEqParametric;
     spec.source.read = [this]() { return mPractice->GetEq().params; };
     spec.source.write = [this](const std::string& key, double value, bool) { mPractice->SetEqParam(key, value); };

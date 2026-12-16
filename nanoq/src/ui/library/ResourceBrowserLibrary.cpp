@@ -5,6 +5,7 @@
 #include "ui/library/ResourceBrowserLibrary.h"
 #include "config/AppConfig.generated.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ResourceIndex.h"
 
@@ -33,11 +34,15 @@ struct SortChoice
     bool libraryOnly;
 };
 
-constexpr SortChoice kSorts[] = {{"Name (A\xE2\x80\x93Z)", "name", false},
-                                 {"Newest first", "recent", false},
-                                 {"Largest first", "size", false},
-                                 {"Creator", "creator", true},
-                                 {"In use first", "used", true}};
+const auto& Sorts()
+{
+    static const SortChoice kSorts[] = {{Tr("common.nameAZ"), "name", false},
+                                        {Tr("library.newestFirst"), "recent", false},
+                                        {Tr("library.largestFirst"), "size", false},
+                                        {Tr("common.creator"), "creator", true},
+                                        {Tr("library.inUseFirst"), "used", true}};
+    return kSorts;
+}
 
 std::string Lowered(std::string text)
 {
@@ -48,21 +53,21 @@ std::string Lowered(std::string text)
 
 std::string StatusLabel(const std::string& status)
 {
-    return status == "used"           ? "In use"
-           : status == "unused"       ? "Unused"
-           : status == "missing"      ? "File not found"
-           : status == "inLibrary"    ? "In library"
-           : status == "notInLibrary" ? "Not in library"
-           : status == "offline"      ? "Drive not connected"
+    return status == "used"           ? Tr("common.inUse2")
+           : status == "unused"       ? Tr("common.unused")
+           : status == "missing"      ? Tr("library.fileNotFound")
+           : status == "inLibrary"    ? Tr("common.inLibrary")
+           : status == "notInLibrary" ? Tr("library.notInLibrary")
+           : status == "offline"      ? Tr("library.driveNotConnected")
                                       : std::string();
 }
 
 std::string SourceName(const std::string& source)
 {
-    return source == "built-in"   ? "Built-in"
-           : source == "local"    ? "Local"
+    return source == "built-in"   ? Tr("library.builtIn")
+           : source == "local"    ? Tr("library.local")
            : source == "tone3000" ? "Tone3000"
-           : source == "imported" ? "Imported"
+           : source == "imported" ? Tr("common.imported2")
                                   : source;
 }
 } // namespace
@@ -428,15 +433,15 @@ std::string PickerLibraryPane::SourceLabel() const
     switch (mSource)
     {
     case Source::All:
-        return "All";
+        return Tr("common.all");
     case Source::Library:
-        return "Library";
+        return Tr("common.library");
     case Source::Favourites:
-        return "Favourites";
+        return Tr("common.favourites");
     case Source::SavedFilter:
         return mSavedName;
     case Source::AllFolders:
-        return "All folders";
+        return Tr("common.allFolders");
     default:
 
         if (const auto root = Root())
@@ -444,7 +449,7 @@ std::string PickerLibraryPane::SourceLabel() const
             return root->label;
         }
 
-        return "Folders";
+        return Tr("common.folders");
     }
 }
 
@@ -840,7 +845,7 @@ std::string PickerLibraryPane::FolderImportCategory() const
         return mRole.gear;
     }
 
-    return s.mState.resourceFolder.name.empty() ? std::string("Folder") : s.mState.resourceFolder.name;
+    return s.mState.resourceFolder.name.empty() ? std::string(Tr("common.folder")) : s.mState.resourceFolder.name;
 }
 
 void PickerLibraryPane::SaveFolderFile(const File& file, const std::optional<std::string>& name,
@@ -1179,22 +1184,22 @@ Ptr PickerLibraryPane::BuildRail()
 
         if (!mPickOnly)
         {
-            auto combined = std::make_shared<RailEntry>(s.mTheme, s.mIcons, "All",
+            auto combined = std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.all"),
                                                         mi::Grouped(mi::AggregatedTotalCount(s.mState, mResourceType)),
                                                         mSource == Source::All);
-            combined->Tooltip("Everything in your library and indexed folders");
+            combined->Tooltip(Tr("library.everythingInYourLibraryAnd"));
             combined->onClick = [this] { SetSource(Source::All); };
             column.push_back(combined);
         }
 
-        column.push_back(heading("LIBRARY"));
+        column.push_back(heading(TrUpper("common.library")));
         auto all =
-            std::make_shared<RailEntry>(s.mTheme, s.mIcons, mPickOnly ? "All" : "All library",
+            std::make_shared<RailEntry>(s.mTheme, s.mIcons, mPickOnly ? Tr("common.all") : Tr("common.allLibrary"),
                                         mi::Grouped(static_cast<std::int64_t>(libCount)), mSource == Source::Library);
         all->onClick = [this] { SetSource(Source::Library); };
         column.push_back(all);
 
-        auto favs = std::make_shared<RailEntry>(s.mTheme, s.mIcons, "Favourites",
+        auto favs = std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.favourites"),
                                                 mi::Grouped(static_cast<std::int64_t>(favCount)),
                                                 mSource == Source::Favourites);
         favs->onClick = [this] { SetSource(Source::Favourites); };
@@ -1207,19 +1212,19 @@ Ptr PickerLibraryPane::BuildRail()
             entry->Tooltip(lm::DescribeFilter(saved.filter));
             entry->onClick = [this, name = saved.name] { SetSource(Source::SavedFilter, name); };
             entry->sideIcon = "ui-close";
-            entry->sideTooltip = "Delete this saved filter";
+            entry->sideTooltip = Tr("library.deleteThisSavedFilter");
             entry->onSide = [this, name = saved.name](el::rect anchor) {
                 s.OpenDropdown(
                     anchor,
-                    {{"Delete saved filter \"" + name + "\"?", false, true, {}},
-                     {"Delete", false, false,
+                    {{Tr("library.deleteTheSavedFilter", {{"name", name}}), false, true, {}},
+                     {Tr("common.delete"), false, false,
                       [this, name] {
                           auto filters = lm::ParseSavedFilters(
                               s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
                           std::erase_if(filters, [&name](const lm::SavedFilter& f) { return f.name == name; });
                           s.mSession.Commands().SetSetting(lm::kSavedFiltersSetting, lm::SavedFiltersJson(filters));
                       }},
-                     {"Cancel", false, false, [] {}}},
+                     {Tr("common.cancel"), false, false, [] {}}},
                     240.0f);
             };
             column.push_back(entry);
@@ -1228,12 +1233,12 @@ Ptr PickerLibraryPane::BuildRail()
 
     if (!mPickOnly)
     {
-        column.push_back(heading("FOLDERS"));
+        column.push_back(heading(TrUpper("common.folders")));
         const auto& index = s.mState.localIndex;
-        auto everywhere = std::make_shared<RailEntry>(s.mTheme, s.mIcons, "All folders",
+        auto everywhere = std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.allFolders"),
                                                       index.known ? mi::Grouped(index.totalEntries) : std::string(),
                                                       mSource == Source::AllFolders);
-        everywhere->Tooltip("Every file the saved folders hold");
+        everywhere->Tooltip(Tr("library.everyFileTheSavedFolders"));
         everywhere->onClick = [this] { SetSource(Source::AllFolders); };
         column.push_back(everywhere);
 
@@ -1245,7 +1250,7 @@ Ptr PickerLibraryPane::BuildRail()
             entry->Tooltip(folder.path);
             entry->onClick = [this, id = folder.id] { SetSource(Source::Folder, id); };
             entry->sideIcon = "ui-more";
-            entry->sideTooltip = "More";
+            entry->sideTooltip = Tr("common.more3");
             entry->onSide = [this, folder](el::rect at) { OpenFolderMenu(folder, at); };
             entry->onMenu = [this, folder](el::point at) {
                 OpenFolderMenu(folder, el::rect{at.x, at.y, at.x + 1, at.y + 1});
@@ -1253,7 +1258,7 @@ Ptr PickerLibraryPane::BuildRail()
             column.push_back(entry);
         }
 
-        auto add = std::make_shared<RailEntry>(s.mTheme, s.mIcons, "Add folder\xE2\x80\xA6", std::string(), false);
+        auto add = std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.addFolder"), std::string(), false);
         add->leadIcon = "ui-folder-add";
         add->onClick = [this] { s.mSession.Commands().BrowseResourceFolder(); };
         column.push_back(add);
@@ -1270,9 +1275,8 @@ Ptr PickerLibraryPane::BuildToolbar()
 
     if (!mSearchBox)
     {
-        auto [element, box] =
-            el::input_box(mResourceType == "ir" ? "Search IRs\xE2\x80\xA6" : "Search models\xE2\x80\xA6",
-                          Font(Weight::Regular), 1.0f);
+        auto [element, box] = el::input_box(mResourceType == "ir" ? Tr("library.searchIrs") : Tr("common.searchModels"),
+                                            Font(Weight::Regular), 1.0f);
         mSearchBox = box;
         mSearchElement = el::share(std::move(element));
 
@@ -1300,15 +1304,15 @@ Ptr PickerLibraryPane::BuildToolbar()
     };
 
     const bool catSet = mFilter.category != "all";
-    const std::string catLabel = catSet ? mi::KindLabel(mFilter.category) : std::string("All Categories");
-    add(s.ToolSelect(catLabel, catSet, [this](el::rect anchor) { OpenKindMenu(anchor); }, 0, "Category"));
+    const std::string catLabel = catSet ? mi::KindLabel(mFilter.category) : std::string(Tr("library.allCategories"));
+    add(s.ToolSelect(catLabel, catSet, [this](el::rect anchor) { OpenKindMenu(anchor); }, 0, Tr("common.category")));
 
     if (mSource != Source::Favourites)
     {
         auto star = std::make_shared<IconButton>(theme, s.mIcons, "ui-star", IconButton::Look::Boxed);
         star->Size(30, 26).Lit(mFilter.favoritesOnly);
-        star->Tooltip(mFilter.favoritesOnly ? "Showing favourites only" : "Favourites only");
-        star->AccessName("Favourites only");
+        star->Tooltip(mFilter.favoritesOnly ? Tr("library.showingFavouritesOnly") : Tr("common.favouritesOnly"));
+        star->AccessName(Tr("common.favouritesOnly"));
         star->onClick = [this] {
             mFilter.favoritesOnly = !mFilter.favoritesOnly;
             ViewChanged();
@@ -1317,12 +1321,12 @@ Ptr PickerLibraryPane::BuildToolbar()
     }
 
     add(s.ToolSelect(
-        "Tags", !mFilter.tags.empty(), [this](el::rect anchor) { OpenTagsPanel(anchor); },
+        Tr("common.tags"), !mFilter.tags.empty(), [this](el::rect anchor) { OpenTagsPanel(anchor); },
         static_cast<int>(mFilter.tags.size())));
 
-    std::string sortLabel = kSorts[0].label;
+    std::string sortLabel = Sorts()[0].label;
 
-    for (const auto& sort : kSorts)
+    for (const auto& sort : Sorts())
     {
         if (mFilter.sort == sort.value && (library || !sort.libraryOnly))
         {
@@ -1330,27 +1334,28 @@ Ptr PickerLibraryPane::BuildToolbar()
         }
     }
 
-    add(s.ToolSelect(sortLabel, false, [this](el::rect anchor) { OpenSortMenu(anchor); }, 0, "Sort"));
-    add(s.ToolSelect("Filters", FiltersSet() > 0, [this](el::rect anchor) { OpenFiltersMenu(anchor); }, FiltersSet()));
+    add(s.ToolSelect(sortLabel, false, [this](el::rect anchor) { OpenSortMenu(anchor); }, 0, Tr("common.sort")));
+    add(s.ToolSelect(
+        Tr("common.filters"), FiltersSet() > 0, [this](el::rect anchor) { OpenFiltersMenu(anchor); }, FiltersSet()));
 
     // Prev / Next stepping through the current list.
     auto prev = std::make_shared<IconButton>(theme, s.mIcons, "ui-prev", IconButton::Look::Boxed);
     prev->Size(28, 26).IconSize(13).Disabled(!CanStep(-1));
-    prev->Tooltip("Previous");
+    prev->Tooltip(Tr("common.previous"));
     prev->onClick = [this] { StepSelection(-1); };
     add(prev);
 
     auto next = std::make_shared<IconButton>(theme, s.mIcons, "ui-next", IconButton::Look::Boxed);
     next->Size(28, 26).IconSize(13).Disabled(!CanStep(1));
-    next->Tooltip("Next");
+    next->Tooltip(Tr("common.next"));
     next->onClick = [this] { StepSelection(1); };
     add(next);
 
     if (!mPickOnly && mCb.onBrowseFile)
     {
         auto fileBtn = std::make_shared<IconButton>(theme, s.mIcons, "", IconButton::Look::Boxed);
-        fileBtn->Size(56, 26).Label("File\xE2\x80\xA6", 11.0f);
-        fileBtn->Tooltip("Load a single file from disk");
+        fileBtn->Size(56, 26).Label(Tr("common.file"), 11.0f);
+        fileBtn->Tooltip(Tr("library.loadASingleFileFrom"));
         fileBtn->onClick = [this] {
             if (mCb.onBrowseFile)
             {
@@ -1362,8 +1367,8 @@ Ptr PickerLibraryPane::BuildToolbar()
 
     auto more = std::make_shared<IconButton>(theme, s.mIcons, "ui-more", IconButton::Look::Boxed);
     more->Size(28, 26);
-    more->Tooltip("Tools");
-    more->AccessName("Tools");
+    more->Tooltip(Tr("common.tools"));
+    more->AccessName(Tr("common.tools"));
     more->onClick = [this, btn = more.get()] { OpenToolsMenu(btn->Bounds()); };
     add(more);
 
@@ -1371,7 +1376,8 @@ Ptr PickerLibraryPane::BuildToolbar()
 
     if (!ShowRail() && !mPickOnly)
     {
-        sourceBtn = s.ToolSelect(SourceLabel(), true, [this](el::rect anchor) { OpenSourceMenu(anchor); }, 0, "Source");
+        sourceBtn = s.ToolSelect(
+            SourceLabel(), true, [this](el::rect anchor) { OpenSourceMenu(anchor); }, 0, Tr("common.source"));
     }
 
     auto count = Middle(mCountSlot);
@@ -1416,7 +1422,7 @@ Ptr PickerLibraryPane::BuildChips()
     std::vector<Ptr> chips;
     const auto add = [this, &chips](const std::string& label, std::function<void()> remove, bool warn = false) {
         auto chip = std::make_shared<FilterChip>(s.mTheme, s.mIcons, label, true, warn);
-        chip->Tooltip("Remove this filter");
+        chip->Tooltip(Tr("library.removeThisFilter"));
         chip->onClick = [this, remove = std::move(remove)] {
             remove();
             ViewChanged();
@@ -1467,7 +1473,7 @@ Ptr PickerLibraryPane::BuildChips()
         return FixedHeight(0, std::make_shared<el::element>());
     }
 
-    auto clear = std::make_shared<FilterChip>(s.mTheme, s.mIcons, "Clear all", false);
+    auto clear = std::make_shared<FilterChip>(s.mTheme, s.mIcons, Tr("common.clearAll"), false);
     clear->onClick = [this] {
         ClearChips();
         ViewChanged();
@@ -1504,7 +1510,7 @@ Ptr PickerLibraryPane::BuildPath()
 
         auto up = std::make_shared<IconButton>(s.mTheme, s.mIcons, "ui-arrow-up", IconButton::Look::Boxed);
         up->Size(26, 26).IconSize(13).Disabled(atRoot || parent.empty() || !IsPathWithinRoot(parent, root->path));
-        up->Tooltip("Up one folder");
+        up->Tooltip(Tr("library.upOneFolder"));
         up->onClick = [this, parent, here] {
             if (!parent.empty() && !here.empty())
             {
@@ -1525,7 +1531,8 @@ Ptr PickerLibraryPane::BuildPath()
         {
             auto goDef = std::make_shared<IconButton>(s.mTheme, s.mIcons, "ui-home", IconButton::Look::Boxed);
             goDef->Size(26, 26).IconSize(13);
-            goDef->Tooltip("Go to default folder for " + roleLabel + " (" + defaultLoc->second + ")");
+            goDef->Tooltip(
+                Tr("library.goToDefaultFolderFor", {{"roleLabel", roleLabel}, {"path", defaultLoc->second}}));
             goDef->onClick = [this, defRootId = defaultLoc->first, defPath = defaultLoc->second] {
                 mSource = Source::Folder;
                 mRootId = defRootId;
@@ -1539,8 +1546,8 @@ Ptr PickerLibraryPane::BuildPath()
         auto setDef = std::make_shared<IconButton>(s.mTheme, s.mIcons, isCurrentDefault ? "ui-star-filled" : "ui-star",
                                                    IconButton::Look::Boxed);
         setDef->Size(26, 26).IconSize(13).Lit(isCurrentDefault);
-        setDef->Tooltip(isCurrentDefault ? "Default folder for " + roleLabel + " (click to clear)"
-                                         : "Set as default folder for " + roleLabel);
+        setDef->Tooltip(isCurrentDefault ? Tr("library.defaultFolderForClickTo", {{"roleLabel", roleLabel}})
+                                         : Tr("library.setAsDefaultFolderFor", {{"roleLabel", roleLabel}}));
         setDef->onClick = [this, roleKey, isCurrentDefault, rootId = root->id, here] {
             auto defaults = s.mState.appSettings.value(kDefaultLocationsSetting, nlohmann::json::object());
 
@@ -1597,7 +1604,8 @@ Ptr PickerLibraryPane::BuildPath()
     if (index.missingLocations > 0)
     {
         auto warn = std::make_shared<FilterChip>(
-            s.mTheme, s.mIcons, "\xE2\x9A\xA0 " + mi::Grouped(index.missingLocations) + " not found", false, true);
+            s.mTheme, s.mIcons, Tr("library.notFound2", {{"missingLocations", mi::Grouped(index.missingLocations)}}),
+            false, true);
         warn->onClick = [this] {
             mFolderStatus = mFolderStatus == "missing" ? std::string() : std::string("missing");
             ViewChanged();
@@ -1630,15 +1638,16 @@ void PickerLibraryPane::OpenSourceMenu(el::rect anchor)
     {
         if (!mPickOnly)
         {
-            items.push_back({"All (" + mi::Grouped(mi::AggregatedTotalCount(s.mState, mResourceType)) + ")",
-                             mSource == Source::All, false, [this] { SetSource(Source::All); }});
+            items.push_back(
+                {Tr("library.all", {{"state", mi::Grouped(mi::AggregatedTotalCount(s.mState, mResourceType))}}),
+                 mSource == Source::All, false, [this] { SetSource(Source::All); }});
         }
 
-        items.push_back({"Library", false, true, {}});
-        items.push_back({mPickOnly ? "All" : "All library", mSource == Source::Library, false,
+        items.push_back({Tr("common.library"), false, true, {}});
+        items.push_back({mPickOnly ? Tr("common.all") : Tr("common.allLibrary"), mSource == Source::Library, false,
                          [this] { SetSource(Source::Library); }});
         items.push_back(
-            {"Favourites", mSource == Source::Favourites, false, [this] { SetSource(Source::Favourites); }});
+            {Tr("common.favourites"), mSource == Source::Favourites, false, [this] { SetSource(Source::Favourites); }});
 
         for (const auto& saved : ScopedSavedFilters())
         {
@@ -1649,11 +1658,11 @@ void PickerLibraryPane::OpenSourceMenu(el::rect anchor)
 
     if (!mPickOnly)
     {
-        items.push_back({"Folders", false, true, {}});
+        items.push_back({Tr("common.folders"), false, true, {}});
         const auto& index = s.mState.localIndex;
-        items.push_back(
-            {index.known ? "All folders (" + mi::Grouped(index.totalEntries) + ")" : std::string("All folders"),
-             mSource == Source::AllFolders, false, [this] { SetSource(Source::AllFolders); }});
+        items.push_back({index.known ? Tr("common.allFolders2", {{"totalEntries", mi::Grouped(index.totalEntries)}})
+                                     : std::string(Tr("common.allFolders")),
+                         mSource == Source::AllFolders, false, [this] { SetSource(Source::AllFolders); }});
 
         for (const auto& folder : mi::SavedFolders(s.mState.appSettings))
         {
@@ -1663,7 +1672,7 @@ void PickerLibraryPane::OpenSourceMenu(el::rect anchor)
             items.push_back(std::move(item));
         }
 
-        MenuItem add{"Add folder\xE2\x80\xA6", false, false, [this] { s.mSession.Commands().BrowseResourceFolder(); }};
+        MenuItem add{Tr("common.addFolder"), false, false, [this] { s.mSession.Commands().BrowseResourceFolder(); }};
         add.icon = "ui-folder-add";
         items.push_back(std::move(add));
     }
@@ -1724,15 +1733,15 @@ void PickerLibraryPane::OpenFolderMenu(const SavedFolder& folder, el::rect ancho
     };
 
     std::vector<MenuItem> items;
-    MenuItem rescan{"Rescan", false, false, [this] {
+    MenuItem rescan{Tr("common.rescan"), false, false, [this] {
                         s.mSession.Commands().ReindexLocalFolders();
                         EnsureData(true);
                     }};
     rescan.disabled = !s.mState.localIndex.maintenanceAvailable;
     items.push_back(std::move(rescan));
-    items.push_back({"Show in file manager", false, false,
+    items.push_back({Tr("library.showInFileManager"), false, false,
                      [this, path = folder.path] { s.mSession.Commands().RevealFileInFolder(path); }});
-    items.push_back({"Remove from list", false, false, remove});
+    items.push_back({Tr("library.removeFromList2"), false, false, remove});
     s.OpenDropdown(anchor, std::move(items), 210.0f);
 }
 
@@ -1809,7 +1818,8 @@ void PickerLibraryPane::OpenTagsPanel(el::rect anchor)
 
         if (rows.empty())
         {
-            auto none = std::make_shared<Text>(s.mTheme, panel->tags.empty() ? "No tags yet" : "No tag matches", 11.5f);
+            auto none = std::make_shared<Text>(
+                s.mTheme, panel->tags.empty() ? Tr("library.noTagsYet2") : Tr("library.noTagMatches"), 11.5f);
             none->Colour(s.mTheme.TextMuted());
             rows.push_back(Pad(10, 8, 10, 8, none));
         }
@@ -1818,7 +1828,7 @@ void PickerLibraryPane::OpenTagsPanel(el::rect anchor)
     };
     fill();
 
-    auto [element, box] = el::input_box("Search tags\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+    auto [element, box] = el::input_box(Tr("library.searchTags"), Font(Weight::Regular), 1.0f);
     box->on_text = [this, panel, fill](std::string_view typed) {
         panel->query = std::string(typed);
         fill();
@@ -1828,7 +1838,7 @@ void PickerLibraryPane::OpenTagsPanel(el::rect anchor)
     auto search = Over(PadXY(10, 0, Middle(el::share(std::move(element)))),
                        el::share(Surface(s.mTheme.Input(), s.mTheme.Border(), 6.0f)));
     auto manage = std::make_shared<Button>(
-        s.mTheme, "Manage tags\xE2\x80\xA6",
+        s.mTheme, Tr("common.manageTags"),
         [this] {
             s.CloseDropdown();
             s.mSession.View().post([weak = weak_from_this(), alive = std::weak_ptr<bool>(s.mAlive)] {
@@ -1857,8 +1867,8 @@ void PickerLibraryPane::OpenTagsPanel(el::rect anchor)
 void PickerLibraryPane::OpenTagManager()
 {
     Shell::TagManagerAdapter adapter;
-    adapter.title = "Manage tags";
-    adapter.subtitle = "Rename, merge or delete tags across your library and indexed folders.";
+    adapter.title = Tr("library.manageTags");
+    adapter.subtitle = Tr("library.renameMergeOrDeleteTags");
     adapter.getTagCounts = [this] { return mi::AggregatedTagCounts(s.mState, mResourceType); };
     adapter.isFilterActive = [this](const std::string& tag) { return mi::HasTag(mFilter.tags, tag); };
     adapter.isBuiltInTag = [this](const std::string& tag) { return lm::IsBuiltInTag(lm::AllItems(s.mState), tag); };
@@ -1884,7 +1894,7 @@ void PickerLibraryPane::OpenTagManager()
             }
         }
 
-        s.ShowToast("Tag updated", "Renamed \"" + oldTag + "\" \xE2\x86\x92 \"" + newTag + "\".", false);
+        s.ShowToast(Tr("library.tagUpdated"), Tr("library.renamed", {{"oldTag", oldTag}, {"newTag", newTag}}), false);
         ViewChanged();
     };
     adapter.onDeleteTag = [this](const std::string& tag) {
@@ -1895,7 +1905,7 @@ void PickerLibraryPane::OpenTagManager()
             mFilter.tags = mi::ToggledTag(mFilter.tags, tag);
         }
 
-        s.ShowToast("Tag deleted", "Removed \"" + tag + "\".", false);
+        s.ShowToast(Tr("library.tagDeleted"), Tr("library.removed3", {{"tag", tag}}), false);
         ViewChanged();
     };
     s.OpenTagManagerDialog(std::move(adapter));
@@ -1906,7 +1916,7 @@ void PickerLibraryPane::OpenSortMenu(el::rect anchor)
     const bool library = !IsFolderSource() && !IsAllSource();
     std::vector<MenuItem> items;
 
-    for (const auto& sort : kSorts)
+    for (const auto& sort : Sorts())
     {
         if (sort.libraryOnly && !library)
         {
@@ -1938,53 +1948,56 @@ void PickerLibraryPane::OpenFiltersMenu(el::rect anchor)
     {
         if (mResourceType != "ir")
         {
-            first.push_back({"Architecture", false, true, {}});
+            first.push_back({Tr("common.architecture"), false, true, {}});
 
-            for (const auto& [label, value] : {std::pair{"Any", "all"}, std::pair{"A1", "A1"}, std::pair{"A2", "A2"}})
+            for (const auto& [label, value] :
+                 {std::pair{Tr("common.any"), "all"}, std::pair{"A1", "A1"}, std::pair{"A2", "A2"}})
             {
                 first.push_back(choice(label, mFilter.architecture == value,
                                        [this, v = std::string(value)] { mFilter.architecture = v; }));
             }
         }
 
-        first.push_back({"Status", false, true, {}});
+        first.push_back({Tr("common.status"), false, true, {}});
 
-        for (const auto& [label, value] : {std::pair{"Any", "all"}, std::pair{"In use", "used"},
-                                           std::pair{"Unused", "unused"}, std::pair{"File not found", "missing"}})
+        for (const auto& [label, value] :
+             {std::pair{Tr("common.any"), "all"}, std::pair{Tr("common.inUse2"), "used"},
+              std::pair{Tr("common.unused"), "unused"}, std::pair{Tr("library.fileNotFound"), "missing"}})
         {
             first.push_back(
                 choice(label, mFilter.usage == value, [this, v = std::string(value)] { mFilter.usage = v; }));
         }
 
-        second.push_back({"Source", false, true, {}});
+        second.push_back({Tr("common.source"), false, true, {}});
 
         for (const char* value : {"all", "built-in", "local", "tone3000", "imported"})
         {
-            second.push_back(choice(std::string(value) == "all" ? std::string("Any") : SourceName(value),
+            second.push_back(choice(std::string(value) == "all" ? std::string(Tr("common.any")) : SourceName(value),
                                     mFilter.source == value, [this, v = std::string(value)] { mFilter.source = v; }));
         }
 
         const bool grouped = IsPackGroupingEnabled(s.mState);
-        third.push_back({"View", false, true, {}});
-        third.push_back({"Group packs", grouped, false, [this, grouped] {
+        third.push_back({Tr("library.view2"), false, true, {}});
+        third.push_back({Tr("common.groupPacks"), grouped, false, [this, grouped] {
                              s.mSession.Commands().SetSetting(guitarfx::settings::kResourcesLibraryGroupPacks,
                                                               !grouped);
                          }});
     }
     else
     {
-        first.push_back({"Status", false, true, {}});
+        first.push_back({Tr("common.status"), false, true, {}});
 
         for (const auto& [label, value] :
-             {std::pair{"Any", ""}, std::pair{"In library", "inLibrary"}, std::pair{"Not in library", "notInLibrary"}})
+             {std::pair{Tr("common.any"), ""}, std::pair{Tr("common.inLibrary"), "inLibrary"},
+              std::pair{Tr("library.notInLibrary"), "notInLibrary"}})
         {
             first.push_back(
                 choice(label, mFolderStatus == value, [this, v = std::string(value)] { mFolderStatus = v; }));
         }
     }
 
-    third.push_back({"Filters", false, true, {}});
-    MenuItem reset{"Reset", false, false, [this] { ResetFilters(); }};
+    third.push_back({Tr("common.filters"), false, true, {}});
+    MenuItem reset{Tr("common.reset"), false, false, [this] { ResetFilters(); }};
     reset.disabled = !AnythingFiltered();
     third.push_back(std::move(reset));
 
@@ -2009,7 +2022,7 @@ void PickerLibraryPane::OpenToolsMenu(el::rect anchor)
     {
         if (index.maintenanceAvailable || !index.known)
         {
-            MenuItem rescan{index.running ? "Scanning\xE2\x80\xA6" : "Rescan folders", false, false, [this] {
+            MenuItem rescan{index.running ? Tr("common.scanning") : Tr("library.rescanFolders"), false, false, [this] {
                                 s.mSession.Commands().ReindexLocalFolders();
                                 s.mSession.Commands().GetLocalIndexStatus();
                             }};
@@ -2032,11 +2045,12 @@ void PickerLibraryPane::OpenToolsMenu(el::rect anchor)
                 const auto batch = std::min<std::size_t>(pending, FolderToneLookup::kBatch);
                 const std::string label =
                     lookup.Running()
-                        ? "Identifying\xE2\x80\xA6"
+                        ? Tr("common.identifying")
                         : (pending > batch
-                               ? "Identify on Tone3000 (next " + std::to_string(batch) + " of " +
-                                     mi::Grouped(static_cast<std::int64_t>(pending)) + ")"
-                               : "Identify on Tone3000 (" + mi::Grouped(static_cast<std::int64_t>(pending)) + ")");
+                               ? Tr("library.identifyOnTone3000NextOf",
+                                    {{"batch", batch}, {"count", mi::Grouped(static_cast<std::int64_t>(pending))}})
+                               : Tr("library.identifyOnTone30002",
+                                    {{"count", mi::Grouped(static_cast<std::int64_t>(pending))}}));
                 MenuItem identify{label, false, false, [this] { IdentifyListedOnTone3000(); }};
                 identify.disabled = lookup.Running();
                 items.push_back(std::move(identify));
@@ -2044,7 +2058,7 @@ void PickerLibraryPane::OpenToolsMenu(el::rect anchor)
         }
     }
 
-    items.push_back({"Manage tags\xE2\x80\xA6", false, false, [this] {
+    items.push_back({Tr("common.manageTags"), false, false, [this] {
                          s.mSession.View().post([weak = weak_from_this(), alive = std::weak_ptr<bool>(s.mAlive)] {
                              if (const auto self = weak.lock(); self && alive.lock() && self->mOpen)
                              {
@@ -2081,7 +2095,7 @@ void PickerLibraryPane::IdentifyListedOnTone3000()
 
                      if (!summary.error.empty())
                      {
-                         s.ShowToast("Could not identify them", summary.error, true);
+                         s.ShowToast(Tr("library.couldNotIdentifyThem"), summary.error, true);
                          return;
                      }
 
@@ -2090,10 +2104,10 @@ void PickerLibraryPane::IdentifyListedOnTone3000()
                          return;
                      }
 
-                     s.ShowToast(summary.found > 0 ? "Identified " + std::to_string(summary.found) + " of " +
-                                                         std::to_string(summary.looked)
-                                                   : "None of " + std::to_string(summary.looked) + " is on Tone3000",
-                                 summary.remaining > 0 ? std::to_string(summary.remaining) + " still to look up."
+                     s.ShowToast(summary.found > 0 ? Tr("library.identifiedOf",
+                                                        {{"found", summary.found}, {"looked", summary.looked}})
+                                                   : Tr("library.noneOfIsOnTone3000", {{"looked", summary.looked}}),
+                                 summary.remaining > 0 ? Tr("library.stillToLookUp", {{"remaining", summary.remaining}})
                                                        : std::string(),
                                  false);
                  });

@@ -12,6 +12,7 @@ import {
   TONE3000_OFFICIAL_API_BASE,
 } from "./tone3000Api.js";
 import { AppSetting } from "./generated/appConfig.js";
+import { tr } from "./i18n.js";
 
 const TONE3000_OAUTH_ACCESS_TOKEN_SETTING = AppSetting.tone3000OauthAccessToken;
 const TONE3000_OAUTH_REFRESH_TOKEN_SETTING = AppSetting.tone3000OauthRefreshToken;
@@ -167,7 +168,7 @@ function requestTone3000OAuthRefresh(): Promise<Tone3000OAuthRefreshResult> {
   const promise = new Promise<Tone3000OAuthRefreshResult>((resolve) => {
     const timer = globalThis.setTimeout(() => {
       pendingRefreshes.delete(requestId);
-      resolve({ ok: false, accessToken: "", invalidGrant: false, error: "Tone3000 token refresh timed out" });
+      resolve({ ok: false, accessToken: "", invalidGrant: false, error: tr("tone3000.tone3000TokenRefreshTimedOut") });
     }, REFRESH_TIMEOUT_MS);
 
     pendingRefreshes.set(requestId, { resolve, timer });
@@ -300,7 +301,7 @@ function withAuthorizationHeader(headers: HeadersInit | undefined, accessToken: 
 async function fetchDirectWithOAuth(url: string, init?: RequestInit): Promise<Response> {
   let token = await getValidOAuthAccessToken(false);
   if (!token) {
-    throw new Error("Sign in with Tone3000 to access this feature");
+    throw new Error(tr("tone3000.signInWithTone3000To"));
   }
 
   let response = await fetch(url, {
@@ -331,7 +332,7 @@ export async function ensureTone3000Session(): Promise<void> {
 export async function tone3000AuthenticatedFetch(input: string, init?: RequestInit): Promise<Response> {
   if (!isTone3000RequestUrlAllowed(input)) {
     appendLog(`tone3000 request refused: ${describeRequestHost(input)} is not the Tone3000 API or the configured proxy`);
-    throw new Error(`Refusing a Tone3000 request to ${describeRequestHost(input)}`);
+    throw new Error(tr("tone3000.refusingATone3000RequestTo", { input: describeRequestHost(input) }));
   }
 
   // User-scoped endpoints (Favourites, user profile) go directly to Tone3000 with the user's OAuth token.
@@ -368,7 +369,7 @@ export async function tone3000AuthenticatedFetch(input: string, init?: RequestIn
 export async function tone3000HybridFetch(input: string, init?: RequestInit): Promise<Response> {
   if (!isTone3000RequestUrlAllowed(input)) {
     appendLog(`tone3000 request refused: ${describeRequestHost(input)} is not the Tone3000 API or the configured proxy`);
-    throw new Error(`Refusing a Tone3000 request to ${describeRequestHost(input)}`);
+    throw new Error(tr("tone3000.refusingATone3000RequestTo", { input: describeRequestHost(input) }));
   }
 
   if (isTone3000SignedIn()) {
@@ -408,7 +409,7 @@ export async function lookupTone3000ModelsByContentHash(contentHash: string): Pr
   const response = await tone3000AuthenticatedFetch(buildTone3000ModelLookupUrl(contentHash));
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
-    throw new Error(`Tone3000 content hash lookup failed: HTTP ${response.status}${detail ? ` - ${detail}` : ""}`);
+    throw new Error(tr("tone3000.tone3000ContentHashLookupFailed", { status: response.status, value: detail ? ` - ${detail}` : "" }));
   }
   return extractTone3000Models(await response.json()) as Tone3000Model[];
 }
@@ -421,7 +422,7 @@ export async function fetchTone3000Tone(toneId: string | number): Promise<Tone30
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
-    throw new Error(`Tone3000 tone lookup failed: HTTP ${response.status}${detail ? ` - ${detail}` : ""}`);
+    throw new Error(tr("tone3000.tone3000ToneLookupFailedHttp", { status: response.status, value: detail ? ` - ${detail}` : "" }));
   }
   const payload = await response.json();
   if (payload && typeof payload === "object" && "tone" in payload && payload.tone && typeof payload.tone === "object") {
@@ -442,7 +443,7 @@ export async function fetchTone3000Models(
     const response = await tone3000AuthenticatedFetch(url);
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
-      throw new Error(`Tone3000 models lookup failed: HTTP ${response.status}${detail ? ` - ${detail}` : ""}`);
+      throw new Error(tr("tone3000.tone3000ModelsLookupFailedHttp", { status: response.status, value: detail ? ` - ${detail}` : "" }));
     }
     return response.json();
   }, toneId, architecture);
@@ -455,7 +456,7 @@ export async function downloadTone3000ResourceByModelUrl(modelUrl: string): Prom
   const response = await tone3000AuthenticatedFetch(modelUrl);
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
-    throw new Error(`Tone3000 download failed: HTTP ${response.status}${detail ? ` - ${detail}` : ""}`);
+    throw new Error(tr("tone3000.tone3000DownloadFailedHttp", { status: response.status, value: detail ? ` - ${detail}` : "" }));
   }
   return response.arrayBuffer();
 }
@@ -504,7 +505,7 @@ async function downloadTone3000ResourceByIds(reference: Tone3000ArchiveReference
   const toneId = reference.toneId?.trim() ?? "";
   const modelId = reference.modelId?.trim() ?? "";
   if (!toneId || !modelId) {
-    throw new Error("Tone3000 resource reference is missing tone or model ID");
+    throw new Error(tr("tone3000.tone3000ResourceReferenceIsMissing"));
   }
 
   // Resolve known model ids without an architecture filter first so A1/other
@@ -517,7 +518,7 @@ async function downloadTone3000ResourceByIds(reference: Tone3000ArchiveReference
   }
   const modelUrl = typeof model?.model_url === "string" ? model.model_url : "";
   if (!modelUrl) {
-    throw new Error("Tone3000 resource is no longer available for this tone");
+    throw new Error(tr("tone3000.tone3000ResourceIsNoLonger"));
   }
 
   return downloadTone3000ResourceByModelUrl(modelUrl);

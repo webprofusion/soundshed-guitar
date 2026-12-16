@@ -2,6 +2,7 @@
 
 #include "ui/effects/ResponsePlot.h"
 
+#include "ui/UiText.h"
 #include "ui/input/SystemPreferences.h"
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/Graphics.h"
@@ -1019,7 +1020,7 @@ AccessInfo ResponsePlot::Describe() const
 {
     AccessInfo info;
     info.role = AccessRole::Slider;
-    info.name = NameOr(mCardTitle.empty() ? std::string("EQ Curve") : mCardTitle);
+    info.name = NameOr(mCardTitle.empty() ? std::string(Tr("common.eqCurve")) : mCardTitle);
     info.help = "[ and ] choose a band. Left and Right move its frequency, Up and Down its gain, Shift finely; "
                 "Delete resets it.";
 

@@ -6,6 +6,7 @@
 
 #include "dsp/FiniteCheck.h"
 #include "uiclient/Looper.h"
+#include "uiclient/Strings.h"
 #include "uiclient/UiClient.h"
 #include "uiclient/UiCommands.h"
 
@@ -182,7 +183,7 @@ void UiClient::RegisterPracticeToolHandlers()
 
     On("practiceToolTabFailed", [this](const nlohmann::json& m) {
         auto& tab = mState.practiceTool.tab;
-        tab.error = m.value("error", std::string{"Unable to open tablature."});
+        tab.error = m.value("error", std::string{Tr("practice.unableToOpenTablature")});
         ++tab.generation;
         Notify(Topic::PracticeTool);
     });

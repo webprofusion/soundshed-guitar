@@ -1,73 +1,73 @@
 <div id="resource-browser-modal" class="modal resource-browser-modal" style="display: none;">
       <div class="modal-content resource-browser-modal-content" role="dialog" aria-modal="true" aria-labelledby="resource-browser-title">
         <div class="modal-header">
-          <h3 id="resource-browser-title">Select Resource</h3>
+          <h3 id="resource-browser-title">{{library.selectResource}}</h3>
           <button class="modal-close" id="resource-browser-close">×</button>
         </div>
         <div class="modal-body">
           <!-- Tab buttons: consolidated Library (with Folders mode) + Tone 3000 -->
           <div class="resource-browser-tabs">
-            <button class="resource-browser-tab-btn tab-btn tab-btn-underline active" data-tab="library" type="button">Library</button>
-            <button class="resource-browser-tab-btn tab-btn tab-btn-underline resource-browser-tab-btn--tone3000" data-tab="tone3000" type="button">Tone 3000</button>
-            <a class="resource-browser-tone3000-brand" id="resource-browser-tone3000-brand" href="https://www.tone3000.com" target="_blank" rel="noopener noreferrer" title="Visit TONE3000" hidden>
-              <span class="resource-browser-tone3000-brand-label">Powered by</span>
-              <img src="/images/icons/tone3000-logo.svg" alt="TONE3000" class="resource-browser-tone3000-brand-logo" />
+            <button class="resource-browser-tab-btn tab-btn tab-btn-underline active" data-tab="library" type="button">{{common.library}}</button>
+            <button class="resource-browser-tab-btn tab-btn tab-btn-underline resource-browser-tab-btn--tone3000" data-tab="tone3000" type="button">{{common.tone3000}}</button>
+            <a class="resource-browser-tone3000-brand" id="resource-browser-tone3000-brand" href="https://www.tone3000.com" target="_blank" rel="noopener noreferrer" title="{{common.visitTone3000}}" hidden>
+              <span class="resource-browser-tone3000-brand-label">{{common.poweredBy}}</span>
+              <img src="/images/icons/tone3000-logo.svg" alt="{{common.tone3000Caps}}" class="resource-browser-tone3000-brand-logo" />
             </a>
           </div>
 
           <!-- Consolidated Library Tab Panel (Models & IRs layout with Library & Folders sources) -->
           <div class="resource-browser-tab-panel active" data-tab-panel="library">
             <div class="models-shell resource-picker-shell" id="resource-browser-shell">
-              <aside class="models-rail" id="resource-browser-rail" aria-label="Where to look">
+              <aside class="models-rail" id="resource-browser-rail" aria-label="{{library.whereToLook}}">
                 <!-- LIBRARY and FOLDERS, rendered by JS -->
               </aside>
               <div class="models-main">
-                <div class="models-toolbar" role="toolbar" aria-label="Library and folders">
+                <div class="models-toolbar" role="toolbar" aria-label="{{library.libraryAndFolders}}">
                   <!-- The rail, folded into one button while narrow or compact. -->
-                  <button class="btn btn-secondary models-menu-btn models-source-btn" id="resource-browser-source" type="button" aria-haspopup="menu" aria-expanded="false" title="Where to look">
-                    <span class="models-menu-btn-label" id="resource-browser-source-label">All</span>
+                  <button class="btn btn-secondary models-menu-btn models-source-btn" id="resource-browser-source" type="button" aria-haspopup="menu" aria-expanded="false" title="{{library.whereToLook}}">
+                    <span class="models-menu-btn-label" id="resource-browser-source-label">{{common.all}}</span>
                   </button>
-                  <input type="search" id="resource-browser-library-search" class="models-search" placeholder="Search models…" autocomplete="off" aria-label="Search models and IRs" />
-                  <button class="btn btn-secondary models-menu-btn" id="resource-browser-kind" type="button" aria-haspopup="menu" aria-expanded="false" title="Category" data-category="all">
-                    <span class="models-menu-btn-label" id="resource-browser-kind-label">All Categories</span>
+                  <input type="search" id="resource-browser-library-search" class="models-search" placeholder="{{common.searchModels}}" autocomplete="off" aria-label="{{common.searchModelsAndIrs}}" />
+                  <button class="btn btn-secondary models-menu-btn" id="resource-browser-kind" type="button" aria-haspopup="menu" aria-expanded="false" title="{{common.category}}" data-category="all">
+                    <span class="models-menu-btn-label" id="resource-browser-kind-label">{{library.allCategories}}</span>
                   </button>
-                  <button class="btn btn-secondary models-fav-btn" id="resource-browser-fav" type="button" aria-pressed="false" title="Favourites only" aria-label="Favourites only">★</button>
-                  <button class="btn btn-secondary models-menu-btn" id="resource-browser-tags" type="button" aria-haspopup="dialog" aria-expanded="false" title="Filter by tag">
-                    <span class="models-menu-btn-label">Tags</span>
+                  <button class="btn btn-secondary models-fav-btn" id="resource-browser-fav" type="button" aria-pressed="false" title="{{common.favouritesOnly}}" aria-label="{{common.favouritesOnly}}">★</button>
+                  <button class="btn btn-secondary models-menu-btn" id="resource-browser-tags" type="button" aria-haspopup="dialog" aria-expanded="false" title="{{library.filterByTag}}">
+                    <span class="models-menu-btn-label">{{common.tags}}</span>
                     <span class="models-count-badge" id="resource-browser-tags-count" hidden></span>
                   </button>
-                  <button class="btn btn-secondary models-menu-btn" id="resource-browser-sort" type="button" aria-haspopup="menu" aria-expanded="false" title="Sort">
-                    <span class="models-menu-btn-label" id="resource-browser-sort-label">Name (A–Z)</span>
+                  <button class="btn btn-secondary models-menu-btn" id="resource-browser-sort" type="button" aria-haspopup="menu" aria-expanded="false" title="{{common.sort}}">
+                    <span class="models-menu-btn-label" id="resource-browser-sort-label">{{common.nameAZ}}</span>
                   </button>
-                  <button class="btn btn-secondary models-menu-btn" id="resource-browser-filters" type="button" aria-haspopup="dialog" aria-expanded="false" title="More filters">
-                    <span class="models-menu-btn-label">Filters</span>
+                  <button class="btn btn-secondary models-menu-btn" id="resource-browser-filters" type="button" aria-haspopup="dialog" aria-expanded="false" title="{{library.moreFilters}}">
+                    <span class="models-menu-btn-label">{{common.filters}}</span>
                     <span class="models-count-badge" id="resource-browser-filters-count" hidden></span>
                   </button>
-                  <div class="resource-browser-library-nav" aria-label="Browse selected resource">
-                    <button class="resource-browser-toolbar-icon-btn" id="resource-browser-library-prev" type="button" title="Previous" aria-label="Previous in the list" disabled>
+                  <div class="resource-browser-library-nav" aria-label="{{library.browseSelectedResource}}">
+                    <button class="resource-browser-toolbar-icon-btn" id="resource-browser-library-prev" type="button" title="{{common.previous}}" aria-label="{{library.previousInTheList}}" disabled>
                       <span class="resource-browser-icon" style="--icon-url: url('/images/icons/ui/ui-chevron-left.svg')" aria-hidden="true"></span>
                     </button>
-                    <button class="resource-browser-toolbar-icon-btn" id="resource-browser-library-next" type="button" title="Next" aria-label="Next in the list" disabled>
+                    <button class="resource-browser-toolbar-icon-btn" id="resource-browser-library-next" type="button" title="{{common.next}}" aria-label="{{library.nextInTheList}}" disabled>
                       <span class="resource-browser-icon" style="--icon-url: url('/images/icons/ui/ui-chevron-right.svg')" aria-hidden="true"></span>
                     </button>
                   </div>
-                  <button class="btn btn-secondary resource-picker-file-btn" id="resource-browser-library-browse" type="button" title="Add a file from disk">File…</button>
-                  <button class="btn btn-secondary models-tools-btn" id="resource-browser-tools" type="button" aria-haspopup="menu" aria-expanded="false" title="Tools" aria-label="Tools">⋯</button>
+                  <button class="btn btn-secondary resource-picker-file-btn" id="resource-browser-library-browse" type="button" title="{{library.addAFileFromDisk}}">{{common.file}}</button>
+                  <button class="btn btn-secondary models-tools-btn" id="resource-browser-tools" type="button" aria-haspopup="menu" aria-expanded="false" title="{{common.tools}}" aria-label="{{common.tools}}">⋯</button>
                   <span class="models-count" id="resource-browser-count" aria-live="polite"></span>
                 </div>
                 <div class="models-chips" id="resource-browser-chips" hidden></div>
                 <div class="models-path" id="resource-browser-path" hidden>
-                  <button class="resource-browser-toolbar-icon-btn models-up-btn" id="resource-browser-folder-up" type="button" title="Up one level" aria-label="Up one level">
+                  <button class="resource-browser-toolbar-icon-btn models-up-btn" id="resource-browser-folder-up" type="button" title="{{library.upOneLevel}}" aria-label="{{library.upOneLevel}}">
                     <ssg-icon name="ui-arrow-up" width="14" height="14"></ssg-icon>
-                    <span>Up</span>
+                    <span>{{common.up}}</span>
                   </button>
-                  <button class="resource-browser-toolbar-icon-btn" id="resource-browser-folder-go-default" type="button" title="Go to default folder" aria-label="Go to default folder" hidden>
+                  <button class="resource-browser-toolbar-icon-btn" id="resource-browser-folder-go-default" type="button" title="{{library.goToDefaultFolder}}" aria-label="{{library.goToDefaultFolder}}" hidden>
                     <ssg-icon name="ui-home" width="14" height="14"></ssg-icon>
                   </button>
-                  <button class="resource-browser-toolbar-icon-btn resource-browser-folder-default-btn" id="resource-browser-folder-set-default" type="button" aria-pressed="false" title="Set as default folder" aria-label="Set as default folder" disabled>
+                  <button class="resource-browser-toolbar-icon-btn resource-browser-folder-default-btn" id="resource-browser-folder-set-default" type="button" aria-pressed="false" title="{{library.setAsDefaultFolder}}" aria-label="{{library.setAsDefaultFolder}}" disabled>
                     <span class="resource-browser-icon" style="--icon-url: url('/images/icons/ui/ui-star.svg')" aria-hidden="true"></span>
                   </button>
-                  <nav class="models-crumbs" id="resource-browser-crumbs" aria-label="Folder path"></nav>
+                  <nav class="models-crumbs" id="resource-browser-crumbs" aria-label="{{library.folderPath}}"></nav>
                   <div class="models-problems" id="resource-browser-problems"></div>
                 </div>
                 <div id="resource-browser-library-list" class="results results--compact resource-browser-list resource-browser-folder-list models-list scrollbar-thin" tabindex="0"></div>
@@ -78,30 +78,30 @@
           <!-- Tone3000 Tab Panel -->
           <div class="resource-browser-tab-panel" data-tab-panel="tone3000">
             <div class="resource-browser-filters resource-browser-tone3000-toolbar">
-              <div class="resource-browser-segmented resource-browser-tone3000-mode-tabs" role="group" aria-label="Tone3000 view">
-                <button class="resource-browser-segment active" id="resource-browser-tone3000-mode-search-tab" type="button" aria-pressed="true">Browse</button>
-                <button class="resource-browser-segment" id="resource-browser-tone3000-mode-audio-tab" type="button" aria-pressed="false" title="Match a guitar audio snippet against Tone3000 A2 captures">By Audio</button>
-                <button class="resource-browser-segment" id="resource-browser-tone3000-mode-favorites-tab" type="button" aria-pressed="false" title="Sign in with Tone3000 to view your favourites">Favourites</button>
+              <div class="resource-browser-segmented resource-browser-tone3000-mode-tabs" role="group" aria-label="{{library.tone3000View}}">
+                <button class="resource-browser-segment active" id="resource-browser-tone3000-mode-search-tab" type="button" aria-pressed="true">{{common.browse}}</button>
+                <button class="resource-browser-segment" id="resource-browser-tone3000-mode-audio-tab" type="button" aria-pressed="false" title="{{library.matchAGuitarAudioSnippet}}">{{common.byAudio}}</button>
+                <button class="resource-browser-segment" id="resource-browser-tone3000-mode-favorites-tab" type="button" aria-pressed="false" title="{{common.signInWithTone3000To}}">{{common.favourites}}</button>
               </div>
               <div class="resource-browser-tone3000-search-controls" id="resource-browser-tone3000-search-controls">
-                <input type="text" id="resource-browser-tone3000-search" placeholder="Search amps and pedals…" />
-                <button class="btn btn-primary" id="resource-browser-tone3000-search-btn" type="button">Search</button>
+                <input type="text" id="resource-browser-tone3000-search" placeholder="{{library.searchAmpsAndPedals}}" />
+                <button class="btn btn-primary" id="resource-browser-tone3000-search-btn" type="button">{{common.search}}</button>
                 <select id="resource-browser-tone3000-category">
-                  <option value="amp" selected>Amps</option>
-                  <option value="pedal">Pedals (FX)</option>
-                  <option value="preamp">Preamps</option>
-                  <option value="full-rig">Full Rigs</option>
+                  <option value="amp" selected>{{common.amps}}</option>
+                  <option value="pedal">{{common.pedalsFx}}</option>
+                  <option value="preamp">{{common.preamps}}</option>
+                  <option value="full-rig">{{common.fullRigs}}</option>
                 </select>
                 <select id="resource-browser-tone3000-sort">
-                  <option value="popular" selected>Popular</option>
-                  <option value="recent">Recent</option>
-                  <option value="trending">Trending</option>
+                  <option value="popular" selected>{{common.popular}}</option>
+                  <option value="recent">{{common.recent}}</option>
+                  <option value="trending">{{common.trending}}</option>
                 </select>
-                <select id="resource-browser-tone3000-architecture" aria-label="Architecture" title="Architecture">
+                <select id="resource-browser-tone3000-architecture" aria-label="{{common.architecture}}" title="{{common.architecture}}">
                   <option value="2" selected>A2</option>
                   <option value="1">A1</option>
-                  <option value="custom">Custom</option>
-                  <option value="all">Any</option>
+                  <option value="custom">{{common.custom}}</option>
+                  <option value="all">{{common.any}}</option>
                 </select>
               </div>
             </div>
@@ -111,16 +111,16 @@
             <div id="resource-browser-tone3000-pagination" class="resource-browser-pagination">
               <div class="resource-browser-pagination-meta">
                 <span id="resource-browser-tone3000-results-age" class="resource-browser-results-age" aria-live="polite"></span>
-                <button class="resource-browser-page-btn" id="resource-browser-tone3000-refresh" type="button" title="Fetch these results from Tone3000 again">Refresh</button>
+                <button class="resource-browser-page-btn" id="resource-browser-tone3000-refresh" type="button" title="{{tone3000.fetchTheseResultsFromTone3000}}">{{common.refresh}}</button>
               </div>
               <div class="resource-browser-pagination-nav" id="resource-browser-tone3000-pagination-nav">
                 <button class="resource-browser-page-btn" id="resource-browser-tone3000-prev" type="button">
                   <ssg-icon name="ui-chevron-left" width="16" height="16"></ssg-icon>
-                  Prev
+                  {{common.prev}}
                 </button>
-                <span id="resource-browser-tone3000-page-label">Page 1</span>
+                <span id="resource-browser-tone3000-page-label">{{common.page1}}</span>
                 <button class="resource-browser-page-btn" id="resource-browser-tone3000-next" type="button">
-                  Next
+                  {{common.next}}
                   <ssg-icon name="ui-chevron-right" width="16" height="16"></ssg-icon>
                 </button>
               </div>
@@ -128,9 +128,9 @@
           </div>
         </div>
         <div class="modal-footer">
-          <span class="resource-browser-footer-hint">Select an item to preview it in the current signal chain, double click to select and return to the effect.</span>
-          <button class="btn btn-secondary" id="resource-browser-cancel">Cancel</button>
-          <button class="btn btn-primary" id="resource-browser-select" disabled>OK</button>
+          <span class="resource-browser-footer-hint">{{library.selectAnItemToPreview}}</span>
+          <button class="btn btn-secondary" id="resource-browser-cancel">{{common.cancel}}</button>
+          <button class="btn btn-primary" id="resource-browser-select" disabled>{{common.ok}}</button>
         </div>
       </div>
     </div>
@@ -138,21 +138,21 @@
     <div id="resource-browser-edit-popover" class="resource-browser-edit-popover" hidden>
       <div class="resource-browser-edit-popover-card" role="dialog" aria-modal="true" aria-labelledby="resource-browser-edit-title">
         <div class="resource-browser-edit-popover-header">
-          <h4 id="resource-browser-edit-title">Edit</h4>
+          <h4 id="resource-browser-edit-title">{{common.edit}}</h4>
         </div>
         <div class="resource-browser-edit-popover-body">
-          <label for="resource-browser-edit-name">Name</label>
-          <input id="resource-browser-edit-name" type="text" placeholder="Name" />
-          <label for="resource-browser-edit-category">Category</label>
-          <input id="resource-browser-edit-category" type="text" placeholder="Category" />
+          <label for="resource-browser-edit-name">{{common.name}}</label>
+          <input id="resource-browser-edit-name" type="text" placeholder="{{common.name}}" />
+          <label for="resource-browser-edit-category">{{common.category}}</label>
+          <input id="resource-browser-edit-category" type="text" placeholder="{{common.category}}" />
           <datalist id="resource-browser-ir-categories"><option value="cab"></option><option value="reverb"></option></datalist>
-          <label for="resource-browser-edit-tags">Tags</label>
+          <label for="resource-browser-edit-tags">{{common.tags}}</label>
           <div id="resource-browser-edit-tags-pills"></div>
-          <input id="resource-browser-edit-tags" type="text" placeholder="Comma-separated tags" hidden />
+          <input id="resource-browser-edit-tags" type="text" placeholder="{{common.commaSeparatedTags}}" hidden />
         </div>
         <div class="resource-browser-edit-popover-actions">
-          <button class="btn btn-secondary" id="resource-browser-edit-cancel" type="button">Cancel</button>
-          <button class="btn btn-primary" id="resource-browser-edit-save" type="button">Save</button>
+          <button class="btn btn-secondary" id="resource-browser-edit-cancel" type="button">{{common.cancel}}</button>
+          <button class="btn btn-primary" id="resource-browser-edit-save" type="button">{{common.save}}</button>
         </div>
       </div>
     </div>

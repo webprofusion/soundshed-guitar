@@ -21,6 +21,7 @@ import { renderMixerPanel } from "../views.js";
 import { presetChooserLabel, presetSearchElement } from "./dom.js";
 import { requestPresetUIRender } from "./refresh.js";
 import { AppSetting } from "../generated/appConfig.js";
+import { tr } from "../i18n.js";
 
 export type PresetSourceFilter = "all" | "user" | "factory";
 
@@ -144,5 +145,5 @@ export function populatePresetDropdown(): void {
 export function updatePresetDropdownSelection(): void {
   if (!presetChooserLabel) return;
   const preset = uiState.presetCache.get(uiState.activePresetId ?? "") ?? null;
-  presetChooserLabel.textContent = preset?.name ?? "Select Preset";
+  presetChooserLabel.textContent = preset?.name ?? tr("presets.selectPreset");
 }

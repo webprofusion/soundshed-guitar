@@ -19,13 +19,14 @@ import type { PresetFolder } from "../types.js";
 import { presetFolderDeleteButton, presetFolderRenameButton } from "./dom.js";
 import { filterPresets } from "./filter.js";
 import { escapeHtml } from "../utils.js";
+import { tr } from "../i18n.js";
 
 export function populatePresetFolderSelect(select: HTMLSelectElement | null, selectedId?: string | null): void {
   if (!select) return;
 
   const folders = sortPresetFoldersAlphabetically(uiState.presetFolders ?? []);
   const options: Array<{ id: string; label: string }> = [
-    { id: PRESET_FOLDER_ALL_ID, label: "All Presets" },
+    { id: PRESET_FOLDER_ALL_ID, label: tr("common.allPresets") },
   ];
 
   const buildOptions = (nodes: PresetFolder[], depth: number): void => {
@@ -138,7 +139,7 @@ export function movePresetFolder(folderId: string, targetParentId: string): void
 export function createFolder(name: string, parentId?: string): boolean {
   const trimmed = name.trim();
   if (!trimmed) {
-    showNotification("Folder name required", "Enter a folder name to create.");
+    showNotification(tr("presets.folderNameRequired"), tr("presets.enterAFolderNameTo"));
     return false;
   }
 
@@ -148,27 +149,27 @@ export function createFolder(name: string, parentId?: string): boolean {
     name: trimmed,
     parentId: parentId && parentId !== PRESET_FOLDER_ALL_ID ? parentId : "",
   });
-  showNotification("Folder created", trimmed);
+  showNotification(tr("library.folderCreated"), trimmed);
   return true;
 }
 
 export function renameFolder(folderId: string, nextName: string): boolean {
   const trimmed = nextName.trim();
   if (!trimmed) {
-    showNotification("Folder name required", "Enter a folder name to rename.");
+    showNotification(tr("presets.folderNameRequired"), tr("presets.enterAFolderNameToRename"));
     return false;
   }
 
   const folder = findFolderById(uiState.presetFolders ?? [], folderId);
   if (!folder) {
-    showNotification("Folder not found", "Select a valid folder to rename.");
+    showNotification(tr("library.folderNotFound"), tr("library.selectAValidFolderTo"));
     return false;
   }
 
   folder.name = trimmed;
   postMessage({ type: "renamePresetFolder", folderId, name: trimmed });
   filterPresets(presetSearchElement?.value ?? "");
-  showNotification("Folder renamed", trimmed);
+  showNotification(tr("library.folderRenamed"), trimmed);
   return true;
 }
 
@@ -176,7 +177,7 @@ export function deleteFolderById(folderId: string): boolean {
   const folders = uiState.presetFolders ?? [];
   const result = findFolderWithParent(folders, folderId);
   if (!result) {
-    showNotification("Folder not found", "Select a valid folder to delete.");
+    showNotification(tr("library.folderNotFound"), tr("library.selectAValidFolderToDelete"));
     return false;
   }
 
@@ -191,7 +192,7 @@ export function deleteFolderById(folderId: string): boolean {
   uiState.activePresetFolderId = PRESET_FOLDER_ALL_ID;
   filterPresets(presetSearchElement?.value ?? "");
   syncPresetFolderToolbarState();
-  showNotification("Folder deleted", result.folder.name);
+  showNotification(tr("library.folderDeleted"), result.folder.name);
   return true;
 }
 

@@ -9,6 +9,7 @@
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ParamFormat.h"
 #include "uiclient/PresetBrowse.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -272,7 +273,7 @@ std::string IndicatorTitle(const std::string& guitar, const std::string& convers
     const auto detail = !guitar.empty() && !conversion.empty() ? guitar + " (" + conversion + ")"
                         : !guitar.empty()                      ? guitar
                                                                : conversion;
-    return detail.empty() ? "Pickup Match on" : "Pickup Match on: " + detail;
+    return detail.empty() ? Tr("pickup.pickupMatchOn") : Tr("pickup.pickupMatchOn2", {{"value", detail}});
 }
 
 std::string IndicatorTitle(const ClientState& state)
@@ -283,12 +284,12 @@ std::string IndicatorTitle(const ClientState& state)
 
 std::string IndicatorAccessName(const ClientState& state)
 {
-    return IndicatorTitle(state) + ". Open its settings";
+    return Tr("pickup.openItsSettings", {{"title", IndicatorTitle(state)}});
 }
 
 std::string DeleteGuitarLabel(const EffectPresetInfo* current)
 {
-    return current != nullptr ? "Delete " + current->name : "Load a saved guitar to delete it";
+    return current != nullptr ? Tr("common.delete2", {{"name", current->name}}) : Tr("pickup.loadASavedGuitarTo");
 }
 
 std::string LayoutKey(const ClientState& state)

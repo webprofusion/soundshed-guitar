@@ -23,11 +23,12 @@ import { requestNodeParamsPanel } from "../render.js";
 import { buildResourceNavKey, pendingResourceNavSelections } from "../resourceControls.js";
 import { resolveResourceContextKey, resolveResourceNavigationCategoryHint } from "../resourceContext.js";
 import { nodeParamsPanelElement } from "../state.js";
+import { tr, trHtml } from "../../i18n.js";
 
 /** Rows drawn at once; a filter narrows a longer list. */
 const MAX_ROWS = 300;
 
-const SLOT_NAMES = ["IR A", "IR B"] as const;
+const SLOT_NAMES = [tr("common.irA"), tr("common.irB")] as const;
 
 const VIEW_LABELS: Record<NavigationView, string> = { library: "Library", folder: "Folder", tone3000: "Tone3000" };
 
@@ -80,7 +81,7 @@ function rowHtml(node: GraphNode, item: NavigationListItem): string {
   // A tone whose IRs have not been fetched is a row that fetches them, not one to load.
   if (item.tone3000 && !item.tone3000.modelId) {
     return `<li class="ir-slot-list-row is-tone" data-item-key="${key}">
-      <button type="button" class="ir-slot-list-tone-btn" data-item-key="${key}" title="Show this tone's IRs">
+      <button type="button" class="ir-slot-list-tone-btn" data-item-key="${key}" title="${trHtml("effects.showThisTonesIrs")}">
         <span class="ir-slot-list-row-name">${escapeHtml(item.label)}</span>
         <span class="ir-slot-list-row-detail">${escapeHtml(item.detail ?? "")}</span>
       </button>
@@ -89,10 +90,10 @@ function rowHtml(node: GraphNode, item: NavigationListItem): string {
   const loaded = loadedSlots(node, item);
   const badges = loaded.map((slot) => `<span class="ir-slot-list-row-loaded">${slot === 0 ? "A" : "B"}</span>`).join("");
   const assign = (slot: number) => {
-    const title = `Load into ${SLOT_NAMES[slot]}`;
+    const title = tr("effects.loadInto", { slot: SLOT_NAMES[slot] });
     return `<button type="button" class="ir-slot-list-assign" data-item-key="${key}" data-slot="${slot}" title="${escapeHtml(title)}" aria-label="${escapeHtml(`${title}: ${item.label}`)}">${slot === 0 ? "A" : "B"}</button>`;
   };
-  return `<li class="ir-slot-list-row${loaded.length ? " is-loaded" : ""}" data-item-key="${key}" title="Drag onto IR A or IR B">
+  return `<li class="ir-slot-list-row${loaded.length ? " is-loaded" : ""}" data-item-key="${key}" title="${trHtml("effects.dragOntoIrAOr")}">
     <span class="ir-slot-list-row-text">
       <span class="ir-slot-list-row-name">${escapeHtml(item.label)}</span>
       ${item.detail ? `<span class="ir-slot-list-row-detail">${escapeHtml(item.detail)}</span>` : ""}
@@ -105,10 +106,10 @@ function rowHtml(node: GraphNode, item: NavigationListItem): string {
 function rowsHtml(node: GraphNode, items: NavigationListItem[], query: string): string {
   const shown = filteredItems(items, query);
   if (!shown.length) {
-    return `<li class="ir-slot-list-empty">${items.length ? "No IRs match the filter." : "No IRs in this list."}</li>`;
+    return `<li class="ir-slot-list-empty">${items.length ? trHtml("effects.noIrsMatchTheFilter") : trHtml("effects.noIrsInThisList")}</li>`;
   }
   const more = shown.length > MAX_ROWS
-    ? `<li class="ir-slot-list-empty">Showing ${MAX_ROWS} of ${shown.length}. Filter to narrow the list.</li>`
+    ? `<li class="ir-slot-list-empty">${trHtml("effects.showingOfFilterToNarrow", { shown: MAX_ROWS, count: shown.length })}</li>`
     : "";
   return shown.slice(0, MAX_ROWS).map((item) => rowHtml(node, item)).join("") + more;
 }
@@ -121,7 +122,7 @@ export function buildIrSlotListHtml(node: GraphNode, preset: Preset): string {
   const nodeId = escapeHtml(node.id);
   if (!listOpen) {
     return `<div class="ir-slot-list" data-node-id="${nodeId}">
-      <button type="button" class="ir-slot-list-toggle" aria-expanded="false" title="Show the IR list: drag an IR onto IR A or IR B" aria-label="Show IR list">${renderIcon("ui-list", "ir-slot-list-toggle-icon")}</button>
+      <button type="button" class="ir-slot-list-toggle" aria-expanded="false" title="${trHtml("effects.showTheIrListDrag")}" aria-label="${trHtml("effects.showIrList")}">${renderIcon("ui-list", "ir-slot-list-toggle-icon")}</button>
     </div>`;
   }
 
@@ -130,16 +131,16 @@ export function buildIrSlotListHtml(node: GraphNode, preset: Preset): string {
   const listing = listings[state.sourceSlot];
   const sources = listings.map((sourceListing, slot) => {
     const active = slot === state.sourceSlot;
-    return `<button type="button" role="tab" class="ir-slot-list-source${active ? " is-active" : ""}" data-source-slot="${slot}" aria-selected="${active}" title="The list ${SLOT_NAMES[slot]}'s arrows step through">${SLOT_NAMES[slot]} · ${VIEW_LABELS[sourceListing.view]}</button>`;
+    return `<button type="button" role="tab" class="ir-slot-list-source${active ? " is-active" : ""}" data-source-slot="${slot}" aria-selected="${active}" title="${trHtml("effects.theListSArrowsStep", { slot: escapeHtml(SLOT_NAMES[slot]) })}">${SLOT_NAMES[slot]} · ${VIEW_LABELS[sourceListing.view]}</button>`;
   }).join("");
   return `<div class="ir-slot-list is-open" data-node-id="${nodeId}">
     <div class="ir-slot-list-header">
-      <div class="ir-slot-list-sources" role="tablist" aria-label="Whose list">${sources}</div>
-      <button type="button" class="ir-slot-list-toggle is-close" aria-expanded="true" title="Hide the IR list" aria-label="Hide IR list">${renderIcon("ui-close", "ir-slot-list-toggle-icon")}</button>
+      <div class="ir-slot-list-sources" role="tablist" aria-label="${trHtml("effects.whoseList")}">${sources}</div>
+      <button type="button" class="ir-slot-list-toggle is-close" aria-expanded="true" title="${trHtml("effects.hideTheIrList")}" aria-label="${trHtml("effects.hideIrList")}">${renderIcon("ui-close", "ir-slot-list-toggle-icon")}</button>
     </div>
     <div class="ir-slot-list-title" title="${escapeHtml(listing.title)}">${escapeHtml(listing.title)} <span class="ir-slot-list-count">${listing.items.length}</span></div>
-    <input type="search" class="ir-slot-list-search" placeholder="Filter" aria-label="Filter the IR list" value="${escapeHtml(state.query)}" />
-    <ul class="ir-slot-list-rows" aria-label="${escapeHtml(`${SLOT_NAMES[state.sourceSlot]}'s list`)}">${rowsHtml(node, listing.items, state.query)}</ul>
+    <input type="search" class="ir-slot-list-search" placeholder="${trHtml("common.filter")}" aria-label="${trHtml("effects.filterTheIrList")}" value="${escapeHtml(state.query)}" />
+    <ul class="ir-slot-list-rows" aria-label="${escapeHtml(tr("effects.sList", { sourceSlot: SLOT_NAMES[state.sourceSlot] }))}">${rowsHtml(node, listing.items, state.query)}</ul>
   </div>`;
 }
 

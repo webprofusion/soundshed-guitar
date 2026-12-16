@@ -7,6 +7,7 @@ import { bypassTargetLabel } from "./midiMapping.js";
 import type { AutomationTargetOption } from "./midiMapping.js";
 import { BUILTIN_EFFECTS, EffectTypeRegistry } from "./presetV2.js";
 import type { AutomationRegistryEntry } from "./types.js";
+import { tr } from "./i18n.js";
 
 /** Every address a custom slot can point at, grouped for the picker's optgroups. */
 export function buildTargetOptions(registry: AutomationRegistryEntry[]): AutomationTargetOption[] {
@@ -29,7 +30,7 @@ export function buildTargetOptions(registry: AutomationRegistryEntry[]): Automat
       opts.push({
         address: `node.${routing.type}.${param.key}`,
         label: `${routing.displayName || routing.type}: ${param.name || param.key}`,
-        group: "Signal Chain",
+        group: tr("common.signalChain"),
       });
     }
   }
@@ -74,5 +75,5 @@ export function deriveLabel(address: string, registry: AutomationRegistryEntry[]
     const paramName = param?.name || nodeMatch[2];
     return `${effName}: ${paramName}`;
   }
-  return "Custom";
+  return tr("common.custom");
 }

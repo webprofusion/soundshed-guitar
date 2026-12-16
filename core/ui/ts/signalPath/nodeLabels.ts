@@ -14,6 +14,7 @@ import { getLibraryResource } from "../resourceLibrary.js";
 import { getNodeResourceAtIndex, getResourceBaseName } from "./nodeResources.js";
 import { getLibraryResourceName, isNeuralModelNode } from "./nodeTypes.js";
 import { requestSignalPathRender } from "./render.js";
+import { tr, trHtml } from "../i18n.js";
 export const inferredNamArchitectureByResourceId = new Map<string, string>();
 
 export const pendingNamArchitectureResourceIds = new Set<string>();
@@ -75,7 +76,7 @@ export function normalizeArchitectureBadge(raw: string): string {
     return "A1";
   }
   if (normalized === "custom") {
-    return "Custom";
+    return tr("common.custom");
   }
   return "";
 }
@@ -249,7 +250,7 @@ export function getNodeNamCalibrationMetadataChip(node: GraphNode): string {
     return "";
   }
 
-  return `<span class="default-effect-shell-chip default-effect-shell-chip-calibration default-effect-shell-chip-calibration-complete" title="Loaded model includes both input and output calibration metadata (inputLevelDbu/outputLevelDbu).">Calibrated</span>`;
+  return `<span class="default-effect-shell-chip default-effect-shell-chip-calibration default-effect-shell-chip-calibration-complete" title="${trHtml("effects.loadedModelIncludesBothInput")}">${trHtml("effects.calibrated")}</span>`;
 }
 
 export function getMissingResourceEntries(node: GraphNode): Array<{ resourceType?: string; resourceId?: string; filePath?: string }> {
@@ -312,9 +313,9 @@ export function buildMissingResourceTooltip(entries: Array<{ resourceType?: stri
     if (entry.resourceType && entry.resourceId) {
       return `${entry.resourceType}:${entry.resourceId}`;
     }
-    return "Missing resource";
+    return tr("effects.missingResource");
   });
-  return `Missing resource file: ${details.join(", ")}`;
+  return tr("effects.missingResourceFile", { details: details.join(", ") });
 }
 
 /** The name the user gave a node, or "" while it shows its automatic name. */
@@ -333,8 +334,8 @@ export function getNodeDisplayName(node: GraphNode): string {
   const nodeId = typeof anyNode.id === "string" ? anyNode.id : "";
   const nodeType = typeof anyNode.type === "string" ? anyNode.type : "";
 
-  if (nodeId === "__input__" || nodeType === "input") return "Input";
-  if (nodeId === "__output__" || nodeType === "output") return "Output";
+  if (nodeId === "__input__" || nodeType === "input") return tr("common.input");
+  if (nodeId === "__output__" || nodeType === "output") return tr("common.output");
 
   // A name the user gave the node outranks every automatic one below.
   const userTitle = getNodeUserTitle(node);
@@ -384,14 +385,14 @@ export function hasCustomEffectModuleSelection(node: GraphNode): boolean {
 export function buildCustomEffectActionStatus(node: GraphNode): string {
   const linkedEntry = getLinkedCustomEffectEntry(node);
   if (linkedEntry?.name) {
-    return `Linked to ${linkedEntry.name} in My Custom Effects. You can also prompt a new revision for this node.`;
+    return tr("effects.linkedToInMyCustom", { name: linkedEntry.name });
   }
 
   if (hasCustomEffectModuleSelection(node)) {
-    return `Current module: ${getNodeResourceDisplayName(node, 0, "wasm") || "WASM module selected"}. Prompt a new module or save this one to My Custom Effects.`;
+    return tr("effects.currentModulePromptANew", { node: getNodeResourceDisplayName(node, 0, "wasm") || tr("effects.wasmModuleSelected") });
   }
 
-  return "Describe a Custom Effect to generate a new module for this node, then save or apply it here.";
+  return tr("effects.describeACustomEffectTo");
 }
 
 export function buildCustomEffectActions(node: GraphNode): string {

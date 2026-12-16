@@ -12,6 +12,7 @@ import type { FxPointerDragPayload } from "../fxLibrary/catalog.js";
 import { FxBrowser, preferredMarkTab } from "../fxLibrary/fxBrowser.js";
 import { getUiZoom } from "../pointerDrag.js";
 import { signalPathNodesElement } from "./state.js";
+import { trHtml } from "../i18n.js";
 
 /** The open chooser, if any. */
 let openDropdown: { close: () => void; reposition: () => void } | null = null;
@@ -33,9 +34,9 @@ function findReplacementAddButton(previous: HTMLElement): HTMLElement | null {
 
 const DROPDOWN_HTML = `
   <div class="fx-flyout-header">
-    <span class="fx-flyout-title" id="fx-flyout-title">Add Effect</span>
+    <span class="fx-flyout-title" id="fx-flyout-title">${trHtml("common.addEffect")}</span>
     <div class="fx-selector-search">
-      <input type="text" placeholder="Search effects…" aria-label="Search effects" />
+      <input type="text" placeholder="${trHtml("common.searchEffects")}" aria-label="${trHtml("effects.searchEffects")}" />
     </div>
   </div>
   <div class="fx-selector-content">

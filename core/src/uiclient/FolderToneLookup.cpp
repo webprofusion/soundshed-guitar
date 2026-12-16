@@ -6,6 +6,7 @@
 #include "uiclient/FolderToneLookup.h"
 
 #include "models/ContentHash.h"
+#include "uiclient/Strings.h"
 #include "uiclient/ToneService.h"
 #include "uiclient/UiClient.h"
 
@@ -633,14 +634,14 @@ EntryLookupNotice NoticeFor(const EntryLookupResult& result, const std::string& 
 {
     if (!result.error.empty())
     {
-        return {"Tone3000 lookup failed", result.error, true};
+        return {Tr("library.tone3000LookupFailed"), result.error, true};
     }
 
     if (!result.found)
     {
-        return {"Not on Tone3000",
-                "no Tone3000 model has the same " + std::string(resourceType == "ir" ? "samples" : "weights") +
-                    " as \"" + entryName + "\"",
+        return {Tr("tone3000.notOnTone3000"),
+                Tr("tone3000.noTone3000ModelHasThe",
+                   {{"what", std::string(resourceType == "ir" ? "samples" : "weights")}, {"name", entryName}}),
                 false};
     }
 
@@ -653,10 +654,10 @@ EntryLookupNotice NoticeFor(const EntryLookupResult& result, const std::string& 
 
     if (result.others > 0)
     {
-        body += " (" + std::to_string(result.others) + " other upload" + (result.others == 1 ? "" : "s") + " share it)";
+        body += Tr("tone3000.otherUploadsShareIt", {{"count", result.others}});
     }
 
-    return {"Found on Tone3000", body, false};
+    return {Tr("tone3000.foundOnTone3000"), body, false};
 }
 
 void FolderToneLookup::FileDone(bool found)

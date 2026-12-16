@@ -2,6 +2,7 @@ import { EffectGuids } from "./effectGuids.js";
 import { getCompositeLibrary } from "./compositeEffects.js";
 import { uiState } from "./state.js";
 import type { Preset, SignalGraph } from "./types.js";
+import { tr } from "./i18n.js";
 
 export interface BlendUsage {
   inCurrentSignalChain: boolean;
@@ -136,6 +137,6 @@ export function formatBlendUsageReason(usage: BlendUsage): string | null {
   }
   const joined = parts.length === 1
     ? parts[0]
-    : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  return `Blend is used by ${joined}.`;
+    : tr("blends.and", { slice: parts.slice(0, -1).join(", "), count: parts[parts.length - 1] });
+  return tr("blends.blendIsUsedBy", { joined });
 }

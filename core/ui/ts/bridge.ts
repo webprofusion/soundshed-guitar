@@ -3,6 +3,7 @@ import { appendLog } from "./logging.js";
 import type { NodeLoudnessSource } from "./nodeLoudness.js";
 import { setPresetDirty, uiState } from "./state.js";
 import type { ResourceRef } from "./types.js";
+import { tr } from "./i18n.js";
 
 const NAMBridge = {
   postMessage(message: unknown): void {
@@ -469,7 +470,7 @@ export function saveCompositePreset(name: string, description?: string, tags?: s
     tags: Array.isArray(tags) ? tags : [],
     ...(id ? { id } : {}),
   });
-  appendLog(`saveCompositePreset → ${name}${id ? ` (updating ${id})` : ""}`);
+  appendLog(`saveCompositePreset → ${name}${id ? tr("app.updating", { value: id }) : ""}`);
 }
 
 export function loadCompositePreset(id: string): void {

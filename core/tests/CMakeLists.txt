@@ -217,6 +217,7 @@ set(TEST_SOURCES
     Tone3000EntryLookupTests.cpp
     LibraryManagerTagTests.cpp
     ModelsIrsTests.cpp
+    UiStringsTests.cpp
     TransposeBenchmark.cpp
     TransposeEffectTests.cpp
     WahEffectTests.cpp
@@ -377,6 +378,9 @@ target_link_libraries(PickupMatchClientTests PRIVATE SoundshedUiClient)
 # Custom effect layouts as the native UIs read them, checked against the web UI's own fixtures.
 target_link_libraries(UiClientLayoutTests PRIVATE SoundshedUiClient)
 target_compile_definitions(UiClientLayoutTests PRIVATE GUITARFX_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../ui")
+# The native UIs' text lookup (uiclient/Strings.h), against the cases the web UI's is checked with.
+target_link_libraries(UiStringsTests PRIVATE SoundshedUiClient)
+target_compile_definitions(UiStringsTests PRIVATE GUITARFX_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../ui")
 # The layout designer's edits on a layout's JSON (uiclient/LayoutEditing.h), as the web designer's.
 target_link_libraries(LayoutEditingClientTests PRIVATE SoundshedUiClient)
 # The splitter's routing line as Nano Q words it (uiclient/SplitRouting.h), against splitBranches.ts.

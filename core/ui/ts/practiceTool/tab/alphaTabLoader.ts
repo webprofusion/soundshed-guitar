@@ -10,6 +10,7 @@
  */
 
 import type * as AlphaTabModule from "@coderline/alphatab";
+import { tr } from "../../i18n.js";
 
 export type AlphaTabNamespace = typeof AlphaTabModule;
 
@@ -48,7 +49,7 @@ export function loadAlphaTab(): Promise<AlphaTabNamespace> {
     script.onerror = () => {
       loading = null;
       script.remove();
-      reject(new Error("The tablature renderer could not be loaded"));
+      reject(new Error(tr("practice.theTablatureRendererCouldNot")));
     };
     document.head.appendChild(script);
   });

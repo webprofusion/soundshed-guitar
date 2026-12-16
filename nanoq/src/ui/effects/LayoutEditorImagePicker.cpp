@@ -4,6 +4,7 @@
 
 #include "ui/effects/LayoutEditor.h"
 
+#include "ui/UiText.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 #include "uiclient/EffectLayouts.h"
@@ -24,13 +25,18 @@ struct CategoryTab
     const char* label;
 };
 
-constexpr CategoryTab kCategories[] = {
-    {"all", "All"}, {"knob", "Knob"}, {"background", "Background"}, {"switch", "Switch"}, {"general", "Misc"},
-};
+const auto& Categories()
+{
+    static const CategoryTab kCategories[] = {
+        {"all", Tr("common.all")},        {"knob", Tr("common.knob")},     {"background", Tr("layouts.background")},
+        {"switch", Tr("layouts.switch")}, {"general", Tr("layouts.misc")},
+    };
+    return kCategories;
+}
 
 std::string CategoryLabel(const std::string& id)
 {
-    for (const auto& cat : kCategories)
+    for (const auto& cat : Categories())
     {
         if (id == cat.id)
         {
@@ -38,7 +44,7 @@ std::string CategoryLabel(const std::string& id)
         }
     }
 
-    return "Misc";
+    return Tr("layouts.misc");
 }
 
 std::string LowerText(std::string s)
@@ -184,7 +190,7 @@ class ImagePickerItem final : public Pressable
 
         if (mRef.factory)
         {
-            facts += " \xC2\xB7 Factory";
+            facts += Tr("common.factory3");
         }
 
         FillText(cnv, facts, Font(Weight::Regular).size(10.5f), mTheme.TextMuted(),
@@ -227,7 +233,7 @@ Ptr Shell::BuildLayoutImagePickerRow(const std::string& label, const std::string
                                      const std::string& currentImageId,
                                      std::function<void(const std::string& imageId)> onPick, bool allowClear)
 {
-    std::string display = "None";
+    std::string display = Tr("common.none");
 
     if (!currentImageId.empty())
     {
@@ -246,7 +252,7 @@ Ptr Shell::BuildLayoutImagePickerRow(const std::string& label, const std::string
     pickBtn->Size(110.0f, 26.0f).Label(display, 11.0f);
     pickBtn->AccessName(label + ": " + display);
     pickBtn->onClick = [this, label, purpose, currentImageId, onPick, allowClear] {
-        OpenLayoutImagePicker("Choose " + label, purpose, currentImageId, onPick, allowClear);
+        OpenLayoutImagePicker(Tr("common.choose", {{"label", label}}), purpose, currentImageId, onPick, allowClear);
     };
 
     std::vector<Ptr> parts;
@@ -270,8 +276,8 @@ Ptr Shell::BuildLayoutImagePickerRow(const std::string& label, const std::string
     {
         auto clearBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-close", IconButton::Look::Boxed);
         clearBtn->Size(24.0f, 26.0f).IconSize(11.0f);
-        clearBtn->AccessName("Clear " + label);
-        clearBtn->Tooltip("Clear image");
+        clearBtn->AccessName(Tr("common.clear2", {{"label", label}}));
+        clearBtn->Tooltip(Tr("layouts.clearImage"));
         clearBtn->onClick = [onPick] {
             if (onPick)
             {
@@ -343,7 +349,7 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
         // Category tabs bar.
         std::vector<Ptr> tabRow;
 
-        for (const auto& tab : kCategories)
+        for (const auto& tab : Categories())
         {
             const bool active = ps->activeCategory == tab.id;
             const int count = counts.count(tab.id) ? counts[tab.id] : 0;
@@ -391,7 +397,7 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
         if (allowClear && !currentImageId.empty())
         {
             auto noneBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-close", IconButton::Look::Boxed);
-            noneBtn->Size(130.0f, 28.0f).IconSize(11.0f).Label("No image", 11.5f);
+            noneBtn->Size(130.0f, 28.0f).IconSize(11.0f).Label(Tr("layouts.noImage"), 11.5f);
             noneBtn->onClick = [this, onPick] {
                 CloseOverlay();
 
@@ -438,7 +444,7 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
                     // File under a category (click/keyboard equivalent of web's drag-to-tab).
                     auto catBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
                     catBtn->Size(72.0f, 24.0f).Label(CategoryLabel(cat), 10.5f).Caret(true);
-                    catBtn->Tooltip("File image under category");
+                    catBtn->Tooltip(Tr("layouts.fileImageUnderCategory"));
                     catBtn->onClick = [this, imageId = ref->imageId, cat, render,
                                        weak = std::weak_ptr<IconButton>(catBtn)] {
                         const auto self = weak.lock();
@@ -450,7 +456,7 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
 
                         std::vector<MenuItem> items;
 
-                        for (const auto& opt : kCategories)
+                        for (const auto& opt : Categories())
                         {
                             if (std::string(opt.id) == "all")
                             {
@@ -480,20 +486,19 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
             }
         };
 
-        appendGroup("YOUR IMAGES", userImgs);
-        appendGroup("FACTORY", factoryImgs);
+        appendGroup(TrUpper("layouts.yourImages"), userImgs);
+        appendGroup(TrUpper("common.factory"), factoryImgs);
 
         if (userImgs.empty() && factoryImgs.empty())
         {
             listRows.push_back(VGap(12));
-            auto empty = std::make_shared<Text>(
-                mTheme, "No images in this category yet. Use Browse file\xE2\x80\xA6 to add one.", 12.0f);
+            auto empty = std::make_shared<Text>(mTheme, Tr("layouts.noImagesInThisCategory"), 12.0f);
             empty->Colour(mTheme.ModalTextMuted());
             listRows.push_back(FixedHeight(24.0f, Middle(empty)));
         }
 
         auto browseBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        browseBtn->Size(116.0f, 32.0f).Label("Browse file\xE2\x80\xA6", 12.0f);
+        browseBtn->Size(116.0f, 32.0f).Label(Tr("common.browseFile"), 12.0f);
         browseBtn->onClick = [this, ps, purpose, onPick] {
             const std::string targetPurpose =
                 ps->activeCategory != "all" ? ps->activeCategory : (purpose.empty() ? "general" : purpose);
@@ -508,7 +513,7 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
         parts.title = title;
         parts.body = std::move(body);
         parts.footerLeft = Middle(browseBtn);
-        parts.actions = {DialogButton("Close", [this] { CloseOverlay(); }, false)};
+        parts.actions = {DialogButton(Tr("common.close"), [this] { CloseOverlay(); }, false)};
         parts.width = 540.0f;
         parts.height = 540.0f;
         parts.stretch = true;

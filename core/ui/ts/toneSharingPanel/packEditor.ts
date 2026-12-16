@@ -18,6 +18,7 @@ import { uploadToneSharingAsset } from "./itemUpload.js";
 import { toneSharingState } from "./state.js";
 import type { ToneSharingItem, ToneSharingPack, ToneSharingPackDetails } from "./types.js";
 import { escapeHtml } from "../utils.js";
+import { tr, trHtml } from "../i18n.js";
 
 let publishPackInFlight = false;
 
@@ -45,14 +46,14 @@ export function setPublishPackBusy(busy: boolean, message?: string): void {
     progress.style.display = busy ? "flex" : "none";
     const label = progress.querySelector<HTMLElement>(".tone-sharing-progress-label");
     if (label) {
-      label.textContent = message ?? "Working...";
+      label.textContent = message ?? tr("toneSharing.working");
     }
   }
 }
 
 /** Empties the form and sets the item list's heading for the kind of pack being made. */
 function resetPackModal(itemsLabel: string, itemsHint: string): void {
-  setPublishPackBusy(false, "Publishing pack...");
+  setPublishPackBusy(false, tr("toneSharing.publishingPack"));
   const titleEl = element<HTMLInputElement>("tone-sharing-pack-title");
   const descEl = element<HTMLTextAreaElement>("tone-sharing-pack-description");
   const imageEl = element<HTMLInputElement>("tone-sharing-pack-image");
@@ -71,7 +72,7 @@ export async function openPackModal(packId?: string, preCheckItemId?: string): P
   if (!modal) {
     return;
   }
-  resetPackModal("My Published Presets", "Check presets to include in this pack");
+  resetPackModal(tr("toneSharing.myPublishedPresets"), tr("toneSharing.checkPresetsToIncludeIn"));
 
   const titleEl = element<HTMLInputElement>("tone-sharing-pack-title");
   const descEl = element<HTMLTextAreaElement>("tone-sharing-pack-description");
@@ -80,8 +81,8 @@ export async function openPackModal(packId?: string, preCheckItemId?: string): P
   let checkedItemIds = new Set<string>(preCheckItemId ? [preCheckItemId] : []);
 
   if (packId) {
-    if (titleHeader) titleHeader.textContent = "Edit Pack";
-    setText("tone-sharing-pack-status", "Loading...");
+    if (titleHeader) titleHeader.textContent = tr("common.editPack");
+    setText("tone-sharing-pack-status", tr("common.loading2"));
     try {
       const details = await apiFetch<ToneSharingPackDetails>(`/packs/${packId}`);
       if (titleEl) titleEl.value = details.pack.title;
@@ -91,10 +92,10 @@ export async function openPackModal(packId?: string, preCheckItemId?: string): P
         checkedItemIds.add(preCheckItemId);
       }
     } catch (error) {
-      setText("tone-sharing-pack-status", `Load failed: ${(error as Error).message}`);
+      setText("tone-sharing-pack-status", tr("common.loadFailed", { message: (error as Error).message }));
     }
   } else {
-    if (titleHeader) titleHeader.textContent = "Create Pack";
+    if (titleHeader) titleHeader.textContent = tr("common.createPack");
   }
 
   renderPackItemSelection(toneSharingState.myItems, checkedItemIds);
@@ -118,13 +119,13 @@ export async function openFolderPackModal(
   if (!modal) {
     return;
   }
-  resetPackModal(`Presets in ${folderName}`, "Presets not yet on Tone Sharing are uploaded as drafts");
+  resetPackModal(tr("toneSharing.presetsIn", { folderName }), tr("toneSharing.presetsNotYetOnTone"));
   const titleEl = element<HTMLInputElement>("tone-sharing-pack-title");
   if (titleEl) titleEl.value = folderName;
-  setText("tone-sharing-pack-modal-title", "Create Pack from Folder");
+  setText("tone-sharing-pack-modal-title", tr("toneSharing.createPackFromFolder"));
   const itemsHost = element<HTMLElement>("tone-sharing-pack-items");
   if (itemsHost) itemsHost.innerHTML = "";
-  setText("tone-sharing-pack-status", "Loading your presets on Tone Sharing...");
+  setText("tone-sharing-pack-status", tr("toneSharing.loadingYourPresetsOnTone"));
   modal.style.display = "flex";
 
   try {
@@ -132,7 +133,7 @@ export async function openFolderPackModal(
     renderFolderPackSelection();
     setText("tone-sharing-pack-status", "");
   } catch (error) {
-    setText("tone-sharing-pack-status", `Load failed: ${(error as Error).message}`);
+    setText("tone-sharing-pack-status", tr("common.loadFailed", { message: (error as Error).message }));
   }
 }
 
@@ -157,7 +158,7 @@ export async function loadMyDraftPacksForSelect(): Promise<void> {
     const data = await apiFetch<{ packs: ToneSharingPack[] }>("/packs/me/list");
     const drafts = data.packs.filter((p) => p.moderationStatus === "draft");
     select.innerHTML =
-      `<option value="">Or add to existing draft pack…</option>` +
+      `<option value="">${trHtml("toneSharing.orAddToExistingDraft")}</option>` +
       drafts.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title)}</option>`).join("");
   } catch {
   }
@@ -188,7 +189,7 @@ export async function savePack(publish: boolean): Promise<void> {
     return;
   }
   if (!toneSharingState.user) {
-    setText("tone-sharing-pack-status", "Sign in first.");
+    setText("tone-sharing-pack-status", tr("toneSharing.signInFirst"));
     return;
   }
 
@@ -197,7 +198,7 @@ export async function savePack(publish: boolean): Promise<void> {
   const imageFile = element<HTMLInputElement>("tone-sharing-pack-image")?.files?.[0] ?? null;
 
   if (!title) {
-    setText("tone-sharing-pack-status", "Pack title is required.");
+    setText("tone-sharing-pack-status", tr("toneSharing.packTitleIsRequired"));
     return;
   }
 
@@ -209,7 +210,7 @@ export async function savePack(publish: boolean): Promise<void> {
   const checkedPresetCount = document.querySelectorAll("#tone-sharing-pack-items input[data-pack-preset-id]:checked").length;
 
   if ((folderPack ? checkedPresetCount : checkedItemIds.length) === 0) {
-    setText("tone-sharing-pack-status", "Select at least one preset.");
+    setText("tone-sharing-pack-status", tr("toneSharing.selectAtLeastOnePreset"));
     return;
   }
 
@@ -219,17 +220,17 @@ export async function savePack(publish: boolean): Promise<void> {
     try {
       sameTitle = await findMyPackByTitle(title);
     } catch (error) {
-      setText("tone-sharing-pack-status", `Could not check your packs: ${(error as Error).message}`);
+      setText("tone-sharing-pack-status", tr("toneSharing.couldNotCheckYourPacks", { message: (error as Error).message }));
       return;
     }
     if (sameTitle) {
       const update = await showConfirm(
-        `You already have a pack called "${sameTitle.title}".\n\nUpdate it with these presets? Its link and downloads are kept, and presets you have not checked are taken out of it.\n\nTo make a separate pack, give it a different title.`,
-        "Update Pack",
-        { ok: "Update" },
+        tr("toneSharing.youAlreadyHaveAPack", { title: sameTitle.title }),
+        tr("toneSharing.updatePack"),
+        { ok: tr("common.update") },
       );
       if (!update) {
-        setText("tone-sharing-pack-status", "Not saved.");
+        setText("tone-sharing-pack-status", tr("toneSharing.notSaved"));
         return;
       }
       editingPackId = sameTitle.id;
@@ -241,7 +242,7 @@ export async function savePack(publish: boolean): Promise<void> {
     try {
       await ensurePublishConsent();
     } catch (error) {
-      setText("tone-sharing-pack-status", `${publish ? "Publish" : "Save"} cancelled: ${(error as Error).message}`);
+      setText("tone-sharing-pack-status", tr("toneSharing.cancelled", { publish: publish ? tr("common.publish") : tr("common.save"), message: (error as Error).message }));
       return;
     }
   }
@@ -249,10 +250,10 @@ export async function savePack(publish: boolean): Promise<void> {
   // Uploading a folder's presets takes a while, so a draft save locks the form too.
   const busy = publish || uploadCount > 0;
   if (busy) {
-    setPublishPackBusy(true, publish ? (editingPackId ? "Submitting pack for approval..." : "Publishing pack...") : "Saving pack...");
+    setPublishPackBusy(true, publish ? (editingPackId ? tr("toneSharing.submittingPackForApproval") : tr("toneSharing.publishingPack")) : tr("toneSharing.savingPack"));
   }
 
-  setText("tone-sharing-pack-status", editingPackId ? "Saving..." : "Creating pack...");
+  setText("tone-sharing-pack-status", editingPackId ? tr("common.saving") : tr("toneSharing.creatingPack"));
 
   try {
     const itemIds = folderPack
@@ -285,7 +286,7 @@ export async function savePack(publish: boolean): Promise<void> {
         // Made since the check above (another device): save again and it is updated.
         if (error instanceof ToneSharingApiError && error.code === "PACK_EXISTS" && typeof error.details.packId === "string") {
           editingPackId = error.details.packId;
-          throw new Error(`${error.message} Press ${publish ? "Publish" : "Save"} again to update it.`);
+          throw new Error(tr("toneSharing.pressAgainToUpdateIt", { message: error.message, publish: publish ? tr("common.publish") : tr("common.save") }));
         }
         throw error;
       }
@@ -308,22 +309,22 @@ export async function savePack(publish: boolean): Promise<void> {
       const published = await apiFetch<{ moderationStatus?: string }>(`/packs/${packId}/publish`, { method: "POST" });
       const live = (published?.moderationStatus ?? "approved") === "approved";
       const outcome = updatingPack
-        ? (live ? "Published pack updated." : "Pack updated and submitted for review. It is listed once a moderator approves it.")
-        : (live ? "Pack published." : "Pack submitted for review. It is listed once a moderator approves it.");
+        ? (live ? tr("toneSharing.publishedPackUpdated") : tr("toneSharing.packUpdatedAndSubmittedFor"))
+        : (live ? tr("toneSharing.packPublished") : tr("toneSharing.packSubmittedForReviewIt"));
       setText("tone-sharing-pack-status", outcome);
       setUploadStatus(outcome);
-      setPublishPackBusy(false, "Publishing pack...");
+      setPublishPackBusy(false, tr("toneSharing.publishingPack"));
       closePackModal(true);
     } else {
-      setText("tone-sharing-pack-status", "Draft saved.");
+      setText("tone-sharing-pack-status", tr("toneSharing.draftSaved"));
     }
 
     await Promise.all([loadBrowse({ force: true }), loadMine()]);
   } catch (error) {
-    setText("tone-sharing-pack-status", `${publish ? "Publish" : "Save"} failed: ${(error as Error).message}`);
+    setText("tone-sharing-pack-status", tr("common.failed", { action: publish ? tr("common.publish") : tr("common.save"), message: (error as Error).message }));
   } finally {
     if (busy) {
-      setPublishPackBusy(false, "Publishing pack...");
+      setPublishPackBusy(false, tr("toneSharing.publishingPack"));
     }
   }
 }
@@ -335,7 +336,7 @@ export function renderPackItemSelection(items: ToneSharingItem[], checked = new 
   }
 
   if (!items.length) {
-    host.innerHTML = `<div class="tone-sharing-select-item">No published presets yet. Publish a preset first.</div>`;
+    host.innerHTML = `<div class="tone-sharing-select-item">${trHtml("toneSharing.noPublishedPresetsYetPublish")}</div>`;
     return;
   }
 

@@ -1,6 +1,7 @@
 // ToneServicePublish.cpp - Publishing presets and authoring packs on Soundshed's tone sharing
 // service (core/ui/ts/toneSharingPanel/ itemUpload.ts, consent.ts, publish.ts, packEditor.ts).
 
+#include "uiclient/Strings.h"
 #include "uiclient/ToneService.h"
 
 #include <chrono>
@@ -135,7 +136,7 @@ void ToneService::UploadAsset(const std::string& kind, const std::string& mimeTy
          [this, resolvedMime, bytes, cb = std::move(callback)](const Response& initResp) {
              if (!initResp.ok)
              {
-                 cb({}, initResp.error.empty() ? "Upload init failed" : initResp.error);
+                 cb({}, initResp.error.empty() ? Tr("toneSharing.uploadInitFailed") : initResp.error);
                  return;
              }
 
@@ -146,7 +147,7 @@ void ToneService::UploadAsset(const std::string& kind, const std::string& mimeTy
 
              if (uploadId.empty())
              {
-                 cb({}, "Upload init returned no uploadId");
+                 cb({}, Tr("toneSharing.uploadInitReturnedNoUploadid"));
                  return;
              }
 
@@ -154,7 +155,7 @@ void ToneService::UploadAsset(const std::string& kind, const std::string& mimeTy
                        [this, uploadId, cb](const Response& putResp) {
                            if (!putResp.ok)
                            {
-                               cb({}, putResp.error.empty() ? "Upload failed" : putResp.error);
+                               cb({}, putResp.error.empty() ? Tr("toneSharing.uploadFailed2") : putResp.error);
                                return;
                            }
 
@@ -162,7 +163,8 @@ void ToneService::UploadAsset(const std::string& kind, const std::string& mimeTy
                                 [cb](const Response& completeResp) {
                                     if (!completeResp.ok)
                                     {
-                                        cb({}, completeResp.error.empty() ? "Upload complete failed" : completeResp.error);
+                                        cb({}, completeResp.error.empty() ? Tr("toneSharing.uploadCompleteFailed")
+                                                                          : completeResp.error);
                                         return;
                                     }
 
@@ -174,7 +176,7 @@ void ToneService::UploadAsset(const std::string& kind, const std::string& mimeTy
 
                                     if (assetId.empty())
                                     {
-                                        cb({}, "Upload complete returned no assetId");
+                                        cb({}, Tr("toneSharing.uploadCompleteReturnedNoAssetid"));
                                         return;
                                     }
 
@@ -189,14 +191,14 @@ void ToneService::CheckPublishConsent(
 {
     if (!HasSession())
     {
-        callback(std::nullopt, "Sign in first.");
+        callback(std::nullopt, Tr("toneSharing.signInFirst"));
         return;
     }
 
     Get(tones::kConsentStatusPath, [this, cb = std::move(callback)](const Response& r) {
         if (!r.ok)
         {
-            cb(std::nullopt, r.error.empty() ? "Could not check publishing terms." : r.error);
+            cb(std::nullopt, r.error.empty() ? Tr("toneSharing.couldNotCheckPublishingTerms") : r.error);
             return;
         }
 
@@ -228,7 +230,7 @@ void ToneService::AcceptPublishConsent(
 {
     if (!HasSession())
     {
-        callback(std::nullopt, "Sign in first.");
+        callback(std::nullopt, Tr("toneSharing.signInFirst"));
         return;
     }
 
@@ -236,7 +238,7 @@ void ToneService::AcceptPublishConsent(
          [this, cb = std::move(callback)](const Response& r) {
              if (!r.ok)
              {
-                 cb(std::nullopt, r.error.empty() ? "Could not record publishing consent." : r.error);
+                 cb(std::nullopt, r.error.empty() ? Tr("toneSharing.couldNotRecordPublishingConsent") : r.error);
                  return;
              }
 
@@ -299,7 +301,8 @@ void ToneService::CreatePresetItem(
                                                 if (!r.ok)
                                                 {
                                                     cb(std::nullopt, false,
-                                                       r.error.empty() ? "Failed to create preset item" : r.error);
+                                                       r.error.empty() ? Tr("toneSharing.failedToCreatePresetItem")
+                                                                       : r.error);
                                                     return;
                                                 }
 
@@ -310,7 +313,7 @@ void ToneService::CreatePresetItem(
 
                                                 if (!item)
                                                 {
-                                                    cb(std::nullopt, false, "Server returned no item");
+                                                    cb(std::nullopt, false, Tr("toneSharing.serverReturnedNoItem"));
                                                     return;
                                                 }
 
@@ -363,8 +366,9 @@ void ToneService::UpdatePresetItem(
                                             Patch(tones::ItemPath(itemId), body, [cb](const Response& r) {
                                                 if (!r.ok)
                                                 {
-                                                    cb(std::nullopt,
-                                                       r.error.empty() ? "Failed to update preset item" : r.error);
+                                                    cb(std::nullopt, r.error.empty()
+                                                                         ? Tr("toneSharing.failedToUpdatePresetItem")
+                                                                         : r.error);
                                                     return;
                                                 }
 
@@ -372,7 +376,7 @@ void ToneService::UpdatePresetItem(
 
                                                 if (!item)
                                                 {
-                                                    cb(std::nullopt, "Server returned no item");
+                                                    cb(std::nullopt, Tr("toneSharing.serverReturnedNoItem"));
                                                     return;
                                                 }
 
@@ -389,7 +393,7 @@ void ToneService::PublishItem(const std::string& itemId,
     Post(tones::ItemPublishPath(itemId), nlohmann::json::object(), [cb = std::move(cb)](const Response& r) {
         if (!r.ok)
         {
-            cb(false, false, r.error.empty() ? "Publish failed" : r.error);
+            cb(false, false, r.error.empty() ? Tr("toneSharing.publishFailed2") : r.error);
             return;
         }
 
@@ -403,7 +407,7 @@ void ToneService::AddItemToExistingPack(const std::string& packId, const std::st
     Get(tones::PackPath(packId), [this, packId, itemId, cb = std::move(callback)](const Response& r) {
         if (!r.ok)
         {
-            cb(false, r.error.empty() ? "Could not load pack" : r.error);
+            cb(false, r.error.empty() ? Tr("toneSharing.couldNotLoadPack") : r.error);
             return;
         }
 
@@ -411,7 +415,7 @@ void ToneService::AddItemToExistingPack(const std::string& packId, const std::st
 
         if (!detail)
         {
-            cb(false, "Invalid pack response");
+            cb(false, Tr("toneSharing.invalidPackResponse"));
             return;
         }
 
@@ -436,7 +440,7 @@ void ToneService::AddItemToExistingPack(const std::string& packId, const std::st
         Post(tones::PackItemsPath(packId), nlohmann::json{{"itemIds", ids}}, [cb](const Response& setResp) {
             if (!setResp.ok)
             {
-                cb(false, setResp.error.empty() ? "Failed to update pack items" : setResp.error);
+                cb(false, setResp.error.empty() ? Tr("toneSharing.failedToUpdatePackItems") : setResp.error);
                 return;
             }
 
@@ -453,8 +457,11 @@ void ToneService::SavePack(const PackSaveRequest& request, std::function<void(co
                  [this, request, packId, cb](const Response& itemsResp) {
                      if (!itemsResp.ok)
                      {
-                         cb({false, packId, false, {},
-                             itemsResp.error.empty() ? "Failed to set pack items" : itemsResp.error});
+                         cb({false,
+                             packId,
+                             false,
+                             {},
+                             itemsResp.error.empty() ? Tr("toneSharing.failedToSetPackItems") : itemsResp.error});
                          return;
                      }
 
@@ -488,8 +495,12 @@ void ToneService::SavePack(const PackSaveRequest& request, std::function<void(co
                               [packId, cb](const Response& pubResp) {
                                   if (!pubResp.ok)
                                   {
-                                      cb({false, packId, false, {},
-                                          pubResp.error.empty() ? "Failed to publish pack" : pubResp.error});
+                                      cb({false,
+                                          packId,
+                                          false,
+                                          {},
+                                          pubResp.error.empty() ? Tr("toneSharing.failedToPublishPack")
+                                                                : pubResp.error});
                                       return;
                                   }
 
@@ -513,7 +524,11 @@ void ToneService::SavePack(const PackSaveRequest& request, std::function<void(co
                   [afterPackRecord, packId = request.editingPackId, cb](const Response& r) {
                       if (!r.ok)
                       {
-                          cb({false, packId, false, {}, r.error.empty() ? "Failed to update pack" : r.error});
+                          cb({false,
+                              packId,
+                              false,
+                              {},
+                              r.error.empty() ? Tr("toneSharing.failedToUpdatePack") : r.error});
                           return;
                       }
 
@@ -538,7 +553,11 @@ void ToneService::SavePack(const PackSaveRequest& request, std::function<void(co
                         conflictId = r.data["packId"].get<std::string>();
                     }
 
-                    cb({false, {}, false, conflictId, r.error.empty() ? "Failed to create pack" : r.error});
+                    cb({false,
+                        {},
+                        false,
+                        conflictId,
+                        r.error.empty() ? Tr("toneSharing.failedToCreatePack") : r.error});
                     return;
                 }
 
@@ -551,7 +570,7 @@ void ToneService::SavePack(const PackSaveRequest& request, std::function<void(co
 
                 if (packId.empty())
                 {
-                    cb({false, {}, false, {}, "Server returned no pack id"});
+                    cb({false, {}, false, {}, Tr("toneSharing.serverReturnedNoPackId")});
                     return;
                 }
 

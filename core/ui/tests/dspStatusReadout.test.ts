@@ -3,11 +3,10 @@
  * kept as an app setting, the output meter's flyout that holds the second readout, its loudness
  * watch, and the load peak's window.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ReadoutModule from "../ts/dspStatusReadout.js";
 import type * as StateModule from "../ts/state.js";
+import { readPagePart } from "./pageParts";
 
 vi.mock("../ts/compactMode.js", () => ({ isCompact: () => true }));
 vi.mock("../ts/settings.js", () => ({
@@ -23,7 +22,7 @@ vi.mock("../ts/jam.js", () => ({ handleJamPanelActivated: vi.fn(), initializeJam
 vi.mock("../ts/toneSharingPanel.js", () => ({ initializeToneSharingPanel: vi.fn() }));
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
 
-const OUTPUT_GROUP = readFileSync(join(__dirname, "..", "ui-components", "output-control-group.html"), "utf8");
+const OUTPUT_GROUP = readPagePart("output-control-group.html");
 
 type SentMessage = { type: string; key?: string; value?: unknown; slot?: number; scope?: string };
 

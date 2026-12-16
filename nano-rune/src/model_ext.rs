@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::{tr, tr_args};
 use crate::app_config;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
@@ -189,10 +190,10 @@ impl IntonationQuality {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Excellent => "Excellent",
-            Self::Good => "Good",
-            Self::Fair => "Fair",
-            Self::Poor => "Poor",
+            Self::Excellent => tr("common.excellent"),
+            Self::Good => tr("common.good"),
+            Self::Fair => tr("common.fair"),
+            Self::Poor => tr("common.poor"),
         }
     }
 }
@@ -245,10 +246,15 @@ pub fn format_intonation_cents(cents: f64) -> String {
     format!("{sign}{:.1}¢", rounded.abs())
 }
 
-const SADDLE_SHARP: &str = "Move this string's saddle further from the fretboard (lengthens the string).";
-const SADDLE_FLAT: &str = "Move this string's saddle closer to the fretboard (shortens the string).";
-const NUT_HIGH: &str =
-    "The nut slot may be cut too high: fretting near the nut stretches the string sharp. Fret lightly to rule out finger pressure.";
+fn saddle_sharp() -> &'static str {
+    tr("tuner.moveThisStringsSaddleFurther")
+}
+fn saddle_flat() -> &'static str {
+    tr("tuner.moveThisStringsSaddleCloser")
+}
+fn nut_high() -> &'static str {
+    tr("tuner.theNutSlotMayBe")
+}
 
 pub fn intonation_advice(fret: i32, cents: f64) -> &'static str {
     let q = IntonationQuality::from_cents(cents);
@@ -257,23 +263,23 @@ pub fn intonation_advice(fret: i32, cents: f64) -> &'static str {
     }
     let sharp = cents > 0.0;
     if fret == 0 {
-        return "The open string has drifted: retune it and set it again.";
+        return tr("tuner.theOpenStringHasDrifted");
     }
     if fret <= INTONATION_NUT_FRETS {
         return if sharp {
-            NUT_HIGH
+            nut_high()
         } else {
-            "Flat this close to the nut: check the open string is still in tune."
+            tr("tuner.flatThisCloseToThe")
         };
     }
     if fret < INTONATION_SADDLE_FRETS {
         return if sharp {
-            "Sharp: fret lightly, then check the 12th fret to see whether the saddle needs moving."
+            tr("tuner.sharpFretLightlyThenCheck")
         } else {
-            "Flat: check the 12th fret to see whether the saddle needs moving."
+            tr("tuner.flatCheckThe12thFret")
         };
     }
-    if sharp { SADDLE_SHARP } else { SADDLE_FLAT }
+    if sharp { saddle_sharp() } else { saddle_flat() }
 }
 
 pub fn string_advice(frets: &[IntonationFret]) -> Vec<String> {
@@ -285,13 +291,9 @@ pub fn string_advice(frets: &[IntonationFret]) -> Vec<String> {
     if let Some(s) = saddle {
         let q = IntonationQuality::from_cents(s.cents);
         if !matches!(q, IntonationQuality::Excellent | IntonationQuality::Good) {
-            out.push(if s.cents > 0.0 { SADDLE_SHARP } else { SADDLE_FLAT }.to_string());
+            out.push(if s.cents > 0.0 { saddle_sharp() } else { saddle_flat() }.to_string());
         } else {
-            out.push(format!(
-                "Saddle is right: fret {} is within {}¢.",
-                s.fret,
-                s.cents.abs().ceil() as i32
-            ));
+            out.push(tr_args("tuner.saddleIsRightFretIs", &[("fret", &s.fret), ("cents", &(s.cents.abs().ceil() as i32))]));
         }
     }
     let low: Vec<&IntonationFret> = frets
@@ -302,7 +304,7 @@ pub fn string_advice(frets: &[IntonationFret]) -> Vec<String> {
         let low_cents = low.iter().map(|f| f.cents).sum::<f64>() / low.len() as f64;
         let high_cents = saddle.map(|s| s.cents).unwrap_or(0.0);
         if low_cents > 5.0 && (low_cents - high_cents) > 4.0 {
-            out.push(NUT_HIGH.to_string());
+            out.push(nut_high().to_string());
         }
     }
     out
@@ -601,10 +603,10 @@ impl Default for MetronomeState {
             pan: 0.0,
             click_type: "kit1".to_string(),
             click_types: vec![
-                ("kit1".into(), "Woodblock".into()),
-                ("kit2".into(), "Click".into()),
-                ("kit3".into(), "Synth Beep".into()),
-                ("kit4".into(), "Drum Kit".into()),
+                ("kit1".into(), tr("app.woodblock").into()),
+                ("kit2".into(), tr("common.click").into()),
+                ("kit3".into(), tr("app.synthBeep").into()),
+                ("kit4".into(), tr("common.drumKit").into()),
             ],
             time_sig_num: 4,
             time_sig_den: 4,
@@ -757,7 +759,7 @@ impl Default for LooperState {
             max_seconds: 120.0,
             align_offset_ms: 0.0,
             project_id: String::new(),
-            project_title: "Untitled Loop".to_string(),
+            project_title: tr("common.untitledLoop").to_string(),
             dirty: false,
             recoverable: false,
             notice: String::new(),
@@ -1184,39 +1186,39 @@ impl Default for ScaleGuideState {
             .map(String::from)
             .collect(),
             scales: vec![
-                ("minor_pentatonic".into(), "Minor Pentatonic".into()),
-                ("major_pentatonic".into(), "Major Pentatonic".into()),
-                ("natural_minor".into(), "Natural Minor (Aeolian)".into()),
-                ("major".into(), "Major (Ionian)".into()),
-                ("blues".into(), "Blues".into()),
-                ("dorian".into(), "Dorian".into()),
-                ("phrygian".into(), "Phrygian".into()),
-                ("lydian".into(), "Lydian".into()),
-                ("mixolydian".into(), "Mixolydian".into()),
-                ("harmonic_minor".into(), "Harmonic Minor".into()),
+                ("minor_pentatonic".into(), tr("app.minorPentatonic").into()),
+                ("major_pentatonic".into(), tr("app.majorPentatonic").into()),
+                ("natural_minor".into(), tr("app.naturalMinorAeolian").into()),
+                ("major".into(), tr("app.majorIonian").into()),
+                ("blues".into(), tr("common.blues").into()),
+                ("dorian".into(), tr("app.dorian").into()),
+                ("phrygian".into(), tr("app.phrygian").into()),
+                ("lydian".into(), tr("app.lydian").into()),
+                ("mixolydian".into(), tr("app.mixolydian").into()),
+                ("harmonic_minor".into(), tr("app.harmonicMinor").into()),
             ],
             chords: vec![
-                ("major".into(), "Major".into()),
-                ("minor".into(), "Minor".into()),
-                ("7".into(), "Dominant 7".into()),
-                ("maj7".into(), "Major 7".into()),
-                ("m7".into(), "Minor 7".into()),
-                ("5".into(), "Power (5)".into()),
+                ("major".into(), tr("app.major").into()),
+                ("minor".into(), tr("app.minor").into()),
+                ("7".into(), tr("app.dominant7").into()),
+                ("maj7".into(), tr("app.major7").into()),
+                ("m7".into(), tr("app.minor7").into()),
+                ("5".into(), tr("app.power5").into()),
             ],
             progressions: vec![
-                ("".into(), "None".into()),
+                ("".into(), tr("common.none").into()),
                 ("i-VI-III-VII".into(), "i - VI - III - VII".into()),
-                ("I-V-vi-IV".into(), "I - V - vi - IV".into()),
-                ("12bar-blues".into(), "12-Bar Blues".into()),
+                ("I-V-vi-IV".into(), tr("app.iVViIv").into()),
+                ("12bar-blues".into(), tr("app.12BarBlues").into()),
                 ("ii-V-I".into(), "ii - V - I".into()),
             ],
             user_progressions: Vec::new(),
             tunings: vec![
-                ("standard".into(), "E Standard".into()),
-                ("drop_d".into(), "Drop D".into()),
-                ("eb_standard".into(), "Eb Standard".into()),
-                ("d_standard".into(), "D Standard".into()),
-                ("drop_c".into(), "Drop C".into()),
+                ("standard".into(), tr("app.eStandard").into()),
+                ("drop_d".into(), tr("app.dropD").into()),
+                ("eb_standard".into(), tr("app.ebStandard").into()),
+                ("d_standard".into(), tr("app.dStandard").into()),
+                ("drop_c".into(), tr("app.dropC").into()),
             ],
             string_labels: vec!["E", "A", "D", "G", "B", "e"]
                 .into_iter()
@@ -1516,7 +1518,7 @@ pub struct LoudnessReading {
 impl LoudnessReading {
     pub fn fmt_lufs(v: Option<f64>) -> String {
         match v {
-            Some(x) if x.is_finite() && x > -119.5 => format!("{x:.1} LUFS"),
+            Some(x) if x.is_finite() && x > -119.5 => tr_args("common.lufs", &[("value", &format!("{:.1}", x))]),
             _ => "—".to_string(),
         }
     }
@@ -2351,27 +2353,27 @@ impl ExtendedState {
 pub fn audio_device_alert(ad: &AudioDeviceState, error: &str) -> Option<(String, Option<(&'static str, &'static str)>)> {
     if ad.input_permission == "denied" {
         return Some((
-            "Microphone access is off, so the amp can't hear your instrument.".into(),
-            Some(("Allow Access", "requestInputPermission")),
+            tr("settings.microphoneAccessIsOffSo").into(),
+            Some((tr("common.allowAccess"), "requestInputPermission")),
         ));
     }
     if !error.is_empty() {
-        return Some((error.to_string(), Some(("Reset Device", "resetDevice"))));
+        return Some((error.to_string(), Some((tr("common.resetDevice"), "resetDevice"))));
     }
     if ad.input_device.is_empty() && ad.output_device.is_empty() {
-        return Some(("No audio device is selected.".into(), None));
+        return Some((tr("settings.noAudioDeviceIsSelected").into(), None));
     }
     if !ad.device_open {
         return Some((
-            "The audio device couldn't be opened. Plug it back in and retry, or choose another device.".into(),
-            Some(("Retry", "resetDevice")),
+            tr("settings.theAudioDeviceCouldntBe").into(),
+            Some((tr("common.retry"), "resetDevice")),
         ));
     }
     if ad.output_device.is_empty() || !ad.output_channels.iter().any(|c| c.active) {
-        return Some(("No output is selected, so nothing will be heard.".into(), None));
+        return Some((tr("settings.noOutputIsSelectedSo").into(), None));
     }
     if ad.input_device.is_empty() || !ad.input_channels.iter().any(|c| c.active) {
-        return Some(("No input is selected, so the amp hears nothing.".into(), None));
+        return Some((tr("settings.noInputIsSelectedSo").into(), None));
     }
     None
 }

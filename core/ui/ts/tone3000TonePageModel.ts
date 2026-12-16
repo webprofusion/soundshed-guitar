@@ -8,6 +8,7 @@ import type { Tone3000Model, Tone3000Tone } from "./tone3000ApiTypes.js";
 import { isTone3000ResultsFresh } from "./tone3000BrowserCache.js";
 import { escapeHtml } from "./utils.js";
 import { normaliseLicenceId } from "./remoteResources.js";
+import { tr } from "./i18n.js";
 
 /** Tags that say nothing about the sound: formats, architectures, sizes. */
 const GENERIC_TAGS = new Set(["nam", "ir", "irs", "a1", "a2", "aida-x", "aidax", "standard", "lite", "feather", "nano", "capture", "captures"]);
@@ -77,9 +78,9 @@ export function formatTone3000Description(text: string | null | undefined): stri
 export function describeTone3000Licence(licence: string | null | undefined): string | null {
   const id = normaliseLicenceId(licence);
   if (!id) return null;
-  if (id === "t3k") return "Tone3000 licence";
+  if (id === "t3k") return tr("tone3000.tone3000Licence");
   if (id === "cc0") return "CC0";
-  if (id.startsWith("cc-")) return `CC ${id.slice(3).toUpperCase()}`;
+  if (id.startsWith("cc-")) return tr("tone3000.cc", { slice: id.slice(3).toUpperCase() });
   return id.toUpperCase();
 }
 

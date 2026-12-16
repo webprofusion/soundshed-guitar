@@ -21,9 +21,10 @@
 
 import { drawSpectrum, getEqCurveThemeColors, logFrequencyAxis, type EqFrequencyAxis } from "./eqPlot.js";
 import type { EqSpectrum, EqSpectrumBand } from "./eqSpectrum.js";
+import { tr } from "./i18n.js";
 
 export const MB_BAND_COUNT = 4;
-export const MB_BAND_LABELS = ["Low", "Low Mid", "High Mid", "High"] as const;
+export const MB_BAND_LABELS = ["Low", tr("common.lowMid"), tr("common.highMid"), "High"] as const;
 export const MB_CROSSOVER_KEYS = ["crossover1", "crossover2", "crossover3"] as const;
 
 /** The parameter ranges and defaults, as MultibandCompressorSupport.h and
@@ -269,7 +270,7 @@ export function drawMultibandPlot(canvas: HTMLCanvasElement, state: MultibandPlo
     const centre = left + columnWidth / 2;
     if (columnWidth > 36) {
       const name = MB_BAND_LABELS[band];
-      const marked = bandState.soloed ? `${name} · Solo` : bandState.on ? name : `${name} · Off`;
+      const marked = bandState.soloed ? tr("common.solo2", { name }) : bandState.on ? name : tr("common.off2", { name });
       ctx.fillText(ctx.measureText(marked).width <= columnWidth - 4 ? marked : name, centre, PADDING + 3);
     }
     if (depthDb >= 0.5 && columnWidth > 30) {

@@ -2,6 +2,7 @@
 // this week's trending tones, the most downloaded creators, and searches with every option (a
 // creator's tones, a row's page size). The rest of ToneService is in ToneService.cpp.
 
+#include "uiclient/Strings.h"
 #include "uiclient/ToneService.h"
 
 namespace guitarfx::uiclient
@@ -11,7 +12,7 @@ namespace
 /// The error the web UI's fetches throw for an answer that is not OK, or the transport's own.
 std::string AnswerError(int status, const std::string& error)
 {
-    return status == 0 ? error : "Tone3000 answered " + std::to_string(status);
+    return status == 0 ? error : Tr("common.tone3000Answered", {{"status", status}});
 }
 } // namespace
 
@@ -29,7 +30,7 @@ void ToneService::SearchTone3000(const tone3000::SearchQuery& search, TonesCallb
 
                     if (body.is_discarded())
                     {
-                        callback({}, "Tone3000 sent an answer that could not be read");
+                        callback({}, Tr("tones.tone3000SentAnAnswerThat"));
                         return;
                     }
 
@@ -51,7 +52,7 @@ void ToneService::Tone3000Trending(const std::string& gear, TonesCallback callba
 
                     if (body.is_discarded())
                     {
-                        callback({}, "Tone3000 sent an answer that could not be read");
+                        callback({}, Tr("tones.tone3000SentAnAnswerThat"));
                         return;
                     }
 
@@ -73,7 +74,7 @@ void ToneService::Tone3000Users(UsersCallback callback)
 
                     if (body.is_discarded())
                     {
-                        callback({}, "Tone3000 sent an answer that could not be read");
+                        callback({}, Tr("tones.tone3000SentAnAnswerThat"));
                         return;
                     }
 

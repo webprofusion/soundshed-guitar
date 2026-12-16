@@ -10,6 +10,7 @@ import { collectBlendModelIds } from "./blendUtils.js";
 import { postMessage } from "./bridge.js";
 import type { BlendDefinition, LibraryResource, ResourceLibrary } from "./types.js";
 import { sha256HexFromBase64 } from "./utils.js";
+import { tr } from "./i18n.js";
 
 function findByHash(library: ResourceLibrary, hash?: string): LibraryResource | undefined {
   if (!hash) {
@@ -128,5 +129,5 @@ export async function importBlendArchive(file: File, library: ResourceLibrary): 
       modelMappings: (blend.modelMappings ?? []).map((mapping) => ({ ...mapping, id: remapId(mapping.id) })),
     },
   });
-  return blend.name || "Blend";
+  return blend.name || tr("common.blend");
 }

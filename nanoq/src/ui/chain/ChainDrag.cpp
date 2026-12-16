@@ -6,6 +6,7 @@
 #include "ui/chain/ChainWires.h"
 #include "ui/input/SystemPreferences.h"
 
+#include "ui/UiText.h"
 #include "uiclient/ChainDropRules.h"
 #include "uiclient/ChainLayout.h"
 #include "uiclient/ExposedResources.h"
@@ -378,7 +379,7 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
 
         if (!mDragGhost)
         {
-            const std::string badge = drag.resourceType == "ir" ? "IR" : "NAM";
+            const std::string badge = drag.resourceType == "ir" ? Tr("common.ir") : "NAM";
             mDragGhost = std::make_shared<DragGhost>(mTheme, drag.name, badge);
             mSession.View().add(mDragGhost);
         }
@@ -490,7 +491,7 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
             break;
         }
 
-        ShowToast("Tone 3000", "Importing \"" + drag.name + "\"\xE2\x80\xA6", false);
+        ShowToast(Tr("common.tone3000"), Tr("common.importing2", {{"name", drag.name}}), false);
         const std::string cat =
             drag.resourceType == "ir" ? (drag.tone.gear == "space" ? "reverb" : "cab") : drag.tone.gear;
         mSession.Tones().ImportTone3000(
@@ -498,18 +499,19 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
             [this, applyId, name = drag.name](const std::string& id, const std::string& error) {
                 if (!error.empty() || id.empty())
                 {
-                    ShowToast("Tone 3000", error.empty() ? ("Could not import \"" + name + "\".") : error, true);
+                    ShowToast(Tr("common.tone3000"),
+                              error.empty() ? (Tr("library.couldNotImport", {{"name", name}})) : error, true);
                     return;
                 }
 
                 applyId(id);
-                ShowToast("Tone 3000", "Loaded \"" + name + "\" into signal chain.", false);
+                ShowToast(Tr("common.tone3000"), Tr("library.loadedIntoSignalChain", {{"name", name}}), false);
             });
         break;
     }
 
     case ResourceChainDrag::Kind::Tone3000Tone: {
-        ShowToast("Tone 3000", "Loading \"" + drag.name + "\"\xE2\x80\xA6", false);
+        ShowToast(Tr("common.tone3000"), Tr("common.loading3", {{"name", drag.name}}), false);
         const auto tone = drag.tone;
         const auto resourceType = drag.resourceType;
         const auto name = drag.name;
@@ -518,7 +520,8 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
                                                      const std::string& error) {
             if (!error.empty() || models.empty())
             {
-                ShowToast("Tone 3000", error.empty() ? ("No models found for \"" + name + "\".") : error, true);
+                ShowToast(Tr("common.tone3000"),
+                          error.empty() ? (Tr("library.noModelsFoundFor", {{"name", name}})) : error, true);
                 return;
             }
 
@@ -538,8 +541,9 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
             if (mState.FindLibraryResource(resourceType, existingId) != nullptr)
             {
                 applyId(existingId);
-                ShowToast("Tone 3000",
-                          "Loaded \"" + (chosen->name.empty() ? name : chosen->name) + "\" into signal chain.", false);
+                ShowToast(Tr("common.tone3000"),
+                          Tr("library.loadedIntoSignalChain", {{"name", (chosen->name.empty() ? name : chosen->name)}}),
+                          false);
                 return;
             }
 
@@ -550,13 +554,16 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
                 [this, applyId, chosenName](const std::string& id, const std::string& importErr) {
                     if (!importErr.empty() || id.empty())
                     {
-                        ShowToast("Tone 3000",
-                                  importErr.empty() ? ("Could not import \"" + chosenName + "\".") : importErr, true);
+                        ShowToast(Tr("common.tone3000"),
+                                  importErr.empty() ? (Tr("library.couldNotImport", {{"name", chosenName}}))
+                                                    : importErr,
+                                  true);
                         return;
                     }
 
                     applyId(id);
-                    ShowToast("Tone 3000", "Loaded \"" + chosenName + "\" into signal chain.", false);
+                    ShowToast(Tr("common.tone3000"), Tr("library.loadedIntoSignalChain", {{"name", chosenName}}),
+                              false);
                 });
         });
         break;
@@ -616,8 +623,9 @@ void Shell::QuickLoadResourceToChain(const ResourceChainDrag& drag)
 
     if (hitNode.empty() || !hitSlot)
     {
-        const std::string needed = drag.resourceType == "ir" ? "IR Cabinet or IR Reverb" : "NAM Amp or NAM Pedal";
-        ShowToast("No compatible node", "Add a " + needed + " node to the signal chain first.", false);
+        const std::string needed =
+            drag.resourceType == "ir" ? Tr("effects.irCabinetOrIrReverb") : Tr("effects.namAmpOrNamPedal");
+        ShowToast(Tr("effects.noCompatibleNode"), Tr("effects.addANodeToThe", {{"needed", needed}}), false);
         return;
     }
 
@@ -626,7 +634,7 @@ void Shell::QuickLoadResourceToChain(const ResourceChainDrag& drag)
         mSession.Commands().SetNodeResource(hitNode, resourceType, id, slot.resourceIndex);
         NoteChainEdit();
         Mark(kChain | kPage);
-        ShowToast("Loaded into signal chain", name, false);
+        ShowToast(Tr("effects.loadedIntoSignalChain"), name, false);
     };
 
     if (drag.kind == ResourceChainDrag::Kind::Library)
@@ -759,9 +767,9 @@ bool Shell::DropFiles(const el::drop_info& info)
     {
         if (!resourceType.empty())
         {
-            ShowToast("Drop it on a model or IR effect",
-                      "A " + std::string(resourceType == "nam" ? "model" : "IR") +
-                          " goes into an effect that plays one.",
+            ShowToast(Tr("effects.dropItOnAModel"),
+                      Tr("effects.aGoesIntoAnEffect",
+                         {{"resourceType", std::string(resourceType == "nam" ? "model" : Tr("common.ir"))}}),
                       false);
         }
 

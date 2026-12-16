@@ -1,4 +1,5 @@
 import type { LibraryResource } from "./types.js";
+import { tr } from "./i18n.js";
 
 export type PluginSupportPlatform = "windows" | "mac" | "linux" | "unknown";
 
@@ -18,10 +19,10 @@ const SUPPORTED_FORMATS_BY_PLATFORM: Record<Exclude<PluginSupportPlatform, "unkn
 
 const FORMAT_LABELS: Record<string, string> = {
   aax: "AAX",
-  au: "Audio Unit",
+  au: tr("app.audioUnit"),
   clap: "CLAP",
   lv2: "LV2",
-  vst2: "Legacy plugin",
+  vst2: tr("app.legacyPlugin"),
   vst3: "VST3",
 };
 

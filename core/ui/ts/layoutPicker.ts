@@ -29,6 +29,7 @@ import {
 } from "./layoutPreferences.js";
 import type { LayoutLibraryEntry } from "./layoutTypes.js";
 import { uiIcon } from "./uiIcon.js";
+import { tr, trHtml } from "./i18n.js";
 
 export interface LayoutPickerContext {
   effectType: string;
@@ -74,24 +75,23 @@ export function hasSelectableLayouts(effectType: string, blendId?: string): bool
 function scopeLabel(rule: LayoutPreferenceRule): string {
   switch (rule.scope) {
     case "preset":
-      return `Preset: ${rule.presetName || rule.presetId || "(unknown)"}`;
+      return tr("layouts.preset", { presetId: rule.presetName || rule.presetId || "(unknown)" });
     case "keyword":
-      return `Matching “${rule.keyword}”`;
+      return tr("layouts.matching", { keyword: rule.keyword });
     default:
-      return "This effect type";
+      return tr("layouts.thisEffectType");
   }
 }
 
 function layoutNameFor(layoutId: string, effectType: string, blendId?: string): string {
-  if (layoutId === STANDARD_LAYOUT_ID) return "Standard controls";
+  if (layoutId === STANDARD_LAYOUT_ID) return tr("common.standardControls");
   const entry = getAvailableLayoutEntries(effectType, blendId).find((e) => e.layoutId === layoutId);
   if (!entry) return "(missing layout)";
-  return entry.layout.name || "(Unnamed layout)";
+  return entry.layout.name || tr("layouts.unnamedLayout");
 }
 
 function entryMetaText(entry: LayoutLibraryEntry): string {
-  return `${entry.layout.controls.length} controls · ${entry.layout.dimensions.width}×${entry.layout.dimensions.height}`
-    + (entry.layout.author ? ` · by ${entry.layout.author}` : "");
+  return tr("layouts.controls2", { count: entry.layout.controls.length, width: entry.layout.dimensions.width, height: entry.layout.dimensions.height, author: (entry.layout.author ? tr("common.by2", { author: entry.layout.author }) : "") });
 }
 
 /** Thumbnail + name/meta pair shared by the radio options, the dropdown trigger and its items. */
@@ -108,18 +108,18 @@ function renderChoiceBodyHtml(thumb: string, name: string, meta: string, badgesH
 function renderEntryChoiceHtml(entry: LayoutLibraryEntry): string {
   return renderChoiceBodyHtml(
     entry.layout.thumbnailDataUrl ?? "",
-    entry.layout.name || "(Unnamed layout)",
+    entry.layout.name || tr("layouts.unnamedLayout"),
     entryMetaText(entry),
-    entry.isFactory ? `<span class="layout-picker-badge">Factory</span>` : "",
+    entry.isFactory ? `<span class="layout-picker-badge">${trHtml("common.factory")}</span>` : "",
   );
 }
 
 /** Factory layouts are read-only: opening one in the designer forks an editable copy. */
 function editTitleFor(entry: LayoutLibraryEntry): string {
-  const name = entry.layout.name || "(Unnamed layout)";
+  const name = entry.layout.name || tr("layouts.unnamedLayout");
   return entry.isFactory
-    ? `Edit a copy of “${name}” in the layout designer`
-    : `Edit “${name}” in the layout designer`;
+    ? tr("layouts.editACopyOfIn", { name })
+    : tr("layouts.editInTheLayoutDesigner", { name });
 }
 
 function renderEditButtonHtml(entry: LayoutLibraryEntry, extraClass = ""): string {
@@ -129,7 +129,7 @@ function renderEditButtonHtml(entry: LayoutLibraryEntry, extraClass = ""): strin
 
 /** Styled as the edit button; opens a new copy of the layout in the designer. */
 function renderDuplicateButtonHtml(entry: LayoutLibraryEntry): string {
-  const title = escapeHtml(`Duplicate “${entry.layout.name || "(Unnamed layout)"}” as a new layout`);
+  const title = escapeHtml(tr("layouts.duplicateAsANewLayout", { name: entry.layout.name || tr("layouts.unnamedLayout") }));
   return `<button type="button" class="layout-picker-option-edit layout-picker-option-duplicate" data-layout-id="${escapeHtml(entry.layoutId)}" title="${title}" aria-label="${title}">${DUPLICATE_ICON_SVG}</button>`;
 }
 
@@ -151,9 +151,9 @@ function renderDropdownItemHtml(entry: LayoutLibraryEntry, isSelected: boolean, 
 function renderHeaderHtml(context: LayoutPickerContext): string {
   return `
     <div class="layout-picker-header">
-      <div class="layout-picker-title">Effect layout</div>
+      <div class="layout-picker-title">${trHtml("common.effectLayout")}</div>
       <div class="layout-picker-subtitle">${escapeHtml(context.nodeLabel)}</div>
-      <button type="button" class="layout-picker-close" aria-label="Close">×</button>
+      <button type="button" class="layout-picker-close" aria-label="${trHtml("common.close")}">×</button>
     </div>
   `;
 }
@@ -175,15 +175,15 @@ function renderPopoverInner(context: LayoutPickerContext, activeTab: LayoutPicke
   const sourceNote = (() => {
     switch (selection.source) {
       case "preset":
-        return "Currently set by a preset rule.";
+        return tr("layouts.currentlySetByAPreset");
       case "keyword":
-        return `Currently set by the “${selection.rule?.keyword}” keyword rule.`;
+        return tr("layouts.currentlySetByTheKeyword", { keyword: selection.rule?.keyword });
       case "effectType":
-        return "Currently set for this effect type.";
+        return tr("layouts.currentlySetForThisEffect");
       case "libraryDefault":
-        return "Currently using the layout library default.";
+        return tr("layouts.currentlyUsingTheLayoutLibrary");
       default:
-        return "No layout preference set — showing standard controls.";
+        return tr("layouts.noLayoutPreferenceSetShowing");
     }
   })();
 
@@ -202,7 +202,7 @@ function renderPopoverInner(context: LayoutPickerContext, activeTab: LayoutPicke
     <div class="layout-picker-option-row">
       <label class="layout-picker-option${customIsActive ? "" : " is-active"}">
         <input type="radio" name="layout-picker-layout" value="${escapeHtml(STANDARD_LAYOUT_ID)}"${customIsActive ? "" : " checked"} />
-        ${renderChoiceBodyHtml("", "Standard controls", "Auto-generated knobs and switches", "")}
+        ${renderChoiceBodyHtml("", tr("common.standardControls"), tr("layouts.autoGeneratedKnobsAndSwitches"), "")}
       </label>
     </div>
   `;
@@ -217,23 +217,23 @@ function renderPopoverInner(context: LayoutPickerContext, activeTab: LayoutPicke
           class="layout-picker-custom-radio"
           value="${escapeHtml(selectedEntry.layoutId)}"${customIsActive ? " checked" : ""}
         />
-        ${renderChoiceBodyHtml("", "Custom layout", entries.length === 1 ? "1 layout available" : `${entries.length} layouts available`, "")}
+        ${renderChoiceBodyHtml("", tr("common.customLayout"), entries.length === 1 ? "1 layout available" : tr("layouts.layoutsAvailable", { count: entries.length }), "")}
       </label>
     </div>
     <div class="layout-picker-dropdown-row layout-picker-custom-row">
       <details class="layout-picker-dropdown">
-        <summary class="layout-picker-dropdown-trigger" title="Choose a custom layout">
+        <summary class="layout-picker-dropdown-trigger" title="${trHtml("layouts.chooseACustomLayout")}">
           <span class="layout-picker-dropdown-selected">${renderEntryChoiceHtml(selectedEntry)}</span>
           <span class="layout-picker-dropdown-caret" aria-hidden="true">▾</span>
         </summary>
-        <div class="layout-picker-dropdown-list" role="listbox" aria-label="Custom layouts">
+        <div class="layout-picker-dropdown-list" role="listbox" aria-label="${trHtml("layouts.customLayouts")}">
           ${entries.map((entry) => renderDropdownItemHtml(entry, entry.layoutId === selectedEntry.layoutId, canDesign)).join("")}
         </div>
       </details>
       ${canDesign ? renderDuplicateButtonHtml(selectedEntry) + renderEditButtonHtml(selectedEntry, "layout-picker-dropdown-edit") : ""}
     </div>
   `
-    : `<div class="layout-picker-empty">No custom layouts for this effect yet.</div>`;
+    : `<div class="layout-picker-empty">${trHtml("layouts.noCustomLayoutsForThis")}</div>`;
 
   const optionsHtml = standardOptionHtml + customOptionHtml;
 
@@ -241,13 +241,13 @@ function renderPopoverInner(context: LayoutPickerContext, activeTab: LayoutPicke
     ? `
       <label class="layout-picker-scope">
         <input type="radio" name="layout-picker-scope" value="preset" />
-        <span>Only the preset “${escapeHtml(context.presetName || context.presetId)}”</span>
+        <span>${trHtml("layouts.onlyThePreset", { presetId: escapeHtml(context.presetName || context.presetId) })}</span>
       </label>
     `
     : `
       <label class="layout-picker-scope is-disabled">
         <input type="radio" name="layout-picker-scope" value="preset" disabled />
-        <span>Only this preset (save the preset first)</span>
+        <span>${trHtml("layouts.onlyThisPresetSaveThe")}</span>
       </label>
     `;
 
@@ -259,7 +259,7 @@ function renderPopoverInner(context: LayoutPickerContext, activeTab: LayoutPicke
 
   const rulesHtml = rules.length
     ? `
-      <div class="layout-picker-note">Most specific rule wins: preset, then keyword, then effect type.</div>
+      <div class="layout-picker-note">${trHtml("layouts.mostSpecificRuleWinsPreset")}</div>
       <ul class="layout-picker-rules">
         ${rules.map((rule) => `
           <li class="layout-picker-rule">
@@ -267,57 +267,57 @@ function renderPopoverInner(context: LayoutPickerContext, activeTab: LayoutPicke
               <strong>${escapeHtml(scopeLabel(rule))}</strong>
               <span>→ ${escapeHtml(layoutNameFor(rule.layoutId, effectType, blendId))}</span>
             </span>
-            <button type="button" class="layout-picker-rule-remove" data-rule-id="${escapeHtml(rule.id)}" title="Delete rule" aria-label="Delete rule">×</button>
+            <button type="button" class="layout-picker-rule-remove" data-rule-id="${escapeHtml(rule.id)}" title="${trHtml("layouts.deleteRule")}" aria-label="${trHtml("layouts.deleteRule")}">×</button>
           </li>
         `).join("")}
       </ul>
     `
-    : `<div class="layout-picker-empty">No saved rules for this effect yet.</div>`;
+    : `<div class="layout-picker-empty">${trHtml("layouts.noSavedRulesForThis")}</div>`;
 
   const onLayoutTab = activeTab === "layout";
 
   return `
     ${renderHeaderHtml(context)}
-    <div class="layout-picker-tabs" role="tablist" aria-label="Effect layout sections">
+    <div class="layout-picker-tabs" role="tablist" aria-label="${trHtml("layouts.effectLayoutSections")}">
       <button
         type="button"
         class="layout-picker-tab${onLayoutTab ? " is-active" : ""}"
         role="tab"
         data-tab="layout"
         aria-selected="${onLayoutTab ? "true" : "false"}"
-      >Layout</button>
+      >${trHtml("common.layout")}</button>
       <button
         type="button"
         class="layout-picker-tab${onLayoutTab ? "" : " is-active"}"
         role="tab"
         data-tab="rules"
         aria-selected="${onLayoutTab ? "false" : "true"}"
-      >Rules${rules.length ? ` (${rules.length})` : ""}</button>
+      >${trHtml("layouts.rules", { count: rules.length ? ` (${rules.length})` : "" })}</button>
     </div>
     <div class="layout-picker-body">
       <div class="layout-picker-tabpanel" data-tab="layout" role="tabpanel"${onLayoutTab ? "" : " hidden"}>
         <div class="layout-picker-note">${escapeHtml(sourceNote)}</div>
         <div class="layout-picker-section">
-          <div class="layout-picker-section-title">Layout</div>
+          <div class="layout-picker-section-title">${trHtml("common.layout")}</div>
           <div class="layout-picker-options">${optionsHtml}</div>
         </div>
         <div class="layout-picker-section">
-          <div class="layout-picker-section-title">Remember this for</div>
+          <div class="layout-picker-section-title">${trHtml("layouts.rememberThisFor")}</div>
           <label class="layout-picker-scope">
             <input type="radio" name="layout-picker-scope" value="effectType" checked />
-            <span>Every use of this effect</span>
+            <span>${trHtml("layouts.everyUseOfThisEffect")}</span>
           </label>
           ${presetScopeHtml}
           <label class="layout-picker-scope">
             <input type="radio" name="layout-picker-scope" value="keyword" />
-            <span>Amps/FX matching a keyword</span>
+            <span>${trHtml("layouts.ampsFxMatchingAKeyword")}</span>
           </label>
           <input
             class="layout-picker-keyword"
             type="text"
-            placeholder="e.g. twin, ac30, rectifier"
+            placeholder="${trHtml("layouts.eGTwinAc30Rectifier")}"
             value="${escapeHtml(suggestions[0] ?? "")}"
-            aria-label="Make or model keyword"
+            aria-label="${trHtml("layouts.makeOrModelKeyword")}"
           />
           ${suggestionsHtml}
         </div>
@@ -329,10 +329,10 @@ function renderPopoverInner(context: LayoutPickerContext, activeTab: LayoutPicke
     <div class="layout-picker-footer">
       <div class="layout-picker-footer-left">
         ${canDesign
-      ? `<button type="button" class="layout-picker-btn layout-picker-new" title="Design a new layout for this effect type">New layout…</button>`
+      ? `<button type="button" class="layout-picker-btn layout-picker-new" title="${trHtml("layouts.designANewLayoutFor")}">${trHtml("layouts.newLayout")}</button>`
       : ""}
       </div>
-      <button type="button" class="layout-picker-btn layout-picker-apply is-primary"${onLayoutTab ? "" : " hidden"}>Apply</button>
+      <button type="button" class="layout-picker-btn layout-picker-apply is-primary"${onLayoutTab ? "" : " hidden"}>${trHtml("common.apply")}</button>
     </div>
   `;
 }
@@ -444,7 +444,7 @@ export function openLayoutPicker(anchor: HTMLElement, context: LayoutPickerConte
   popover.className = "layout-picker-popover";
   popover.dataset.anchorId = anchor.dataset.nodeId ?? "";
   popover.setAttribute("role", "dialog");
-  popover.setAttribute("aria-label", "Effect layout");
+  popover.setAttribute("aria-label", tr("common.effectLayout"));
   popover.innerHTML = renderPopoverInner(context, activeTab);
   document.body.appendChild(popover);
   openPopover = popover;
@@ -575,12 +575,12 @@ export function openLayoutPicker(anchor: HTMLElement, context: LayoutPickerConte
       const keyword = (keywordInput?.value ?? "").trim().toLowerCase();
 
       if (scope === "keyword" && !keyword) {
-        showNotification("Enter a make or model keyword to match");
+        showNotification(tr("layouts.enterAMakeOrModel"));
         keywordInput?.focus();
         return;
       }
       if (scope === "preset" && !context.presetId) {
-        showNotification("Save the preset before pinning a layout to it");
+        showNotification(tr("layouts.saveThePresetBeforePinning"));
         return;
       }
 
@@ -595,7 +595,7 @@ export function openLayoutPicker(anchor: HTMLElement, context: LayoutPickerConte
         presetName: scope === "preset" ? context.presetName : undefined,
       });
 
-      showNotification(`Layout set to ${layoutNameFor(layoutId, context.effectType, context.blendId)}`);
+      showNotification(tr("layouts.layoutSetTo", { blendId: layoutNameFor(layoutId, context.effectType, context.blendId) }));
       context.onApplied();
       close();
     });

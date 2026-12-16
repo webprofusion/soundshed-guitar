@@ -13,6 +13,7 @@ import { updateActiveSharedFilter } from "./feed.js";
 import { clearPackDetail } from "./packDetail.js";
 import { browseState } from "./state.js";
 import type { ToneSharingShareTarget } from "./types.js";
+import { tr } from "../i18n.js";
 
 export function buildToneSharingShareLink(target: ToneSharingShareTarget): string {
   const kindPath = target.kind === "pack" ? "pack" : "item";
@@ -25,9 +26,9 @@ export async function copyToneSharingShareLink(target: ToneSharingShareTarget): 
     await copyTextToClipboard(link);
     return link;
   } catch {
-    const promptResult = await showPrompt("Copy this link by hand:", link, { title: "Tone Sharing Link" });
+    const promptResult = await showPrompt(tr("toneSharing.copyThisLinkByHand"), link, { title: tr("toneSharing.toneSharingLink") });
     if (promptResult === null) {
-      throw new Error("Copy cancelled");
+      throw new Error(tr("common.copyCancelled"));
     }
     return link;
   }
@@ -103,7 +104,7 @@ export function handleToneSharingDeepLink(deepLinkQuery: string): void {
       browseState.mode = itemId ? "items" : "packs";
       await loadBrowse();
     } catch (error) {
-      setUploadStatus(`Failed to load shared tone: ${(error as Error).message}`);
+      setUploadStatus(tr("toneSharing.failedToLoadSharedTone", { message: (error as Error).message }));
     }
   })();
 }

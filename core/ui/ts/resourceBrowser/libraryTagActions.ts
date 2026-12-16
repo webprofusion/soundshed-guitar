@@ -11,6 +11,7 @@ import type { LibraryResource } from "../types.js";
 import { getResourceTags } from "./helpers.js";
 import { countTags, normalizeTagKey, type TagCountEntry } from "./tagBar.js";
 import { openTagManagerModal } from "./tagManagerModal.js";
+import { tr } from "../i18n.js";
 
 /** All distinct tags across NAM and IR library entries, ordered by frequency. */
 export function getAllLibraryTagSuggestions(extraTags: string[] = []): string[] {
@@ -36,8 +37,8 @@ export function openResourceLibraryTagManager(options: {
   const { getScopedResources, getTagCounts, activeTags, onFiltersChanged } = options;
 
   openTagManagerModal({
-    title: "Manage tags",
-    subtitle: "Tags across your library and folders. Rename one to merge it with another.",
+    title: tr("library.manageTags"),
+    subtitle: tr("library.tagsAcrossYourLibraryAnd"),
     getTagCounts: getTagCounts ?? (() => countTags(getScopedResources().map((r) => getResourceTags(r)))),
     getActiveTags: () => activeTags,
     isBuiltInTag: (tag) => isBuiltInTag(getLibraryItems(), tag),
@@ -69,7 +70,7 @@ export function openResourceLibraryTagManager(options: {
         }
       }
       onFiltersChanged();
-      showNotification("Tag renamed", `"${oldTag}" is now "${newTag}".`);
+      showNotification(tr("library.tagRenamed"), tr("library.isNow", { oldTag, newTag }));
     },
     onDeleteTag: (tag) => {
       postMessage({
@@ -84,7 +85,7 @@ export function openResourceLibraryTagManager(options: {
         }
       }
       onFiltersChanged();
-      showNotification("Tag deleted", `Removed "${tag}" from all editable resources.`);
+      showNotification(tr("library.tagDeleted"), tr("library.removedFromAllEditableResources", { tag }));
     },
   });
 }

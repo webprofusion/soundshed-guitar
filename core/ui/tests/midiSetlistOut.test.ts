@@ -1,12 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as MidiSetlistOutModule from "../ts/midiSetlistOut.js";
 import type * as StateModule from "../ts/state.js";
+import { readPagePart } from "./pageParts";
 
 type Sent = { type: string; key?: string; value?: unknown };
 
-const MIDI_MODAL = readFileSync(join(__dirname, "..", "ui-components", "modals", "midi-modal.html"), "utf8");
+const MIDI_MODAL = readPagePart("modals/midi-modal.html");
 
 let setlistOut: typeof MidiSetlistOutModule;
 let state: typeof StateModule;

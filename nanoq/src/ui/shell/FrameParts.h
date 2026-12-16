@@ -4,6 +4,7 @@
 // their bars from.
 
 #include "config/AppConfig.generated.h"
+#include "ui/UiText.h"
 #include "ui/widgets/Buttons.h"
 #include "uiclient/ClientState.h"
 
@@ -51,7 +52,7 @@ inline std::string PresetTitle(const guitarfx::uiclient::ClientState& state)
         return state.activePreset->name;
     }
 
-    return "No preset";
+    return Tr("common.noPreset");
 }
 
 /// The preset pill's badge for where the preset comes from: it says why a factory preset's Edit
@@ -60,17 +61,17 @@ inline std::string SourceLabel(const std::string& source)
 {
     if (source == "user")
     {
-        return "User";
+        return Tr("common.user");
     }
 
     if (source == "factory")
     {
-        return "Factory";
+        return Tr("common.factory");
     }
 
     if (source == "session")
     {
-        return "Session";
+        return Tr("app.session");
     }
 
     return {};
@@ -80,8 +81,8 @@ inline std::string SourceLabel(const std::string& source)
 /// why, and what to do instead.
 inline std::string SaveTooltip(bool havePreset, bool canModify)
 {
-    return canModify || !havePreset ? "Save changes to this preset"
-                                    : "Factory presets cannot be overwritten. Use Save As to keep your own copy.";
+    return canModify || !havePreset ? Tr("presets.saveChangesToThisPreset")
+                                    : Tr("presets.factoryPresetsCannotBeOverwritten");
 }
 
 inline std::shared_ptr<IconButton> ToolButton(const Theme& theme, Icons& icons, const char* icon,

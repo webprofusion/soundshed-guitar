@@ -10,6 +10,7 @@
 
 #include "presets/PresetStorage.h"
 #include "presets/PresetTypesJson.h"
+#include "uiclient/Strings.h"
 #include "util/Base64.h"
 
 #include <algorithm>
@@ -165,7 +166,8 @@ std::vector<DemoClip> FavouriteRiffClips(const nlohmann::json& library)
 
         if (!takeId.empty())
         {
-            clips.push_back({"riff:" + takeId, "\xE2\x98\x85 " + riff.value("title", std::string("Riff")), takeId});
+            clips.push_back(
+                {"riff:" + takeId, "\xE2\x98\x85 " + riff.value("title", std::string(Tr("common.riff"))), takeId});
         }
     }
 
@@ -627,7 +629,7 @@ void UiClient::RegisterPresetHandlers()
 
         if (pubBytes.empty() || privBytes.empty())
         {
-            cb({}, {}, "Unable to decode preset archive.");
+            cb({}, {}, Tr("presets.unableToDecodePresetArchive"));
             return;
         }
 
@@ -664,7 +666,7 @@ void UiClient::RegisterPresetHandlers()
 
         if (bytes.empty())
         {
-            cb({}, {}, {}, "The image file could not be decoded.");
+            cb({}, {}, {}, Tr("presets.theImageFileCouldNot"));
             return;
         }
 
@@ -803,17 +805,18 @@ void UiClient::RegisterPresetHandlers()
     On("presetArchiveSessionStarted", [this](const nlohmann::json& m) {
         ApplyPresetArchiveSession(mState, &m);
         Notify(Topic::PresetLibrary);
-        PostNotification({Notification::Kind::Info, "Preset archive session started", m.value("archiveName", "")});
+        PostNotification(
+            {Notification::Kind::Info, Tr("presets.presetArchiveSessionStarted"), m.value("archiveName", "")});
     });
 
     On("presetArchiveSessionEnded", [this](const nlohmann::json&) {
         mState.presetArchiveSession.reset();
         Notify(Topic::PresetLibrary);
-        PostNotification({Notification::Kind::Info, "Preset archive session ended", ""});
+        PostNotification({Notification::Kind::Info, Tr("presets.presetArchiveSessionEnded"), ""});
     });
 
     On("presetArchiveSessionFailed", [this](const nlohmann::json& m) {
-        PostNotification({Notification::Kind::Error, "Preset archive session failed", m.value("message", "")});
+        PostNotification({Notification::Kind::Error, Tr("presets.presetArchiveSessionFailed"), m.value("message", "")});
     });
 
     On("presetDirtyChanged", [this](const nlohmann::json& m) {
@@ -867,7 +870,7 @@ void UiClient::RegisterPresetHandlers()
 
         if (pubBytes.empty() || privBytes.empty())
         {
-            cb({}, {}, "Unable to decode preset archive.");
+            cb({}, {}, Tr("presets.unableToDecodePresetArchive"));
             return;
         }
 
@@ -904,7 +907,7 @@ void UiClient::RegisterPresetHandlers()
 
         if (bytes.empty())
         {
-            cb({}, {}, {}, "The image file could not be decoded.");
+            cb({}, {}, {}, Tr("presets.theImageFileCouldNot"));
             return;
         }
 
@@ -929,7 +932,8 @@ void UiClient::RegisterPresetHandlers()
         s.UseActiveSceneGraph();
         s.activePresetDirty = false;
         Notify(Topic::ActivePreset);
-        PostNotification({Notification::Kind::Info, "Preset saved", s.activePreset ? s.activePreset->name : ""});
+        PostNotification(
+            {Notification::Kind::Info, Tr("common.presetSaved"), s.activePreset ? s.activePreset->name : ""});
 
         // A saved preset may be new, or renamed: the library list is the engine's to rebuild.
         Send("getPresetList");
@@ -1061,11 +1065,11 @@ void UiClient::RegisterPresetHandlers()
 
                     if (!r.usedBy.empty())
                     {
-                        u.detail = "Used by " + r.usedBy.front();
+                        u.detail = Tr("presets.usedBy", {{"usedBy", r.usedBy.front()}});
 
                         if (r.usedByCount > 1)
                         {
-                            u.detail += " (+" + std::to_string(r.usedByCount - 1) + " more)";
+                            u.detail += Tr("common.more2", {{"usedByCount", r.usedByCount - 1}});
                         }
                     }
 

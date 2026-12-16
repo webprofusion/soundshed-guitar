@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GuideRun, ProgressionRun, ScaleGuideDot, ScaleGuideSettings, ScaleGuideView } from "../ts/scaleGuide/types";
 
@@ -17,8 +15,9 @@ import { dotLabel, renderNeckSvg } from "../ts/scaleGuide/neck";
 import { onScaleGuideReading, onScaleGuideView, renderScaleGuidePanel, resetScaleGuideForTests } from "../ts/scaleGuide/panel";
 import { onScaleGuidePlayback, onScaleGuidePlaybackEnded, onScaleGuidePlaybackStarted } from "../ts/scaleGuide/playback";
 import { DEFAULT_SETTINGS, normalizeSettings, SCALE_GUIDE_SETTING, viewRequest } from "../ts/scaleGuide/state";
+import { readPagePart } from "./pageParts";
 
-const JAM_PANEL = readFileSync(join(__dirname, "..", "ui-components", "panels", "jam-panel.html"), "utf8");
+const JAM_PANEL = readPagePart("panels/jam-panel.html");
 
 /** A minor's three-string sweep: 14/13/12 17 on the G, B and high E strings. */
 const RUN: GuideRun = {

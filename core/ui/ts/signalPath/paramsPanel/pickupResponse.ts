@@ -20,6 +20,7 @@ import { escapeHtml } from "../../utils.js";
 import { nodeParamsPanelElement } from "../state.js";
 import { ensureNodeSpectrumWatcher, fitCanvasToLayout } from "./nodeSpectrum.js";
 import { paramsPanelInteractions } from "./state.js";
+import { tr, trHtml } from "../../i18n.js";
 
 /** Measured pickups differ in output by up to ~25 dB, and the treble boost is capped at 24. */
 const CURVE_MIN_DB = -24;
@@ -54,11 +55,11 @@ export function buildPickupResponseSectionHtml(node: GraphNode): string {
     <section class="pickup-response" data-node-id="${escapeHtml(node.id)}">
       <div class="eq-visualizer pickup-response-visualizer">
         <div class="eq-visualizer-header">
-          <span>Pickup Conversion</span>
-          <span class="eq-visualizer-range">±${CURVE_MAX_DB} dB</span>
+          <span>${trHtml("common.pickupConversion")}</span>
+          <span class="eq-visualizer-range">${trHtml("pickup.db", { max: CURVE_MAX_DB })}</span>
         </div>
         <canvas class="eq-curve-canvas pickup-response-canvas" role="img"
-          aria-label="What the conversion does at each frequency"></canvas>
+          aria-label="${trHtml("pickup.whatTheConversionDoesAt")}"></canvas>
       </div>
     </section>
   `;
@@ -100,10 +101,7 @@ export function buildPickupDesignSectionHtml(
         ${isCustomSide(node, defs, side) ? "" : "hidden"}>
         <div class="params-controls">${renderControls(sideDefs)}</div>
         <p class="pickup-design-summary" data-side="${side}" role="status" aria-live="polite"></p>
-        <p class="pickup-design-note">Predicted from construction, using fits to 397 measured pickups: the peak to
-          about a semitone and its height to about 0.7 dB. Magnet grade changes inductance only. Capacitance Trim
-          stands in for insulation and wind pattern, which measurements cannot predict. The brass cover comes from two
-          measured pickups. Coil wiring applies to humbuckers and assumes matched coils.</p>
+        <p class="pickup-design-note">${trHtml("pickup.predictedFromConstructionUsingFits")}</p>
       </section>
     `;
   }).join("");
@@ -127,9 +125,7 @@ export function describeDesign(summary: Readonly<Record<string, number>>, side: 
     return "";
   }
   const signed = (value: number): string => `${value >= 0 ? "+" : "−"}${formatNumber(Math.abs(value), 1)}`;
-  return `${formatNumber(length!, 0)} m of wire · ${formatNumber(inductance!, 2)} H · `
-    + `${formatNumber(resistance!, 2)} kΩ · ${formatNumber(capacitance!, 0)} pF → `
-    + `peak ${formatNumber(peak! / 1000, 2)} kHz, Q ${formatNumber(q!, 2)}, output ${signed(level!)} dB`;
+  return tr("pickup.mOfWireHK", { length: formatNumber(length!, 0), inductance: formatNumber(inductance!, 2), resistance: formatNumber(resistance!, 2), capacitance: formatNumber(capacitance!, 0), peak: formatNumber(peak! / 1000, 2), value: formatNumber(q!, 2), level: signed(level!) });
 }
 
 /** Where the sections are drawn: the params panel, unless a caller hosts them elsewhere (the

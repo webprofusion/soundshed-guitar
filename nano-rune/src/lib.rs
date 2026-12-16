@@ -1,4 +1,6 @@
 pub mod app_config;
+pub mod i18n;
+pub mod strings_en;
 pub mod app_state;
 pub mod assets;
 pub mod bridge;

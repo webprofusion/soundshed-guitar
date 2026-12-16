@@ -18,6 +18,7 @@ import { parseTagList } from "./tagList.js";
 import { createTagPillInput, type TagPillController } from "./tagPillInput.js";
 import { showTagSuggestions, suggestTagsForEdit } from "./tagSuggestions.js";
 import type { ResourceType } from "./types.js";
+import { tr } from "../i18n.js";
 
 export interface EditValues {
   name: string;
@@ -64,7 +65,7 @@ export class ResourceEditPopover {
       this.popover = null;
       return false;
     }
-    if (this.tagsMount) this.tagsPill = createTagPillInput({ container: this.tagsMount, placeholder: "Type or pick tags…" });
+    if (this.tagsMount) this.tagsPill = createTagPillInput({ container: this.tagsMount, placeholder: tr("library.typeOrPickTags") });
     document.getElementById("resource-browser-edit-save")?.addEventListener("click", () => this.save());
     document.getElementById("resource-browser-edit-cancel")?.addEventListener("click", () => this.close());
     this.popover.addEventListener("mousedown", (event) => {
@@ -80,7 +81,7 @@ export class ResourceEditPopover {
   open(resourceId: string, resourceType: ResourceType): void {
     const resource = findResourceById(uiState.resourceLibrary[resourceType] ?? [], resourceId);
     if (!resource) {
-      showNotification("Could not edit", "It is no longer in your library.");
+      showNotification(tr("library.couldNotEdit"), tr("library.itIsNoLongerIn"));
       return;
     }
     this.openForValues({
@@ -95,7 +96,7 @@ export class ResourceEditPopover {
 
   openForValues(options: EditPopoverOptions): void {
     if (isBuiltInProvider(options.provider)) {
-      showNotification("Built-in", "Built-in models and IRs cannot be edited.");
+      showNotification(tr("library.builtIn"), tr("library.builtInModelsAndIrs"));
       return;
     }
     if (!this.bind() || !this.popover || !this.nameInput || !this.categoryInput || !this.tagsInput) return;
@@ -143,13 +144,13 @@ export class ResourceEditPopover {
         category: values.category,
         tags: values.tags,
       });
-      showNotification("Saved", values.name || editing.resourceId);
+      showNotification(tr("common.saved"), values.name || editing.resourceId);
     } else if (editing.onSaveFolder) {
       editing.onSaveFolder(values);
     } else if (editing.folderPath) {
       const name = values.name || this.host.folderFileDisplayName(editing.folderPath);
       postMessage(this.host.buildFolderImportPayload(editing.folderPath, editing.resourceType, { ...values, name }));
-      showNotification("Added to your library", name);
+      showNotification(tr("library.addedToYourLibrary"), name);
     }
   }
 }

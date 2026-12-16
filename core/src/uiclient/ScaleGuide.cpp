@@ -1,4 +1,5 @@
 #include "uiclient/ScaleGuide.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -160,7 +161,7 @@ std::vector<UserProgression> LoadProgressions(const nlohmann::json& appSettings)
 
         p.name = entry.value("name", std::string());
         p.name = p.name.substr(0, 40);
-        p.name = p.name.empty() ? "My progression" : p.name;
+        p.name = p.name.empty() ? Tr("common.myProgression") : p.name;
         out.push_back(std::move(p));
     }
 
@@ -687,16 +688,16 @@ std::string HeardKeyText(const Heard& heard)
         return {};
     }
 
-    std::string text = "Key " + heard.key;
+    std::string text = Tr("scaleGuide.key", {{"key", heard.key}});
 
     if (!heard.scaleName.empty())
     {
-        text += " \xC2\xB7 " + heard.scaleName + " fits";
+        text += Tr("scaleGuide.fits2", {{"scaleName", heard.scaleName}});
     }
 
     if (!heard.alternative.empty())
     {
-        text += " \xC2\xB7 or " + heard.alternative;
+        text += Tr("scaleGuide.or2", {{"alternative", heard.alternative}});
     }
 
     return text;

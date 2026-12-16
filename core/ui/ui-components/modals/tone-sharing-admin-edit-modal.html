@@ -1,60 +1,60 @@
 <div id="tone-sharing-admin-edit-modal" class="modal tone-sharing-admin-edit-modal" style="display: none;">
       <div class="modal-content tone-sharing-pack-modal-content">
         <div class="modal-header">
-          <h3 id="tone-sharing-admin-edit-title">Edit Preset</h3>
+          <h3 id="tone-sharing-admin-edit-title">{{common.editPreset}}</h3>
           <button id="tone-sharing-admin-edit-close" class="modal-close" type="button">×</button>
         </div>
         <div class="modal-body">
           <div class="tone-sharing-admin-edit-meta" id="tone-sharing-admin-edit-meta"></div>
           <div class="tone-sharing-grid-form">
-            <label for="tone-sharing-admin-edit-name">Title</label>
+            <label for="tone-sharing-admin-edit-name">{{common.title}}</label>
             <input id="tone-sharing-admin-edit-name" type="text" />
-            <label for="tone-sharing-admin-edit-description">Description</label>
+            <label for="tone-sharing-admin-edit-description">{{common.description}}</label>
             <textarea id="tone-sharing-admin-edit-description" rows="3"></textarea>
-            <label class="tone-sharing-admin-edit-item-only">Tags</label>
+            <label class="tone-sharing-admin-edit-item-only">{{common.tags}}</label>
             <div class="tone-sharing-tags-picker tone-sharing-admin-edit-item-only" id="tone-sharing-admin-edit-tags"></div>
-            <label class="tone-sharing-admin-edit-pack-only" for="tone-sharing-admin-edit-image">Replace Image</label>
+            <label class="tone-sharing-admin-edit-pack-only" for="tone-sharing-admin-edit-image">{{app.replaceImage}}</label>
             <input class="tone-sharing-admin-edit-pack-only" id="tone-sharing-admin-edit-image" type="file" accept="image/*" />
           </div>
           <label class="tone-sharing-admin-edit-featured">
             <input id="tone-sharing-admin-edit-featured" type="checkbox" />
-            <span>Featured</span>
+            <span>{{common.featured}}</span>
             <span class="tone-sharing-status" id="tone-sharing-admin-edit-featured-hint"></span>
           </label>
           <div class="tone-sharing-admin-moderation">
-            <span class="tone-sharing-label">Moderation</span>
-            <label for="tone-sharing-admin-edit-note">Note to the creator</label>
-            <textarea id="tone-sharing-admin-edit-note" rows="3" maxlength="2000" placeholder="For example: this isn't up to the standard we list. The output clips and there's no description."></textarea>
+            <span class="tone-sharing-label">{{app.moderation}}</span>
+            <label for="tone-sharing-admin-edit-note">{{app.noteToTheCreator}}</label>
+            <textarea id="tone-sharing-admin-edit-note" rows="3" maxlength="2000" placeholder="{{app.forExampleThisIsntUp}}"></textarea>
             <label class="tone-sharing-admin-edit-check">
               <input id="tone-sharing-admin-edit-notify" type="checkbox" checked />
-              <span>Email the creator (they also see the note in My Content)</span>
+              <span>{{app.emailTheCreatorTheyAlso}}</span>
             </label>
             <div class="tone-sharing-status" id="tone-sharing-admin-edit-last-note"></div>
             <div class="tone-sharing-admin-moderation-actions">
-              <button id="tone-sharing-admin-edit-unpublish" type="button" class="btn btn-secondary">Unpublish</button>
-              <button id="tone-sharing-admin-edit-reject" type="button" class="btn btn-secondary">Reject</button>
-              <button id="tone-sharing-admin-edit-approve" type="button" class="btn btn-secondary">Approve</button>
-              <button id="tone-sharing-admin-edit-send-note" type="button" class="btn btn-secondary">Send Note Only</button>
+              <button id="tone-sharing-admin-edit-unpublish" type="button" class="btn btn-secondary">{{common.unpublish}}</button>
+              <button id="tone-sharing-admin-edit-reject" type="button" class="btn btn-secondary">{{common.reject}}</button>
+              <button id="tone-sharing-admin-edit-approve" type="button" class="btn btn-secondary">{{common.approve}}</button>
+              <button id="tone-sharing-admin-edit-send-note" type="button" class="btn btn-secondary">{{app.sendNoteOnly}}</button>
             </div>
             <label class="tone-sharing-admin-edit-check">
               <input id="tone-sharing-admin-edit-hold" type="checkbox" />
-              <span>Review this creator's tones before they go live</span>
+              <span>{{app.reviewThisCreatorsTonesBefore}}</span>
             </label>
             <div class="tone-sharing-status" id="tone-sharing-admin-edit-hold-hint"></div>
           </div>
           <div class="tone-sharing-pack-items-section tone-sharing-admin-edit-pack-only">
             <div class="tone-sharing-pack-items-header">
-              <span class="tone-sharing-label">Presets in Pack</span>
-              <span class="tone-sharing-status">Uncheck a preset to remove it from the pack</span>
+              <span class="tone-sharing-label">{{app.presetsInPack}}</span>
+              <span class="tone-sharing-status">{{app.uncheckAPresetToRemove}}</span>
             </div>
             <div class="tone-sharing-select-list" id="tone-sharing-admin-edit-items"></div>
           </div>
           <div class="tone-sharing-status" id="tone-sharing-admin-edit-status"></div>
         </div>
         <div class="modal-footer">
-          <button id="tone-sharing-admin-edit-delete" type="button" class="btn btn-danger tone-sharing-admin-edit-delete">Delete</button>
-          <button id="tone-sharing-admin-edit-cancel" type="button" class="btn btn-secondary">Cancel</button>
-          <button id="tone-sharing-admin-edit-save" type="button" class="btn btn-primary">Save</button>
+          <button id="tone-sharing-admin-edit-delete" type="button" class="btn btn-danger tone-sharing-admin-edit-delete">{{common.delete}}</button>
+          <button id="tone-sharing-admin-edit-cancel" type="button" class="btn btn-secondary">{{common.cancel}}</button>
+          <button id="tone-sharing-admin-edit-save" type="button" class="btn btn-primary">{{common.save}}</button>
         </div>
       </div>
     </div>

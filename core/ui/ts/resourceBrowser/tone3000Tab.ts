@@ -38,6 +38,7 @@ import type { Tone3000ListClickContext, Tone3000ModelClick } from "./tone3000Lis
 import { loadTone3000SourceTone } from "./tone3000SourceTone.js";
 import { Tone3000Navigator } from "./tone3000Navigation.js";
 import type { PersistedResourceBrowserState, PreviewLoadingState, PreviewState, ResourceBrowserOptions, ResourceType } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 /**
  * What the Tone3000 tab needs from the modal around it.
@@ -305,8 +306,8 @@ export class Tone3000Tab {
     if (this.tone3000Search) {
       this.tone3000Search.value = persisted.tone3000Search;
       this.tone3000Search.placeholder = resourceType === "ir"
-        ? "Search IRs..."
-        : "Search amps and pedals...";
+        ? tr("common.searchIrs")
+        : tr("tone3000.searchAmpsAndPedals");
     }
 
     if (this.tone3000Category) {
@@ -443,7 +444,7 @@ export class Tone3000Tab {
     this.tone3000Page = 1;
     this.tone3000TotalPages = 1;
     this.tone3000FetchedAt = null;
-    this.tone3000List.innerHTML = `<div class="resource-browser-empty">Loading source pack...</div>`;
+    this.tone3000List.innerHTML = `<div class="resource-browser-empty">${trHtml("tone3000.loadingSourcePack")}</div>`;
     if (this.tone3000Status) {
       this.tone3000Status.textContent = "";
     }
@@ -472,7 +473,7 @@ export class Tone3000Tab {
       },
       fail: (message) => {
         if (this.tone3000List) {
-          this.tone3000List.innerHTML = `<div class="resource-browser-empty">Could not open source pack: ${escapeHtml(message)} Use Search to browse other tones.</div>`;
+          this.tone3000List.innerHTML = `<div class="resource-browser-empty">${trHtml("tone3000.couldNotOpenSourcePack", { message: escapeHtml(message) })}</div>`;
         }
         this.updateTone3000PaginationFromData({ page: 1, total: 1, total_pages: 1 }, 1);
       },
@@ -496,7 +497,7 @@ export class Tone3000Tab {
     const sequence = this.tone3000SearchSequence;
     const isStale = (): boolean => sequence !== this.tone3000SearchSequence || this.host.getOptions() !== options;
 
-    this.tone3000List.innerHTML = `<div class="resource-browser-empty">Looking up model on Tone3000...</div>`;
+    this.tone3000List.innerHTML = `<div class="resource-browser-empty">${trHtml("library.lookingUpModelOnTone3000")}</div>`;
     this.updateTone3000Pagination(true);
 
     try {
@@ -595,12 +596,12 @@ export class Tone3000Tab {
     }
     if (!isTone3000AuthReady()) {
       this.tone3000FetchedAt = null;
-      this.tone3000List.innerHTML = `<div class="resource-browser-empty">Add a Tone3000 API key in Settings to browse.</div>`;
+      this.tone3000List.innerHTML = `<div class="resource-browser-empty">${trHtml("tone3000.addATone3000ApiKey")}</div>`;
       this.updateTone3000Pagination(false);
       return;
     }
     
-    this.tone3000List.innerHTML = `<div class="resource-browser-empty">Loading...</div>`;
+    this.tone3000List.innerHTML = `<div class="resource-browser-empty">${trHtml("common.loading2")}</div>`;
     this.updateTone3000Pagination(true);
     
     try {
@@ -614,9 +615,9 @@ export class Tone3000Tab {
       
       if (!response.ok) {
         if (useFavoritesMode && (response.status === 401 || response.status === 403 || response.status === 404)) {
-          throw new Error("Favourites are only available in BYOK direct API mode.");
+          throw new Error(tr("tone3000.favouritesAreOnlyAvailableIn"));
         }
-        throw new Error(`Search failed: ${response.status}`);
+        throw new Error(tr("common.searchFailed", { status: response.status }));
       }
       
       const data = await response.json();
@@ -651,7 +652,7 @@ export class Tone3000Tab {
       }
       const message = error instanceof Error ? error.message : String(error);
       this.tone3000FetchedAt = null;
-      this.tone3000List.innerHTML = `<div class="resource-browser-empty">Error: ${escapeHtml(message)}</div>`;
+      this.tone3000List.innerHTML = `<div class="resource-browser-empty">${trHtml("common.error2", { message: escapeHtml(message) })}</div>`;
       this.updateTone3000Pagination(false);
     }
   }
@@ -659,7 +660,7 @@ export class Tone3000Tab {
   private renderResultsAge(): void {
     if (this.tone3000ResultsAge) {
       this.tone3000ResultsAge.textContent = this.tone3000FetchedAt !== null
-        ? `Updated ${describeTone3000ResultsAge(this.tone3000FetchedAt)}`
+        ? tr("common.updated", { when: describeTone3000ResultsAge(this.tone3000FetchedAt) })
         : "";
     }
   }
@@ -677,8 +678,8 @@ export class Tone3000Tab {
     }
     this.tone3000PaginationNav?.toggleAttribute("hidden", !loading && this.tone3000Tones.length === 0);
     this.tone3000PageLabel.textContent = this.tone3000TotalPages > 1
-      ? `Page ${this.tone3000Page} of ${this.tone3000TotalPages}`
-      : `Page ${this.tone3000Page}`;
+      ? tr("common.pageOf", { page: this.tone3000Page, total: this.tone3000TotalPages })
+      : tr("common.page", { page: this.tone3000Page });
     this.tone3000PrevBtn.disabled = loading || this.tone3000Page <= 1;
     this.tone3000NextBtn.disabled = loading || this.tone3000Page >= this.tone3000TotalPages;
     this.renderResultsAge();
@@ -787,7 +788,7 @@ export class Tone3000Tab {
 
   private async fetchToneModels(tone: Tone3000Tone): Promise<Tone3000Model[]> {
     if (!isTone3000AuthReady()) {
-      throw new Error("No session");
+      throw new Error(tr("tone3000.noSession"));
     }
 
     return fetchTone3000Models(tone, this.host.getSelectedArchitecture() ?? undefined);

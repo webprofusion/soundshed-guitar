@@ -9,6 +9,7 @@
 #include "ui/widgets/ControlSkin.h"
 
 #include "IPluginHost.h"
+#include "ui/UiText.h"
 #include "uiclient/Automation.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/NodeLabels.h"
@@ -62,25 +63,27 @@ Ptr Shell::BuildRail()
     // they take turns.
     if (mSplit)
     {
-        items.push_back(FixedHeight(46, tab("ui-chain", "Play", PlayShown() ? mPage : Page::Chain, PlayShown())));
+        items.push_back(
+            FixedHeight(46, tab("ui-chain", Tr("common.play"), PlayShown() ? mPage : Page::Chain, PlayShown())));
     }
     else
     {
         items.insert(items.end(),
-                     {FixedHeight(46, tab("ui-chain", "Chain", Page::Chain, mPage == Page::Chain)), VGap(4),
-                      FixedHeight(46, tab("ui-effect", "Effect", Page::Effect, mPage == Page::Effect))});
+                     {FixedHeight(46, tab("ui-chain", Tr("app.chain"), Page::Chain, mPage == Page::Chain)), VGap(4),
+                      FixedHeight(46, tab("ui-effect", Tr("common.effect"), Page::Effect, mPage == Page::Effect))});
     }
 
-    items.insert(items.end(),
-                 {VGap(4), FixedHeight(46, tab("ui-pads", "Setlist", Page::Pads, mPage == Page::Pads)), VGap(4)});
+    items.insert(
+        items.end(),
+        {VGap(4), FixedHeight(46, tab("ui-pads", Tr("common.setlist"), Page::Pads, mPage == Page::Pads)), VGap(4)});
 
     // Always there, as the web UI's: Your Presets needs no feature (TonesPage.cpp).
-    items.push_back(FixedHeight(46, tab("ui-tones", "Tones", Page::Tones, mPage == Page::Tones)));
+    items.push_back(FixedHeight(46, tab("ui-tones", Tr("app.tones"), Page::Tones, mPage == Page::Tones)));
     items.push_back(VGap(4));
 
     if (JamShown())
     {
-        items.push_back(FixedHeight(46, tab("ui-jam", "Jam", Page::Jam, mPage == Page::Jam)));
+        items.push_back(FixedHeight(46, tab("ui-jam", Tr("app.jam"), Page::Jam, mPage == Page::Jam)));
         items.push_back(VGap(4));
     }
 
@@ -101,7 +104,7 @@ Ptr Shell::BuildRail()
         return FixedHeight(42, Row({HGap(9), b, Stretch()}));
     };
     items.push_back(tool(
-        "ui-tuner", "Tuner", false, [this] { OpenTuner(); },
+        "ui-tuner", Tr("common.tuner"), false, [this] { OpenTuner(); },
         [this](el::point at) {
             if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
             {
@@ -112,7 +115,7 @@ Ptr Shell::BuildRail()
 
     if (LooperShown())
     {
-        items.push_back(tool("ui-loop", "Looper", mLooperOpen, [this] { ToggleLooper(); }));
+        items.push_back(tool("ui-loop", Tr("app.looper"), mLooperOpen, [this] { ToggleLooper(); }));
         items.push_back(VGap(4));
     }
 
@@ -209,7 +212,7 @@ Ptr Shell::BuildTopBar()
     more->onClick = [this, b = more.get()] { OpenPresetMenu(b->Bounds()); };
 
     auto controls = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    controls->Size(76, 28).Label("CONTROLS", 9.0f);
+    controls->Size(76, 28).Label(Tr("app.controls"), 9.0f);
     controls->Ink(mTheme.TextSecondary());
     controls->onClick = [this] { OpenControls(); };
     mLive.Bind(controls, [this] { return mControlsOpen; }, [](IconButton& b, bool open) { b.Lit(open); });
@@ -281,7 +284,7 @@ MenuItem Shell::NewPresetItem(const std::string& label, const std::string& confi
     return {label, false, false, [this, configuration] {
                 if (mState.activePresetDirty)
                 {
-                    OpenConfirm("Unsaved changes", "Start a new preset and lose the changes to this one?", "New preset",
+                    OpenConfirm(Tr("common.unsavedChanges"), Tr("app.startANewPresetAnd"), Tr("common.newPreset"),
                                 [this, configuration] { mSession.Commands().NewPreset(configuration); });
                 }
                 else
@@ -295,12 +298,12 @@ void Shell::OpenNewPresetMenu(el::rect anchor)
 {
     // The web's New menu (presets/newPresetMenu.ts): Empty Preset, Basic Signal Chain.
     std::vector<MenuItem> items;
-    items.push_back(NewPresetItem("Empty Preset", "empty"));
-    items.push_back(NewPresetItem("Basic Signal Chain", "basic"));
+    items.push_back(NewPresetItem(Tr("common.emptyPreset"), "empty"));
+    items.push_back(NewPresetItem(Tr("app.basicSignalChain"), "basic"));
 
     if (mState.activePreset)
     {
-        items.push_back({"Save as a copy...", false, false, [this] { SaveActivePreset(true); }});
+        items.push_back({Tr("app.saveAsACopy"), false, false, [this] { SaveActivePreset(true); }});
     }
 
     OpenDropdown(anchor, std::move(items), 180.0f);
@@ -347,15 +350,15 @@ Ptr Shell::BuildScenes()
         {
             const auto id = scene.id;
             const int at = index - 1;
-            auto label = scene.title.empty() ? "Scene " + std::to_string(index) : scene.title;
+            auto label = scene.title.empty() ? Tr("common.scene", {{"index", index}}) : scene.title;
             auto chip = std::make_shared<SceneChip>(mTheme, label, id == mState.activeSceneId);
             chip->onClick = [&commands, id] { commands.SelectScene(id); };
             chip->onRemove = [this, id] {
-                OpenConfirm("Remove scene", "Remove this scene from the preset?", "Remove",
+                OpenConfirm(Tr("common.removeScene"), Tr("app.removeThisSceneFromThe"), Tr("common.remove"),
                             [this, id] { mSession.Commands().RemoveScene(id); });
             };
             chip->onMenu = [this, id, title = scene.title] {
-                OpenPrompt("Rename scene", title, "Rename",
+                OpenPrompt(Tr("common.renameScene"), title, Tr("common.rename"),
                            [this, id](const std::string& entered) { mSession.Commands().RenameScene(id, entered); });
             };
             chip->onRename = [this, id](const std::string& entered) { mSession.Commands().RenameScene(id, entered); };
@@ -425,7 +428,7 @@ Ptr Shell::BuildScenes()
     }
     else if (preset)
     {
-        auto add = std::make_shared<SceneChip>(mTheme, "+ Scene", false, true);
+        auto add = std::make_shared<SceneChip>(mTheme, Tr("common.scene2"), false, true);
         add->onClick = [&commands] { commands.AddScene(); };
         chips.push_back(add);
     }
@@ -449,7 +452,7 @@ Ptr Shell::BuildScenes()
 
     if (PlayStageShown() && !touch)
     {
-        auto fold = std::make_shared<CollapseToggle>(mTheme, mIcons, "SIGNAL CHAIN", false);
+        auto fold = std::make_shared<CollapseToggle>(mTheme, mIcons, Tr("common.signalChainCaps"), false);
         fold->onClick = [this] { SetChainCollapsed(true); };
         row = {HGap(2), Pad(0, 2, 0, 4, fold)};
     }
@@ -592,7 +595,7 @@ Ptr Shell::BuildTransport()
     // are in Options; the tuner and the looper are on the rail.
     const float width = StageWidth();
     auto pads = ToolButton(mTheme, mIcons, "ui-pads", [this] { TogglePads(); }, 26.0f, 16.0f);
-    pads->Lit(mPage == Page::Pads).AccessName("Setlists");
+    pads->Lit(mPage == Page::Pads).AccessName(Tr("app.setlists"));
 
     if (mPage != Page::Pads)
     {
@@ -600,7 +603,7 @@ Ptr Shell::BuildTransport()
     }
 
     auto options = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    options->Size(64, 26).Label("OPTIONS", 10.0f);
+    options->Size(64, 26).Label(Tr("app.options"), 10.0f);
     options->onClick = [this, o = options.get()] { OpenOptions(o->Bounds()); };
 
     // Touch sizes: the buttons are hit over 44 px, which spaces them, and the demo clip needs a
@@ -640,7 +643,7 @@ void Shell::OpenOptions(el::rect anchor)
     auto loop = ToolButton(
         mTheme, mIcons, "ui-loop",
         [this, repeating] { mSession.Commands().SetSetting(kDemoRepeatSetting, !repeating()); }, 28.0f, 15.0f);
-    loop->Label("Repeat demo", 11.0f).AccessName("Repeat demo");
+    loop->Label(Tr("app.repeatDemo"), 11.0f).AccessName(Tr("app.repeatDemo"));
     mLive.Bind(loop, repeating,
                [this](IconButton& b, bool on) { b.Lit(on).Ink(on ? mTheme.Accent() : mTheme.TextSecondary()); });
 
@@ -703,8 +706,8 @@ void Shell::OpenOptions(el::rect anchor)
             t.Set(bpm);
         });
     auto tap = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    tap->Size(44, 28).Label("TAP", 10.0f).Ink(mTheme.TextSecondary());
-    tap->AccessName("Tap tempo");
+    tap->Size(44, 28).Label(Tr("common.tap"), 10.0f).Ink(mTheme.TextSecondary());
+    tap->AccessName(Tr("app.tapTempo"));
     tap->onClick = [this] { TapTempo(); };
     auto metronome = ToolButton(
         mTheme, mIcons, "ui-metronome",
@@ -720,7 +723,7 @@ void Shell::OpenOptions(el::rect anchor)
         tick, [this] { return mState.metronome.enabled; },
         [](IconButton& b, bool ticking) {
             b.Icon(ticking ? "ui-stop" : "ui-play").Lit(ticking);
-            b.AccessName(ticking ? "Stop metronome" : "Start metronome");
+            b.AccessName(ticking ? Tr("common.stopMetronome") : Tr("common.startMetronome"));
         });
 
     // The theme.
@@ -730,16 +733,16 @@ void Shell::OpenOptions(el::rect anchor)
     const auto density = StringSetting(mState.appSettings, kDensitySetting, "auto");
     auto densityButton = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
     densityButton->Size(110, 28)
-        .Label(density == "full"      ? "Full"
-               : density == "compact" ? "Compact"
-                                      : "Auto layout",
+        .Label(density == "full"      ? Tr("common.full")
+               : density == "compact" ? Tr("common.compact")
+                                      : Tr("common.autoLayout"),
                11.0f)
         .Caret(true);
     densityButton->onClick = [this, d = densityButton.get(), density] {
         std::vector<MenuItem> items;
 
         static const std::pair<const char*, const char*> kChoices[] = {
-            {"auto", "Auto layout"}, {"compact", "Compact"}, {"full", "Full"}};
+            {"auto", Tr("common.autoLayout")}, {"compact", Tr("common.compact")}, {"full", Tr("common.full")}};
 
         for (const auto& choice : kChoices)
         {
@@ -796,16 +799,16 @@ std::shared_ptr<IconButton> Shell::TouchControlsButton()
     const auto touch = StringSetting(mState.appSettings, kTouchControlsSetting, "auto");
     auto button = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
     button->Size(150, 28)
-        .Label(touch == "on"    ? "Touch sizes: On"
-               : touch == "off" ? "Touch sizes: Off"
-                                : "Touch sizes: Auto",
+        .Label(touch == "on"    ? Tr("app.touchSizesOn")
+               : touch == "off" ? Tr("app.touchSizesOff")
+                                : Tr("app.touchSizesAuto"),
                11.0f)
         .Caret(true);
     button->onClick = [this, b = button.get(), touch] {
         std::vector<MenuItem> items;
 
         static const std::pair<const char*, const char*> kChoices[] = {
-            {"auto", "Auto (touch screens)"}, {"on", "On"}, {"off", "Off"}};
+            {"auto", Tr("app.autoTouchScreens")}, {"on", Tr("common.on2")}, {"off", Tr("common.off")}};
 
         for (const auto& choice : kChoices)
         {

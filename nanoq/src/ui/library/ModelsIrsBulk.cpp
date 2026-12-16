@@ -4,6 +4,7 @@
 
 #include "ui/library/ModelsIrsPage.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ResourceIndex.h"
 #include "util/PathEncoding.h"
@@ -103,7 +104,7 @@ Ptr ModelsIrsPage::BuildBulk()
 
     if (selected.size() < mListed.size())
     {
-        action("Select all " + mi::Grouped(static_cast<std::int64_t>(mListed.size())), [this] {
+        action(Tr("library.selectAll", {{"listed", mi::Grouped(static_cast<std::int64_t>(mListed.size()))}}), [this] {
             for (const auto& listed : mListed)
             {
                 mSelected.insert(listed.key);
@@ -117,7 +118,7 @@ Ptr ModelsIrsPage::BuildBulk()
     if (editable + notAdded > 0 ||
         std::any_of(selected.begin(), selected.end(), [](const Listed* r) { return static_cast<bool>(r->file); }))
     {
-        action("Tags\xE2\x80\xA6", [this] {
+        action(Tr("library.tags"), [this] {
             std::vector<std::string> keys;
 
             for (const auto* listed : SelectedRows())
@@ -131,19 +132,19 @@ Ptr ModelsIrsPage::BuildBulk()
 
     if ((library || AllSource()) && libEditable > 0)
     {
-        action("Set category\xE2\x80\xA6", [this] { SetCategoryOfSelection(); });
+        action(Tr("library.setCategory"), [this] { SetCategoryOfSelection(); });
     }
 
     if (entries + notAdded > 0)
     {
         action(
             allStarred ? "\xE2\x98\x85 Unfavourite" : "\xE2\x98\x85 Favourite", [this] { FavouriteSelection(); },
-            notAdded > 0 ? "Files not in your library yet are added to it" : std::string());
+            notAdded > 0 ? Tr("library.filesThatAreNotIn") : std::string());
     }
 
     if (notAdded > 0)
     {
-        action("Add to library (" + mi::Grouped(static_cast<std::int64_t>(notAdded)) + ")",
+        action(Tr("library.addToLibrary3", {{"toAdd", mi::Grouped(static_cast<std::int64_t>(notAdded))}}),
                [this] { AddSelectionToLibrary(); });
     }
 
@@ -151,9 +152,10 @@ Ptr ModelsIrsPage::BuildBulk()
     {
         const auto batch = std::min<std::size_t>(toIdentify, FolderToneLookup::kBatch);
         auto identify = action(
-            toIdentify > batch ? "Identify on Tone3000 (" + std::to_string(batch) + " of " +
-                                     mi::Grouped(static_cast<std::int64_t>(toIdentify)) + ")"
-                               : "Identify on Tone3000 (" + std::to_string(batch) + ")",
+            toIdentify > batch
+                ? Tr("library.identifyOnTone3000Of",
+                     {{"identifyBatch", batch}, {"toIdentify", mi::Grouped(static_cast<std::int64_t>(toIdentify))}})
+                : Tr("library.identifyOnTone30002", {{"count", batch}}),
             [this] {
                 std::vector<File> files;
 
@@ -167,17 +169,17 @@ Ptr ModelsIrsPage::BuildBulk()
 
                 IdentifyOnTone3000(std::move(files));
             },
-            "Find the Tone3000 models these files are, by their content");
+            Tr("library.findTheTone3000ModelsThese"));
         identify->Enabled(!s.mSession.FolderLookup().Running());
     }
 
     if ((library || AllSource()) && libEditable > 0)
     {
-        action("Delete\xE2\x80\xA6", [this] { DeleteSelection(); });
+        action(Tr("common.delete3"), [this] { DeleteSelection(); });
     }
 
     row.push_back(Stretch());
-    action("Clear", [this] {
+    action(Tr("common.clear"), [this] {
         mSelected.clear();
         mAnchor.clear();
         Refresh(kBulk);
@@ -213,9 +215,9 @@ void ModelsIrsPage::SetCategoryOfSelection()
     }
 
     Shell::PromptOptions options;
-    options.placeholder = anyIr ? "cab or reverb (for IRs)" : "Category";
-    s.PostPrompt("Set category for " + Plural(entries.size(), "entry", "entries"), "", "Apply", options,
-                 [this, entries](const std::string& entered) {
+    options.placeholder = anyIr ? "cab or reverb (for IRs)" : Tr("common.category");
+    s.PostPrompt(Tr("library.setCategoryFor", {{"count", Plural(entries.size(), "entry", "entries")}}), "",
+                 Tr("common.apply"), options, [this, entries](const std::string& entered) {
                      const auto first = entered.find_first_not_of(" \t\r\n");
 
                      if (first == std::string::npos)
@@ -233,7 +235,7 @@ void ModelsIrsPage::SetCategoryOfSelection()
 
                      s.mSession.Commands().BatchUpdateLibraryResources(
                          {{"updates", std::move(updates)}, {"syncLocalIndex", true}});
-                     s.ShowToast("Category set", Plural(entries.size(), "entry", "entries"), false);
+                     s.ShowToast(Tr("library.categorySet"), Plural(entries.size(), "entry", "entries"), false);
                  });
 }
 
@@ -268,7 +270,7 @@ void ModelsIrsPage::FavouriteSelection()
 
     if (added > 0)
     {
-        s.ShowToast("Added to your library and favourites", Plural(added, "file", "files"), false);
+        s.ShowToast(Tr("library.addedToYourLibraryAnd"), Plural(added, "file", "files"), false);
     }
 }
 
@@ -287,7 +289,7 @@ void ModelsIrsPage::AddSelectionToLibrary()
 
     if (added > 0)
     {
-        s.ShowToast("Added to library", Plural(added, "file", "files"), false);
+        s.ShowToast(Tr("library.addedToLibrary"), Plural(added, "file", "files"), false);
     }
 }
 
@@ -318,16 +320,14 @@ void ModelsIrsPage::RemoveUnused(el::rect)
 
     if (stats.count == 0)
     {
-        s.ShowToast("Nothing to remove", "Everything the app stores is in use.", false);
+        s.ShowToast(Tr("library.nothingToRemove"), Tr("library.everythingTheAppStoresIs"), false);
         return;
     }
 
-    s.OpenConfirm("Remove unused",
-                  "Remove the " + Plural(stats.count, "model or IR", "models and IRs") + " (" +
-                      FormatBytes(static_cast<std::int64_t>(stats.bytes)) +
-                      ") that no preset or blend uses? Only what the app stores itself is removed: files in your own "
-                      "folders are not touched.",
-                  "Remove",
+    s.OpenConfirm(Tr("library.removeUnused2"),
+                  Tr("library.removeTheThatNoPreset", {{"count", Plural(stats.count, "model or IR", "models and IRs")},
+                                                       {"bytes", FormatBytes(static_cast<std::int64_t>(stats.bytes))}}),
+                  Tr("common.remove"),
                   [this] { lm::RemoveUnused(s.mSession.Commands(), "all", lm::CleanupCandidates(s.mState, "all")); });
 }
 
@@ -432,7 +432,7 @@ void ModelsIrsPage::ApplyTags(const std::vector<std::string>& keys, const std::v
 
     if (changed > 0)
     {
-        s.ShowToast("Tags updated", Plural(changed, "item", "items"), false);
+        s.ShowToast(Tr("library.tagsUpdated"), Plural(changed, "item", "items"), false);
     }
 
     // What a folder or the index lists carries the tags: asked for again.
@@ -502,7 +502,7 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
 
     if (dialog->keys.empty())
     {
-        s.ShowToast("Built-in", "Built-in models and IRs cannot be tagged.", false);
+        s.ShowToast(Tr("library.builtIn"), Tr("library.builtInModelsAndIrsCannot"), false);
         return;
     }
 
@@ -597,8 +597,7 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
         for (const auto& one : shown)
         {
             auto pill = std::make_shared<TagPill>(s.mTheme, s.mIcons, one.tag, one.partial);
-            pill->partialTooltip =
-                "On " + std::to_string(one.count) + " of " + std::to_string(total) + ". Click to put it on all.";
+            pill->partialTooltip = Tr("library.onOfClickToPut", {{"count", one.count}, {"total", total}});
             pill->onRemove = [change, tag = one.tag] {
                 change([tag](Dialog& d) {
                     std::erase_if(d.add, [&tag](const std::string& t) { return mi::SameTag(t, tag); });
@@ -633,7 +632,7 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
 
         if (lines.empty())
         {
-            auto none = std::make_shared<Text>(s.mTheme, "No tags yet.", 11.5f);
+            auto none = std::make_shared<Text>(s.mTheme, Tr("library.noTagsYet"), 11.5f);
             none->Colour(s.mTheme.TextMuted());
             lines.push_back(none);
         }
@@ -642,7 +641,7 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
     };
     dialog->fill();
 
-    auto [element, box] = el::input_box("Add a tag\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+    auto [element, box] = el::input_box(Tr("library.addATag"), Font(Weight::Regular), 1.0f);
     dialog->box = box;
     const auto addTyped = [change, addTags, weak] {
         const auto d = weak.lock();
@@ -668,7 +667,7 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
     };
     auto field = Over(PadXY(10, 0, Middle(el::share(std::move(element)))),
                       el::share(Surface(s.mTheme.Input(), s.mTheme.Border(), 6.0f)));
-    auto addButton = std::make_shared<Button>(s.mTheme, "Add", addTyped, Button::Style::Plain);
+    auto addButton = std::make_shared<Button>(s.mTheme, Tr("common.add"), addTyped, Button::Style::Plain);
     addButton->TextSize(11.5f);
 
     std::vector<Ptr> column;
@@ -677,11 +676,11 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
         line->Colour(s.mTheme.TextSecondary());
         return Ptr(FixedHeight(18, line));
     };
-    column.push_back(label(total == 1 ? "Its tags" : "On the selection"));
+    column.push_back(label(total == 1 ? Tr("library.itsTags") : Tr("library.onTheSelection")));
     column.push_back(VGap(4));
     column.push_back(FixedHeight(96, dialog->pills));
     column.push_back(VGap(10));
-    column.push_back(label("Add"));
+    column.push_back(label(Tr("common.add")));
     column.push_back(VGap(4));
     column.push_back(FixedHeight(32, Row({Stretch(field, 1.0), HGap(8), Middle(addButton)})));
     float height = 18.0f + 4.0f + 96.0f + 10.0f + 18.0f + 4.0f + 32.0f;
@@ -708,9 +707,11 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
 
     if (builtIn > 0)
     {
-        auto left = std::make_shared<Text>(
-            s.mTheme,
-            Plural(builtIn, "built-in entry is", "built-in entries are") + " left out: they cannot be tagged.", 10.5f);
+        auto left =
+            std::make_shared<Text>(s.mTheme,
+                                   Tr("library.leftOutTheyCannotBe",
+                                      {{"builtIn", Plural(builtIn, "built-in entry is", "built-in entries are")}}),
+                                   10.5f);
         left->Colour(s.mTheme.TextMuted());
         column.push_back(VGap(6));
         column.push_back(FixedHeight(16, left));
@@ -718,7 +719,7 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
     }
 
     auto apply = s.DialogButton(
-        "Apply",
+        Tr("common.apply"),
         [this, dialog] {
             // What was typed and not added yet is added too.
             auto add = dialog->add;
@@ -739,9 +740,10 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
             ApplyTags(keys, add, remove);
         },
         true);
-    auto cancel = s.DialogButton("Cancel", [this] { s.CloseOverlay(); }, false);
+    auto cancel = s.DialogButton(Tr("common.cancel"), [this] { s.CloseOverlay(); }, false);
     DialogParts parts;
-    parts.title = total == 1 ? "Tags: " + onlyName : "Tags for " + Plural(total, "item", "items");
+    parts.title = total == 1 ? Tr("library.tags2", {{"onlyName", onlyName}})
+                             : Tr("library.tagsFor", {{"total", Plural(total, "item", "items")}});
     parts.body = Col(column);
     parts.actions = {cancel, apply};
     parts.width = width;
@@ -752,8 +754,8 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
 void ModelsIrsPage::OpenTagManager()
 {
     Shell::TagManagerAdapter adapter;
-    adapter.title = "Manage tags";
-    adapter.subtitle = "The tags across your library and folders";
+    adapter.title = Tr("library.manageTags");
+    adapter.subtitle = Tr("library.theTagsAcrossYourLibrary");
     adapter.getTagCounts = [this] { return TagCounts(); };
     adapter.isFilterActive = [this](const std::string& tag) { return mi::HasTag(mFilter.tags, tag); };
     adapter.isBuiltInTag = [this](const std::string& tag) { return lm::IsBuiltInTag(mi::LibraryItems(s.mState), tag); };
@@ -777,7 +779,7 @@ void ModelsIrsPage::OpenTagManager()
             mFilter.tags = mi::HasTag(mFilter.tags, to) ? mFilter.tags : mi::ToggledTag(mFilter.tags, to);
         }
 
-        s.ShowToast("Tag renamed", "\"" + from + "\" is now \"" + to + "\".", false);
+        s.ShowToast(Tr("library.tagRenamed"), Tr("library.isNow", {{"oldTag", from}, {"newTag", to}}), false);
         EnsureData(true);
         ViewChanged();
     };
@@ -790,7 +792,7 @@ void ModelsIrsPage::OpenTagManager()
             mFilter.tags = mi::ToggledTag(mFilter.tags, tag);
         }
 
-        s.ShowToast("Tag deleted", "\"" + tag + "\" was taken off everything that carried it.", false);
+        s.ShowToast(Tr("library.tagDeleted"), Tr("library.wasTakenOffEverythingThat", {{"tag", tag}}), false);
         EnsureData(true);
         ViewChanged();
     };
@@ -803,7 +805,7 @@ void ModelsIrsPage::ImportFiles()
 {
     FileDialogRequest request;
     request.type = guitarfx::BrowseFileType::Any;
-    request.title = "Import a model (.nam) or an IR (.wav)";
+    request.title = Tr("library.importAModelNamOr");
     request.done = [this, alive = std::weak_ptr<bool>(s.mAlive)](const guitarfx::BrowseFileResult& result) {
         if (!alive.lock() || !result.success)
         {
@@ -818,7 +820,7 @@ void ModelsIrsPage::ImportFiles()
 
         if (type.empty())
         {
-            s.ShowToast("Not a model or an IR", "Choose a .nam model or a .wav impulse response.", true);
+            s.ShowToast(Tr("library.notAModelOrAn"), Tr("library.chooseANamModelOr"), true);
             return;
         }
 
@@ -827,7 +829,7 @@ void ModelsIrsPage::ImportFiles()
         const auto name = guitarfx::util::PathToUtf8(result.path.stem());
         s.mSession.Commands().SaveLocalLibraryResource(type, path, name, {{"provider", "local"}}, {}, -1,
                                                        type == "ir" ? std::string("cab") : std::string(), {});
-        s.ShowToast("Added to library", name, false);
+        s.ShowToast(Tr("library.addedToLibrary"), name, false);
     };
     s.OpenFilePicker(std::move(request));
 }
@@ -875,15 +877,16 @@ void ModelsIrsPage::IdentifyOnTone3000(std::vector<File> files)
 
             if (!summary.error.empty())
             {
-                s.ShowToast("Could not identify them", summary.error, true);
+                s.ShowToast(Tr("library.couldNotIdentifyThem"), summary.error, true);
             }
             else if (summary.looked > 0)
             {
-                s.ShowToast(summary.found > 0 ? "Identified " + std::to_string(summary.found) + " of " +
-                                                    std::to_string(summary.looked)
-                                              : "None of " + std::to_string(summary.looked) + " is on Tone3000",
+                s.ShowToast(summary.found > 0
+                                ? Tr("library.identifiedOf", {{"found", summary.found}, {"looked", summary.looked}})
+                                : Tr("library.noneOfIsOnTone3000", {{"looked", summary.looked}}),
                             summary.remaining > 0
-                                ? mi::Grouped(static_cast<std::int64_t>(summary.remaining)) + " still to look up."
+                                ? Tr("library.stillToLookUp",
+                                     {{"remaining", mi::Grouped(static_cast<std::int64_t>(summary.remaining))}})
                                 : std::string(),
                             false);
             }

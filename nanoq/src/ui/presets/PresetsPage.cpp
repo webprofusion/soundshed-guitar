@@ -10,6 +10,7 @@
 #include "ui/widgets/ControlSkin.h"
 #include "uiclient/FeatureFlags.h"
 
+#include "ui/UiText.h"
 #include "uiclient/PresetBrowse.h"
 #include "uiclient/ToneSharing.h"
 
@@ -30,10 +31,12 @@ void Shell::LoadWithConfirm(const std::string& presetId)
     }
 
     const auto* summary = mState.FindPresetSummary(presetId);
-    ConfirmDiscardThen("Load " + (summary != nullptr ? summary->name : std::string("this preset")), [this, presetId] {
-        mSession.Commands().LoadPreset(presetId);
-        ShowPage(Page::Chain);
-    });
+    ConfirmDiscardThen(
+        Tr("common.load2", {{"name", (summary != nullptr ? summary->name : std::string("this preset"))}}),
+        [this, presetId] {
+            mSession.Commands().LoadPreset(presetId);
+            ShowPage(Page::Chain);
+        });
 }
 
 void Shell::ConfirmDiscardThen(const std::string& what, std::function<void()> proceed)
@@ -44,12 +47,13 @@ void Shell::ConfirmDiscardThen(const std::string& what, std::function<void()> pr
         return;
     }
 
-    OpenConfirm("Unsaved changes", what + " and lose the changes to the current one?", "Load", std::move(proceed));
+    OpenConfirm(Tr("common.unsavedChanges"), Tr("presets.andLoseTheChangesTo", {{"what", what}}), Tr("common.load"),
+                std::move(proceed));
 }
 
 void Shell::StepPresetWithConfirm(int direction)
 {
-    ConfirmDiscardThen(direction < 0 ? "Load the previous preset" : "Load the next preset",
+    ConfirmDiscardThen(direction < 0 ? Tr("presets.loadThePreviousPreset") : Tr("presets.loadTheNextPreset"),
                        [this, direction] { mSession.Commands().StepPreset(direction); });
 }
 
@@ -73,19 +77,19 @@ void Shell::SelectSetlistSlot(int index)
     }
 
     const auto* summary = mState.FindPresetSummary(presetId);
-    ConfirmDiscardThen("Load " + (summary != nullptr ? summary->name : presetId), select);
+    ConfirmDiscardThen(Tr("common.load2", {{"name", (summary != nullptr ? summary->name : presetId)}}), select);
 }
 
 void Shell::DeleteWithConfirm(const std::string& presetId)
 {
     const auto* summary = mState.FindPresetSummary(presetId);
     const std::string name = summary != nullptr ? summary->name : std::string();
-    OpenConfirm("Delete preset",
-                "Delete " + (name.empty() ? std::string("this preset") : name) + "? It cannot be undone.", "Delete",
-                [this, presetId, name] {
+    OpenConfirm(Tr("common.deletePreset"),
+                Tr("presets.deleteItCannotBeUndone", {{"name", (name.empty() ? std::string("this preset") : name)}}),
+                Tr("common.delete"), [this, presetId, name] {
                     const bool wasActive = presetId == mState.activePresetId;
                     mSession.Commands().DeletePreset(presetId);
-                    ShowToast("Preset deleted", name, false);
+                    ShowToast(Tr("presets.presetDeleted"), name, false);
 
                     // The one playing went with it: load the first one left, as Soundshed Guitar does.
                     if (wasActive)
@@ -138,12 +142,12 @@ void Shell::OpenPresetRowMenu(const PresetSummary& preset)
     const std::string name = preset.name;
     auto& commands = mSession.Commands();
     std::vector<MenuItem> items;
-    items.push_back({"Load", false, false, [this, id] { LoadWithConfirm(id); }});
-    items.push_back({favourite ? "Remove from favourites" : "Add to favourites", false, false,
+    items.push_back({Tr("common.load"), false, false, [this, id] { LoadWithConfirm(id); }});
+    items.push_back({favourite ? Tr("common.removeFromFavourites") : Tr("common.addToFavourites"), false, false,
                      [&commands, id, favourite] { commands.SetPresetFavorite(id, !favourite); }});
 
     const int rating = PresetRating(mState, id);
-    items.push_back({"Rate...", false, false, [this, id, name, rating] {
+    items.push_back({Tr("presets.rate"), false, false, [this, id, name, rating] {
                          std::vector<MenuItem> rates;
 
                          for (int stars = 5; stars >= 1; --stars)
@@ -153,15 +157,15 @@ void Shell::OpenPresetRowMenu(const PresetSummary& preset)
                                               [this, id, stars] { mSession.Commands().SetPresetRating(id, stars); }});
                          }
 
-                         rates.push_back({"No rating", rating == 0, false,
+                         rates.push_back({Tr("presets.noRating"), rating == 0, false,
                                           [this, id] { mSession.Commands().SetPresetRating(id, 0); }});
-                         PostMenu("Rate " + name, std::move(rates));
+                         PostMenu(Tr("presets.rate2", {{"name", name}}), std::move(rates));
                      }});
 
-    items.push_back({"Move to folder...", false, false, [this, id, name] {
+    items.push_back({Tr("presets.moveToFolder"), false, false, [this, id, name] {
                          const auto flat = FlattenPresetFolders(mState.presetFolders);
                          std::vector<MenuItem> rows;
-                         rows.push_back({"No folder", false, false,
+                         rows.push_back({Tr("common.noFolder"), false, false,
                                          [this, id] { mSession.Commands().MovePresetToFolder(id, kPresetFolderAll); }});
 
                          for (const auto& [f, depth] : flat)
@@ -174,14 +178,15 @@ void Shell::OpenPresetRowMenu(const PresetSummary& preset)
                                              }});
                          }
 
-                         PostMenu("Move " + name, std::move(rows));
+                         PostMenu(Tr("presets.move", {{"name", name}}), std::move(rows));
                      }});
 
     for (const auto& s : mState.setlists)
     {
         if (s.id == mState.activeSetlistId)
         {
-            items.push_back({"Add to " + s.name, false, false, [&commands, id] { commands.AddSetlistSlot({}, id); }});
+            items.push_back({Tr("presets.addTo", {{"name", s.name}}), false, false,
+                             [&commands, id] { commands.AddSetlistSlot({}, id); }});
         }
     }
 
@@ -191,12 +196,12 @@ void Shell::OpenPresetRowMenu(const PresetSummary& preset)
     if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::MultiRig) &&
         std::find(inMix.begin(), inMix.end(), id) == inMix.end())
     {
-        items.push_back({"Add to the mix", false, false, [&commands, id] { commands.AddActivePreset(id); }});
+        items.push_back({Tr("presets.addToTheMix"), false, false, [&commands, id] { commands.AddActivePreset(id); }});
     }
 
     if (preset.source == "user")
     {
-        items.push_back({"Delete...", false, false, [this, id] { DeleteWithConfirm(id); }});
+        items.push_back({Tr("common.delete3"), false, false, [this, id] { DeleteWithConfirm(id); }});
     }
 
     OpenMenu(preset.name, std::move(items));
@@ -213,21 +218,23 @@ void Shell::OpenFolderMenu(const std::string& folderId)
 
     const std::string name = folder->name;
     std::vector<MenuItem> items;
-    items.push_back({"New folder inside...", false, false, [this, folderId] {
-                         PostPrompt("New folder", "", "Create", [this, folderId](const std::string& entered) {
-                             mSession.Commands().CreatePresetFolder(entered, folderId);
-                         });
+    items.push_back({Tr("presets.newFolderInside"), false, false, [this, folderId] {
+                         PostPrompt(Tr("presets.newFolder"), "", Tr("presets.create"),
+                                    [this, folderId](const std::string& entered) {
+                                        mSession.Commands().CreatePresetFolder(entered, folderId);
+                                    });
                      }});
-    items.push_back({"Rename...", false, false, [this, folderId, name] {
-                         PostPrompt("Rename folder", name, "Rename", [this, folderId](const std::string& entered) {
-                             mSession.Commands().RenamePresetFolder(folderId, entered);
-                         });
+    items.push_back({Tr("common.rename2"), false, false, [this, folderId, name] {
+                         PostPrompt(Tr("common.renameFolder"), name, Tr("common.rename"),
+                                    [this, folderId](const std::string& entered) {
+                                        mSession.Commands().RenamePresetFolder(folderId, entered);
+                                    });
                      }});
     items.push_back(
-        {"Move into...", false, false, [this, folderId, name] {
+        {Tr("presets.moveInto"), false, false, [this, folderId, name] {
              const auto flat = FlattenPresetFolders(mState.presetFolders);
              std::vector<MenuItem> rows;
-             rows.push_back({"The top level", false, false,
+             rows.push_back({Tr("presets.theTopLevel"), false, false,
                              [this, folderId] { mSession.Commands().MovePresetFolder(folderId, {}); }});
              // Not into itself or a folder inside it: the engine refuses those anyway.
              const auto* self = FindPresetFolder(mState.presetFolders, folderId);
@@ -244,20 +251,19 @@ void Shell::OpenFolderMenu(const std::string& folderId)
                       [this, folderId, target = f->id] { mSession.Commands().MovePresetFolder(folderId, target); }});
              }
 
-             PostMenu("Move " + name, std::move(rows));
+             PostMenu(Tr("presets.move", {{"name", name}}), std::move(rows));
          }});
     if (IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ToneSharing))
     {
-        items.push_back({"Create Pack...", false, false, [this, folderId] { OpenFolderPackFlow(folderId); }});
+        items.push_back({Tr("common.createPack3"), false, false, [this, folderId] { OpenFolderPackFlow(folderId); }});
     }
-    items.push_back({"Delete...", false, false, [this, folderId, name] {
+    items.push_back({Tr("common.delete3"), false, false, [this, folderId, name] {
                          mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), folderId, name] {
                              if (alive.lock())
                              {
-                                 OpenConfirm("Delete folder",
-                                             "Delete " + name +
-                                                 " and the folders in it? Its presets stay in the library.",
-                                             "Delete", [this, folderId] {
+                                 OpenConfirm(Tr("common.deleteFolder"),
+                                             Tr("presets.deleteAndTheFoldersIn", {{"name", name}}), Tr("common.delete"),
+                                             [this, folderId] {
                                                  mQuery.folderId = kPresetFolderAll;
                                                  mSession.Commands().DeletePresetFolder(folderId);
                                              });
@@ -325,9 +331,9 @@ Ptr Shell::BuildFolderColumn()
         q.source = ActivePresetSourceFilter(mState);
         return FilterPresets(mState, q).size();
     };
-    add(kPresetFolderRecents, "Recents", listed(kPresetFolderRecents), 0, false);
-    add(kPresetFolderFavorites, "Favourites", listed(kPresetFolderFavorites), 0, false);
-    add(kPresetFolderAll, "All Presets", listed(kPresetFolderAll), 0, false);
+    add(kPresetFolderRecents, Tr("common.recents"), listed(kPresetFolderRecents), 0, false);
+    add(kPresetFolderFavorites, Tr("common.favourites"), listed(kPresetFolderFavorites), 0, false);
+    add(kPresetFolderAll, Tr("common.allPresets"), listed(kPresetFolderAll), 0, false);
 
     for (const auto& [f, depth] : FlattenPresetFolders(mState.presetFolders))
     {
@@ -359,15 +365,14 @@ Ptr Shell::BuildPresetListContent()
         // As the web's (.preset-list-empty): an empty library offers Tone Sharing's presets.
         const bool libraryEmpty = mState.presetList.empty();
         auto none = std::make_shared<Text>(
-            mTheme, libraryEmpty ? "No presets available yet." : "No presets match your current search or folder.",
-            14.0f);
+            mTheme, libraryEmpty ? Tr("app.noPresetsAvailableYet") : Tr("app.noPresetsMatchYourCurrent"), 14.0f);
         none->Colour(mTheme.TextMuted());
         rows.push_back(FixedHeight(32, PadXY(12, 0, none)));
 
         if (libraryEmpty && IsFeatureEnabled(mState, Feature::ToneSharing))
         {
             auto browse = std::make_shared<Button>(
-                mTheme, "Browse Tone Sharing",
+                mTheme, Tr("app.browseToneSharing"),
                 [this] {
                     CloseOverlay();
                     OpenTonesCommunity(TonesTab::Presets);

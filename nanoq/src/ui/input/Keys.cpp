@@ -1,5 +1,6 @@
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "ui/input/SystemPreferences.h"
 #include "ui/library/ModelsIrsPage.h"
 #include "uiclient/ChainLayout.h"
@@ -323,7 +324,7 @@ bool Shell::HandleKey(const el::key_info& k)
         }
 
         const std::string id = scene->id;
-        OpenPrompt("Rename scene", scene->title, "Rename",
+        OpenPrompt(Tr("common.renameScene"), scene->title, Tr("common.rename"),
                    [this, id](const std::string& entered) { mSession.Commands().RenameScene(id, entered); });
         return true;
     }

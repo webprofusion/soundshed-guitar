@@ -2,6 +2,7 @@ import type { Attachment, AudioFxModelEntry, IrLibraryEntry, Preset, GraphNode }
 import { EffectGuids, resolveEffectType } from "./effectGuids.js";
 import { getPresetSceneGraphs } from "./presetScenes.js";
 import { findResourceById } from "./utils.js";
+import { tr } from "./i18n.js";
 
 export const REMOTE_BASE_URL = window.AUDIOFX_REMOTE_BASE_URL ?? "";
 
@@ -115,7 +116,7 @@ async function loadAudioFxModelLibrary(): Promise<AudioFxModelEntry[]> {
   try {
     const response = await fetch("data/audiofx-models.json");
     if (!response.ok) {
-      throw new Error(`Failed to load AudioFX models: ${response.status}`);
+      throw new Error(tr("app.failedToLoadAudiofxModels", { status: response.status }));
     }
     return await response.json();
   } catch (error) {
@@ -128,7 +129,7 @@ async function loadIrLibrary(): Promise<IrLibraryEntry[]> {
   try {
     const response = await fetch("data/ir-library.json");
     if (!response.ok) {
-      throw new Error(`Failed to load IR library: ${response.status}`);
+      throw new Error(tr("app.failedToLoadIrLibrary", { status: response.status }));
     }
     return await response.json();
   } catch (error) {
@@ -141,7 +142,7 @@ async function loadDefaultPresets(): Promise<Preset[]> {
   try {
     const response = await fetch("data/default-presets.json");
     if (!response.ok) {
-      throw new Error(`Failed to load default presets: ${response.status}`);
+      throw new Error(tr("app.failedToLoadDefaultPresets", { status: response.status }));
     }
     const presets: Preset[] = await response.json();
     return presets.map((preset) => ({

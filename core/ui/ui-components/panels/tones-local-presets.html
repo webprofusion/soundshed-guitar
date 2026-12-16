@@ -4,33 +4,33 @@
           <div class="tones-tab-panel" id="tones-tab-local" role="tabpanel" aria-labelledby="tones-tab-btn-local">
             <div class="tone-sharing-shell tones-local-shell" id="tones-local-shell">
               <aside class="tone-sharing-sidebar">
-                <div class="tone-sharing-browse-nav" id="tones-local-folders" role="navigation" aria-label="Preset folders">
+                <div class="tone-sharing-browse-nav" id="tones-local-folders" role="navigation" aria-label="{{presets.presetFolders}}">
                   <!-- Recents, Favourites, All Presets and the folders, rendered by JS -->
                 </div>
               </aside>
               <div class="tone-sharing-main">
                 <div class="tones-local-toolbar">
-                  <input id="tones-local-search" type="search" placeholder="Search presets…" autocomplete="off" aria-label="Search your presets" />
-                  <div class="preset-source-filter" id="tones-local-source-filter" role="group" aria-label="Filter presets by source">
-                    <button type="button" class="preset-source-filter-btn active" data-source-filter="all" aria-pressed="true">All</button>
-                    <button type="button" class="preset-source-filter-btn" data-source-filter="user" aria-pressed="false">User</button>
-                    <button type="button" class="preset-source-filter-btn" data-source-filter="factory" aria-pressed="false">Factory</button>
+                  <input id="tones-local-search" type="search" placeholder="{{common.searchPresets}}" autocomplete="off" aria-label="{{presets.searchYourPresets}}" />
+                  <div class="preset-source-filter" id="tones-local-source-filter" role="group" aria-label="{{presets.filterPresetsBySource}}">
+                    <button type="button" class="preset-source-filter-btn active" data-source-filter="all" aria-pressed="true">{{common.all}}</button>
+                    <button type="button" class="preset-source-filter-btn" data-source-filter="user" aria-pressed="false">{{common.user}}</button>
+                    <button type="button" class="preset-source-filter-btn" data-source-filter="factory" aria-pressed="false">{{common.factory}}</button>
                   </div>
-                  <select id="tones-local-tag" class="themed-select" aria-label="Filter presets by tag">
-                    <option value="">All tags</option>
+                  <select id="tones-local-tag" class="themed-select" aria-label="{{common.filterPresetsByTag}}">
+                    <option value="">{{common.allTags}}</option>
                   </select>
-                  <select id="tones-local-sort" class="themed-select" aria-label="Sort presets">
-                    <option value="name">Name A-Z</option>
-                    <option value="rating">Top rated</option>
+                  <select id="tones-local-sort" class="themed-select" aria-label="{{common.sortPresets}}">
+                    <option value="name">{{common.nameAZ2}}</option>
+                    <option value="rating">{{common.topRated}}</option>
                   </select>
                   <span class="tones-local-summary" id="tones-local-summary" aria-live="polite"></span>
-                  <button type="button" class="btn btn-secondary tones-local-setlist-toggle" id="tones-local-setlist-toggle" aria-pressed="true" aria-controls="tones-local-setlist" title="Show or hide the setlist builder">Setlist</button>
+                  <button type="button" class="btn btn-secondary tones-local-setlist-toggle" id="tones-local-setlist-toggle" aria-pressed="true" aria-controls="tones-local-setlist" title="{{presets.showOrHideTheSetlist}}">{{common.setlist}}</button>
                 </div>
                 <div class="tones-local-grid" id="tones-local-grid">
                   <!-- Preset cards rendered by JS -->
                 </div>
               </div>
-              <aside class="tones-setlist-builder" id="tones-local-setlist" aria-label="Setlist builder">
+              <aside class="tones-setlist-builder" id="tones-local-setlist" aria-label="{{common.setlistBuilder}}">
                 <!-- The setlist's banks and pads, rendered by JS -->
               </aside>
             </div>

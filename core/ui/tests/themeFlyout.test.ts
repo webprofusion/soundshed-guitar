@@ -3,13 +3,12 @@
  * tile applies the theme and leaves the flyout open, marking the tile in place rather than
  * redrawing the list the click came from.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { readPagePart } from "./pageParts";
 
 window.IPlugSendMsg = () => {};
 
-const FOOTER = readFileSync(join(__dirname, "..", "ui-components", "footer-bar.html"), "utf8");
+const FOOTER = readPagePart("footer-bar.html");
 document.body.innerHTML = FOOTER;
 
 const { THEME_OPTIONS, themeSwitcher } = await import("../ts/theme-switcher.js");

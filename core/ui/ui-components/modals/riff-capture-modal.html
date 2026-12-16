@@ -1,131 +1,131 @@
 <div id="riff-capture-modal" class="modal riff-capture-modal" style="display: none;">
       <div class="modal-content riff-capture-modal-content">
         <div class="modal-header">
-          <h3>New Riff</h3>
-          <span class="riff-rec-indicator" aria-hidden="true">● REC</span>
+          <h3>{{common.newRiff}}</h3>
+          <span class="riff-rec-indicator" aria-hidden="true">{{riffs.rec}}</span>
           <button id="riff-capture-modal-close" class="modal-close" type="button">&times;</button>
         </div>
         <div class="modal-body">
-          <div class="riff-capture-tabs preset-modal-tabs" role="tablist" aria-label="Riff capture settings tabs">
-            <button class="riff-capture-tab-btn tab-btn active" data-riff-capture-tab="main" type="button">Main</button>
-            <button class="riff-capture-tab-btn tab-btn" data-riff-capture-tab="advanced" type="button">Advanced</button>
+          <div class="riff-capture-tabs preset-modal-tabs" role="tablist" aria-label="{{riffs.riffCaptureSettingsTabs}}">
+            <button class="riff-capture-tab-btn tab-btn active" data-riff-capture-tab="main" type="button">{{common.main}}</button>
+            <button class="riff-capture-tab-btn tab-btn" data-riff-capture-tab="advanced" type="button">{{common.advanced}}</button>
           </div>
           <div class="riff-capture-tab-panel active" data-riff-capture-tab-panel="main">
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-tempo">Tempo</label>
+              <label for="riff-capture-tempo">{{common.tempo}}</label>
               <input type="number" id="riff-capture-tempo" min="30" max="300" step="1" value="120" />
               <span class="settings-unit">BPM</span>
-              <button id="riff-sync-metronome-btn" type="button" class="secondary riff-sync-metro-btn" title="Copy current metronome tempo">↩ Metro</button>
+              <button id="riff-sync-metronome-btn" type="button" class="secondary riff-sync-metro-btn" title="{{riffs.copyCurrentMetronomeTempo}}">{{riffs.metro}}</button>
             </div>
             <div class="settings-row riff-capture-row">
-              <label>Status</label>
-              <span id="riff-capture-status" class="settings-unit">Idle</span>
+              <label>{{common.status}}</label>
+              <span id="riff-capture-status" class="settings-unit">{{riffs.idle}}</span>
             </div>
           </div>
           <div class="riff-capture-tab-panel" data-riff-capture-tab-panel="advanced">
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-timesig-num">Time Signature</label>
+              <label for="riff-capture-timesig-num">{{common.timeSignature}}</label>
               <div class="riff-timesig-inline">
                 <input type="number" id="riff-capture-timesig-num" min="1" max="16" step="1" value="4" />
                 <span>/</span>
                 <input type="number" id="riff-capture-timesig-den" min="1" max="16" step="1" value="4" />
               </div>
-              <span class="settings-unit" id="riff-capture-bars-display">— bars</span>
+              <span class="settings-unit" id="riff-capture-bars-display">{{riffs.bars}}</span>
             </div>
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-pattern-type">Pattern</label>
+              <label for="riff-capture-pattern-type">{{riffs.pattern}}</label>
               <select id="riff-capture-pattern-type">
-                <option value="click" selected>Click</option>
-                <option value="drum">Drum (MIDI)</option>
+                <option value="click" selected>{{common.click}}</option>
+                <option value="drum">{{riffs.drumMidi}}</option>
               </select>
-              <span class="settings-unit">pattern id</span>
-              <input type="text" id="riff-capture-pattern-id" placeholder="e.g. rock_4_4_01" />
+              <span class="settings-unit">{{riffs.patternId}}</span>
+              <input type="text" id="riff-capture-pattern-id" placeholder="{{riffs.eGRock44}}" />
             </div>
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-countin">Count-in</label>
+              <label for="riff-capture-countin">{{common.countIn}}</label>
               <input type="number" id="riff-capture-countin" min="0" max="8" step="1" value="1" />
-              <span class="settings-unit">bars</span>
+              <span class="settings-unit">{{common.bars}}</span>
             </div>
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-metro-volume">Click Volume</label>
+              <label for="riff-capture-metro-volume">{{common.clickVolume}}</label>
               <input type="range" id="riff-capture-metro-volume" min="-60" max="6" step="1" value="-12" />
-              <span class="settings-unit" id="riff-capture-metro-volume-label">-12 dB</span>
+              <span class="settings-unit" id="riff-capture-metro-volume-label">{{riffs.12Db}}</span>
             </div>
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-enable-click">Metronome Click</label>
+              <label for="riff-capture-enable-click">{{riffs.metronomeClick}}</label>
               <label class="settings-checkbox">
                 <input type="checkbox" id="riff-capture-enable-click" checked />
-                <span>Play click during count-in, capture, and riff preview</span>
+                <span>{{riffs.playClickDuringCountIn}}</span>
               </label>
             </div>
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-accent">Beat Pattern</label>
-              <input type="text" id="riff-capture-accent" maxlength="16" placeholder="LHLH" title="H=High L=Low S=Silent" />
-              <span class="settings-unit">H=High L=Low S=Silent</span>
+              <label for="riff-capture-accent">{{riffs.beatPattern}}</label>
+              <input type="text" id="riff-capture-accent" maxlength="16" placeholder="{{riffs.lhlh}}" title="{{riffs.hHighLLowS}}" />
+              <span class="settings-unit">{{riffs.hHighLLowS}}</span>
             </div>
           </div>
           <div class="settings-row">
-            <label>Actions</label>
+            <label>{{common.actions}}</label>
             <div class="riff-capture-actions">
-              <button id="riff-capture-record-toggle" type="button">● Record</button>
+              <button id="riff-capture-record-toggle" type="button">{{riffs.record}}</button>
               <button id="riff-capture-play" type="button" class="secondary">
                 <ssg-icon name="ui-play" width="18" height="18"></ssg-icon>
               </button>
             </div>
           </div>
           <div class="settings-row">
-            <label>Trim + Loop</label>
+            <label>{{riffs.trimLoop}}</label>
             <div class="riff-trim-controls">
-              <span class="settings-unit">Start</span>
+              <span class="settings-unit">{{common.start}}</span>
               <span class="settings-unit" id="riff-trim-start-label">0.00s</span>
-              <span class="settings-unit">End</span>
+              <span class="settings-unit">{{common.end}}</span>
               <span class="settings-unit" id="riff-trim-end-label">0.00s</span>
               <label class="toggle-switch">
                 <input type="checkbox" id="riff-capture-repeat" />
                 <span class="toggle-slider"></span>
               </label>
-              <span class="settings-unit">Repeat</span>
-              <button id="riff-capture-trim" type="button" class="secondary">Crop to Markers</button>
+              <span class="settings-unit">{{common.repeat}}</span>
+              <button id="riff-capture-trim" type="button" class="secondary">{{riffs.cropToMarkers}}</button>
             </div>
           </div>
           <div class="riff-waveform-wrap">
-            <canvas id="riff-capture-waveform" class="riff-capture-waveform waveform-range" width="640" height="120" tabindex="0" aria-label="Riff trim waveform"></canvas>
+            <canvas id="riff-capture-waveform" class="riff-capture-waveform waveform-range" width="640" height="120" tabindex="0" aria-label="{{riffs.riffTrimWaveform}}"></canvas>
           </div>
-          <div class="settings-hint">Drag the vertical trim markers in the waveform to set loop/crop start and end.</div>
+          <div class="settings-hint">{{riffs.dragTheVerticalTrimMarkers}}</div>
           <div id="riff-capture-save-section" class="riff-capture-save-section" style="display: none;">
-            <div class="riff-capture-save-divider">Save Take</div>
+            <div class="riff-capture-save-divider">{{riffs.saveTake}}</div>
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-save-title">Title</label>
-              <input type="text" id="riff-capture-save-title" placeholder="Palm-muted verse riff" />
+              <label for="riff-capture-save-title">{{common.title}}</label>
+              <input type="text" id="riff-capture-save-title" placeholder="{{riffs.palmMutedVerseRiff}}" />
               <label class="toggle-switch">
                 <input type="checkbox" id="riff-capture-save-favorite" />
                 <span class="toggle-slider"></span>
               </label>
-              <span class="settings-unit">Fav</span>
+              <span class="settings-unit">{{common.fav}}</span>
             </div>
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-save-categories">Categories</label>
-              <input type="text" id="riff-capture-save-categories" placeholder="e.g. Metal, Rhythm" />
+              <label for="riff-capture-save-categories">{{common.categories}}</label>
+              <input type="text" id="riff-capture-save-categories" placeholder="{{riffs.eGMetalRhythm}}" />
             </div>
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-save-tags">Tags</label>
-              <input type="text" id="riff-capture-save-tags" placeholder="e.g. drop C, tight, intro" />
+              <label for="riff-capture-save-tags">{{common.tags}}</label>
+              <input type="text" id="riff-capture-save-tags" placeholder="{{riffs.eGDropCTight}}" />
             </div>
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-save-notes">Notes</label>
-              <input type="text" id="riff-capture-save-notes" placeholder="Works with modern high-gain presets" />
+              <label for="riff-capture-save-notes">{{common.notes}}</label>
+              <input type="text" id="riff-capture-save-notes" placeholder="{{riffs.worksWithModernHighGain}}" />
             </div>
             <div class="settings-row riff-capture-row">
-              <label for="riff-capture-save-preset">Preset</label>
-              <select id="riff-capture-save-preset" class="themed-select riff-edit-select riff-edit-preset-select" aria-label="Preset stored with riff">
-                <option value="">None (use active preset)</option>
+              <label for="riff-capture-save-preset">{{common.preset}}</label>
+              <select id="riff-capture-save-preset" class="themed-select riff-edit-select riff-edit-preset-select" aria-label="{{riffs.presetStoredWithRiff}}">
+                <option value="">{{riffs.noneUseActivePreset}}</option>
               </select>
             </div>
           </div>
         </div>
         <div class="modal-footer">
-          <button id="riff-capture-modal-cancel" class="secondary" type="button">Cancel</button>
-          <button id="riff-capture-modal-save-take" type="button" disabled>Save Take</button>
+          <button id="riff-capture-modal-cancel" class="secondary" type="button">{{common.cancel}}</button>
+          <button id="riff-capture-modal-save-take" type="button" disabled>{{riffs.saveTake}}</button>
         </div>
       </div>
     </div>

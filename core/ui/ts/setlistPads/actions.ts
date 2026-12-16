@@ -25,6 +25,7 @@ import { uiState } from "../state.js";
 import type { Setlist } from "../types.js";
 import { defaultSetlistName, firstEmptySlot, nextSetlistBank, pickActiveSetlist, planPadMove, slotPresetId } from "./model.js";
 import { AppSetting } from "../generated/appConfig.js";
+import { tr } from "../i18n.js";
 
 const views = new Set<() => void>();
 
@@ -90,14 +91,14 @@ export function selectSetlistBank(id: string): void {
 export function changeSetlistBank(delta: number): void {
   const setlists = uiState.setlists ?? [];
   if (!setlists.length) {
-    showNotification("No setlists", "Create a setlist before using bank controls.");
+    showNotification(tr("setlist.noSetlists"), tr("setlist.createASetlistBeforeUsing"));
     return;
   }
   const active = getActiveSetlist();
   const currentIndex = Math.max(0, setlists.findIndex((setlist) => setlist.id === active?.id));
   const nextIndex = Math.max(0, Math.min(setlists.length - 1, currentIndex + delta));
   if (nextIndex === currentIndex) {
-    showNotification(delta > 0 ? "Last bank" : "First bank");
+    showNotification(delta > 0 ? tr("setlist.lastBank") : tr("setlist.firstBank"));
     return;
   }
   selectSetlistBank(setlists[nextIndex].id);
@@ -127,10 +128,10 @@ export function renameActiveSetlistBank(name: string): boolean {
 export async function deleteActiveSetlistBankWithConfirm(): Promise<boolean> {
   const setlist = getActiveSetlist();
   if (!setlist) {
-    showNotification("No setlist selected", "Create a setlist before deleting it.");
+    showNotification(tr("setlist.noSetlistSelected"), tr("setlist.createASetlistBeforeDeleting"));
     return false;
   }
-  if (!(await showConfirm(`Delete "${setlist.name}"?`, "Delete setlist"))) {
+  if (!(await showConfirm(tr("common.delete4", { name: setlist.name }), tr("setlist.deleteSetlist")))) {
     return false;
   }
   if (!deleteActiveSetlist()) {
@@ -145,11 +146,11 @@ export function selectSetlistPad(index: number): void {
   const setlist = getActiveSetlist();
   const presetId = slotPresetId(setlist, index);
   if (!setlist) {
-    showNotification("No setlist selected", "Create or select a setlist first.");
+    showNotification(tr("setlist.noSetlistSelected"), tr("setlist.createOrSelectASetlist"));
     return;
   }
   if (!presetId) {
-    showNotification("Empty path", "Assign a preset to this setlist slot first.");
+    showNotification(tr("setlist.emptyPath"), tr("setlist.assignAPresetToThis"));
     return;
   }
   uiState.setlistCursorIndex = index;
@@ -167,24 +168,24 @@ export function selectSetlistPad(index: number): void {
 export async function assignSetlistSlot(index: number, presetId: string): Promise<void> {
   const setlist = getActiveSetlist();
   if (!setlist) {
-    showNotification("No setlist selected", "Create or select a setlist first.");
+    showNotification(tr("setlist.noSetlistSelected"), tr("setlist.createOrSelectASetlist"));
     return;
   }
   if (!presetId) {
-    showNotification("No preset selected", "Choose a preset in the main preset chooser first.");
+    showNotification(tr("presets.noPresetSelected"), tr("setlist.chooseAPresetInThe"));
     return;
   }
 
   const existingPresetId = slotPresetId(setlist, index);
   if (existingPresetId === presetId) {
-    showNotification("Path unchanged", `Pad ${index + 1} already uses ${findPresetName(presetId)}.`);
+    showNotification(tr("setlist.pathUnchanged"), tr("setlist.padAlreadyUses", { index: index + 1, presetId: findPresetName(presetId) }));
     return;
   }
 
   if (existingPresetId) {
     const confirmed = await showConfirm(
-      `Replace pad ${index + 1} from "${findPresetName(existingPresetId)}" to "${findPresetName(presetId)}"?`,
-      "Replace setlist path",
+      tr("setlist.replacePadFromTo", { index: index + 1, existingPresetId: findPresetName(existingPresetId), presetId: findPresetName(presetId) }),
+      tr("setlist.replaceSetlistPath"),
     );
     if (!confirmed) {
       return;
@@ -192,11 +193,11 @@ export async function assignSetlistSlot(index: number, presetId: string): Promis
   }
 
   if (!assignPresetToActiveSetlistSlot(index, presetId)) {
-    showNotification("Assign failed", "Could not update the active setlist slot.");
+    showNotification(tr("setlist.assignFailed"), tr("setlist.couldNotUpdateTheActive"));
     return;
   }
 
-  showNotification("Path saved", `Pad ${index + 1}: ${findPresetName(presetId)}`);
+  showNotification(tr("setlist.pathSaved"), tr("setlist.pad", { draftPadIndex: index + 1, label: findPresetName(presetId) }));
   renderSetlistPadsViews();
 }
 
@@ -216,7 +217,7 @@ export function addPresetToSetlistBank(presetId: string): void {
   void assignSetlistSlot(index, presetId).then(() => {
     // Every pad on show is taken, so the path lands past them, where no pad shows it.
     if (index >= padCount && slotPresetId(getActiveSetlist(), index) === presetId) {
-      showNotification("All pads in use", `Added as path ${index + 1}. Show more pads, or open the setlist, to reach it.`);
+      showNotification(tr("setlist.allPadsInUse"), tr("setlist.addedAsPathShowMore", { index: index + 1 }));
     }
   });
 }
@@ -229,18 +230,18 @@ export async function clearSetlistPad(index: number, options: { confirm?: boolea
   }
   if (options.confirm !== false) {
     const confirmed = await showConfirm(
-      `Clear pad ${index + 1} assignment for "${findPresetName(presetId)}"?`,
-      "Clear pad assignment",
+      tr("setlist.clearPadAssignmentFor", { index: index + 1, presetId: findPresetName(presetId) }),
+      tr("setlist.clearPadAssignment"),
     );
     if (!confirmed) {
       return;
     }
   }
   if (!clearActiveSetlistSlot(index)) {
-    showNotification("Clear failed", "Could not clear the selected pad assignment.");
+    showNotification(tr("setlist.clearFailed"), tr("setlist.couldNotClearTheSelected"));
     return;
   }
-  showNotification("Assignment cleared", `Pad ${index + 1} is now empty.`);
+  showNotification(tr("setlist.assignmentCleared"), tr("setlist.padIsNowEmpty", { index: index + 1 }));
   renderSetlistPadsViews();
 }
 

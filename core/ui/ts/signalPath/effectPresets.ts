@@ -14,6 +14,7 @@ import {
 } from "./state.js";
 import { sendApplyEffectPreset, sendSignalPathNodeParamUpdate } from "./commands.js";
 import { requestNodeParamsRefresh } from "./render.js";
+import { tr, trHtml } from "../i18n.js";
 /**
  * Storage key for a node's user presets. Resolved to the canonical effect type so
  * a node still carrying a legacy alias (e.g. "eq_graphic") shares one bucket with
@@ -160,7 +161,7 @@ export function openEffectPresetsFlyout(initialAnchor: HTMLElement, nodeId: stri
   popover.className = "effect-presets-popover";
   popover.dataset.anchorId = nodeId;
   popover.setAttribute("role", "dialog");
-  popover.setAttribute("aria-label", "Effect presets");
+  popover.setAttribute("aria-label", tr("common.effectPresets"));
   document.body.appendChild(popover);
   effectPresetsPopover = popover;
 
@@ -241,16 +242,16 @@ export function openEffectPresetsFlyout(initialAnchor: HTMLElement, nodeId: stri
 
     popover.innerHTML = `
       ${hasAnyPresets ? `
-      <select class="effect-presets-picker" aria-label="Load a preset for this effect">
-        <option value="">Select a preset…</option>
-        ${hasFactoryPresets ? `<optgroup label="Factory">${factoryOptions}</optgroup>` : ""}
-        ${userPresets.length ? `<optgroup label="My presets">${options(userPresets, "user")}</optgroup>` : ""}
+      <select class="effect-presets-picker" aria-label="${trHtml("presets.loadAPresetForThis")}">
+        <option value="">${trHtml("presets.selectAPreset")}</option>
+        ${hasFactoryPresets ? `<optgroup label="${trHtml("common.factory")}">${factoryOptions}</optgroup>` : ""}
+        ${userPresets.length ? `<optgroup label="${trHtml("presets.myPresets")}">${options(userPresets, "user")}</optgroup>` : ""}
       </select>` : ""}
       <div class="effect-presets-popover-row">
-        <input class="effect-presets-popover-name" type="text" placeholder="Save current as…" aria-label="Name for the saved effect preset" />
-        <button class="effect-presets-popover-save" type="button">Save</button>
+        <input class="effect-presets-popover-name" type="text" placeholder="${trHtml("presets.saveCurrentAs")}" aria-label="${trHtml("presets.nameForTheSavedEffect")}" />
+        <button class="effect-presets-popover-save" type="button">${trHtml("common.save")}</button>
       </div>
-      ${userPresets.length ? `<button class="effect-presets-popover-delete" type="button" disabled>Delete selected</button>` : ""}
+      ${userPresets.length ? `<button class="effect-presets-popover-delete" type="button" disabled>${trHtml("presets.deleteSelected")}</button>` : ""}
     `;
 
     if (pendingSelectName !== null) {
@@ -305,11 +306,11 @@ export function openEffectPresetsFlyout(initialAnchor: HTMLElement, nodeId: stri
       const name = nameInput.value.trim();
       if (!name) {
         nameInput.focus();
-        showNotification("Name required", "Enter a name for this effect preset.");
+        showNotification(tr("common.nameRequired"), tr("presets.enterANameForThis"));
         return;
       }
       if (getUserEffectPresets(target.node).some((c) => c.name === name)) {
-        const confirmed = await showConfirm(`Replace the saved settings named "${name}"?`, "Overwrite preset");
+        const confirmed = await showConfirm(tr("presets.replaceTheSavedSettingsNamed", { name }), tr("presets.overwritePreset"));
         if (!confirmed) return;
       }
       // The backend owns the store and re-broadcasts, which re-renders this flyout. It
@@ -324,7 +325,7 @@ export function openEffectPresetsFlyout(initialAnchor: HTMLElement, nodeId: stri
         parameters: { ...target.node.params },
       });
       nameInput.value = "";
-      showNotification("Effect preset saved", name);
+      showNotification(tr("presets.effectPresetSaved"), name);
     };
 
     saveBtn.addEventListener("click", () => void save());
@@ -342,14 +343,14 @@ export function openEffectPresetsFlyout(initialAnchor: HTMLElement, nodeId: stri
       const entry = getUserEffectPresets(target.node).find((c) => c.id === selection.id);
       if (!entry) return;
       void (async () => {
-        const confirmed = await showConfirm(`Delete the saved settings named "${entry.name}"?`, "Delete preset");
+        const confirmed = await showConfirm(tr("presets.deleteTheSavedSettingsNamed", { name: entry.name }), tr("common.deletePreset"));
         if (!confirmed) return;
         postMessage({
           type: "deleteEffectPreset",
           effectType: effectPresetStorageKey(target.node),
           presetId: entry.id,
         });
-        showNotification("Effect preset deleted", entry.name);
+        showNotification(tr("presets.effectPresetDeleted"), entry.name);
       })();
     });
   }

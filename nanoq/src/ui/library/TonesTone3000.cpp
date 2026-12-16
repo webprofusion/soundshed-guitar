@@ -23,6 +23,7 @@
 #include "ui/library/Tone3000Parts.h"
 #include "ui/library/ToneCard.h"
 
+#include "ui/UiText.h"
 #include "uiclient/TonesBrowse.h"
 
 #include <algorithm>
@@ -125,6 +126,13 @@ class CategoryButton final : public Pressable
     bool mActive, mChip;
 };
 
+/// The import badge's text; none for a tone with nothing of it in the library.
+std::string ImportBadge(guitarfx::uiclient::Tone3000ImportStatus::Kind kind)
+{
+    using Kind = guitarfx::uiclient::Tone3000ImportStatus::Kind;
+    return kind == Kind::Imported ? Tr("common.imported2") : kind == Kind::Partial ? Tr("tone3000.partial") : "";
+}
+
 /// A tone's card (.tone3000-item) under its buttons: the picture (or the initials on a wash), the
 /// title and its import badge, the gear, platform and creator as chips, then its counts, over the
 /// bar the buttons sit in. Drawn only: the buttons over it take the clicks.
@@ -219,16 +227,16 @@ class Tone3000CardFace final : public el::element
             const auto text = Upper(pillText);
             const float bw = MeasureTextWidth(text, font) + text.size() * 0.54f + 14.0f;
             const el::rect badge{x + w - bw, y + 1.0f, x + w, y + 16.0f};
-            const auto ink = !mSimilarity.empty()   ? mTheme.Accent()
-                             : mBadge == "Imported" ? mTheme.Success()
-                                                    : mTheme.Warning();
+            const auto ink = !mSimilarity.empty()                                          ? mTheme.Accent()
+                             : mBadge == ImportBadge(Tone3000ImportStatus::Kind::Imported) ? mTheme.Success()
+                                                                                           : mTheme.Warning();
             cnv.fill_style(ink.opacity(0.16f));
             cnv.fill_round_rect(badge, 7.5f);
             FillTrackedText(cnv, text, font, ink, badge, HAlign::Centre, 0.06f);
             titleRight = badge.left - 8.0f;
         }
 
-        const auto title = mTone.title.empty() ? std::string("Untitled Tone") : mTone.title;
+        const auto title = mTone.title.empty() ? std::string(Tr("common.untitledTone")) : mTone.title;
         const auto lines = tone_cards::Wrap(cnv, title, TitleFont(), titleRight - x, 2);
 
         for (const auto& line : lines)
@@ -241,8 +249,8 @@ class Tone3000CardFace final : public el::element
         {
             y += 2.0f;
             const auto matchFont = Font(Weight::Medium).size(11.0f);
-            FillText(cnv, Ellipsize(cnv, "Match: " + mMatchedModel, matchFont, w), matchFont, mTheme.Accent(),
-                     el::rect{x, y, x + w, y + 16.0f}, HAlign::Left);
+            FillText(cnv, Ellipsize(cnv, Tr("tone3000.match", {{"matchedModel", mMatchedModel}}), matchFont, w),
+                     matchFont, mTheme.Accent(), el::rect{x, y, x + w, y + 16.0f}, HAlign::Left);
             y += 16.0f;
         }
 
@@ -532,7 +540,7 @@ void Shell::FindSimilarTone3000Model(const t3::Tone& tone, const t3::Model& mode
             FileDialogRequest req;
             req.save = false;
             req.type = guitarfx::BrowseFileType::AudioFile;
-            req.title = "Choose Audio File";
+            req.title = Tr("tone3000.chooseAudioFile");
             req.done = [onPicked = std::move(onPicked)](const guitarfx::BrowseFileResult& res) {
                 if (res.success && !res.path.empty() && onPicked)
                 {
@@ -569,7 +577,7 @@ void Shell::ImportTone3000Model(const t3::Tone& tone, const t3::Model& model)
                               (model.name.empty() ? model.id : model.name);
     mT3->importing[tone.id] = {0, 1};
     ++mT3->version;
-    ShowToast("Import started", label, false);
+    ShowToast(Tr("tone3000.importStarted"), label, false);
     Mark(kPage);
 
     const auto type = ResourceTypeOf(tone);
@@ -590,11 +598,11 @@ void Shell::ImportTone3000Model(const t3::Tone& tone, const t3::Model& model)
 
                                         if (error.empty())
                                         {
-                                            ShowToast("Import complete", label, false);
+                                            ShowToast(Tr("tone3000.importComplete"), label, false);
                                         }
                                         else
                                         {
-                                            ShowToast("Import failed", error, true);
+                                            ShowToast(Tr("common.importFailed"), error, true);
                                         }
 
                                         Mark(kPage);
@@ -686,7 +694,7 @@ void Shell::ImportTone3000Tone(const t3::Tone& tone)
 
     mT3->importing[tone.id] = {0, 0};
     ++mT3->version;
-    ShowToast("Import started", tone.title.empty() ? std::string("Tone3000") : tone.title, false);
+    ShowToast(Tr("tone3000.importStarted"), tone.title.empty() ? std::string("Tone3000") : tone.title, false);
     Mark(kPage);
 
     auto finish = [this, state = std::weak_ptr(mT3), id = tone.id] {
@@ -710,7 +718,8 @@ void Shell::ImportTone3000Tone(const t3::Tone& tone)
 
         if (models.empty())
         {
-            ShowToast("Import failed", error.empty() ? std::string("No models found for tone") : error, true);
+            ShowToast(Tr("common.importFailed"),
+                      error.empty() ? std::string(Tr("tone3000.noModelsFoundForTone")) : error, true);
             finish();
             return;
         }
@@ -756,11 +765,12 @@ void Shell::ImportTone3000Tone(const t3::Tone& tone)
 
                     if (failures->empty())
                     {
-                        ShowToast("Import complete", tone.title.empty() ? std::string("Tone3000") : tone.title, false);
+                        ShowToast(Tr("tone3000.importComplete"),
+                                  tone.title.empty() ? std::string("Tone3000") : tone.title, false);
                     }
                     else
                     {
-                        ShowToast("Import failed", failures->front(), true);
+                        ShowToast(Tr("common.importFailed"), failures->front(), true);
                     }
 
                     finish();
@@ -836,7 +846,7 @@ Ptr Shell::BuildTonesTone3000()
 
     if (!b.box)
     {
-        auto [element, box] = el::input_box("Search tones\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+        auto [element, box] = el::input_box(Tr("tone3000.searchTones"), Font(Weight::Regular), 1.0f);
         b.box = box;
         b.boxElement = el::share(std::move(element));
         b.box->on_text = [state = std::weak_ptr(mT3)](std::string_view text) {
@@ -876,7 +886,7 @@ Ptr Shell::BuildTonesTone3000()
 
     // Tone3000 brand header ("Powered by [TONE3000]") + hint (.tones-tone3000-brand).
     {
-        auto brandLabel = std::make_shared<Text>(mTheme, "Powered by", 11.0f);
+        auto brandLabel = std::make_shared<Text>(mTheme, Tr("common.poweredBy"), 11.0f);
         brandLabel->Colour(mTheme.TextMuted());
         auto logoClick = std::make_shared<BrandLogo>(mTheme, mIcons, "tone3000-logo", 118.0f, 18.0f, [this] {
             mSession.Commands().OpenUrl(guitarfx::links::kTone3000);
@@ -889,11 +899,8 @@ Ptr Shell::BuildTonesTone3000()
     // The hint (.tones-tone3000-hint), left out at the compact size as the web's.
     if (mWide)
     {
-        auto hint = std::make_shared<Paragraph>(
-            mTheme,
-            "Browse community NAM models and IRs. For fastest auditioning, use the resource selector "
-            "directly on Neural FX and Neural Amp nodes in your signal chain.",
-            StageWidth() - 2.0f * padX, 12.0f);
+        auto hint = std::make_shared<Paragraph>(mTheme, Tr("tone3000.browseCommunityNamModelsAnd"),
+                                                StageWidth() - 2.0f * padX, 12.0f);
         hint->Colour(mTheme.TextSecondary());
         column.push_back(VGap(6));
         column.push_back(hint);
@@ -905,13 +912,14 @@ Ptr Shell::BuildTonesTone3000()
     }
 
     // Discover | Search | By Audio | Favourites, then the search, the sort and Search (hidden for audio/favourites).
-    auto mode = std::make_shared<Segmented>(
-        mTheme, std::vector<std::string>{"Discover", "Search", "By Audio", "Favourites"}, 84.0f);
-    mode->AccessName("Browse");
+    auto mode = std::make_shared<Segmented>(mTheme,
+                                            std::vector<std::string>{Tr("tone3000.discover"), Tr("common.search"),
+                                                                     Tr("common.byAudio"), Tr("common.favourites")},
+                                            84.0f);
+    mode->AccessName(Tr("common.browse"));
     mode->Select(static_cast<int>(b.mode));
-    mode->Tooltip(2, "Match a guitar audio snippet against Tone3000 A2 captures");
-    mode->Tooltip(3,
-                  OwnKey(service) ? "Show your Tone3000 favourites" : "Sign in with Tone3000 to view your favourites");
+    mode->Tooltip(2, Tr("library.matchAGuitarAudioSnippet"));
+    mode->Tooltip(3, OwnKey(service) ? Tr("tone3000.showYourTone3000Favourites") : Tr("common.signInWithTone3000To"));
     mode->onSelect = [this](int index) { SetTone3000Mode(static_cast<Tone3000Mode>(index)); };
     std::vector<Ptr> controls{FixedWidth(340, Middle(mode))};
 
@@ -919,7 +927,7 @@ Ptr Shell::BuildTonesTone3000()
     {
         auto sort = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         sort->Size(132, 30).Label(Tone3000SortById(b.sort).label, 11.0f).Caret(true);
-        sort->AccessName("Sort");
+        sort->AccessName(Tr("common.sort"));
         sort->onClick = [this, s = sort.get()] {
             std::vector<MenuItem> items;
 
@@ -945,7 +953,7 @@ Ptr Shell::BuildTonesTone3000()
             OpenDropdown(s->Bounds(), std::move(items), 160.0f);
         };
         auto search = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
-        search->Size(72, 30).Label("Search", 11.5f);
+        search->Size(72, 30).Label(Tr("common.search"), 11.5f);
         // The field keeps `typed` as it changes (on_text).
         search->onClick = searchFromField;
         controls.push_back(HGap(14));
@@ -977,7 +985,8 @@ Ptr Shell::BuildTonesTone3000()
         return button;
     };
     const auto ageText = [this, now](std::chrono::system_clock::time_point at) {
-        auto age = std::make_shared<Text>(mTheme, "Updated " + DescribeTone3000ResultsAge(at, now), 11.0f);
+        auto age = std::make_shared<Text>(mTheme, Tr("common.updated", {{"when", DescribeTone3000ResultsAge(at, now)}}),
+                                          11.0f);
         age->Colour(mTheme.TextMuted()).Fixed(true);
         return Middle(age);
     };
@@ -994,8 +1003,8 @@ Ptr Shell::BuildTonesTone3000()
             pager.push_back(HGap(10));
         }
 
-        auto refresh = pageButton("Refresh", 72, b.discover.loading, [this] { LoadTone3000Discover(true); });
-        refresh->Tooltip("Fetch these results from Tone3000 again");
+        auto refresh = pageButton(Tr("common.refresh"), 72, b.discover.loading, [this] { LoadTone3000Discover(true); });
+        refresh->Tooltip(Tr("tone3000.fetchTheseResultsFromTone3000"));
         pager.push_back(refresh);
         pager.push_back(Stretch());
         column.push_back(VGap(10));
@@ -1017,7 +1026,7 @@ Ptr Shell::BuildTonesTone3000()
                 FileDialogRequest req;
                 req.save = false;
                 req.type = guitarfx::BrowseFileType::AudioFile;
-                req.title = "Choose Audio File";
+                req.title = Tr("tone3000.chooseAudioFile");
                 req.done = [onPicked = std::move(onPicked)](const guitarfx::BrowseFileResult& res) {
                     if (res.success && !res.path.empty() && onPicked)
                     {
@@ -1054,9 +1063,7 @@ Ptr Shell::BuildTonesTone3000()
         {
             audioCards.push_back(message(b.audio->busy && !b.audio->status.empty()
                                              ? b.audio->status
-                                             : "Choose an audio file above and select a 2\xE2\x80\x93"
-                                               "60 s snippet, or click Find similar "
-                                               "on any A2 model."));
+                                             : Tr("tone3000.chooseAnAudioFileAboveAnd")));
         }
         else
         {
@@ -1096,12 +1103,13 @@ Ptr Shell::BuildTonesTone3000()
                         signedIn ? (cardWidth - 20.0f - 30.0f - 12.0f) * 0.5f : (cardWidth - 20.0f - 6.0f) * 0.5f;
 
                     auto details = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-                    details->Size(buttonWidth, 30).Label("Details", 10.5f);
-                    details->AccessName("Details of " + tone.title);
+                    details->Size(buttonWidth, 30).Label(Tr("common.details"), 10.5f);
+                    details->AccessName(Tr("common.detailsOf", {{"name", tone.title}}));
                     details->onClick = [this, tone] { OpenTone3000TonePage(tone); };
 
                     const auto progress = b.importing.find(tone.id);
-                    const std::string importLabel = progress != b.importing.end() ? "Importing..." : "Import Match";
+                    const std::string importLabel =
+                        progress != b.importing.end() ? Tr("common.importing") : Tr("tone3000.importMatch");
                     auto import = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
                     import->Size(buttonWidth, 30).Label(importLabel, 10.5f).Disabled(progress != b.importing.end());
                     import->AccessName(importLabel + " " + modelLabel);
@@ -1120,7 +1128,8 @@ Ptr Shell::BuildTonesTone3000()
                             .Lit(favorited)
                             .LitColour(mTheme.PresetFavorite())
                             .Disabled(favPending);
-                        fav->Tooltip(favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites");
+                        fav->Tooltip(favorited ? Tr("tone3000.removeFromTone3000Favourites")
+                                               : Tr("tone3000.addToTone3000Favourites"));
                         fav->onClick = [this, tone] { mSession.Tones().ToggleTone3000Favorite(tone); };
                         actionButtons.push_back(fav);
                         actionButtons.push_back(HGap(6));
@@ -1178,7 +1187,8 @@ Ptr Shell::BuildTonesTone3000()
     {
         const auto label = b.creatorLabel.empty() ? b.creator : b.creatorLabel;
         const auto regular = Font(Weight::Regular).size(12.0f), bold = Font(Weight::Title).size(12.0f);
-        const float textWidth = MeasureTextWidth("Tones by ", regular) + MeasureTextWidth(label, bold) + 2.0f;
+        const float textWidth =
+            MeasureTextWidth(Tr("tone3000.tonesBy2"), regular) + MeasureTextWidth(label, bold) + 2.0f;
         const float chipWidth = std::min(contentWidth, 12.0f + textWidth + 6.0f + 20.0f + 6.0f);
         auto face = std::make_shared<t3k::Painted>(0.0f, 28.0f, [this, label, regular, bold](const el::context& ctx) {
             auto& cnv = ctx.canvas;
@@ -1188,16 +1198,16 @@ Ptr Shell::BuildTonesTone3000()
             cnv.stroke_style(mTheme.Accent().opacity(0.55f));
             cnv.line_width(1.0f);
             cnv.stroke_round_rect(r, r.height() * 0.5f);
-            const float lead = MeasureTextWidth("Tones by ", regular);
-            FillText(cnv, "Tones by ", regular, mTheme.Text(), el::rect{r.left + 12.0f, r.top, r.right, r.bottom},
-                     HAlign::Left);
+            const float lead = MeasureTextWidth(Tr("tone3000.tonesBy2"), regular);
+            FillText(cnv, Tr("tone3000.tonesBy2"), regular, mTheme.Text(),
+                     el::rect{r.left + 12.0f, r.top, r.right, r.bottom}, HAlign::Left);
             FillText(cnv, Ellipsize(cnv, label, bold, r.width() - 12.0f - lead - 32.0f), bold, mTheme.Text(),
                      el::rect{r.left + 12.0f + lead, r.top, r.right - 32.0f, r.bottom}, HAlign::Left);
         });
         auto clear = std::make_shared<IconButton>(mTheme, mIcons, "ui-close", IconButton::Look::Ghost);
         clear->Size(20, 20).IconSize(10);
-        clear->AccessName("Show every creator's tones");
-        clear->Tooltip("Show every creator's tones");
+        clear->AccessName(Tr("tone3000.showEveryCreatorsTones"));
+        clear->Tooltip(Tr("tone3000.showEveryCreatorsTones"));
         clear->onClick = [this] {
             if (mT3)
             {
@@ -1246,20 +1256,21 @@ Ptr Shell::BuildTonesTone3000()
 
     if (b.Favourites() && !OwnKey(service))
     {
-        results.push_back(message("Sign in with your Tone3000 account to view your favourites."));
+        results.push_back(message(Tr("library.signInWithYourTone3000")));
         auto signInBtn = std::make_shared<Button>(
-            mTheme, service.Tone3000SignInPending() ? "Waiting for browser..." : "Sign in with Tone3000",
+            mTheme,
+            service.Tone3000SignInPending() ? Tr("tone3000.waitingForBrowser") : Tr("common.signInWithTone3000"),
             [this] { mSession.Tones().StartTone3000SignIn(); }, Button::Style::Primary);
         signInBtn->MinWidth(180).TextSize(metrics::kSmallText).Enabled(!service.Tone3000SignInPending());
         results.push_back(FixedHeight(40, Row({Middle(FixedHeight(32, signInBtn)), Stretch()})));
     }
     else if (b.waitingForKey || service.Tone3000NeedsKey())
     {
-        results.push_back(message("Add a Tone3000 API key to browse models."));
+        results.push_back(message(Tr("tone3000.addATone3000ApiKeyTo")));
     }
     else if (b.loading)
     {
-        results.push_back(message("Loading..."));
+        results.push_back(message(Tr("common.loading2")));
     }
     else if (!b.error.empty())
     {
@@ -1267,9 +1278,8 @@ Ptr Shell::BuildTonesTone3000()
     }
     else if (b.tones.empty())
     {
-        results.push_back(message(b.Favourites()
-                                      ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
-                                      : "No tones found in this category."));
+        results.push_back(message(b.Favourites() ? Tr("tone3000.noFavouriteTonesFoundFavourite")
+                                                 : Tr("tone3000.noTonesFoundInThis")));
     }
     else
     {
@@ -1287,9 +1297,7 @@ Ptr Shell::BuildTonesTone3000()
             for (std::size_t j = i; j < end; ++j)
             {
                 const auto status = Tone3000ToneImportStatus(mState, b.tones[j]);
-                badges.push_back(status.kind == Tone3000ImportStatus::Kind::Imported  ? "Imported"
-                                 : status.kind == Tone3000ImportStatus::Kind::Partial ? "Partial"
-                                                                                      : "");
+                badges.push_back(ImportBadge(status.kind));
                 height = std::max(height, Tone3000CardFace::HeightFor(b.tones[j], badges.back(), cardWidth));
             }
 
@@ -1306,19 +1314,19 @@ Ptr Shell::BuildTonesTone3000()
                 const float buttonWidth =
                     signedIn ? (cardWidth - 20.0f - 30.0f - 12.0f) * 0.5f : (cardWidth - 20.0f - 6.0f) * 0.5f;
                 auto details = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-                details->Size(buttonWidth, 30).Label("Details", 10.5f);
-                details->AccessName("Details of " + tone.title);
+                details->Size(buttonWidth, 30).Label(Tr("common.details"), 10.5f);
+                details->AccessName(Tr("common.detailsOf", {{"name", tone.title}}));
                 details->onClick = [this, tone] { OpenTone3000TonePage(tone); };
 
                 const auto progress = b.importing.find(tone.id);
-                std::string importLabel = badge.empty() ? "Import" : "Re-import";
+                std::string importLabel = badge.empty() ? Tr("common.import2") : Tr("common.reImport");
 
                 if (progress != b.importing.end())
                 {
                     importLabel = progress->second.second == 0
-                                      ? std::string("Importing...")
-                                      : "Importing " + std::to_string(progress->second.first) + "/" +
-                                            std::to_string(progress->second.second) + "...";
+                                      ? std::string(Tr("common.importing"))
+                                      : Tr("common.importing3",
+                                           {{"completed", progress->second.first}, {"total", progress->second.second}});
                 }
 
                 auto import = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
@@ -1339,8 +1347,8 @@ Ptr Shell::BuildTonesTone3000()
                         .Lit(favorited)
                         .LitColour(mTheme.PresetFavorite())
                         .Disabled(favPending);
-                    const std::string favLabel =
-                        favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+                    const std::string favLabel = favorited ? Tr("tone3000.removeFromTone3000Favourites")
+                                                           : Tr("tone3000.addToTone3000Favourites");
                     fav->Tooltip(favLabel);
                     fav->AccessName(favLabel + ": " + tone.title);
                     fav->onClick = [this, tone] { mSession.Tones().ToggleTone3000Favorite(tone); };
@@ -1423,16 +1431,16 @@ Ptr Shell::BuildTonesTone3000()
         pager.push_back(HGap(10));
     }
 
-    auto refresh = pageButton("Refresh", 72, b.loading, [this] {
+    auto refresh = pageButton(Tr("common.refresh"), 72, b.loading, [this] {
         if (mT3)
         {
             BrowseTone3000(mT3->page, true);
         }
     });
-    refresh->Tooltip("Fetch these results from Tone3000 again");
+    refresh->Tooltip(Tr("tone3000.fetchTheseResultsFromTone3000"));
     pager.push_back(refresh);
     pager.push_back(Stretch());
-    pager.push_back(pageButton("Previous", 76, b.loading || b.page <= 1, [this] {
+    pager.push_back(pageButton(Tr("common.previous"), 76, b.loading || b.page <= 1, [this] {
         if (mT3)
         {
             BrowseTone3000(mT3->page - 1, false);
@@ -1440,11 +1448,11 @@ Ptr Shell::BuildTonesTone3000()
     }));
     pager.push_back(HGap(10));
     auto label = std::make_shared<Text>(
-        mTheme, "Page " + std::to_string(b.page) + " of " + std::to_string(std::max(b.page, b.totalPages)), 11.0f);
+        mTheme, Tr("common.pageOf", {{"page", b.page}, {"total", std::max(b.page, b.totalPages)}}), 11.0f);
     label->Colour(mTheme.TextSecondary().opacity(b.loading ? 0.6f : 1.0f));
     pager.push_back(Middle(label));
     pager.push_back(HGap(10));
-    pager.push_back(pageButton("Next", 60, b.loading || b.page >= b.totalPages, [this] {
+    pager.push_back(pageButton(Tr("common.next"), 60, b.loading || b.page >= b.totalPages, [this] {
         if (mT3)
         {
             BrowseTone3000(mT3->page + 1, false);

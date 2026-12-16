@@ -8,6 +8,7 @@
 import type { LayoutImageStrip, LayoutKnobImage } from "./layoutKnobImages.js";
 import type { LayoutImageRendition } from "./layoutRenditions.js";
 import type { LayoutScaling } from "./layoutScaling.js";
+import { tr } from "./i18n.js";
 
 export type { LayoutImageRendition, LayoutImageStrip, LayoutKnobImage, LayoutScaling };
 
@@ -515,34 +516,34 @@ export function visitLayoutImageRefs(
   visit: (id: string, set: (id: string) => void, where: string) => void,
 ): void {
   for (const bg of layout.backgrounds ?? []) {
-    if (bg.type === "image" && bg.value) visit(bg.value, (id) => { bg.value = id; }, `Background ${Number(bg.layerIndex) + 1}`);
+    if (bg.type === "image" && bg.value) visit(bg.value, (id) => { bg.value = id; }, tr("layouts.background2", { layerIndex: Number(bg.layerIndex) + 1 }));
   }
   const visitField = <T extends object>(owner: T | undefined, key: keyof T, where: string) => {
     const id = owner?.[key];
     if (owner && typeof id === "string" && id) visit(id, (next) => { (owner as Record<keyof T, unknown>)[key] = next; }, where);
   };
-  visitField(layout.knobImage, "imageId", `Layout knob: ${layout.knobImage?.mode === "filmstrip" ? "filmstrip" : "turning face"}`);
-  visitField(layout.knobImage, "baseImageId", "Layout knob: base");
-  visitField(layout.knobImage, "glareImageId", "Layout knob: glare");
-  visitField(layout.switchImage, "offImageId", "Layout switch: off");
-  visitField(layout.switchImage, "onImageId", "Layout switch: on");
-  visitField(layout.switchImage?.strip, "imageId", "Layout switch: strip");
+  visitField(layout.knobImage, "imageId", tr("layouts.layoutKnob", { mode: layout.knobImage?.mode === "filmstrip" ? "filmstrip" : "turning face" }));
+  visitField(layout.knobImage, "baseImageId", tr("layouts.layoutKnobBase"));
+  visitField(layout.knobImage, "glareImageId", tr("layouts.layoutKnobGlare"));
+  visitField(layout.switchImage, "offImageId", tr("layouts.layoutSwitchOff"));
+  visitField(layout.switchImage, "onImageId", tr("layouts.layoutSwitchOn"));
+  visitField(layout.switchImage?.strip, "imageId", tr("layouts.layoutSwitchStrip"));
   for (const control of layout.controls ?? []) {
     const style = control.style;
     const name = control.labelOverride || control.paramKey;
-    visitField(style, "knobImageId", `${name}: knob face`);
+    visitField(style, "knobImageId", tr("layouts.knobFace", { name }));
     visitField(style?.knobImage, "imageId", `${name}: ${style?.knobImage?.mode === "filmstrip" ? "filmstrip" : "turning face"}`);
-    visitField(style?.knobImage, "baseImageId", `${name}: knob base`);
-    visitField(style?.knobImage, "glareImageId", `${name}: knob glare`);
-    visitField(style?.toggleImage, "onImageId", `${name}: on`);
-    visitField(style?.toggleImage, "offImageId", `${name}: off`);
-    visitField(style?.sliderImage, "trackImageId", `${name}: track`);
-    visitField(style?.sliderImage, "thumbImageId", `${name}: thumb`);
-    visitField(style?.toggleImage?.strip, "imageId", `${name}: switch strip`);
-    visitField(style?.sliderImage?.strip, "imageId", `${name}: slider strip`);
+    visitField(style?.knobImage, "baseImageId", tr("layouts.knobBase", { name }));
+    visitField(style?.knobImage, "glareImageId", tr("layouts.knobGlare", { name }));
+    visitField(style?.toggleImage, "onImageId", tr("layouts.on", { name }));
+    visitField(style?.toggleImage, "offImageId", tr("layouts.off", { name }));
+    visitField(style?.sliderImage, "trackImageId", tr("layouts.track", { name }));
+    visitField(style?.sliderImage, "thumbImageId", tr("layouts.thumb", { name }));
+    visitField(style?.toggleImage?.strip, "imageId", tr("layouts.switchStrip2", { name }));
+    visitField(style?.sliderImage?.strip, "imageId", tr("layouts.sliderStrip2", { name }));
   }
   for (const overlay of layout.overlays ?? []) {
-    visitField(overlay.style, "imageId", "Rectangle image");
+    visitField(overlay.style, "imageId", tr("layouts.rectangleImage"));
   }
 }
 
@@ -576,9 +577,9 @@ export function duplicateLayout(layout: EffectLayout, takenNames: string[] = [])
   copy.layoutId = generateLayoutId();
   const base = (layout.name ?? "").replace(/\s*\(copy(?: \d+)?\)$/, "").trim() || "Layout";
   const taken = new Set(takenNames.map((name) => name.trim()));
-  let name = `${base} (copy)`;
+  let name = tr("common.copy", { forkedFrom: base });
   for (let n = 2; taken.has(name); n++) {
-    name = `${base} (copy ${n})`;
+    name = tr("layouts.copy", { base, value: n });
   }
   copy.name = name;
   copy.createdAt = new Date().toISOString();

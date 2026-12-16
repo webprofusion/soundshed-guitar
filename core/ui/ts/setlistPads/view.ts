@@ -14,6 +14,7 @@ import { escapeHtml } from "../utils.js";
 import { findPresetName } from "./actions.js";
 import { setlistBankLabel } from "./model.js";
 import { uiIcon } from "../uiIcon.js";
+import { tr, trHtml } from "../i18n.js";
 
 export type SetlistPadsVariant = "performance" | "builder";
 
@@ -39,8 +40,8 @@ function renderPad(setlist: Setlist, padIndex: number, options: SetlistBankViewO
   const sub = active && !empty
     ? "Current"
     : empty
-      ? (builder ? "Drop a preset" : "Assign in setlist")
-      : (builder ? "Drag to move" : "Tap to load");
+      ? (builder ? tr("setlist.dropAPreset") : tr("setlist.assignInSetlist"))
+      : (builder ? tr("setlist.dragToMove") : tr("setlist.tapToLoad"));
   const side = builder
     ? (empty ? "" : `
         <button
@@ -48,8 +49,8 @@ function renderPad(setlist: Setlist, padIndex: number, options: SetlistBankViewO
           type="button"
           data-performance-action="clear-setlist-slot"
           data-slot-index="${padIndex}"
-          aria-label="Clear pad ${padIndex + 1}"
-          title="Clear pad"
+          aria-label="${trHtml("setlist.clearPad2", { padIndex: padIndex + 1 })}"
+          title="${trHtml("setlist.clearPad3")}"
         >${CLEAR_ICON}</button>`)
     : `
         <button
@@ -57,8 +58,8 @@ function renderPad(setlist: Setlist, padIndex: number, options: SetlistBankViewO
           type="button"
           data-performance-action="assign-setlist-slot"
           data-slot-index="${padIndex}"
-          aria-label="Save current preset to pad ${padIndex + 1}"
-          title="Save current preset"
+          aria-label="${trHtml("setlist.saveCurrentPresetToPad", { padIndex: padIndex + 1 })}"
+          title="${trHtml("setlist.saveCurrentPreset")}"
         >${SAVE_ICON}</button>`;
   return `
       <div class="performance-setlist-pad-wrap" data-slot-index="${padIndex}">
@@ -72,7 +73,7 @@ function renderPad(setlist: Setlist, padIndex: number, options: SetlistBankViewO
           ${presetName ? `title="${escapeHtml(presetName)}"` : ""}
         >
           <span class="performance-pad-number">${padIndex + 1}</span>
-          <span class="performance-pad-main">${empty ? "Empty Path" : escapeHtml(presetName)}</span>
+          <span class="performance-pad-main">${empty ? trHtml("common.emptyPath") : escapeHtml(presetName)}</span>
           <span class="performance-pad-sub">${sub}</span>
         </button>${side}
       </div>
@@ -83,9 +84,9 @@ function renderCurrentBank(setlist: Setlist | null, options: SetlistBankViewOpti
   if (!setlist) {
     return `
       <div class="performance-bank-current">
-        <span>No bank</span>
-        <strong>No setlist selected</strong>
-        <small>Create a bank to start assigning paths.</small>
+        <span>${trHtml("common.noBank")}</span>
+        <strong>${trHtml("setlist.noSetlistSelected")}</strong>
+        <small>${trHtml("setlist.createABankToStart")}</small>
       </div>
     `;
   }
@@ -94,14 +95,14 @@ function renderCurrentBank(setlist: Setlist | null, options: SetlistBankViewOpti
       <div class="performance-bank-current performance-bank-editor">
         <div class="performance-bank-editor-fields">
           <label class="performance-bank-editor-field">
-            <span>Name</span>
+            <span>${trHtml("common.name")}</span>
             <input id="${escapeHtml(options.nameInputId)}" type="text" value="${escapeHtml(setlist.name)}" />
           </label>
         </div>
         <div class="performance-bank-editor-actions">
-          <button class="performance-bank-inline-btn is-primary" type="button" data-performance-action="save-setlist-edit">Save</button>
-          <button class="performance-bank-inline-btn" type="button" data-performance-action="cancel-setlist-edit">Cancel</button>
-          <button class="performance-bank-inline-btn is-danger" type="button" data-performance-action="delete-setlist">Delete</button>
+          <button class="performance-bank-inline-btn is-primary" type="button" data-performance-action="save-setlist-edit">${trHtml("common.save")}</button>
+          <button class="performance-bank-inline-btn" type="button" data-performance-action="cancel-setlist-edit">${trHtml("common.cancel")}</button>
+          <button class="performance-bank-inline-btn is-danger" type="button" data-performance-action="delete-setlist">${trHtml("common.delete")}</button>
         </div>
       </div>
     `;
@@ -109,17 +110,17 @@ function renderCurrentBank(setlist: Setlist | null, options: SetlistBankViewOpti
   const slots = setlist.slots;
   const filled = slots.filter((slot) => slot.presetId?.trim()).length;
   const summary = options.variant === "builder"
-    ? (filled ? `${filled} ${filled === 1 ? "preset" : "presets"}` : "Drag presets onto the pads")
-    : (slots.length ? `${Math.min(options.padCount, slots.length)} of ${slots.length} paths visible` : "No paths assigned");
+    ? (filled ? `${filled} ${filled === 1 ? "preset" : "presets"}` : tr("setlist.dragPresetsOntoThePads"))
+    : (slots.length ? tr("setlist.ofPathsVisible", { count: Math.min(options.padCount, slots.length), total: slots.length }) : tr("setlist.noPathsAssigned"));
   return `
       <div class="performance-bank-current">
         <button
           class="performance-bank-inline-action"
           type="button"
           data-performance-action="edit-setlist"
-          aria-label="Edit current bank"
-          title="Edit bank"
-        >Edit</button>
+          aria-label="${trHtml("setlist.editCurrentBank")}"
+          title="${trHtml("setlist.editBank")}"
+        >${trHtml("common.edit")}</button>
         <span>${escapeHtml(setlistBankLabel(setlist))}</span>
         <strong>${escapeHtml(setlist.name)}</strong>
         <small>${escapeHtml(summary)}</small>
@@ -134,29 +135,29 @@ export function renderSetlistBankView(setlist: Setlist | null, options: SetlistB
   const padTotal = options.padCount;
   const gridClass = options.variant === "builder"
     ? "performance-pad-grid performance-pad-grid-builder"
-    : `performance-pad-grid performance-pad-grid-${options.padCount}`;
+    : tr("setlist.performancePadGridPerformancePad", { padCount: options.padCount });
   const pads = setlist
     ? `<div class="${escapeHtml(gridClass)}">${Array.from({ length: padTotal }, (_, index) => renderPad(setlist, index, options)).join("")}</div>`
     : `
         <div class="performance-pad-empty">
-          <strong>No setlist selected</strong>
+          <strong>${trHtml("setlist.noSetlistSelected")}</strong>
           <span>${options.variant === "builder"
-            ? "Add a bank, then drag presets onto its pads."
-            : "Create a setlist in the preset library, then return here for live path selection."}</span>
+            ? trHtml("setlist.addABankThenDrag")
+            : trHtml("setlist.createASetlistInThe")}</span>
         </div>
       `;
 
   return `
-    <section class="performance-pad-mode performance-pad-mode-setlist" aria-label="Setlist performance pads">
+    <section class="performance-pad-mode performance-pad-mode-setlist" aria-label="${trHtml("setlist.setlistPerformancePads")}">
       <div class="performance-bank-strip">
-        <button class="performance-bank-btn performance-bank-nav-btn" type="button" data-performance-action="bank-down" aria-label="Previous bank" ${activeIndex <= 0 ? "disabled" : ""}>
+        <button class="performance-bank-btn performance-bank-nav-btn" type="button" data-performance-action="bank-down" aria-label="${trHtml("setlist.previousBank")}" ${activeIndex <= 0 ? "disabled" : ""}>
           ${uiIcon("ui-triangle-down", { className: "performance-bank-arrow" })}
-          <small>${activeIndex > 0 ? escapeHtml(setlists[activeIndex - 1]?.name ?? "") : "First"}</small>
+          <small>${activeIndex > 0 ? escapeHtml(setlists[activeIndex - 1]?.name ?? "") : trHtml("setlist.first")}</small>
         </button>
         ${renderCurrentBank(setlist, options)}
-        <button class="performance-bank-btn performance-bank-nav-btn" type="button" data-performance-action="bank-up" aria-label="Next bank" ${activeIndex < 0 || activeIndex >= setlists.length - 1 ? "disabled" : ""}>
+        <button class="performance-bank-btn performance-bank-nav-btn" type="button" data-performance-action="bank-up" aria-label="${trHtml("setlist.nextBank")}" ${activeIndex < 0 || activeIndex >= setlists.length - 1 ? "disabled" : ""}>
           ${uiIcon("ui-triangle-up", { className: "performance-bank-arrow" })}
-          <small>${activeIndex >= 0 && activeIndex < setlists.length - 1 ? escapeHtml(setlists[activeIndex + 1]?.name ?? "") : "Last"}</small>
+          <small>${activeIndex >= 0 && activeIndex < setlists.length - 1 ? escapeHtml(setlists[activeIndex + 1]?.name ?? "") : trHtml("setlist.last")}</small>
         </button>
       </div>
       ${pads}

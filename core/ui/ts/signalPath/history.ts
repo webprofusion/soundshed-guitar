@@ -54,6 +54,7 @@ import {
   type ChainSnapshot,
   type NodeStateChange,
 } from "./historyModel.js";
+import { tr } from "../i18n.js";
 
 /** How long an edit must stay still before it becomes an undo step. */
 const COMMIT_DEBOUNCE_MS = 320;
@@ -239,7 +240,7 @@ function applyWholeGraph(preset: Preset, sceneId: string | null, graph: SignalGr
 function applySnapshot(target: ChainSnapshot): void {
   const context = readChainContext();
   if (!context || context.preset.id !== target.presetId) {
-    showNotification("Chain history unavailable", "The active preset changed");
+    showNotification(tr("effects.chainHistoryUnavailable"), tr("effects.theActivePresetChanged"));
     refreshChainHistoryControls();
     return;
   }
@@ -306,7 +307,7 @@ export function copyActiveChainSlotToOther(): void {
   if (!target) {
     return;
   }
-  showNotification(`Chain ${source} copied to ${target}`);
+  showNotification(tr("effects.chainCopiedTo", { source, target }));
   refreshChainHistoryControls();
 }
 
@@ -318,12 +319,12 @@ export function refreshChainHistoryControls(): void {
   if (undoButton) {
     const label = history.peekUndoLabel();
     undoButton.disabled = !available || !history.canUndo();
-    undoButton.title = label ? `Undo ${label} (Ctrl+Z)` : "Nothing to undo (Ctrl+Z)";
+    undoButton.title = label ? tr("effects.undoCtrlZ", { label }) : tr("app.nothingToUndoCtrlZ");
   }
   if (redoButton) {
     const label = history.peekRedoLabel();
     redoButton.disabled = !available || !history.canRedo();
-    redoButton.title = label ? `Redo ${label} (Ctrl+Shift+Z)` : "Nothing to redo (Ctrl+Shift+Z)";
+    redoButton.title = label ? tr("effects.redoCtrlShiftZ", { label }) : tr("app.nothingToRedoCtrlShift");
   }
 
   const activeSlot = history.getActiveSlotId();
@@ -332,12 +333,12 @@ export function refreshChainHistoryControls(): void {
     button.classList.toggle("is-active", isActive);
     button.setAttribute("aria-pressed", String(isActive));
     button.disabled = !available;
-    button.title = `Chain ${slotId} — ${history.describeSlot(slotId)}`;
+    button.title = tr("effects.chain", { slotId, slotId2: history.describeSlot(slotId) });
   });
 
   if (copyButton) {
     copyButton.disabled = !available || history.slotsMatch();
-    copyButton.title = `Copy chain ${activeSlot} to ${history.getOtherSlotId()}`;
+    copyButton.title = tr("effects.copyChainTo", { activeSlot, otherSlotId: history.getOtherSlotId() });
   }
 
   historyRoot?.classList.toggle("is-unavailable", !available);

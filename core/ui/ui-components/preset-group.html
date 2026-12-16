@@ -6,8 +6,8 @@
           <input type="file" id="preset-import-input" accept=".soundshed.preset,.soundshed.presets,.zip,.presetz,application/zip" style="display: none;" />
 
           <div class="tone-sharing-preview-indicator" id="tone-sharing-preview-indicator" style="display: none;" aria-live="polite">
-            <span class="tone-sharing-preview-label" id="tone-sharing-preview-text">Previewing preset:</span>
-            <button class="tone-sharing-preview-clear" id="tone-sharing-preview-clear" type="button" title="Clear preview and restore original preset" aria-label="Clear preview">
+            <span class="tone-sharing-preview-label" id="tone-sharing-preview-text">{{presets.previewingPreset}}</span>
+            <button class="tone-sharing-preview-clear" id="tone-sharing-preview-clear" type="button" title="{{presets.clearPreviewAndRestoreOriginal}}" aria-label="{{presets.clearPreview}}">
               <ssg-icon name="ui-close" width="18" height="18"></ssg-icon>
             </button>
           </div>

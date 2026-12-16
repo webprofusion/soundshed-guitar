@@ -9,6 +9,7 @@ import { deduplicateResourcesByHashAndPath } from "../resourceDedup.js";
 import type { LibraryResource, ResourceLibrary } from "../types.js";
 import { escapeHtml } from "../utils.js";
 import { modelArchitecture } from "./editState.js";
+import { tr, trHtml } from "../i18n.js";
 
 const ALL_PACKS = "__all__";
 const NO_PACK = "__none__";
@@ -17,7 +18,7 @@ function packOf(resource: LibraryResource): { id: string; title: string } | null
   const metadata = resource.metadata ?? {};
   const id = metadata.toneId || metadata.groupId || "";
   const title = (metadata.toneTitle || metadata.groupName || "").trim();
-  return id ? { id, title: title || `Pack ${id}` } : null;
+  return id ? { id, title: title || tr("blends.pack", { value: id }) } : null;
 }
 
 export interface BlendAddModelsDeps {
@@ -155,9 +156,9 @@ export class BlendAddModelsDialog {
     const ordered = [...packs.entries()].sort(([aId, a], [bId, b]) =>
       Number(used.has(bId)) - Number(used.has(aId)) || a.localeCompare(b));
     this.pack.innerHTML = [
-      `<option value="${ALL_PACKS}">All packs</option>`,
+      `<option value="${ALL_PACKS}">${trHtml("blends.allPacks")}</option>`,
       ...ordered.map(([id, title]) => `<option value="${escapeHtml(id)}">${escapeHtml(title)}${used.has(id) ? " (in blend)" : ""}</option>`),
-      unpacked ? `<option value="${NO_PACK}">Not from a pack</option>` : "",
+      unpacked ? `<option value="${NO_PACK}">${trHtml("blends.notFromAPack")}</option>` : "",
     ].join("");
     this.pack.value = ALL_PACKS;
   }
@@ -188,11 +189,11 @@ export class BlendAddModelsDialog {
             <label class="blend-add-models-item${inBlend ? " is-in-blend" : ""}">
               <input type="checkbox" data-model-id="${escapeHtml(resource.id)}" ${checked ? "checked" : ""} ${inBlend ? "disabled" : ""} />
               <span class="blend-add-models-name">${escapeHtml(resource.name || resource.id)}</span>
-              <span class="blend-add-models-meta">${inBlend ? "In blend" : escapeHtml([packTitle, modelArchitecture(resource)].filter(Boolean).join(" · "))}</span>
+              <span class="blend-add-models-meta">${inBlend ? trHtml("blends.inBlend") : escapeHtml([packTitle, modelArchitecture(resource)].filter(Boolean).join(" · "))}</span>
             </label>`;
         })
         .join("")
-      : `<div class="blend-add-models-empty">No models match.</div>`;
+      : `<div class="blend-add-models-empty">${trHtml("blends.noModelsMatch")}</div>`;
     this.updateCount();
   }
 
@@ -207,7 +208,7 @@ export class BlendAddModelsDialog {
     }
     if (this.confirm) {
       this.confirm.disabled = !this.picked.size;
-      this.confirm.textContent = this.picked.size ? `Add ${this.picked.size}` : "Add";
+      this.confirm.textContent = this.picked.size ? tr("common.add2", { count: this.picked.size }) : tr("common.add");
     }
   }
 }

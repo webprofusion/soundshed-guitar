@@ -13,6 +13,7 @@
 #include "ui/shell/Shell.h"
 
 #include "music/ScaleGuideView.h"
+#include "ui/UiText.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/jam/ScaleGuideDraw.h"
 #include "ui/widgets/TextDraw.h"
@@ -44,19 +45,11 @@ const nlohmann::json& Catalog()
 
 // LISTEN's readout as the web's .sg-live states: a clean strum and a scale note in green, a
 // missed tone or a note outside the scale in red, the prompt to play in plain text.
-el::color ReadoutColour(const Theme& theme, const std::string& text)
+el::color ReadoutColour(const Theme& theme, ScaleGuideReadoutState state)
 {
-    if (text.rfind("Play ", 0) == 0)
-    {
-        return theme.Text();
-    }
-
-    if (text.find("missing") != std::string::npos || text.find("outside the") != std::string::npos)
-    {
-        return el::rgba(224, 103, 95, 255);
-    }
-
-    return theme.Success();
+    return state == ScaleGuideReadoutState::Prompt  ? theme.Text()
+           : state == ScaleGuideReadoutState::Wrong ? el::color(el::rgba(224, 103, 95, 255))
+                                                    : theme.Success();
 }
 
 std::string NameOf(const nlohmann::json& list, const std::string& id)
@@ -220,7 +213,7 @@ void Shell::StartScaleGuideDraft(sg::UserProgression draft)
 
     if (!mScaleGuideDraftName)
     {
-        auto [element, box] = el::input_box("My progression", Font(Weight::Regular), 1.0f);
+        auto [element, box] = el::input_box(Tr("common.myProgression"), Font(Weight::Regular), 1.0f);
         mScaleGuideDraftName = box;
         mScaleGuideDraftNameField = el::share(std::move(element));
         mScaleGuideDraftName->on_text = [this](std::string_view text) {
@@ -250,7 +243,7 @@ Ptr Shell::BuildScaleGuideEditor()
 
     if (draft.chords.empty())
     {
-        auto none = std::make_shared<Text>(mTheme, "Add chords below.", 12.0f);
+        auto none = std::make_shared<Text>(mTheme, Tr("scaleGuide.addChordsBelow"), 12.0f);
         none->Colour(mTheme.TextMuted());
         pills.push_back(Middle(none));
     }
@@ -266,8 +259,8 @@ Ptr Shell::BuildScaleGuideEditor()
         auto pill = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         const auto text = numeral + "  " + name + "  \xC3\x97";
         pill->Size(std::max(64.0f, 8.0f * static_cast<float>(text.size()) + 12.0f), 32).Label(text, 12.0f);
-        pill->AccessName("Remove " + name);
-        pill->Tooltip("Remove " + name);
+        pill->AccessName(Tr("common.remove2", {{"label", name}}));
+        pill->Tooltip(Tr("common.remove2", {{"label", name}}));
         pill->onClick = [this, i] {
             if (mScaleGuideDraft && i < mScaleGuideDraft->chords.size())
             {
@@ -291,7 +284,7 @@ Ptr Shell::BuildScaleGuideEditor()
     };
     auto degree = std::make_shared<PickerField>(mTheme, mIcons);
     degree->Set(degreeText(mScaleGuideDraftDegree));
-    degree->AccessName("Degree");
+    degree->AccessName(Tr("common.degree"));
     degree->onClick = [this, weak = std::weak_ptr<PickerField>(degree), degreeText] {
         const auto degree = weak.lock();
 
@@ -314,7 +307,7 @@ Ptr Shell::BuildScaleGuideEditor()
     };
     auto quality = std::make_shared<PickerField>(mTheme, mIcons);
     quality->Set(NameOf(catalog["chords"], mScaleGuideDraftQuality));
-    quality->AccessName("Quality");
+    quality->AccessName(Tr("common.quality"));
     quality->onClick = [this, weak = std::weak_ptr<PickerField>(quality)] {
         const auto quality = weak.lock();
 
@@ -341,7 +334,7 @@ Ptr Shell::BuildScaleGuideEditor()
         b->Size(width, 32).Label(text, 12.0f);
         return b;
     };
-    auto add = button("Add", IconButton::Look::Boxed, 64);
+    auto add = button(Tr("common.add"), IconButton::Look::Boxed, 64);
     add->Disabled(static_cast<int>(draft.chords.size()) >= sg::kMaxProgressionChords);
     add->onClick = [this] {
         if (mScaleGuideDraft && static_cast<int>(mScaleGuideDraft->chords.size()) < sg::kMaxProgressionChords)
@@ -351,7 +344,7 @@ Ptr Shell::BuildScaleGuideEditor()
             Mark(kPage);
         }
     };
-    auto save = button("Save", IconButton::Look::Accent, 80);
+    auto save = button(Tr("common.save"), IconButton::Look::Accent, 80);
     save->Disabled(draft.chords.empty());
     save->onClick = [this] {
         if (!mScaleGuideDraft || mScaleGuideDraft->chords.empty())
@@ -364,7 +357,7 @@ Ptr Shell::BuildScaleGuideEditor()
         saved.id = saved.id.empty() ? sg::NewProgressionId(list) : saved.id;
         const auto first = saved.name.find_first_not_of(" \t");
         saved.name = first == std::string::npos
-                         ? std::string("My progression")
+                         ? std::string(Tr("common.myProgression"))
                          : saved.name.substr(first, saved.name.find_last_not_of(" \t") - first + 1);
         const auto at = std::find_if(list.begin(), list.end(), [&](const auto& p) { return p.id == saved.id; });
 
@@ -381,7 +374,7 @@ Ptr Shell::BuildScaleGuideEditor()
         mScaleGuideDraft.reset();
         ChangeScaleGuide([id = saved.id](sg::Settings& s) { s.progression = "u:" + id; });
     };
-    auto cancel = button("Cancel", IconButton::Look::Boxed, 80);
+    auto cancel = button(Tr("common.cancel"), IconButton::Look::Boxed, 80);
     cancel->onClick = [this] {
         mScaleGuideDraft.reset();
         mScaleGuideStep = 0;
@@ -391,7 +384,7 @@ Ptr Shell::BuildScaleGuideEditor()
 
     if (!draft.id.empty())
     {
-        auto remove = button("Delete", IconButton::Look::Boxed, 80);
+        auto remove = button(Tr("common.delete"), IconButton::Look::Boxed, 80);
         remove->Ink(mTheme.Error());
         remove->onClick = [this, id = draft.id] {
             auto list = sg::LoadProgressions(mState.appSettings);
@@ -408,11 +401,11 @@ Ptr Shell::BuildScaleGuideEditor()
 
     return Rounded(mTheme.ScaleGuide().surface, 12.0f,
                    Pad(14, 12, 14, 12,
-                       Col({label("Name"), VGap(4),
+                       Col({label(Tr("common.name")), VGap(4),
                             FixedHeight(34, FixedWidth(320, Rounded(mTheme.Tertiary(), 8.0f,
                                                                     Pad(4, 0, 4, 0, mScaleGuideDraftNameField)))),
-                            VGap(10), label("Chords"), VGap(4), FixedHeight(32, HScroll(Row(pills))), VGap(10),
-                            label("Add a chord"), VGap(4),
+                            VGap(10), label(Tr("common.chords")), VGap(4), FixedHeight(32, HScroll(Row(pills))),
+                            VGap(10), label(Tr("jam.addAChord")), VGap(4),
                             FixedHeight(32, Row({FixedWidth(130, Middle(degree)), HGap(6),
                                                  FixedWidth(180, Middle(quality)), HGap(6), add, Stretch()})),
                             VGap(12), FixedHeight(32, Row(actions))})));
@@ -472,9 +465,9 @@ Ptr Shell::BuildScaleGuide(float width)
 
     // ── Tabs, LISTEN's readout, then Play, its volume and the instrument ──
     const float modeWidth = compact ? 72.0f : 80.0f;
-    auto mode =
-        std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Scales", "Chords", "Arpeggios"}, modeWidth);
-    mode->AccessName("Scales, chords or arpeggios");
+    auto mode = std::make_shared<Segmented>(
+        mTheme, std::vector<std::string>{Tr("common.scales"), Tr("common.chords"), Tr("common.arpeggios")}, modeWidth);
+    mode->AccessName(Tr("jam.scalesChordsOrArpeggios"));
     mode->Select(arpeggioMode ? 2 : chordMode ? 1 : 0);
     mode->onSelect = [this](int index) {
         ChangeScaleGuide([index](sg::Settings& s) {
@@ -482,7 +475,7 @@ Ptr Shell::BuildScaleGuide(float width)
         });
     };
     auto live = std::make_shared<Text>(mTheme, mScaleGuideReadout, 13.0f, Weight::SemiBold);
-    live->Colour(ReadoutColour(mTheme, mScaleGuideReadout)).Alignment(Text::Align::Right);
+    live->Colour(ReadoutColour(mTheme, mScaleGuideReadoutState)).Alignment(Text::Align::Right);
     mScaleGuideLive = live;
 
     // ── Pickers, each with its label beside it ──
@@ -514,7 +507,8 @@ Ptr Shell::BuildScaleGuide(float width)
         Mark(kPage);
     };
     const auto keys = catalog["keys"];
-    auto key = picker(keys[static_cast<std::size_t>(settings.key)].get<std::string>(), rootKey ? "Root" : "Key");
+    auto key = picker(keys[static_cast<std::size_t>(settings.key)].get<std::string>(),
+                      rootKey ? Tr("common.root") : Tr("common.key"));
     key->onClick = [this, weak = std::weak_ptr<PickerField>(key), keys] {
         const auto key = weak.lock();
 
@@ -536,7 +530,7 @@ Ptr Shell::BuildScaleGuide(float width)
     };
 
     const auto chordPicker = [&] {
-        auto chord = picker(NameOf(catalog["chords"], settings.chord), "Chord");
+        auto chord = picker(NameOf(catalog["chords"], settings.chord), Tr("common.chord"));
         chord->onClick = [this, weak = std::weak_ptr<PickerField>(chord)] {
             const auto chord = weak.lock();
 
@@ -557,17 +551,17 @@ Ptr Shell::BuildScaleGuide(float width)
 
             OpenDropdown(chord->Bounds(), std::move(items), 200.0f);
         };
-        return field("Chord", chord, 150.0f);
+        return field(Tr("common.chord"), chord, 150.0f);
     };
 
     // What is showing: a scale, or for Chords and Arpeggios one chord or a progression in the key.
-    const auto keyField = field(rootKey ? "Root" : "Key", key, compact ? 72.0f : 84.0f);
+    const auto keyField = field(rootKey ? Tr("common.root") : Tr("common.key"), key, compact ? 72.0f : 84.0f);
     std::vector<Ptr> what = {keyField, HGap(16)};
-    flow.push_back({keyField, fieldWidth(rootKey ? "Root" : "Key", 72.0f)});
+    flow.push_back({keyField, fieldWidth(rootKey ? Tr("common.root") : Tr("common.key"), 72.0f)});
 
     if (!chordMode && !arpeggioMode)
     {
-        auto scale = picker(NameOf(catalog["scales"], settings.scale), "Scale");
+        auto scale = picker(NameOf(catalog["scales"], settings.scale), Tr("common.scale"));
         scale->onClick = [this, weak = std::weak_ptr<PickerField>(scale)] {
             const auto scale = weak.lock();
 
@@ -602,17 +596,18 @@ Ptr Shell::BuildScaleGuide(float width)
 
             OpenDropdownColumns(scale->Bounds(), std::move(columns), 210.0f);
         };
-        auto scaleField = field("Scale", scale, compact ? 200.0f : 220.0f);
+        auto scaleField = field(Tr("common.scale"), scale, compact ? 200.0f : 220.0f);
         what.push_back(scaleField);
-        flow.push_back({scaleField, fieldWidth("Scale", 200.0f)});
+        flow.push_back({scaleField, fieldWidth(Tr("common.scale"), 200.0f)});
     }
     else
     {
-        std::string playing = "One chord";
+        std::string playing = Tr("scaleGuide.oneChord");
 
         if (mScaleGuideDraft)
         {
-            playing = mScaleGuideDraft->name.empty() ? std::string("New progression") : mScaleGuideDraft->name;
+            playing =
+                mScaleGuideDraft->name.empty() ? std::string(Tr("scaleGuide.newProgression")) : mScaleGuideDraft->name;
         }
         else if (settings.progression.rfind("b:", 0) == 0)
         {
@@ -626,7 +621,7 @@ Ptr Shell::BuildScaleGuide(float width)
             playing = own != progressions.end() ? own->name : playing;
         }
 
-        auto play = picker(playing, "Play");
+        auto play = picker(playing, Tr("common.play"));
         play->onClick = [this, weak = std::weak_ptr<PickerField>(play)] {
             const auto play = weak.lock();
 
@@ -640,8 +635,8 @@ Ptr Shell::BuildScaleGuide(float width)
                 return [this, value] { ChangeScaleGuide([value](sg::Settings& s) { s.progression = value; }); };
             };
             std::vector<MenuItem> items;
-            items.push_back({"One chord", current.empty(), false, choose("")});
-            items.push_back({"PROGRESSIONS", false, true, nullptr});
+            items.push_back({Tr("scaleGuide.oneChord"), current.empty(), false, choose("")});
+            items.push_back({TrUpper("scaleGuide.progressionsLabel"), false, true, nullptr});
 
             for (const auto& p : Catalog()["progressions"])
             {
@@ -662,7 +657,7 @@ Ptr Shell::BuildScaleGuide(float width)
 
             if (!mine.empty())
             {
-                items.push_back({"SAVED PROGRESSIONS", false, true, nullptr});
+                items.push_back({TrUpper("scaleGuide.savedProgressions"), false, true, nullptr});
 
                 for (const auto& p : mine)
                 {
@@ -670,19 +665,19 @@ Ptr Shell::BuildScaleGuide(float width)
                 }
             }
 
-            items.push_back({"+ Write a progression...", false, false, [this] { StartScaleGuideDraft({}); }});
+            items.push_back({Tr("scaleGuide.writeAProgression"), false, false, [this] { StartScaleGuideDraft({}); }});
             OpenDropdown(play->Bounds(), std::move(items), 300.0f);
         };
-        auto playField = field("Play", play, compact ? 200.0f : 220.0f);
+        auto playField = field(Tr("common.play"), play, compact ? 200.0f : 220.0f);
         what.push_back(playField);
-        flow.push_back({playField, fieldWidth("Play", 200.0f)});
+        flow.push_back({playField, fieldWidth(Tr("common.play"), 200.0f)});
 
         // Edit: a built-in is never changed, so editing one writes the player a copy.
         if (!settings.progression.empty() && !mScaleGuideDraft)
         {
             auto edit = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-            edit->Size(56, 30).Label("Edit", 11.0f);
-            edit->AccessName("Edit the progression");
+            edit->Size(56, 30).Label(Tr("common.edit"), 11.0f);
+            edit->AccessName(Tr("scaleGuide.editTheProgression"));
             edit->onClick = [this, chosen = settings.progression] {
                 if (chosen.rfind("b:", 0) == 0)
                 {
@@ -690,7 +685,7 @@ Ptr Shell::BuildScaleGuide(float width)
                     {
                         if (p.value("id", "") == chosen.substr(2))
                         {
-                            StartScaleGuideDraft({"", "Copy of " + p.value("name", ""),
+                            StartScaleGuideDraft({"", Tr("scaleGuide.copyOf", {{"name", p.value("name", "")}}),
                                                   sg::NumeralTokens(p.value("numerals", std::vector<std::string>{}))});
                         }
                     }
@@ -716,7 +711,7 @@ Ptr Shell::BuildScaleGuide(float width)
             auto chordField = chordPicker();
             what.push_back(HGap(16));
             what.push_back(chordField);
-            flow.push_back({chordField, fieldWidth("Chord", 150.0f)});
+            flow.push_back({chordField, fieldWidth(Tr("common.chord"), 150.0f)});
         }
     }
 
@@ -728,15 +723,15 @@ Ptr Shell::BuildScaleGuide(float width)
 
     if (settings.capo > 0)
     {
-        instrumentText += " \xC2\xB7 Capo " + std::to_string(settings.capo);
+        instrumentText += Tr("scaleGuide.capo2", {{"capo", settings.capo}});
     }
 
     if (settings.leftHanded)
     {
-        instrumentText += " \xC2\xB7 Left-handed";
+        instrumentText += Tr("scaleGuide.leftHanded");
     }
 
-    auto instrument = picker(instrumentText, "Instrument: tuning, capo and hand");
+    auto instrument = picker(instrumentText, Tr("jam.instrumentTuningCapoAndHand"));
     instrument->onClick = [this, weak = std::weak_ptr<PickerField>(instrument), keep] {
         const auto instrument = weak.lock();
 
@@ -762,18 +757,19 @@ Ptr Shell::BuildScaleGuide(float width)
                                   [this, id] { ChangeScaleGuide([id](sg::Settings& s) { s.tuning = id; }); }});
         }
 
-        columns[1].push_back({"CAPO", false, true, nullptr});
+        columns[1].push_back({TrUpper("common.capo"), false, true, nullptr});
 
         for (int fret = 0; fret <= sg::kMaxCapo; ++fret)
         {
-            columns[1].push_back({fret == 0 ? "None" : "Fret " + std::to_string(fret), fret == current.capo, false,
+            columns[1].push_back({fret == 0 ? Tr("common.none") : Tr("common.fret", {{"fretFrom", fret}}),
+                                  fret == current.capo, false,
                                   [this, fret] { ChangeScaleGuide([fret](sg::Settings& s) { s.capo = fret; }); }});
         }
 
-        columns[2].push_back({"VIEW", false, true, nullptr});
-        columns[2].push_back({"Left-handed", current.leftHanded, false,
+        columns[2].push_back({Tr("common.view"), false, true, nullptr});
+        columns[2].push_back({Tr("common.leftHanded"), current.leftHanded, false,
                               [keep] { keep([](sg::Settings& s) { s.leftHanded = !s.leftHanded; }); }});
-        columns[2].push_back({"Listen marks the whole neck", current.listenEverywhere, false,
+        columns[2].push_back({Tr("jam.listenMarksTheWholeNeck"), current.listenEverywhere, false,
                               [keep] { keep([](sg::Settings& s) { s.listenEverywhere = !s.listenEverywhere; }); }});
         OpenDropdownColumns(instrument->Bounds(), std::move(columns), 230.0f);
     };
@@ -781,21 +777,21 @@ Ptr Shell::BuildScaleGuide(float width)
     // ── On the neck: position or shape, and what the dots say ──
     // Order and Fingers number an arpeggio's run; the other tabs have no use for them.
     std::vector<std::string> labelIds{"name", "interval", "degree"};
-    std::vector<std::string> labelNames{"Notes", "Intervals", "Degrees"};
+    std::vector<std::string> labelNames{Tr("common.notes"), Tr("common.intervals"), Tr("common.degrees")};
 
     if (arpeggioMode)
     {
         labelIds.insert(labelIds.end(), {"order", "finger"});
-        labelNames.insert(labelNames.end(), {"Order", "Fingers"});
+        labelNames.insert(labelNames.end(), {Tr("common.order"), Tr("common.fingers")});
     }
 
     const float labelSegment = arpeggioMode ? 68.0f : 76.0f;
     auto labels = std::make_shared<Segmented>(mTheme, labelNames, labelSegment);
-    labels->AccessName("Dots");
+    labels->AccessName(Tr("common.dots"));
 
     if (arpeggioMode)
     {
-        labels->Tooltip(3, "The order the run plays its notes").Tooltip(4, "Which finger plays each note");
+        labels->Tooltip(3, Tr("jam.theOrderTheRunPlays")).Tooltip(4, Tr("jam.whichFingerPlaysEachNote"));
     }
 
     const auto chosenLabels = std::find(labelIds.begin(), labelIds.end(), settings.labels);
@@ -803,7 +799,7 @@ Ptr Shell::BuildScaleGuide(float width)
     labels->onSelect = [keep, labelIds](int index) {
         keep([&](sg::Settings& s) { s.labels = labelIds[static_cast<std::size_t>(index)]; });
     };
-    std::vector<std::string> positionNames{"All"};
+    std::vector<std::string> positionNames{Tr("common.all")};
     const auto count = chordMode      ? model.shapes.size()
                        : arpeggioMode ? model.runs.size()
                                       : view.value("positions", nlohmann::json::array()).size();
@@ -818,7 +814,7 @@ Ptr Shell::BuildScaleGuide(float width)
 
     const float positionSegment = chordMode || arpeggioMode ? 44.0f : compact ? 32.0f : 36.0f;
     auto positions = std::make_shared<Segmented>(mTheme, positionNames, positionSegment);
-    positions->AccessName(chordMode ? "Shape" : "Position");
+    positions->AccessName(chordMode ? Tr("common.shape") : Tr("common.position"));
     positions->Select(model.position);
     positions->onSelect = [this](int index) {
         // In a progression's arpeggios the run chosen is this chord's: the others follow from it.
@@ -861,8 +857,8 @@ Ptr Shell::BuildScaleGuide(float width)
         // A progression's arpeggios play whole, whatever the position.
         const bool nothingChosen = model.position == 0 && !wholeRun;
         button->Disabled(nothingChosen);
-        button->AccessName(playing ? "Stop" : "Play");
-        button->Tooltip(nothingChosen ? "Pick a position to hear it" : "Hear it played through the current preset");
+        button->AccessName(playing ? Tr("common.stop") : Tr("common.play"));
+        button->Tooltip(nothingChosen ? Tr("scaleGuide.pickAPositionToHear") : Tr("scaleGuide.hearItPlayedThroughThe"));
         button->onClick = [togglePlay] { togglePlay(false); };
         return button;
     };
@@ -877,7 +873,7 @@ Ptr Shell::BuildScaleGuide(float width)
     auto level = std::make_shared<LevelSlider>(mTheme, settings.playVolume);
     level->onCommit = [keep](int percent) { keep([percent](sg::Settings& s) { s.playVolume = percent; }); };
     auto instrumentTip = instrument;
-    instrumentTip->Tooltip("Instrument: tuning, capo and hand");
+    instrumentTip->Tooltip(Tr("jam.instrumentTuningCapoAndHand"));
 
     const float playWidth = compact ? 40.0f : 84.0f;
     const float levelWidth = compact ? 72.0f : 96.0f;
@@ -910,18 +906,19 @@ Ptr Shell::BuildScaleGuide(float width)
     if (arpeggioMode)
     {
         const std::vector<std::string> styleIds{"sweep", "two", "box"};
-        auto style =
-            std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Sweep", "2 per string", "Box"}, 84.0f);
-        style->AccessName("Style");
-        style->Tooltip(0, "One pick stroke across the strings, a note or two on each")
-            .Tooltip(1, "Two notes on every string, climbing the neck")
-            .Tooltip(2, "Every chord tone in one hand position");
+        auto style = std::make_shared<Segmented>(
+            mTheme, std::vector<std::string>{Tr("common.sweep"), "2 per string", Tr("common.box")}, 84.0f);
+        style->AccessName(Tr("common.style"));
+        style->Tooltip(0, Tr("jam.onePickStrokeAcrossThe"))
+            .Tooltip(1, Tr("jam.twoNotesOnEveryString"))
+            .Tooltip(2, Tr("jam.everyChordToneInOne"));
         style->Select(settings.arpeggioStyle == "two" ? 1 : settings.arpeggioStyle == "box" ? 2 : 0);
         style->onSelect = [this, styleIds](int index) {
             ChangeScaleGuide([&](sg::Settings& s) { s.arpeggioStyle = styleIds[static_cast<std::size_t>(index)]; });
         };
-        std::vector<Ptr> row{FixedWidth(labelWidth("Style"), Middle(Label(mTheme, "Style"))), HGap(8), Middle(style)};
-        float rowWidth = labelWidth("Style") + 8.0f + 3.0f * 84.0f;
+        std::vector<Ptr> row{FixedWidth(labelWidth(Tr("common.style")), Middle(Label(mTheme, Tr("common.style")))),
+                             HGap(8), Middle(style)};
+        float rowWidth = labelWidth(Tr("common.style")) + 8.0f + 3.0f * 84.0f;
 
         // A box takes every string under the hand, so there is nothing to choose.
         if (settings.arpeggioStyle != "box")
@@ -936,15 +933,17 @@ Ptr Shell::BuildScaleGuide(float width)
             }
 
             auto strings = std::make_shared<Segmented>(mTheme, names, 36.0f);
-            strings->AccessName("Strings");
+            strings->AccessName(Tr("common.strings"));
             strings->Select(static_cast<int>(std::find(choices.begin(), choices.end(), chosen) - choices.begin()));
             strings->onSelect = [this, choices](int index) {
                 ChangeScaleGuide(
                     [&](sg::Settings& s) { s.arpeggioStrings = choices[static_cast<std::size_t>(index)]; });
             };
-            row.insert(row.end(), {HGap(16), FixedWidth(labelWidth("Strings"), Middle(Label(mTheme, "Strings"))),
-                                   HGap(8), Middle(strings)});
-            rowWidth += 16.0f + labelWidth("Strings") + 8.0f + 36.0f * static_cast<float>(names.size());
+            row.insert(row.end(),
+                       {HGap(16),
+                        FixedWidth(labelWidth(Tr("common.strings")), Middle(Label(mTheme, Tr("common.strings")))),
+                        HGap(8), Middle(strings)});
+            rowWidth += 16.0f + labelWidth(Tr("common.strings")) + 8.0f + 36.0f * static_cast<float>(names.size());
         }
 
         if (compact)
@@ -997,7 +996,7 @@ Ptr Shell::BuildScaleGuide(float width)
             return b;
         };
         // LISTEN is always on, so the rounds it counts always show.
-        auto round = std::make_shared<Text>(mTheme, "Round " + std::to_string(mScaleGuideRound), 11.0f);
+        auto round = std::make_shared<Text>(mTheme, Tr("scaleGuide.round", {{"value", mScaleGuideRound}}), 11.0f);
         round->Colour(mTheme.TextMuted());
         std::vector<Ptr> row;
 
@@ -1005,10 +1004,12 @@ Ptr Shell::BuildScaleGuide(float width)
             row.end(),
             {// A long progression scrolls its steps only when they would not fit beside the buttons.
              Middle(stepsWidth > width - 300.0f ? HScroll(stepper) : stepper), HGap(8),
-             Middle(button("\xE2\x97\x80", "Back one chord", [this] { ScaleGuideStep(mScaleGuideStep - 1); })), HGap(4),
-             Middle(button("\xE2\x96\xB6", "Forward one chord", [this] { ScaleGuideStep(mScaleGuideStep + 1); })),
+             Middle(button("\xE2\x97\x80", Tr("jam.backOneChord2"), [this] { ScaleGuideStep(mScaleGuideStep - 1); })),
              HGap(4),
-             Middle(button("\xE2\x86\xBA", "Restart from the top",
+             Middle(
+                 button("\xE2\x96\xB6", Tr("jam.forwardOneChord2"), [this] { ScaleGuideStep(mScaleGuideStep + 1); })),
+             HGap(4),
+             Middle(button("\xE2\x86\xBA", Tr("jam.restartFromTheTop"),
                            [this] {
                                mScaleGuideRound = 1;
                                ScaleGuideStep(0);
@@ -1027,15 +1028,16 @@ Ptr Shell::BuildScaleGuide(float width)
         }
     }
 
-    const auto positionLabel = chordMode ? "Shape" : "Position";
+    const auto positionLabel = chordMode ? Tr("common.shape") : Tr("common.position");
     float controlsHeight = 0.0f; // compact: the lines of controls together
 
     if (!compact)
     {
         controls.push_back(VGap(10));
-        controls.push_back(Row(
-            {FixedWidth(labelWidth(positionLabel), Middle(Label(mTheme, positionLabel))), HGap(8), Middle(positions),
-             Stretch(), FixedWidth(labelWidth("Dots"), Middle(Label(mTheme, "Dots"))), HGap(8), Middle(labels)}));
+        controls.push_back(Row({FixedWidth(labelWidth(positionLabel), Middle(Label(mTheme, positionLabel))), HGap(8),
+                                Middle(positions), Stretch(),
+                                FixedWidth(labelWidth(Tr("common.dots")), Middle(Label(mTheme, Tr("common.dots")))),
+                                HGap(8), Middle(labels)}));
     }
     else
     {
@@ -1150,7 +1152,7 @@ Ptr Shell::BuildScaleGuide(float width)
                     strum(frets);
                     ScaleGuideStep(index, frets);
                 };
-                box->AccessName(c.value("name", "") + ": go to it and hear it strummed");
+                box->AccessName(Tr("scaleGuide.goToItAndHear", {{"value", c.value("name", "")}}));
                 boxes.push_back(box);
                 boxes.push_back(HGap(8));
             }
@@ -1162,9 +1164,9 @@ Ptr Shell::BuildScaleGuide(float width)
                 title->Colour(mTheme.TextSecondary()).Alignment(Text::Align::Centre);
                 auto empty = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
                 const float boxWidth = ChordBoxView::WidthFor(model.openMidi.size());
-                empty->Size(boxWidth, ChordBoxView::HeightFor(false)).Label("No shape", 11.0f);
+                empty->Size(boxWidth, ChordBoxView::HeightFor(false)).Label(Tr("scaleGuide.noShape"), 11.0f);
                 empty->Lit(index == progression.value("step", 0));
-                empty->AccessName(c.value("name", "") + ": no shape in reach, go to it");
+                empty->AccessName(Tr("scaleGuide.noShapeInReachGo", {{"value", c.value("name", "")}}));
                 empty->onClick = [this, index] { ScaleGuideStep(index); };
                 boxes.push_back(FixedWidth(boxWidth, Col({FixedHeight(18, title), empty})));
                 boxes.push_back(HGap(8));
@@ -1185,8 +1187,9 @@ Ptr Shell::BuildScaleGuide(float width)
                 ChangeScaleGuide([i](sg::Settings& s) { s.position = static_cast<int>(i + 1); });
                 strum(frets);
             };
-            box->AccessName((shape.caged.empty() ? "Shape " + std::to_string(i + 1) : shape.caged + " shape") +
-                            ": show it and hear it strummed");
+            box->AccessName(Tr(
+                "scaleGuide.showItAndHearIt",
+                {{"caged", (shape.caged.empty() ? Tr("common.shape2", {{"value", i + 1}}) : shape.caged + " shape")}}));
             boxes.push_back(box);
             boxes.push_back(HGap(8));
         }
@@ -1245,9 +1248,10 @@ Ptr Shell::BuildScaleGuide(float width)
         else
         {
             chordTabWidth = 200.0f;
-            auto hint = std::make_shared<Paragraph>(
-                mTheme, progression.is_object() ? "No shape for this chord." : "Pick a shape to see it as tab.",
-                chordTabWidth, 12.0f);
+            auto hint = std::make_shared<Paragraph>(mTheme,
+                                                    progression.is_object() ? Tr("scaleGuide.noShapeForThisChord")
+                                                                            : Tr("scaleGuide.pickAShapeToSee"),
+                                                    chordTabWidth, 12.0f);
             hint->Colour(mTheme.TextMuted());
             body = hint;
         }
@@ -1276,20 +1280,20 @@ Ptr Shell::BuildScaleGuide(float width)
             // A progression's arpeggios: the whole of it, a bar for each chord, running on to new
             // lines at the page's width. A bar shows its chord on the neck and plays.
             const auto& all = wholeRun->run;
-            auto name =
-                std::make_shared<Text>(mTheme, all.name.empty() ? "Progression" : all.name, 15.0f, Weight::SemiBold);
+            auto name = std::make_shared<Text>(mTheme, all.name.empty() ? Tr("scaleGuide.progression") : all.name,
+                                               15.0f, Weight::SemiBold);
             name->Colour(mTheme.Text());
-            auto frets =
-                std::make_shared<Text>(mTheme,
-                                       all.steps.empty()            ? ""
-                                       : all.fretFrom == all.fretTo ? "Fret " + std::to_string(all.fretFrom)
-                                                                    : "Frets " + std::to_string(all.fretFrom) +
-                                                                          "\xE2\x80\x93" + std::to_string(all.fretTo),
-                                       13.0f);
+            auto frets = std::make_shared<Text>(
+                mTheme,
+                all.steps.empty() ? ""
+                : all.fretFrom == all.fretTo
+                    ? Tr("common.fret", {{"fretFrom", all.fretFrom}})
+                    : Tr("scaleGuide.frets", {{"fretFrom", all.fretFrom}, {"fretTo", all.fretTo}}),
+                13.0f);
             frets->Colour(mTheme.TextSecondary());
             auto slides = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
             slides->Size(84, 30).Label("\xE2\x97\x8F Slides", 11.0f).Lit(settings.arpeggioSlides);
-            slides->AccessName("Slides: slide from each shape into the next");
+            slides->AccessName(Tr("scaleGuide.slidesSlideFromEachShape"));
 
             if (settings.arpeggioSlides)
             {
@@ -1323,12 +1327,12 @@ Ptr Shell::BuildScaleGuide(float width)
         {
             auto name = std::make_shared<Text>(mTheme, run->name, 15.0f, Weight::SemiBold);
             name->Colour(mTheme.Text());
-            auto frets =
-                std::make_shared<Text>(mTheme,
-                                       run->fretFrom == run->fretTo ? "Fret " + std::to_string(run->fretFrom)
-                                                                    : "Frets " + std::to_string(run->fretFrom) +
-                                                                          "\xE2\x80\x93" + std::to_string(run->fretTo),
-                                       13.0f);
+            auto frets = std::make_shared<Text>(
+                mTheme,
+                run->fretFrom == run->fretTo
+                    ? Tr("common.fret", {{"fretFrom", run->fretFrom}})
+                    : Tr("scaleGuide.frets", {{"fretFrom", run->fretFrom}, {"fretTo", run->fretTo}}),
+                13.0f);
             frets->Colour(mTheme.TextSecondary());
             auto tab = std::make_shared<RunTabView>(mTheme, *run, model.stringNames);
             tab->SetPlaying(mScaleGuideMoment.steps);
@@ -1342,8 +1346,8 @@ Ptr Shell::BuildScaleGuide(float width)
         }
         else
         {
-            const auto text = model.runs.empty() ? view["arpeggio"].value("empty", "")
-                                                 : "Pick a position to see one run, with its fingers and pick strokes.";
+            const auto text =
+                model.runs.empty() ? view["arpeggio"].value("empty", "") : Tr("scaleGuide.pickAPositionToSee");
             tabCard = face(Pad(16, 10, 16, 10, note(text)));
         }
     }
@@ -1375,7 +1379,7 @@ Ptr Shell::BuildScaleGuide(float width)
     summaryNotes->Colour(mTheme.TextSecondary());
 
     std::vector<Ptr> pills;
-    std::string middleLabel = chordInfo ? "Formula" : "Chords";
+    std::string middleLabel = chordInfo ? Tr("common.formula") : Tr("common.chords");
     mScaleGuidePills.clear();
 
     if (chordInfo)
@@ -1392,7 +1396,7 @@ Ptr Shell::BuildScaleGuide(float width)
     }
     else if (view["scale"]["diatonic"].empty())
     {
-        middleLabel = "Steps";
+        middleLabel = Tr("common.steps");
         auto steps = std::make_shared<Text>(mTheme, view["scale"].value("steps", ""), 15.0f, Weight::Medium);
         steps->Colour(mTheme.Text());
         pills.push_back(FixedHeight(30, steps));
@@ -1403,7 +1407,8 @@ Ptr Shell::BuildScaleGuide(float width)
         {
             auto pill = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
             pill->Size(58, 34).Label(c.value("name", ""), 13.0f).Lit(&c == &view["scale"]["diatonic"][0]);
-            pill->AccessName(c.value("name", "") + ", " + c.value("numeral", "") + ": open in Chords");
+            pill->AccessName(
+                Tr("scaleGuide.openInChords2", {{"value", c.value("name", "")}, {"value2", c.value("numeral", "")}}));
             const int root = c.value("rootPitchClass", 0);
             const auto quality = c.value("quality", "");
             pill->onClick = [this, root, quality] {
@@ -1422,16 +1427,16 @@ Ptr Shell::BuildScaleGuide(float width)
     // Padded so a scale's face, lit on hover, has room round the text.
     Ptr identity = Pad(8, 4, 8, 4,
                        Row({FixedWidth(56, Middle(FixedHeight(40, badge))), HGap(12),
-                            Stretch(Col({Label(mTheme, arpeggioMode ? "Arpeggio"
-                                                       : chordMode  ? "Chord"
-                                                                    : "Scale"),
+                            Stretch(Col({Label(mTheme, arpeggioMode ? Tr("common.arpeggio")
+                                                       : chordMode  ? Tr("common.chord")
+                                                                    : Tr("common.scale")),
                                          VGap(2), FixedHeight(26, summaryName), FixedHeight(20, summaryNotes)}))}));
 
     // A scale's name and notes play it, one octave up and back.
     if (!chordMode && !arpeggioMode && !tones.empty())
     {
         auto area = std::make_shared<PlayArea>(mTheme, playing);
-        area->AccessName("Hear the scale, one octave up and back");
+        area->AccessName(Tr("scaleGuide.hearTheScaleOneOctave"));
         area->onClick = [togglePlay] { togglePlay(true); };
         identity = Over(area, identity);
     }
@@ -1452,9 +1457,7 @@ Ptr Shell::BuildScaleGuide(float width)
 
         auto wheel = std::make_shared<ChordWheelView>(mTheme, std::move(wheelTones), mScaleGuideEar.Rule().share);
         mScaleGuideWheel = wheel;
-        auto hint = std::make_shared<Paragraph>(
-            mTheme, "Fill the ring with the chord's notes. It tightens as chords land and eases off when they don't.",
-            150.0f, 11.0f);
+        auto hint = std::make_shared<Paragraph>(mTheme, Tr("jam.fillTheRingWithThe"), 150.0f, 11.0f);
         hint->Colour(mTheme.TextMuted());
         summaryColumns.push_back(HGap(18));
         summaryColumns.push_back(Middle(wheel));
@@ -1492,32 +1495,29 @@ Ptr Shell::BuildScaleGuide(float width)
     }
     else if (chordMode && progression.is_object())
     {
-        reference = "Next: " + progression.value("next", "") +
-                    ". \xE2\x97\x80 \xE2\x96\xB6 or the arrow keys step through; each chord takes the shape "
-                    "nearest the last.";
+        reference = Tr("scaleGuide.nextOrTheArrowKeys", {{"next", progression.value("next", "")}});
     }
     else if (chordMode && model.position > 0 && model.position <= static_cast<int>(model.shapes.size()))
     {
         const auto& caged = model.shapes[static_cast<std::size_t>(model.position - 1)].caged;
-        reference = (caged.empty() ? std::string() : "The " + caged + " shape. ") +
+        reference = (caged.empty() ? std::string() : Tr("scaleGuide.theShape", {{"caged", caged}})) +
                     "Numbers are fingers; \xC3\x97 is a string you don't play.";
     }
     else if (chordMode)
     {
-        reference = "Pick a shape to see one way to play it; All shows every chord tone.";
+        reference = Tr("scaleGuide.pickAShapeToSeeOne");
     }
     else
     {
-        reference = "Steps " + view["scale"].value("steps", "") +
-                    ". Pick a position for one box; All shows the whole neck. Tap a chord to open it.";
+        reference = Tr("scaleGuide.stepsPickAPositionFor", {{"steps", view["scale"].value("steps", "")}});
     }
 
     if (!reference.empty())
     {
         auto text = std::make_shared<Paragraph>(mTheme, reference, std::max(200.0f, width - 160.0f), 12.0f);
         text->Colour(mTheme.TextSecondary());
-        summary =
-            Col({summary, VGap(12), Row({FixedWidth(130, Label(mTheme, "Quick reference")), HGap(8), Stretch(text)})});
+        summary = Col({summary, VGap(12),
+                       Row({FixedWidth(130, Label(mTheme, Tr("common.quickReference"))), HGap(8), Stretch(text)})});
     }
 
     // The cards' faces only: a Rounded draws, it never takes a click from what is on it.
@@ -1683,7 +1683,7 @@ Ptr Shell::ScaleGuideHeardColumn(bool chordMode)
         };
         return Over(area, Pad(8, 2, 8, 2, std::move(content)));
     };
-    std::vector<Ptr> column = {Label(mTheme, "Heard"), VGap(6)};
+    std::vector<Ptr> column = {Label(mTheme, Tr("common.heard")), VGap(6)};
 
     if (chordMode && heard.hasChord)
     {
@@ -1693,8 +1693,9 @@ Ptr Shell::ScaleGuideHeardColumn(bool chordMode)
         trail->Colour(mTheme.TextMuted());
         mScaleGuideHeardChord = chord;
         mScaleGuideHeardTrail = trail;
-        column.push_back(FixedHeight(36, Row({FixedWidth(120, tapToShow(true, "Show the chord heard", Middle(chord))),
-                                              HGap(10), Stretch(Middle(trail))})));
+        column.push_back(
+            FixedHeight(36, Row({FixedWidth(120, tapToShow(true, Tr("scaleGuide.showTheChordHeard"), Middle(chord))),
+                                 HGap(10), Stretch(Middle(trail))})));
         column.push_back(VGap(4));
     }
 
@@ -1703,7 +1704,7 @@ Ptr Shell::ScaleGuideHeardColumn(bool chordMode)
         auto key = std::make_shared<Text>(mTheme, sg::HeardKeyText(heard), 13.0f, Weight::Medium);
         key->Colour(mTheme.Text());
         mScaleGuideHeardKey = key;
-        column.push_back(FixedHeight(24, tapToShow(false, "Show the scale of the key heard", Middle(key))));
+        column.push_back(FixedHeight(24, tapToShow(false, Tr("scaleGuide.showTheScaleOfThe"), Middle(key))));
     }
 
     return Col(column);
@@ -1796,18 +1797,20 @@ void Shell::SyncScaleGuideListen()
 
     mScaleGuideReadings = tuner.readings;
     SyncScaleGuideHeard(tuner.heard, chroma);
-    const auto setReadout = [this](std::string text) {
-        if (text == mScaleGuideReadout)
+    using Readout = ScaleGuideReadoutState;
+    const auto setReadout = [this](std::string text, Readout state = Readout::Right) {
+        if (text == mScaleGuideReadout && state == mScaleGuideReadoutState)
         {
             return;
         }
 
         mScaleGuideReadout = std::move(text);
+        mScaleGuideReadoutState = state;
 
         if (const auto live = mScaleGuideLive.lock())
         {
             live->Set(mScaleGuideReadout);
-            live->Colour(ReadoutColour(mTheme, mScaleGuideReadout));
+            live->Colour(ReadoutColour(mTheme, mScaleGuideReadoutState));
             mSession.Repaint(*live);
         }
     };
@@ -1837,9 +1840,12 @@ void Shell::SyncScaleGuideListen()
         const auto tone =
             std::find_if(tones.begin(), tones.end(), [pc](const auto& t) { return t.value("pitchClass", -1) == pc; });
         setReadout(tone != tones.end()
-                       ? tone->value("name", "") + "  " + tone->value("interval", "") + " \xC2\xB7 of the " +
-                             settings.mode
-                       : tuner.noteName.substr(0, tuner.noteName.find('/')) + "  outside the " + settings.mode);
+                       ? Tr("scaleGuide.ofThe2", {{"tone", tone->value("name", "")},
+                                                  {"tone2", tone->value("interval", "")},
+                                                  {"mode", settings.mode}})
+                       : Tr("scaleGuide.outsideThe2",
+                            {{"find", tuner.noteName.substr(0, tuner.noteName.find('/'))}, {"mode", settings.mode}}),
+                   tone != tones.end() ? Readout::Right : Readout::Wrong);
         return;
     }
 
@@ -1926,11 +1932,12 @@ void Shell::SyncScaleGuideListen()
             }
 
             mScaleGuideReadout = "\xE2\x9C\x93 Clean";
+            mScaleGuideReadoutState = Readout::Right;
             ScaleGuideStep(mScaleGuideStep + 1);
         }
         else
         {
-            setReadout("\xE2\x9C\x93 Clean \xC3\x97" + std::to_string(++mScaleGuideClean));
+            setReadout(Tr("scaleGuide.clean2", {{"cleanCount", ++mScaleGuideClean}}));
         }
 
         return;
@@ -1938,7 +1945,7 @@ void Shell::SyncScaleGuideListen()
 
     if (!loud)
     {
-        setReadout("Play " + mScaleGuideView.value("title", ""));
+        setReadout(Tr("common.play2", {{"title", mScaleGuideView.value("title", "")}}), Readout::Prompt);
         return;
     }
 
@@ -1952,7 +1959,8 @@ void Shell::SyncScaleGuideListen()
         }
     }
 
-    setReadout(missing.empty() ? "Play " + mScaleGuideView.value("title", "")
-                               : mScaleGuideView.value("title", "") + "  missing " + missing);
+    setReadout(missing.empty() ? Tr("common.play2", {{"title", mScaleGuideView.value("title", "")}})
+                               : mScaleGuideView.value("title", "") + "  missing " + missing,
+               missing.empty() ? Readout::Prompt : Readout::Wrong);
 }
 } // namespace nanoq::ui

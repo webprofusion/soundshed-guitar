@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const postMessageMock = vi.fn();
@@ -19,11 +17,9 @@ import { applyLocalIndexStatus, aggregatedFacets } from "../ts/resourceBrowser/l
 import { pickerKindOptions, pickerTagCounts } from "../ts/resourceBrowser/pickerLibraryModel.js";
 import { FOLDER_ROOTS_SETTING } from "../ts/resourceBrowser/settings.js";
 import { uiState } from "../ts/state.js";
+import { readPagePart } from "./pageParts";
 
-const MODAL_HTML = readFileSync(
-  resolve(process.cwd(), "ui-components/modals/resource-browser-modal.html"),
-  "utf8",
-);
+const MODAL_HTML = readPagePart("modals/resource-browser-modal.html");
 
 function mountModal(): void {
   document.body.innerHTML = MODAL_HTML;

@@ -3,6 +3,7 @@
  * audio device page, and demo playback.
  */
 
+#include "uiclient/Strings.h"
 #include "uiclient/UiClient.h"
 #include "uiclient/UiClientParsing.h"
 #include "uiclient/VisualizerBackground.h"
@@ -244,7 +245,7 @@ void UiClient::RegisterLiveHandlers()
         }
 
         PostNotification({passed ? Notification::Kind::Info : Notification::Kind::Error,
-                          passed ? "Signal path test passed" : "Signal path test failed", detail});
+                          passed ? Tr("effects.signalPathTestPassed") : Tr("effects.signalPathTestFailed"), detail});
     });
 
     // The engine stored the picture chosen for the effect panel: keep its route, as the web UI's
@@ -298,11 +299,11 @@ void UiClient::RegisterLiveHandlers()
     On("demoAudioRenderSaved", [this](const nlohmann::json& m) {
         mState.demo.lastRenderPath = m.value("path", "");
         Notify(Topic::Demo);
-        PostNotification({Notification::Kind::Info, "Render saved", mState.demo.lastRenderPath});
+        PostNotification({Notification::Kind::Info, Tr("app.renderSaved"), mState.demo.lastRenderPath});
     });
 
     On("demoAudioRenderFailed", [this](const nlohmann::json& m) {
-        PostNotification({Notification::Kind::Error, "Render failed", m.value("message", "")});
+        PostNotification({Notification::Kind::Error, Tr("app.renderFailed"), m.value("message", "")});
     });
 
     On("tone3000OAuthStatus", [this](const nlohmann::json& m) {

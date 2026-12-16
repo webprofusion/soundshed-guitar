@@ -10,6 +10,7 @@ import type { EffectLayout, LayoutSwitchImage } from "../layoutTypes.js";
 import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";
 import type { LayoutPropertiesHost } from "./propertiesHost.js";
+import { tr, trHtml } from "../i18n.js";
 
 type ImageOptions = (purpose: LayoutImageCategory, selectedImageId?: string) => string;
 
@@ -28,21 +29,21 @@ function numberInput(id: string, value: number | undefined, placeholder: string,
 export function renderSwitchGroup(layout: EffectLayout, options: ImageOptions, isBackdrop: boolean): string {
   const switchImage = layout.switchImage;
   const strip = switchImage?.strip;
-  let rows = row("Off Image", `<select id="prop-layout-switch-off">${options("switch", switchImage?.offImageId)}</select>`)
-    + row("On Image", `<select id="prop-layout-switch-on">${options("switch", switchImage?.onImageId)}</select>`)
-    + row("Switch Strip", `<select id="prop-layout-switch-strip">${options("switch", strip?.imageId)}</select>`);
+  let rows = row(tr("layouts.offImage"), `<select id="prop-layout-switch-off">${options("switch", switchImage?.offImageId)}</select>`)
+    + row(tr("layouts.onImage"), `<select id="prop-layout-switch-on">${options("switch", switchImage?.onImageId)}</select>`)
+    + row(tr("layouts.switchStrip"), `<select id="prop-layout-switch-strip">${options("switch", strip?.imageId)}</select>`);
   if (strip) {
-    rows += row("Strip Frames", numberInput("prop-layout-switch-strip-frames", strip.frames, "2", 2, 1024, "Frames in the strip: off is the first, on the last"));
+    rows += row(tr("layouts.stripFrames"), numberInput("prop-layout-switch-strip-frames", strip.frames, "2", 2, 1024, tr("layouts.framesInTheStripOff")));
   }
   if (switchImage) {
-    rows += row("Width", numberInput("prop-layout-switch-width", switchImage.width, "36", 8, 512, "The switch's drawn width, px"))
-      + row("Height", numberInput("prop-layout-switch-height", switchImage.height, "Auto", 8, 512, "The switch's drawn height, px; empty keeps the picture's shape"));
+    rows += row(tr("layouts.width"), numberInput("prop-layout-switch-width", switchImage.width, "36", 8, 512, tr("layouts.theSwitchsDrawnWidthPx")))
+      + row(tr("layouts.height"), numberInput("prop-layout-switch-height", switchImage.height, tr("common.auto"), 8, 512, tr("layouts.theSwitchsDrawnHeightPx")));
   }
   return `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Switches</div>
+        <div class="layout-property-group-title">${trHtml("layouts.switches")}</div>
         <div class="layout-property-hint">
-          The switch every toggle is drawn from${isBackdrop ? ", the default controls' included" : ""}, unless a toggle sets its own images. Pick an off and an on picture, or a strip.
+          ${trHtml("layouts.theSwitchEveryToggleIs", { isBackdrop: isBackdrop ? ", the default controls' included" : "" })}
         </div>${rows}
       </div>`;
 }

@@ -12,6 +12,7 @@ import type { LayoutControl, LayoutImageStrip, LayoutKnobImage, LayoutRectangleO
 import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";
 import type { LayoutPropertiesHost } from "./propertiesHost.js";
+import { tr, trHtml } from "../i18n.js";
 
 type ImageOptions = (purpose: LayoutImageCategory, selectedImageId?: string) => string;
 
@@ -44,33 +45,33 @@ export function renderKnobImageRows(knobImage: LayoutKnobImage | undefined, opti
   const mode = knobImage?.mode ?? "";
   let rows = `
         <div class="layout-property-row">
-          <span class="layout-property-label">Image Knob</span>
+          <span class="layout-property-label">${trHtml("layouts.imageKnob")}</span>
           <div class="layout-property-input">
-            <select id="${escapeHtml(prefix)}-mode" title="Draw the knob from images: a face that turns, or a filmstrip of rendered frames">
+            <select id="${escapeHtml(prefix)}-mode" title="${trHtml("layouts.drawTheKnobFromImages")}">
               <option value="" ${mode === "" ? "selected" : ""}>${escapeHtml(noneLabel)}</option>
-              <option value="rotate" ${mode === "rotate" ? "selected" : ""}>Turning face</option>
-              <option value="filmstrip" ${mode === "filmstrip" ? "selected" : ""}>Filmstrip</option>
+              <option value="rotate" ${mode === "rotate" ? "selected" : ""}>${trHtml("layouts.turningFace")}</option>
+              <option value="filmstrip" ${mode === "filmstrip" ? "selected" : ""}>${trHtml("layouts.filmstrip")}</option>
             </select>
           </div>
         </div>`;
   if (knobImage) {
-    rows += imageRow(`${prefix}-image`, mode === "filmstrip" ? "Frames Image" : "Face Image", knobImage.imageId, options);
+    rows += imageRow(`${prefix}-image`, mode === "filmstrip" ? tr("layouts.framesImage") : tr("layouts.faceImage"), knobImage.imageId, options);
     if (mode === "filmstrip") {
-      rows += numberRow(`${prefix}-frames`, "Frames", knobImage.frames, "64", 2, 1024);
-      rows += numberRow(`${prefix}-columns`, "Columns", knobImage.columns, "1", 1, 1024, 1, "Frames per row in a sheet; 1 for a vertical strip");
+      rows += numberRow(`${prefix}-frames`, tr("layouts.frames"), knobImage.frames, "64", 2, 1024);
+      rows += numberRow(`${prefix}-columns`, tr("layouts.columns"), knobImage.columns, "1", 1, 1024, 1, "Frames per row in a sheet; 1 for a vertical strip");
     } else {
-      rows += numberRow(`${prefix}-min-angle`, "Min Angle", knobImage.minAngle, "-135", -360, 360);
-      rows += numberRow(`${prefix}-max-angle`, "Max Angle", knobImage.maxAngle, "135", -360, 360);
+      rows += numberRow(`${prefix}-min-angle`, tr("layouts.minAngle"), knobImage.minAngle, "-135", -360, 360);
+      rows += numberRow(`${prefix}-max-angle`, tr("layouts.maxAngle"), knobImage.maxAngle, "135", -360, 360);
       rows += `
         <div class="layout-property-row">
-          <span class="layout-property-label">Clip Circle</span>
+          <span class="layout-property-label">${trHtml("layouts.clipCircle")}</span>
           <div class="layout-property-input">
             <input type="checkbox" id="${escapeHtml(prefix)}-clip" ${knobImage.clip !== false ? "checked" : ""}>
           </div>
         </div>`;
     }
-    rows += imageRow(`${prefix}-base`, "Base Image", knobImage.baseImageId, options);
-    rows += imageRow(`${prefix}-glare`, "Glare Image", knobImage.glareImageId, options);
+    rows += imageRow(`${prefix}-base`, tr("layouts.baseImage"), knobImage.baseImageId, options);
+    rows += imageRow(`${prefix}-glare`, tr("layouts.glareImage"), knobImage.glareImageId, options);
   }
   return rows;
 }
@@ -153,7 +154,7 @@ export function bindKnobImageRows(prefix: string, edit: (change: (owner: KnobIma
 /** A strip's picture and, once it has one, its frame count. */
 function stripRows(id: string, label: string, strip: LayoutImageStrip | undefined, options: ImageOptions, purpose: LayoutImageCategory, framesTitle: string): string {
   return imageRow(id, label, strip?.imageId, options, purpose)
-    + (strip ? numberRow(`${id}-frames`, "Strip Frames", strip.frames, "2", 2, 1024, 1, framesTitle) : "");
+    + (strip ? numberRow(`${id}-frames`, tr("layouts.stripFrames"), strip.frames, "2", 2, 1024, 1, framesTitle) : "");
 }
 
 /** The group's markup for `control`, or empty for a resource selector. */
@@ -163,26 +164,26 @@ export function renderControlImageGroup(control: LayoutControl, isResource: bool
   let rows = "";
 
   if (control.type === "toggle") {
-    rows += numberRow("prop-ci-toggle-width", "Width", style.toggleWidth, "36", 8, 512);
-    rows += numberRow("prop-ci-toggle-height", "Height", style.toggleHeight, "20", 8, 512);
-    rows += imageRow("prop-ci-toggle-off", "Off Image", style.toggleImage?.offImageId, options, "switch");
-    rows += imageRow("prop-ci-toggle-on", "On Image", style.toggleImage?.onImageId, options, "switch");
-    rows += stripRows("prop-ci-toggle-strip", "Switch Strip", style.toggleImage?.strip, options, "switch",
-      "Frames in the strip: off is the first, on the last");
+    rows += numberRow("prop-ci-toggle-width", tr("layouts.width"), style.toggleWidth, "36", 8, 512);
+    rows += numberRow("prop-ci-toggle-height", tr("layouts.height"), style.toggleHeight, "20", 8, 512);
+    rows += imageRow("prop-ci-toggle-off", tr("layouts.offImage"), style.toggleImage?.offImageId, options, "switch");
+    rows += imageRow("prop-ci-toggle-on", tr("layouts.onImage"), style.toggleImage?.onImageId, options, "switch");
+    rows += stripRows("prop-ci-toggle-strip", tr("layouts.switchStrip"), style.toggleImage?.strip, options, "switch",
+      tr("layouts.framesInTheStripOff"));
   } else if (control.type === "slider") {
-    rows += numberRow("prop-ci-slider-length", "Length", style.sliderLength, "80", 24, 2048, 8);
-    rows += imageRow("prop-ci-slider-track", "Track Image", style.sliderImage?.trackImageId, options, "general");
-    rows += imageRow("prop-ci-slider-thumb", "Thumb Image", style.sliderImage?.thumbImageId, options, "general");
-    rows += stripRows("prop-ci-slider-strip", "Slider Strip", style.sliderImage?.strip, options, "general",
-      "Frames in the strip, first at the bottom of the travel; set it to the number the strip was rendered with");
+    rows += numberRow("prop-ci-slider-length", tr("common.length"), style.sliderLength, "80", 24, 2048, 8);
+    rows += imageRow("prop-ci-slider-track", tr("layouts.trackImage"), style.sliderImage?.trackImageId, options, "general");
+    rows += imageRow("prop-ci-slider-thumb", tr("layouts.thumbImage"), style.sliderImage?.thumbImageId, options, "general");
+    rows += stripRows("prop-ci-slider-strip", tr("layouts.sliderStrip"), style.sliderImage?.strip, options, "general",
+      tr("layouts.framesInTheStripFirst"));
   } else {
-    rows += numberRow("prop-ci-knob-diameter", "Diameter", style.knobDiameter, "38", 16, 512, 1, "Knob size in px; empty is the standard 38 px");
-    rows += renderKnobImageRows(style.knobImage, options, "prop-ci-knob", layoutHasKnobImage ? "Layout's knob" : "None");
+    rows += numberRow("prop-ci-knob-diameter", tr("layouts.diameter"), style.knobDiameter, "38", 16, 512, 1, tr("layouts.knobSizeInPxEmpty"));
+    rows += renderKnobImageRows(style.knobImage, options, "prop-ci-knob", layoutHasKnobImage ? tr("layouts.layoutsKnob") : "None");
   }
 
   return `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Image &amp; Size</div>${rows}
+        <div class="layout-property-group-title">${trHtml("layouts.imageSize")}</div>${rows}
       </div>`;
 }
 
@@ -268,14 +269,14 @@ export function renderOverlayImageGroup(overlay: LayoutRectangleOverlay, options
   const fit = overlay.style?.imageFit ?? "contain";
   return `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Image</div>${imageRow("prop-ci-overlay-image", "Image", overlay.style?.imageId, options, "background")}
+        <div class="layout-property-group-title">${trHtml("common.image")}</div>${imageRow("prop-ci-overlay-image", tr("common.image"), overlay.style?.imageId, options, "background")}
         <div class="layout-property-row">
-          <span class="layout-property-label">Fit</span>
+          <span class="layout-property-label">${trHtml("layouts.fit")}</span>
           <div class="layout-property-input">
             <select id="prop-ci-overlay-fit">
-              <option value="contain" ${fit === "contain" ? "selected" : ""}>Contain</option>
-              <option value="cover" ${fit === "cover" ? "selected" : ""}>Cover</option>
-              <option value="stretch" ${fit === "stretch" ? "selected" : ""}>Stretch</option>
+              <option value="contain" ${fit === "contain" ? "selected" : ""}>${trHtml("layouts.contain")}</option>
+              <option value="cover" ${fit === "cover" ? "selected" : ""}>${trHtml("layouts.cover")}</option>
+              <option value="stretch" ${fit === "stretch" ? "selected" : ""}>${trHtml("layouts.stretch")}</option>
             </select>
           </div>
         </div>

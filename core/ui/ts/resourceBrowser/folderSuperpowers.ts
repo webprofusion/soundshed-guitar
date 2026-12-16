@@ -11,6 +11,7 @@ import { folderFileLibraryMatch, folderFileTone3000Details, getFolderFileTags, t
 import { normalizeTagKey, type TagCountEntry } from "./tagBar.js";
 import { openTagManagerModal } from "./tagManagerModal.js";
 import type { FolderListingFile } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 export type FolderSortMode = "name" | "modified" | "size" | "library";
 export type FolderSearchScope = "folder" | "subfolders" | "all";
@@ -30,9 +31,9 @@ export function renderClickableBreadcrumbs(
   if (scope === "all") {
     container.classList.add("resource-browser-folder-breadcrumbs");
     const back = cleanCurrent
-      ? `<span class="resource-browser-crumb-sep" aria-hidden="true">·</span><button type="button" class="resource-browser-crumb-btn" data-crumb-path="${escapeHtml(cleanCurrent)}" title="${escapeHtml(cleanCurrent)}">Back to ${escapeHtml(cleanCurrent.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || cleanCurrent)}</button>`
+      ? `<span class="resource-browser-crumb-sep" aria-hidden="true">·</span><button type="button" class="resource-browser-crumb-btn" data-crumb-path="${escapeHtml(cleanCurrent)}" title="${escapeHtml(cleanCurrent)}">${trHtml("common.backTo", { cleanCurrent: escapeHtml(cleanCurrent.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || cleanCurrent) })}</button>`
       : "";
-    container.innerHTML = `<span class="resource-browser-crumb-btn is-current">All folders</span>${back}`;
+    container.innerHTML = `<span class="resource-browser-crumb-btn is-current">${trHtml("common.allFolders")}</span>${back}`;
     return;
   }
   if (!cleanCurrent) {
@@ -70,7 +71,7 @@ export function renderClickableBreadcrumbs(
         : `<button type="button" class="resource-browser-crumb-btn" data-crumb-path="${escapeHtml(seg.path)}" title="${escapeHtml(seg.path)}">${escapeHtml(seg.label)}</button>`;
       return idx === 0 ? btn : `<span class="resource-browser-crumb-sep" aria-hidden="true">›</span>${btn}`;
     })
-    .join("") + (scope === "subfolders" ? `<span class="resource-browser-crumb-note">and its subfolders</span>` : "");
+    .join("") + (scope === "subfolders" ? `<span class="resource-browser-crumb-note">${trHtml("library.andItsSubfolders")}</span>` : "");
 }
 
 /** Content-aware match against filename, display name, category, tags, gear, creator, and Tone3000 title. */
@@ -169,8 +170,8 @@ export function openLocalFolderTagManager(options: {
 }): void {
   const { getTagCounts, activeTags, onFiltersChanged, onTagsMutated } = options;
   openTagManagerModal({
-    title: "Manage tags",
-    subtitle: "Tags on the files in your folders. A tag stays with its file when the file is moved or renamed, and is shared with its library entry.",
+    title: tr("library.manageTags"),
+    subtitle: tr("library.tagsOnTheFilesIn"),
     getTagCounts,
     getActiveTags: () => activeTags,
     onToggleFilter: (tag) => {
@@ -198,7 +199,7 @@ export function openLocalFolderTagManager(options: {
         }
       }
       onTagsMutated();
-      showNotification("Tag renamed", `"${oldTag}" is now "${newTag}" on the files in your folders.`);
+      showNotification(tr("library.tagRenamed"), tr("library.isNowOnTheFiles", { oldTag, newTag }));
     },
     onDeleteTag: (tag) => {
       postMessage({
@@ -213,7 +214,7 @@ export function openLocalFolderTagManager(options: {
         }
       }
       onTagsMutated();
-      showNotification("Tag deleted", `"${tag}" was removed from the files in your folders.`);
+      showNotification(tr("library.tagDeleted"), tr("library.wasRemovedFromTheFiles", { tag }));
     },
   });
 }
@@ -273,7 +274,7 @@ export function sendLocalIndexEdit(
   file.displayName = values.name.trim();
   file.category = values.category.trim();
   file.tags = [...values.tags];
-  showNotification("Saved", values.name.trim() || file.name);
+  showNotification(tr("common.saved"), values.name.trim() || file.name);
 }
 
 export const FOLDER_INDEX_PAGE_SIZE = 200;

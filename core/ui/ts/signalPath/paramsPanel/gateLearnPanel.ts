@@ -23,6 +23,7 @@ import { applySignalPathNodeBypassState } from "../bypass.js";
 import { sendSignalPathNodeParamUpdate } from "../commands.js";
 import { nodeParamsPanelElement } from "../state.js";
 import { nodeParamKnobs } from "./state.js";
+import { trHtml } from "../../i18n.js";
 
 const FALLBACK = { threshold: -60, hysteresis: 4, min: -80, max: 0 };
 const MULTIBAND_FALLBACK = { threshold: -65, min: -96, max: 0 };
@@ -74,7 +75,7 @@ export function buildGateLearnSectionHtml(node: GraphNode): string {
     <section class="gate-learn-section">
       <div class="eq-visualizer gate-learn-visualizer">
         <div class="eq-visualizer-header">
-          <span>${isMultibandGateNode(node) ? "Noise Floor by Band" : "Noise Floor"}</span>
+          <span>${isMultibandGateNode(node) ? trHtml("effects.noiseFloorByBand") : trHtml("common.noiseFloor")}</span>
         </div>
         ${isMultibandGateNode(node) ? gateLearnMeterHtml(target, BAND_LABELS) : gateLearnMeterHtml(target)}
       </div>

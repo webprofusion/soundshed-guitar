@@ -28,6 +28,7 @@ import {
   normaliseBeatPattern,
   patternFromLevels,
 } from "./metronomeMeters.js";
+import { tr } from "./i18n.js";
 
 const BPM_MIN = 30;
 const BPM_MAX = 300;
@@ -247,7 +248,7 @@ function syncMetronomeControls(): void {
     }
     toggleButton.disabled = !editable;
     toggleButton.classList.toggle("is-running", current.enabled);
-    toggleButton.setAttribute("aria-label", current.enabled ? "Stop metronome" : "Start metronome");
+    toggleButton.setAttribute("aria-label", current.enabled ? tr("common.stopMetronome") : tr("common.startMetronome"));
   }
 
   if (footerMetronomeToggleButton) {
@@ -258,16 +259,16 @@ function syncMetronomeControls(): void {
     footerMetronomeToggleButton.disabled = !editable;
     footerMetronomeToggleButton.classList.toggle("is-active", current.enabled);
     footerMetronomeToggleButton.setAttribute("aria-pressed", current.enabled ? "true" : "false");
-    footerMetronomeToggleButton.setAttribute("aria-label", current.enabled ? "Stop metronome" : "Start metronome");
-    footerMetronomeToggleButton.title = current.enabled ? "Stop metronome" : "Start metronome";
+    footerMetronomeToggleButton.setAttribute("aria-label", current.enabled ? tr("common.stopMetronome") : tr("common.startMetronome"));
+    footerMetronomeToggleButton.title = current.enabled ? tr("common.stopMetronome") : tr("common.startMetronome");
   }
 
   if (status) {
-    status.textContent = current.enabled ? "Running" : "Stopped";
+    status.textContent = current.enabled ? tr("metronome.running") : tr("common.stopped");
   }
 
   if (source) {
-    source.textContent = current.source === "host" ? "Host tempo" : "Standalone";
+    source.textContent = current.source === "host" ? tr("metronome.hostTempo") : tr("metronome.standalone");
   }
 
   if (footerBpmValue) {

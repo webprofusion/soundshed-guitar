@@ -11,6 +11,7 @@ import { postMessage } from "./bridge.js";
 import { getCatalogEffects, isSameFxItem, type FxItemIdentity, type FxPointerDragPayload } from "./fxLibrary/catalog.js";
 import { FxBrowser } from "./fxLibrary/fxBrowser.js";
 import type { ResourceRef } from "./types.js";
+import { tr } from "./i18n.js";
 
 export {
   CATEGORY_METADATA,
@@ -164,11 +165,11 @@ export function setFxSelectorReplaceTarget(target: FxReplaceTarget | null): void
 function renderReplaceMode(): void {
   fxSelectorPanel?.classList.toggle("is-replacing", Boolean(replaceTarget));
   if (fxSelectorTitle) {
-    fxSelectorTitle.textContent = replaceTarget ? `Replace ${replaceTarget.name}` : "FX Library";
+    fxSelectorTitle.textContent = replaceTarget ? tr("common.replace", { name: replaceTarget.name }) : tr("common.fxLibrary");
   }
   if (fxSelectorHint) {
     fxSelectorHint.textContent = replaceTarget
-      ? "Click an effect to use it instead, or drag one anywhere in the chain."
+      ? tr("app.clickAnEffectToUse")
       : libraryHint;
   }
 }

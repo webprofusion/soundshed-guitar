@@ -15,6 +15,7 @@ import { Features, isFeatureEnabled } from "./featureFlags.js";
 import { createVuMeter } from "./vuMeter.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } from "./presets/sorting.js";
 import { beginPresetFolderDrag } from "./presets/folderDrag.js";
+import { tr, trHtml } from "./i18n.js";
 
 const presetListElement = document.getElementById("preset-list");
 const presetDetailsElement = document.getElementById("preset-details");
@@ -32,7 +33,7 @@ interface RenderHooks {
 function formatParameterValue(parameter: { value: unknown }): string {
   const { value } = parameter;
   if (typeof value === "number") return value.toFixed(2);
-  if (typeof value === "boolean") return value ? "On" : "Off";
+  if (typeof value === "boolean") return value ? tr("common.on2") : tr("common.off");
   if (typeof value === "string") return value;
   if (value === null || value === undefined) return "";
   // Values arrive as parsed JSON, so anything left is an object or an array.
@@ -58,32 +59,32 @@ function renderParameterSection(): string {
         <div class="test-results ${uiState.signalTest.passed ? "passed" : "failed"}">
           <div class="test-header">
             <span class="test-icon">${uiState.signalTest.passed ? getCheckmarkSvg() : getXMarkSvg()}</span>
-            <span class="test-title">Signal Path Test</span>
-            <span class="test-status">${uiState.signalTest.passed ? "Passed" : "Failed"}</span>
+            <span class="test-title">${trHtml("common.signalPathTest")}</span>
+            <span class="test-status">${uiState.signalTest.passed ? trHtml("app.passed") : trHtml("app.failed")}</span>
           </div>
           <div class="test-details">
             <div class="test-stat">
-              <span class="stat-label">Frequency</span>
+              <span class="stat-label">${trHtml("common.frequency")}</span>
               <span class="stat-value">${uiState.signalTest.frequency.toFixed(1)} Hz</span>
             </div>
             <div class="test-stat">
-              <span class="stat-label">Audio Duration</span>
+              <span class="stat-label">${trHtml("app.audioDuration")}</span>
               <span class="stat-value">${uiState.signalTest.duration.toFixed(3)} s</span>
             </div>
             <div class="test-stat">
-              <span class="stat-label">Processing Time</span>
+              <span class="stat-label">${trHtml("app.processingTime")}</span>
               <span class="stat-value">${uiState.signalTest.elapsed.toFixed(3)} s</span>
             </div>
             <div class="test-stat">
-              <span class="stat-label">Realtime Ratio</span>
+              <span class="stat-label">${trHtml("app.realtimeRatio")}</span>
               <span class="stat-value ${uiState.signalTest.elapsed > 0 && uiState.signalTest.duration / uiState.signalTest.elapsed < 1 ? "warning" : ""}">${uiState.signalTest.elapsed > 0 ? (uiState.signalTest.duration / uiState.signalTest.elapsed).toFixed(2) : "N/A"}x</span>
             </div>
             <div class="test-stat">
-              <span class="stat-label">Input RMS</span>
+              <span class="stat-label">${trHtml("app.inputRms")}</span>
               <span class="stat-value">${uiState.signalTest.inputRMS.toFixed(4)}</span>
             </div>
             <div class="test-stat">
-              <span class="stat-label">Output L/R</span>
+              <span class="stat-label">${trHtml("app.outputLR")}</span>
               <span class="stat-value">${uiState.signalTest.outputLeft.toFixed(4)} / ${uiState.signalTest.outputRight.toFixed(4)}</span>
             </div>
           </div>
@@ -96,7 +97,7 @@ function renderParameterSection(): string {
     <div class="signal-chain-section">
       <h3 class="section-title">
         <span class="section-icon">${renderIcon("gear", "section-icon-img")}</span>
-        Current Parameters
+        ${trHtml("app.currentParameters")}
       </h3>
       <div class="params-grid">
         ${parameterItems}
@@ -105,7 +106,7 @@ function renderParameterSection(): string {
     <div class="signal-chain-section">
       <h3 class="section-title">
         <span class="section-icon">${renderIcon("microscope", "section-icon-img")}</span>
-        Diagnostics
+        ${trHtml("common.diagnostics")}
       </h3>
       ${signalTestSection}
     </div>
@@ -117,8 +118,8 @@ function buildMixerMarkup(): string {
   if (!mixer || !mixer.activePresetIds.length) {
     return `
       <div class="mixer-panel-empty">
-        <p>No active presets in the mixer.</p>
-        <p>Open the <strong>Preset Library</strong> and click <strong>+ Mixer</strong> on any preset to add it here.</p>
+        <p>${trHtml("app.noActivePresetsInThe")}</p>
+        <p>${trHtml("app.openThe")} <strong>${trHtml("app.presetLibrary")}</strong> ${trHtml("app.andClick")} <strong>${trHtml("common.mixer")}</strong> ${trHtml("app.onAnyPresetToAdd")}</p>
       </div>
     `;
   }
@@ -134,26 +135,26 @@ function buildMixerMarkup(): string {
         <div class="mixer-row-header">
           <span class="mixer-row-accent" style="background:${idAccentColor(id)}"></span>
           <span class="mixer-row-name">${escapeHtml(presetName)}</span>
-          <label class="toggle mini-toggle"><input type="checkbox" class="mixer-solo" ${ps.solo ? "checked" : ""}/> Solo</label>
-          <label class="toggle mini-toggle"><input type="checkbox" class="mixer-mute" ${ps.mute ? "checked" : ""}/> Mute</label>
-          <button class="mixer-view-chain-btn icon-btn" title="View signal chain" type="button">${getPlaySvg()}</button>
-          <button class="mixer-remove-btn icon-btn" title="Remove from mixer" type="button">×</button>
+          <label class="toggle mini-toggle"><input type="checkbox" class="mixer-solo" ${ps.solo ? "checked" : ""}/> ${trHtml("common.solo")}</label>
+          <label class="toggle mini-toggle"><input type="checkbox" class="mixer-mute" ${ps.mute ? "checked" : ""}/> ${trHtml("common.mute")}</label>
+          <button class="mixer-view-chain-btn icon-btn" title="${trHtml("app.viewSignalChain")}" type="button">${getPlaySvg()}</button>
+          <button class="mixer-remove-btn icon-btn" title="${trHtml("app.removeFromMixer")}" type="button">×</button>
         </div>
         <div class="mixer-controls">
           <label class="mixer-control">
-            <span>Mix</span>
+            <span>${trHtml("common.mix")}</span>
             <input type="range" class="mixer-mix" min="0" max="1" step="0.01" value="${ps.mix}"/>
           </label>
           <label class="mixer-control">
-            <span>Pan</span>
+            <span>${trHtml("common.pan")}</span>
             <input type="range" class="mixer-pan" min="-1" max="1" step="0.01" value="${ps.pan}"/>
           </label>
           <label class="mixer-control">
-            <span>Input</span>
+            <span>${trHtml("common.input")}</span>
             <select class="mixer-input-source">
-              <option value="all"${normalizePresetInputSource(ps.inputSource) === "all" ? " selected" : ""}>All Inputs</option>
-              <option value="input1"${normalizePresetInputSource(ps.inputSource) === "input1" ? " selected" : ""}>Input 1</option>
-              <option value="input2"${normalizePresetInputSource(ps.inputSource) === "input2" ? " selected" : ""}>Input 2</option>
+              <option value="all"${normalizePresetInputSource(ps.inputSource) === "all" ? " selected" : ""}>${trHtml("common.allInputs")}</option>
+              <option value="input1"${normalizePresetInputSource(ps.inputSource) === "input1" ? " selected" : ""}>${trHtml("common.input1")}</option>
+              <option value="input2"${normalizePresetInputSource(ps.inputSource) === "input2" ? " selected" : ""}>${trHtml("common.input2")}</option>
             </select>
           </label>
         </div>
@@ -165,10 +166,10 @@ function buildMixerMarkup(): string {
     <div class="mixer-panel">
       <div class="mixer-master">
         <label class="mixer-control">
-          <span>Mix Out ${formatGainDb(mixer.mixGainDb)}</span>
+          <span>${trHtml("app.mixOut", { mixGainDb: formatGainDb(mixer.mixGainDb) })}</span>
           <input type="range" id="mixer-master-gain" min="${MIX_GAIN_MIN_DB}" max="${MIX_GAIN_MAX_DB}" step="0.1" value="${mixer.mixGainDb}"/>
         </label>
-        <button class="mixer-save-multi-rig-btn secondary-btn" id="mixer-save-multi-rig" type="button" title="Save current mixer as a Multi-Rig preset">Save Multi-Rig…</button>
+        <button class="mixer-save-multi-rig-btn secondary-btn" id="mixer-save-multi-rig" type="button" title="${trHtml("app.saveCurrentMixerAsA")}">${trHtml("app.saveMultiRig")}</button>
       </div>
       <div class="mixer-rows">
         ${rows}
@@ -187,7 +188,7 @@ function bindMixerControls(container: HTMLElement): void {
       setMixGainDb(val);
       setMixerMixGainDb(val);
       const label = masterGainSlider.parentElement?.querySelector("span");
-      if (label) label.textContent = `Mix Out ${formatGainDb(val)}`;
+      if (label) label.textContent = tr("app.mixOut", { mixGainDb: formatGainDb(val) });
     });
   }
 
@@ -341,15 +342,15 @@ export function renderPresetList(
 
     presetFolderTreeElement.innerHTML = `
       <div class="preset-folder-item ${recentsActive ? "active" : ""}" data-folder-id="${PRESET_FOLDER_RECENTS_ID}">
-        <span class="folder-name">Recents</span>
+        <span class="folder-name">${trHtml("common.recents")}</span>
         <span class="folder-count">${recentsCount}</span>
       </div>
       <div class="preset-folder-item ${favoritesActive ? "active" : ""}" data-folder-id="${PRESET_FOLDER_FAVORITES_ID}">
-        <span class="folder-name">Favourites</span>
+        <span class="folder-name">${trHtml("common.favourites")}</span>
         <span class="folder-count">${favoritesCount}</span>
       </div>
       <div class="preset-folder-item ${activeId === PRESET_FOLDER_ALL_ID ? "active" : ""}" data-folder-id="${PRESET_FOLDER_ALL_ID}">
-        <span class="folder-name">All Presets</span>
+        <span class="folder-name">${trHtml("common.allPresets")}</span>
         <span class="folder-count">${allPresetCount}</span>
       </div>
       ${renderFolderTree(folders, 0, PRESET_FOLDER_ALL_ID)}
@@ -379,14 +380,14 @@ export function renderPresetList(
     const hasAnyPresets = options?.hasAnyPresets ?? uiState.presets.length > 0;
 
     if (hasAnyPresets) {
-      presetListElement.innerHTML = '<p class="preset-library-empty">No presets match your current search or folder.</p>';
+      presetListElement.innerHTML = '<p class="preset-library-empty">' + trHtml("app.noPresetsMatchYourCurrent") + '</p>';
       return;
     }
 
     presetListElement.innerHTML = `
       <div class="preset-library-empty">
-        <p>No presets available yet.</p>
-        <button type="button" class="btn btn-secondary" data-empty-preset-cta="tone-sharing">Browse Tone Sharing</button>
+        <p>${trHtml("app.noPresetsAvailableYet")}</p>
+        <button type="button" class="btn btn-secondary" data-empty-preset-cta="tone-sharing">${trHtml("app.browseToneSharing")}</button>
       </div>
     `;
 
@@ -408,7 +409,7 @@ export function renderPresetList(
           const active = rating !== null && value <= rating ? "active" : "";
           return `<button class="preset-rating-star ${active}" data-rating="${value}" type="button">★</button>`;
         }).join("");
-        const label = rating === null ? "Not Rated" : `${rating}/5`;
+        const label = rating === null ? tr("common.notRated") : `${rating}/5`;
         const folderPath = options?.getFolderPath?.(preset.id) ?? "";
         const category = preset.category ?? "";
         const metaParts = [
@@ -425,10 +426,10 @@ export function renderPresetList(
         const inMixer = uiState.mixer?.activePresetIds.includes(preset.id) ?? false;
         const showMixerControls = isFeatureEnabled(Features.MultiRig);
         const addToMixerBtn = showMixerControls
-          ? `<button class="preset-add-to-mixer-btn${inMixer ? " in-mixer" : ""}" data-preset-id="${escapeHtml(preset.id)}" title="${inMixer ? "Already in mixer" : "Add to mixer"}" type="button">${inMixer ? `${getCheckmarkSvg()} In Mixer` : "+ Mixer"}</button>`
+          ? `<button class="preset-add-to-mixer-btn${inMixer ? " in-mixer" : ""}" data-preset-id="${escapeHtml(preset.id)}" title="${inMixer ? trHtml("app.alreadyInMixer") : trHtml("app.addToMixer")}" type="button">${inMixer ? trHtml("app.inMixer", { checkmarkSvg: getCheckmarkSvg() }) : trHtml("common.mixer")}</button>`
           : "";
         const detailsBtn = options?.onOpenDetails
-          ? `<button class="preset-item-details-btn" data-preset-id="${escapeHtml(preset.id)}" title="View preset details" aria-label="View preset details" type="button">Details</button>`
+          ? `<button class="preset-item-details-btn" data-preset-id="${escapeHtml(preset.id)}" title="${trHtml("common.viewPresetDetails")}" aria-label="${trHtml("common.viewPresetDetails")}" type="button">${trHtml("common.details")}</button>`
           : "";
 
         const isLoadingPreset = preset.id === uiState.presetLoadingId;
@@ -487,9 +488,9 @@ export function renderPresetList(
         if (alreadyIn) {
           removeActivePreset(pid);
           removeMixerSlot(pid);
-          addBtn.textContent = "+ Mixer";
+          addBtn.textContent = tr("common.mixer");
           addBtn.classList.remove("in-mixer");
-          addBtn.title = "Add to mixer";
+          addBtn.title = tr("app.addToMixer");
           renderSignalPathBar();
           renderMixerPanel();
         } else {
@@ -504,9 +505,9 @@ export function renderPresetList(
           }
           addActivePreset(pid);
           addMixerSlot(pid, uiState.presets.find((p) => p.id === pid)?.name ?? pid);
-          addBtn.innerHTML = `${getCheckmarkSvg()} In Mixer`;
+          addBtn.innerHTML = tr("app.inMixer", { checkmarkSvg: getCheckmarkSvg() });
           addBtn.classList.add("in-mixer");
-          addBtn.title = "Remove from mixer";
+          addBtn.title = tr("app.removeFromMixer");
           renderSignalPathBar();
         }
       });
@@ -570,8 +571,8 @@ export function renderPresetDetails(
       <div class="signal-chain-container">
         <div class="signal-chain-header">
           <div class="preset-info">
-            <h2 class="preset-title">No Preset Loaded</h2>
-            <p class="preset-description">Select a preset to see details.</p>
+            <h2 class="preset-title">${trHtml("app.noPresetLoaded")}</h2>
+            <p class="preset-description">${trHtml("app.selectAPresetToSee")}</p>
           </div>
         </div>
         ${demoSection}
@@ -594,7 +595,7 @@ export function renderPresetDetails(
         : attachment.type === "ir"
           ? renderIcon("speaker", "attachment-icon-img")
           : renderIcon("ui-package", "attachment-icon-img");
-      const label = attachment.type === "audiofx" ? "Amp Model" : attachment.type === "ir" ? "Cabinet IR" : attachment.type;
+      const label = attachment.type === "audiofx" ? tr("common.ampModel") : attachment.type === "ir" ? tr("common.cabinetIr") : attachment.type;
       const hashShort = attachment.hash ? `${attachment.hash.substring(0, 12)}...` : "N/A";
       return `
         <div class="attachment-card">
@@ -628,52 +629,52 @@ export function renderPresetDetails(
     })
     .join("");
 
-  const fxChainContent = fxChainNodes || '<span class="fx-empty">No effects in chain</span>';
+  const fxChainContent = fxChainNodes || '<span class="fx-empty">' + trHtml("app.noEffectsInChain") + '</span>';
 
   const isPresetLoading = Boolean(uiState.presetLoadingId && preset.id === uiState.presetLoadingId);
 
   presetDetailsElement.innerHTML = `
     <div class="signal-chain-container">
-      ${isPresetLoading ? `<div class="preset-loading-overlay"><span>Loading preset…</span></div>` : ""}
+      ${isPresetLoading ? `<div class="preset-loading-overlay"><span>${trHtml("app.loadingPreset")}</span></div>` : ""}
       <div class="signal-chain-header">
         <div class="preset-info">
           <h2 class="preset-title">${escapeHtml(preset.name)}</h2>
           <p class="preset-description">${escapeHtml(preset.description ?? "")}</p>
         </div>
         <div class="preset-actions">
-          <button id="apply-preset" class="btn btn-primary">Apply Preset</button>
-          <button id="add-preset-to-mixer" class="btn btn-primary" title="Add this preset to the active mixer">Add to Mixer</button>
-          <button id="create-default-preset" class="btn btn-primary" type="button" title="Choose a new preset configuration" aria-haspopup="menu" aria-expanded="false" aria-controls="new-preset-menu">New Preset &#9662;</button>
+          <button id="apply-preset" class="btn btn-primary">${trHtml("app.applyPreset")}</button>
+          <button id="add-preset-to-mixer" class="btn btn-primary" title="${trHtml("app.addThisPresetToThe")}">${trHtml("app.addToMixer2")}</button>
+          <button id="create-default-preset" class="btn btn-primary" type="button" title="${trHtml("presets.chooseANewPresetConfiguration")}" aria-haspopup="menu" aria-expanded="false" aria-controls="new-preset-menu">${trHtml("app.newPreset")}</button>
         </div>
       </div>
 
       <div class="signal-chain-section signal-chain-section-chain">
         <h3 class="section-title">
           <span class="section-icon">${renderIcon("ui-link", "section-icon-img")}</span>
-          Signal Chain
+          ${trHtml("common.signalChain")}
         </h3>
         <div class="fx-chain-flow">
           <div class="fx-node input-node">
             <div class="fx-node-icon">${renderIcon("amp", "fx-node-icon-img")}</div>
-            <span class="fx-node-label">Input</span>
+            <span class="fx-node-label">${trHtml("common.input")}</span>
           </div>
           <div class="fx-connector"></div>
           ${fxChainContent}
           <div class="fx-node output-node">
             <div class="fx-node-icon">${renderIcon("speaker", "fx-node-icon-img")}</div>
-            <span class="fx-node-label">Output</span>
+            <span class="fx-node-label">${trHtml("common.output")}</span>
           </div>
         </div>
-        <button class="signal-chain-performance-link" type="button">Performance</button>
+        <button class="signal-chain-performance-link" type="button">${trHtml("app.performance")}</button>
       </div>
 
       <div class="signal-chain-section">
         <h3 class="section-title">
           <span class="section-icon">${renderIcon("ui-package", "section-icon-img")}</span>
-          Loaded Components
+          ${trHtml("app.loadedComponents")}
         </h3>
         <div class="attachments-grid">
-          ${attachmentCards || '<span class="no-attachments">No components loaded</span>'}
+          ${attachmentCards || '<span class="no-attachments">' + trHtml("app.noComponentsLoaded") + '</span>'}
         </div>
       </div>
 
@@ -852,7 +853,7 @@ export function updateSignalDiagnosticsView(): void {
 function renderSignalDiagnosticsPanel(diagnostics: SignalLevelDiagnostics | null | undefined): void {
   const statusEl = document.getElementById("signal-diagnostics-status");
   if (statusEl) {
-    statusEl.textContent = "Enabled";
+    statusEl.textContent = tr("common.enabled");
   }
 
   const inputPeak = document.getElementById("signal-input-peak");
@@ -886,7 +887,7 @@ function renderSignalDiagnosticsPanel(diagnostics: SignalLevelDiagnostics | null
         outputClip.classList.add("clip-off");
         setClipStatusText(outputClip, "—");
       }
-      if (listEl) listEl.innerHTML = "<div class=\"performance-detail-item\">Waiting for signal data.</div>";
+      if (listEl) listEl.innerHTML = "<div class=\"performance-detail-item\">" + trHtml("app.waitingForSignalData") + "</div>";
       signalDiagnosticsLastInputPeakText = "—";
       signalDiagnosticsLastInputRmsText = "—";
       signalDiagnosticsLastInputHeadroomText = "—";
@@ -941,7 +942,7 @@ function renderSignalDiagnosticsPanel(diagnostics: SignalLevelDiagnostics | null
     if (inputClip) {
       inputClip.classList.toggle("clip-on", input.clipped);
       inputClip.classList.toggle("clip-off", !input.clipped);
-      setClipStatusText(inputClip, input.clipped ? `Clipping (${input.clipCount})` : "OK");
+      setClipStatusText(inputClip, input.clipped ? tr("common.clipping", { clipCount: input.clipCount }) : "OK");
     }
     signalDiagnosticsLastInputClipped = input.clipped;
   }
@@ -969,7 +970,7 @@ function renderSignalDiagnosticsPanel(diagnostics: SignalLevelDiagnostics | null
     if (outputClip) {
       outputClip.classList.toggle("clip-on", output.clipped);
       outputClip.classList.toggle("clip-off", !output.clipped);
-      setClipStatusText(outputClip, output.clipped ? `Clipping (${output.clipCount})` : "OK");
+      setClipStatusText(outputClip, output.clipped ? tr("common.clipping", { clipCount: output.clipCount }) : "OK");
     }
     signalDiagnosticsLastOutputClipped = output.clipped;
   }

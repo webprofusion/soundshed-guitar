@@ -1,12 +1,12 @@
 <section class="control-bar film-grain">
   <button class="control-bar-collapse-btn" id="control-bar-collapse-btn" type="button"
-    aria-expanded="true" aria-label="Collapse controls" title="Collapse controls">
+    aria-expanded="true" aria-label="{{common.collapseControls}}" title="{{common.collapseControls}}">
     <ssg-icon name="ui-chevron-down" width="11" height="11"></ssg-icon>
-    <span class="control-bar-collapsed-label" aria-hidden="true"><span>CONTROLS</span></span>
+    <span class="control-bar-collapsed-label" aria-hidden="true"><span>{{app.controls}}</span></span>
   </button>
   <div class="control-bar-body">
     <div class="control-bar-body-inner">
-      <div class="control-bar-tabs" role="tablist" aria-label="Control bar sections">
+      <div class="control-bar-tabs" role="tablist" aria-label="{{app.controlBarSections}}">
         <button
           class="control-bar-tab is-active"
           id="control-bar-preset-tab"
@@ -15,7 +15,7 @@
           aria-selected="true"
           aria-controls="control-bar-preset-panel"
           data-control-bar-tab="preset"
-        >Preset</button>
+        >{{common.preset}}</button>
         <button
           class="control-bar-tab"
           id="control-bar-controls-tab"
@@ -24,7 +24,7 @@
           aria-selected="false"
           aria-controls="control-bar-controls-panel"
           data-control-bar-tab="controls"
-        >Controls</button>
+        >{{common.controls}}</button>
       </div>
       <div class="control-bar-panel control-bar-controls-panel" id="control-bar-controls-panel" role="tabpanel" aria-labelledby="control-bar-controls-tab">
         <!--#include:ui-components/input-control-group.html-->

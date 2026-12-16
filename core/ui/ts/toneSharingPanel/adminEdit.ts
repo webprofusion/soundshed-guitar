@@ -21,6 +21,7 @@ import { clearPackDetail, viewPack } from "./packDetail.js";
 import { requestBrowseReload } from "./refresh.js";
 import { browseCollections, browseState } from "./state.js";
 import type { ToneSharingCreatorModeration, ToneSharingItem, ToneSharingModerationNote, ToneSharingPack, ToneSharingPackDetails } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 type AdminTarget = { kind: "item" | "pack"; id: string };
 
@@ -58,18 +59,18 @@ export async function setFeatured(target: AdminTarget, featured: boolean): Promi
 export async function confirmAndDelete(target: AdminTarget, title: string): Promise<boolean> {
   const noun = target.kind === "item" ? "preset" : "pack";
   const consequence = target.kind === "item"
-    ? "It is removed from every pack it is in, and its ratings and favourites go with it."
-    : "The presets in it are kept; only the pack is removed.";
+    ? tr("toneSharing.itIsRemovedFromEvery")
+    : tr("toneSharing.thePresetsInItAre");
   const confirmed = await showConfirm(
-    `Delete the ${noun} "${title}" from Tone Sharing for everyone?\n\n${consequence}\n\nThis cannot be undone.`,
-    `Delete ${target.kind === "item" ? "Preset" : "Pack"}`,
+    tr("toneSharing.deleteTheFromToneSharing", { noun, title, consequence }),
+    tr("common.delete2", { name: target.kind === "item" ? tr("common.preset") : tr("common.pack") }),
   );
   if (!confirmed) {
     return false;
   }
-  setUploadStatus(`Deleting ${noun}...`);
+  setUploadStatus(tr("toneSharing.deleting", { noun }));
   await deleteAsset(target.kind, target.id);
-  setUploadStatus(`${target.kind === "item" ? "Preset" : "Pack"} deleted.`);
+  setUploadStatus(`${target.kind === "item" ? tr("common.preset") : tr("common.pack")} deleted.`);
   if (target.kind === "pack" && openPackViewId() === target.id) {
     clearPackDetail();
   }
@@ -133,7 +134,7 @@ function describeLastNote(note: ToneSharingModerationNote | null | undefined): s
     return "";
   }
   const when = formatServerDate(note.createdAt);
-  return `Last note (${NOTE_ACTION_LABELS[note.action] ?? note.action}${when ? `, ${when}` : ""}): ${note.notes}`;
+  return tr("toneSharing.lastNote", { action: NOTE_ACTION_LABELS[note.action] ?? note.action, when: when ? `, ${when}` : "", notes: note.notes });
 }
 
 function describeCounts(counts: Record<string, number>, noun: string): string {
@@ -160,25 +161,25 @@ function renderCreatorHold(creator: ToneSharingCreatorModeration | null, message
   }
   const since = formatServerDate(creator.setAt);
   const state = creator.requiresReview
-    ? `Everything they publish waits in the Review Queue${since ? ` (since ${since})` : ""}. What is already live stays live.`
-    : "What they publish goes live at once.";
-  const counts = [describeCounts(creator.items, "Presets"), describeCounts(creator.packs, "Packs")].filter(Boolean).join(" · ");
+    ? tr("toneSharing.everythingTheyPublishWaitsIn", { since: since ? tr("toneSharing.since", { since }) : "" })
+    : tr("toneSharing.whatTheyPublishGoesLive");
+  const counts = [describeCounts(creator.items, tr("common.presets")), describeCounts(creator.packs, tr("common.packs"))].filter(Boolean).join(" · ");
   setText("tone-sharing-admin-edit-hold-hint", counts ? `${state} ${counts}.` : state);
 }
 
 async function loadCreatorHold(target: AdminEditSession): Promise<void> {
   if (!target.creatorUserId) {
-    renderCreatorHold(null, "The creator is not known for this tone.");
+    renderCreatorHold(null, tr("toneSharing.theCreatorIsNotKnown"));
     return;
   }
-  renderCreatorHold(null, "Loading creator...");
+  renderCreatorHold(null, tr("toneSharing.loadingCreator"));
   try {
     const { creator } = await apiFetch<{ creator: ToneSharingCreatorModeration }>(`/admin/creators/${encodeURIComponent(target.creatorUserId)}`);
     if (session !== target) return;
     renderCreatorHold(creator);
   } catch (error) {
     if (session !== target) return;
-    renderCreatorHold(null, `Creator review setting unavailable: ${(error as Error).message}`);
+    renderCreatorHold(null, tr("toneSharing.creatorReviewSettingUnavailable", { message: (error as Error).message }));
   }
 }
 
@@ -189,7 +190,7 @@ async function setCreatorHold(requiresReview: boolean): Promise<void> {
     return;
   }
   checkbox.disabled = true;
-  setText("tone-sharing-admin-edit-hold-hint", requiresReview ? "Holding the creator for review..." : "Releasing the creator...");
+  setText("tone-sharing-admin-edit-hold-hint", requiresReview ? tr("toneSharing.holdingTheCreatorForReview") : tr("toneSharing.releasingTheCreator"));
   try {
     const { creator } = await apiFetch<{ creator: ToneSharingCreatorModeration }>(`/admin/creators/${encodeURIComponent(current.creatorUserId)}`, {
       method: "PUT",
@@ -198,27 +199,27 @@ async function setCreatorHold(requiresReview: boolean): Promise<void> {
     });
     if (session !== current) return;
     renderCreatorHold(creator);
-    setUploadStatus(requiresReview ? "Creator held: what they publish now waits for review." : "Creator released: what they publish goes live at once.");
+    setUploadStatus(requiresReview ? tr("toneSharing.creatorHeldWhatTheyPublish") : tr("toneSharing.creatorReleasedWhatTheyPublish"));
   } catch (error) {
     if (session !== current) return;
     checkbox.checked = !requiresReview;
     checkbox.disabled = false;
-    setText("tone-sharing-admin-edit-hold-hint", `Could not change it: ${(error as Error).message}`);
+    setText("tone-sharing-admin-edit-hold-hint", tr("toneSharing.couldNotChangeIt", { message: (error as Error).message }));
   }
 }
 
 const MODERATION_DONE: Record<ModerationAction, string> = {
-  approve: "Approved",
-  reject: "Rejected",
+  approve: tr("toneSharing.approved"),
+  reject: tr("toneSharing.rejected"),
   unpublish: "Unpublished",
-  note: "Note sent",
+  note: tr("toneSharing.noteSent"),
 };
 
 const MODERATION_WORKING: Record<ModerationAction, string> = {
-  approve: "Approving",
-  reject: "Rejecting",
+  approve: tr("toneSharing.approving"),
+  reject: tr("toneSharing.rejecting"),
   unpublish: "Unpublishing",
-  note: "Sending note",
+  note: tr("toneSharing.sendingNote"),
 };
 
 async function applyModeration(action: ModerationAction): Promise<void> {
@@ -233,21 +234,21 @@ async function applyModeration(action: ModerationAction): Promise<void> {
   const title = element<HTMLInputElement>("tone-sharing-admin-edit-name")?.value.trim() || current.title;
 
   if (action === "note" && !notes) {
-    setText("tone-sharing-admin-edit-status", "Write a note to send.");
+    setText("tone-sharing-admin-edit-status", tr("toneSharing.writeANoteToSend"));
     noteInput?.focus();
     return;
   }
   if (action === "unpublish" || action === "reject") {
     const consequence = action === "unpublish"
-      ? `It stops being listed or downloadable for anyone but its creator, leaves the featured rows and goes back to their drafts. If they publish it again it waits in the Review Queue.`
-      : `It is not listed. If they publish it again it waits in the Review Queue.`;
+      ? tr("toneSharing.itStopsBeingListedOr")
+      : tr("toneSharing.itIsNotListedIf");
     const telling = notifyAuthor
-      ? (notes ? "The creator is emailed your note." : "The creator is emailed, without a note.")
-      : (notes ? "The creator is not emailed; they see your note in My Content." : "The creator is not told.");
+      ? (notes ? tr("toneSharing.theCreatorIsEmailedYour") : tr("toneSharing.theCreatorIsEmailedWithout"))
+      : (notes ? tr("toneSharing.theCreatorIsNotEmailed") : tr("toneSharing.theCreatorIsNotTold"));
     const confirmed = await showConfirm(
-      `${action === "unpublish" ? "Unpublish" : "Reject"} the ${noun} "${title}"?\n\n${consequence}\n\n${telling}`,
-      `${action === "unpublish" ? "Unpublish" : "Reject"} ${current.kind === "item" ? "Preset" : "Pack"}`,
-      { ok: action === "unpublish" ? "Unpublish" : "Reject" },
+      tr("toneSharing.the", { action: action === "unpublish" ? tr("common.unpublish") : tr("common.reject"), noun, title, consequence, telling }),
+      `${action === "unpublish" ? tr("common.unpublish") : tr("common.reject")} ${current.kind === "item" ? tr("common.preset") : tr("common.pack")}`,
+      { ok: action === "unpublish" ? tr("common.unpublish") : tr("common.reject") },
     );
     if (!confirmed || session !== current) {
       return;
@@ -257,8 +258,8 @@ async function applyModeration(action: ModerationAction): Promise<void> {
   setBusy(true, `${MODERATION_WORKING[action]}...`);
   try {
     const { authorNotified } = await sendModeration(current.kind, current.id, action, { notes, notifyAuthor });
-    const message = `${MODERATION_DONE[action]}.${authorNotified ? " The creator was emailed." : ""}`;
-    setUploadStatus(`${current.kind === "item" ? "Preset" : "Pack"} "${title}": ${message}`);
+    const message = `${MODERATION_DONE[action]}.${authorNotified ? tr("toneSharing.theCreatorWasEmailed") : ""}`;
+    setUploadStatus(`${current.kind === "item" ? tr("common.preset") : tr("common.pack")} "${title}": ${message}`);
     if (action === "note") {
       if (noteInput) noteInput.value = "";
       setText("tone-sharing-admin-edit-last-note", describeLastNote({ action, notes, createdAt: new Date().toISOString() }));
@@ -269,21 +270,21 @@ async function applyModeration(action: ModerationAction): Promise<void> {
     closeAdminEditModal(true);
     await refreshAfterAdminChange();
   } catch (error) {
-    setBusy(false, `${MODERATION_WORKING[action]} failed: ${(error as Error).message}`);
+    setBusy(false, tr("common.failed", { action: MODERATION_WORKING[action], message: (error as Error).message }));
   }
 }
 
 function describeStatus(target: ToneSharingItem | ToneSharingPack): string {
   const status = (target.moderationStatus ?? "approved").replace(/_/g, " ");
   const creator = target.creatorDisplayName || target.creatorProfileHandle || target.creatorEmail || target.creatorUserId || "unknown";
-  return `Status: ${status} · Creator: ${creator}`;
+  return tr("toneSharing.statusCreator", { status, creator });
 }
 
 function renderPackItems(items: ToneSharingPackDetails["items"]): void {
   const host = element<HTMLElement>("tone-sharing-admin-edit-items");
   if (!host) return;
   if (!items.length) {
-    host.innerHTML = `<div class="tone-sharing-select-item">No presets in this pack.</div>`;
+    host.innerHTML = `<div class="tone-sharing-select-item">${trHtml("toneSharing.noPresetsInThisPack")}</div>`;
     return;
   }
   host.innerHTML = [...items]
@@ -301,7 +302,7 @@ function syncFeaturedControl(): void {
   if (!checkbox || !session) return;
   checkbox.checked = session.featured;
   checkbox.disabled = !session.approved && !session.featured;
-  setText("tone-sharing-admin-edit-featured-hint", session.approved ? "" : "Only approved content can be featured.");
+  setText("tone-sharing-admin-edit-featured-hint", session.approved ? "" : tr("toneSharing.onlyApprovedContentCanBe"));
 }
 
 export async function openAdminEditModal(target: AdminTarget): Promise<void> {
@@ -311,7 +312,7 @@ export async function openAdminEditModal(target: AdminTarget): Promise<void> {
   }
   session = null;
   modal.dataset.kind = target.kind;
-  setText("tone-sharing-admin-edit-title", target.kind === "item" ? "Edit Preset" : "Edit Pack");
+  setText("tone-sharing-admin-edit-title", target.kind === "item" ? tr("common.editPreset") : tr("common.editPack"));
   setText("tone-sharing-admin-edit-meta", "");
   const nameInput = element<HTMLInputElement>("tone-sharing-admin-edit-name");
   const descriptionInput = element<HTMLTextAreaElement>("tone-sharing-admin-edit-description");
@@ -328,7 +329,7 @@ export async function openAdminEditModal(target: AdminTarget): Promise<void> {
   setText("tone-sharing-admin-edit-last-note", "");
   renderCreatorHold(null, "");
   syncModerationButtons();
-  setBusy(true, "Loading...");
+  setBusy(true, tr("common.loading2"));
   modal.style.display = "flex";
 
   try {
@@ -372,7 +373,7 @@ export async function openAdminEditModal(target: AdminTarget): Promise<void> {
     setBusy(false, "");
     void loadCreatorHold(session);
   } catch (error) {
-    setBusy(false, `Load failed: ${(error as Error).message}`);
+    setBusy(false, tr("common.loadFailed", { message: (error as Error).message }));
     for (const id of ["tone-sharing-admin-edit-save", "tone-sharing-admin-edit-delete", ...MODERATION_BUTTON_IDS]) {
       const button = element<HTMLButtonElement>(id);
       if (button) button.disabled = true;
@@ -417,12 +418,12 @@ export async function saveAdminEdit(): Promise<void> {
   const title = element<HTMLInputElement>("tone-sharing-admin-edit-name")?.value.trim() ?? "";
   const description = element<HTMLTextAreaElement>("tone-sharing-admin-edit-description")?.value.trim() ?? "";
   if (!title) {
-    setText("tone-sharing-admin-edit-status", "Title is required.");
+    setText("tone-sharing-admin-edit-status", tr("toneSharing.titleIsRequired"));
     return;
   }
   const featured = element<HTMLInputElement>("tone-sharing-admin-edit-featured")?.checked ?? current.featured;
 
-  setBusy(true, "Saving...");
+  setBusy(true, tr("common.saving"));
   try {
     if (current.kind === "item") {
       const tags = Array.from(document.querySelectorAll<HTMLButtonElement>("#tone-sharing-admin-edit-tags .tone-sharing-tag-chip.active"))
@@ -437,7 +438,7 @@ export async function saveAdminEdit(): Promise<void> {
       const imageFile = element<HTMLInputElement>("tone-sharing-admin-edit-image")?.files?.[0] ?? null;
       let thumbnailAssetId: string | undefined;
       if (imageFile) {
-        setText("tone-sharing-admin-edit-status", "Uploading image...");
+        setText("tone-sharing-admin-edit-status", tr("toneSharing.uploadingImage"));
         const variants = await buildPackImageVariants(imageFile);
         thumbnailAssetId = await uploadToneSharingAsset("thumbnail", variants.small.blob);
       }
@@ -462,12 +463,12 @@ export async function saveAdminEdit(): Promise<void> {
       await setFeatured(current, featured);
     }
 
-    setUploadStatus(`${current.kind === "item" ? "Preset" : "Pack"} updated.`);
+    setUploadStatus(`${current.kind === "item" ? tr("common.preset") : tr("common.pack")} updated.`);
     setBusy(false);
     closeAdminEditModal(true);
     await refreshAfterAdminChange();
   } catch (error) {
-    setBusy(false, `Save failed: ${(error as Error).message}`);
+    setBusy(false, tr("common.saveFailed", { message: (error as Error).message }));
   }
 }
 
@@ -484,7 +485,7 @@ async function deleteFromModal(): Promise<void> {
     closeAdminEditModal(true);
     await refreshAfterAdminChange();
   } catch (error) {
-    setText("tone-sharing-admin-edit-status", `Delete failed: ${(error as Error).message}`);
+    setText("tone-sharing-admin-edit-status", tr("toneSharing.deleteFailed", { message: (error as Error).message }));
   }
 }
 

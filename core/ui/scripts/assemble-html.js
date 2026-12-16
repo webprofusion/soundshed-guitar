@@ -30,6 +30,8 @@
  *
  * And the Help page's topics, from data/ui-shared.json: <!--#help-topics-->.
  *
+ * And the text, from data/strings/en.json: {{looper.recNow}} (shared-strings.js).
+ *
  * And the icons, from images/icons/ui: <ssg-icon name="ui-save"></ssg-icon> (shared-icons.js).
  */
 
@@ -38,6 +40,7 @@ const fs = require('fs');
 const path = require('path');
 const { applyIcons } = require('./shared-icons.js');
 const { helpTopicsHtml } = require('./shared-help.js');
+const { applyStrings } = require('./shared-strings.js');
 const { loadThemes } = require('./themes-manifest.js');
 
 const CSP_HASHES_PLACEHOLDER = '{{CSP_INLINE_SCRIPT_HASHES}}';
@@ -207,7 +210,7 @@ function applyHelpTopics(html, doc = JSON.parse(fs.readFileSync(SHARED_DATA, 'ut
 function assembleHtml() {
   const inputPath = findTemplate();
   const template = fs.readFileSync(inputPath, 'utf8');
-  return { inputPath, template, html: applyCspScriptHashes(applyModulePreloads(applyThemeStylesheets(applyIcons(applyHelpTopics(processIncludes(template)))))) };
+  return { inputPath, template, html: applyCspScriptHashes(applyModulePreloads(applyThemeStylesheets(applyIcons(applyHelpTopics(applyStrings(processIncludes(template))))))) };
 }
 
 function main() {

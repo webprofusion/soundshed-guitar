@@ -15,6 +15,7 @@
 #include "ui/widgets/VirtualList.h"
 
 #include "dsp/EffectGuids.h"
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/FolderToneLookup.h"
 #include "uiclient/LibraryManager.h"
@@ -114,7 +115,7 @@ std::string FormatArchitectureBadge(const std::string& arch)
 
     if (arch == "custom" || arch == "Custom")
     {
-        return "Custom";
+        return Tr("common.custom");
     }
 
     return arch.front() == 'A' || arch.front() == 'a' ? arch : "A" + arch;
@@ -394,8 +395,9 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         };
         cfg.callbacks.onBrowseFile = [this, b, &commands] {
             commands.BrowseNodeResource(b->nodeId, b->resourceType, b->index,
-                                        b->resourceType == "ir" ? (b->role.gear == "space" ? "reverb" : "cab")
-                                                                : (b->role.gear.empty() ? "Local" : b->role.gear));
+                                        b->resourceType == "ir"
+                                            ? (b->role.gear == "space" ? "reverb" : "cab")
+                                            : (b->role.gear.empty() ? Tr("library.local") : b->role.gear));
             b->previewed = true;
             b->fillFooter();
         };
@@ -556,7 +558,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 FileDialogRequest req;
                 req.save = false;
                 req.type = guitarfx::BrowseFileType::AudioFile;
-                req.title = "Choose Audio File";
+                req.title = Tr("tone3000.chooseAudioFile");
                 req.done = [onPicked = std::move(onPicked)](const guitarfx::BrowseFileResult& res) {
                     if (res.success && !res.path.empty() && onPicked)
                     {
@@ -627,16 +629,13 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         {
             if (b->t3Audio->busy && b->t3Audio->results.empty())
             {
-                return message(b->t3Audio->status.empty() ? "Matching\xE2\x80\xA6" : b->t3Audio->status,
+                return message(b->t3Audio->status.empty() ? Tr("common.matching") : b->t3Audio->status,
                                mTheme.TextMuted());
             }
 
             if (b->t3Audio->results.empty())
             {
-                return message("Choose an audio file above and select a 2\xE2\x80\x93"
-                               "60 s snippet, or click the wave "
-                               "icon on any A2 model.",
-                               mTheme.TextMuted());
+                return message(Tr("tone3000.chooseAnAudioFileAbove"), mTheme.TextMuted());
             }
         }
         else
@@ -646,38 +645,37 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             {
                 const bool pending = mSession.Tones().Tone3000SignInPending();
                 auto signInBtn = std::make_shared<Button>(
-                    mTheme, pending ? "Waiting for browser..." : "Sign in with Tone3000",
+                    mTheme, pending ? Tr("tone3000.waitingForBrowser") : Tr("common.signInWithTone3000"),
                     [this] { mSession.Tones().StartTone3000SignIn(); }, Button::Style::Primary);
                 signInBtn->MinWidth(180).TextSize(metrics::kSmallText).Enabled(!pending);
-                return Col({message("Sign in with your Tone3000 account to view your favourites.", mTheme.TextMuted()),
+                return Col({message(Tr("library.signInWithYourTone3000"), mTheme.TextMuted()),
                             FixedHeight(36, Row({Stretch(), Middle(FixedHeight(32, signInBtn)), Stretch()}))});
             }
 
             if (mSession.Tones().Tone3000NeedsKey())
             {
-                return message("Add a Tone3000 API key in Settings to browse.", mTheme.TextMuted());
+                return message(Tr("tone3000.addATone3000ApiKey"), mTheme.TextMuted());
             }
 
             if (b->t3LookingUp)
             {
-                return message("Looking up model on Tone3000...", mTheme.TextMuted());
+                return message(Tr("library.lookingUpModelOnTone3000"), mTheme.TextMuted());
             }
 
             if (b->t3Loading)
             {
-                return message("Loading...", mTheme.TextMuted());
+                return message(Tr("common.loading2"), mTheme.TextMuted());
             }
 
             if (!b->t3Error.empty())
             {
-                return message("Error: " + b->t3Error, mTheme.Error());
+                return message(Tr("common.error2", {{"message", b->t3Error}}), mTheme.Error());
             }
 
             if (b->t3Tones.empty())
             {
-                return message(b->t3Favourites
-                                   ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
-                                   : "No tones found. Try a different search.",
+                return message(b->t3Favourites ? Tr("tone3000.noFavouriteTonesFoundFavourite")
+                                               : Tr("tone3000.noTonesFoundTryA"),
                                mTheme.TextMuted());
             }
         }
@@ -715,7 +713,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                     if (!error.empty())
                     {
                         b->t3Hearing.clear();
-                        ShowToast("Could not play the model", error, true);
+                        ShowToast(Tr("library.couldNotPlayTheModel"), error, true);
                         refillList();
                         return;
                     }
@@ -763,7 +761,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                                                                                    const std::string& error) {
                     if (!error.empty())
                     {
-                        ShowToast("Import failed", error, true);
+                        ShowToast(Tr("common.importFailed"), error, true);
 
                         if (b->open && b->fillList)
                         {
@@ -773,7 +771,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                         return;
                     }
 
-                    ShowToast("Imported", name, false);
+                    ShowToast(Tr("common.imported2"), name, false);
 
                     if (b->open)
                     {
@@ -799,16 +797,16 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
             if (mSession.Tones().IsImporting(model.id))
             {
-                modelRow->note = "Importing...";
+                modelRow->note = Tr("common.importing");
             }
             else if (hearing)
             {
-                modelRow->note = b->t3HearingLoading ? "Loading..." : "Playing";
+                modelRow->note = b->t3HearingLoading ? Tr("common.loading2") : Tr("common.playing2");
                 modelRow->noteColour = b->t3HearingLoading ? el::color{} : mTheme.Accent();
             }
             else if (imported != nullptr)
             {
-                modelRow->note = "In library";
+                modelRow->note = Tr("common.inLibrary");
                 modelRow->noteColour = mTheme.Success();
             }
 
@@ -852,7 +850,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
                                              listen();
                                          }});
-            modelRow->button = "Select";
+            modelRow->button = Tr("common.select2");
             modelRow->onButton = [take, tone, model] { take(tone, model); };
             rows.push_back(modelRow);
         };
@@ -882,8 +880,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 line += " \xC2\xB7 " + badge;
             }
 
-            auto row =
-                std::make_shared<BrowserRow>(mTheme, mIcons, tone.title.empty() ? "Untitled Tone" : tone.title, line);
+            auto row = std::make_shared<BrowserRow>(mTheme, mIcons,
+                                                    tone.title.empty() ? Tr("common.untitledTone") : tone.title, line);
             row->picture = [this, url = tone.imageUrl] { return RemoteImage(url); };
             row->pictureSlot = true; // .resource-browser-tone-image, or its placeholder
 
@@ -966,7 +964,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
 
             // Models | Details (.resource-browser-tone-section-tabs).
-            auto sections = std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Models", "Details"});
+            auto sections = std::make_shared<Segmented>(
+                mTheme, std::vector<std::string>{Tr("common.models"), Tr("common.details")});
             sections->Select(b->t3Section == "details" ? 1 : 0);
             sections->onSelect = [b, refillList](int index) {
                 b->t3Section = index == 1 ? "details" : "models";
@@ -997,11 +996,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 std::vector<Ptr> badges;
 
                 for (const auto& [label, value] : std::vector<std::pair<std::string, std::string>>{
-                         {"Gear", tone.gear.empty() ? "Unknown" : tone.gear},
-                         {"Platform", tone.platform.empty() ? "Unknown" : tone.platform},
-                         {"Models", std::to_string(count)},
-                         {"Downloads", t3::FormatCount(std::max<std::int64_t>(0, tone.downloads))},
-                         {"Author", user.empty() ? "Unknown" : user}})
+                         {Tr("common.gear"), tone.gear.empty() ? Tr("common.unknown") : tone.gear},
+                         {Tr("library.platform"), tone.platform.empty() ? Tr("common.unknown") : tone.platform},
+                         {Tr("common.models"), std::to_string(count)},
+                         {Tr("common.downloads2"), t3::FormatCount(std::max<std::int64_t>(0, tone.downloads))},
+                         {Tr("common.author"), user.empty() ? Tr("common.unknown") : user}})
                 {
                     badges.push_back(badge(label, value));
                     badges.push_back(HGap(6));
@@ -1009,7 +1008,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
                 badges.push_back(Stretch());
                 auto description = tone.description.find_first_not_of(" \t\r\n") == std::string::npos
-                                       ? std::string("No description provided.")
+                                       ? std::string(Tr("common.noDescriptionProvided"))
                                        : tone.description;
                 const float detailsMargin = listWidth > 520.0f ? BrowserRow::kGroupIndent : 12.0f;
                 auto paragraph = std::make_shared<Paragraph>(
@@ -1025,7 +1024,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
                 if (tags.empty())
                 {
-                    auto none = std::make_shared<Text>(mTheme, "No tags", 11.0f);
+                    auto none = std::make_shared<Text>(mTheme, Tr("common.noTags"), 11.0f);
                     none->Colour(mTheme.TextMuted()).Fixed(true);
                     tags.push_back(none);
                 }
@@ -1041,19 +1040,19 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
             if (b->t3ModelsLoading)
             {
-                rows.push_back(muted("Loading models..."));
+                rows.push_back(muted(Tr("common.loadingModels")));
                 continue;
             }
 
             if (!b->t3ModelsError.empty())
             {
-                rows.push_back(muted("Could not load models: " + b->t3ModelsError));
+                rows.push_back(muted(Tr("tone3000.couldNotLoadModels", {{"error", b->t3ModelsError}})));
                 continue;
             }
 
             if (b->t3Models.empty())
             {
-                rows.push_back(muted("No models available."));
+                rows.push_back(muted(Tr("tone3000.noModelsAvailable")));
                 continue;
             }
 
@@ -1081,13 +1080,13 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 if (b->t3BulkTone == tone.id)
                 {
                     const auto at = std::min(b->t3BulkTotal - std::min(importing, b->t3BulkTotal) + 1, b->t3BulkTotal);
-                    status = "Importing " + std::to_string(at) + " of " + std::to_string(b->t3BulkTotal) + "...";
+                    status = Tr("common.importingOf", {{"total", at}, {"total2", b->t3BulkTotal}});
                 }
                 else
                 {
                     status = remaining == 0
-                                 ? "All " + std::to_string(total) + " models imported"
-                                 : std::to_string(imported) + " of " + std::to_string(total) + " models imported";
+                                 ? Tr("tone3000.allModelsImported", {{"count", total}})
+                                 : Tr("tone3000.ofModelsImported", {{"imported", imported}, {"count", total}});
                 }
 
                 auto statusText = std::make_shared<Text>(mTheme, status, 11.5f);
@@ -1098,7 +1097,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 {
                     auto all = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
                     all->Size(imported > 0 ? 128.0f : 92.0f, 28)
-                        .Label(imported > 0 ? "Import Remaining" : "Import All", 11.0f)
+                        .Label(imported > 0 ? Tr("common.importRemaining") : Tr("common.importAll"), 11.0f)
                         .Disabled(!b->t3BulkTone.empty());
                     all->onClick = [this, b, tone, refillList, remaining] {
                         b->t3BulkTone = tone.id;
@@ -1114,7 +1113,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                                     [this, b](const std::string&, const std::string& error) {
                                         if (!error.empty())
                                         {
-                                            ShowToast("Could not import a model", error, true);
+                                            ShowToast(Tr("library.couldNotImportAModel"), error, true);
                                         }
 
                                         if (b->open && b->fillList)
@@ -1150,8 +1149,9 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             b->t3AudioMode = false;
         }
 
-        std::vector<std::string> modeLabels = isNam ? std::vector<std::string>{"Browse", "By Audio", "Favourites"}
-                                                    : std::vector<std::string>{"Browse", "Favourites"};
+        std::vector<std::string> modeLabels =
+            isNam ? std::vector<std::string>{Tr("common.browse"), Tr("common.byAudio"), Tr("common.favourites")}
+                  : std::vector<std::string>{Tr("common.browse"), Tr("common.favourites")};
         const int favIndex = isNam ? 2 : 1;
         const int currentIndex = b->t3AudioMode ? 1 : (b->t3Favourites ? favIndex : 0);
         const float modeWidth = isNam ? 256.0f : 170.0f;
@@ -1161,11 +1161,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         if (isNam)
         {
-            mode->Tooltip(1, "Match a guitar audio snippet against Tone3000 A2 captures");
+            mode->Tooltip(1, Tr("library.matchAGuitarAudioSnippet"));
         }
 
-        mode->Tooltip(favIndex, canListFavourites() ? "Show your Tone3000 favourites"
-                                                    : "Sign in with Tone3000 to view your favourites");
+        mode->Tooltip(favIndex, canListFavourites() ? Tr("tone3000.showYourTone3000Favourites")
+                                                    : Tr("common.signInWithTone3000To"));
         mode->onSelect = [this, b, search, isNam, favIndex](int index) {
             const bool nextAudio = isNam && index == 1;
             const bool nextFav = index == favIndex;
@@ -1228,8 +1228,9 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         if (!b->t3Box)
         {
-            auto [element, box] = el::input_box(b->resourceType == "ir" ? "Search IRs..." : "Search amps and pedals...",
-                                                Font(Weight::Regular), 1.0f);
+            auto [element, box] =
+                el::input_box(b->resourceType == "ir" ? Tr("common.searchIrs") : Tr("tone3000.searchAmpsAndPedals"),
+                              Font(Weight::Regular), 1.0f);
             b->t3Box = box;
             b->t3Element = el::share(std::move(element));
             b->t3Box->set_text(b->t3Query);
@@ -1242,7 +1243,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         }
 
         auto go = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
-        go->Size(72, 30).Label("Search", 11.5f);
+        go->Size(72, 30).Label(Tr("common.search"), 11.5f);
         go->onClick = [search] { search(1, false); };
 
         const auto choice = [this, b, search](const std::string& label,
@@ -1290,10 +1291,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             return options.empty() ? std::string() : options.front().second;
         };
         // The web UI's selects: its sorts, and A2 first with Custom and any.
-        const std::vector<std::pair<std::string, std::string>> sorts{
-            {"downloads-all-time", "Popular"}, {"newest", "Recent"}, {"trending", "Trending"}};
+        const std::vector<std::pair<std::string, std::string>> sorts{{"downloads-all-time", Tr("common.popular")},
+                                                                     {"newest", Tr("common.recent")},
+                                                                     {"trending", Tr("common.trending")}};
         const std::vector<std::pair<std::string, std::string>> architectures{
-            {"2", "A2"}, {"1", "A1"}, {"custom", "Custom"}, {"", "Any"}};
+            {"2", "A2"}, {"1", "A1"}, {"custom", Tr("common.custom")}, {"", Tr("common.any")}};
 
         const float gearWidth = b->resourceType == "ir" ? 150.0f : 120.0f;
         std::vector<Ptr> filters{choice(labelOf(b->role.gears, b->t3Gear), b->role.gears, &Browser::t3Gear, gearWidth),
@@ -1304,8 +1306,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         {
             filters.push_back(HGap(6));
             auto archBtn = choice(labelOf(architectures, b->t3Arch), architectures, &Browser::t3Arch, 84);
-            archBtn->Tooltip("Architecture");
-            archBtn->AccessName("Architecture");
+            archBtn->Tooltip(Tr("common.architecture"));
+            archBtn->AccessName(Tr("common.architecture"));
             filters.push_back(std::move(archBtn));
             filtersWidth += 6.0f + 84.0f;
         }
@@ -1411,18 +1413,18 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             return t;
         };
         // Consolidated Library (with Folders mode) + Tone 3000 (when enabled).
-        std::vector<Ptr> tabs{HGap(4), tab("Library", Tab::Library)};
+        std::vector<Ptr> tabs{HGap(4), tab(Tr("common.library"), Tab::Library)};
 
         if (!b->onPick && guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Tone3000))
         {
-            tabs.push_back(tab("Tone 3000", Tab::Tone3000));
+            tabs.push_back(tab(Tr("common.tone3000"), Tab::Tone3000));
         }
 
         tabs.push_back(Stretch());
 
         if (b->tab == Tab::Tone3000)
         {
-            auto brandLabel = std::make_shared<Text>(mTheme, "Powered by", 11.0f);
+            auto brandLabel = std::make_shared<Text>(mTheme, Tr("common.poweredBy"), 11.0f);
             brandLabel->Colour(mTheme.TextMuted());
             auto logoClick = std::make_shared<BrandLogo>(mTheme, mIcons, "tone3000-logo", 98.0f, 15.0f, [this] {
                 mSession.Commands().OpenUrl(guitarfx::links::kTone3000);
@@ -1485,7 +1487,9 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             if (b->t3FetchedAt)
             {
                 auto age = std::make_shared<Text>(
-                    mTheme, "Updated " + DescribeTone3000ResultsAge(*b->t3FetchedAt, std::chrono::system_clock::now()),
+                    mTheme,
+                    Tr("common.updated",
+                       {{"when", DescribeTone3000ResultsAge(*b->t3FetchedAt, std::chrono::system_clock::now())}}),
                     11.0f);
                 age->Colour(mTheme.TextMuted()).Fixed(true);
                 pagerRow.push_back(Middle(age));
@@ -1493,8 +1497,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
 
             auto refresh = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
-            refresh->Size(68, 28).Label("Refresh", 11.0f).Disabled(b->t3Loading);
-            refresh->Tooltip("Fetch these results from Tone3000 again");
+            refresh->Size(68, 28).Label(Tr("common.refresh"), 11.0f).Disabled(b->t3Loading);
+            refresh->Tooltip(Tr("tone3000.fetchTheseResultsFromTone3000"));
             refresh->onClick = [b, search] { search(b->t3Page, true); };
             pagerRow.push_back(refresh);
             pagerRow.push_back(Stretch());
@@ -1502,14 +1506,14 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             if (!b->t3Tones.empty())
             {
                 auto prev = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
-                prev->Size(60, 28).Label("Prev", 11.0f).Disabled(b->t3Loading || b->t3Page <= 1);
+                prev->Size(60, 28).Label(Tr("common.prev"), 11.0f).Disabled(b->t3Loading || b->t3Page <= 1);
                 prev->onClick = [b, search] { search(b->t3Page - 1, false); };
                 auto next = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
-                next->Size(60, 28).Label("Next", 11.0f).Disabled(b->t3Loading || b->t3Page >= b->t3Pages);
+                next->Size(60, 28).Label(Tr("common.next"), 11.0f).Disabled(b->t3Loading || b->t3Page >= b->t3Pages);
                 next->onClick = [b, search] { search(b->t3Page + 1, false); };
-                const std::string pageLabel =
-                    b->t3Pages > 1 ? "Page " + std::to_string(b->t3Page) + " of " + std::to_string(b->t3Pages)
-                                   : "Page " + std::to_string(b->t3Page);
+                const std::string pageLabel = b->t3Pages > 1
+                                                  ? Tr("common.pageOf", {{"page", b->t3Page}, {"total", b->t3Pages}})
+                                                  : Tr("common.page", {{"page", b->t3Page}});
                 auto page = std::make_shared<Text>(mTheme, pageLabel, 11.0f);
                 page->Colour(mTheme.TextSecondary()).Fixed(true);
                 pagerRow.push_back(prev);
@@ -1527,17 +1531,14 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         }
 
         // What a click and a double click do (.resource-browser-footer-hint).
-        auto hint = std::make_shared<Text>(mTheme,
-                                           b->onPick ? "Double click an item to choose it."
-                                                     : "Select an item to preview it in the current signal chain, "
-                                                       "double click to select and return to the effect.",
-                                           11.5f);
+        auto hint = std::make_shared<Text>(
+            mTheme, b->onPick ? Tr("library.doubleClickAnItemTo") : Tr("library.selectAnItemToPreview"), 11.5f);
         hint->Colour(mTheme.TextSecondary());
         row = {Middle(hint), HGap(12)};
 
         // Cancel is the secondary button, OK the primary (.btn-secondary, .btn-primary).
         auto cancel = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        cancel->Size(64, 30).Label("Cancel", 11.5f);
+        cancel->Size(64, 30).Label(Tr("common.cancel"), 11.5f);
         cancel->onClick = [this, b] {
             // A Tone3000 audition ends and the engine puts back what the slot held.
             if (!b->t3Hearing.empty())
@@ -1570,7 +1571,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             CloseOverlay();
         };
         auto ok = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
-        ok->Size(44, 30).Label("OK", 11.5f).Disabled(!b->previewed);
+        ok->Size(44, 30).Label(Tr("common.ok"), 11.5f).Disabled(!b->previewed);
         ok->onClick = [this, b] {
             if (b->onPick)
             {
@@ -1598,7 +1599,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                     [this, nodeId, resourceType, index](const std::string& id, const std::string& error) {
                         if (!error.empty())
                         {
-                            ShowToast("Could not import the model", error, true);
+                            ShowToast(Tr("library.couldNotImportTheModel"), error, true);
                         }
                         else
                         {
@@ -1815,7 +1816,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 return;
             }
 
-            ShowToast("Tone3000 pack unavailable", reason + " Showing the model in your library instead.", false);
+            ShowToast(Tr("library.tone3000PackUnavailable"), Tr("library.showingTheModelInYour", {{"reason", reason}}),
+                      false);
             st->tab = Tab::Library;
 
             if (st->libraryPane)
@@ -1877,7 +1879,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         {
             st->t3ModelsLoading = false;
             st->t3Open.clear();
-            mSession.View().post([fallBack] { fallBack("Add a Tone3000 API key in Settings to browse."); });
+            mSession.View().post([fallBack] { fallBack(Tr("tone3000.addATone3000ApiKey")); });
             return;
         }
 
@@ -1910,8 +1912,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                             st->fillList();
                         }
 
-                        const auto reason = !error.empty() ? "Its models could not be loaded (" + error + ")."
-                                                           : std::string("It has no models to show.");
+                        const auto reason = !error.empty() ? Tr("library.itsModelsCouldNotBe", {{"failure", error}})
+                                                           : std::string(Tr("library.itHasNoModelsTo"));
                         mSession.FolderLookup().LookUpEntry(
                             st->resourceType, st->selectedId,
                             [weak, seq, id, arch, openSourceImpl, fallBack, reason](const EntryLookupResult& result) {
@@ -1938,8 +1940,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 }
 
                 st->t3Open.clear();
-                fallBack(!error.empty() ? "Its models could not be loaded (" + error + ")."
-                                        : std::string("It has no models to show."));
+                fallBack(!error.empty() ? Tr("library.itsModelsCouldNotBe", {{"failure", error}})
+                                        : std::string(Tr("library.itHasNoModelsTo")));
                 return;
             }
 
@@ -2408,7 +2410,7 @@ void Shell::StepSlotResource(const std::string& nodeId, const std::string& resou
 
                 if (!error.empty())
                 {
-                    ShowToast("Could not list the tone's models", error, true);
+                    ShowToast(Tr("library.couldNotListTheTones"), error, true);
                     return;
                 }
 
@@ -2442,7 +2444,7 @@ void Shell::StepSlotResource(const std::string& nodeId, const std::string& resou
 
             if (!error.empty())
             {
-                ShowToast("Could not import the model", error, true);
+                ShowToast(Tr("library.couldNotImportTheModel"), error, true);
                 return;
             }
 

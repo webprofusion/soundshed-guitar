@@ -11,6 +11,7 @@
 #include "ui/shell/FrameParts.h"
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/NodeLabels.h"
 #include "uiclient/PresetBrowse.h"
 #include "uiclient/ToneSharing.h"
@@ -242,7 +243,7 @@ std::vector<guitarfx::PresetScene> ExtractScenes(const guitarfx::Preset& preset)
             }
             if (s.title.empty())
             {
-                s.title = "Scene " + std::to_string(i + 1);
+                s.title = Tr("common.scene", {{"index", i + 1}});
             }
             out.push_back(std::move(s));
         }
@@ -251,7 +252,7 @@ std::vector<guitarfx::PresetScene> ExtractScenes(const guitarfx::Preset& preset)
 
     guitarfx::PresetScene fallback;
     fallback.id = "scene-1";
-    fallback.title = "Scene 1";
+    fallback.title = Tr("presets.scene1");
     fallback.graph = preset.graph;
     return {std::move(fallback)};
 }
@@ -265,17 +266,17 @@ std::string ResourceKindLabel(const std::string& type)
     }
     if (lower == "ir")
     {
-        return "IR";
+        return Tr("common.ir");
     }
     if (lower == "wasm")
     {
-        return "WASM";
+        return Tr("presets.wasm");
     }
     if (lower == "plugin")
     {
-        return "Plugin";
+        return Tr("common.plugin");
     }
-    return type.empty() ? std::string("Resource") : Upper(type);
+    return type.empty() ? std::string(Tr("common.resource")) : Upper(type);
 }
 
 int CountGraphEffects(const guitarfx::SignalGraph& graph)
@@ -380,7 +381,7 @@ void Shell::OpenLocalPresetDetail(const std::string& presetId)
             }
             else
             {
-                st->loadError = "Could not load preset signal chain.";
+                st->loadError = Tr("presets.couldNotLoadPresetSignal");
             }
             if (mOverlay && mOverlay == mPresetDetailOverlay)
             {
@@ -450,7 +451,7 @@ void Shell::OpenCommunityPresetDetail(const tones::Tone& item)
             }
             else
             {
-                st->loadError = error.empty() ? std::string("Could not load signal chain.") : error;
+                st->loadError = error.empty() ? std::string(Tr("presets.couldNotLoadSignalChain2")) : error;
             }
 
             if (mOverlay && mOverlay == mPresetDetailOverlay)
@@ -487,13 +488,13 @@ void Shell::ShowPresetDetailModal()
         }
     }
 
-    const std::string title = st->isCommunity
-                                  ? (st->communityTone.title.empty() ? std::string("Community Preset")
-                                                                     : st->communityTone.title)
-                                  : (st->preset && !st->preset->name.empty()
-                                         ? st->preset->name
-                                         : (localSummary && !localSummary->name.empty() ? localSummary->name
-                                                                                        : std::string("Untitled Preset")));
+    const std::string title =
+        st->isCommunity
+            ? (st->communityTone.title.empty() ? std::string(Tr("common.communityPreset")) : st->communityTone.title)
+            : (st->preset && !st->preset->name.empty()
+                   ? st->preset->name
+                   : (localSummary && !localSummary->name.empty() ? localSummary->name
+                                                                  : std::string(Tr("common.untitledPreset"))));
     const std::string description =
         st->isCommunity ? (!st->communityTone.description.empty()
                                ? st->communityTone.description
@@ -543,8 +544,8 @@ void Shell::ShowPresetDetailModal()
     if (st->isCommunity)
     {
         auto share = std::make_shared<IconButton>(mTheme, mIcons, "ui-share", IconButton::Look::Boxed);
-        share->Size(78.0f, 28.0f).IconSize(12.0f).Label("Share", 11.0f);
-        share->Tooltip("Copy share link");
+        share->Size(78.0f, 28.0f).IconSize(12.0f).Label(Tr("common.share"), 11.0f);
+        share->Tooltip(Tr("toneSharing.copyShareLink"));
         share->onClick = [this, tone = st->communityTone] { ShareTone(tone); };
         headerExtras.push_back(share);
     }
@@ -556,8 +557,9 @@ void Shell::ShowPresetDetailModal()
     {
         std::vector<std::shared_ptr<PillChip>> badges;
         const std::string kindLabel =
-            st->isCommunity ? "Community Preset"
-                            : ((localSummary && localSummary->source == "factory") ? "Factory Preset" : "Local Preset");
+            st->isCommunity ? Tr("common.communityPreset")
+                            : ((localSummary && localSummary->source == "factory") ? Tr("presets.factoryPreset")
+                                                                                   : Tr("presets.localPreset"));
         badges.push_back(std::make_shared<PillChip>(kindLabel, mTheme.ModalText(), accent.opacity(0.22f),
                                                     accent.opacity(0.55f)));
         if (!category.empty())
@@ -567,17 +569,19 @@ void Shell::ShowPresetDetailModal()
         }
         if (st->isCommunity && st->communityTone.featured)
         {
-            badges.push_back(std::make_shared<PillChip>("Featured", mTheme.ModalText(), mTheme.Warning().opacity(0.22f),
+            badges.push_back(std::make_shared<PillChip>(Tr("common.featured"), mTheme.ModalText(),
+                                                        mTheme.Warning().opacity(0.22f),
                                                         mTheme.Warning().opacity(0.55f)));
         }
         if (installed)
         {
-            badges.push_back(std::make_shared<PillChip>("Installed", mTheme.ModalText(), mTheme.Success().opacity(0.22f),
+            badges.push_back(std::make_shared<PillChip>(Tr("common.installed"), mTheme.ModalText(),
+                                                        mTheme.Success().opacity(0.22f),
                                                         mTheme.Success().opacity(0.55f)));
         }
         if (st->preset && st->preset->composite.has_value())
         {
-            badges.push_back(std::make_shared<PillChip>("Composite", mTheme.ModalText(), mTheme.Elevated(),
+            badges.push_back(std::make_shared<PillChip>(Tr("common.composite3"), mTheme.ModalText(), mTheme.Elevated(),
                                                         mTheme.ModalBorder()));
         }
         bodyRows.push_back(WrapChips(badges, innerW));
@@ -621,8 +625,11 @@ void Shell::ShowPresetDetailModal()
              st->communityTone.creatorName != st->communityTone.creatorHandle)
                 ? st->communityTone.creatorHandle
                 : std::string{};
-        auto nameText = std::make_shared<Text>(mTheme, "Creator: " + primary + (secondary.empty() ? "" : (" (" + secondary + ")")),
-                                               12.0f, Weight::SemiBold);
+        auto nameText = std::make_shared<Text>(
+            mTheme,
+            Tr("presets.creator",
+               {{"primary", primary}, {"secondary", (secondary.empty() ? "" : (" (" + secondary + ")"))}}),
+            12.0f, Weight::SemiBold);
         nameText->Colour(mTheme.ModalText());
         bodyRows.push_back(FixedHeight(
             34.0f,
@@ -638,14 +645,14 @@ void Shell::ShowPresetDetailModal()
         {
             if (st->communityTone.downloads >= 0)
             {
-                meta.emplace_back("Downloads", FormatCompactCount(st->communityTone.downloads));
+                meta.emplace_back(Tr("common.downloads2"), FormatCompactCount(st->communityTone.downloads));
             }
         }
         else
         {
             if (auto folder = FindPresetFolderPath(mState.presetFolders, st->id); !folder.empty())
             {
-                meta.emplace_back("Folder", folder);
+                meta.emplace_back(Tr("common.folder"), folder);
             }
             if (mState.presetRatings.is_object() && mState.presetRatings.contains(st->id) &&
                 mState.presetRatings[st->id].is_number())
@@ -653,12 +660,12 @@ void Shell::ShowPresetDetailModal()
                 const int r = mState.presetRatings[st->id].get<int>();
                 if (r > 0)
                 {
-                    meta.emplace_back("Rating", std::to_string(r) + " / 5");
+                    meta.emplace_back(Tr("common.rating"), std::to_string(r) + " / 5");
                 }
             }
             if (localFav)
             {
-                meta.emplace_back("Favourite", "Yes");
+                meta.emplace_back(Tr("common.favourite"), Tr("presets.yes"));
             }
         }
 
@@ -666,16 +673,16 @@ void Shell::ShowPresetDetailModal()
         {
             const auto& activeGraph =
                 !scenes.empty() ? scenes[static_cast<std::size_t>(st->selectedSceneIndex)].graph : st->preset->graph;
-            meta.emplace_back("Effects", std::to_string(CountGraphEffects(activeGraph)));
+            meta.emplace_back(Tr("common.effects"), std::to_string(CountGraphEffects(activeGraph)));
             if (scenes.size() > 1)
             {
-                meta.emplace_back("Scenes", std::to_string(scenes.size()));
+                meta.emplace_back(Tr("common.scenes"), std::to_string(scenes.size()));
             }
             if (st->preset->designedPeakInputDbfs.has_value())
             {
                 char buf[32];
                 std::snprintf(buf, sizeof(buf), "%.1f dBFS", *st->preset->designedPeakInputDbfs);
-                meta.emplace_back("Input Target", buf);
+                meta.emplace_back(Tr("presets.inputTarget"), buf);
             }
         }
 
@@ -694,7 +701,7 @@ void Shell::ShowPresetDetailModal()
 
     // Signal Chain section header + Scene tabs
     {
-        auto secTitle = std::make_shared<Text>(mTheme, "SIGNAL CHAIN", 11.0f, Weight::SemiBold);
+        auto secTitle = std::make_shared<Text>(mTheme, Tr("common.signalChainCaps"), 11.0f, Weight::SemiBold);
         secTitle->Colour(mTheme.ModalTextMuted());
         std::vector<Ptr> headerRow{Middle(secTitle), Stretch()};
 
@@ -735,7 +742,7 @@ void Shell::ShowPresetDetailModal()
     // Signal Chain render
     if (st->loadingPreset)
     {
-        auto msg = std::make_shared<Text>(mTheme, "Loading signal chain\xE2\x80\xA6", 12.0f, Weight::Medium);
+        auto msg = std::make_shared<Text>(mTheme, Tr("presets.loadingSignalChain"), 12.0f, Weight::Medium);
         msg->Colour(mTheme.ModalTextMuted());
         bodyRows.push_back(FixedHeight(
             96.0f, Over(Middle(Row({Stretch(), msg, Stretch()})),
@@ -787,9 +794,9 @@ void Shell::ShowPresetDetailModal()
                                 bName = it->second;
                             }
                         }
-                        resChips.push_back(std::make_shared<PillChip>(
-                            "BLEND: " + bName, mTheme.ModalText(), mTheme.ModalRaised(), mTheme.ModalRule(), 10.5f,
-                            Weight::Medium));
+                        resChips.push_back(std::make_shared<PillChip>(Tr("presets.blend", {{"bName", bName}}),
+                                                                      mTheme.ModalText(), mTheme.ModalRaised(),
+                                                                      mTheme.ModalRule(), 10.5f, Weight::Medium));
                     }
                 }
 
@@ -833,7 +840,7 @@ void Shell::ShowPresetDetailModal()
                     }
                     else if (st->remoteResourceNames.count(rId) > 0)
                     {
-                        suffix = (lib != nullptr && !lib->fileMissing) ? " (In Library)" : " (Tone3000)";
+                        suffix = (lib != nullptr && !lib->fileMissing) ? Tr("presets.inLibrary2") : " (Tone3000)";
                     }
                     else if (st->bundledResourceIds.count(rId) > 0)
                     {
@@ -850,7 +857,8 @@ void Shell::ShowPresetDetailModal()
         if (!resChips.empty())
         {
             bodyRows.push_back(VGap(14.0f));
-            auto resTitle = std::make_shared<Text>(mTheme, "MODELS, IRS & RESOURCES", 11.0f, Weight::SemiBold);
+            auto resTitle =
+                std::make_shared<Text>(mTheme, TrUpper("presets.modelsIrsResources"), 11.0f, Weight::SemiBold);
             resTitle->Colour(mTheme.ModalTextMuted());
             bodyRows.push_back(FixedHeight(20.0f, Middle(resTitle)));
             bodyRows.push_back(VGap(6.0f));
@@ -918,13 +926,13 @@ void Shell::ShowPresetDetailModal()
 
         const float pickerW = std::clamp(innerW - 500.0f, 110.0f, 180.0f);
 
-        auto demoLabel = std::make_shared<Text>(mTheme, "DEMO AUDIO", 11.0f, Weight::SemiBold);
+        auto demoLabel = std::make_shared<Text>(mTheme, TrUpper("common.demoAudio"), 11.0f, Weight::SemiBold);
         demoLabel->Colour(mTheme.ModalTextMuted()).Fixed(true).Tracking(0.05f);
 
         auto clipPicker = std::make_shared<PickerField>(mTheme, mIcons);
         clipPicker->Set(clip->title);
-        clipPicker->AccessName("Demo audio clip");
-        clipPicker->Tooltip("Select demo audio clip");
+        clipPicker->AccessName(Tr("presets.demoAudioClip"));
+        clipPicker->Tooltip(Tr("presets.selectDemoAudioClip"));
         clipPicker->onClick = [this, weak = std::weak_ptr<PickerField>(clipPicker), auditionAndPlay] {
             const auto btn = weak.lock();
             if (!btn)
@@ -937,7 +945,7 @@ void Shell::ShowPresetDetailModal()
             {
                 if (list == &mState.demo.riffClips && !list->empty())
                 {
-                    items.push_back({"Favourite riffs", false, true, {}});
+                    items.push_back({Tr("common.favouriteRiffs"), false, true, {}});
                 }
                 for (const auto& c : *list)
                 {
@@ -958,7 +966,7 @@ void Shell::ShowPresetDetailModal()
         auto playBtn = std::make_shared<IconButton>(
             mTheme, mIcons, demoPlaying ? "ui-stop" : "ui-play", IconButton::Look::Chip);
         playBtn->Size(32.0f, 32.0f).IconSize(12.0f).Lit(demoPlaying);
-        playBtn->Tooltip(demoPlaying ? "Stop demo audio" : "Play demo audio through this preset");
+        playBtn->Tooltip(demoPlaying ? Tr("common.stopDemoAudio") : Tr("presets.playDemoAudioThroughThis"));
         playBtn->onClick = [this, auditionAndPlay] {
             if (mState.demo.playing)
             {
@@ -972,7 +980,7 @@ void Shell::ShowPresetDetailModal()
 
         auto repeatBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-loop", IconButton::Look::Chip);
         repeatBtn->Size(32.0f, 32.0f).IconSize(13.0f).Lit(repeat);
-        repeatBtn->Tooltip("Repeat demo audio");
+        repeatBtn->Tooltip(Tr("common.repeatDemoAudio"));
         repeatBtn->onClick = [this, repeat] { mSession.Commands().SetSetting(kDemoRepeatSetting, !repeat); };
 
         footerLeft = Row({Middle(demoLabel), HGap(8.0f), Middle(FixedWidth(pickerW, clipPicker)), HGap(6.0f),
@@ -986,15 +994,16 @@ void Shell::ShowPresetDetailModal()
     {
         auto previewBtn = std::make_shared<IconButton>(
             mTheme, mIcons, previewing && !previewLoading ? "ui-stop" : "ui-play", IconButton::Look::Chip);
-        const std::string previewLabel =
-            previewLoading ? "Previewing\xE2\x80\xA6" : (previewing ? "Previewing \xC2\xB7 Stop" : "Preview");
+        const std::string previewLabel = previewLoading
+                                             ? Tr("common.previewing2")
+                                             : (previewing ? Tr("common.previewingStop") : Tr("common.preview"));
         previewBtn->Size(previewing ? 136.0f : 92.0f, kFooterBtnH)
             .IconSize(12.0f)
             .Label(previewLabel, metrics::kSmallText)
             .Lit(previewing);
         previewBtn->Disabled(previewLoading);
-        previewBtn->Tooltip(previewing ? "Stop preview and restore your previous preset"
-                                       : "Temporarily load this preset without installing");
+        previewBtn->Tooltip(previewing ? Tr("presets.stopPreviewAndRestoreYour")
+                                       : Tr("toneSharing.temporarilyLoadThisPresetWithout"));
         previewBtn->onClick = [this, st, previewing, selectedSceneId] {
             if (previewing)
             {
@@ -1013,7 +1022,8 @@ void Shell::ShowPresetDetailModal()
 
         auto installBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
         installBtn->Size(96.0f, kFooterBtnH)
-            .Label(installed ? "Installed" : (installing ? "Downloading\xE2\x80\xA6" : "Download"), metrics::kSmallText)
+            .Label(installed ? Tr("common.installed") : (installing ? Tr("common.downloading") : Tr("common.download")),
+                   metrics::kSmallText)
             .Ink(mTheme.OnAccent())
             .Disabled(installed || installing);
         installBtn->onClick = [this, tone = st->communityTone] { mSession.Tones().Install(tone); };
@@ -1025,7 +1035,7 @@ void Shell::ShowPresetDetailModal()
             mTheme, mIcons, localFav ? "ui-star-filled" : "ui-star", IconButton::Look::Chip);
         favBtn->Size(100.0f, kFooterBtnH)
             .IconSize(13.0f)
-            .Label(localFav ? "Favourited" : "Favourite", metrics::kSmallText)
+            .Label(localFav ? Tr("common.favourited") : Tr("common.favourite"), metrics::kSmallText)
             .Lit(localFav);
         favBtn->onClick = [this, id = st->id, localFav] {
             mSession.Commands().SetPresetFavorite(id, !localFav);
@@ -1034,7 +1044,7 @@ void Shell::ShowPresetDetailModal()
 
         auto loadBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
         loadBtn->Size(96.0f, kFooterBtnH)
-            .Label(localActive ? "Loaded" : "Load Preset", metrics::kSmallText)
+            .Label(localActive ? Tr("common.loaded") : Tr("common.loadPreset"), metrics::kSmallText)
             .Ink(mTheme.OnAccent())
             .Disabled(localActive);
         loadBtn->onClick = [this, id = st->id, selectedSceneId] {
@@ -1045,7 +1055,7 @@ void Shell::ShowPresetDetailModal()
     }
 
     auto closeBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
-    closeBtn->Size(76.0f, kFooterBtnH).Label("Close", metrics::kSmallText);
+    closeBtn->Size(76.0f, kFooterBtnH).Label(Tr("common.close"), metrics::kSmallText);
     closeBtn->onClick = [this] { DismissOverlay(); };
     actions.push_back(closeBtn);
 

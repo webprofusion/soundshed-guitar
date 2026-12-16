@@ -7,6 +7,7 @@
 
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/Pressable.h"
@@ -140,7 +141,7 @@ class DspTile final : public Pressable
     DspTile(const Theme& theme, std::string label, std::shared_ptr<Text> value)
         : mTheme(theme), mLabel(std::move(label)), mValue(std::move(value))
     {
-        AccessName("Remove " + mLabel);
+        AccessName(Tr("common.remove2", {{"label", mLabel}}));
     }
 
     [[nodiscard]] AccessInfo Describe() const override
@@ -262,7 +263,7 @@ class DspAddButton final : public Pressable
   public:
     explicit DspAddButton(const Theme& theme) : mTheme(theme)
     {
-        AccessName("Add a figure");
+        AccessName(Tr("effects.addAFigure"));
     }
 
     el::view_limits limits(const el::basic_context&) const override
@@ -534,8 +535,9 @@ void Shell::OpenOutputStatus(el::rect anchor)
     // The flyout (.output-status-flyout): padded 8 10 10, its title (10 px bold capitals, 0.1em
     // apart) 8 px over the tiles.
     const auto& body = mTheme.Controls().body;
-    auto title = std::make_shared<TrackedLabel>("Output status", ControlText{0u, 10.0f, 700, 0.1f, true, body.family},
-                                                mTheme.DarkOr(el::rgba(220, 227, 243, 173), mTheme.TextSecondary()));
+    auto title =
+        std::make_shared<TrackedLabel>(Tr("common.outputStatus"), ControlText{0u, 10.0f, 700, 0.1f, true, body.family},
+                                       mTheme.DarkOr(el::rgba(220, 227, 243, 173), mTheme.TextSecondary()));
     const float titleHeight = std::ceil(10.0f * kLineHeight);
     const auto& readout = guitarfx::uiclient::OutputDspStatus();
     auto tiles = BuildDspStatus(readout, {}, {}, true);

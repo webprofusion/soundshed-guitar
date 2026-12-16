@@ -5,6 +5,7 @@
 #include "uiclient/SplitRouting.h"
 
 #include "dsp/effects/SplitterSupport.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -60,16 +61,15 @@ std::string DescribeSplitRouting(const GraphNode& splitter, int branches)
     switch (mode)
     {
     case sp::Mode::Blend:
-        return "Position moves the signal from branch 1 to " + last;
+        return Tr("app.positionMovesTheSignalFrom", {{"value", last}});
     case sp::Mode::Switch:
-        return "Only the chosen branch plays; the others ring out";
+        return Tr("effects.onlyTheChosenBranchPlays");
     case sp::Mode::Dynamics:
-        return "Soft playing to branch 1, hard to branch 2" + RestGet(count, "everything");
+        return Tr("effects.softPlayingToBranch1", {{"rest", RestGet(count, "everything")}});
     case sp::Mode::Pitch:
-        return count == 2 ? "Notes below the split note to branch 1, the rest to branch 2"
-                          : "Notes to branches 1 to " + std::to_string(count) + " by range, at the split notes";
+        return count == 2 ? Tr("effects.notesBelowTheSplitNote") : Tr("effects.notesToBranches1To", {{"count", count}});
     case sp::Mode::Stereo:
-        return "Left to branch 1, right to branch 2" + RestGet(count, "both");
+        return Tr("effects.leftToBranch1Right", {{"rest", RestGet(count, "both")}});
     default:
         return "";
     }

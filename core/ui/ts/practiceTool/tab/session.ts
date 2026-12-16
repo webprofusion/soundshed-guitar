@@ -36,6 +36,7 @@ import {
 } from "./tabState.js";
 import { applySyncPoints, closeScore, getPlaybackOrder, openScore, setTabReference, showTrack } from "./tabView.js";
 import { createYouTubeReference } from "./youtubeReference.js";
+import { tr } from "../../i18n.js";
 
 let trackReference: ReferenceSource | null = null;
 let youtubeReference: ReferenceSource | null = null;
@@ -180,7 +181,7 @@ export function onTabFileFailed(payload: { id?: string; error?: string }): void 
   }
   const fileName = pendingBinding.fileName;
   pendingBinding = null;
-  lastError = `"${fileName}" is no longer in the library. Open the file again to bring it back.`;
+  lastError = tr("practice.isNoLongerInThe", { fileName });
   render();
 }
 
@@ -278,7 +279,7 @@ function openVideo(videoId: string, title: string, startSec = 0): void {
         render();
       }
     },
-    onError: (message) => showNotification("YouTube video unavailable", message),
+    onError: (message) => showNotification(tr("practice.youtubeVideoUnavailable"), message),
   });
 }
 

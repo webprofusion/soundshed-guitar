@@ -16,6 +16,7 @@ import { clampRatioRange } from "./waveform/range.js";
 import type { RangeHandle, RatioRange } from "./waveform/range.js";
 import { bindRangeSelect } from "./waveform/rangeSelect.js";
 import { drawWaveform } from "./waveform/render.js";
+import { tr } from "./i18n.js";
 
 let capturedPreviewAnimationFrame: number | null = null;
 let capturedPreviewActive = false;
@@ -530,7 +531,7 @@ function renderCapturedWaveform(): void {
     const recordedRatio = liveRecordingFillRatio();
     drawWaveform(canvas, {
       lanes: hasAudio ? [peaks] : [],
-      empty: { text: "Waiting for signal…" },
+      empty: { text: tr("riffs.waitingForSignal") },
       mode: "recording",
       traceLimitRatio: recordedRatio,
       shadeAfterRatio: recordedRatio,
@@ -542,7 +543,7 @@ function renderCapturedWaveform(): void {
   const trimRange = clampTrimRange(trimStartRatio, trimEndRatio);
   drawWaveform(canvas, {
     lanes: hasAudio ? [peaks] : [],
-    empty: { text: isArmed ? "Waiting for signal…" : "No capture yet" },
+    empty: { text: isArmed ? tr("riffs.waitingForSignal") : tr("riffs.noCaptureYet") },
     range: hasAudio
       ? {
           startRatio: trimRange.start,
@@ -611,8 +612,8 @@ function renderRiffTakePreviewButtons(): void {
     const active = Boolean(takeId) && takeId === activeRiffTakePreviewId;
     button.innerHTML = active ? getStopSvg() : getPlaySvg();
     button.classList.toggle("is-playing", active);
-    button.title = active ? "Stop preview" : "Preview";
-    button.setAttribute("aria-label", active ? "Stop preview" : "Preview");
+    button.title = active ? tr("common.stopPreview") : tr("common.preview");
+    button.setAttribute("aria-label", active ? tr("common.stopPreview") : tr("common.preview"));
     button.closest(".riff-card")?.classList.toggle("is-playing", active);
   });
 }
@@ -625,7 +626,7 @@ async function importDroppedRiffAudio(file: File): Promise<void> {
     || file.type === "audio/aiff" || file.type === "audio/x-aiff"
     || file.type === "audio/mpeg" || file.type === "audio/mp3";
   if (!isAudio) {
-    showNotification("Only WAV, AIFF, and MP3 files are supported for riff import");
+    showNotification(tr("riffs.onlyWavAiffAndMp3"));
     return;
   }
 
@@ -679,7 +680,7 @@ async function importDroppedRiffAudio(file: File): Promise<void> {
   } else {
     appendLog(`riff audio import requested → ${file.name} (UI metadata unavailable, backend decode pending)`);
   }
-  showNotification("Importing audio into current take", file.name);
+  showNotification(tr("riffs.importingAudioIntoCurrentTake"), file.name);
 }
 
 export async function handleDroppedRiffAudioFiles(files: File[]): Promise<boolean> {
@@ -731,7 +732,7 @@ function renderRiffCaptureStatus(): void {
   if (saveTakeBtn) saveTakeBtn.disabled = !hasAudio;
 
   if (!capture) {
-    status.textContent = "Idle";
+    status.textContent = tr("riffs.idle");
     if (recordBtn) {
       recordBtn.textContent = "● Record";
       recordBtn.classList.add("riff-record-btn");
@@ -742,11 +743,11 @@ function renderRiffCaptureStatus(): void {
 
   if (isArmed && !capture.active) {
     const countIn = capture.tempoBpm > 0
-      ? `${capture.tempoBpm.toFixed(1)} BPM · count-in active`
+      ? tr("riffs.bpmCountInActive", { tempoBpm: capture.tempoBpm.toFixed(1) })
       : "armed";
-    status.textContent = `Armed · ${countIn} · waiting for signal…`;
+    status.textContent = tr("riffs.armedWaitingForSignal", { countIn });
     if (recordBtn) {
-      recordBtn.innerHTML = `${getStopSvg()} Stop`;
+      recordBtn.innerHTML = tr("riffs.stop", { stopSvg: getStopSvg() });
       recordBtn.classList.add("riff-record-btn", "armed");
       recordBtn.classList.remove("recording");
     }
@@ -756,11 +757,11 @@ function renderRiffCaptureStatus(): void {
   if (capture.active) {
     const capturedSec = capture.sampleRate > 0 ? capture.capturedSamples / capture.sampleRate : 0;
     const barText = capturedSec > 0 && capture.tempoBpm > 0
-      ? `~${computeBarsFromSamples(capture.capturedSamples, capture.sampleRate, capture.tempoBpm, capture.timeSigNum, capture.timeSigDen)} bar(s)`
-      : `${capture.bars} bar(s)`;
-    status.textContent = `Recording · ${barText} @ ${capture.tempoBpm.toFixed(1)} BPM`;
+      ? tr("riffs.barS", { timeSigDen: computeBarsFromSamples(capture.capturedSamples, capture.sampleRate, capture.tempoBpm, capture.timeSigNum, capture.timeSigDen) })
+      : tr("riffs.barS2", { bars: capture.bars });
+    status.textContent = tr("riffs.recordingBpm", { barText, tempoBpm: capture.tempoBpm.toFixed(1) });
     if (recordBtn) {
-      recordBtn.innerHTML = `${getStopSvg()} Stop`;
+      recordBtn.innerHTML = tr("riffs.stop", { stopSvg: getStopSvg() });
       recordBtn.classList.add("riff-record-btn", "recording");
       recordBtn.classList.remove("armed");
     }
@@ -769,7 +770,7 @@ function renderRiffCaptureStatus(): void {
 
   if (capture.complete && capture.takeId) {
     const seconds = capture.sampleRate > 0 ? capture.capturedSamples / capture.sampleRate : 0;
-    status.textContent = `Captured ${capture.takeId} (${formatRiffDuration(seconds)}, ${capture.bars} bar(s))`;
+    status.textContent = tr("riffs.capturedBarS", { takeId: capture.takeId, seconds: formatRiffDuration(seconds), bars: capture.bars });
     if (recordBtn) {
       recordBtn.textContent = "● Record";
       recordBtn.classList.add("riff-record-btn");
@@ -778,7 +779,7 @@ function renderRiffCaptureStatus(): void {
     return;
   }
 
-  status.textContent = "Idle";
+  status.textContent = tr("riffs.idle");
   if (recordBtn) {
     recordBtn.textContent = "● Record";
     recordBtn.classList.add("riff-record-btn");
@@ -833,7 +834,7 @@ function bindRiffLibraryActions(): void {
     pathSaveBtn.addEventListener("click", () => {
       const path = pathInput?.value.trim() ?? "";
       if (!path) {
-        showNotification("Riff Library path is required");
+        showNotification(tr("riffs.riffLibraryPathIsRequired"));
         return;
       }
       setRiffLibraryPath(path);
@@ -865,7 +866,7 @@ function bindRiffLibraryActions(): void {
     syncMetronomeBtn.addEventListener("click", () => {
       const bpm = uiState.metronome?.bpm;
       if (!bpm || bpm <= 0) {
-        showNotification("Metronome is not active");
+        showNotification(tr("riffs.metronomeIsNotActive"));
         return;
       }
       const tempoInput = document.getElementById("riff-capture-tempo") as HTMLInputElement | null;
@@ -925,7 +926,7 @@ function bindRiffLibraryActions(): void {
     captureModalSaveTakeBtn.dataset.bound = "true";
     captureModalSaveTakeBtn.addEventListener("click", () => {
       if (!uiState.riffCapture?.hasAudio) {
-        showNotification("No captured take available yet");
+        showNotification(tr("riffs.noCapturedTakeAvailableYet"));
         return;
       }
       const titleInput = document.getElementById("riff-capture-save-title") as HTMLInputElement | null;
@@ -940,7 +941,7 @@ function bindRiffLibraryActions(): void {
       const patternIdInput = document.getElementById("riff-capture-pattern-id") as HTMLInputElement | null;
 
       const title = titleInput?.value.trim() ?? "";
-      if (!title) { showNotification("Riff title is required"); titleInput?.focus(); return; }
+      if (!title) { showNotification(tr("riffs.riffTitleIsRequired")); titleInput?.focus(); return; }
       const range = clampTrimRange(trimStartRatio, trimEndRatio);
       const hasTrim = range.start > 1e-6 || range.end < 1 - 1e-6;
       const presetChoice = resolveRiffPresetChoice(document.getElementById("riff-capture-save-preset") as HTMLSelectElement | null, uiState.presets ?? []);
@@ -997,7 +998,7 @@ function bindRiffLibraryActions(): void {
     playCaptureBtn.dataset.bound = "true";
     playCaptureBtn.addEventListener("click", () => {
       if (!uiState.riffCapture?.hasAudio) {
-        showNotification("No captured take available yet");
+        showNotification(tr("riffs.noCapturedTakeAvailableYet"));
         return;
       }
       if (capturedPreviewActive) {
@@ -1033,7 +1034,7 @@ function bindRiffLibraryActions(): void {
     trimButton.dataset.bound = "true";
     trimButton.addEventListener("click", () => {
       if (!uiState.riffCapture?.hasAudio) {
-        showNotification("No captured take available yet");
+        showNotification(tr("riffs.noCapturedTakeAvailableYet"));
         return;
       }
       const trimRange = clampTrimRange(trimStartRatio, trimEndRatio);
@@ -1106,7 +1107,7 @@ function bindRiffLibraryActions(): void {
         const takeId = editButton.dataset.takeId ?? "";
         const riff = (uiState.riffLibrary?.riffs ?? []).find((entry) => entry.id === riffId);
         if (!riff) {
-          showNotification("Riff not found");
+          showNotification(tr("riffs.riffNotFound"));
           return;
         }
         openRiffEditorModal(riff, takeId || undefined);
@@ -1138,7 +1139,7 @@ function bindRiffLibraryActions(): void {
       if (deleteButton) {
         const riffId = deleteButton.dataset.riffId ?? "";
         const riffTitle = (uiState.riffLibrary?.riffs ?? []).find((r) => r.id === riffId)?.title ?? riffId;
-        if (riffId) void showConfirm(`Delete "${riffTitle}"? This cannot be undone.`, "Delete riff").then((ok) => { if (ok) deleteRiff(riffId); });
+        if (riffId) void showConfirm(tr("common.deleteThisCannotBeUndone", { riffTitle }), tr("common.deleteRiff")).then((ok) => { if (ok) deleteRiff(riffId); });
       }
     });
   }

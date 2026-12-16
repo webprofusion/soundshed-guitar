@@ -11,6 +11,7 @@ import {
 } from "./actions.js";
 import { filesToIdentify, identifyFiles } from "./tools.js";
 import type { BulkModel } from "./view.js";
+import { tr } from "../../i18n.js";
 
 export function bulkModel(chosen: ResourceRow[], listed: number): BulkModel {
   return {
@@ -51,7 +52,7 @@ export async function runBulkAction(
     await identifyFiles(filesToIdentify(chosen), context.changed);
   } else if (action === "blend") {
     const ids = blendableIds(chosen);
-    if (ids.length >= 2) openBlendForResources(`Selected (${ids.length})`, "", ids);
+    if (ids.length >= 2) openBlendForResources(tr("library.selected2", { count: ids.length }), "", ids);
   } else if (action === "delete") {
     await deleteRows(chosen);
   }

@@ -1,6 +1,7 @@
 #include "uiclient/Tone3000Audio.h"
 
 #include "dsp/FiniteCheck.h"
+#include "uiclient/Strings.h"
 #include "uiclient/Tone3000.h"
 #include "util/AudioDecoder.h"
 #include "util/FileIO.h"
@@ -15,11 +16,11 @@ namespace guitarfx::uiclient::tone3000
 const std::vector<Tone2VecGearFilter>& Tone2VecGearFilters()
 {
     static const std::vector<Tone2VecGearFilter> kFilters = {
-        {"all", "All NAM Gear", ""},
-        {"amp", "Amps", "amp"},
-        {"amp-cab", "Full Rigs (Amp + Cab)", "amp-cab"},
-        {"pedal", "Pedals (FX)", "pedal"},
-        {"outboard", "Preamps & Outboard", "outboard"},
+        {"all", Tr("tone3000.allNamGear"), ""},
+        {"amp", Tr("common.amps"), "amp"},
+        {"amp-cab", Tr("tone3000.fullRigsAmpCab"), "amp-cab"},
+        {"pedal", Tr("common.pedalsFx"), "pedal"},
+        {"outboard", Tr("tone3000.preampsOutboard"), "outboard"},
     };
     return kFilters;
 }
@@ -192,7 +193,7 @@ std::optional<DecodedSnippetSource> LoadAudioFileForTone2Vec(const std::filesyst
 
     if (bytes.empty())
     {
-        error = "Could not read audio file.";
+        error = Tr("tone3000.couldNotReadAudioFile");
         return std::nullopt;
     }
 
@@ -201,7 +202,7 @@ std::optional<DecodedSnippetSource> LoadAudioFileForTone2Vec(const std::filesyst
     if (!decoded || decoded->channelSamples.empty() || decoded->sampleRate <= 0.0 ||
         decoded->channelSamples.front().empty())
     {
-        error = "Could not decode audio file. Choose a WAV, AIFF, or MP3 file.";
+        error = Tr("tone3000.couldNotDecodeAudioFileChoose");
         return std::nullopt;
     }
 
@@ -242,7 +243,7 @@ std::string BuildTone2VecSnippetWav(const DecodedSnippetSource& source, double s
 
     if (source.monoSamples.empty() || source.sampleRate <= 0 || source.durationSec <= 0.0)
     {
-        error = "No audio file loaded.";
+        error = Tr("tone3000.noAudioFileLoaded");
         return {};
     }
 
@@ -252,13 +253,13 @@ std::string BuildTone2VecSnippetWav(const DecodedSnippetSource& source, double s
 
     if (span < kTone2VecMinSeconds - 0.01)
     {
-        error = "Select a snippet of at least 2 seconds.";
+        error = Tr("tone3000.selectASnippetOfAt");
         return {};
     }
 
     if (span > kTone2VecMaxSeconds + 0.01)
     {
-        error = "Select a snippet of at most 60 seconds.";
+        error = Tr("tone3000.selectASnippetOfAtMost");
         return {};
     }
 
@@ -269,7 +270,7 @@ std::string BuildTone2VecSnippetWav(const DecodedSnippetSource& source, double s
 
     if (endIdx <= startIdx)
     {
-        error = "Selected audio snippet is empty.";
+        error = Tr("tone3000.selectedAudioSnippetIsEmpty");
         return {};
     }
 
@@ -299,7 +300,7 @@ std::string BuildTone2VecSnippetWav(const DecodedSnippetSource& source, double s
 
         if (resampled.empty() || resampled.front().empty())
         {
-            error = "Could not resample audio snippet to 48 kHz.";
+            error = Tr("tone3000.couldNotResampleAudioSnippet");
             return {};
         }
 
@@ -308,7 +309,7 @@ std::string BuildTone2VecSnippetWav(const DecodedSnippetSource& source, double s
 
     if (ComputeRms(mono48k) < kTone2VecSilenceRmsThreshold)
     {
-        error = "The selected snippet appears to be silent. Move the selection onto an audible guitar part.";
+        error = Tr("tone3000.theSelectedSnippetAppearsToBe");
         return {};
     }
 
@@ -316,7 +317,7 @@ std::string BuildTone2VecSnippetWav(const DecodedSnippetSource& source, double s
 
     if (wavBytes.empty())
     {
-        error = "Could not encode 24-bit WAV snippet.";
+        error = Tr("tone3000.couldNotEncode24Bit");
         return {};
     }
 

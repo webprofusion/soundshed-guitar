@@ -3,7 +3,8 @@
  *
  * Flags `${value}` inside a quoted attribute of markup built with a template
  * literal (`<div data-node-id="${node.id}">`) when `value` is typed as a plain
- * string and is not passed through `escapeHtml`.
+ * string and is not passed through `escapeHtml`. `trHtml("key")` is escaped text; what it is
+ * given as arguments goes in as it is, so each of those is checked in the same way.
  *
  * Attribute values are the one HTML position where the rule can be exact: an
  * attribute never legitimately holds markup, so any non-literal string there
@@ -65,14 +66,33 @@ function isEscapedTsNode(node) {
   if (ts.isCallExpression(node)) {
     const callee = node.expression;
     const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
-    return ESCAPERS.has(name);
+    // trHtml's own arguments are checked where it is called; here it is enough that it has none.
+    return ESCAPERS.has(name) || (name === "trHtml" && node.arguments.length === 1);
   }
   return false;
+}
+
+/** `trHtml(key, { name: … })`: escaped when everything it puts into the text is. */
+function isEscapedText(call, services, checker) {
+  const args = call.arguments[1];
+  return !args || (args.type === "ObjectExpression" && args.properties.every((property) =>
+    property.type === "Property" && isSafe(property.value, services, checker)));
+}
+
+function isSafe(expression, services, checker) {
+  if (expression.type === "ConditionalExpression") {
+    return isSafe(expression.consequent, services, checker) && isSafe(expression.alternate, services, checker);
+  }
+  return isEscaped(expression, services, checker)
+    || !isUnsafeStringType(checker.getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(expression)));
 }
 
 function isEscaped(expression, services, checker) {
   if (expression.type === "CallExpression") {
     const name = calleeName(expression.callee);
+    if (name === "trHtml") {
+      return isEscapedText(expression, services, checker);
+    }
     if (ESCAPERS.has(name) || NUMBER_FORMATTERS.has(name)) {
       return true;
     }
@@ -85,7 +105,9 @@ function isEscaped(expression, services, checker) {
   }
   // `const safeTitle = escapeHtml(item.title)`, used later as `${safeTitle}`.
   if (expression.type === "Identifier") {
-    const symbol = checker.getSymbolAtLocation(services.esTreeNodeToTSNodeMap.get(expression));
+    const node = services.esTreeNodeToTSNodeMap.get(expression);
+    const symbol = ts.isShorthandPropertyAssignment(node.parent) ? checker.getShorthandAssignmentValueSymbol(node.parent)
+      : checker.getSymbolAtLocation(node);
     const declaration = symbol?.valueDeclaration;
     if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer
       && (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)) {
@@ -159,11 +181,7 @@ export default {
         node.expressions.forEach((expression, index) => {
           // Stand-in for earlier interpolations: a letter never opens or closes a quote or a tag.
           before += (index > 0 ? "x" : "") + node.quasis[index].value.raw;
-          if (!endsInQuotedAttribute(before) || isEscaped(expression, services, checker)) {
-            return;
-          }
-          const tsNode = services.esTreeNodeToTSNodeMap.get(expression);
-          if (!isUnsafeStringType(checker.getTypeAtLocation(tsNode))) {
+          if (!endsInQuotedAttribute(before) || isSafe(expression, services, checker)) {
             return;
           }
           const text = context.sourceCode.getText(expression);

@@ -14,6 +14,7 @@ import type {
 } from "../presets/remoteArchiveResources.js";
 import type { populatePresetDropdown, renderActivePreset } from "../presets/filter.js";
 import type { switchMainPanel } from "../navigation.js";
+import { tr } from "../i18n.js";
 
 export interface ToneSharingHostActions {
   buildImportSummaryMessage: typeof buildImportSummaryMessage;
@@ -34,7 +35,7 @@ export function configureToneSharingHostActions(actions: ToneSharingHostActions)
 
 export function getToneSharingHostActions(): ToneSharingHostActions {
   if (!hostActions) {
-    throw new Error("Tone Sharing host actions were not configured");
+    throw new Error(tr("toneSharing.toneSharingHostActionsWere"));
   }
   return hostActions;
 }

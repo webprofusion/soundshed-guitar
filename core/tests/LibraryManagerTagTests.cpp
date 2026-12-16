@@ -123,7 +123,7 @@ void TestOriginCountsGroupingAndCleanup()
     localNam.filePath = "D:\\NAM\\Marshall\\JCM800.nam";
     localNam.fileSizeBytes = 1024 * 200;
     localNam.inAppData = false;
-    Expect(lm::Origin(localNam) == "Local", "external D:\\NAM file is Local, not Built-in: " + lm::Origin(localNam));
+    Expect(lm::Origin(localNam) == "local", "external D:\\NAM file is Local, not Built-in: " + lm::Origin(localNam));
 
     LibraryResource t3a = Entry("t3-1", "nam", {"Metal", "Lead"});
     t3a.filePath = "C:\\Users\\me\\AppData\\Roaming\\Soundshed Guitar\\data\\v1\\resources\\content\\a.nam";

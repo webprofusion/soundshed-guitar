@@ -29,6 +29,8 @@ on:
       - "juce/source/**"
       - "tools/gen-ui-icons.mjs"
       - "tools/gen-app-config.mjs"
+      - "tools/gen-ui-strings.mjs"
+      - "tools/strings-ratchet.json"
       - "tools/lib/**"
       - ".github/workflows/ui-checks.yml"
   pull_request:
@@ -49,6 +51,8 @@ on:
       - "juce/source/**"
       - "tools/gen-ui-icons.mjs"
       - "tools/gen-app-config.mjs"
+      - "tools/gen-ui-strings.mjs"
+      - "tools/strings-ratchet.json"
       - "tools/lib/**"
       - ".github/workflows/ui-checks.yml"
   workflow_dispatch:
@@ -113,6 +117,10 @@ jobs:
 
       - name: Interface icons (one file each, none typed in)
         run: npm run check:icons
+
+      # Every key in the code is in the catalogue and the other way round; typed-in text may only shrink.
+      - name: Shared text (none typed in)
+        run: npm run check:strings
 
       - name: File size budget
         run: npm run check:sizes

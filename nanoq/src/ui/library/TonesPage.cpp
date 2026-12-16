@@ -23,6 +23,7 @@
 #include "ui/library/ModelsIrsPage.h"
 #include "ui/library/ToneCard.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 
 #include <elements/support/text_utils.hpp>
@@ -150,8 +151,9 @@ void Shell::LoadTones(bool more)
 
         if (!response.ok)
         {
-            mTonesError = "Load failed: " +
-                          (response.error.empty() ? std::string("tone sharing could not be reached") : response.error);
+            mTonesError = Tr("common.loadFailed",
+                             {{"message", (response.error.empty() ? std::string("tone sharing could not be reached")
+                                                                  : response.error)}});
             Mark(kPage);
             return true;
         }
@@ -311,12 +313,12 @@ Ptr Shell::BuildTonesCommunity()
     // ── The sections: the account, the tabs, Create Pack, Cards / List and the help card ──
     const auto& account = service.Account();
     SectionNav nav;
-    nav.account = account ? account->Label() : std::string(service.HasSession() ? "Soundshed" : "Sign In");
+    nav.account = account ? account->Label() : std::string(service.HasSession() ? "Soundshed" : Tr("common.signIn"));
     nav.onAccount = [this](el::rect anchor) { OpenToneAccount(anchor); };
 
     for (const auto& [label, which] :
-         {std::pair{"Presets", TonesTab::Presets}, std::pair{"Packs", TonesTab::Packs},
-          std::pair{"Installed", TonesTab::Installed}, std::pair{"My Content", TonesTab::Mine}})
+         {std::pair{Tr("common.presets"), TonesTab::Presets}, std::pair{Tr("common.packs"), TonesTab::Packs},
+          std::pair{Tr("common.installed"), TonesTab::Installed}, std::pair{Tr("common.myContent"), TonesTab::Mine}})
     {
         nav.items.push_back({label, mTonesTab == which, [this, which] {
                                  if (mTonesTab == which)
@@ -333,14 +335,15 @@ Ptr Shell::BuildTonesCommunity()
 
     const auto createPack = [this](float width) {
         auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        b->Size(width, 26).Label("+ Create Pack", 12.0f);
+        b->Size(width, 26).Label(Tr("common.createPack2"), 12.0f);
         b->Ink(mTheme.TextSecondary());
         b->onClick = [this] { OpenPackFlow(); };
         return b;
     };
     const auto layout = [this](float segment) {
-        auto s = std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Cards", "List"}, segment);
-        s->AccessName("View");
+        auto s = std::make_shared<Segmented>(mTheme, std::vector<std::string>{Tr("common.cards"), Tr("common.list")},
+                                             segment);
+        s->AccessName(Tr("library.view2"));
         s->Select(mTonesList ? 1 : 0);
         s->onSelect = [this](int index) {
             mTonesList = index == 1;
@@ -355,7 +358,7 @@ Ptr Shell::BuildTonesCommunity()
     nav.compactTools = {FixedWidth(110, Middle(createPack(110.0f))), FixedWidth(112, Middle(layout(56.0f)))};
     nav.compactToolsWidth = 110.0f + 112.0f;
     nav.top = 12.0f; // under the section strip
-    nav.help = "Share a preset in 3 steps: load a preset, click Publish, then use Share on its card.";
+    nav.help = Tr("common.shareAPresetIn3");
 
     std::vector<Ptr> body;
 
@@ -364,7 +367,7 @@ Ptr Shell::BuildTonesCommunity()
     {
         if (!mTonesSearchBox)
         {
-            auto [element, box] = el::input_box("Name, description, creator, or tag", Font(Weight::Regular), 1.0f);
+            auto [element, box] = el::input_box(Tr("common.nameDescriptionCreatorOrTag"), Font(Weight::Regular), 1.0f);
             mTonesSearchBox = box;
             mTonesSearchElement = el::share(std::move(element));
             mTonesSearchBox->on_enter = [this](std::string_view text) {
@@ -384,9 +387,9 @@ Ptr Shell::BuildTonesCommunity()
         }
 
         auto tag = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        tag->Size(120, 30).Label(mTonesTag.empty() ? std::string("All tags") : mTonesTag, 11.0f).Caret(true);
+        tag->Size(120, 30).Label(mTonesTag.empty() ? std::string(Tr("common.allTags")) : mTonesTag, 11.0f).Caret(true);
         tag->onClick = [this, t = tag.get()] {
-            std::vector<MenuItem> items{{"All tags", mTonesTag.empty(), false, [this] {
+            std::vector<MenuItem> items{{Tr("common.allTags"), mTonesTag.empty(), false, [this] {
                                              mTonesTag.clear();
                                              LoadTones(false);
                                              Mark(kPage);
@@ -404,7 +407,7 @@ Ptr Shell::BuildTonesCommunity()
             OpenDropdown(t->Bounds(), std::move(items), 160.0f);
         };
         auto clear = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        clear->Size(56, 30).Label("Clear", 11.0f).Disabled(mTonesQuery.empty() && mTonesTag.empty());
+        clear->Size(56, 30).Label(Tr("common.clear"), 11.0f).Disabled(mTonesQuery.empty() && mTonesTag.empty());
         clear->onClick = [this] {
             mTonesQuery.clear();
             mTonesTyped.clear();
@@ -441,7 +444,7 @@ Ptr Shell::BuildTonesCommunity()
 
             if (service.PreviewItemId() == tone.id && service.IsPreviewLoading())
             {
-                actions.push_back({"", false, false, "Loading...", {}});
+                actions.push_back({"", false, false, Tr("common.loading2"), {}});
             }
             else if (service.PreviewItemId() == tone.id)
             {
@@ -461,11 +464,11 @@ Ptr Shell::BuildTonesCommunity()
 
         if (busy)
         {
-            actions.push_back({"", false, false, "Installing...", {}});
+            actions.push_back({"", false, false, Tr("common.installing"), {}});
         }
         else if (installed)
         {
-            actions.push_back({"", false, false, "Installed", {}});
+            actions.push_back({"", false, false, Tr("common.installed"), {}});
         }
         else
         {
@@ -574,12 +577,12 @@ Ptr Shell::BuildTonesCommunity()
         {
             // As the web's active filter: what is shown, and Clear Filter.
             auto close = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-            close->Size(84, 24).Label("Clear Filter", 10.5f);
+            close->Size(84, 24).Label(Tr("common.clearFilter"), 10.5f);
             close->onClick = [this] {
                 mTonesShared.reset();
                 Mark(kPage);
             };
-            auto filtered = std::make_shared<Text>(mTheme, "Filtered to a shared tone.", 11.0f);
+            auto filtered = std::make_shared<Text>(mTheme, Tr("common.filteredToASharedTone"), 11.0f);
             filtered->Colour(mTheme.TextSecondary());
             body.push_back(FixedHeight(30, Row({Middle(filtered), Stretch(), Pad(0, 4, 0, 2, close)})));
             body.push_back(grid({*mTonesShared}, kPresetCardMin, kPresetCardHeight));
@@ -590,7 +593,8 @@ Ptr Shell::BuildTonesCommunity()
         // Each of /home's pack rows a strip under its own title; a search shows only results.
         for (const auto& homeRow : searching ? std::vector<tones::HomeRow>{} : mToneHomeRows)
         {
-            body.push_back(SectionTitle(mTheme, homeRow.title.empty() ? std::string("Latest packs") : homeRow.title));
+            body.push_back(
+                SectionTitle(mTheme, homeRow.title.empty() ? std::string(Tr("common.latestPacks")) : homeRow.title));
             std::vector<Ptr> strip;
 
             // As rows, the strip is a line of wide bars.
@@ -620,22 +624,23 @@ Ptr Shell::BuildTonesCommunity()
         {
             if (mTonesLoading)
             {
-                body.push_back(message(searching ? "Searching..." : "Loading..."));
+                body.push_back(message(searching ? Tr("common.searching2") : Tr("common.loading2")));
             }
             else if (mTonesError.empty())
             {
                 body.push_back(message(searching ? tones::NoMatchText(mTonesQuery, mTonesTag)
-                                                 : std::string("No content yet. Publish the first tone.")));
+                                                 : std::string(Tr("library.noContentYetPublishThe"))));
             }
         }
         else
         {
-            body.push_back(SectionTitle(mTheme, searching ? "Search results" : "Community presets"));
+            body.push_back(
+                SectionTitle(mTheme, searching ? Tr("common.searchResults") : Tr("common.communityPresets")));
             body.push_back(grid(mToneItems, kPresetCardMin, kPresetCardHeight));
 
             // Load More, and how many are loaded (the web's feed footer).
             auto loadMore = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-            loadMore->Size(110, 30).Label(mTonesLoading ? "Loading..." : "Load More", 11.0f);
+            loadMore->Size(110, 30).Label(mTonesLoading ? Tr("common.loading2") : Tr("common.loadMore"), 11.0f);
             loadMore->Disabled(mTonesLoading || !mTonesMore);
             loadMore->onClick = [this] {
                 LoadTones(true);
@@ -650,11 +655,11 @@ Ptr Shell::BuildTonesCommunity()
         break;
     }
     case TonesTab::Packs: {
-        body.push_back(SectionTitle(mTheme, "Latest packs"));
+        body.push_back(SectionTitle(mTheme, Tr("common.latestPacks")));
 
         if (mTonePacks.empty())
         {
-            body.push_back(message(mTonesLoading ? "Loading..." : "No content yet. Publish the first tone."));
+            body.push_back(message(mTonesLoading ? Tr("common.loading2") : Tr("library.noContentYetPublishThe")));
         }
         else
         {
@@ -672,11 +677,13 @@ Ptr Shell::BuildTonesCommunity()
             return b;
         };
         auto pageText = std::make_shared<Text>(
-            mTheme, "Page " + std::to_string(mTonesPage) + (mTonesMore ? "" : " \xC2\xB7 end of results"), 11.0f);
+            mTheme,
+            Tr("common.page2", {{"page", mTonesPage}, {"totalPages", (mTonesMore ? "" : " \xC2\xB7 end of results")}}),
+            11.0f);
         pageText->Colour(mTheme.TextMuted()).Fixed(true);
         body.push_back(VGap(12));
-        body.push_back(FixedHeight(28, Row({Stretch(), step("Previous", -1, mTonesPage > 1), HGap(8),
-                                            step("Next", 1, mTonesMore), HGap(12), pageText, Stretch()})));
+        body.push_back(FixedHeight(28, Row({Stretch(), step(Tr("common.previous"), -1, mTonesPage > 1), HGap(8),
+                                            step(Tr("common.next"), 1, mTonesMore), HGap(12), pageText, Stretch()})));
         break;
     }
     case TonesTab::Installed: {
@@ -686,13 +693,12 @@ Ptr Shell::BuildTonesCommunity()
 
         if (entries.empty())
         {
-            body.push_back(EmptyState("No installed packs yet",
-                                      "Install a preset or pack from Presets or Packs, or import a zip, first.",
-                                      PageRoom()));
+            body.push_back(
+                EmptyState(Tr("library.noInstalledPacksYet"), Tr("library.installAPresetOrPack"), PageRoom()));
             break;
         }
 
-        body.push_back(SectionTitle(mTheme, "Installed packs"));
+        body.push_back(SectionTitle(mTheme, Tr("common.installedPacks")));
 
         std::vector<tones::Tone> list;
         std::vector<std::vector<std::string>> details;
@@ -704,7 +710,7 @@ Ptr Shell::BuildTonesCommunity()
             tone.title = entry.title;
             list.push_back(tone);
             std::string when = entry.importedAt.substr(0, 10);
-            const auto source = entry.source == "toneSharingApi" ? std::string("Tone Sharing") : entry.source;
+            const auto source = entry.source == "toneSharingApi" ? std::string(Tr("common.toneSharing")) : entry.source;
             const auto presets = entry.presetIds.size();
             details.push_back({source + (when.empty() ? "" : " \xC2\xB7 " + when),
                                std::to_string(presets) + (presets == 1 ? " preset" : " presets") + " \xC2\xB7 " +
@@ -726,10 +732,9 @@ Ptr Shell::BuildTonesCommunity()
                 card->lines = details[j];
                 const auto id = list[j].id, title = list[j].title;
                 card->actions.push_back({"ui-trash", false, true, {}, [this, id, title] {
-                                             OpenConfirm(
-                                                 "Remove \"" + title + "\"",
-                                                 "Its presets are deleted, and the models and IRs nothing else uses.",
-                                                 "Remove", [this, id] { mSession.Tones().Remove(id); });
+                                             OpenConfirm(Tr("library.remove", {{"title", title}}),
+                                                         Tr("library.itsPresetsAreDeletedAnd"), Tr("common.remove"),
+                                                         [this, id] { mSession.Tones().Remove(id); });
                                          }});
 
                 if (!row.empty())
@@ -756,8 +761,7 @@ Ptr Shell::BuildTonesCommunity()
     case TonesTab::Mine: {
         if (!service.HasSession())
         {
-            body.push_back(
-                EmptyState("Sign in to view your content.", "Sign In is at the left of the sections.", PageRoom()));
+            body.push_back(EmptyState(Tr("toneSharing.signInToViewYour"), Tr("library.signInIsAtThe"), PageRoom()));
             break;
         }
 
@@ -765,12 +769,11 @@ Ptr Shell::BuildTonesCommunity()
         if (!mTonesLoading && mToneMine.empty() && mToneMinePacks.empty())
         {
             auto publish = std::make_shared<IconButton>(mTheme, mIcons, "ui-share", IconButton::Look::Accent);
-            publish->Size(136, 30).IconSize(13).Label("Publish Preset", 11.0f);
+            publish->Size(136, 30).IconSize(13).Label(Tr("common.publishPreset"), 11.0f);
             publish->onClick = [this] { OpenPublishPresetFlow(); };
             const float room = PageRoom();
-            body.push_back(EmptyState("Nothing published yet",
-                                      "Publish your active preset or create a pack to share with the community.",
-                                      room - 40.0f));
+            body.push_back(
+                EmptyState(Tr("library.nothingPublishedYet"), Tr("library.publishYourActivePresetOr"), room - 40.0f));
             body.push_back(FixedHeight(30, Row({Stretch(), publish, Stretch()})));
             break;
         }
@@ -781,7 +784,7 @@ Ptr Shell::BuildTonesCommunity()
 
             if (list.empty())
             {
-                body.push_back(message(mTonesLoading ? "Loading..." : "Nothing published yet."));
+                body.push_back(message(mTonesLoading ? Tr("common.loading2") : Tr("library.nothingPublishedYet2")));
             }
             else
             {
@@ -789,10 +792,10 @@ Ptr Shell::BuildTonesCommunity()
                                      : grid(list, kPresetCardMin, kPresetCardHeight));
             }
         };
-        section("My presets on Tone Sharing", mToneMine, false);
-        section("My packs on Tone Sharing", mToneMinePacks, true);
+        section(Tr("toneSharing.myPresetsOnToneSharing"), mToneMine, false);
+        section(Tr("toneSharing.myPacksOnToneSharing"), mToneMinePacks, true);
         auto publish = std::make_shared<IconButton>(mTheme, mIcons, "ui-share", IconButton::Look::Accent);
-        publish->Size(136, 30).IconSize(13).Label("Publish Preset", 11.0f);
+        publish->Size(136, 30).IconSize(13).Label(Tr("common.publishPreset"), 11.0f);
         publish->onClick = [this] { OpenPublishPresetFlow(); };
         body.push_back(VGap(12));
         body.push_back(FixedHeight(30, Row({Stretch(), publish, Stretch()})));
@@ -824,8 +827,11 @@ void Shell::OpenToneAccount(el::rect)
         box->set_text(text);
         return std::pair{el::share(std::move(element)), box};
     };
-    auto status = std::make_shared<Text>(
-        mTheme, account ? "Signed in as " + account->email : std::string(signedIn ? "Signed in" : "Signed out"), 12.0f);
+    auto status =
+        std::make_shared<Text>(mTheme,
+                               account ? Tr("common.signedInAs", {{"email", account->email}})
+                                       : std::string(signedIn ? Tr("common.signedIn") : Tr("common.signedOut")),
+                               12.0f);
     status->Colour(mTheme.TextSecondary());
     std::vector<Ptr> rows{FixedHeight(26, status), VGap(6)};
     std::vector<Ptr> actions;
@@ -840,11 +846,11 @@ void Shell::OpenToneAccount(el::rect)
     if (!signedIn)
     {
         auto [emailElement, email] = field("you@example.com", "");
-        auto [codeElement, code] = field("Enter code from email", "");
-        rows.insert(rows.end(), {label("Email"), FixedHeight(36, emailElement), VGap(8), label("One-time Code"),
-                                 FixedHeight(36, codeElement)});
-        auto verify = DialogButton("Sign In", {}, true);
-        auto send = DialogButton("Send Code", {}, false);
+        auto [codeElement, code] = field(Tr("app.enterCodeFromEmail"), "");
+        rows.insert(rows.end(), {label(Tr("common.email")), FixedHeight(36, emailElement), VGap(8),
+                                 label(Tr("app.oneTimeCode")), FixedHeight(36, codeElement)});
+        auto verify = DialogButton(Tr("common.signIn"), {}, true);
+        auto send = DialogButton(Tr("common.sendCode"), {}, false);
         verify->Enabled(false);
         const std::weak_ptr<Button> weakSend = send, weakVerify = verify;
         send->OnClick([this, read, email = Weak(email), status, weakSend, weakVerify] {
@@ -852,21 +858,22 @@ void Shell::OpenToneAccount(el::rect)
 
             if (address.find('@') == std::string::npos)
             {
-                status->Set("Enter an email address");
+                status->Set(Tr("toneSharing.enterAnEmailAddress"));
                 mSession.View().refresh();
                 return;
             }
 
-            status->Set("Sending code...");
+            status->Set(Tr("common.sendingCode"));
             mSession.View().refresh();
             mSession.Tones().RequestCode(address, [this, status, weakSend, weakVerify](const tones::Response& r) {
-                status->Set(r.ok ? "Code sent. Check your email." : "Send code failed: " + r.error);
+                status->Set(r.ok ? Tr("toneSharing.codeSentCheckYourEmail")
+                                 : Tr("toneSharing.sendCodeFailed", {{"message", r.error}}));
                 const auto sendButton = weakSend.lock();
                 const auto verifyButton = weakVerify.lock();
 
                 if (r.ok && sendButton && verifyButton)
                 {
-                    sendButton->Set("Re-Send Code");
+                    sendButton->Set(Tr("common.reSendCode"));
                     verifyButton->Enabled(true);
                 }
 
@@ -878,17 +885,17 @@ void Shell::OpenToneAccount(el::rect)
 
             if (address.empty() || entered.empty())
             {
-                status->Set("Enter email and code");
+                status->Set(Tr("toneSharing.enterEmailAndCode"));
                 mSession.View().refresh();
                 return;
             }
 
-            status->Set("Signing in...");
+            status->Set(Tr("common.signingIn"));
             mSession.View().refresh();
             mSession.Tones().VerifyCode(address, entered, [this, status](const tones::Response& r) {
                 if (!r.ok)
                 {
-                    status->Set("Sign-in failed: " + r.error);
+                    status->Set(Tr("toneSharing.signInFailed", {{"message", r.error}}));
                     mSession.View().refresh();
                     return;
                 }
@@ -906,17 +913,17 @@ void Shell::OpenToneAccount(el::rect)
     }
     else
     {
-        auto [nameElement, name] = field("How your name appears on shared tones", account ? account->displayName : "");
+        auto [nameElement, name] = field(Tr("app.howYourNameAppearsOn"), account ? account->displayName : "");
         auto bio = el::share(el::basic_text_box(account ? account->bio : std::string(), Font(Weight::Regular)));
         auto bioField = VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(bio))));
-        auto note = std::make_shared<Text>(mTheme, "Your avatar is set in Soundshed Guitar's Account.", 11.0f);
+        auto note = std::make_shared<Text>(mTheme, Tr("library.yourAvatarIsSetIn"), 11.0f);
         note->Colour(mTheme.TextMuted());
         auto profileStatus = std::make_shared<Text>(mTheme, "", 11.5f);
         profileStatus->Colour(mTheme.TextSecondary());
-        rows.insert(rows.end(), {label("Creator Name"), FixedHeight(36, nameElement), VGap(8), label("Bio"),
-                                 FixedHeight(76, Rounded(mTheme.Tertiary(), 3.0f, bioField)), VGap(6),
-                                 FixedHeight(20, note), FixedHeight(22, profileStatus)});
-        auto save = DialogButton("Save Profile", {}, true);
+        rows.insert(rows.end(), {label(Tr("common.creatorName")), FixedHeight(36, nameElement), VGap(8),
+                                 label(Tr("common.bio")), FixedHeight(76, Rounded(mTheme.Tertiary(), 3.0f, bioField)),
+                                 VGap(6), FixedHeight(20, note), FixedHeight(22, profileStatus)});
+        auto save = DialogButton(Tr("common.saveProfile"), {}, true);
         save->OnClick([this, read, name = Weak(name), bio = std::weak_ptr<el::basic_text_box>(bio), profileStatus,
                        weakSave = std::weak_ptr<Button>(save)] {
             const auto trimmed = [](std::string text) {
@@ -927,7 +934,7 @@ void Shell::OpenToneAccount(el::rect)
             const auto bioBox = bio.lock();
             nlohmann::json body{{"displayName", trimmed(read(name)).substr(0, 80)},
                                 {"bio", trimmed(bioBox ? bioBox->get_utf8() : std::string()).substr(0, 600)}};
-            profileStatus->Set("Saving profile...");
+            profileStatus->Set(Tr("common.savingProfile"));
 
             if (const auto button = weakSave.lock())
             {
@@ -935,30 +942,31 @@ void Shell::OpenToneAccount(el::rect)
             }
 
             mSession.View().refresh();
-            mSession.Tones().Patch(tones::kProfilePath, body,
-                                   [this, profileStatus, weakSave](const tones::Response& r) {
-                                       profileStatus->Set(r.ok ? "Profile saved." : "Profile save failed: " + r.error);
+            mSession.Tones().Patch(
+                tones::kProfilePath, body, [this, profileStatus, weakSave](const tones::Response& r) {
+                    profileStatus->Set(r.ok ? Tr("common.profileSaved")
+                                            : Tr("toneSharing.profileSaveFailed", {{"message", r.error}}));
 
-                                       if (const auto button = weakSave.lock())
-                                       {
-                                           button->Enabled(true);
-                                       }
+                    if (const auto button = weakSave.lock())
+                    {
+                        button->Enabled(true);
+                    }
 
-                                       if (r.ok)
-                                       {
-                                           mSession.Tones().RefreshAccount();
-                                           LoadTones(false);
-                                           Mark(kPage);
-                                       }
+                    if (r.ok)
+                    {
+                        mSession.Tones().RefreshAccount();
+                        LoadTones(false);
+                        Mark(kPage);
+                    }
 
-                                       mSession.View().refresh();
-                                   });
+                    mSession.View().refresh();
+                });
         });
         auto signOut = DialogButton(
-            "Sign Out",
+            Tr("common.signOut"),
             [this] {
-                OpenConfirm("Sign out of tone sharing", "This signs Soundshed Guitar out too: they share the account.",
-                            "Sign out", [this] {
+                OpenConfirm(Tr("library.signOutOfToneSharing"), Tr("library.thisSignsSoundshedGuitarOut"),
+                            Tr("common.signOut2"), [this] {
                                 mSession.Tones().SignOut();
                                 Mark(kPage);
                             });
@@ -967,7 +975,7 @@ void Shell::OpenToneAccount(el::rect)
         actions = {signOut, save};
     }
 
-    ShowDialog({.title = "Account",
+    ShowDialog({.title = Tr("common.account"),
                 .body = Col(rows),
                 .actions = actions,
                 .width = 460.0f,
@@ -996,28 +1004,29 @@ void Shell::TickToneSearch()
 void Shell::DeleteMyTone(const tones::Tone& tone)
 {
     const bool pack = tone.IsPack();
-    OpenConfirm(pack ? "Delete pack" : "Delete preset",
-                std::string("Delete ") + (pack ? "pack" : "preset") + " \"" + tone.title + "\"? This cannot be undone.",
-                "Delete", [this, pack, id = tone.id] {
-                    mSession.Tones().Delete(pack ? tones::PackPath(id) : tones::ItemPath(id),
-                                            [this, pack](const tones::Response& r) {
-                                                if (!r.ok)
-                                                {
-                                                    ShowToast("Delete failed", r.error, true);
-                                                    return;
-                                                }
+    OpenConfirm(
+        pack ? Tr("library.deletePack") : Tr("common.deletePreset"),
+        Tr("toneSharing.deleteThisCannotBeUndone", {{"kind", (pack ? "pack" : "preset")}, {"title", tone.title}}),
+        Tr("common.delete"), [this, pack, id = tone.id] {
+            mSession.Tones().Delete(
+                pack ? tones::PackPath(id) : tones::ItemPath(id), [this, pack](const tones::Response& r) {
+                    if (!r.ok)
+                    {
+                        ShowToast(Tr("library.deleteFailed"), r.error, true);
+                        return;
+                    }
 
-                                                ShowToast(pack ? "Pack deleted." : "Preset deleted.", {}, false);
-                                                LoadTones(false);
-                                                Mark(kPage);
-                                            });
+                    ShowToast(pack ? Tr("library.packDeleted") : Tr("library.presetDeleted"), {}, false);
+                    LoadTones(false);
+                    Mark(kPage);
                 });
+        });
 }
 
 void Shell::ShareTone(const tones::Tone& tone)
 {
     el::set_clipboard({{"text/plain", tones::ShareLink(tone)}});
-    ShowToast("Link copied", tone.title, false);
+    ShowToast(Tr("library.linkCopied"), tone.title, false);
 }
 
 // ── The three sections (tonesPanel/tabs.ts) ──────────────────────────────────────
@@ -1144,9 +1153,10 @@ Ptr Shell::BuildTonesPage()
     // between them (they are one Tab stop, as a tab list).
     std::vector<Ptr> tabs;
 
-    for (const auto& [label, which] :
-         {std::pair{"Community Presets", TonesSection::Community}, std::pair{"Your Presets", TonesSection::Local},
-          std::pair{"Tone 3000", TonesSection::Tone3000}, std::pair{"Library", TonesSection::ModelsIrs}})
+    for (const auto& [label, which] : {std::pair{Tr("common.communityPresets"), TonesSection::Community},
+                                       std::pair{Tr("common.yourPresets"), TonesSection::Local},
+                                       std::pair{Tr("common.tone3000"), TonesSection::Tone3000},
+                                       std::pair{Tr("common.library"), TonesSection::ModelsIrs}})
     {
         if (!TonesSectionOn(which))
         {

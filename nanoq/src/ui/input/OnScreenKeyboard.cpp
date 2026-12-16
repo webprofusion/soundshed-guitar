@@ -2,6 +2,7 @@
 
 #include "ui/widgets/TextDraw.h"
 #include "ui/UiSession.h"
+#include "ui/UiText.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -350,7 +351,7 @@ void OnScreenKeyboard::DrawKey(el::canvas& cnv, const PlacedKey& key, bool press
         DrawShift(cnv, centre, shiftOn, mShift == keyboard::Shift::Locked, ink);
         break;
     case KeyKind::Mode:
-        label(mMode == keyboard::Mode::Letters ? "?123" : "ABC", metrics::kTextSize);
+        label(mMode == keyboard::Mode::Letters ? "?123" : Tr("audio.abc"), metrics::kTextSize);
         break;
     case KeyKind::Backspace:
         DrawBackspace(cnv, centre, ink);
@@ -362,7 +363,7 @@ void OnScreenKeyboard::DrawKey(el::canvas& cnv, const PlacedKey& key, bool press
         DrawArrow(cnv, centre, 1.0f, ink);
         break;
     case KeyKind::Hide:
-        label("Hide", metrics::kTextSize);
+        label(Tr("audio.hide"), metrics::kTextSize);
         break;
     case KeyKind::Enter:
         label("Enter", metrics::kTextSize);

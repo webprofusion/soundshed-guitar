@@ -27,6 +27,7 @@ import { resolveLayoutImageUrl } from "../layoutImages.js";
 import type { LayoutImageRef } from "../layoutTypes.js";
 import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";
+import { tr, trHtml } from "../i18n.js";
 
 /** CSS pixels a thumbnail is drawn across, which picks the smallest copy of a large image. */
 const THUMBNAIL_EDGE = 40;
@@ -107,8 +108,8 @@ function choiceHtml(option: HTMLOptionElement, usage: Map<string, LayoutImageCat
 function itemHtml(option: HTMLOptionElement, select: HTMLSelectElement, usage: Map<string, LayoutImageCategory>): string {
   const selected = option.value === select.value;
   const factory = Boolean(libraryImage(option.value)?.factory);
-  const title = option.value && !factory ? ` title="Drag onto a category to file it there"` : "";
-  return `<button type="button" class="layout-image-picker-item${selected ? " is-selected" : ""}" role="option" aria-selected="${selected}" data-value="${escapeHtml(option.value)}"${factory ? ` data-factory="true"` : ""}${title}>${choiceHtml(option, usage, "No image")}</button>`;
+  const title = option.value && !factory ? ` title="${trHtml("layouts.dragOntoACategoryTo")}"` : "";
+  return `<button type="button" class="layout-image-picker-item${selected ? " is-selected" : ""}" role="option" aria-selected="${selected}" data-value="${escapeHtml(option.value)}"${factory ? ` data-factory="true"` : ""}${title}>${choiceHtml(option, usage, tr("layouts.noImage"))}</button>`;
 }
 
 /** The images in `select` with the category each is filed under. */
@@ -122,7 +123,7 @@ function imageOptions(select: HTMLSelectElement, usage: Map<string, LayoutImageC
 }
 
 function tabsHtml(filter: Filter, counts: Map<Filter, number>): string {
-  const tabs: Array<{ id: Filter; label: string }> = [{ id: "all", label: "All" }, ...LAYOUT_IMAGE_CATEGORIES];
+  const tabs: Array<{ id: Filter; label: string }> = [{ id: "all", label: tr("common.all") }, ...LAYOUT_IMAGE_CATEGORIES];
   return tabs.map((tab) => `<button type="button" class="layout-image-picker-tab${tab.id === filter ? " is-active" : ""}" role="tab" aria-selected="${tab.id === filter}" data-filter="${tab.id}"${tab.id === "all" ? "" : ` data-category="${tab.id}"`}>${escapeHtml(tab.label)}<span class="layout-image-picker-count">${counts.get(tab.id) ?? 0}</span></button>`).join("");
 }
 
@@ -135,10 +136,10 @@ function listHtml(select: HTMLSelectElement, filter: Filter, usage: Map<string, 
     : "";
   // The empty choice clears the image, so it is only offered when there is one to clear.
   const clear = select.value ? itemHtml(select.options[0], select, usage) : "";
-  const items = section("Your images", own) + section("Factory", factory);
+  const items = section(tr("layouts.yourImages"), own) + section(tr("common.factory"), factory);
   if (items) return clear + items;
   const what = filter === "all" ? "" : `${layoutImageCategoryLabel(filter).toLowerCase()} `;
-  return `${clear}<div class="layout-image-picker-empty">No ${what}images yet.${filter === "all" ? " Use Browse… to add one." : " Drag one onto this tab from All to file it here."}</div>`;
+  return `${clear}<div class="layout-image-picker-empty">${trHtml("layouts.noImagesYet", { what, filter: filter === "all" ? trHtml("layouts.useBrowseToAddOne") : trHtml("layouts.dragOneOntoThisTab") })}</div>`;
 }
 
 /**
@@ -174,9 +175,9 @@ function enhance(select: HTMLSelectElement): void {
       <span class="layout-image-picker-caret" aria-hidden="true">▾</span>
     </summary>
     <div class="layout-image-picker-panel">
-      <div class="layout-image-picker-tabs" role="tablist" aria-label="Image category"></div>
+      <div class="layout-image-picker-tabs" role="tablist" aria-label="${trHtml("layouts.imageCategory")}"></div>
       <div class="layout-image-picker-list" role="listbox"></div>
-      ${browseForImage ? `<button type="button" class="layout-image-picker-browse" title="Add an image file to the library and use it here">Browse…</button>` : ""}
+      ${browseForImage ? `<button type="button" class="layout-image-picker-browse" title="${trHtml("layouts.addAnImageFileTo")}">${trHtml("common.browse3")}</button>` : ""}
     </div>`;
   select.after(picker);
 

@@ -22,6 +22,7 @@ import {
   tone3000ProxyHealthCheckButton,
   tone3000ProxyHealthStatus,
 } from "./dom.js";
+import { tr } from "../i18n.js";
 
 let accountControlsBound = false;
 
@@ -33,7 +34,7 @@ export function refreshTone3000AccountStatus(overrideMessage?: string): void {
   if (tone3000OAuthSignInButton) {
     tone3000OAuthSignInButton.hidden = signedIn;
     tone3000OAuthSignInButton.disabled = pending;
-    tone3000OAuthSignInButton.textContent = pending ? "Waiting for browser…" : "Sign in with Tone3000";
+    tone3000OAuthSignInButton.textContent = pending ? tr("tone3000.waitingForBrowser") : tr("common.signInWithTone3000");
   }
 
   if (tone3000OAuthCancelButton) {
@@ -48,14 +49,14 @@ export function refreshTone3000AccountStatus(overrideMessage?: string): void {
     if (overrideMessage) {
       tone3000AccountStatus.textContent = overrideMessage;
     } else if (pending) {
-      tone3000AccountStatus.textContent = "Complete sign-in in your browser to connect your Tone3000 account.";
+      tone3000AccountStatus.textContent = tr("tone3000.completeSignInInYour");
     } else if (signedIn) {
       tone3000AccountStatus.textContent = username
-        ? `Signed in as @${username}. Favourites enabled.`
-        : "Signed in to Tone3000. Favourites enabled";
+        ? tr("tone3000.signedInAsFavouritesEnabled", { username })
+        : tr("tone3000.signedInToTone3000Favourites");
     } else {
       tone3000AccountStatus.textContent =
-        "Not signed in. Sign in with Tone3000 to view your Favourites.";
+        tr("settings.notSignedInSignIn");
     }
   }
 }
@@ -79,20 +80,20 @@ export function initTone3000AccountControls(): void {
   tone3000OAuthSignOutButton?.addEventListener("click", () => {
     disconnectTone3000SignIn();
     refreshTone3000AccountStatus();
-    showNotification("Signed out of Tone3000");
+    showNotification(tr("tone3000.signedOutOfTone3000"));
   });
 
   subscribeTone3000OAuthStatus((payload) => {
     if (payload.status === "connected") {
       refreshTone3000AccountStatus();
       showNotification(
-        payload.username ? `Signed in to Tone3000 as @${payload.username}` : "Signed in to Tone3000",
+        payload.username ? tr("tone3000.signedInToTone3000As", { username: payload.username }) : tr("tone3000.signedInToTone3000"),
       );
     } else if (payload.status === "error") {
-      refreshTone3000AccountStatus(payload.error || "Tone3000 sign-in failed.");
-      showNotification("Tone3000 sign-in failed", payload.error || "");
+      refreshTone3000AccountStatus(payload.error || tr("tone3000.tone3000SignInFailed"));
+      showNotification(tr("tone3000.tone3000SignInFailed2"), payload.error || "");
     } else if (payload.status === "expired") {
-      refreshTone3000AccountStatus(payload.error || "Tone3000 session expired. Sign in again to access Favourites.");
+      refreshTone3000AccountStatus(payload.error || tr("tone3000.tone3000SessionExpiredSignIn"));
     } else {
       refreshTone3000AccountStatus();
     }
@@ -118,7 +119,7 @@ export function initTone3000ProxyHealthCheck(): void {
     }
 
     tone3000ProxyHealthCheckButton.disabled = true;
-    updateTone3000ProxyHealthStatus("API health: checking...");
+    updateTone3000ProxyHealthStatus(tr("tone3000.apiHealthChecking"));
 
     try {
       const apiBase = getApiBaseUrl().trim().replace(/\/+$/, "");
@@ -138,15 +139,15 @@ export function initTone3000ProxyHealthCheck(): void {
         const reported = (payload && typeof payload === "object" && "error" in payload)
           ? (payload as { error?: { message?: unknown } }).error?.message
           : undefined;
-        const message = typeof reported === "string" && reported ? reported : `HTTP ${response.status}`;
-        updateTone3000ProxyHealthStatus(`API health: failed (${message})`);
+        const message = typeof reported === "string" && reported ? reported : tr("common.http", { status: response.status });
+        updateTone3000ProxyHealthStatus(tr("tone3000.apiHealthFailed", { message }));
         return;
       }
 
-      updateTone3000ProxyHealthStatus("API health: OK");
+      updateTone3000ProxyHealthStatus(tr("tone3000.apiHealthOk"));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      updateTone3000ProxyHealthStatus(`API health: failed (${message})`);
+      updateTone3000ProxyHealthStatus(tr("tone3000.apiHealthFailed", { message }));
     } finally {
       tone3000ProxyHealthCheckButton.disabled = false;
     }

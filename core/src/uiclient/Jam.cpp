@@ -1,5 +1,6 @@
 #include "uiclient/Jam.h"
 
+#include "uiclient/Strings.h"
 #include "uiclient/ToneSharing.h"
 
 #include <algorithm>
@@ -137,7 +138,7 @@ std::string NormalizeQuery(const std::string& rawQuery)
         }
     }
 
-    return collapsed + " backing track";
+    return Tr("common.backingTrack2", {{"trimmed", collapsed}});
 }
 
 std::string DecodeYouTubeText(const std::string& value)
@@ -255,7 +256,7 @@ std::vector<Video> ParseSearchResults(const nlohmann::json& payload)
         const auto channel = snippet->find("channelTitle");
         video.channelTitle = channel != snippet->end() && channel->is_string()
                                  ? DecodeYouTubeText(channel->get<std::string>())
-                                 : std::string("Unknown channel");
+                                 : std::string(Tr("jam.unknownChannel"));
 
         if (const auto thumbs = snippet->find("thumbnails"); thumbs != snippet->end() && thumbs->is_object())
         {
@@ -292,7 +293,7 @@ std::string DescribeError(const nlohmann::json& payload)
         }
     }
 
-    return "Request failed.";
+    return Tr("common.requestFailed2");
 }
 
 std::string ApiKey(const nlohmann::json& appSettings)

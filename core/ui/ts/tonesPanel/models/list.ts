@@ -18,6 +18,7 @@ import {
 import { tone3000ToneFromResource } from "../../tone3000Shared.js";
 import type { FolderListingDir } from "../../resourceBrowser/types.js";
 import type { LibraryResource } from "../../types.js";
+import { tr, trHtml } from "../../i18n.js";
 
 export type PackSection = "models" | "details";
 
@@ -116,7 +117,7 @@ export function packEntries(
       const section: PackSection = showTabs ? (sectionOf?.(pack.key) ?? "models") : "models";
       if (showTabs) {
         const kind = packResourceKind(members);
-        const modelsLabel = kind === "ir" ? "IRs" : kind === "mixed" ? "Models & IRs" : "Models";
+        const modelsLabel = kind === "ir" ? tr("common.irs") : kind === "mixed" ? tr("library.modelsIrs") : tr("common.models");
         entries.push({ key: `pack-tabs:${pack.key}`, kind: "pack-tabs", packKey: pack.key, section, modelsLabel });
       }
       if (section === "details") {
@@ -176,8 +177,8 @@ function renderPack(entry: PackEntry, highlighted: boolean): string {
     class: "resource-browser-action-icon-btn resource-row-menu-btn",
     type: "button",
     "data-pack-menu": entry.packKey,
-    title: "More actions",
-    "aria-label": `More actions for ${entry.title}`,
+    title: tr("library.moreActions"),
+    "aria-label": tr("library.moreActionsFor", { name: entry.title }),
     "aria-haspopup": "menu",
     "aria-expanded": "false",
   }, "⋯");
@@ -198,7 +199,7 @@ function renderPackTabs(entry: PackTabsEntry): string {
     "data-pack-section": section,
   }, htmlText(label));
   return `<div${htmlAttrs({ class: "models-pack-tabs-entry", "data-entry-key": entry.key })}>`
-    + `<div class="resource-browser-tone-section-tabs" role="tablist" aria-label="Pack sections">`
+    + `<div class="resource-browser-tone-section-tabs" role="tablist" aria-label="${trHtml("library.packSections")}">`
     + `${tab("models", entry.modelsLabel)}${tab("details", "Details")}</div></div>`;
 }
 

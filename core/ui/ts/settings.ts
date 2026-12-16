@@ -33,6 +33,7 @@ import { uiState } from "./state.js";
 import { initVisualizerBackgroundControls, refreshVisualizerBackgroundControls } from "./visualizerBackground.js";
 import { retryTone3000BrowserAccess } from "./tone3000Browser.js";
 import { updateSignalDiagnosticsView } from "./views.js";
+import { tr } from "./i18n.js";
 
 export { initDensitySelect, initZoomControls } from "./settings/appearance.js";
 export { initUserInputCalibrationControls } from "./settings/inputCalibration.js";
@@ -170,7 +171,7 @@ export function refreshSettingsView(): void {
   if (channelModeControlToggle) {
     channelModeControlToggle.checked = Boolean(getSettingValue(CHANNEL_MODE_CONTROL_SETTING));
   }
-  updateTone3000ProxyHealthStatus("API health: not checked.");
+  updateTone3000ProxyHealthStatus(tr("settings.apiHealthNotChecked"));
   syncAudioDeviceSettingsAvailability(Boolean(uiState.environment?.audioDeviceSettings));
   syncFeatureVisibility();
   updateSignalDiagnosticsView();

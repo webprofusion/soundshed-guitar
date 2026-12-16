@@ -1,5 +1,6 @@
 #include "FileBrowsing.h"
 
+#include "ui/UiText.h"
 #include "util/PathEncoding.h"
 
 #include <algorithm>
@@ -205,7 +206,7 @@ std::vector<FilePlace> FilePlaces(const std::filesystem::path& home, const std::
         places.push_back({guitarfx::util::PathToUtf8(mount.filename()), mount, true});
     }
 
-    places.push_back({"Computer", std::filesystem::path("/"), false});
+    places.push_back({Tr("app.computer"), std::filesystem::path("/"), false});
     return places;
 }
 

@@ -11,6 +11,7 @@ import { canFeature, getToneSharingDisplayTags } from "./format.js";
 import { resolvePackThumbnailUrl } from "./images.js";
 import { buildInstalledToneSharingLookup } from "./presetLinks.js";
 import type { ToneSharingPackDetails } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 export function clearPackDetail(): void {
   const modal = element<HTMLElement>("tone-sharing-pack-view-modal");
@@ -38,7 +39,7 @@ export async function renderPackDetail(details: ToneSharingPackDetails): Promise
       } catch { }
     }
     heroEl.style.backgroundImage = imageUrl
-      ? `linear-gradient(180deg, rgba(5,6,12,0.08) 0%, rgba(5,6,12,0.65) 55%, rgba(5,6,12,0.97) 100%), url('${imageUrl}')`
+      ? tr("toneSharing.linearGradient180degRgba5", { imageUrl })
       : "";
   }
 
@@ -54,12 +55,12 @@ export async function renderPackDetail(details: ToneSharingPackDetails): Promise
   if (actionsEl) {
     const adminTools = isToneSharingAdmin()
       ? `${canFeature(pack.moderationStatus) ? featureToggleButton("pack-action", Boolean(pack.featured)) : ""}
-      ${renderToneIconButton({ kind: "pack-action", value: "admin-edit", icon: "edit", label: "Edit pack (admin)" })}
-      ${renderToneIconButton({ kind: "pack-action", value: "admin-delete", icon: "delete", label: "Delete pack (admin)" })}`
+      ${renderToneIconButton({ kind: "pack-action", value: "admin-edit", icon: "edit", label: tr("toneSharing.editPackAdmin") })}
+      ${renderToneIconButton({ kind: "pack-action", value: "admin-delete", icon: "delete", label: tr("toneSharing.deletePackAdmin") })}`
       : "";
     actionsEl.innerHTML = `
-      ${renderToneIconButton({ kind: "pack-action", value: "share-pack", icon: "share", label: "Share pack" })}
-      ${renderToneIconButton({ kind: "pack-action", value: "download-pack", icon: "download", label: isPackInstalled ? "Pack already installed" : "Download pack", primary: true, disabled: isPackInstalled })}
+      ${renderToneIconButton({ kind: "pack-action", value: "share-pack", icon: "share", label: tr("common.sharePack") })}
+      ${renderToneIconButton({ kind: "pack-action", value: "download-pack", icon: "download", label: isPackInstalled ? tr("toneSharing.packAlreadyInstalled") : tr("common.downloadPack"), primary: true, disabled: isPackInstalled })}
       ${adminTools}
     `;
   }
@@ -68,7 +69,7 @@ export async function renderPackDetail(details: ToneSharingPackDetails): Promise
   const presetsEl = element<HTMLElement>("tone-sharing-pack-view-presets");
   if (presetsEl) {
     if (!details.items.length) {
-      presetsEl.innerHTML = `<div class="tone-sharing-status">No presets in this pack.</div>`;
+      presetsEl.innerHTML = `<div class="tone-sharing-status">${trHtml("toneSharing.noPresetsInThisPack")}</div>`;
     } else {
       presetsEl.innerHTML = [...details.items]
         .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -89,7 +90,7 @@ export async function renderPackDetail(details: ToneSharingPackDetails): Promise
                 kind: "pack-action",
                 value: "view-item",
                 icon: "view",
-                label: "View preset details",
+                label: tr("common.viewPresetDetails"),
                 attrs: {
                   "data-item-id": item.itemId,
                   "data-item-title": item.title,
@@ -99,7 +100,7 @@ export async function renderPackDetail(details: ToneSharingPackDetails): Promise
                 kind: "pack-action",
                 value: "preview",
                 icon: "preview",
-                label: "Preview preset",
+                label: tr("common.previewPreset"),
                 attrs: {
                   "data-item-id": item.itemId,
                   "data-item-title": item.title,
@@ -109,7 +110,7 @@ export async function renderPackDetail(details: ToneSharingPackDetails): Promise
                 kind: "pack-action",
                 value: "download",
                 icon: "download",
-                label: isItemInstalled ? "Preset already installed" : "Download preset",
+                label: isItemInstalled ? tr("toneSharing.presetAlreadyInstalled") : tr("common.downloadPreset"),
                 primary: true,
                 disabled: isItemInstalled,
                 attrs: {

@@ -15,6 +15,7 @@ import type { Tone3000BulkImporter } from "./tone3000BulkImport.js";
 import { renderToneDetails, renderToneMetaParts, renderToneModelRow } from "./tone3000Rows.js";
 import type { PreviewLoadingState, PreviewState, ResourceBrowserOptions } from "./types.js";
 import { uiIcon } from "../uiIcon.js";
+import { tr, trHtml } from "../i18n.js";
 
 /** What the list is drawn from: the tab's results, what is expanded, and the preview. */
 export interface Tone3000ToneListView {
@@ -37,10 +38,10 @@ export interface Tone3000ToneListView {
 export function renderTone3000ToneList(view: Tone3000ToneListView): string {
   if (!view.tones.length) {
     const emptyLabel = view.audioMode
-      ? "Choose an audio file above and select a 2–60 s snippet, or click Similar on any A2 model."
+      ? tr("tone3000.chooseAnAudioFileAbove")
       : view.favoritesOnly
-        ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
-        : "No tones found. Try a different search.";
+        ? tr("tone3000.noFavouriteTonesFoundFavourite")
+        : tr("tone3000.noTonesFoundTryA");
     return `<div class="resource-browser-empty">${escapeHtml(emptyLabel)}</div>`;
   }
 
@@ -61,13 +62,13 @@ export function renderTone3000ToneList(view: Tone3000ToneListView): string {
       const expandedClass = isExpanded ? "resource-browser-tone is-expanded" : "resource-browser-tone";
       const expandedContentHtml = isExpanded ? renderToneExpandedContent(view, tone) : "";
       const matchedRowHtml = !isExpanded && similarMatch ? renderSimilarMatchedModel(view, similarMatch) : "";
-      const displayTitle = tone.title || tone.name || "Untitled Tone";
+      const displayTitle = tone.title || tone.name || tr("common.untitledTone");
       const metaParts = renderToneMetaParts(tone, modelCount, view.favoritesOnly || view.audioMode);
-      const toggleLabel = isExpanded ? "Hide models" : similarMatch ? "Show all models in pack" : "Show models";
+      const toggleLabel = isExpanded ? trHtml("common.hideModels") : similarMatch ? trHtml("tone3000.showAllModelsInPack") : trHtml("common.showModels");
       const signedIn = isTone3000SignedIn();
       const favorited = signedIn && isTone3000ToneFavorited(tone.id);
       const favPending = signedIn && isTone3000ToneFavoritePending(tone.id);
-      const favTitle = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+      const favTitle = favorited ? tr("tone3000.removeFromTone3000Favourites") : tr("tone3000.addToTone3000Favourites");
       const favButton = signedIn
         ? `<button class="resource-browser-action-icon-btn resource-browser-tone-fav-toggle${favorited ? " is-active" : ""}"`
           + ` type="button" data-tone-id="${escapeHtml(toneId)}"`
@@ -125,7 +126,7 @@ function renderToneExpandedContent(view: Tone3000ToneListView, tone: Tone3000Ton
   const modelsActive = view.expandedToneSection === "models";
   return `
     <div class="resource-browser-tone-sections" data-tone-id="${escapeHtml(String(tone.id))}">
-      <div class="resource-browser-tone-section-tabs" role="tablist" aria-label="Tone sections">
+      <div class="resource-browser-tone-section-tabs" role="tablist" aria-label="${trHtml("tone3000.toneSections")}">
         <button
           class="resource-browser-tone-section-tab ${modelsActive ? "is-active" : ""}"
           type="button"
@@ -133,7 +134,7 @@ function renderToneExpandedContent(view: Tone3000ToneListView, tone: Tone3000Ton
           aria-selected="${modelsActive ? "true" : "false"}"
           data-tone-id="${escapeHtml(String(tone.id))}"
           data-tone-section="models"
-        >Models</button>
+        >${trHtml("common.models")}</button>
         <button
           class="resource-browser-tone-section-tab ${!modelsActive ? "is-active" : ""}"
           type="button"
@@ -141,7 +142,7 @@ function renderToneExpandedContent(view: Tone3000ToneListView, tone: Tone3000Ton
           aria-selected="${!modelsActive ? "true" : "false"}"
           data-tone-id="${escapeHtml(String(tone.id))}"
           data-tone-section="details"
-        >Details</button>
+        >${trHtml("common.details")}</button>
       </div>
       <div class="resource-browser-tone-section-panel" role="tabpanel">
         ${modelsActive ? renderToneModels(view, tone) : renderToneDetails(tone)}
@@ -156,12 +157,12 @@ function renderToneModels(view: Tone3000ToneListView, tone: Tone3000Tone): strin
   if (!models) {
     const error = view.toneModelErrors.get(String(tone.id));
     return error
-      ? `<div class="resource-browser-tone-models"><div class="resource-browser-empty">Could not load models: ${escapeHtml(error)}</div></div>`
-      : `<div class="resource-browser-tone-models"><div class="resource-browser-empty">Loading models...</div></div>`;
+      ? `<div class="resource-browser-tone-models"><div class="resource-browser-empty">${trHtml("tone3000.couldNotLoadModels", { error: escapeHtml(error) })}</div></div>`
+      : `<div class="resource-browser-tone-models"><div class="resource-browser-empty">${trHtml("common.loadingModels")}</div></div>`;
   }
 
   if (!models.length) {
-    return `<div class="resource-browser-tone-models"><div class="resource-browser-empty">No models available.</div></div>`;
+    return `<div class="resource-browser-tone-models"><div class="resource-browser-empty">${trHtml("tone3000.noModelsAvailable")}</div></div>`;
   }
 
   const previewState = view.previewState;
@@ -259,8 +260,8 @@ export function applyTone3000ModeUi(
     controls.favoritesTab.classList.toggle("active", favActive);
     controls.favoritesTab.setAttribute("aria-pressed", favActive ? "true" : "false");
     controls.favoritesTab.title = favoritesEnabled
-      ? "Show your Tone3000 favourites"
-      : "Sign in with Tone3000 to view your favourites";
+      ? tr("tone3000.showYourTone3000Favourites")
+      : tr("common.signInWithTone3000To");
   }
 
   if (controls.searchTab) {

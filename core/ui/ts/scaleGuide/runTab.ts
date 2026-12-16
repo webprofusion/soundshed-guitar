@@ -11,6 +11,7 @@
 
 import { escapeHtml } from "../utils.js";
 import type { ArpeggioNote, GuideRun, PickStroke, ProgressionBar, ScaleGuideView } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 const SLOT = 30;
 const LEFT = 30;
@@ -173,8 +174,8 @@ export function renderRunTabSvg(run: Pick<GuideRun, "notes" | "steps">, view: Sc
     const inner: string[] = [];
 
     if (bar) {
-      const where = bar.run ? `${bar.run}, ${bar.fretFrom === bar.fretTo ? `fret ${bar.fretFrom}` : `frets ${bar.fretFrom}–${bar.fretTo}`}` : "no run in this style";
-      inner.push(`<title>${escapeHtml(`${bar.name}: ${where}. Click to show it on the neck and hear it.`)}</title>`);
+      const where = bar.run ? `${bar.run}, ${bar.fretFrom === bar.fretTo ? `fret ${bar.fretFrom}` : tr("scaleGuide.frets2", { fretFrom: bar.fretFrom, fretTo: bar.fretTo })}` : "no run in this style";
+      inner.push(`<title>${escapeHtml(tr("scaleGuide.clickToShowItOn", { name: bar.name, where }))}</title>`);
       inner.push(`<rect class="sg-tab-bar-hit" x="${segment.from - 4}" y="${top + 1}" width="${segment.to - segment.from + 8}" height="${lineHeight - 2}" rx="6"/>`);
 
       if (segment.first) {
@@ -184,7 +185,7 @@ export function renderRunTabSvg(run: Pick<GuideRun, "notes" | "steps">, view: Sc
       }
 
       if (bar.count === 0) {
-        inner.push(`<text class="sg-tab-interval" x="${segment.from + SLOT}" y="${top + intervalRow}" text-anchor="middle">no run</text>`);
+        inner.push(`<text class="sg-tab-interval" x="${segment.from + SLOT}" y="${top + intervalRow}" text-anchor="middle">${trHtml("scaleGuide.noRun")}</text>`);
       }
     }
 

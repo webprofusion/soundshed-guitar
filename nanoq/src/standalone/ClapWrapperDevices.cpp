@@ -16,6 +16,7 @@
 #include "DeviceLatency.h"
 #include "detail/standalone/entry.h"
 #include "detail/standalone/standalone_host.h"
+#include "ui/UiText.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -126,8 +127,8 @@ std::string Start(sa::StandaloneHost& host, const ErrorCapture& errors)
         return {};
     }
 
-    return errors.Text().empty() ? std::string("Couldn't open the audio device.")
-                                 : "Couldn't open the audio device: " + errors.Text();
+    return errors.Text().empty() ? std::string(Tr("app.couldntOpenTheAudioDevice"))
+                                 : Tr("app.couldntOpenTheAudioDevice2", {{"text", errors.Text()}});
 }
 
 class ClapWrapperBackend final : public DeviceBackend
@@ -269,7 +270,7 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (out == nullptr)
         {
-            return "There is no MIDI system to send to.";
+            return Tr("app.thereIsNoMidiSystem");
         }
 
         // By name, as the inputs are: RtMidi's port numbers change as devices come and go.
@@ -278,16 +279,16 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (it == names.end())
         {
-            return "There is no MIDI output called " + name + ".";
+            return Tr("app.thereIsNoMidiOutput", {{"name", name}});
         }
 
         mMidiOutError.clear();
-        out->openPort(static_cast<unsigned int>(it - names.begin()), "Soundshed Nano Q");
+        out->openPort(static_cast<unsigned int>(it - names.begin()), Tr("app.soundshedNanoQ"));
 
         if (!out->isPortOpen())
         {
-            return mMidiOutError.empty() ? "Couldn't open " + name + "."
-                                         : "Couldn't open " + name + ": " + mMidiOutError;
+            return mMidiOutError.empty() ? Tr("app.couldntOpen", {{"name", name}})
+                                         : Tr("app.couldntOpen2", {{"name", name}, {"midiOutError", mMidiOutError}});
         }
 
         mMidiOutName = name;
@@ -324,7 +325,7 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (host == nullptr)
         {
-            return "The audio host is not running.";
+            return Tr("app.theAudioHostIsNot");
         }
 
         ErrorCapture errors(*host);
@@ -341,7 +342,7 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (chosen == RtAudio::Api::UNSPECIFIED)
         {
-            return "Couldn't switch to " + displayName + ".";
+            return Tr("app.couldntSwitchTo", {{"name", displayName}});
         }
 
         if (chosen == host->audioApi && host->rtaDac)
@@ -353,7 +354,7 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (host->audioApi != chosen)
         {
-            return "Couldn't switch to " + displayName + ".";
+            return Tr("app.couldntSwitchTo", {{"name", displayName}});
         }
 
         // The new driver's default devices, as clap-wrapper's window picks them.
@@ -374,7 +375,7 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (host == nullptr)
         {
-            return "The audio host is not running.";
+            return Tr("app.theAudioHostIsNot");
         }
 
         ErrorCapture errors(*host);
@@ -391,7 +392,7 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (it == devices.end())
         {
-            return "There is no device called " + name + ".";
+            return Tr("app.thereIsNoDeviceCalled", {{"name", name}});
         }
 
         if (input)
@@ -416,7 +417,7 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (host == nullptr)
         {
-            return "The audio host is not running.";
+            return Tr("app.theAudioHostIsNot");
         }
 
         ErrorCapture errors(*host);
@@ -434,7 +435,7 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (it == devices.end())
         {
-            return "There is no device called " + name + ".";
+            return Tr("app.thereIsNoDeviceCalled", {{"name", name}});
         }
 
         const auto device = *it; // the list may be rebuilt by what follows
@@ -453,12 +454,12 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (host == nullptr)
         {
-            return "The audio host is not running.";
+            return Tr("app.theAudioHostIsNot");
         }
 
         if (rate <= 0)
         {
-            return "That is not a sample rate.";
+            return Tr("app.thatIsNotASample");
         }
 
         ErrorCapture errors(*host);
@@ -472,12 +473,12 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (host == nullptr)
         {
-            return "The audio host is not running.";
+            return Tr("app.theAudioHostIsNot");
         }
 
         if (frames <= 0)
         {
-            return "That is not a buffer size.";
+            return Tr("app.thatIsNotABuffer");
         }
 
         ErrorCapture errors(*host);
@@ -492,7 +493,7 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (host == nullptr)
         {
-            return "The audio host is not running.";
+            return Tr("app.theAudioHostIsNot");
         }
 
         ErrorCapture errors(*host);
@@ -521,7 +522,7 @@ class ClapWrapperBackend final : public DeviceBackend
 
         if (host == nullptr)
         {
-            return "The audio host is not running.";
+            return Tr("app.theAudioHostIsNot");
         }
 
         // From "every port" to an explicit list the first time one is touched, as the wrapper's

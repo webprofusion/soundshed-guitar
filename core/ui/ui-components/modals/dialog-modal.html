@@ -1,8 +1,8 @@
 <div id="dialog-modal" class="modal dialog-modal modal-interrupt" style="display: none;">
       <div class="modal-content dialog-content" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
         <div class="modal-header">
-          <h3 id="dialog-title">Notice</h3>
-          <button class="modal-close" id="dialog-close" aria-label="Close">×</button>
+          <h3 id="dialog-title">{{app.notice}}</h3>
+          <button class="modal-close" id="dialog-close" aria-label="{{common.close}}">×</button>
         </div>
         <div class="modal-body">
           <p id="dialog-message" class="dialog-message"></p>
@@ -10,8 +10,8 @@
           <textarea id="dialog-textarea" class="dialog-input" rows="8" aria-labelledby="dialog-message" style="display: none;"></textarea>
         </div>
         <div class="modal-footer dialog-footer">
-          <button class="btn btn-secondary" id="dialog-cancel" type="button">Cancel</button>
-          <button class="btn btn-primary" id="dialog-ok" type="button">OK</button>
+          <button class="btn btn-secondary" id="dialog-cancel" type="button">{{common.cancel}}</button>
+          <button class="btn btn-primary" id="dialog-ok" type="button">{{common.ok}}</button>
         </div>
       </div>
     </div>

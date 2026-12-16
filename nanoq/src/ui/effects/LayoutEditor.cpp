@@ -13,6 +13,7 @@
 
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/EffectLayouts.h"
 #include "uiclient/NodeLabels.h"
 
@@ -140,7 +141,7 @@ void Shell::OpenLayoutEditorForEffectType(const std::string& effectType, LayoutE
 
         if (raw == mState.layouts.rawLayouts.end())
         {
-            ShowToast("That layout is not in the library", "", true);
+            ShowToast(Tr("layouts.thatLayoutIsNotIn"), "", true);
             return;
         }
 
@@ -233,7 +234,7 @@ void Shell::OpenLayoutEditorForEffectType(const std::string& effectType, LayoutE
 
     if (st->fromFactory)
     {
-        ShowToast("Editing a copy", "Factory layouts stay as they are; this saves as a layout of your own.", false);
+        ShowToast(Tr("layouts.editingACopy"), Tr("layouts.factoryLayoutsStayAsThey"), false);
     }
 }
 
@@ -249,8 +250,8 @@ void Shell::CloseLayoutEditor(bool ask)
     if (ask && st->Unsaved())
     {
         OpenConfirm(
-            "Close the layout designer?", "Your changes to this layout have not been saved.", "Discard changes",
-            [this] { CloseLayoutEditor(false); }, "Keep editing");
+            Tr("layouts.closeTheLayoutDesigner"), Tr("layouts.yourChangesToThisLayout"), Tr("layouts.discardChanges"),
+            [this] { CloseLayoutEditor(false); }, Tr("layouts.keepEditing"));
         return;
     }
 
@@ -358,11 +359,12 @@ void Shell::SyncLayoutEditor()
 
         if (exp.ok)
         {
-            ShowToast("Layout exported", exp.path, false);
+            ShowToast(Tr("layouts.layoutExported"), exp.path, false);
         }
         else if (exp.message != "Export cancelled")
         {
-            ShowToast("Export failed", exp.message.empty() ? "Could not export layout" : exp.message, true);
+            ShowToast(Tr("common.exportFailed"), exp.message.empty() ? Tr("layouts.couldNotExportLayout") : exp.message,
+                      true);
         }
     }
 
@@ -429,15 +431,15 @@ void Shell::SyncLayoutEditor()
                     detail += " \xC2\xB7 ";
                 }
 
-                detail += std::to_string(prepared.unmatchedControls) + " unmatched control" +
-                          (prepared.unmatchedControls == 1 ? "" : "s");
+                detail += Tr("layouts.unmatchedControls", {{"count", prepared.unmatchedControls}});
             }
 
-            ShowToast("Layout imported", detail, false);
+            ShowToast(Tr("common.layoutImported"), detail, false);
         }
         else if (imp.message != "Import cancelled")
         {
-            ShowToast("Import failed", imp.message.empty() ? "Could not import layout archive" : imp.message, true);
+            ShowToast(Tr("common.importFailed"),
+                      imp.message.empty() ? Tr("layouts.couldNotImportLayoutArchive") : imp.message, true);
         }
     }
 
@@ -457,19 +459,19 @@ void Shell::SyncLayoutEditor()
                 st->inLibrary = true;
                 st->fromFactory = false;
                 st->savedLayoutId = reply.layoutId;
-                ShowToast("Layout saved", st->draft.value("name", std::string()), false);
+                ShowToast(Tr("common.layoutSaved"), st->draft.value("name", std::string()), false);
             }
             else
             {
-                ShowToast("Layout not saved", reply.message.empty() ? "The engine could not write it" : reply.message,
-                          true);
+                ShowToast(Tr("layouts.layoutNotSaved2"),
+                          reply.message.empty() ? Tr("layouts.theEngineCouldNotWrite") : reply.message, true);
             }
         }
         else if (UiSession::Now() > st->saveDeadline)
         {
             st->saveSerial = -1;
             st->chromeDirty = true;
-            ShowToast("Layout not saved", "The engine did not answer", true);
+            ShowToast(Tr("layouts.layoutNotSaved2"), Tr("common.theEngineDidNotAnswer"), true);
         }
     }
 
@@ -583,7 +585,7 @@ void Shell::RebuildLayoutEditorCanvas()
                     area ? area->height : std::clamp(h - at.y - 8.0, 40.0, 160.0)};
         item.resize = LayoutEditorItem::Resize::Corner;
         item.placeholder = true;
-        item.caption = area ? "Standard controls (their area)" : "Standard controls";
+        item.caption = area ? Tr("layouts.standardControlsTheirArea") : Tr("common.standardControls");
         items.push_back(item);
     }
     else

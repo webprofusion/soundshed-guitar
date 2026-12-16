@@ -28,6 +28,7 @@ import type {
   SplitSpec,
 } from "./types.js";
 import { EffectGuids } from "../effectGuids.js";
+import { tr } from "../i18n.js";
 
 const SPLITTER_TYPE = EffectGuids.kSplitter;
 const MIXER_TYPE = EffectGuids.kMixer;
@@ -86,7 +87,7 @@ export class BuildRegistry {
     const alias = this.options.effectAliases?.get(name);
     const effect = this.byType.get(ref) ?? this.byName.get(name) ?? (alias ? this.byName.get(alias) : undefined);
     if (!effect) {
-      throw new ProposalError(`Unknown or ambiguous effect "${ref}"`);
+      throw new ProposalError(tr("toneBuilder.unknownOrAmbiguousEffect", { ref }));
     }
     return effect;
   }
@@ -106,10 +107,10 @@ export class BuildRegistry {
       }
     }
     if (!found) {
-      throw new ProposalError(`Resource not found or file missing: ${JSON.stringify(spec)}`);
+      throw new ProposalError(tr("toneBuilder.resourceNotFoundOrFile", { spec: JSON.stringify(spec) }));
     }
     if (found.type !== type) {
-      throw new ProposalError(`Resource ${found.id} is ${found.type}, the effect needs ${type}`);
+      throw new ProposalError(tr("toneBuilder.resourceIsTheEffectNeeds", { found: found.id, type: found.type, type2: type }));
     }
     if (custom) {
       return custom;
@@ -130,7 +131,7 @@ function paramValue(param: InventoryParameter, raw: number | string | boolean, w
   if (typeof raw === "string") {
     const index = (param.labels ?? []).findIndex((label) => label.toLowerCase() === raw.toLowerCase());
     if (index < 0) {
-      throw new ProposalError(`${where}: "${raw}" is not one of ${JSON.stringify(param.labels)}`);
+      throw new ProposalError(tr("toneBuilder.isNotOneOf", { where, raw, labels: JSON.stringify(param.labels) }));
     }
     value = param.min + index;
   }
@@ -138,14 +139,14 @@ function paramValue(param: InventoryParameter, raw: number | string | boolean, w
     value = value ? 1 : 0;
   }
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new ProposalError(`${where}: not a number`);
+    throw new ProposalError(tr("toneBuilder.notANumber", { where }));
   }
   const epsilon = 1e-9;
   if (value < param.min - epsilon || value > param.max + epsilon) {
-    throw new ProposalError(`${where}: ${value} outside ${param.min}..${param.max}`);
+    throw new ProposalError(tr("toneBuilder.outside", { where, value, min: param.min, max: param.max }));
   }
   if (param.labels && !Number.isInteger(value)) {
-    throw new ProposalError(`${where}: enum value ${value} is not an integer`);
+    throw new ProposalError(tr("toneBuilder.enumValueIsNotAn", { where, value }));
   }
   return value;
 }
@@ -163,7 +164,7 @@ function buildNode(item: NodeSpec, registry: BuildRegistry, nextId: () => string
     const wanted = item.preset.toLowerCase();
     const preset = effect.presets.find((p) => p.name.toLowerCase() === wanted);
     if (!preset) {
-      throw new ProposalError(`${effect.displayName} has no preset "${item.preset}" (has: ${effect.presets.map((p) => p.name).join(", ")})`);
+      throw new ProposalError(tr("toneBuilder.hasNoPresetHas", { name: effect.displayName, preset: item.preset, name2: effect.presets.map((p) => p.name).join(", ") }));
     }
     for (const [key, value] of Object.entries(preset.parameters ?? {})) {
       const param = byKey.get(key);
@@ -177,12 +178,12 @@ function buildNode(item: NodeSpec, registry: BuildRegistry, nextId: () => string
   for (const [key, value] of Object.entries(item.set ?? {})) {
     const param = byKey.get(key);
     if (!param) {
-      throw new ProposalError(`${effect.displayName} has no parameter "${key}" (has: ${[...byKey.keys()].join(", ")})`);
+      throw new ProposalError(tr("toneBuilder.hasNoParameterHas", { name: effect.displayName, key, keys: [...byKey.keys()].join(", ") }));
     }
     params[key] = paramValue(param, value, `${effect.displayName}.${key}`);
   }
   if (effect.requiresResource && !item.resource) {
-    throw new ProposalError(`${effect.displayName} needs a resource`);
+    throw new ProposalError(tr("toneBuilder.needsAResource", { name: effect.displayName }));
   }
   const resources: Array<{ resourceType: string; resourceId: string }> = [];
   let resourceName: string | null = null;
@@ -228,9 +229,9 @@ function buildChain(items: ChainItemSpec[], registry: BuildRegistry, nextId: () 
   };
   for (const item of items) {
     if (isSplit(item)) {
-      const splitter: BuiltNode = { id: nextId(), type: SPLITTER_TYPE, category: "utility", label: item.label ? `${item.label} split` : "Split", params: {} };
+      const splitter: BuiltNode = { id: nextId(), type: SPLITTER_TYPE, category: "utility", label: item.label ? `${item.label} split` : tr("common.split"), params: {} };
       const mixer: BuiltNode = {
-        id: nextId(), type: MIXER_TYPE, category: "utility", label: item.label ? `${item.label} mix` : "Mix",
+        id: nextId(), type: MIXER_TYPE, category: "utility", label: item.label ? `${item.label} mix` : tr("common.mix"),
         params: { masterLevel: item.masterLevel ?? 0 },
       };
       used.effects.add("Splitter").add("Mixer");
@@ -273,7 +274,7 @@ function buildChain(items: ChainItemSpec[], registry: BuildRegistry, nextId: () 
 export function validateGraph(graph: BuiltGraph, where: string): void {
   const ids = graph.nodes.map((n) => n.id);
   if (new Set(ids).size !== ids.length) {
-    throw new ProposalError(`${where}: duplicate node ids`);
+    throw new ProposalError(tr("toneBuilder.duplicateNodeIds", { where }));
   }
   const known = new Set(ids);
   for (const edge of graph.edges) {
@@ -301,7 +302,7 @@ export function validateGraph(graph: BuiltGraph, where: string): void {
     }
   }
   if (visited !== ids.length) {
-    throw new ProposalError(`${where}: the graph has a cycle`);
+    throw new ProposalError(tr("toneBuilder.theGraphHasACycle", { where }));
   }
   const reach = new Set(["__input__"]);
   for (let changed = true; changed;) {
@@ -315,10 +316,10 @@ export function validateGraph(graph: BuiltGraph, where: string): void {
   }
   const orphans = ids.filter((id) => !reach.has(id));
   if (orphans.length) {
-    throw new ProposalError(`${where}: nodes not reachable from the input: ${orphans.join(", ")}`);
+    throw new ProposalError(tr("toneBuilder.nodesNotReachableFromThe", { where, orphans: orphans.join(", ") }));
   }
   if (!reach.has("__output__")) {
-    throw new ProposalError(`${where}: the output is not reachable`);
+    throw new ProposalError(tr("toneBuilder.theOutputIsNotReachable", { where }));
   }
 }
 
@@ -337,17 +338,17 @@ export function graphHash(graph: BuiltGraph): string {
 export function buildPreset(collection: PresetCollection, spec: PresetSpec, registry: BuildRegistry): { preset: BuiltPreset; used: BuildUsage } {
   const presetId = uuidv5(`${collection.idScope}/${spec.idKey ?? spec.key}`);
   const used: UsageSets = { effects: new Set(), fxPresets: new Set(), resources: new Set() };
-  const scenesSpec = spec.scenes ?? [{ key: "main", title: "Main", chain: spec.chain ?? [] }];
+  const scenesSpec = spec.scenes ?? [{ key: "main", title: tr("common.main"), chain: spec.chain ?? [] }];
   const scenes = scenesSpec.map((sceneSpec) => {
     const sceneId = uuidv5(`${presetId}/scene/${sceneSpec.key}`);
     let counter = 0;
     const nextId = (): string => uuidv5(`${sceneId}/node/${counter++}`);
-    const input: BuiltNode = { id: "__input__", type: "input", category: "utility", label: "Input", params: { gainDb: 0 } };
-    const output: BuiltNode = { id: "__output__", type: "output", category: "utility", label: "Output", params: { gainDb: sceneSpec.outputGainDb ?? spec.outputGainDb ?? 0 } };
+    const input: BuiltNode = { id: "__input__", type: "input", category: "utility", label: tr("common.input"), params: { gainDb: 0 } };
+    const output: BuiltNode = { id: "__output__", type: "output", category: "utility", label: tr("common.output"), params: { gainDb: sceneSpec.outputGainDb ?? spec.outputGainDb ?? 0 } };
     const chain = buildChain(sceneSpec.chain, registry, nextId, used);
     const where = `${collection.slug ?? collection.idScope}/${spec.key}/${sceneSpec.key}`;
     if (!chain.first || !chain.last) {
-      throw new ProposalError(`${where}: the chain is empty`);
+      throw new ProposalError(tr("toneBuilder.theChainIsEmpty", { where }));
     }
     const graph: BuiltGraph = {
       nodes: [input, ...chain.nodes, output],

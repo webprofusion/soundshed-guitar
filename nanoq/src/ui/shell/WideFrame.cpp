@@ -11,6 +11,7 @@
 #include "ui/widgets/DragScroll.h"
 #include "ui/widgets/ControlSkin.h"
 
+#include "ui/UiText.h"
 #include "uiclient/Automation.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/PresetBrowse.h"
@@ -219,19 +220,19 @@ Ptr Shell::BuildStackTabs()
 
     if (mSplit)
     {
-        tabs.push_back(tab("PLAY", PlayShown(), PlayShown() ? mPage : Page::Chain));
+        tabs.push_back(tab(Tr("common.playCaps"), PlayShown(), PlayShown() ? mPage : Page::Chain));
     }
     else
     {
-        tabs.push_back(tab("CHAIN", mPage == Page::Chain, Page::Chain));
-        tabs.push_back(tab("EFFECT", mPage == Page::Effect, Page::Effect));
+        tabs.push_back(tab(TrUpper("app.chain"), mPage == Page::Chain, Page::Chain));
+        tabs.push_back(tab(TrUpper("common.effect"), mPage == Page::Effect, Page::Effect));
     }
 
-    tabs.push_back(tab("TONES", mPage == Page::Tones, Page::Tones));
+    tabs.push_back(tab(Tr("app.tonesCaps"), mPage == Page::Tones, Page::Tones));
 
     if (JamShown())
     {
-        tabs.push_back(tab("JAM", mPage == Page::Jam, Page::Jam));
+        tabs.push_back(tab(Tr("app.jamCaps"), mPage == Page::Jam, Page::Jam));
     }
 
     // The tuner and the looper (the rail's tools), then the gear.
@@ -245,7 +246,7 @@ Ptr Shell::BuildStackTabs()
     };
     std::vector<Ptr> row{HGap(8), Tight(tabs), Stretch(),
                          tool(
-                             "ui-tuner", "Tuner", false, [this] { OpenTuner(); },
+                             "ui-tuner", Tr("common.tuner"), false, [this] { OpenTuner(); },
                              [this](el::point at) {
                                  if (const auto target =
                                          guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
@@ -256,7 +257,7 @@ Ptr Shell::BuildStackTabs()
 
     if (LooperShown())
     {
-        row.insert(row.end(), {HGap(4), tool("ui-loop", "Looper", mLooperOpen, [this] { ToggleLooper(); })});
+        row.insert(row.end(), {HGap(4), tool("ui-loop", Tr("app.looper"), mLooperOpen, [this] { ToggleLooper(); })});
     }
 
     auto settings = std::make_shared<IconButton>(mTheme, mIcons, "ui-gear", IconButton::Look::Edged);
@@ -302,13 +303,13 @@ Ptr Shell::BuildTabBar()
     };
 
     // The tabs sit in the middle of the row whatever is beside them.
-    std::vector<Ptr> tabItems{tab("PLAY", play, play ? mPage : Page::Chain)};
+    std::vector<Ptr> tabItems{tab(Tr("common.playCaps"), play, play ? mPage : Page::Chain)};
 
-    tabItems.push_back(tab("TONES", mPage == Page::Tones, Page::Tones));
+    tabItems.push_back(tab(Tr("app.tonesCaps"), mPage == Page::Tones, Page::Tones));
 
     if (JamShown())
     {
-        tabItems.push_back(tab("JAM", mPage == Page::Jam, Page::Jam));
+        tabItems.push_back(tab(Tr("app.jamCaps"), mPage == Page::Jam, Page::Jam));
     }
 
     // No Presets tab, as in the web UI: the preset pill opens the presets.
@@ -332,7 +333,7 @@ Ptr Shell::BuildHeader()
     auto& commands = mSession.Commands();
 
     // Folded, only its chevron and CONTROLS are left (.control-bar.is-collapsed).
-    auto fold = std::make_shared<CollapseToggle>(mTheme, mIcons, "CONTROLS", ControlsCollapsed());
+    auto fold = std::make_shared<CollapseToggle>(mTheme, mIcons, Tr("app.controls"), ControlsCollapsed());
     fold->onClick = [this] { SetControlsCollapsed(!ControlsCollapsed()); };
 
     if (ControlsCollapsed())
@@ -378,7 +379,7 @@ Ptr Shell::BuildHeader()
 
         if (labelled)
         {
-            create->Size(66, 28).Label("NEW", 10.0f);
+            create->Size(66, 28).Label(TrUpper("common.new"), 10.0f);
         }
         else
         {
@@ -403,11 +404,11 @@ Ptr Shell::BuildHeader()
 
         if (saves)
         {
-            save->Label("SAVE", 10.0f).LabelPadding(16.0f);
+            save->Label(TrUpper("common.save"), 10.0f).LabelPadding(16.0f);
             saveAs = boxed("ui-save-as", [this] { SaveActivePreset(true); });
-            saveAs->Label("SAVE AS", 10.0f).LabelPadding(16.0f);
+            saveAs->Label(TrUpper("common.saveAs"), 10.0f).LabelPadding(16.0f);
             saveAs->Disabled(!havePreset);
-            saveAs->Tooltip("Save this preset as a new copy");
+            saveAs->Tooltip(Tr("presets.saveThisPresetAsA"));
         }
 
         auto random = boxed("ui-random", [this] { LoadRandomPreset(); });
@@ -428,7 +429,7 @@ Ptr Shell::BuildHeader()
 
         if (labelled)
         {
-            publish->Size(84, 28).Label("PUBLISH", 10.0f);
+            publish->Size(84, 28).Label(TrUpper("common.publish"), 10.0f);
         }
         else
         {
@@ -586,7 +587,7 @@ Ptr Shell::BuildPlayStage()
     // (.signal-path-bar.is-collapsed).
     if (mBuiltChainCollapsed)
     {
-        auto unfold = std::make_shared<CollapseToggle>(mTheme, mIcons, "SIGNAL CHAIN", true);
+        auto unfold = std::make_shared<CollapseToggle>(mTheme, mIcons, Tr("common.signalChainCaps"), true);
         unfold->onClick = [this] { SetChainCollapsed(false); };
         auto row = Over(FixedHeight(metrics::kCollapsedBarHeight, Row({HGap(4), Pad(0, 2, 0, 2, unfold), Stretch()})),
                         std::make_shared<StageBackdrop>(mTheme));
@@ -692,7 +693,7 @@ Ptr Shell::BuildDemoControls(float chooserWidth, bool withRepeat)
     const bool playing = mState.demo.playing;
 
     auto chooser = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    chooser->Size(chooserWidth, 26).Label(clip != nullptr ? clip->title : "Demo", 11.0f).Caret(true);
+    chooser->Size(chooserWidth, 26).Label(clip != nullptr ? clip->title : Tr("app.demo"), 11.0f).Caret(true);
     chooser->Disabled(clip == nullptr);
     chooser->onClick = [this] { OpenDemoClips(); };
     // A long clip name keeps to the chooser's width.
@@ -700,7 +701,7 @@ Ptr Shell::BuildDemoControls(float chooserWidth, bool withRepeat)
 
     auto play = ToolButton(mTheme, mIcons, playing ? "ui-stop" : "ui-play", [this] { PlayOrStopDemo(); }, 26.0f, 12.0f);
     play->Lit(playing).Disabled(clip == nullptr);
-    play->AccessName(playing ? "Stop demo" : "Play demo");
+    play->AccessName(playing ? Tr("app.stopDemo") : Tr("app.playDemo"));
 
     std::vector<Ptr> parts{chooserBox, HGap(4), play};
 
@@ -710,7 +711,7 @@ Ptr Shell::BuildDemoControls(float chooserWidth, bool withRepeat)
         auto loop = ToolButton(
             mTheme, mIcons, "ui-loop", [this, repeat] { mSession.Commands().SetSetting(kDemoRepeatSetting, !repeat); },
             26.0f, 14.0f);
-        loop->Lit(repeat).AccessName("Repeat demo");
+        loop->Lit(repeat).AccessName(Tr("app.repeatDemo"));
         parts.push_back(HGap(2));
         parts.push_back(loop);
     }
@@ -739,7 +740,7 @@ Ptr Shell::BuildTempoControls(bool withTap)
     if (withTap)
     {
         auto tap = std::make_shared<IconButton>(mTheme, mIcons, "");
-        tap->Size(40, 26).Label("TAP", 10.0f).Ink(mTheme.TextSecondary());
+        tap->Size(40, 26).Label(Tr("common.tap"), 10.0f).Ink(mTheme.TextSecondary());
         tap->onClick = [this] { TapTempo(); };
         auto metronome = ToolButton(mTheme, mIcons, "ui-metronome", [this] { OpenMetronome(); }, 26.0f, 15.0f);
         metronome->Ink(mTheme.TextSecondary());
@@ -754,8 +755,8 @@ Ptr Shell::BuildTempoControls(bool withTap)
         mTheme, mIcons, ticking ? "ui-stop" : "ui-play",
         [&commands, ticking] { commands.SetMetronomeEnabled(!ticking); }, 26.0f, 12.0f);
     tick->Lit(ticking);
-    tick->AccessName(ticking ? "Stop metronome" : "Start metronome");
-    tempo->AccessName(std::string("Tempo ") + bpm);
+    tick->AccessName(ticking ? Tr("common.stopMetronome") : Tr("common.startMetronome"));
+    tempo->AccessName(std::string(Tr("app.tempo")) + bpm);
 
     if (!withTap)
     {
@@ -780,7 +781,7 @@ std::vector<Ptr> Shell::BuildCaptureButtons(float size, bool labelled, bool with
         guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary))
     {
         auto rec = ToolButton(mTheme, mIcons, "ui-record", [this] { OpenRiffCapture(true); }, size, 14.0f);
-        rec->Ink(mTheme.Error()).AccessName("Record riff");
+        rec->Ink(mTheme.Error()).AccessName(Tr("app.recordRiff"));
 
         if (mWide)
         {
@@ -789,7 +790,7 @@ std::vector<Ptr> Shell::BuildCaptureButtons(float size, bool labelled, bool with
 
         if (labelled)
         {
-            rec->Label("Rec", 11.0f);
+            rec->Label(Tr("common.rec"), 11.0f);
         }
 
         buttons.push_back(rec);
@@ -814,7 +815,7 @@ std::shared_ptr<IconButton> Shell::BuildLoopButton(float size, bool labelled)
     }
 
     auto loop = ToolButton(mTheme, mIcons, "ui-loop", [this] { ToggleLooper(); }, size, 16.0f);
-    loop->Lit(mLooperOpen).AccessName("Looper");
+    loop->Lit(mLooperOpen).AccessName(Tr("app.looper"));
 
     if (mWide)
     {
@@ -823,7 +824,7 @@ std::shared_ptr<IconButton> Shell::BuildLoopButton(float size, bool labelled)
 
     if (labelled)
     {
-        loop->Label("Loop", 11.0f);
+        loop->Label(Tr("common.loop"), 11.0f);
     }
 
     if (!mLooperOpen && !mWide)
@@ -857,9 +858,9 @@ Ptr Shell::BuildWideFooter()
     };
 
     auto pads = tool("ui-pads", [this] { TogglePads(); });
-    pads->Lit(mPage == Page::Pads).AccessName("Setlists");
+    pads->Lit(mPage == Page::Pads).AccessName(Tr("app.setlists"));
     auto tuner = tool("ui-tuner", [this] { OpenTuner(); });
-    tuner->AccessName("Tuner");
+    tuner->AccessName(Tr("common.tuner"));
     tuner->onMenu = [this](el::point at) {
         if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
         {
@@ -867,7 +868,7 @@ Ptr Shell::BuildWideFooter()
         }
     };
     auto midi = tool("ui-midi", [this] { OpenMidiAutomation(); }); // MIDI & Automation
-    midi->AccessName("MIDI & Automation");
+    midi->AccessName(Tr("common.midiAutomation"));
 
     // The tools spelt out beside their icons once their group is 330 px wide, as the web UI's
     // (footer.css's container query).
@@ -875,9 +876,9 @@ Ptr Shell::BuildWideFooter()
 
     if (toolLabels)
     {
-        pads->Label("Setlists", 11.0f);
-        tuner->Label("Tuner", 11.0f);
-        midi->Label("MIDI", 11.0f);
+        pads->Label(Tr("app.setlists"), 11.0f);
+        tuner->Label(Tr("common.tuner"), 11.0f);
+        midi->Label(Tr("app.midi"), 11.0f);
     }
 
     // The tools in the web UI's order, Rec first as agreed: Rec, Setlists, Tuner, MIDI, Loop.
@@ -897,7 +898,7 @@ Ptr Shell::BuildWideFooter()
 
     // The demo's actions (#footer-demo-audio-actions-btn): the render's rate and Render WAV.
     auto actions = tool("ui-more", {}, 14.0f);
-    actions->AccessName("Demo audio actions");
+    actions->AccessName(Tr("audio.demoAudioActions"));
     actions->onClick = [this, a = actions.get()] { OpenDemoActions(a->Bounds()); };
 
     auto group = [groupWidth](Ptr content) { return FixedWidth(groupWidth, content); };

@@ -15,6 +15,7 @@
 
 import { postMessage, sendAnalyzeIrAlignment } from "./bridge.js";
 import type { ResourceRef } from "./types.js";
+import { tr } from "./i18n.js";
 
 /** An analysis takes well under a second; one not answered by then has failed. */
 export const IR_ALIGNMENT_TIMEOUT_MS = 20000;
@@ -69,7 +70,7 @@ export function requestIrAlignment(
   const timer = setTimeout(() => {
     if (pending?.id === id) {
       pending = null;
-      listener({ ok: false, error: "The engine did not answer" });
+      listener({ ok: false, error: tr("common.theEngineDidNotAnswer") });
     }
   }, IR_ALIGNMENT_TIMEOUT_MS);
   pending = { id, listener, timer };
@@ -154,7 +155,7 @@ export function applyIrAlignment(payload: Record<string, unknown>): boolean {
     return true;
   }
   const analysis = parseIrAlignment(payload);
-  listener(analysis ? { ok: true, analysis } : { ok: false, error: "No analysis came back" });
+  listener(analysis ? { ok: true, analysis } : { ok: false, error: tr("app.noAnalysisCameBack") });
   return true;
 }
 
@@ -224,7 +225,7 @@ function sendResponseRequest(request: ResponseRequest): void {
   const timer = setTimeout(() => {
     if (responseInFlight?.id === id) {
       responseInFlight = null;
-      request.listener({ ok: false, error: "The engine did not answer" });
+      request.listener({ ok: false, error: tr("common.theEngineDidNotAnswer") });
       sendQueuedResponseRequest();
     }
   }, IR_ALIGNMENT_RESPONSE_TIMEOUT_MS);
@@ -299,7 +300,7 @@ export function applyIrAlignmentResponse(payload: Record<string, unknown>): bool
     request.listener({ ok: false, error: payload.error });
   } else {
     const response = parseIrAlignmentResponse(payload);
-    request.listener(response ? { ok: true, response } : { ok: false, error: "No response came back" });
+    request.listener(response ? { ok: true, response } : { ok: false, error: tr("app.noResponseCameBack") });
   }
   sendQueuedResponseRequest();
   return true;

@@ -1,6 +1,7 @@
 #include "NanoQController.h"
 
 #include "automation/AutomationTypes.h"
+#include "ui/UiText.h"
 
 #include <clap/clap.h>
 
@@ -68,7 +69,7 @@ void NanoQController::BuildParameters()
 
     for (int i = static_cast<int>(customs.size()); i < guitarfx::kMaxCustomSlots; ++i)
     {
-        layout.emplace_back("custom._reserved_" + std::to_string(i), "Reserved " + std::to_string(i));
+        layout.emplace_back("custom._reserved_" + std::to_string(i), Tr("app.reserved", {{"value", i}}));
     }
 
     for (std::size_t i = static_cast<std::size_t>(stable); i < defaults.size(); ++i)

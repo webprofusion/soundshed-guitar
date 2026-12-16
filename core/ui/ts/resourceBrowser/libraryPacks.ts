@@ -15,6 +15,7 @@ import { groupCountLabel, renderGroupHeader, sharedCreator } from "./groupHeader
 import { getResourceCreator } from "./helpers.js";
 import { isThumbnailCandidate, libraryThumbnailAttr, libraryThumbnailSlot } from "./libraryThumbnails.js";
 import { LIBRARY_GROUP_PACKS_SETTING } from "./settings.js";
+import { tr, trHtml } from "../i18n.js";
 
 export interface LibraryPack {
   key: string;
@@ -60,7 +61,7 @@ export function packTitleFromNames(names: string[]): string {
   if (head.length >= 3 && head.length < first.length) {
     return head;
   }
-  return names.length > 1 ? `${first} + ${names.length - 1} more` : first;
+  return names.length > 1 ? tr("common.more", { value: first, count: names.length - 1 }) : first;
 }
 
 /**
@@ -74,7 +75,7 @@ export function libraryPackOf(resource: LibraryResource): LibraryPack | null {
   if (toneId) {
     // With no title of its own, a pack is named from its models once they are grouped.
     const title = (metadata.toneTitle || metadata.groupName || "").trim();
-    return title ? { key: `tone:${toneId}`, title } : { key: `tone:${toneId}`, title: "Untitled pack", untitled: true };
+    return title ? { key: `tone:${toneId}`, title } : { key: `tone:${toneId}`, title: tr("library.untitledPack"), untitled: true };
   }
   const archive = (metadata.factoryArchiveKey || "").trim();
   if (archive) {
@@ -211,9 +212,9 @@ export class LibraryPackGrouping {
 
   private renderSectionTabs(packKey: string, active: "models" | "details"): string {
     const keyAttr = escapeHtml(packKey);
-    const modelsTab = `<button class="resource-browser-tone-section-tab resource-browser-pack-section-tab${active === "models" ? " is-active" : ""}" type="button" role="tab" aria-selected="${active === "models" ? "true" : "false"}" data-pack-key="${keyAttr}" data-pack-section="models">Models</button>`;
-    const detailsTab = `<button class="resource-browser-tone-section-tab resource-browser-pack-section-tab${active === "details" ? " is-active" : ""}" type="button" role="tab" aria-selected="${active === "details" ? "true" : "false"}" data-pack-key="${keyAttr}" data-pack-section="details">Details</button>`;
-    return `<div class="resource-browser-tone-section-tabs" role="tablist" aria-label="Pack sections">${modelsTab}${detailsTab}</div>`;
+    const modelsTab = `<button class="resource-browser-tone-section-tab resource-browser-pack-section-tab${active === "models" ? " is-active" : ""}" type="button" role="tab" aria-selected="${active === "models" ? "true" : "false"}" data-pack-key="${keyAttr}" data-pack-section="models">${trHtml("common.models")}</button>`;
+    const detailsTab = `<button class="resource-browser-tone-section-tab resource-browser-pack-section-tab${active === "details" ? " is-active" : ""}" type="button" role="tab" aria-selected="${active === "details" ? "true" : "false"}" data-pack-key="${keyAttr}" data-pack-section="details">${trHtml("common.details")}</button>`;
+    return `<div class="resource-browser-tone-section-tabs" role="tablist" aria-label="${trHtml("library.packSections")}">${modelsTab}${detailsTab}</div>`;
   }
 
   private syncButton(enabled: boolean): void {

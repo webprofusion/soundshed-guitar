@@ -7,6 +7,7 @@
 
 import { escapeHtml } from "../utils.js";
 import { normalizeTagKey } from "./tagBar.js";
+import { tr, trHtml } from "../i18n.js";
 
 export interface TagPillController {
   getTags(): string[];
@@ -27,7 +28,7 @@ export interface TagPillInputOptions {
 }
 
 export function createTagPillInput(options: TagPillInputOptions): TagPillController {
-  const { container, placeholder = "Add tag…", restrictToSuggestions = false, onChange } = options;
+  const { container, placeholder = tr("common.addTag"), restrictToSuggestions = false, onChange } = options;
   let tags: string[] = [];
   let suggestions: string[] = options.suggestions ?? [];
   let highlightedIdx = -1;
@@ -64,7 +65,7 @@ export function createTagPillInput(options: TagPillInputOptions): TagPillControl
     listEl.innerHTML = tags
       .map(
         (tag) =>
-          `<span class="tag-pill-item" title="${escapeHtml(tag)}">${escapeHtml(tag)}<button type="button" class="tag-pill-remove" data-remove-tag="${escapeHtml(tag)}" aria-label="Remove ${escapeHtml(tag)}">×</button></span>`,
+          `<span class="tag-pill-item" title="${escapeHtml(tag)}">${escapeHtml(tag)}<button type="button" class="tag-pill-remove" data-remove-tag="${escapeHtml(tag)}" aria-label="${trHtml("common.remove2", { label: escapeHtml(tag) })}">×</button></span>`,
       )
       .join("");
   };

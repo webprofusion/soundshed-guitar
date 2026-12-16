@@ -3,6 +3,7 @@ import { showNotification } from "./notifications.js";
 import { postMessage } from "./bridge.js";
 import { uiState } from "./state.js";
 import type { CustomEffectLibrary, CustomEffectLibraryEntry } from "./types.js";
+import { tr } from "./i18n.js";
 
 export interface SaveCurrentCustomEffectRequest {
   id?: string;
@@ -49,7 +50,7 @@ export function handleCustomEffectLibrary(entries: CustomEffectLibrary): void {
 
 export function saveCustomEffectEntry(entry: CustomEffectLibraryEntry): void {
   if (!entry.id || !entry.name || !entry.baseEffectType || !entry.moduleResourceType || !entry.moduleResourceId) {
-    showNotification("Custom Effect entry is missing required fields");
+    showNotification(tr("customEffects.customEffectEntryIsMissing"));
     return;
   }
 
@@ -66,12 +67,12 @@ export function saveCustomEffectEntry(entry: CustomEffectLibraryEntry): void {
 
 export function saveCurrentCustomEffect(nodeId: string, entry: SaveCurrentCustomEffectRequest, applyToNode: boolean): void {
   if (!nodeId) {
-    showNotification("Custom Effect save failed", "Missing node id");
+    showNotification(tr("customEffects.customEffectSaveFailed"), tr("customEffects.missingNodeId"));
     return;
   }
 
   if (!entry.name.trim()) {
-    showNotification("Custom Effect save failed", "A name is required");
+    showNotification(tr("customEffects.customEffectSaveFailed"), tr("customEffects.aNameIsRequired"));
     return;
   }
 
@@ -90,17 +91,17 @@ export function saveCurrentCustomEffect(nodeId: string, entry: SaveCurrentCustom
 
 export function importGeneratedCustomEffect(nodeId: string, entry: ImportGeneratedCustomEffectRequest, applyToNode: boolean): void {
   if (!nodeId) {
-    showNotification("Generated Custom Effect import failed", "Missing node id");
+    showNotification(tr("customEffects.generatedCustomEffectImportFailed"), tr("customEffects.missingNodeId"));
     return;
   }
 
   if (!entry.name.trim()) {
-    showNotification("Generated Custom Effect import failed", "A name is required");
+    showNotification(tr("customEffects.generatedCustomEffectImportFailed"), tr("customEffects.aNameIsRequired"));
     return;
   }
 
   if (!entry.moduleData.trim()) {
-    showNotification("Generated Custom Effect import failed", "Generated module data is required");
+    showNotification(tr("customEffects.generatedCustomEffectImportFailed"), tr("customEffects.generatedModuleDataIsRequired"));
     return;
   }
 

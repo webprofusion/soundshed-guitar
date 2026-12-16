@@ -7,6 +7,7 @@ import { formatParamValue } from "./layoutRenderer.js";
 import { effectiveTaper } from "./paramTaper.js";
 import type { ParameterDef } from "./presetV2.js";
 import { escapeHtml } from "./utils.js";
+import { trHtml } from "./i18n.js";
 
 export function formatParamLabel(key: string): string {
   return key
@@ -76,7 +77,7 @@ export function buildDefaultParamControlsHtml(paramDefs: ParameterDef[], nodeId 
             <input class="node-param-toggle" type="checkbox" data-node-id="${escapeHtml(nodeId)}" data-param-key="${escapeHtml(p.key)}" ${checked ? "checked" : ""} disabled>
             <span class="toggle-slider"></span>
           </label>
-          <span class="node-param-value">${checked ? "On" : "Off"}</span>
+          <span class="node-param-value">${checked ? trHtml("common.on2") : trHtml("common.off")}</span>
         </div>`;
     }
 

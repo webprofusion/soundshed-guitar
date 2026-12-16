@@ -1,79 +1,79 @@
           <div class="equipment-tab-panel active" id="equipment-tab-settings">
 
-            <h2>Software Updates</h2>
+            <h2>{{settings.softwareUpdates}}</h2>
             <div class="settings-section">
-              <h3>Current Version</h3>
+              <h3>{{settings.currentVersion}}</h3>
               <div class="settings-row">
-                <label>Soundshed Guitar</label>
+                <label>{{common.soundshedGuitar}}</label>
                 <span id="current-version-display" class="version-display">—</span>
               </div>
             </div>
 
             <div class="settings-section">
-              <h3>App Updates</h3>
+              <h3>{{settings.appUpdates}}</h3>
               <div class="settings-row">
-                <label for="update-check-toggle">Check for updates on startup</label>
+                <label for="update-check-toggle">{{settings.checkForUpdatesOnStartup}}</label>
                 <label class="toggle-switch">
                   <input type="checkbox" id="update-check-toggle" checked />
                   <span class="toggle-slider"></span>
                 </label>
               </div>
-              <div class="settings-hint">Automatically checks if a new version of Soundshed Guitar is available.</div>
+              <div class="settings-hint">{{settings.automaticallyChecksIfANew}}</div>
             </div>
 
-            <h2 id="settings-tone3000-heading">Tone3000</h2>
+            <h2 id="settings-tone3000-heading">{{common.tone30002}}</h2>
             <div class="settings-section" id="settings-tone3000-section">
-              <h3>Tone3000 Account</h3>
+              <h3>{{settings.tone3000Account}}</h3>
               <div class="settings-row" id="tone3000-account-row">
-                <label>Account</label>
-                <button id="tone3000-oauth-signin" type="button">Sign in with Tone3000</button>
-                <button id="tone3000-oauth-cancel" type="button" class="secondary" hidden>Cancel</button>
-                <button id="tone3000-oauth-signout" type="button" class="secondary" hidden>Sign out</button>
+                <label>{{common.account}}</label>
+                <button id="tone3000-oauth-signin" type="button">{{common.signInWithTone3000}}</button>
+                <button id="tone3000-oauth-cancel" type="button" class="secondary" hidden>{{common.cancel}}</button>
+                <button id="tone3000-oauth-signout" type="button" class="secondary" hidden>{{common.signOut2}}</button>
               </div>
-              <div class="settings-hint" id="tone3000-account-status">Not signed in. Sign in with Tone3000 to view your Favourites.</div>
+              <div class="settings-hint" id="tone3000-account-status">{{settings.notSignedInSignIn}}</div>
               <div class="settings-row" id="tone3000-proxy-health-row">
-                <label for="tone3000-proxy-health-check">Soundshed API Health</label>
-                <button id="tone3000-proxy-health-check" type="button" class="secondary">Check API Health</button>
+                <label for="tone3000-proxy-health-check">{{settings.soundshedApiHealth}}</label>
+                <button id="tone3000-proxy-health-check" type="button" class="secondary">{{settings.checkApiHealth}}</button>
               </div>
-              <div class="settings-hint" id="tone3000-proxy-health-status">API health: not checked.</div>
+              <div class="settings-hint" id="tone3000-proxy-health-status">{{settings.apiHealthNotChecked}}</div>
             </div>
 
-            <h2 id="settings-library-tools-heading">Library</h2>
+            <h2 id="settings-library-tools-heading">{{common.library}}</h2>
             <div class="settings-section" id="settings-library-tools-section">
-              <h3>Export Presets &amp; Blends</h3>
+              <h3>{{settings.exportPresetsBlends}}</h3>
               <div class="settings-row">
-                <label for="library-export-resources">Resources</label>
+                <label for="library-export-resources">{{settings.resources}}</label>
                 <select id="library-export-resources">
-                  <option value="used" selected>Only resources used by presets</option>
-                  <option value="all">All resources in library</option>
+                  <option value="used" selected>{{settings.onlyResourcesUsedByPresets}}</option>
+                  <option value="all">{{settings.allResourcesInLibrary}}</option>
                 </select>
-                <button id="library-export-btn" type="button">Export Library</button>
+                <button id="library-export-btn" type="button">{{settings.exportLibrary}}</button>
                 <span class="settings-unit">.soundshed-library.zip</span>
               </div>
-              <div class="settings-hint">Exports your presets and every blend, plus IR/NAM files from the library based on the selected scope.</div>
+              <div class="settings-hint">{{settings.exportsYourPresetsAndEvery}}</div>
             </div>
 
             <div class="settings-section" id="settings-library-indexing-section">
-              <h3>Library Indexing</h3>
+              <h3>{{settings.libraryIndexing}}</h3>
               <div class="settings-row">
-                <label for="library-active-indexing-toggle">Active indexing</label>
+                <label for="library-active-indexing-toggle">{{settings.activeIndexing}}</label>
                 <label class="toggle-switch">
                   <input type="checkbox" id="library-active-indexing-toggle" />
                   <span class="toggle-slider"></span>
                 </label>
               </div>
-              <div class="settings-hint">Checks your model and IR folders for added, changed and removed files every few seconds while the standalone app is open. When off, folders are scanned at startup and when you choose Rescan.</div>
+              <div class="settings-hint">{{settings.checksYourModelAndIr}}</div>
             </div>
 
             <div class="settings-section" id="settings-riff-storage-section">
-              <h3>Riff Library Storage</h3>
+              <h3>{{settings.riffLibraryStorage}}</h3>
               <div class="settings-row">
-                <label for="riff-library-path">Library Path</label>
+                <label for="riff-library-path">{{settings.libraryPath}}</label>
                 <input type="text" id="riff-library-path" placeholder="C:\Users\you\Documents\SoundshedRiffs" />
-                <button id="riff-library-path-save" type="button">Set Path</button>
-                <button id="riff-library-refresh" type="button" class="secondary">Refresh</button>
+                <button id="riff-library-path-save" type="button">{{common.setPath}}</button>
+                <button id="riff-library-refresh" type="button" class="secondary">{{common.refresh}}</button>
               </div>
-              <div class="settings-hint">Sets where riff takes and riff metadata are stored on disk.</div>
+              <div class="settings-hint">{{settings.setsWhereRiffTakesAnd}}</div>
             </div>
 
           </div>

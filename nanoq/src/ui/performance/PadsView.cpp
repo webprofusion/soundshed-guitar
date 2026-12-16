@@ -11,6 +11,7 @@
 #include "ui/performance/PadWidgets.h"
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/PresetBrowse.h"
 
 #include <algorithm>
@@ -44,7 +45,8 @@ Ptr Shell::BuildPadsView()
 
     if (!effects && (activeIndex < 0 || activeIndex == setlistCount - 1))
     {
-        auto add = std::make_shared<Button>(mTheme, "Add bank", [this] { AddSetlistBank(); }, Button::Style::Plain);
+        auto add =
+            std::make_shared<Button>(mTheme, Tr("setlist.addBank"), [this] { AddSetlistBank(); }, Button::Style::Plain);
         add->TextSize(11.0f).MinWidth(80);
         header.push_back(FixedWidth(80, Middle(FixedHeight(30, add))));
     }
@@ -52,12 +54,12 @@ Ptr Shell::BuildPadsView()
     header.push_back(Stretch());
     header.push_back(modeSwitch);
     header.push_back(HGap(12));
-    auto padsLabel = std::make_shared<Text>(mTheme, "PADS", 11.0f, Weight::SemiBold);
+    auto padsLabel = std::make_shared<Text>(mTheme, TrUpper("setlist.pads"), 11.0f, Weight::SemiBold);
     padsLabel->Colour(mTheme.TextSecondary());
     header.push_back(FixedWidth(32, Middle(padsLabel)));
     header.push_back(HGap(8));
     auto count = std::make_shared<PickerField>(mTheme, mIcons);
-    count->AccessName("Pads");
+    count->AccessName(Tr("setlist.pads"));
     count->Set(std::to_string(padCount));
     count->onClick = [this, padCount, weak = std::weak_ptr<PickerField>(count)] {
         auto field = weak.lock();
@@ -118,7 +120,7 @@ void Shell::AddSetlistBank()
     const int bank = NextSetlistBank(mState.setlists);
     const auto* current = ActiveSetlist(mState);
     mPadsEditAfterCreate = current != nullptr ? current->id : std::string();
-    mSession.Commands().CreateSetlist("Bank " + std::to_string(bank), bank);
+    mSession.Commands().CreateSetlist(Tr("common.bank", {{"bank", bank}}), bank);
 }
 
 Ptr Shell::BuildSetlistBankStrip(bool compact)
@@ -179,7 +181,7 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
         // The bank's editor (.performance-bank-editor): its name, then Save, Cancel and Delete.
         if (!mPadsNameBox)
         {
-            auto [element, box] = el::input_box("Bank name", Font(Weight::Regular), 1.0f);
+            auto [element, box] = el::input_box(Tr("setlist.bankName"), Font(Weight::Regular), 1.0f);
             mPadsNameBox = box;
             mPadsNameElement = el::share(std::move(element));
             mPadsNameBox->set_text(setlist->name);
@@ -188,7 +190,7 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
         const std::string id = setlist->id;
         const std::optional<int> bank = setlist->bank;
         auto saveEdit = std::make_shared<Button>(
-            mTheme, "Save",
+            mTheme, Tr("common.save"),
             [this, id, bank] {
                 auto name = mPadsNameBox ? mPadsNameBox->get_utf8() : std::string();
                 const auto first = name.find_first_not_of(" 	");
@@ -196,7 +198,7 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
                 // A blank name is refused and the editor stays open (updateActiveSetlistDetails).
                 if (first == std::string::npos)
                 {
-                    ShowToast("Setlist name required", "Enter a setlist name.", true);
+                    ShowToast(Tr("setlist.setlistNameRequired"), Tr("setlist.enterASetlistName"), true);
                     return;
                 }
 
@@ -219,7 +221,7 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
             },
             Button::Style::Primary);
         auto cancel = std::make_shared<Button>(
-            mTheme, "Cancel",
+            mTheme, Tr("common.cancel"),
             [this] {
                 mPadsEditingId.clear();
                 mPadsNameBox.reset();
@@ -227,14 +229,15 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
             },
             Button::Style::Plain);
         auto remove = std::make_shared<Button>(
-            mTheme, "Delete",
+            mTheme, Tr("common.delete"),
             [this, id, name = setlist->name] {
-                OpenConfirm("Delete setlist", "Delete \"" + name + "\"?", "Delete", [this, id] {
-                    mSession.Commands().DeleteSetlist(id);
-                    mPadsEditingId.clear();
-                    mPadsNameBox.reset();
-                    Mark(kPage);
-                });
+                OpenConfirm(Tr("setlist.deleteSetlist"), Tr("common.delete4", {{"name", name}}), Tr("common.delete"),
+                            [this, id] {
+                                mSession.Commands().DeleteSetlist(id);
+                                mPadsEditingId.clear();
+                                mPadsNameBox.reset();
+                                Mark(kPage);
+                            });
             },
             Button::Style::Plain);
 
@@ -243,7 +246,7 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
             b->TextSize(compact ? 11.0f : 12.0f).MinWidth(compact ? 56 : 64);
         }
 
-        auto label = std::make_shared<Text>(mTheme, "NAME", 11.0f, Weight::SemiBold);
+        auto label = std::make_shared<Text>(mTheme, TrUpper("common.name"), 11.0f, Weight::SemiBold);
         label->Colour(mTheme.TextSecondary());
         auto field = Over(PadXY(10, 0, Middle(mPadsNameElement)),
                           el::share(Surface(mTheme.Input(), mTheme.BorderStrong(), 8.0f)));
@@ -260,9 +263,9 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
         // The builder counts its presets; the Performance tab, the paths its pads show.
         const std::string detail =
             compact     ? (filled > 0 ? std::to_string(filled) + (filled == 1 ? " preset" : " presets")
-                                      : std::string("Drag presets onto the pads"))
-            : paths > 0 ? std::to_string(std::min(padCount, paths)) + " of " + std::to_string(paths) + " paths visible"
-                        : std::string("No paths assigned");
+                                      : std::string(Tr("setlist.dragPresetsOntoThePads")))
+            : paths > 0 ? Tr("setlist.ofPathsVisible", {{"count", std::min(padCount, paths)}, {"total", paths}})
+                        : std::string(Tr("setlist.noPathsAssigned"));
         auto panel = std::make_shared<BankCurrent>(mTheme, SetlistBankLabel(setlist), setlist->name, detail, true);
         panel->compact = compact;
         panel->onEdit = [this, id = setlist->id] {
@@ -274,8 +277,8 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
     }
     else
     {
-        auto none = std::make_shared<BankCurrent>(mTheme, "No bank", "No setlist selected",
-                                                  "Create a bank to start assigning paths.", false);
+        auto none = std::make_shared<BankCurrent>(mTheme, Tr("common.noBank"), Tr("setlist.noSetlistSelected"),
+                                                  Tr("setlist.createABankToStart"), false);
         none->compact = compact;
         current = none;
     }
@@ -298,8 +301,8 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
     }
 
     const float gap = compact ? 8.0f : 11.0f;
-    return Row({step(activeIndex - 1, false, "First"), HGap(gap), Stretch(current, 1.0), HGap(gap),
-                step(activeIndex < 0 ? -1 : activeIndex + 1, true, "Last")});
+    return Row({step(activeIndex - 1, false, Tr("setlist.first")), HGap(gap), Stretch(current, 1.0), HGap(gap),
+                step(activeIndex < 0 ? -1 : activeIndex + 1, true, Tr("setlist.last"))});
 }
 
 Ptr Shell::BuildSetlistPadGrid(bool builder, int columns)
@@ -355,8 +358,7 @@ Ptr Shell::BuildSetlistPadGrid(bool builder, int columns)
                             SelectSetlistSlot(index);
                         }
 
-                        ShowToast("Hold to assign",
-                                  "Press and hold the save button to assign the current preset to this pad.", false);
+                        ShowToast(Tr("setlist.holdToAssign"), Tr("setlist.pressAndHoldTheSave"), false);
                     };
                 }
 
@@ -365,19 +367,20 @@ Ptr Shell::BuildSetlistPadGrid(bool builder, int columns)
 
                     if (!mState.activePresetId.empty())
                     {
-                        items.push_back(
-                            {"Save current preset here", false, false, [this, index] { AssignSetlistPad(index); }});
+                        items.push_back({Tr("setlist.saveCurrentPresetHere"), false, false,
+                                         [this, index] { AssignSetlistPad(index); }});
                     }
 
                     if (!presetId.empty())
                     {
-                        items.push_back({"Clear this pad", false, false, [this, index] { ClearSetlistPad(index); }});
+                        items.push_back(
+                            {Tr("setlist.clearThisPad"), false, false, [this, index] { ClearSetlistPad(index); }});
                     }
 
                     // Pad N calls up the setlist's Nth preset, whichever setlist is active.
                     if (guitarfx::uiclient::SetlistPadLearnTarget(mState.automation, index))
                     {
-                        items.push_back({"MIDI Learn\xE2\x80\xA6", false, false, [this, index, at] {
+                        items.push_back({Tr("common.midiLearn"), false, false, [this, index, at] {
                                              if (const auto target = guitarfx::uiclient::SetlistPadLearnTarget(
                                                      mState.automation, index))
                                              {
@@ -388,7 +391,7 @@ Ptr Shell::BuildSetlistPadGrid(bool builder, int columns)
 
                     if (!items.empty())
                     {
-                        OpenMenu("Pad " + std::to_string(index + 1), std::move(items));
+                        OpenMenu(Tr("common.pad", {{"index", index + 1}}), std::move(items));
                     }
                 };
 
@@ -430,10 +433,8 @@ Ptr Shell::BuildSetlistPadGrid(bool builder, int columns)
     }
     else
     {
-        pads =
-            EmptyState("No setlist selected",
-                       builder ? "Add a bank, then drag presets onto its pads."
-                               : "Create a setlist in the preset library, then return here for live path selection.");
+        pads = EmptyState(Tr("setlist.noSetlistSelected"),
+                          builder ? Tr("setlist.addABankThenDrag") : Tr("setlist.createASetlistInThe"));
     }
 
     return pads;
@@ -446,7 +447,7 @@ void Shell::AssignSetlistPad(int index, const std::string& dropped)
 
     if (setlist == nullptr || presetId.empty())
     {
-        ShowToast("No preset playing", "Load a preset to put on this pad.", false);
+        ShowToast(Tr("setlist.noPresetPlaying"), Tr("setlist.loadAPresetToPut"), false);
         return;
     }
 
@@ -460,14 +461,14 @@ void Shell::AssignSetlistPad(int index, const std::string& dropped)
 
     if (existing == presetId)
     {
-        ShowToast("Path unchanged", "Pad " + std::to_string(index + 1) + " already uses " + nameOf(presetId) + ".",
-                  false);
+        ShowToast(Tr("setlist.pathUnchanged"),
+                  Tr("setlist.padAlreadyUses", {{"index", index + 1}, {"presetId", nameOf(presetId)}}), false);
         return;
     }
 
     const auto assign = [this, id = setlist->id, index, presetId, name = nameOf(presetId)] {
         mSession.Commands().SetSetlistSlot(id, index, presetId);
-        ShowToast("Path saved", "Pad " + std::to_string(index + 1) + ": " + name, false);
+        ShowToast(Tr("setlist.pathSaved"), Tr("setlist.pad", {{"draftPadIndex", index + 1}, {"label", name}}), false);
     };
 
     if (existing.empty())
@@ -476,9 +477,10 @@ void Shell::AssignSetlistPad(int index, const std::string& dropped)
         return;
     }
 
-    OpenConfirm("Replace setlist path",
-                "Replace " + pad + " from \"" + nameOf(existing) + "\" to \"" + nameOf(presetId) + "\"?", "Replace",
-                assign);
+    OpenConfirm(
+        Tr("setlist.replaceSetlistPath"),
+        Tr("setlist.replaceFromTo", {{"pad", pad}, {"existing", nameOf(existing)}, {"presetId", nameOf(presetId)}}),
+        Tr("common.replace2"), assign);
 }
 
 void Shell::ClearSetlistPad(int index, bool confirm)
@@ -498,10 +500,12 @@ void Shell::ClearSetlistPad(int index, bool confirm)
     }
 
     const auto* summary = mState.FindPresetSummary(setlist->presetIds[static_cast<std::size_t>(index)]);
-    OpenConfirm("Clear pad assignment",
-                "Clear pad " + std::to_string(index + 1) + " assignment for \"" +
-                    (summary != nullptr ? summary->name : setlist->presetIds[static_cast<std::size_t>(index)]) + "\"?",
-                "Clear", [this, id = setlist->id, index] { mSession.Commands().SetSetlistSlot(id, index, {}); });
+    OpenConfirm(
+        Tr("setlist.clearPadAssignment"),
+        Tr("setlist.clearPadAssignmentFor",
+           {{"index", index + 1},
+            {"presetId", (summary != nullptr ? summary->name : setlist->presetIds[static_cast<std::size_t>(index)])}}),
+        Tr("common.clear"), [this, id = setlist->id, index] { mSession.Commands().SetSetlistSlot(id, index, {}); });
 }
 
 void Shell::MoveSetlistPad(int from, int to)

@@ -11,6 +11,7 @@ import {
 } from "./state.js";
 import { sendSignalPathNodeBypassUpdate } from "./commands.js";
 import { requestSignalPathRender } from "./render.js";
+import { tr } from "../i18n.js";
 export function applySignalPathNodeBypassState(node: GraphNode, preset: Preset, bypassed: boolean): void {
   sendSignalPathNodeBypassUpdate(node.id, preset.id, bypassed);
   (node as unknown as { bypassed?: boolean }).bypassed = bypassed;
@@ -36,9 +37,9 @@ export function applySignalPathNodeBypassState(node: GraphNode, preset: Preset, 
 
     toggle.classList.toggle("bypassed", bypassed);
     toggle.setAttribute("aria-checked", String(!bypassed));
-    toggle.title = bypassed ? "Enable effect" : "Bypass effect";
+    toggle.title = bypassed ? tr("effects.enableEffect") : tr("effects.bypassEffect");
     toggle.setAttribute("aria-label", toggle.title);
-    label.textContent = bypassed ? "Off" : "On";
+    label.textContent = bypassed ? tr("common.off") : tr("common.on2");
     shell.classList.toggle("is-bypassed", bypassed);
   }
 }

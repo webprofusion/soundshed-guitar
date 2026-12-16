@@ -1,4 +1,5 @@
 #include "uiclient/InputMode.h"
+#include "uiclient/Strings.h"
 
 namespace guitarfx::uiclient::input_mode
 {
@@ -50,7 +51,7 @@ std::optional<std::string> UnavailableReason(Mode mode, const InputCapabilities&
     {
         if (mode == Mode::DualMono && !(twoInputs && twoOutputs))
         {
-            return twoInputs ? "Needs a stereo output" : "Needs a stereo track";
+            return twoInputs ? Tr("audio.needsAStereoOutput") : Tr("audio.needsAStereoTrack");
         }
 
         return std::nullopt;
@@ -63,10 +64,10 @@ std::optional<std::string> UnavailableReason(Mode mode, const InputCapabilities&
 
     if (mode == Mode::DualMono && !(twoInputs && twoOutputs))
     {
-        return twoInputs ? "Needs two outputs" : "Needs two inputs and two outputs";
+        return twoInputs ? Tr("audio.needsTwoOutputs") : Tr("audio.needsTwoInputsAndTwo");
     }
 
-    return twoInputs ? std::nullopt : std::optional<std::string>("Needs a second input");
+    return twoInputs ? std::nullopt : std::optional<std::string>(Tr("audio.needsASecondInput"));
 }
 
 Mode Displayed(Mode current, const InputCapabilities& caps)
@@ -79,24 +80,24 @@ Presentation Present(Mode mode, const InputCapabilities& caps)
     switch (mode)
     {
     case Mode::Mono1:
-        return {"mono1", "Mono In 1", "Input 1 on both sides"};
+        return {"mono1", Tr("audio.monoIn1"), Tr("audio.input1OnBothSides")};
     case Mode::Mono2:
-        return {"mono2", "Mono In 2", "Input 2 on both sides"};
+        return {"mono2", Tr("audio.monoIn2"), Tr("audio.input2OnBothSides")};
     case Mode::MonoSum:
-        return {"monoSum", "Mono 1+2", "Inputs 1 and 2 summed"};
+        return {"monoSum", Tr("audio.mono12"), Tr("audio.inputs1And2Summed")};
     case Mode::DualMono:
-        return {"dualMono", "Dual mono", "A separate rig per input"};
+        return {"dualMono", Tr("common.dualMono"), Tr("audio.aSeparateRigPerInput")};
     case Mode::Stereo:
         break;
     }
 
     if (caps.hostControlled)
     {
-        return caps.inputChannels >= 2 ? Presentation{"stereo", "Track", "Stereo, as the track is"}
-                                       : Presentation{"mono", "Track", "Mono, as the track is"};
+        return caps.inputChannels >= 2 ? Presentation{"stereo", Tr("common.track"), Tr("audio.stereoAsTheTrackIs")}
+                                       : Presentation{"mono", Tr("common.track"), Tr("audio.monoAsTheTrackIs")};
     }
 
-    return {"stereo", "Stereo", "Input 1 left, input 2 right"};
+    return {"stereo", Tr("common.stereo"), Tr("audio.input1LeftInput2")};
 }
 
 namespace
@@ -130,7 +131,9 @@ bool FallsBack(Mode mode, const InputCapabilities& caps)
 
 std::string EffectiveName(const InputCapabilities& caps)
 {
-    return caps.effectiveMode == "stereo" ? "Stereo" : caps.effectiveMode == "dualMono" ? "Dual mono" : "Mono";
+    return caps.effectiveMode == "stereo"     ? Tr("common.stereo")
+           : caps.effectiveMode == "dualMono" ? Tr("common.dualMono")
+                                              : Tr("common.mono");
 }
 
 std::string StatusNote(Mode current, const InputCapabilities& caps)
@@ -142,23 +145,22 @@ std::string StatusNote(Mode current, const InputCapabilities& caps)
 
     if (const int shared = SharedPluginCount(caps); shared > 0)
     {
-        return std::to_string(shared) + " hosted plugin" + (shared == 1 ? "" : "s") + " hear" +
-               (shared == 1 ? "s" : "") + " both inputs: a plugin cannot be doubled up for dual mono.";
+        return Tr("audio.hostedPluginsHearBothInputs", {{"count", shared}});
     }
 
     if (caps.hostControlled)
     {
-        return "Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs.";
+        return Tr("audio.yourDawTrackDecidesMono");
     }
 
     if (caps.inputChannels < 2)
     {
-        return "The audio device has one input, so the chain runs in mono.";
+        return Tr("audio.theAudioDeviceHasOne");
     }
 
     if (current == Mode::DualMono && caps.outputChannels < 2)
     {
-        return "Dual mono needs two outputs, so both inputs are summed to mono.";
+        return Tr("audio.dualMonoNeedsTwoOutputs");
     }
 
     return {};
@@ -168,7 +170,7 @@ std::string Tooltip(Mode current, const InputCapabilities& caps)
 {
     const auto shown = Displayed(current, caps);
     const auto presentation = Present(shown, caps);
-    std::string text = "Input: " + presentation.name + ". " + presentation.description + ".";
+    std::string text = Tr("audio.input2", {{"name", presentation.name}, {"description", presentation.description}});
 
     if (FallsBack(shown, caps))
     {
@@ -179,7 +181,7 @@ std::string Tooltip(Mode current, const InputCapabilities& caps)
             c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
         }
 
-        text += " Running in " + running + ".";
+        text += Tr("audio.runningIn", {{"effectiveMode", running}});
     }
 
     if (const auto note = StatusNote(current, caps); !note.empty())

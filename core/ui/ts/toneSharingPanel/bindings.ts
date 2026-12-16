@@ -19,6 +19,7 @@ import { previewPreset } from "./preview.js";
 import { copyToneSharingShareLink } from "./shareLinks.js";
 import { browseState, toneSharingState } from "./state.js";
 import { isToneBuilderOffered } from "../toneBuilder/availability.js";
+import { tr } from "../i18n.js";
 
 function closeAdminMenus(feed: HTMLElement, except?: HTMLElement | null): void {
   feed.querySelectorAll<HTMLElement>(".tone-sharing-admin-menu.is-open").forEach((menu) => {
@@ -96,21 +97,21 @@ export function bindBrowseActions(): void {
       const pack = toneSharingState.installedPacks.find((entry) => entry.id === id);
       const presetCount = pack?.presetIds.length ?? 0;
       const resourceCount = pack?.resources.length ?? 0;
-      const archiveLine = pack?.archiveFileName ? `\nArchive: ${pack.archiveFileName}` : "";
+      const archiveLine = pack?.archiveFileName ? tr("toneSharing.archive", { archiveFileName: pack.archiveFileName }) : "";
       const confirmed = await showConfirm(
-        `Delete installed pack "${title}"?\nPresets in pack: ${presetCount}\nResources in pack: ${resourceCount}${archiveLine}\n\nAll presets from this pack will be removed. Resources still in use by other presets will be kept.`,
-        "Delete Installed Pack",
+        tr("toneSharing.deleteInstalledPackPresetsIn", { title, presetCount, resourceCount, archiveLine }),
+        tr("toneSharing.deleteInstalledPack"),
       );
       if (!confirmed) {
         return;
       }
 
       try {
-        setUploadStatus("Deleting installed pack...");
+        setUploadStatus(tr("toneSharing.deletingInstalledPack"));
         const removed = await deleteInstalledPackById(id);
-        setUploadStatus(`Installed pack deleted. Removed ${removed.length} preset(s).`);
+        setUploadStatus(tr("toneSharing.installedPackDeletedRemovedPreset", { count: removed.length }));
       } catch (error) {
-        setUploadStatus(`Delete failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.deleteFailed", { message: (error as Error).message }));
       }
       return;
     }
@@ -123,9 +124,9 @@ export function bindBrowseActions(): void {
     if (button.dataset.action === "view" && kind === "pack") {
       try {
         await viewPack(id);
-        setUploadStatus("Pack details loaded.");
+        setUploadStatus(tr("toneSharing.packDetailsLoaded"));
       } catch (error) {
-        setUploadStatus(`View failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.viewFailed", { message: (error as Error).message }));
       }
       return;
     }
@@ -137,12 +138,12 @@ export function bindBrowseActions(): void {
 
     if (button.dataset.action === "preview" && kind === "item") {
       const itemTitle = card.dataset.title ?? "";
-      const restoreBusy = setActionButtonBusy(button, "Previewing...");
+      const restoreBusy = setActionButtonBusy(button, tr("toneSharing.previewing"));
       try {
         await previewPreset(id, itemTitle);
-        setUploadStatus("Preset preview applied (not installed).");
+        setUploadStatus(tr("toneSharing.presetPreviewAppliedNotInstalled"));
       } catch (error) {
-        setUploadStatus(`Preview failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.previewFailed", { message: (error as Error).message }));
       } finally {
         restoreBusy();
       }
@@ -150,11 +151,11 @@ export function bindBrowseActions(): void {
     }
 
     if (button.dataset.action === "download") {
-      const restoreBusy = setActionButtonBusy(button, "Downloading...");
+      const restoreBusy = setActionButtonBusy(button, tr("toneSharing.downloading"));
       try {
         await downloadAsset(kind, id);
       } catch (error) {
-        setUploadStatus(`Download failed: ${(error as Error).message}`);
+        setUploadStatus(tr("common.downloadFailed2", { status: (error as Error).message }));
       } finally {
         restoreBusy();
       }
@@ -164,10 +165,10 @@ export function bindBrowseActions(): void {
     if (button.dataset.action === "share") {
       try {
         const link = await copyToneSharingShareLink({ kind, id });
-        setUploadStatus("Share link copied to clipboard.");
-        showNotification("Share link copied", link);
+        setUploadStatus(tr("toneSharing.shareLinkCopiedToClipboard"));
+        showNotification(tr("toneSharing.shareLinkCopied"), link);
       } catch (error) {
-        setUploadStatus(`Share failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.shareFailed", { message: (error as Error).message }));
       }
       return;
     }
@@ -179,29 +180,29 @@ export function bindBrowseActions(): void {
         if (!result) {
           return;
         }
-        setUploadStatus(`${kind === "item" ? "Preset" : "Pack"} ${action === "approve" ? "approved" : "rejected"}.${result.authorNotified ? " The creator was emailed." : ""}`);
+        setUploadStatus(`${kind === "item" ? tr("common.preset") : tr("common.pack")} ${action === "approve" ? "approved" : "rejected"}.${result.authorNotified ? tr("toneSharing.theCreatorWasEmailed") : ""}`);
         await loadBrowse({ force: true });
       } catch (error) {
-        setUploadStatus(`Moderation failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.moderationFailed", { message: (error as Error).message }));
       }
       return;
     }
 
     if (button.dataset.action === "feature") {
       const featured = button.dataset.featured !== "true";
-      const restoreBusy = setActionButtonBusy(button, featured ? "Featuring..." : "Unfeaturing...");
+      const restoreBusy = setActionButtonBusy(button, featured ? tr("toneSharing.featuring") : tr("toneSharing.unfeaturing"));
       try {
         await setFeatured({ kind, id }, featured);
         restoreBusy();
         syncFeatureToggleButton(button, featured);
         closeAdminMenus(feed);
-        setUploadStatus(featured ? "Featured on the home page." : "Removed from the home page.");
+        setUploadStatus(featured ? tr("toneSharing.featuredOnTheHomePage") : tr("toneSharing.removedFromTheHomePage"));
         if (browseState.mode === "items" || browseState.mode === "packs") {
           await loadBrowse({ force: true });
         }
       } catch (error) {
         restoreBusy();
-        setUploadStatus(`Feature change failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.featureChangeFailed", { message: (error as Error).message }));
       }
       return;
     }
@@ -220,27 +221,27 @@ export function bindBrowseActions(): void {
           await refreshAfterAdminChange();
         }
       } catch (error) {
-        setUploadStatus(`Delete failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.deleteFailed", { message: (error as Error).message }));
       }
       return;
     }
 
     if (button.dataset.action === "delete") {
       const title = card.querySelector(".tone-sharing-card-item-title")?.textContent?.trim() || `${kind} ${id}`;
-      const confirmed = await showConfirm(`Delete ${kind} "${title}"? This cannot be undone.`);
+      const confirmed = await showConfirm(tr("toneSharing.deleteThisCannotBeUndone", { kind, title }));
       if (!confirmed) {
         return;
       }
 
       try {
-        setUploadStatus(`Deleting ${kind === "item" ? "preset" : "pack"}...`);
+        setUploadStatus(tr("toneSharing.deleting", { noun: kind === "item" ? "preset" : "pack" }));
         await deleteAsset(kind, id);
-        setUploadStatus(`${kind === "item" ? "Preset" : "Pack"} deleted.`);
+        setUploadStatus(`${kind === "item" ? tr("common.preset") : tr("common.pack")} deleted.`);
         await loadMine();
         void loadBrowse({ force: true }).catch(() => {
         });
       } catch (error) {
-        setUploadStatus(`Delete failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.deleteFailed", { message: (error as Error).message }));
       }
     }
 

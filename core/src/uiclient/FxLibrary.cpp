@@ -3,6 +3,7 @@
 #include "dsp/EffectGuids.h"
 #include "uiclient/FxMarks.h"
 #include "uiclient/PresetBrowse.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 
@@ -42,7 +43,7 @@ std::vector<FxLibraryItem> BlendFxItems(const ClientState& state, const EffectPr
     {
         FxLibraryItem item;
         item.type = EffectGuids::kAmpNamBlend;
-        item.name = blend.name.empty() ? std::string("Custom Blend") : blend.name;
+        item.name = blend.name.empty() ? std::string(Tr("common.customBlend")) : blend.name;
         item.category = look.BlendCategory(blend.category);
         item.blendId = blend.id;
         item.requiresResource = true;
@@ -65,7 +66,7 @@ std::vector<FxLibraryItem> CustomEffectFxItems(const ClientState& state)
     {
         FxLibraryItem item;
         item.type = EffectGuids::kWasmHost;
-        item.name = entry.name.empty() ? std::string("Custom Effect") : entry.name;
+        item.name = entry.name.empty() ? std::string(Tr("common.customEffect")) : entry.name;
         item.category = entry.category.empty() ? std::string("utility") : entry.category;
         item.description = entry.description;
         item.thumbnailDataUrl = entry.thumbnailDataUrl;

@@ -12,6 +12,7 @@ import { clearPackDetail, viewPack } from "./packDetail.js";
 import { setBrowseLoaders } from "./refresh.js";
 import { browseState, toneSharingState } from "./state.js";
 import type { ToneSharingItem, ToneSharingPack } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 export async function loadBrowse(options: { force?: boolean } = {}): Promise<void> {
   const feed = element<HTMLElement>("tone-sharing-feed");
@@ -24,7 +25,7 @@ export async function loadBrowse(options: { force?: boolean } = {}): Promise<voi
   clearPackDetail();
   const hasCached = !options.force && hasFreshStandardBrowsePage(1);
   if (!hasCached) {
-    feed.innerHTML = `<div class="tone-sharing-status">Loading...</div>`;
+    feed.innerHTML = `<div class="tone-sharing-status">${trHtml("common.loading2")}</div>`;
   }
   resetBrowseCollections();
   // Every reply is checked against this, and rendered with it, before it is shown: switching tab
@@ -42,20 +43,20 @@ export async function loadBrowse(options: { force?: boolean } = {}): Promise<voi
       if (browseState.activeSharedTarget.kind === "item") {
         const itemResult = await apiFetch<{ item: ToneSharingItem }>(`/items/${encodeURIComponent(browseState.activeSharedTarget.id)}`);
         if (isStale()) return;
-        await renderFeedRows([buildSingleRow("Shared Preset", [itemResult.item], "item")], loadVersion);
+        await renderFeedRows([buildSingleRow(tr("toneSharing.sharedPreset"), [itemResult.item], "item")], loadVersion);
         if (isStale()) return;
-        setUploadStatus(`Opened shared preset: ${itemResult.item.title}`);
+        setUploadStatus(tr("toneSharing.openedSharedPreset", { title: itemResult.item.title }));
         return;
       }
 
       const packId = browseState.activeSharedTarget.id;
       const packResult = await apiFetch<{ pack: ToneSharingPack }>(`/packs/${encodeURIComponent(packId)}`);
       if (isStale()) return;
-      await renderFeedRows([buildSingleRow("Shared Pack", [packResult.pack], "pack")], loadVersion);
+      await renderFeedRows([buildSingleRow(tr("toneSharing.sharedPack"), [packResult.pack], "pack")], loadVersion);
       if (isStale()) return;
       await viewPack(packId);
       if (isStale()) return;
-      setUploadStatus(`Opened shared pack: ${packResult.pack.title}`);
+      setUploadStatus(tr("toneSharing.openedSharedPack", { title: packResult.pack.title }));
       return;
     }
 
@@ -76,7 +77,7 @@ export async function loadBrowse(options: { force?: boolean } = {}): Promise<voi
 
     if (browseState.mode === "review") {
       if (!isToneSharingAdmin()) {
-        feed.innerHTML = `<div class="tone-sharing-status">Admin access required.</div>`;
+        feed.innerHTML = `<div class="tone-sharing-status">${trHtml("toneSharing.adminAccessRequired")}</div>`;
         return;
       }
       const [items, packs] = await Promise.all([
@@ -85,8 +86,8 @@ export async function loadBrowse(options: { force?: boolean } = {}): Promise<voi
       ]);
       if (isStale()) return;
       await renderFeedRows([
-        buildSingleRow("Presets Awaiting Approval", items.items, "item"),
-        buildSingleRow("Packs Awaiting Approval", packs.packs, "pack"),
+        buildSingleRow(tr("toneSharing.presetsAwaitingApproval"), items.items, "item"),
+        buildSingleRow(tr("toneSharing.packsAwaitingApproval"), packs.packs, "pack"),
       ], loadVersion);
       return;
     }
@@ -94,7 +95,7 @@ export async function loadBrowse(options: { force?: boolean } = {}): Promise<voi
     await loadMine();
   } catch (error) {
     if (isStale()) return;
-    feed.innerHTML = `<div class="tone-sharing-status">Load failed: ${escapeHtml((error as Error).message)}</div>`;
+    feed.innerHTML = `<div class="tone-sharing-status">${trHtml("common.loadFailed", { message: escapeHtml((error as Error).message) })}</div>`;
   }
 }
 
@@ -116,7 +117,7 @@ export async function loadMine(): Promise<void> {
 
   if (!toneSharingState.user) {
     if (browseState.mode === "mine") {
-      feed.innerHTML = `<div class="tone-sharing-status">Sign in to view your content.</div>`;
+      feed.innerHTML = `<div class="tone-sharing-status">${trHtml("toneSharing.signInToViewYour")}</div>`;
     }
     return;
   }
@@ -131,13 +132,13 @@ export async function loadMine(): Promise<void> {
 
     if (showing && !isStale()) {
       await renderFeedRows([
-        buildSingleRow("My Presets on Tone Sharing", itemsData.items, "item"),
-        buildSingleRow("My Packs on Tone Sharing", packsData.packs, "pack")
+        buildSingleRow(tr("toneSharing.myPresetsOnToneSharing"), itemsData.items, "item"),
+        buildSingleRow(tr("toneSharing.myPacksOnToneSharing"), packsData.packs, "pack")
       ], loadVersion);
     }
   } catch (error) {
     if (showing && !isStale()) {
-      feed.innerHTML = `<div class="tone-sharing-status">Load failed: ${escapeHtml((error as Error).message)}</div>`;
+      feed.innerHTML = `<div class="tone-sharing-status">${trHtml("common.loadFailed", { message: escapeHtml((error as Error).message) })}</div>`;
     }
   }
 }

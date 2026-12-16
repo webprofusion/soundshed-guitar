@@ -17,12 +17,13 @@ import type { GraphNode } from "../../types.js";
 import { sendSignalPathNodeChannelMode } from "../commands.js";
 import { requestNodeParamsRefresh } from "../render.js";
 import { nodeParamsPanelElement } from "../state.js";
+import { tr, trHtml } from "../../i18n.js";
 
 const CHANNEL_MODES: ReadonlyArray<{ value: string; label: string }> = [
-  { value: "", label: "Follow" },
-  { value: "mono", label: "Mono (sum)" },
-  { value: "monoLeft", label: "Mono (left)" },
-  { value: "monoRight", label: "Mono (right)" },
+  { value: "", label: tr("effects.follow") },
+  { value: "mono", label: tr("effects.monoSum") },
+  { value: "monoLeft", label: tr("effects.monoLeft") },
+  { value: "monoRight", label: tr("effects.monoRight") },
 ];
 
 /** Input, output and splitter nodes pass what they are given; there is nothing to choose. */
@@ -42,7 +43,7 @@ export function renderChannelModeControl(node: GraphNode): string {
     `<option value="${escapeHtml(value)}"${value === current ? " selected" : ""}>${escapeHtml(label)}</option>`
   ).join("");
 
-  return `<select class="node-channel-mode-select" aria-label="Channels" title="How this effect takes a stereo input: follow it, or fold it to mono">${options}</select>`;
+  return `<select class="node-channel-mode-select" aria-label="${trHtml("common.channels")}" title="${trHtml("effects.howThisEffectTakesA")}">${options}</select>`;
 }
 
 export function bindChannelModeControl(node: GraphNode): void {

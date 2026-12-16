@@ -6,6 +6,7 @@
 // uiclient's DspDiagnostics and are redrawn a few times a second (bound with mLive, so a figure
 // that did not change costs nothing); a new set of rows rebuilds the page.
 
+#include "ui/UiText.h"
 #include "ui/shell/Shell.h"
 
 #include <algorithm>
@@ -176,9 +177,9 @@ Ptr Shell::BuildDspFigures()
                                       Rounded(mTheme.Text().opacity(0.05f), 6.0f, std::make_shared<el::element>())));
     };
 
-    auto figures =
-        Row({tile("DSP LOAD", &DspSnapshot::load, 120.0f), HGap(8), tile("PEAK LOAD", &DspSnapshot::peakLoad, 120.0f),
-             HGap(8), tile("I/O LATENCY", &DspSnapshot::latency, 190.0f), Stretch()});
+    auto figures = Row({tile(Tr("settings.dspLoadCaps"), &DspSnapshot::load, 120.0f), HGap(8),
+                        tile(Tr("settings.peakLoadCaps"), &DspSnapshot::peakLoad, 120.0f), HGap(8),
+                        tile(Tr("settings.iOLatencyCaps"), &DspSnapshot::latency, 190.0f), Stretch()});
     mDspFiguresShown = figures;
     return FixedHeight(46, figures);
 }
@@ -216,7 +217,7 @@ Ptr Shell::BuildDspDiagnostics(float width)
         auto t = std::make_shared<Text>(mTheme, "", 11.5f, Weight::SemiBold);
         t->Alignment(HAlign::Right);
         mLive.Bind(t, std::move(read), [this](Text& text, const std::pair<bool, int>& clip) {
-            text.Set(clip.first ? "Clipping (" + std::to_string(clip.second) + ")" : std::string("OK"));
+            text.Set(clip.first ? Tr("common.clipping", {{"clipCount", clip.second}}) : std::string(Tr("common.ok")));
             text.Colour(clip.first ? mTheme.Error() : mTheme.Success());
         });
         return t;
@@ -245,18 +246,19 @@ Ptr Shell::BuildDspDiagnostics(float width)
                                                })))}));
         };
 
-        auto t = std::make_shared<Text>(mTheme, "SIGNAL DIAGNOSTICS", 13.0f, Weight::SemiBold);
+        auto t = std::make_shared<Text>(mTheme, TrUpper("settings.signalDiagnostics"), 13.0f, Weight::SemiBold);
         t->Fixed(true);
-        auto status = std::make_shared<Text>(mTheme, "Enabled", 12.0f, Weight::Medium);
+        auto status = std::make_shared<Text>(mTheme, Tr("common.enabled"), 12.0f, Weight::Medium);
         status->Colour(mTheme.Success());
         parts.push_back(FixedHeight(24, Row({Middle(t), HGap(10), Middle(status), Stretch()})));
-        parts.push_back(FixedHeight(
-            18, Row({Middle(heading("", false)), FixedWidth(96, Middle(heading("Peak", true))),
-                     FixedWidth(96, Middle(heading("RMS", true))), FixedWidth(86, Middle(heading("Headroom", true))),
-                     FixedWidth(96, Middle(heading("Clip", true)))})));
+        parts.push_back(
+            FixedHeight(18, Row({Middle(heading("", false)), FixedWidth(96, Middle(heading(Tr("common.peak"), true))),
+                                 FixedWidth(96, Middle(heading(Tr("common.rms"), true))),
+                                 FixedWidth(86, Middle(heading(Tr("common.headroom"), true))),
+                                 FixedWidth(96, Middle(heading(Tr("common.clip"), true)))})));
         parts.push_back(rule());
-        parts.push_back(summaryRow("Input", &DspSnapshot::input));
-        parts.push_back(summaryRow("Output", &DspSnapshot::output));
+        parts.push_back(summaryRow(Tr("common.input"), &DspSnapshot::input));
+        parts.push_back(summaryRow(Tr("common.output"), &DspSnapshot::output));
         parts.push_back(VGap(12));
     }
 
@@ -278,17 +280,17 @@ Ptr Shell::BuildDspDiagnostics(float width)
         float width;
     };
 
-    std::vector<Column> columns = {{"Ch", &Row_::channels, 30.0f}, {"\xC2\xB5s", &Row_::time, 54.0f}};
+    std::vector<Column> columns = {{Tr("common.ch"), &Row_::channels, 30.0f}, {"\xC2\xB5s", &Row_::time, 54.0f}};
 
     if (!narrow)
     {
         columns.push_back({"%", &Row_::share, 44.0f});
-        columns.push_back({"Latency", &Row_::latency, 70.0f});
+        columns.push_back({Tr("common.latency"), &Row_::latency, 70.0f});
     }
 
-    columns.push_back({"Peak", &Row_::peak, 54.0f});
+    columns.push_back({Tr("common.peak"), &Row_::peak, 54.0f});
 
-    auto title = std::make_shared<Text>(mTheme, "PER-NODE DIAGNOSTICS", 13.0f, Weight::SemiBold);
+    auto title = std::make_shared<Text>(mTheme, TrUpper("settings.perNodeDiagnostics"), 13.0f, Weight::SemiBold);
     parts.push_back(FixedHeight(24, Middle(title)));
 
     // The preset's designed peak input beside what the input reaches now (.designed-peak-input-section).
@@ -301,28 +303,28 @@ Ptr Shell::BuildDspDiagnostics(float width)
                          Middle(cell([this, field] { return mDspSnapshot.*field; }, 11.5f, false, mTheme.Ink())),
                          Stretch()}));
         };
-        parts.push_back(metric("Preset Designed Peak Input:", &DspSnapshot::designedPeak));
-        parts.push_back(metric("Current Raw Input Peak (10s hold):", &DspSnapshot::rawPeak));
+        parts.push_back(metric(Tr("settings.presetDesignedPeakInput"), &DspSnapshot::designedPeak));
+        parts.push_back(metric(Tr("settings.currentRawInputPeak10s"), &DspSnapshot::rawPeak));
         parts.push_back(VGap(8));
     }
 
     if (mState.telemetry.frameCounter == 0)
     {
-        auto waiting = std::make_shared<Text>(mTheme, "Waiting for signal data.", 11.5f);
+        auto waiting = std::make_shared<Text>(mTheme, Tr("app.waitingForSignalData"), 11.5f);
         waiting->Colour(mTheme.TextMuted());
         parts.push_back(FixedHeight(28, Middle(waiting)));
         return Col(parts);
     }
 
     {
-        std::vector<Ptr> header = {Middle(heading("Node", false))};
+        std::vector<Ptr> header = {Middle(heading(Tr("common.node"), false))};
 
         for (const auto& c : columns)
         {
             header.push_back(FixedWidth(c.width, Middle(heading(c.title, true))));
         }
 
-        header.push_back(FixedWidth(52, Middle(heading("Clip", true))));
+        header.push_back(FixedWidth(52, Middle(heading(Tr("common.clip"), true))));
         parts.push_back(FixedHeight(18, Pad(6, 0, 6, 0, Row(header))));
         parts.push_back(rule());
     }

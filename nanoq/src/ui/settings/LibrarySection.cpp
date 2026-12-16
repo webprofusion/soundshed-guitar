@@ -8,6 +8,7 @@
 #include "ui/shell/Shell.h"
 
 #include "dsp/EffectGuids.h"
+#include "ui/UiText.h"
 #include "uiclient/EffectLayouts.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/LibraryManager.h"
@@ -181,24 +182,22 @@ Ptr Shell::BuildLibraryAdvancedSection(float textWidth)
 
     if (IsFeatureEnabled(mState, Feature::CompositeEffects))
     {
-        tabs.push_back({0, "Composite Effects"});
+        tabs.push_back({0, Tr("common.compositeEffects")});
     }
 
     if (IsFeatureEnabled(mState, Feature::BlendTools))
     {
-        tabs.push_back({1, "Blends"});
+        tabs.push_back({1, Tr("library.blends")});
     }
 
     if (IsFeatureEnabled(mState, Feature::EffectLayouts))
     {
-        tabs.push_back({2, "Effect Layouts"});
+        tabs.push_back({2, Tr("common.effectLayouts")});
     }
 
     if (tabs.empty())
     {
-        auto empty = std::make_shared<Text>(
-            mTheme, "Enable Composite Effects, Blend Tools, or Effect Layout Editor in Features to manage them here.",
-            11.5f);
+        auto empty = std::make_shared<Text>(mTheme, Tr("library.enableCompositeEffectsBlendTools"), 11.5f);
         empty->Colour(mTheme.TextMuted());
         return Rounded(mTheme.Card(), 8.0f, Pad(16, 14, 16, 14, FixedHeight(36, Middle(empty))));
     }
@@ -244,7 +243,7 @@ Ptr Shell::BuildLibraryAdvancedSection(float textWidth)
 
     if (!ui.advancedSearchBox)
     {
-        auto [element, box] = el::input_box("Search\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+        auto [element, box] = el::input_box(Tr("library.search"), Font(Weight::Regular), 1.0f);
         ui.advancedSearchBox = box;
         ui.advancedSearchElement = el::share(std::move(element));
         ui.advancedSearchBox->on_text = [this](std::string_view typed) {
@@ -277,12 +276,12 @@ Ptr Shell::BuildLibraryAdvancedSection(float textWidth)
     if (mLibraryAdvancedTab == 0)
     {
         auto newBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        newBtn->Size(118, 32).Label("+ New Composite", 11.5f);
+        newBtn->Size(118, 32).Label(Tr("common.newComposite"), 11.5f);
         newBtn->onClick = [this] { StartNewComposite(); };
 
         auto fromChainBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        fromChainBtn->Size(124, 32).Label("Save Preset As…", 11.5f);
-        fromChainBtn->Tooltip("Save the current preset's signal chain as a composite effect");
+        fromChainBtn->Size(124, 32).Label(Tr("library.savePresetAs"), 11.5f);
+        fromChainBtn->Tooltip(Tr("library.saveTheCurrentPresetsSignal"));
         fromChainBtn->onClick = [this] { SaveCurrentPresetAsComposite(); };
 
         column.push_back(FixedHeight(32, Row({Stretch(search, 1.0), HGap(8), newBtn, HGap(6), fromChainBtn})));
@@ -318,7 +317,7 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
 
         if (used)
         {
-            auto pill = text("IN USE", 9.0f, mTheme.Accent(), Weight::SemiBold);
+            auto pill = text(TrUpper("common.inUse2"), 9.0f, mTheme.Accent(), Weight::SemiBold);
             pill->Fixed(true);
             cells.push_back(HGap(8));
             cells.push_back(pill);
@@ -329,8 +328,8 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
     };
     const auto deleteButton = [this](bool used, std::function<void()> onConfirm) {
         auto del = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        del->Size(68, 26).Label("Delete", 11.0f).Disabled(used);
-        del->Tooltip(used ? "In use — remove from presets or signal chain before deleting" : "Delete");
+        del->Size(68, 26).Label(Tr("common.delete"), 11.0f).Disabled(used);
+        del->Tooltip(used ? Tr("composites.inUseRemoveFromPresets") : Tr("common.delete"));
         del->onClick = std::move(onConfirm);
         return del;
     };
@@ -366,23 +365,21 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
 
         if (filtered.empty())
         {
-            rows.push_back(FixedHeight(
-                44,
-                Middle(text(
-                    queryLower.empty()
-                        ? "No composite effects defined yet. Click + New Composite or save any preset as a composite."
-                        : "No composite effects match your search.",
-                    11.5f, mTheme.TextMuted()))));
+            rows.push_back(FixedHeight(44, Middle(text(queryLower.empty() ? Tr("library.noCompositeEffectsDefinedYet")
+                                                                          : Tr("library.noCompositeEffectsMatchYour"),
+                                                       11.5f, mTheme.TextMuted()))));
         }
 
         for (const auto* c : filtered)
         {
             const bool used = IsCompositeInUse(mState, c->id);
             const std::size_t resCount = c->definition.exposedResources.size();
-            std::string meta =
-                (c->category.empty() ? std::string("custom") : c->category) + " \xC2\xB7 " +
-                std::to_string(c->effectCount) + " effects \xC2\xB7 " + std::to_string(c->paramCount) + " params" +
-                (resCount > 0 ? (" \xC2\xB7 " + std::to_string(resCount) + " resources") : std::string());
+            std::string meta = Tr(
+                "library.effectsParams",
+                {{"category", (c->category.empty() ? std::string("custom") : c->category)},
+                 {"effectCount", c->effectCount},
+                 {"paramCount", c->paramCount},
+                 {"resCount", (resCount > 0 ? (Tr("library.resources", {{"resCount", resCount}})) : std::string())}});
             std::vector<Ptr> info{titleRow(c->name, used), FixedHeight(16, text(meta, 11.0f, mTheme.TextSecondary()))};
 
             if (!c->description.empty())
@@ -393,15 +390,16 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
             const std::string id = c->id;
             const std::string name = c->name;
             auto editBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-            editBtn->Size(56, 26).Label("Edit", 11.0f);
+            editBtn->Size(56, 26).Label(Tr("common.edit"), 11.0f);
             editBtn->onClick = [this, id] { OpenCompositeForEdit(id); };
 
             auto cloneBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-            cloneBtn->Size(60, 26).Label("Clone", 11.0f);
+            cloneBtn->Size(60, 26).Label(Tr("common.clone"), 11.0f);
             cloneBtn->onClick = [this, id] { CloneComposite(id); };
 
             auto del = deleteButton(used, [this, id, name] {
-                OpenConfirm("Delete Composite Effect", "Delete \"" + name + "\"? This cannot be undone.", "Delete",
+                OpenConfirm(Tr("library.deleteCompositeEffect"),
+                            Tr("common.deleteThisCannotBeUndone", {{"riffTitle", name}}), Tr("common.delete"),
                             [this, id] { mSession.Commands().DeleteCompositeDefinition(id); });
             });
             rows.push_back(Pad(0, 6, 0, 6,
@@ -437,18 +435,20 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
 
         if (filtered.empty())
         {
-            rows.push_back(FixedHeight(
-                44, Middle(text(queryLower.empty() ? "No blends defined yet." : "No blends match your search.", 11.5f,
-                                mTheme.TextMuted()))));
+            rows.push_back(FixedHeight(44, Middle(text(queryLower.empty() ? Tr("blends.noBlendsDefinedYet")
+                                                                          : Tr("blends.noBlendsMatchYourSearch"),
+                                                       11.5f, mTheme.TextMuted()))));
         }
 
         for (const auto* b : filtered)
         {
             const bool used = IsBlendInUse(mState, b->id);
-            std::string meta = (b->factory ? std::string("Factory \xC2\xB7 ") : std::string()) +
-                               (b->category.empty() ? std::string("amp") : b->category) + " \xC2\xB7 " +
-                               std::to_string(b->modelCount) + " models \xC2\xB7 " +
-                               std::to_string(b->parameters.size()) + " params \xC2\xB7 " + b->blendMode;
+            std::string meta = Tr("library.modelsParams",
+                                  {{"factory", (b->factory ? std::string(Tr("common.factory2")) : std::string())},
+                                   {"category", (b->category.empty() ? std::string("amp") : b->category)},
+                                   {"modelCount", b->modelCount},
+                                   {"count", b->parameters.size()},
+                                   {"blendMode", b->blendMode}});
             std::vector<Ptr> info{titleRow(b->name.empty() ? b->id : b->name, used),
                                   FixedHeight(16, text(meta, 11.0f, mTheme.TextSecondary()))};
 
@@ -464,8 +464,8 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
                 const std::string id = b->id;
                 const std::string name = b->name.empty() ? b->id : b->name;
                 auto del = deleteButton(used, [this, id, name] {
-                    OpenConfirm("Delete Blend", "Delete blend \"" + name + "\"? This cannot be undone.", "Delete",
-                                [this, id] { mSession.Commands().DeleteBlendDefinition(id); });
+                    OpenConfirm(Tr("common.deleteBlend"), Tr("blends.deleteBlendThisCannotBe", {{"original", name}}),
+                                Tr("common.delete"), [this, id] { mSession.Commands().DeleteBlendDefinition(id); });
                 });
                 rowCells.push_back(HGap(12));
                 rowCells.push_back(Middle(del));
@@ -509,9 +509,9 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
 
         if (filtered.empty())
         {
-            rows.push_back(FixedHeight(
-                44, Middle(text(queryLower.empty() ? "No effect layouts defined yet." : "No layouts match your search.",
-                                11.5f, mTheme.TextMuted()))));
+            rows.push_back(FixedHeight(44, Middle(text(queryLower.empty() ? Tr("library.noEffectLayoutsDefinedYet")
+                                                                          : Tr("layouts.noLayoutsMatchYourSearch"),
+                                                       11.5f, mTheme.TextMuted()))));
         }
 
         for (const auto* entry : filtered)
@@ -524,10 +524,14 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
             char dims[48];
             std::snprintf(dims, sizeof(dims), "%d\xC3\x97%d", static_cast<int>(std::round(l.dimensions.width)),
                           static_cast<int>(std::round(l.dimensions.height)));
-            std::string meta = effectName + (l.blendId.empty() ? std::string() : " \xE2\x80\x94 blend: " + l.blendId) +
-                               " \xC2\xB7 " + std::to_string(l.controls.size()) + " controls \xC2\xB7 " + dims +
-                               (entry->isDefault ? " \xC2\xB7 Default" : "") +
-                               (entry->isFactory ? " \xC2\xB7 Factory" : "");
+            std::string meta =
+                Tr("library.controls",
+                   {{"effectName", effectName},
+                    {"blendId", (l.blendId.empty() ? std::string() : Tr("common.blend2", {{"blendId", l.blendId}}))},
+                    {"count", l.controls.size()},
+                    {"dims", dims},
+                    {"isDefault", (entry->isDefault ? Tr("library.default") : "")},
+                    {"isFactory", (entry->isFactory ? Tr("common.factory3") : "")}});
             std::vector<Ptr> col{titleRow(layoutName, used),
                                  FixedHeight(16, text(meta, 11.0f, mTheme.TextSecondary()))};
 
@@ -539,8 +543,9 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
                 const std::string blendId = l.blendId;
                 const std::string layoutId = entry->layoutId;
                 auto del = deleteButton(used, [this, effectType, blendId, layoutId, layoutName] {
-                    OpenConfirm("Delete Layout", "Delete layout \"" + layoutName + "\"? This cannot be undone.",
-                                "Delete", [this, effectType, blendId, layoutId] {
+                    OpenConfirm(Tr("common.deleteLayout"),
+                                Tr("common.deleteLayoutThisCannotBe", {{"name", layoutName}}), Tr("common.delete"),
+                                [this, effectType, blendId, layoutId] {
                                     mSession.Commands().DeleteEffectLayout(effectType, blendId, layoutId);
                                 });
                 });
@@ -642,7 +647,7 @@ void Shell::SaveCurrentPresetAsComposite()
 {
     if (!mState.activePreset)
     {
-        ShowToast("No active preset", "Load or build a signal chain first.", true);
+        ShowToast(Tr("common.noActivePreset"), Tr("composites.loadOrBuildASignal"), true);
         return;
     }
 
@@ -660,7 +665,7 @@ void Shell::SaveCurrentPresetAsComposite()
 
     if (effectCount == 0)
     {
-        ShowToast("Signal chain is empty", "Add at least one effect before saving as a composite.", true);
+        ShowToast(Tr("composites.signalChainIsEmpty"), Tr("composites.addAtLeastOneEffect"), true);
         return;
     }
 
@@ -668,8 +673,9 @@ void Shell::SaveCurrentPresetAsComposite()
     const bool alreadyComp = mState.activePreset->composite.has_value();
     meta.id = alreadyComp ? mState.activePreset->id : std::string();
     meta.name = alreadyComp ? mState.activePreset->name
-                            : (mState.activePreset->name.empty() ? "New Composite Effect"
-                                                                 : (mState.activePreset->name + " Composite"));
+                            : (mState.activePreset->name.empty()
+                                   ? Tr("composites.newCompositeEffect")
+                                   : (Tr("common.composite", {{"name", mState.activePreset->name}})));
     meta.category = alreadyComp ? mState.activePreset->composite->effectCategory : "channel";
     meta.description = mState.activePreset->description;
     meta.author = mState.activePreset->author;
@@ -684,7 +690,7 @@ void Shell::SaveCurrentPresetAsComposite()
     mCompositeEditorTab = 1;
     mSession.Commands().SaveActiveAsComposite(meta, !alreadyComp);
     OpenCompositeEditorSettings();
-    ShowToast("Saved as Composite Effect", meta.name, false);
+    ShowToast(Tr("composites.savedAsCompositeEffect"), meta.name, false);
 }
 
 void Shell::SaveActiveCompositePreset(bool saveAsNew)
@@ -703,13 +709,14 @@ void Shell::SaveActiveCompositePreset(bool saveAsNew)
     {
         if (ep.paramId.empty())
         {
-            ShowToast("Cannot save composite", "Every exposed parameter needs a Param ID.", true);
+            ShowToast(Tr("library.cannotSaveComposite"), Tr("composites.everyExposedParameterNeedsA"), true);
             return;
         }
 
         if (!seenParams.insert(ep.paramId).second)
         {
-            ShowToast("Cannot save composite", "Duplicate exposed parameter ID: " + ep.paramId, true);
+            ShowToast(Tr("library.cannotSaveComposite"),
+                      Tr("library.duplicateExposedParameterId", {{"paramId", ep.paramId}}), true);
             return;
         }
     }
@@ -720,20 +727,21 @@ void Shell::SaveActiveCompositePreset(bool saveAsNew)
     {
         if (er.resourceId.empty())
         {
-            ShowToast("Cannot save composite", "Every exposed resource needs a Resource ID.", true);
+            ShowToast(Tr("library.cannotSaveComposite"), Tr("composites.everyExposedResourceNeedsA"), true);
             return;
         }
 
         if (!seenRes.insert(er.resourceId).second)
         {
-            ShowToast("Cannot save composite", "Duplicate exposed resource ID: " + er.resourceId, true);
+            ShowToast(Tr("library.cannotSaveComposite"),
+                      Tr("library.duplicateExposedResourceId", {{"resourceId", er.resourceId}}), true);
             return;
         }
     }
 
     guitarfx::CompositeEffectDefinition meta;
     meta.id = saveAsNew ? std::string() : preset.id;
-    meta.name = preset.name.empty() ? "Untitled" : preset.name;
+    meta.name = preset.name.empty() ? Tr("common.untitled") : preset.name;
     meta.category = spec.effectCategory.empty() ? "channel" : spec.effectCategory;
     meta.description = preset.description;
     meta.author = preset.author;
@@ -742,7 +750,7 @@ void Shell::SaveActiveCompositePreset(bool saveAsNew)
     meta.exposedResources = spec.exposedResources;
 
     mSession.Commands().SaveActiveAsComposite(meta, saveAsNew);
-    ShowToast("Composite saved", meta.name, false);
+    ShowToast(Tr("common.compositeSaved"), meta.name, false);
 }
 
 void Shell::OpenCompositeEditorSettings()
@@ -785,8 +793,7 @@ void Shell::OpenCompositeLayoutDesigner()
 
     if (!inLibrary)
     {
-        ShowToast("Save composite first",
-                  "Save the composite so its exposed controls are registered, then design its layout.", true);
+        ShowToast(Tr("composites.saveCompositeFirst"), Tr("composites.saveTheCompositeSoIts"), true);
         return;
     }
 
@@ -846,10 +853,10 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
 
     std::vector<Ptr> col;
 
-    auto heading = text("Composite: " + preset.name, 13.5f, mTheme.Text(), Weight::SemiBold);
+    auto heading = text(Tr("common.composite2", {{"name", preset.name}}), 13.5f, mTheme.Text(), Weight::SemiBold);
     auto layoutBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-layout", IconButton::Look::Boxed);
-    layoutBtn->Size(82, 26).Label("Design", 11.0f);
-    layoutBtn->Tooltip("Design a custom layout for this composite");
+    layoutBtn->Size(82, 26).Label(Tr("common.design"), 11.0f);
+    layoutBtn->Tooltip(Tr("effects.designACustomLayoutFor"));
     layoutBtn->onClick = [this] { OpenCompositeLayoutDesigner(); };
 
     col.push_back(FixedHeight(32, Row({Middle(heading), Stretch(), Middle(layoutBtn)})));
@@ -857,14 +864,14 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
     col.push_back(rule());
     col.push_back(VGap(10));
 
-    col.push_back(fieldRow("Name", preset.name, "Composite name", [this](el::rect) {
+    col.push_back(fieldRow(Tr("common.name"), preset.name, Tr("library.compositeName"), [this](el::rect) {
         if (!mState.activePreset || !mState.activePreset->composite)
         {
             return;
         }
 
-        OpenPrompt("Composite Name", mState.activePreset->name, "Set", {.placeholder = "Effect name"},
-                   [this](const std::string& val) {
+        OpenPrompt(Tr("library.compositeName"), mState.activePreset->name, Tr("common.set"),
+                   {.placeholder = Tr("common.effectName")}, [this](const std::string& val) {
                        if (mState.activePreset && mState.activePreset->composite && !val.empty())
                        {
                            mSession.Commands().UpdateActiveCompositeSpec(*mState.activePreset->composite, val);
@@ -873,10 +880,12 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
     }));
 
     static const std::vector<std::pair<std::string, std::string>> kCategories{
-        {"channel", "Channel Strip"}, {"amp", "Amplifier"}, {"cab", "Cabinet"},
-        {"dynamics", "Dynamics"},     {"eq", "Equalizer"},  {"modulation", "Modulation"},
-        {"delay", "Delay"},           {"reverb", "Reverb"}, {"utility", "Utility"}};
-    std::string catLabel = spec.effectCategory.empty() ? "Channel Strip" : spec.effectCategory;
+        {"channel", Tr("common.channelStrip")}, {"amp", Tr("common.amplifier")},
+        {"cab", Tr("common.cabinet")},          {"dynamics", Tr("common.dynamics")},
+        {"eq", Tr("common.equalizer")},         {"modulation", Tr("common.modulation")},
+        {"delay", Tr("common.delay")},          {"reverb", Tr("common.reverb")},
+        {"utility", Tr("common.utility")}};
+    std::string catLabel = spec.effectCategory.empty() ? Tr("common.channelStrip") : spec.effectCategory;
 
     for (const auto& [k, lbl] : kCategories)
     {
@@ -886,7 +895,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         }
     }
 
-    col.push_back(fieldRow("FX Category", catLabel, "Category", [this](el::rect anchor) {
+    col.push_back(fieldRow(Tr("common.fxCategory"), catLabel, Tr("common.category"), [this](el::rect anchor) {
         std::vector<MenuItem> items;
 
         for (const auto& [k, lbl] : kCategories)
@@ -907,29 +916,30 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         OpenDropdown(anchor, std::move(items), 160.0f);
     }));
 
-    col.push_back(fieldRow("Description", preset.description, "(Optional description)", [this](el::rect) {
+    col.push_back(
+        fieldRow(Tr("common.description"), preset.description, Tr("library.optionalDescription"), [this](el::rect) {
+            if (!mState.activePreset || !mState.activePreset->composite)
+            {
+                return;
+            }
+
+            OpenPrompt(Tr("common.description"), mState.activePreset->description, Tr("common.set"),
+                       {.placeholder = Tr("common.description")}, [this](const std::string& val) {
+                           if (mState.activePreset && mState.activePreset->composite)
+                           {
+                               mSession.Commands().UpdateActiveCompositeSpec(*mState.activePreset->composite, {}, val);
+                           }
+                       });
+        }));
+
+    col.push_back(fieldRow(Tr("common.author"), preset.author, Tr("library.optionalAuthor"), [this](el::rect) {
         if (!mState.activePreset || !mState.activePreset->composite)
         {
             return;
         }
 
-        OpenPrompt("Description", mState.activePreset->description, "Set", {.placeholder = "Description"},
-                   [this](const std::string& val) {
-                       if (mState.activePreset && mState.activePreset->composite)
-                       {
-                           mSession.Commands().UpdateActiveCompositeSpec(*mState.activePreset->composite, {}, val);
-                       }
-                   });
-    }));
-
-    col.push_back(fieldRow("Author", preset.author, "(Optional author)", [this](el::rect) {
-        if (!mState.activePreset || !mState.activePreset->composite)
-        {
-            return;
-        }
-
-        OpenPrompt("Author", mState.activePreset->author, "Set", {.placeholder = "Author name"},
-                   [this](const std::string& val) {
+        OpenPrompt(Tr("common.author"), mState.activePreset->author, Tr("common.set"),
+                   {.placeholder = Tr("common.authorName")}, [this](const std::string& val) {
                        if (mState.activePreset && mState.activePreset->composite)
                        {
                            mSession.Commands().UpdateActiveCompositeSpec(*mState.activePreset->composite, {}, {}, val);
@@ -937,32 +947,33 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
                    });
     }));
 
-    col.push_back(fieldRow("Tags", JoinTags(preset.tags), "(Comma-separated tags)", [this](el::rect) {
-        if (!mState.activePreset || !mState.activePreset->composite)
-        {
-            return;
-        }
+    col.push_back(
+        fieldRow(Tr("common.tags"), JoinTags(preset.tags), Tr("library.commaSeparatedTags"), [this](el::rect) {
+            if (!mState.activePreset || !mState.activePreset->composite)
+            {
+                return;
+            }
 
-        OpenPrompt("Tags", JoinTags(mState.activePreset->tags), "Set", {.placeholder = "tag1, tag2"},
-                   [this](const std::string& val) {
-                       if (mState.activePreset && mState.activePreset->composite)
-                       {
-                           auto tags = SplitTags(val);
-                           mSession.Commands().UpdateActiveCompositeSpec(*mState.activePreset->composite, {}, {}, {},
-                                                                         &tags);
-                       }
-                   });
-    }));
+            OpenPrompt(Tr("common.tags"), JoinTags(mState.activePreset->tags), Tr("common.set"),
+                       {.placeholder = "tag1, tag2"}, [this](const std::string& val) {
+                           if (mState.activePreset && mState.activePreset->composite)
+                           {
+                               auto tags = SplitTags(val);
+                               mSession.Commands().UpdateActiveCompositeSpec(*mState.activePreset->composite, {}, {},
+                                                                             {}, &tags);
+                           }
+                       });
+        }));
 
     col.push_back(VGap(10));
     col.push_back(rule());
     col.push_back(VGap(10));
 
     // ── Exposed Parameters ──
-    auto epHeader = text("Exposed Parameters (" + std::to_string(spec.exposedParams.size()) + ")", 12.5f, mTheme.Text(),
+    auto epHeader = text(Tr("library.exposedParameters", {{"count", spec.exposedParams.size()}}), 12.5f, mTheme.Text(),
                          Weight::SemiBold);
     auto addEpBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    addEpBtn->Size(132, 24).Label("+ Expose Parameter", 11.0f);
+    addEpBtn->Size(132, 24).Label(Tr("common.exposeParameter"), 11.0f);
     addEpBtn->onClick = [this] {
         if (!mState.activePreset || !mState.activePreset->composite)
         {
@@ -974,7 +985,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
                                                              : mState.activePreset->graph;
         guitarfx::ExposedParameter ep;
         ep.paramId = "param" + std::to_string(next.exposedParams.size() + 1);
-        ep.displayName = "Parameter";
+        ep.displayName = Tr("common.parameter");
         ep.curve = "linear";
 
         for (const auto& n : g.nodes)
@@ -1008,10 +1019,11 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
     {
         const auto& ep = spec.exposedParams[idx];
         const auto* targetNode = graph.FindNode(ep.nodeId);
-        const std::string nodeLabel = targetNode != nullptr
-                                          ? guitarfx::uiclient::NodeDisplayName(mState, *targetNode)
-                                          : (ep.nodeId.empty() ? "Select node" : (ep.nodeId + " (missing)"));
-        const std::string paramLabel = ep.nodeParamKey.empty() ? "Select param" : ep.nodeParamKey;
+        const std::string nodeLabel =
+            targetNode != nullptr
+                ? guitarfx::uiclient::NodeDisplayName(mState, *targetNode)
+                : (ep.nodeId.empty() ? Tr("library.selectNode") : (Tr("library.missing", {{"nodeId", ep.nodeId}})));
+        const std::string paramLabel = ep.nodeParamKey.empty() ? Tr("library.selectParam") : ep.nodeParamKey;
 
         auto idBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         idBtn->Size(84, 24).Label(ep.paramId.empty() ? "id" : ep.paramId, 10.5f);
@@ -1022,8 +1034,8 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
                 return;
             }
 
-            OpenPrompt("Parameter ID", mState.activePreset->composite->exposedParams[idx].paramId, "Set", {},
-                       [this, idx](const std::string& val) {
+            OpenPrompt(Tr("common.parameterId"), mState.activePreset->composite->exposedParams[idx].paramId,
+                       Tr("common.set"), {}, [this, idx](const std::string& val) {
                            if (!mState.activePreset || !mState.activePreset->composite ||
                                idx >= mState.activePreset->composite->exposedParams.size())
                            {
@@ -1037,7 +1049,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto nameBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        nameBtn->Size(96, 24).Label(ep.displayName.empty() ? "Label" : ep.displayName, 10.5f);
+        nameBtn->Size(96, 24).Label(ep.displayName.empty() ? Tr("common.label") : ep.displayName, 10.5f);
         nameBtn->onClick = [this, idx] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedParams.size())
@@ -1045,8 +1057,8 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
                 return;
             }
 
-            OpenPrompt("Display Name", mState.activePreset->composite->exposedParams[idx].displayName, "Set", {},
-                       [this, idx](const std::string& val) {
+            OpenPrompt(Tr("common.displayName"), mState.activePreset->composite->exposedParams[idx].displayName,
+                       Tr("common.set"), {}, [this, idx](const std::string& val) {
                            if (!mState.activePreset || !mState.activePreset->composite ||
                                idx >= mState.activePreset->composite->exposedParams.size())
                            {
@@ -1182,7 +1194,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
             const auto& r = mState.activePreset->composite->exposedParams[idx];
             const std::string initial = FormatCompactDouble(r.minValue) + ", " + FormatCompactDouble(r.maxValue) +
                                         ", " + FormatCompactDouble(r.defaultValue);
-            OpenPrompt("Range (min, max, default)", initial, "Set", {.placeholder = "0, 1, 0.5"},
+            OpenPrompt(Tr("library.rangeMinMaxDefault"), initial, Tr("common.set"), {.placeholder = "0, 1, 0.5"},
                        [this, idx](const std::string& val) {
                            if (!mState.activePreset || !mState.activePreset->composite ||
                                idx >= mState.activePreset->composite->exposedParams.size())
@@ -1299,10 +1311,10 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
     col.push_back(VGap(8));
 
     // ── Exposed Resources ──
-    auto erHeader = text("Exposed Resources (" + std::to_string(spec.exposedResources.size()) + ")", 12.5f,
+    auto erHeader = text(Tr("library.exposedResources", {{"count", spec.exposedResources.size()}}), 12.5f,
                          mTheme.Text(), Weight::SemiBold);
     auto addErBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    addErBtn->Size(132, 24).Label("+ Expose Resource", 11.0f);
+    addErBtn->Size(132, 24).Label(Tr("common.exposeResource"), 11.0f);
     addErBtn->onClick = [this] {
         if (!mState.activePreset || !mState.activePreset->composite)
         {
@@ -1314,7 +1326,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
                                                              : mState.activePreset->graph;
         guitarfx::ExposedResource er;
         er.resourceId = "resource" + std::to_string(next.exposedResources.size() + 1);
-        er.displayName = "Resource";
+        er.displayName = Tr("common.resource");
         er.resourceType = "nam";
         er.resourceIndex = 0;
         er.allowBrowseFile = true;
@@ -1335,7 +1347,8 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
             {
                 er.nodeId = n.id;
                 er.resourceType = rt;
-                er.displayName = rt == "nam" ? "Amp Model" : (rt == "ir" ? "Cabinet IR" : "Resource");
+                er.displayName =
+                    rt == "nam" ? Tr("common.ampModel") : (rt == "ir" ? Tr("common.cabinetIr") : Tr("common.resource"));
                 break;
             }
         }
@@ -1350,9 +1363,10 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
     {
         const auto& er = spec.exposedResources[idx];
         const auto* targetNode = graph.FindNode(er.nodeId);
-        const std::string nodeLabel = targetNode != nullptr
-                                          ? guitarfx::uiclient::NodeDisplayName(mState, *targetNode)
-                                          : (er.nodeId.empty() ? "Select node" : (er.nodeId + " (missing)"));
+        const std::string nodeLabel =
+            targetNode != nullptr
+                ? guitarfx::uiclient::NodeDisplayName(mState, *targetNode)
+                : (er.nodeId.empty() ? Tr("library.selectNode") : (Tr("library.missing", {{"nodeId", er.nodeId}})));
 
         auto idBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         idBtn->Size(92, 24).Label(er.resourceId.empty() ? "id" : er.resourceId, 10.5f);
@@ -1363,8 +1377,8 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
                 return;
             }
 
-            OpenPrompt("Resource ID", mState.activePreset->composite->exposedResources[idx].resourceId, "Set", {},
-                       [this, idx](const std::string& val) {
+            OpenPrompt(Tr("common.resourceId"), mState.activePreset->composite->exposedResources[idx].resourceId,
+                       Tr("common.set"), {}, [this, idx](const std::string& val) {
                            if (!mState.activePreset || !mState.activePreset->composite ||
                                idx >= mState.activePreset->composite->exposedResources.size())
                            {
@@ -1378,7 +1392,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto nameBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        nameBtn->Size(108, 24).Label(er.displayName.empty() ? "Label" : er.displayName, 10.5f);
+        nameBtn->Size(108, 24).Label(er.displayName.empty() ? Tr("common.label") : er.displayName, 10.5f);
         nameBtn->onClick = [this, idx] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedResources.size())
@@ -1386,8 +1400,8 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
                 return;
             }
 
-            OpenPrompt("Display Name", mState.activePreset->composite->exposedResources[idx].displayName, "Set", {},
-                       [this, idx](const std::string& val) {
+            OpenPrompt(Tr("common.displayName"), mState.activePreset->composite->exposedResources[idx].displayName,
+                       Tr("common.set"), {}, [this, idx](const std::string& val) {
                            if (!mState.activePreset || !mState.activePreset->composite ||
                                idx >= mState.activePreset->composite->exposedResources.size())
                            {
@@ -1454,7 +1468,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto slotBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        slotBtn->Size(64, 24).Label("Slot " + std::to_string(er.resourceIndex), 10.5f);
+        slotBtn->Size(64, 24).Label(Tr("library.slot", {{"resourceIndex", er.resourceIndex}}), 10.5f);
         slotBtn->onClick = [this, idx] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedResources.size())
@@ -1462,9 +1476,9 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
                 return;
             }
 
-            OpenPrompt("Inner Slot Index",
-                       std::to_string(mState.activePreset->composite->exposedResources[idx].resourceIndex), "Set", {},
-                       [this, idx](const std::string& val) {
+            OpenPrompt(Tr("composites.innerSlotIndex"),
+                       std::to_string(mState.activePreset->composite->exposedResources[idx].resourceIndex),
+                       Tr("common.set"), {}, [this, idx](const std::string& val) {
                            if (!mState.activePreset || !mState.activePreset->composite ||
                                idx >= mState.activePreset->composite->exposedResources.size())
                            {
@@ -1484,7 +1498,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto browseBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        browseBtn->Size(64, 24).Label("Browse", 10.5f).Lit(er.allowBrowseFile);
+        browseBtn->Size(64, 24).Label(Tr("common.browse"), 10.5f).Lit(er.allowBrowseFile);
         browseBtn->onClick = [this, idx] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedResources.size())

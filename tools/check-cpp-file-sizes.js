@@ -75,7 +75,7 @@ function listFiles(dir, acc = []) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (!EXCLUDED_DIRS.has(entry.name)) listFiles(full, acc);
-    } else if (EXTENSIONS.some((ext) => entry.name.endsWith(ext))) {
+    } else if (EXTENSIONS.some((ext) => entry.name.endsWith(ext)) && !entry.name.includes('.generated.')) {
       acc.push(full);
     }
   }

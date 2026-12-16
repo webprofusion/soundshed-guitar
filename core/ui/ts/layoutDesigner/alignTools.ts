@@ -6,16 +6,17 @@
 
 import { escapeHtml } from "../utils.js";
 import type { LayoutPropertiesHost } from "./propertiesHost.js";
+import { tr, trHtml } from "../i18n.js";
 
 export type AlignEdge = "left" | "center" | "right" | "top" | "middle" | "bottom";
 
 const BUTTONS: { edge: AlignEdge; label: string }[] = [
-  { edge: "left", label: "Left" },
-  { edge: "center", label: "Centre" },
-  { edge: "right", label: "Right" },
-  { edge: "top", label: "Top" },
-  { edge: "middle", label: "Middle" },
-  { edge: "bottom", label: "Bottom" },
+  { edge: "left", label: tr("common.left") },
+  { edge: "center", label: tr("layouts.centre") },
+  { edge: "right", label: tr("common.right") },
+  { edge: "top", label: tr("layouts.top") },
+  { edge: "middle", label: tr("layouts.middle") },
+  { edge: "bottom", label: tr("layouts.bottom") },
 ];
 
 /** Where an element of `size` lands on a `canvas` when aligned to `edge`; the other axis is kept. */
@@ -38,9 +39,9 @@ export function alignedPosition(
 export function renderAlignGroup(): string {
   return `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Align to Canvas</div>
+        <div class="layout-property-group-title">${trHtml("layouts.alignToCanvas")}</div>
         <div class="layout-align-buttons">
-          ${BUTTONS.map(({ edge, label }) => `<button type="button" class="btn btn-secondary btn-sm" data-align="${escapeHtml(edge)}" title="Align to the canvas ${escapeHtml(label.toLowerCase())}">${escapeHtml(label)}</button>`).join("")}
+          ${BUTTONS.map(({ edge, label }) => `<button type="button" class="btn btn-secondary btn-sm" data-align="${escapeHtml(edge)}" title="${trHtml("layouts.alignToTheCanvas", { label: escapeHtml(label.toLowerCase()) })}">${escapeHtml(label)}</button>`).join("")}
         </div>
       </div>`;
 }

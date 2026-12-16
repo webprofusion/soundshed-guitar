@@ -14,6 +14,7 @@ import { getActivePresetForRender, setActivePresetDraft, setPresetDirty, uiState
 import type { GlobalSignalChainConfig, Preset } from "../types.js";
 import { normalizeGlobalSignalChain } from "./normalize.js";
 import type { IncomingPayload, SignalPathNodeConfigUpdateOptions } from "./types.js";
+import { tr } from "../i18n.js";
 
 export function applySignalPathNodeConfigUpdate(
   nodeId: string,
@@ -75,9 +76,9 @@ export function onSignalPathTestResult(payload: IncomingPayload): void {
   };
   renderActivePreset();
   const ratio = uiState.signalTest.elapsed > 0 ? (uiState.signalTest.duration / uiState.signalTest.elapsed).toFixed(2) : "N/A";
-  const timingInfo = `Audio: ${uiState.signalTest.duration.toFixed(3)}s, Elapsed: ${uiState.signalTest.elapsed.toFixed(3)}s (${ratio}x realtime)`;
+  const timingInfo = tr("effects.audioSElapsedSX", { duration: uiState.signalTest.duration.toFixed(3), elapsed: uiState.signalTest.elapsed.toFixed(3), ratio });
   showNotification(
-    uiState.signalTest.passed ? "Signal path test passed" : "Signal path test failed",
+    uiState.signalTest.passed ? tr("effects.signalPathTestPassed") : tr("effects.signalPathTestFailed"),
     timingInfo + (uiState.signalTest.message ? ` - ${uiState.signalTest.message}` : ""),
   );
 }
@@ -115,7 +116,7 @@ export function onSignalPathNodeConfigUpdated(payload: IncomingPayload): void {
       setPresetDirty(true);
     }
     if (update.key === "pluginStateBase64" && !update.silent) {
-      showNotification("Plugin state captured");
+      showNotification(tr("effects.pluginStateCaptured"));
     }
   }
 }

@@ -23,6 +23,7 @@ import type { LayoutPropertiesHost } from "./propertiesHost.js";
 import { bindControlShadowRow, renderControlShadowRow } from "./shadowProperties.js";
 import { colorInputValue, resolveControlTextColors } from "../layoutRenderer.js";
 import { escapeHtml } from "../utils.js";
+import { tr, trHtml } from "../i18n.js";
 
 export class ElementProperties {
   constructor(private readonly host: LayoutPropertiesHost) {}
@@ -52,36 +53,36 @@ export class ElementProperties {
     const textColors = resolveControlTextColors(layout, control);
 
     const typeOptions = isResourceControl
-      ? `<option value="dropdown" selected>Dropdown</option>`
+      ? `<option value="dropdown" selected>${trHtml("common.dropdown")}</option>`
       : `
-              <option value="knob" ${control.type === "knob" ? "selected" : ""}>Knob</option>
-              <option value="toggle" ${control.type === "toggle" ? "selected" : ""}>Toggle</option>
-              <option value="slider" ${control.type === "slider" ? "selected" : ""}>Slider</option>
+              <option value="knob" ${control.type === "knob" ? "selected" : ""}>${trHtml("common.knob")}</option>
+              <option value="toggle" ${control.type === "toggle" ? "selected" : ""}>${trHtml("common.toggle")}</option>
+              <option value="slider" ${control.type === "slider" ? "selected" : ""}>${trHtml("common.slider")}</option>
             `;
 
     const styleSection = isResourceControl
       ? ""
       : `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Style</div>
+        <div class="layout-property-group-title">${trHtml("common.style")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Knob Style</span>
+          <span class="layout-property-label">${trHtml("layouts.knobStyle")}</span>
           <div class="layout-property-input">
             <select id="prop-knob-style">
-              <option value="default" ${control.style?.knobStyle === "default" ? "selected" : ""}>Default</option>
-              <option value="pedal" ${control.style?.knobStyle === "pedal" ? "selected" : ""}>Pedal</option>
-              <option value="amp" ${control.style?.knobStyle === "amp" ? "selected" : ""}>Amp</option>
-              <option value="minimal" ${control.style?.knobStyle === "minimal" ? "selected" : ""}>Minimal</option>
-              <option value="custom" ${control.style?.knobStyle === "custom" ? "selected" : ""}>Custom Image</option>
+              <option value="default" ${control.style?.knobStyle === "default" ? "selected" : ""}>${trHtml("common.default")}</option>
+              <option value="pedal" ${control.style?.knobStyle === "pedal" ? "selected" : ""}>${trHtml("common.pedal")}</option>
+              <option value="amp" ${control.style?.knobStyle === "amp" ? "selected" : ""}>${trHtml("common.amp")}</option>
+              <option value="minimal" ${control.style?.knobStyle === "minimal" ? "selected" : ""}>${trHtml("layouts.minimal")}</option>
+              <option value="custom" ${control.style?.knobStyle === "custom" ? "selected" : ""}>${trHtml("layouts.customImage")}</option>
             </select>
           </div>
         </div>
         ${control.style?.knobStyle === "custom" ? `
         <div class="layout-image-preview">
-          ${control.style?.knobImageId ? `<img src="${escapeHtml(getLayoutImageUrl(control.style.knobImageId) || "")}" alt="Knob">` : `<span class="layout-image-preview-placeholder">No image</span>`}
+          ${control.style?.knobImageId ? `<img src="${escapeHtml(getLayoutImageUrl(control.style.knobImageId) || "")}" alt="${trHtml("common.knob")}">` : `<span class="layout-image-preview-placeholder">${trHtml("layouts.noImage")}</span>`}
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Use Existing</span>
+          <span class="layout-property-label">${trHtml("layouts.useExisting")}</span>
           <div class="layout-property-input">
             <select id="prop-knob-image-select">
               ${this.host.renderImageOptionsHtml("knob", control.style?.knobImageId)}
@@ -89,21 +90,21 @@ export class ElementProperties {
           </div>
         </div>
         <div class="layout-image-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="prop-browse-knob-image">Browse...</button>
-          ${control.style?.knobImageId ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-clear-knob-image">Clear</button>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" id="prop-browse-knob-image">${trHtml("common.browse2")}</button>
+          ${control.style?.knobImageId ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-clear-knob-image">${trHtml("common.clear")}</button>` : ""}
         </div>
         ` : ""}
         <div class="layout-property-row">
-          <span class="layout-property-label">Show Value</span>
+          <span class="layout-property-label">${trHtml("layouts.showValue")}</span>
           <div class="layout-property-input">
             <input type="checkbox" id="prop-show-value" ${control.style?.showValue !== false ? "checked" : ""}>
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Value Color</span>
+          <span class="layout-property-label">${trHtml("layouts.valueColor")}</span>
           <div class="layout-property-input">
             <input type="color" id="prop-value-color" value="${escapeHtml(colorInputValue(textColors.value, "#a0a0a0"))}">
-            ${control.style?.valueColor ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-value-color-reset" title="Use the layout's default value colour">Default</button>` : ""}
+            ${control.style?.valueColor ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-value-color-reset" title="${trHtml("layouts.useTheLayoutsDefaultValue")}">${trHtml("common.default")}</button>` : ""}
           </div>
         </div>
       </div>
@@ -111,13 +112,13 @@ export class ElementProperties {
 
     sidebarContent.innerHTML = `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Control</div>
+        <div class="layout-property-group-title">${trHtml("common.control")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Binding</span>
+          <span class="layout-property-label">${trHtml("layouts.binding")}</span>
           <span class="layout-property-input">${escapeHtml(bindingLabel)}</span>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Type</span>
+          <span class="layout-property-label">${trHtml("layouts.type")}</span>
           <div class="layout-property-input">
             <select id="prop-control-type">
               ${typeOptions}
@@ -127,7 +128,7 @@ export class ElementProperties {
       </div>
 
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Position</div>
+        <div class="layout-property-group-title">${trHtml("common.position")}</div>
         <div class="layout-position-inputs">
           <label>X <input type="number" id="prop-pos-x" value="${control.position.x}" step="8"></label>
           <label>Y <input type="number" id="prop-pos-y" value="${control.position.y}" step="8"></label>
@@ -135,48 +136,48 @@ export class ElementProperties {
       </div>
 
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Label</div>
+        <div class="layout-property-group-title">${trHtml("common.label")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Hide Label</span>
+          <span class="layout-property-label">${trHtml("layouts.hideLabel")}</span>
           <div class="layout-property-input">
             <input type="checkbox" id="prop-hide-label" ${control.style?.hideLabel ? "checked" : ""}>
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Override</span>
+          <span class="layout-property-label">${trHtml("layouts.override")}</span>
           <div class="layout-property-input">
             <input type="text" id="prop-label-override" value="${escapeHtml(control.labelOverride || "")}" placeholder="${escapeHtml(bindingLabel)}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Position</span>
+          <span class="layout-property-label">${trHtml("common.position")}</span>
           <div class="layout-property-input">
             <select id="prop-label-position">
-              <option value="top" ${control.style?.labelPosition === "top" ? "selected" : ""}>Top</option>
-              <option value="bottom" ${control.style?.labelPosition === "bottom" ? "selected" : ""}>Bottom</option>
-              <option value="left" ${control.style?.labelPosition === "left" ? "selected" : ""}>Left</option>
-              <option value="right" ${control.style?.labelPosition === "right" ? "selected" : ""}>Right</option>
-              <option value="none" ${control.style?.labelPosition === "none" ? "selected" : ""}>Hidden</option>
+              <option value="top" ${control.style?.labelPosition === "top" ? "selected" : ""}>${trHtml("layouts.top")}</option>
+              <option value="bottom" ${control.style?.labelPosition === "bottom" ? "selected" : ""}>${trHtml("layouts.bottom")}</option>
+              <option value="left" ${control.style?.labelPosition === "left" ? "selected" : ""}>${trHtml("common.left")}</option>
+              <option value="right" ${control.style?.labelPosition === "right" ? "selected" : ""}>${trHtml("common.right")}</option>
+              <option value="none" ${control.style?.labelPosition === "none" ? "selected" : ""}>${trHtml("layouts.hidden")}</option>
             </select>
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Color</span>
+          <span class="layout-property-label">${trHtml("layouts.color")}</span>
           <div class="layout-property-input">
             <input type="color" id="prop-label-color" value="${escapeHtml(colorInputValue(textColors.label, "#ffffff"))}">
-            ${control.style?.labelColor ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-label-color-reset" title="Use the layout's default label colour">Default</button>` : ""}
+            ${control.style?.labelColor ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-label-color-reset" title="${trHtml("layouts.useTheLayoutsDefaultLabel")}">${trHtml("common.default")}</button>` : ""}
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Size</span>
+          <span class="layout-property-label">${trHtml("common.size")}</span>
           <div class="layout-property-input">
-            <input type="number" id="prop-label-size" min="6" max="96" step="1" placeholder="${layout?.controlLabelFontSize ?? 10}" value="${control.style?.labelFontSize ?? ""}" title="Label text size (px); empty uses the layout's">
+            <input type="number" id="prop-label-size" min="6" max="96" step="1" placeholder="${layout?.controlLabelFontSize ?? 10}" value="${control.style?.labelFontSize ?? ""}" title="${trHtml("layouts.labelTextSizePxEmpty")}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Value Size</span>
+          <span class="layout-property-label">${trHtml("layouts.valueSize")}</span>
           <div class="layout-property-input">
-            <input type="number" id="prop-value-size" min="6" max="96" step="1" placeholder="${layout?.controlValueFontSize ?? 9}" value="${control.style?.valueFontSize ?? ""}" title="Value text size (px); empty uses the layout's">
+            <input type="number" id="prop-value-size" min="6" max="96" step="1" placeholder="${layout?.controlValueFontSize ?? 9}" value="${control.style?.valueFontSize ?? ""}" title="${trHtml("layouts.valueTextSizePxEmpty")}">
           </div>
         </div>
       </div>
@@ -188,7 +189,7 @@ export class ElementProperties {
       ${renderControlShadowRow(control, layout, isResourceControl)}
 
       <div class="layout-property-group">
-        <button type="button" class="btn btn-secondary btn-sm btn-block layout-danger-btn" id="prop-delete-control">Remove from Layout</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-block layout-danger-btn" id="prop-delete-control">${trHtml("layouts.removeFromLayout")}</button>
       </div>
     `;
 
@@ -353,9 +354,9 @@ export class ElementProperties {
 
     sidebarContent.innerHTML = `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Text Label</div>
+        <div class="layout-property-group-title">${trHtml("common.textLabel")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Text</span>
+          <span class="layout-property-label">${trHtml("layouts.text")}</span>
           <div class="layout-property-input">
             <input type="text" id="prop-label-text" value="${escapeHtml(label.text)}">
           </div>
@@ -363,7 +364,7 @@ export class ElementProperties {
       </div>
 
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Position</div>
+        <div class="layout-property-group-title">${trHtml("common.position")}</div>
         <div class="layout-position-inputs">
           <label>X <input type="number" id="prop-label-pos-x" value="${label.position.x}" step="8"></label>
           <label>Y <input type="number" id="prop-label-pos-y" value="${label.position.y}" step="8"></label>
@@ -371,51 +372,51 @@ export class ElementProperties {
       </div>
 
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Style</div>
+        <div class="layout-property-group-title">${trHtml("common.style")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Font</span>
+          <span class="layout-property-label">${trHtml("layouts.font")}</span>
           <div class="layout-property-input">
             <select id="prop-label-font">
-              <option value="" ${!label.fontFamily ? "selected" : ""}>Default</option>
+              <option value="" ${!label.fontFamily ? "selected" : ""}>${trHtml("common.default")}</option>
               <option value="Arial, sans-serif" ${label.fontFamily === "Arial, sans-serif" ? "selected" : ""}>Arial</option>
               <option value="'Helvetica Neue', Helvetica, sans-serif" ${label.fontFamily?.includes("Helvetica") ? "selected" : ""}>Helvetica</option>
               <option value="'Segoe UI', Tahoma, sans-serif" ${label.fontFamily?.includes("Segoe") ? "selected" : ""}>Segoe UI</option>
               <option value="Georgia, serif" ${label.fontFamily?.includes("Georgia") ? "selected" : ""}>Georgia</option>
-              <option value="'Times New Roman', Times, serif" ${label.fontFamily?.includes("Times") ? "selected" : ""}>Times New Roman</option>
+              <option value="'Times New Roman', Times, serif" ${label.fontFamily?.includes("Times") ? "selected" : ""}>${trHtml("layouts.timesNewRoman")}</option>
               <option value="'Courier New', Courier, monospace" ${label.fontFamily?.includes("Courier") ? "selected" : ""}>Courier New</option>
-              <option value="Impact, sans-serif" ${label.fontFamily?.includes("Impact") ? "selected" : ""}>Impact</option>
-              <option value="'Comic Sans MS', cursive" ${label.fontFamily?.includes("Comic") ? "selected" : ""}>Comic Sans</option>
+              <option value="Impact, sans-serif" ${label.fontFamily?.includes("Impact") ? "selected" : ""}>${trHtml("layouts.impact")}</option>
+              <option value="'Comic Sans MS', cursive" ${label.fontFamily?.includes("Comic") ? "selected" : ""}>${trHtml("layouts.comicSans")}</option>
             </select>
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Font Size</span>
+          <span class="layout-property-label">${trHtml("layouts.fontSize")}</span>
           <div class="layout-property-input">
             <input type="number" id="prop-label-font-size" value="${label.fontSize}" min="8" max="48">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Weight</span>
+          <span class="layout-property-label">${trHtml("layouts.weight")}</span>
           <div class="layout-property-input">
             <select id="prop-label-weight">
-              <option value="normal" ${label.fontWeight !== "bold" ? "selected" : ""}>Normal</option>
-              <option value="bold" ${label.fontWeight === "bold" ? "selected" : ""}>Bold</option>
+              <option value="normal" ${label.fontWeight !== "bold" ? "selected" : ""}>${trHtml("layouts.normal")}</option>
+              <option value="bold" ${label.fontWeight === "bold" ? "selected" : ""}>${trHtml("layouts.bold")}</option>
             </select>
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Color</span>
+          <span class="layout-property-label">${trHtml("layouts.color")}</span>
           <div class="layout-property-input">
             <input type="color" id="prop-label-color" value="${escapeHtml(label.color || "#ffffff")}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Align</span>
+          <span class="layout-property-label">${trHtml("layouts.align")}</span>
           <div class="layout-property-input">
             <select id="prop-label-align">
-              <option value="left" ${label.textAlign !== "center" && label.textAlign !== "right" ? "selected" : ""}>Left</option>
-              <option value="center" ${label.textAlign === "center" ? "selected" : ""}>Center</option>
-              <option value="right" ${label.textAlign === "right" ? "selected" : ""}>Right</option>
+              <option value="left" ${label.textAlign !== "center" && label.textAlign !== "right" ? "selected" : ""}>${trHtml("common.left")}</option>
+              <option value="center" ${label.textAlign === "center" ? "selected" : ""}>${trHtml("layouts.center")}</option>
+              <option value="right" ${label.textAlign === "right" ? "selected" : ""}>${trHtml("common.right")}</option>
             </select>
           </div>
         </div>
@@ -423,7 +424,7 @@ export class ElementProperties {
 
       <div class="layout-property-group">
         ${renderAlignGroup()}
-        <button type="button" class="btn btn-secondary btn-sm btn-block layout-danger-btn" id="prop-delete-label">Delete Label</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-block layout-danger-btn" id="prop-delete-label">${trHtml("layouts.deleteLabel")}</button>
       </div>
     `;
 
@@ -449,7 +450,7 @@ export class ElementProperties {
     const deleteBtn = document.getElementById("prop-delete-label") as HTMLButtonElement;
 
     textInput?.addEventListener("change", () => {
-      label.text = textInput.value || "Label";
+      label.text = textInput.value || tr("common.label");
       this.host.renderCanvas();
     });
 
@@ -518,31 +519,31 @@ export class ElementProperties {
 
     sidebarContent.innerHTML = `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Rectangle Overlay</div>
-        ${toggleBypassOnClick ? `<div class="layout-overlay-sidebar-badge">Power Indicator</div>` : ""}
+        <div class="layout-property-group-title">${trHtml("layouts.rectangleOverlay")}</div>
+        ${toggleBypassOnClick ? `<div class="layout-overlay-sidebar-badge">${trHtml("layouts.powerIndicator")}</div>` : ""}
         <div class="layout-property-row">
-          <span class="layout-property-label">Visible</span>
+          <span class="layout-property-label">${trHtml("layouts.visible")}</span>
           <div class="layout-property-input">
             <select id="prop-overlay-visibility-mode">
-              <option value="always" ${visibilityMode === "always" ? "selected" : ""}>Always</option>
-              <option value="enabled" ${visibilityMode === "enabled" ? "selected" : ""}>When Enabled</option>
-              <option value="bypassed" ${visibilityMode === "bypassed" ? "selected" : ""}>When Bypassed</option>
+              <option value="always" ${visibilityMode === "always" ? "selected" : ""}>${trHtml("layouts.always")}</option>
+              <option value="enabled" ${visibilityMode === "enabled" ? "selected" : ""}>${trHtml("layouts.whenEnabled")}</option>
+              <option value="bypassed" ${visibilityMode === "bypassed" ? "selected" : ""}>${trHtml("layouts.whenBypassed")}</option>
             </select>
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">On Click</span>
+          <span class="layout-property-label">${trHtml("layouts.onClick")}</span>
           <div class="layout-property-input">
             <label class="layout-inline-check">
               <input type="checkbox" id="prop-overlay-toggle-bypass" ${toggleBypassOnClick ? "checked" : ""}>
-              Toggle Bypass
+              ${trHtml("layouts.toggleBypass")}
             </label>
           </div>
         </div>
       </div>
 
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Position</div>
+        <div class="layout-property-group-title">${trHtml("common.position")}</div>
         <div class="layout-position-inputs">
           <label>X <input type="number" id="prop-overlay-x" value="${overlay.position.x}" step="8"></label>
           <label>Y <input type="number" id="prop-overlay-y" value="${overlay.position.y}" step="8"></label>
@@ -550,7 +551,7 @@ export class ElementProperties {
       </div>
 
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Size</div>
+        <div class="layout-property-group-title">${trHtml("common.size")}</div>
         <div class="layout-position-inputs">
           <label>W <input type="number" id="prop-overlay-width" value="${overlay.size.width}" min="16" step="8"></label>
           <label>H <input type="number" id="prop-overlay-height" value="${overlay.size.height}" min="16" step="8"></label>
@@ -558,34 +559,34 @@ export class ElementProperties {
       </div>
 
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Appearance</div>
+        <div class="layout-property-group-title">${trHtml("layouts.appearance")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Fill</span>
+          <span class="layout-property-label">${trHtml("layouts.fill")}</span>
           <div class="layout-property-input">
             <input type="color" id="prop-overlay-bg-color" value="${escapeHtml(backgroundColor)}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Fill Opacity</span>
+          <span class="layout-property-label">${trHtml("layouts.fillOpacity")}</span>
           <div class="layout-property-input">
             <input type="range" id="prop-overlay-bg-opacity" min="0" max="100" value="${backgroundOpacity}">
             <span id="prop-overlay-bg-opacity-value">${backgroundOpacity}%</span>
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Border</span>
+          <span class="layout-property-label">${trHtml("layouts.border")}</span>
           <div class="layout-property-input">
             <input type="color" id="prop-overlay-border-color" value="${escapeHtml(borderColor)}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Border W</span>
+          <span class="layout-property-label">${trHtml("layouts.borderW")}</span>
           <div class="layout-property-input">
             <input type="number" id="prop-overlay-border-width" value="${borderWidth}" min="0" max="24" step="1">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Radius</span>
+          <span class="layout-property-label">${trHtml("layouts.radius")}</span>
           <div class="layout-property-input">
             <input type="number" id="prop-overlay-border-radius" value="${borderRadius}" min="0" max="64" step="1">
           </div>
@@ -596,7 +597,7 @@ export class ElementProperties {
       ${renderOverlayImageGroup(overlay, (purpose, selected) => this.host.renderImageOptionsHtml(purpose, selected))}
 
       <div class="layout-property-group">
-        <button type="button" class="btn btn-secondary btn-sm btn-block layout-danger-btn" id="prop-delete-overlay">Delete Rectangle</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-block layout-danger-btn" id="prop-delete-overlay">${trHtml("layouts.deleteRectangle")}</button>
       </div>
     `;
 

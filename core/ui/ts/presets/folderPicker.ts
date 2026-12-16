@@ -10,6 +10,7 @@
  */
 
 import { presetFolderPickerButton, presetFolderTreeElement, presetLibraryPresetsPanel } from "./dom.js";
+import { tr } from "../i18n.js";
 
 const OPEN_CLASS = "folders-open";
 
@@ -30,7 +31,7 @@ export function syncPresetFolderPickerLabel(): void {
     return;
   }
   const active = presetFolderTreeElement.querySelector<HTMLElement>(".preset-folder-item.active");
-  const name = active?.querySelector(".folder-name")?.textContent?.trim() || "All Presets";
+  const name = active?.querySelector(".folder-name")?.textContent?.trim() || tr("common.allPresets");
   const count = active?.querySelector(".folder-count")?.textContent?.trim() ?? "";
   const nameElement = presetFolderPickerButton.querySelector(".preset-folder-picker-name");
   const countElement = presetFolderPickerButton.querySelector(".preset-folder-picker-count");
@@ -40,7 +41,7 @@ export function syncPresetFolderPickerLabel(): void {
   if (countElement) {
     countElement.textContent = count;
   }
-  presetFolderPickerButton.setAttribute("aria-label", count ? `Folder: ${name}, ${count} presets` : `Folder: ${name}`);
+  presetFolderPickerButton.setAttribute("aria-label", count ? tr("library.folderPresets", { name, count }) : tr("library.folder", { name }));
 }
 
 export function initPresetFolderPicker(): void {

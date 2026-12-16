@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::{tr, tr_args, tr_upper};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::model::{DensityMode, Page};
@@ -86,7 +87,7 @@ fn demo_clip_label(s: &AppState) -> String {
             .iter()
             .find(|c| c.id == s.client.active_demo_clip_id)
             .map(|c| c.name.clone())
-            .unwrap_or_else(|| "Guitar Riff 01".to_string())
+            .unwrap_or_else(|| tr("app.guitarRiff01").to_string())
     }
 }
 
@@ -143,7 +144,7 @@ fn ab_switch(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.border())
         .child(cell("ft/ab-a", "A", !b_live, false))
         .child(cell("ft/ab-b", "B", b_live, true))
-        .help("Compare A/B chain slots")
+        .help(tr("app.compareABChainSlots"))
 }
 
 pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
@@ -155,21 +156,21 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         .gap(4.0)
         .child(
             ft_icon_btn("ft/undo", s, theme, "ui-undo", false, s.client.chain_history.undo_stack.is_empty(), None, |s| s.undo_chain())
-                .help("Undo signal chain change")
+                .help(tr("app.undoSignalChainChange"))
                 .help_keys(["Ctrl", "Z"]),
         )
         .child(
             ft_icon_btn("ft/redo", s, theme, "ui-redo", false, s.client.chain_history.redo_stack.is_empty(), None, |s| s.redo_chain())
-                .help("Redo signal chain change")
+                .help(tr("app.redoSignalChainChange"))
                 .help_keys(["Ctrl", "Y"]),
         )
         .child(ab_switch(s, theme))
         .child(
             ft_icon_btn("ft/ab-copy", s, theme, "ui-swap", false, false, None, |s| {
                 s.copy_a_to_b();
-                s.client.set_toast(if s.client.chain_history.active_slot_b { "Copied B → A" } else { "Copied A → B" });
+                s.client.set_toast(if s.client.chain_history.active_slot_b { tr("app.copiedBA") } else { tr("app.copiedAB") });
             })
-            .help(if b_live { "Copy chain B to A" } else { "Copy chain A to B" }),
+            .help(if b_live { tr("app.copyChainBToA") } else { tr("app.copyChainAToB") }),
         );
 
     // Demo audio: the clip select, play, repeat and the actions ⋯ (render).
@@ -198,13 +199,13 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             ft_icon_btn("ft/demo-play", s, theme, if s.client.demo_playing { "ui-stop" } else { "ui-play" }, s.client.demo_playing, false, None, |s| {
                 s.proto.toggle_demo_play(&mut s.client)
             })
-            .help(if s.client.demo_playing { "Stop demo audio" } else { "Play demo audio" }),
+            .help(if s.client.demo_playing { tr("common.stopDemoAudio") } else { tr("audio.playDemoAudio") }),
         )
         .child(
             ft_icon_btn("ft/demo-loop", s, theme, "ui-repeat", s.client.demo_repeat, false, None, |s| {
                 s.client.demo_repeat = !s.client.demo_repeat;
             })
-            .help("Repeat demo audio"),
+            .help(tr("common.repeatDemoAudio")),
         )
         .child(record_anchor(
             ft_icon_btn("ft/demo-more", s, theme, "ui-more", s.demo_clip_menu_open, false, None, |s| {
@@ -212,7 +213,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 s.close_all_popovers();
                 s.demo_clip_menu_open = open;
             })
-            .help("Demo audio actions"),
+            .help(tr("audio.demoAudioActions")),
             "anchor/demo-more",
         ));
 
@@ -225,7 +226,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 s.close_all_popovers();
                 s.page = if s.page == Page::Setlist { Page::Chain } else { Page::Setlist };
             })
-            .help("Setlists"),
+            .help(tr("app.setlists")),
         )
         .child(
             crate::ui::widgets::with_midi_learn(
@@ -242,9 +243,9 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                         s.proto.tuner_action("stop", json!({}));
                     }
                 })
-                .help("Tuner"),
+                .help(tr("common.tuner")),
                 "global.tuner".to_string(),
-                "Tuner".to_string(),
+                tr("common.tuner").to_string(),
             ),
         )
         .child(
@@ -259,7 +260,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                     }
                 }
             })
-            .help("MIDI & automation"),
+            .help(tr("app.midiAutomation")),
         );
     if s.client.ext.feature_enabled("riffLibrary") {
         tools_group = tools_group.child(
@@ -268,7 +269,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 s.close_all_popovers();
                 s.jam_riff_capture_open = open;
             })
-            .help("Record riff"),
+            .help(tr("app.recordRiff")),
         );
     }
     if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {
@@ -280,21 +281,21 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                     s.proto.send("getLooperState", json!({}));
                 }
             })
-            .help("Looper"),
+            .help(tr("app.looper")),
         );
     }
     if s.client.ext.feature_enabled("debugStateCapture") {
         tools_group = tools_group.child(
             ft_icon_btn("ft/debug-snap", s, theme, "ui-camera", false, false, None, |s| {
                 s.proto.send("captureDebugSnapshot", json!({ "source": "footer-button" }));
-                s.client.set_toast("Capturing debug snapshot…".to_string());
+                s.client.set_toast(tr("app.capturingDebugSnapshot").to_string());
             })
-            .help("Capture debug state"),
+            .help(tr("audio.captureDebugState")),
         );
     }
 
     let metro_editable = s.client.ext.metronome.editable;
-    let bpm_text = format!("{:.1} BPM", s.client.ext.metronome.bpm);
+    let bpm_text = tr_args("common.bpm", &[("tempo", &format!("{:.1}", s.client.ext.metronome.bpm))]);
     let bpm_btn = if theme.skin.tempo.face.drawn {
         let disp = &theme.skin.tempo;
         let bd = backdrop_layers(&theme.skin.backdrops.tempo, disp.face.box_.radius.min(12.0), |rel| s.assets.image(rel));
@@ -335,11 +336,11 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         .child(record_anchor(
             bpm_btn
                 .opacity(if metro_editable { 1.0 } else { 0.45 })
-                .help("Set BPM"),
+                .help(tr("app.setBpm")),
             "anchor/bpm",
         ))
         .child(
-            ft_text_btn("ft/tap", s, theme, None, "TAP", false, |s| {
+            ft_text_btn("ft/tap", s, theme, None, tr("common.tap"), false, |s| {
                 if !s.client.ext.metronome.editable {
                     return;
                 }
@@ -348,7 +349,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 }
             })
             .opacity(if metro_editable { 1.0 } else { 0.45 })
-            .help("Tap tempo"),
+            .help(tr("app.tapTempo")),
         )
         .child(
             ft_icon_btn("ft/metro-modal", s, theme, "ui-metronome", s.metronome_modal_open, false, None, |s| {
@@ -356,22 +357,22 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 s.close_all_popovers();
                 s.metronome_modal_open = open;
             })
-            .help("Metronome"),
+            .help(tr("common.metronome")),
         )
         .child(
             ft_icon_btn("ft/metro-click", s, theme, if s.client.metronome_enabled { "ui-stop" } else { "ui-play" }, s.client.metronome_enabled, !metro_editable, None, |s| {
                 s.proto.toggle_metronome(&mut s.client)
             })
-            .help(if s.client.metronome_enabled { "Stop metronome" } else { "Start metronome" }),
+            .help(if s.client.metronome_enabled { tr("common.stopMetronome") } else { tr("common.startMetronome") }),
         );
 
     let view_group = record_anchor(
-        ft_text_btn("ft/theme", s, theme, Some("ui-theme"), "Theme", s.theme_flyout_open, |s| {
+        ft_text_btn("ft/theme", s, theme, Some("ui-theme"), tr("common.theme"), s.theme_flyout_open, |s| {
             let open = !s.theme_flyout_open;
             s.close_all_popovers();
             s.theme_flyout_open = open;
         })
-        .help("Theme and zoom"),
+        .help(tr("app.themeAndZoom")),
         "anchor/theme",
     );
 
@@ -491,7 +492,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 &s.assets,
                 ButtonLook::Tool,
                 None,
-                Some(&format!("{:.0} BPM", s.client.ext.metronome.bpm)),
+                Some(&tr_args("common.bpm", &[("tempo", &format!("{:.0}", s.client.ext.metronome.bpm))])),
                 None,
                 24.0,
                 10.5,
@@ -525,7 +526,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 &s.assets,
                 if s.options_sheet_open { ButtonLook::Active } else { ButtonLook::Edged },
                 None,
-                Some("OPTIONS"),
+                Some(tr("app.options")),
                 None,
                 24.0,
                 11.0,
@@ -568,9 +569,9 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
-                .child(text("TEMPO").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
+                .child(text(tr_upper("common.tempo")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
                 .child(spacer())
-                .child(text(format!("{bpm:.1} BPM")).font(theme.title_font(15.0)).color(theme.accent())),
+                .child(text(tr_args("common.bpm", &[("tempo", &format!("{:.1}", bpm))])).font(theme.title_font(15.0)).color(theme.accent())),
         )
         .child(
             row()
@@ -620,13 +621,13 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                                 }),
                         ),
                 )
-                .child(skinned_button("bpm/set", theme, &s.assets, ButtonLook::Edged, None, Some("Set"), None, 26.0, 10.0, s.metronome_bpm_edit.text.trim().is_empty(), |s| {
+                .child(skinned_button("bpm/set", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.set")), None, 26.0, 10.0, s.metronome_bpm_edit.text.trim().is_empty(), |s| {
                     if let Ok(v) = s.metronome_bpm_edit.text.trim().parse::<f64>() {
                         s.proto.set_metronome_bpm(&mut s.client, v.clamp(20.0, 300.0));
                     }
                 })),
         )
-        .child(skinned_button("bpm/open-metro", theme, &s.assets, ButtonLook::Edged, Some("ui-metronome"), Some("Metronome Settings…"), None, 26.0, 11.0, false, |s| {
+        .child(skinned_button("bpm/open-metro", theme, &s.assets, ButtonLook::Edged, Some("ui-metronome"), Some(tr("app.metronomeSettings")), None, 26.0, 11.0, false, |s| {
             s.bpm_popover_open = false;
             s.metronome_modal_open = true;
         }));
@@ -717,7 +718,7 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let density_seg = segmented(
         "flyout/density",
         theme,
-        &["Auto".to_string(), "Full".to_string(), "Compact".to_string()],
+        &[tr("common.auto").to_string(), tr("common.full").to_string(), tr("common.compact").to_string()],
         densities.iter().position(|(m, _)| s.client.density == *m),
         30.0,
         move |s, i| {
@@ -746,14 +747,14 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(10.0)
-                .child(section("THEME"))
+                .child(section(tr_upper("common.theme")))
                 .child(spacer())
-                .child(text("Zoom").font(theme.ui_font(11.5, 500.0)).color(theme.modal_text_secondary()))
+                .child(text(tr("app.zoom")).font(theme.ui_font(11.5, 500.0)).color(theme.modal_text_secondary()))
                 .child(zoom_dd),
         )
         .child(grid)
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
-        .child(row().w_full().center_y().gap(8.0).child(section("LAYOUT")).child(spacer()).child(density_seg));
+        .child(row().w_full().center_y().gap(8.0).child(section(tr_upper("common.layout"))).child(spacer()).child(density_seg));
 
     if show_app_ui {
         card = card
@@ -762,12 +763,12 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     .w_full()
                     .center_y()
                     .gap(8.0)
-                    .child(section("APP UI"))
+                    .child(section(tr_upper("app.appUi")))
                     .child(spacer())
                     .child(segmented(
                         "flyout/app-ui",
                         theme,
-                        &["Standard".to_string(), "Native (Nano)".to_string()],
+                        &[tr("common.standard").to_string(), tr("app.nativeNano").to_string()],
                         Some(if is_native { 1 } else { 0 }),
                         30.0,
                         |s, i| {
@@ -779,12 +780,12 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     ))
                     .child(
                         el().px(6.0).py(2.0).radius(4.0).border(1.0, theme.accent()).child(
-                            text("BETA").font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.accent()),
+                            text(tr_upper("app.beta")).font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.accent()),
                         ),
                     ),
             )
             .child(
-                text("Native (Nano) draws the app with the native UI from Soundshed Nano Q: it starts faster and uses less memory, but it is a beta and not everything is there yet.")
+                text(tr("settings.nativeNanoDrawsTheApp"))
                     .font(theme.ui_font(11.0, 400.0))
                     .color(theme.modal_text_secondary())
                     .w_full()
@@ -836,7 +837,7 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .shadow(10.0, 28.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
-        .child(text("RENDER SAMPLE RATE").font(theme.ui_font(9.0, 700.0).tracking(0.7)).color(theme.modal_text_muted()))
+        .child(text(tr_upper("audio.renderSampleRate")).font(theme.ui_font(9.0, 700.0).tracking(0.7)).color(theme.modal_text_muted()))
         .child(sr_row)
         .child(skinned_button(
             "demo-menu/render",
@@ -844,7 +845,7 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             ButtonLook::Primary,
             None,
-            Some("Render WAV…"),
+            Some(tr("app.renderWav")),
             None,
             26.0,
             10.5,
@@ -880,7 +881,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
-                .child(text("Options").font(theme.title_font(14.0)).color(theme.modal_text()))
+                .child(text(tr("common.options")).font(theme.title_font(14.0)).color(theme.modal_text()))
                 .child(spacer())
                 .child(skinned_button("options/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| s.options_sheet_open = false)),
         )
@@ -888,21 +889,21 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .gap(6.0)
-                .child(skinned_button("opt/undo", theme, &s.assets, ButtonLook::Edged, Some("ui-undo"), Some("Undo"), None, 28.0, 11.0, s.client.chain_history.undo_stack.is_empty(), |s| s.undo_chain()))
-                .child(skinned_button("opt/redo", theme, &s.assets, ButtonLook::Edged, Some("ui-redo"), Some("Redo"), None, 28.0, 11.0, s.client.chain_history.redo_stack.is_empty(), |s| s.redo_chain()))
-                .child(skinned_button("opt/ab", theme, &s.assets, if s.client.chain_history.active_slot_b { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(if s.client.chain_history.active_slot_b { "Slot B" } else { "Slot A" }), None, 28.0, 11.0, false, |s| s.toggle_ab())),
+                .child(skinned_button("opt/undo", theme, &s.assets, ButtonLook::Edged, Some("ui-undo"), Some(tr("common.undo")), None, 28.0, 11.0, s.client.chain_history.undo_stack.is_empty(), |s| s.undo_chain()))
+                .child(skinned_button("opt/redo", theme, &s.assets, ButtonLook::Edged, Some("ui-redo"), Some(tr("common.redo")), None, 28.0, 11.0, s.client.chain_history.redo_stack.is_empty(), |s| s.redo_chain()))
+                .child(skinned_button("opt/ab", theme, &s.assets, if s.client.chain_history.active_slot_b { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(if s.client.chain_history.active_slot_b { tr("app.slotB") } else { tr("app.slotA") }), None, 28.0, 11.0, false, |s| s.toggle_ab())),
         )
         .child(
             row()
                 .w_full()
                 .gap(6.0)
-                .child(skinned_button("opt/tuner", theme, &s.assets, ButtonLook::Edged, Some("ui-tuner"), Some("Tuner"), None, 28.0, 11.0, false, |s| {
+                .child(skinned_button("opt/tuner", theme, &s.assets, ButtonLook::Edged, Some("ui-tuner"), Some(tr("common.tuner")), None, 28.0, 11.0, false, |s| {
                     s.options_sheet_open = false;
                     s.tuner_modal_open = true;
                     s.proto.tuner_action("start", json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }));
                     s.proto.tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
                 }))
-                .child(skinned_button("opt/midi", theme, &s.assets, ButtonLook::Edged, None, Some("MIDI"), None, 28.0, 11.0, false, |s| {
+                .child(skinned_button("opt/midi", theme, &s.assets, ButtonLook::Edged, None, Some(tr("app.midi")), None, 28.0, 11.0, false, |s| {
                     s.options_sheet_open = false;
                     s.midi_modal_open = true;
                     s.proto.send("getAutomation", json!({}));
@@ -913,7 +914,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 }))
                 // Gated as the full footer's Loop button: the feature on and the host able to loop.
                 .child(if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {
-                    skinned_button("opt/looper", theme, &s.assets, if s.looper_strip_open { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-loop"), Some("Looper"), None, 28.0, 11.0, false, |s| {
+                    skinned_button("opt/looper", theme, &s.assets, if s.looper_strip_open { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-loop"), Some(tr("app.looper")), None, 28.0, 11.0, false, |s| {
                         s.options_sheet_open = false;
                         s.looper_strip_open = !s.looper_strip_open;
                         if s.looper_strip_open {
@@ -929,11 +930,11 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .gap(6.0)
-                .child(skinned_button("opt/metro", theme, &s.assets, ButtonLook::Edged, Some("ui-metronome"), Some("Metronome"), None, 28.0, 11.0, false, |s| {
+                .child(skinned_button("opt/metro", theme, &s.assets, ButtonLook::Edged, Some("ui-metronome"), Some(tr("common.metronome")), None, 28.0, 11.0, false, |s| {
                     s.options_sheet_open = false;
                     s.metronome_modal_open = true;
                 }))
-                .child(skinned_button("opt/render", theme, &s.assets, ButtonLook::Edged, None, Some("Render WAV…"), None, 28.0, 11.0, false, |s| {
+                .child(skinned_button("opt/render", theme, &s.assets, ButtonLook::Edged, None, Some(tr("app.renderWav")), None, 28.0, 11.0, false, |s| {
                     s.options_sheet_open = false;
                     s.proto.render_demo_audio(&s.client);
                 })),
@@ -942,28 +943,28 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .gap(8.0)
-                .child(skinned_button("opt/theme", theme, &s.assets, ButtonLook::Primary, Some("ui-theme"), Some(&format!("Theme: {}", theme.label())), None, 30.0, 11.5, false, |s| {
+                .child(skinned_button("opt/theme", theme, &s.assets, ButtonLook::Primary, Some("ui-theme"), Some(&tr_args("app.theme", &[("label", &theme.label())])), None, 30.0, 11.5, false, |s| {
                     s.options_sheet_open = false;
                     s.theme_flyout_open = true;
                 }))
-                .child(skinned_button("opt/wrap", theme, &s.assets, if s.chain_wrap { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-wrap"), Some("Wrap"), None, 30.0, 11.5, false, |s| s.chain_wrap = !s.chain_wrap)),
+                .child(skinned_button("opt/wrap", theme, &s.assets, if s.chain_wrap { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-wrap"), Some(tr("app.wrap")), None, 30.0, 11.5, false, |s| s.chain_wrap = !s.chain_wrap)),
         )
         .child(
             row()
                 .w_full()
                 .center_y()
                 .gap(6.0)
-                .child(text("LAYOUT").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
+                .child(text(tr_upper("common.layout")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
                 .child(spacer())
-                .child(skinned_button("opt/d-auto", theme, &s.assets, if s.client.density == DensityMode::Auto { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Auto"), None, 26.0, 11.0, false, |s| {
+                .child(skinned_button("opt/d-auto", theme, &s.assets, if s.client.density == DensityMode::Auto { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.auto")), None, 26.0, 11.0, false, |s| {
                     s.client.density = DensityMode::Auto;
                     s.proto.set_app_setting(&mut s.client, app_config::UI_DENSITY, json!("auto"));
                 }))
-                .child(skinned_button("opt/d-full", theme, &s.assets, if s.client.density == DensityMode::Full { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Full"), None, 26.0, 11.0, false, |s| {
+                .child(skinned_button("opt/d-full", theme, &s.assets, if s.client.density == DensityMode::Full { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.full")), None, 26.0, 11.0, false, |s| {
                     s.client.density = DensityMode::Full;
                     s.proto.set_app_setting(&mut s.client, app_config::UI_DENSITY, json!("full"));
                 }))
-                .child(skinned_button("opt/d-cmp", theme, &s.assets, if s.client.density == DensityMode::Compact { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Compact"), None, 26.0, 11.0, false, |s| {
+                .child(skinned_button("opt/d-cmp", theme, &s.assets, if s.client.density == DensityMode::Compact { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.compact")), None, 26.0, 11.0, false, |s| {
                     s.client.density = DensityMode::Compact;
                     s.proto.set_app_setting(&mut s.client, app_config::UI_DENSITY, json!("compact"));
                 })),
@@ -1166,9 +1167,9 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .count();
 
     folder_tree = folder_tree
-        .child(make_folder_row("__recents__".into(), "Recents".into(), recents_cnt, 0))
-        .child(make_folder_row("__favorites__".into(), "Favourites".into(), favs_cnt, 0))
-        .child(make_folder_row("".into(), "All Presets".into(), visible_ids.len(), 0));
+        .child(make_folder_row("__recents__".into(), tr("common.recents").into(), recents_cnt, 0))
+        .child(make_folder_row("__favorites__".into(), tr("common.favourites").into(), favs_cnt, 0))
+        .child(make_folder_row("".into(), tr("common.allPresets").into(), visible_ids.len(), 0));
 
     fn append_folder_tree_rows(
         folders: &[crate::model_ext::PresetFolder],
@@ -1207,14 +1208,14 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                             .radius(4.0)
                             .hover_fill(set_alpha(theme.modal_text(), 0.12))
                             .cursor(Cursor::Pointer)
-                            .help("Rename folder")
+                            .help(tr("common.renameFolder"))
                             .on_press(move |s: &mut AppState| {
                                 s.ask_prompt(
-                                    "Rename Folder",
-                                    format!("Enter a new name for \"{fname_ren}\":"),
-                                    "Folder name…",
+                                    tr("common.renameFolder"),
+                                    tr_args("app.enterANewNameFor", &[("fnameRen", &fname_ren)]),
+                                    tr("app.folderName"),
                                     &fname_ren,
-                                    "Rename",
+                                    tr("common.rename"),
                                     crate::app_state::ConfirmAction::RenamePresetFolder(fid_ren.clone()),
                                 );
                             })
@@ -1227,12 +1228,12 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                             .radius(4.0)
                             .hover_fill(set_alpha(theme.error(), 0.18))
                             .cursor(Cursor::Pointer)
-                            .help("Delete folder")
+                            .help(tr("common.deleteFolder"))
                             .on_press(move |s: &mut AppState| {
                                 s.ask_confirm(
-                                    "Delete Folder?",
-                                    format!("Delete folder \"{fname_del}\"? Presets inside will remain in All Presets."),
-                                    "Delete",
+                                    tr("common.deleteFolder2"),
+                                    tr_args("app.deleteFolderPresetsInsideWill", &[("fnameDel", &fname_del)]),
+                                    tr("common.delete"),
                                     crate::app_state::ConfirmAction::DeleteFolder(fid_del.clone()),
                                 );
                             })
@@ -1260,8 +1261,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, theme.modal_border())
                 .child(
                     text_input(&s.preset_new_folder_name, theme.ui_font(10.5, 400.0))
-                        .label("New folder name")
-                        .placeholder("New folder…", theme.modal_text_muted())
+                        .label(tr("common.newFolderName"))
+                        .placeholder(tr("common.newFolder"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)
                         .min_w(0.0)
@@ -1325,13 +1326,13 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                     .border(1.0, theme.modal_border())
                                     .child(
                                         text_input(&s.multi_rig_save_name, theme.ui_font(11.5, 500.0))
-                                            .placeholder("Multi-Rig mix name…", theme.modal_text_muted())
+                                            .placeholder(tr("app.multiRigMixName"), theme.modal_text_muted())
                                             .color(theme.modal_text())
                                             .grow(1.0)
                                             .on_edit(|s: &mut AppState| &mut s.multi_rig_save_name),
                                     ),
                             )
-                            .child(skinned_button("pc/mr-save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Current Mix"), None, 28.0, 10.5, s.multi_rig_save_name.text.trim().is_empty(), |s| {
+                            .child(skinned_button("pc/mr-save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(tr("app.saveCurrentMix")), None, 28.0, 10.5, s.multi_rig_save_name.text.trim().is_empty(), |s| {
                                 let name = s.multi_rig_save_name.text.trim().to_string();
                                 let desc = s.multi_rig_save_desc.text.trim().to_string();
                                 let tags: Vec<String> = s
@@ -1343,7 +1344,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                     .collect();
                                 if !name.is_empty() {
                                     s.proto.save_composite_preset_with_tags(&name, &desc, &tags);
-                                    s.client.set_toast(format!("Saved Multi-Rig mix '{name}'"));
+                                    s.client.set_toast(tr_args("app.savedMultiRigMix", &[("name", &name)]));
                                 }
                             })),
                     )
@@ -1363,8 +1364,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                     .border(1.0, theme.modal_border())
                                     .child(
                                         text_input(&s.multi_rig_save_desc, theme.ui_font(10.5, 400.0))
-                                            .label("Multi-Rig description")
-                                            .placeholder("Description (optional)…", theme.modal_text_muted())
+                                            .label(tr("app.multiRigDescription"))
+                                            .placeholder(tr("app.descriptionOptional"), theme.modal_text_muted())
                                             .color(theme.modal_text())
                                             .grow(1.0)
                                             .min_w(0.0)
@@ -1382,8 +1383,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                     .border(1.0, theme.modal_border())
                                     .child(
                                         text_input(&s.multi_rig_save_tags, theme.ui_font(10.5, 400.0))
-                                            .label("Multi-Rig tags")
-                                            .placeholder("Tags (comma sep)…", theme.modal_text_muted())
+                                            .label(tr("app.multiRigTags"))
+                                            .placeholder(tr("app.tagsCommaSep"), theme.modal_text_muted())
                                             .color(theme.modal_text())
                                             .grow(1.0)
                                             .min_w(0.0)
@@ -1410,15 +1411,15 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                     .fill(theme.modal_bg_raised())
                     .border(1.0, theme.modal_border())
                     .child(text(cname.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()).grow(1.0))
-                    .child(skinned_button(&format!("pc/mr-load/{cid}"), theme, &s.assets, ButtonLook::Primary, None, Some("Load"), None, 24.0, 10.5, false, move |s| {
+                    .child(skinned_button(&format!("pc/mr-load/{cid}"), theme, &s.assets, ButtonLook::Primary, None, Some(tr("common.load")), None, 24.0, 10.5, false, move |s| {
                         s.preset_chooser_open = false;
                         s.request_preset_action(PendingPresetAction::LoadComposite(cid1.clone()));
                     }))
                     .child(skinned_button(&format!("pc/mr-del/{cid}"), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(24.0), 24.0, 11.0, false, move |s| {
                         s.ask_confirm(
-                            "Delete Multi-Rig Mix?",
-                            format!("Permanently delete Multi-Rig mix \"{cname_del}\"?"),
-                            "Delete",
+                            tr("effects.deleteMultiRigMix"),
+                            tr_args("app.permanentlyDeleteMultiRigMix", &[("cnameDel", &cname_del)]),
+                            tr("common.delete"),
                             crate::app_state::ConfirmAction::DeleteMultiRigPreset(cid2.clone()),
                         );
                     })),
@@ -1427,7 +1428,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         if s.client.ext.mixer.composite_presets.is_empty() {
             mr_list = mr_list.child(
                 el().w_full().py(32.0).center().child(
-                    text("No saved Multi-Rig mixes yet. Click '+ Mix' on any preset to layer rigs together.")
+                    text(tr("app.noSavedMultiRigMixes"))
                         .font(theme.ui_font(11.5, 500.0))
                         .color(theme.modal_text_muted()),
                 ),
@@ -1507,7 +1508,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                             el().size(18.0, 18.0)
                                 .center()
                                 .cursor(Cursor::Pointer)
-                                .help(if fav { "Remove from favourites" } else { "Add to favourites" })
+                                .help(if fav { tr("common.removeFromFavourites") } else { tr("common.addToFavourites") })
                                 .on_press(move |s: &mut AppState| {
                                     s.proto.set_preset_favorite(&mut s.client, &pid_fav, !fav);
                                 })
@@ -1518,12 +1519,12 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                     if fav { theme.preset_favorite() } else { theme.modal_text_muted() },
                                 )),
                         )
-                        .child(skinned_button(&format!("pc/det/{}", p.id), theme, &s.assets, ButtonLook::Plain, None, Some("Details"), None, 22.0, 10.5, false, move |s| {
+                        .child(skinned_button(&format!("pc/det/{}", p.id), theme, &s.assets, ButtonLook::Plain, None, Some(tr("common.details")), None, 22.0, 10.5, false, move |s| {
                             s.preset_chooser_open = false;
                             s.open_preset_details(&pid_det);
                         }))
                         .child(if s.client.ext.feature_enabled("multiRig") {
-                            skinned_button(&format!("pc/mix/{}", p.id), theme, &s.assets, if in_mixer { ButtonLook::Active } else { ButtonLook::Edged }, if in_mixer { Some("ui-check") } else { None }, Some(if in_mixer { "In Mixer" } else { "+ Mixer" }), None, 22.0, 10.0, false, move |s| {
+                            skinned_button(&format!("pc/mix/{}", p.id), theme, &s.assets, if in_mixer { ButtonLook::Active } else { ButtonLook::Edged }, if in_mixer { Some("ui-check") } else { None }, Some(if in_mixer { tr("app.inMixer2") } else { tr("common.mixer") }), None, 22.0, 10.0, false, move |s| {
                                 if in_mixer {
                                     s.proto.remove_active_preset_from_mixer(&pid_mix);
                                     return;
@@ -1546,13 +1547,13 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                 .radius(4.0)
                                 .fill(set_alpha(theme.modal_text(), 0.09))
                                 .child(
-                                    text(if p.source == "factory" { "Factory" } else { "User" })
+                                    text(if p.source == "factory" { tr("common.factory") } else { tr("common.user") })
                                         .font(theme.ui_font(9.0, 600.0))
                                         .color(theme.modal_text_secondary()),
                                 ),
                         )
                         .child(text(path).font(theme.ui_font(10.5, 400.0)).color(theme.modal_text_muted()).truncate().grow(1.0).min_w(0.0))
-                        .child(text(if rating == 0 { "Not Rated" } else { "Your rating" }).font(theme.ui_font(10.0, 500.0)).color(theme.modal_text_muted()))
+                        .child(text(if rating == 0 { tr("common.notRated") } else { tr("app.yourRating") }).font(theme.ui_font(10.0, 500.0)).color(theme.modal_text_muted()))
                         .child(stars),
                 );
             list = list.child(row_el);
@@ -1565,11 +1566,11 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                     .justify_center()
                     .center_y()
                     .gap(8.0)
-                    .child(skinned_button("pc/prev-p", theme, &s.assets, ButtonLook::Edged, Some("ui-prev"), Some("Prev"), None, 22.0, 10.0, page == 0, |s| {
+                    .child(skinned_button("pc/prev-p", theme, &s.assets, ButtonLook::Edged, Some("ui-prev"), Some(tr("common.prev")), None, 22.0, 10.0, page == 0, |s| {
                         s.preset_chooser_page = s.preset_chooser_page.saturating_sub(1);
                     }))
-                    .child(text(format!("Page {} / {}", page + 1, total_pages)).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_secondary()))
-                    .child(skinned_button("pc/next-p", theme, &s.assets, ButtonLook::Edged, Some("ui-next"), Some("Next"), None, 22.0, 10.0, page + 1 >= total_pages, |s| {
+                    .child(text(tr_args("common.page3", &[("page", &(page + 1)), ("total", &total_pages)])).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_secondary()))
+                    .child(skinned_button("pc/next-p", theme, &s.assets, ButtonLook::Edged, Some("ui-next"), Some(tr("common.next")), None, 22.0, 10.0, page + 1 >= total_pages, |s| {
                         s.preset_chooser_page += 1;
                     })),
             );
@@ -1577,7 +1578,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         if filtered.is_empty() {
             list = list.child(
                 el().w_full().py(24.0).center().child(
-                    text("No matching presets").font(theme.ui_font(12.0, 500.0)).color(theme.modal_text_muted()),
+                    text(tr("app.noMatchingPresets")).font(theme.ui_font(12.0, 500.0)).color(theme.modal_text_muted()),
                 ),
             );
         }
@@ -1586,7 +1587,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         let export_folder_name = if !folder.is_empty() && !folder.starts_with("__") {
             find_folder_recursive(&s.client.ext.preset_folders, folder)
                 .map(|f| f.name.clone())
-                .unwrap_or_else(|| "Folder".to_string())
+                .unwrap_or_else(|| tr("common.folder").to_string())
         } else {
             String::new()
         };
@@ -1607,7 +1608,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 &s.assets,
                 ButtonLook::Edged,
                 Some("ui-share"),
-                Some("Export Folder"),
+                Some(tr("app.exportFolder")),
                 None,
                 22.0,
                 9.5,
@@ -1621,12 +1622,12 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             ButtonLook::Edged,
             Some("ui-share"),
-            Some("Export All"),
+            Some(tr("app.exportAll")),
             None,
             22.0,
             9.5,
             all_user_ids.is_empty(),
-            move |s| s.proto.export_preset_archive(&all_user_ids, "All User Presets"),
+            move |s| s.proto.export_preset_archive(&all_user_ids, tr("app.allUserPresets")),
         ));
 
         row()
@@ -1666,8 +1667,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .child(
             text_input(&s.preset_search, theme.ui_font(11.5, 400.0))
-                .label("Search presets")
-                .placeholder("Search presets...", theme.modal_text_muted())
+                .label(tr("app.searchPresets"))
+                .placeholder(tr("common.searchPresets"), theme.modal_text_muted())
                 .color(theme.modal_text())
                 .grow(1.0)
                 .min_w(0.0)
@@ -1693,16 +1694,16 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(pc_pill("pc/tab-p", theme, "Presets", s.preset_chooser_tab == 0, |s| s.preset_chooser_tab = 0))
+                .child(pc_pill("pc/tab-p", theme, tr("common.presets"), s.preset_chooser_tab == 0, |s| s.preset_chooser_tab = 0))
                 .child(if s.client.ext.feature_enabled("multiRig") {
-                    pc_pill("pc/tab-mr", theme, "Multi-Rig", s.preset_chooser_tab == 1, |s| s.preset_chooser_tab = 1)
+                    pc_pill("pc/tab-mr", theme, tr("common.multiRig"), s.preset_chooser_tab == 1, |s| s.preset_chooser_tab = 1)
                 } else {
                     el()
                 })
                 .child(search_box.grow(1.0).min_w(0.0))
-                .child(if s.preset_chooser_tab == 0 { chip("All", PresetFilter::All) } else { el() })
-                .child(if s.preset_chooser_tab == 0 { chip("User", PresetFilter::User) } else { el() })
-                .child(if s.preset_chooser_tab == 0 && factory_on { chip("Factory", PresetFilter::Factory) } else { el() })
+                .child(if s.preset_chooser_tab == 0 { chip(tr("common.all"), PresetFilter::All) } else { el() })
+                .child(if s.preset_chooser_tab == 0 { chip(tr("common.user"), PresetFilter::User) } else { el() })
+                .child(if s.preset_chooser_tab == 0 && factory_on { chip(tr("common.factory"), PresetFilter::Factory) } else { el() })
                 .child(skinned_button("pc/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.5, false, |s| s.preset_chooser_open = false)),
         )
         .child(if s.preset_chooser_tab == 0 {
@@ -1736,7 +1737,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 );
             }
             if !s.preset_chooser_tags.is_empty() {
-                tags = tags.child(skinned_button("pc/tag-clear", theme, &s.assets, ButtonLook::Plain, None, Some("Clear"), None, 22.0, 10.0, false, |s| {
+                tags = tags.child(skinned_button("pc/tag-clear", theme, &s.assets, ButtonLook::Plain, None, Some(tr("common.clear")), None, 22.0, 10.0, false, |s| {
                     s.preset_chooser_tags.clear();
                     s.preset_chooser_page = 0;
                 }));

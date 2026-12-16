@@ -3,6 +3,7 @@
 
 #include "dsp/FiniteCheck.h"
 #include "uiclient/Looper.h"
+#include "uiclient/Strings.h"
 #include "uiclient/UiCommands.h"
 
 #include <algorithm>
@@ -448,7 +449,7 @@ std::optional<Project> ParseProject(const nlohmann::json& value)
 
     if (p.fileTitle.empty())
     {
-        p.fileTitle = p.youtubeTitle.empty() ? "YouTube video" : p.youtubeTitle;
+        p.fileTitle = p.youtubeTitle.empty() ? Tr("common.youtubeVideo") : p.youtubeTitle;
     }
 
     p.durationSec = std::max(0.0, ReadNumber(value, "durationSec", 0.0));
@@ -624,11 +625,11 @@ std::string SuggestDefaultLoopName(const std::vector<Loop>& loops)
     const auto taken = [&loops](const std::string& name) {
         return std::any_of(loops.begin(), loops.end(), [&name](const Loop& l) { return l.name == name; });
     };
-    auto candidate = "New Loop " + std::to_string(n);
+    auto candidate = Tr("practice.newLoop", {{"value", n}});
 
     while (taken(candidate))
     {
-        candidate = "New Loop " + std::to_string(++n);
+        candidate = Tr("practice.newLoop", {{"value", ++n}});
     }
 
     return candidate;
@@ -1270,7 +1271,7 @@ std::string PracticeTool::AddLoop(const std::string& name)
     {
         if (onNotice)
         {
-            onNotice("Load an audio file first", {});
+            onNotice(Tr("practice.loadAnAudioFileFirst"), {});
         }
 
         return {};

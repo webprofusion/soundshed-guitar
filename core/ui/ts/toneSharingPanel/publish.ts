@@ -17,9 +17,10 @@ import { getPresetToneSharingOrigin } from "./presetLinks.js";
 import { copyToneSharingShareLink } from "./shareLinks.js";
 import { toneSharingState } from "./state.js";
 import type { ToneSharingItem } from "./types.js";
+import { tr } from "../i18n.js";
 
-const PUBLISH_BUTTON_LABEL = "Upload + Publish";
-const UPDATE_BUTTON_LABEL = "Update Published Preset";
+const PUBLISH_BUTTON_LABEL = tr("toneSharing.uploadPublish");
+const UPDATE_BUTTON_LABEL = tr("toneSharing.updatePublishedPreset");
 
 let publishItemInFlight = false;
 
@@ -45,7 +46,7 @@ export function setPublishItemBusy(busy: boolean, message?: string): void {
     progress.style.display = busy ? "flex" : "none";
     const label = progress.querySelector<HTMLElement>(".tone-sharing-progress-label");
     if (label) {
-      label.textContent = message ?? "Working...";
+      label.textContent = message ?? tr("toneSharing.working");
     }
   }
 }
@@ -71,9 +72,9 @@ export function openToneSharingPublishPresetModal(defaultTitle?: string, default
     descriptionInput.value = resolvedDescription;
   }
   setToneSharingTagsPickerValue(activePreset?.tags ?? []);
-  setPublishItemBusy(false, "Publishing preset...");
+  setPublishItemBusy(false, tr("toneSharing.publishingPreset"));
 
-  setUploadStatus(activePreset ? `Publishing: ${activePreset.name ?? activePreset.id}` : "");
+  setUploadStatus(activePreset ? tr("toneSharing.publishing", { activePreset: activePreset.name ?? activePreset.id }) : "");
 
   const publishButton = element<HTMLButtonElement>("tone-sharing-upload-item");
   const origin = getPresetToneSharingOrigin(activePreset);
@@ -85,21 +86,21 @@ export function openToneSharingPublishPresetModal(defaultTitle?: string, default
     publishButton.textContent = alreadyPublished?.match === "preset" ? UPDATE_BUTTON_LABEL : PUBLISH_BUTTON_LABEL;
   }
   if (alreadyPublished?.match === "preset") {
-    setUploadStatus(`Already on Tone Sharing as "${alreadyPublished.item.title}": publishing again updates it, keeping its link, downloads and ratings.`);
+    setUploadStatus(tr("toneSharing.alreadyOnToneSharingAs", { title: alreadyPublished.item.title }));
   }
   if (origin?.republishBlocked) {
-    setUploadStatus("This preset came from Tone Sharing. Use Save As to create a local copy before publishing.");
+    setUploadStatus(tr("toneSharing.thisPresetCameFromTone"));
     if (publishButton) {
       publishButton.disabled = true;
-      publishButton.title = "Use Save As to create a new local preset before publishing";
+      publishButton.title = tr("toneSharing.useSaveAsToCreate");
     }
   } else if (activePreset) {
     const chainProblem = summarizeSignalChainIssues(validatePresetSignalChain(activePreset));
     if (chainProblem) {
-      setUploadStatus(`Can't publish yet: ${chainProblem}`);
+      setUploadStatus(tr("toneSharing.cantPublishYet", { chainProblem }));
       if (publishButton) {
         publishButton.disabled = true;
-        publishButton.title = "Fix the signal chain before publishing";
+        publishButton.title = tr("toneSharing.fixTheSignalChainBefore");
       }
     }
   }
@@ -151,7 +152,7 @@ export async function uploadAndPublishItem(): Promise<void> {
 
   const activePreset = uiState.presetCache.get(uiState.activePresetId ?? "") ?? null;
   if (!activePreset) {
-    setUploadStatus("No preset selected.");
+    setUploadStatus(tr("toneSharing.noPresetSelected"));
     return;
   }
 
@@ -163,37 +164,37 @@ export async function uploadAndPublishItem(): Promise<void> {
   }
 
   if (!toneSharingState.user) {
-    setUploadStatus("Sign in first.");
+    setUploadStatus(tr("toneSharing.signInFirst"));
     return;
   }
   if (!title) {
-    setUploadStatus("Title is required.");
+    setUploadStatus(tr("toneSharing.titleIsRequired"));
     return;
   }
 
   const origin = getPresetToneSharingOrigin(activePreset);
   if (origin?.republishBlocked) {
-    setUploadStatus("This preset came from Tone Sharing. Use Save As before publishing it again.");
+    setUploadStatus(tr("toneSharing.thisPresetCameFromToneSharing"));
     return;
   }
 
   // The chain is checked before consent is asked for, so nobody agrees to publish a preset
   // that is then refused.
   if (!hasPublishableSignalChain(activePreset)) {
-    setUploadStatus("Preset must have a signal chain with at least one effect node to publish.");
+    setUploadStatus(tr("toneSharing.presetMustHaveASignal"));
     return;
   }
 
   const chainProblem = summarizeSignalChainIssues(validatePresetSignalChain(activePreset));
   if (chainProblem) {
-    setUploadStatus(`Can't publish yet: ${chainProblem}`);
+    setUploadStatus(tr("toneSharing.cantPublishYet", { chainProblem }));
     return;
   }
 
   try {
     await ensurePublishConsent();
   } catch (error) {
-    setUploadStatus(`Publish cancelled: ${(error as Error).message}`);
+    setUploadStatus(tr("toneSharing.publishCancelled", { message: (error as Error).message }));
     return;
   }
 
@@ -209,18 +210,18 @@ export async function uploadAndPublishItem(): Promise<void> {
   }
   if (existing?.match === "title") {
     const update = await showConfirm(
-      `You already have "${existing.item.title}" on Tone Sharing.\n\nUpdate it with this preset? Its link, downloads and ratings are kept.\n\nTo publish this as a separate preset, give it a different name first.`,
-      "Update Published Preset",
-      { ok: "Update" },
+      tr("toneSharing.youAlreadyHaveOnTone", { title: existing.item.title }),
+      tr("toneSharing.updatePublishedPreset"),
+      { ok: tr("common.update") },
     );
     if (!update) {
-      setUploadStatus("Not published.");
+      setUploadStatus(tr("toneSharing.notPublished"));
       return;
     }
   }
 
-  setUploadStatus("Building & uploading archive...");
-  setPublishItemBusy(true, existing ? "Updating preset..." : "Uploading preset...");
+  setUploadStatus(tr("toneSharing.buildingUploadingArchive"));
+  setPublishItemBusy(true, existing ? tr("toneSharing.updatingPreset") : tr("toneSharing.uploadingPreset"));
 
   try {
     const meta = { title, description, tags: selectedTags };
@@ -242,7 +243,7 @@ export async function uploadAndPublishItem(): Promise<void> {
     let shareCopied = false;
     try {
       const link = await copyToneSharingShareLink({ kind: "item", id: item.id });
-      showNotification("Share link copied", link);
+      showNotification(tr("toneSharing.shareLinkCopied"), link);
       shareCopied = true;
     } catch {
       shareCopied = false;
@@ -250,15 +251,15 @@ export async function uploadAndPublishItem(): Promise<void> {
 
     const addToNewPack = element<HTMLButtonElement>("tone-sharing-add-to-new-pack")?.classList.contains("active") ?? false;
     const assignPackId = element<HTMLSelectElement>("tone-sharing-pack-assign-select")?.value ?? "";
-    setPublishItemBusy(false, "Uploading preset for approval...");
+    setPublishItemBusy(false, tr("toneSharing.uploadingPresetForApproval2"));
     closeToneSharingPublishPresetModal(true);
 
     const shareNote = live
-      ? (shareCopied ? " Share link copied." : " Open the item card and press Share to copy its link.")
-      : (shareCopied ? " Share link copied (it opens once approved)." : " Open the item card and press Share to copy the link once approved.");
+      ? (shareCopied ? tr("toneSharing.shareLinkCopied2") : tr("toneSharing.openTheItemCardAnd"))
+      : (shareCopied ? tr("toneSharing.shareLinkCopiedItOpens") : tr("toneSharing.openTheItemCardAndPress"));
     const outcome = updated
-      ? (live ? "Published preset updated." : "Preset updated and submitted for review. It is listed once a moderator approves it.")
-      : (live ? "Preset published." : "Preset submitted for review. It is listed once a moderator approves it.");
+      ? (live ? tr("toneSharing.publishedPresetUpdated") : tr("toneSharing.presetUpdatedAndSubmittedFor"))
+      : (live ? tr("toneSharing.presetPublished") : tr("toneSharing.presetSubmittedForReviewIt"));
 
     if (addToNewPack) {
       await openPackModal(undefined, item.id);
@@ -266,9 +267,9 @@ export async function uploadAndPublishItem(): Promise<void> {
     } else if (assignPackId) {
       try {
         await addItemToExistingPack(assignPackId, item.id);
-        setUploadStatus(`${outcome} Added to the pack.${shareNote}`);
+        setUploadStatus(tr("toneSharing.addedToThePack", { outcome, shareNote }));
       } catch (error) {
-        setUploadStatus(`${outcome} The pack update failed: ${(error as Error).message}.${shareNote}`);
+        setUploadStatus(tr("toneSharing.thePackUpdateFailed", { outcome, message: (error as Error).message, shareNote }));
       }
     } else {
       setUploadStatus(`${outcome}${shareNote}`);
@@ -276,8 +277,8 @@ export async function uploadAndPublishItem(): Promise<void> {
 
     await Promise.all([loadBrowse({ force: true }), loadMine()]);
   } catch (error) {
-    setUploadStatus(`Publish failed: ${(error as Error).message}`);
+    setUploadStatus(tr("toneSharing.publishFailed", { message: (error as Error).message }));
   } finally {
-    setPublishItemBusy(false, "Uploading preset for approval...");
+    setPublishItemBusy(false, tr("toneSharing.uploadingPresetForApproval2"));
   }
 }

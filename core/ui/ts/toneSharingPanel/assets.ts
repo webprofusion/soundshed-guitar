@@ -12,6 +12,7 @@ import { syncInstalledPacksFromAppSettings } from "./installedPacks.js";
 import { requestBrowseRefreshAfterInstall } from "./refresh.js";
 import { toneSharingState } from "./state.js";
 import type { ToneSharingItem, ToneSharingPackDetails } from "./types.js";
+import { tr } from "../i18n.js";
 
 export type ModerationAction = "approve" | "reject" | "unpublish" | "note";
 
@@ -38,7 +39,7 @@ export async function sendModeration(
 export async function moderateTarget(kind: "item" | "pack", id: string, action: "approve" | "reject"): Promise<{ authorNotified: boolean } | null> {
   let notes = "";
   if (action === "reject") {
-    const entered = await showPrompt("Why is it not being listed? The creator is emailed this and sees it in My Content. Leave it empty to reject without a reason.", "", { title: "Reject", okLabel: "Reject", multiline: true });
+    const entered = await showPrompt(tr("toneSharing.whyIsItNotBeing"), "", { title: tr("common.reject"), okLabel: tr("common.reject"), multiline: true });
     if (entered === null) {
       return null;
     }
@@ -57,12 +58,12 @@ async function downloadPackItems(details: ToneSharingPackDetails): Promise<Downl
   for (const item of [...details.items].sort((a, b) => a.sortOrder - b.sortOrder)) {
     const response = await toneSharingFetch(`/items/${item.itemId}/download`);
     if (!response.ok) {
-      throw new Error(`Failed to download pack item ${item.title}: ${await parseApiErrorMessage(response)}`);
+      throw new Error(tr("toneSharing.failedToDownloadPackItem", { title: item.title, response: await parseApiErrorMessage(response) }));
     }
-    downloads.push({ title: item.title || "Imported Preset", data: await response.arrayBuffer(), itemId: item.itemId });
+    downloads.push({ title: item.title || tr("common.importedPreset"), data: await response.arrayBuffer(), itemId: item.itemId });
   }
   if (downloads.length === 0) {
-    throw new Error("Pack has no importable presets");
+    throw new Error(tr("toneSharing.packHasNoImportablePresets"));
   }
   return downloads;
 }
@@ -125,7 +126,7 @@ export async function downloadAsset(kind: "item" | "pack", id: string): Promise<
       downloads: [{ title, data: await response.arrayBuffer(), itemId: id }],
     });
     if (presetIds?.length === 0) {
-      throw new Error("Downloaded preset archive contained no importable presets");
+      throw new Error(tr("toneSharing.downloadedPresetArchiveContainedNo"));
     }
   }
 

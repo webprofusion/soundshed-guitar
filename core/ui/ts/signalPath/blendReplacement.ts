@@ -13,6 +13,7 @@ import { replaceNodeWithFxItem } from "../signalPath.js";
 import { getSignalPathPreset } from "../state.js";
 import type { GraphNode, Preset } from "../types.js";
 import { getNodeDisplayName, getNodeResourceDisplayName } from "./nodeLabels.js";
+import { tr } from "../i18n.js";
 
 let bound = false;
 
@@ -35,9 +36,9 @@ async function offerBlendInPlaceOfNode(detail: BlendEditorOpenDetail): Promise<v
   const { node } = found;
   const nodeName = (getNodeEffectInfo(node)?.requiresResource ? getNodeResourceDisplayName(node, 0) : "") || getNodeDisplayName(node);
   const replace = await showConfirm(
-    `Replace "${nodeName}" with the blend "${detail.blend.name}"? The blend takes its place in the chain.`,
-    "Use the New Blend?",
-    { ok: "Replace", cancel: "Keep" },
+    tr("blends.replaceWithTheBlendThe", { nodeName, name: detail.blend.name }),
+    tr("blends.useTheNewBlend"),
+    { ok: tr("common.replace2"), cancel: tr("common.keep") },
   );
   if (!replace) {
     return;

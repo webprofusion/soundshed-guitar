@@ -18,6 +18,7 @@
 
 #include "Log.h"
 #include "Paths.h"
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 
 #include <algorithm>
@@ -379,7 +380,7 @@ void Shell::RunJamSearch()
 
     if (query.empty())
     {
-        mJamError = "Enter a search term to find backing tracks.";
+        mJamError = Tr("jam.enterASearchTermTo");
         mJamResults.clear();
         Mark(kPage);
         return;
@@ -391,7 +392,7 @@ void Shell::RunJamSearch()
         ++mJamGeneration; // supersedes an answer still on its way
         mJamResults = cached->results;
         mJamLoading = false;
-        mJamError = mJamResults.empty() ? "No matching backing tracks found." : "";
+        mJamError = mJamResults.empty() ? Tr("jam.noMatchingBackingTracksFound") : "";
         Mark(kPage);
         return;
     }
@@ -400,7 +401,7 @@ void Shell::RunJamSearch()
 
     if (key.empty())
     {
-        mJamError = "Jam search is unavailable in this build.";
+        mJamError = Tr("jam.jamSearchIsUnavailableIn");
         mJamResults.clear();
         Mark(kPage);
         return;
@@ -424,12 +425,12 @@ void Shell::RunJamSearch()
             {
                 mJamResults.clear();
                 mJamError = error;
-                ShowToast("Jam search failed", error, true);
+                ShowToast(Tr("jam.jamSearchFailed"), error, true);
             }
             else
             {
                 mJamResults = videos;
-                mJamError = videos.empty() ? "No matching backing tracks found." : "";
+                mJamError = videos.empty() ? Tr("jam.noMatchingBackingTracksFound") : "";
                 mSession.Commands().SetSetting(jam::kSearchCacheSetting, jam::SearchCacheJson(rawQuery, videos));
             }
 
@@ -528,7 +529,7 @@ Ptr Shell::BuildJamPlayer(float width, float besideWidth)
     close->onClick = [this] { CloseJamPlayer(); };
 
     const float videoHeight = std::floor(width * 9.0f / 16.0f);
-    auto slot = std::make_shared<WebViewSlot>(mTheme, width, videoHeight, "Loading the player...");
+    auto slot = std::make_shared<WebViewSlot>(mTheme, width, videoHeight, Tr("jam.loadingThePlayer"));
     mJamPlayerSlot = slot;
     auto header =
         FixedHeight(36, Row({Col({FixedHeight(18, title), FixedHeight(16, channel)}), HGap(4), star, youtube, close}));
@@ -586,7 +587,7 @@ void Shell::SyncJamWebViews()
     if (const bool audible = mJamPlayerView && mJamPlayerView->PlayingAudio(); audible != mJamPlayerAudible)
     {
         mJamPlayerAudible = audible;
-        nanoq::Log(std::string("Jam player ") + (audible ? "playing" : "silent") +
+        nanoq::Log(std::string(Tr("jam.jamPlayer")) + (audible ? "playing" : "silent") +
                    (mPage == Page::Jam ? "" : " (on another page)"));
     }
 
@@ -632,10 +633,10 @@ void Shell::SyncJamPlayerBar()
 
     auto icon = std::make_shared<IconButton>(mTheme, mIcons, "ui-jam", IconButton::Look::Ghost);
     icon->Size(24, 24).IconSize(14).Ink(mTheme.Accent());
-    auto text =
-        std::make_shared<Text>(mTheme, "Backing track: " + mJamVideo->title, metrics::kSmallText, Weight::Medium);
+    auto text = std::make_shared<Text>(mTheme, Tr("jam.backingTrack", {{"title", mJamVideo->title}}),
+                                       metrics::kSmallText, Weight::Medium);
     auto show = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    show->Size(64, 28).Label("Show", 10.5f);
+    show->Size(64, 28).Label(Tr("jam.show"), 10.5f);
     show->onClick = [this] {
         // The player shows beside Search and Favourites.
         if (mJamSection != JamSection::Favorites)
@@ -646,7 +647,7 @@ void Shell::SyncJamPlayerBar()
         ShowPage(Page::Jam);
     };
     auto stop = std::make_shared<IconButton>(mTheme, mIcons, "ui-stop", IconButton::Look::Primary);
-    stop->Size(70, 28).IconSize(12).Label("Stop", 10.5f);
+    stop->Size(70, 28).IconSize(12).Label(Tr("common.stop"), 10.5f);
     stop->onClick = [this] { CloseJamPlayer(); };
 
     const float width = std::min(520.0f, std::max(300.0f, ViewSize().x - 24.0f));
@@ -674,7 +675,7 @@ Ptr Shell::BuildBackingTracks(float width)
             {
                 mJamQuery = cache->query;
                 mJamResults = cache->results;
-                mJamError = mJamResults.empty() ? "No matching backing tracks found." : "";
+                mJamError = mJamResults.empty() ? Tr("jam.noMatchingBackingTracksFound") : "";
             }
             else
             {
@@ -698,8 +699,7 @@ Ptr Shell::BuildBackingTracks(float width)
 
         if (!mJamSearchBox)
         {
-            auto [element, box] =
-                el::input_box("Search by artist, song, key, or style...", Font(Weight::Regular), 1.0f);
+            auto [element, box] = el::input_box(Tr("jam.searchByArtistSongKey"), Font(Weight::Regular), 1.0f);
             mJamSearchBox = box;
             mJamSearchElement = el::share(std::move(element));
             mJamSearchBox->on_text = [this](std::string_view text) { mJamQuery = std::string(text); };
@@ -712,7 +712,9 @@ Ptr Shell::BuildBackingTracks(float width)
         }
 
         auto go = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Accent);
-        go->Size(80, 30).Label(mJamLoading ? "Searching..." : "Search", 11.0f).Disabled(mJamLoading);
+        go->Size(80, 30)
+            .Label(mJamLoading ? Tr("common.searching2") : Tr("common.search"), 11.0f)
+            .Disabled(mJamLoading);
         go->onClick = [this] { RunJamSearch(); }; // the box keeps mJamQuery current
         body.push_back(FixedHeight(30, Row({mJamSearchElement, HGap(8), go})));
         body.push_back(VGap(10));
@@ -723,11 +725,11 @@ Ptr Shell::BuildBackingTracks(float width)
 
     if (!IsFeatureEnabled(mState, Feature::Jam))
     {
-        body.push_back(Message(mTheme, "Backing tracks are turned off in Settings > User Interface > Features."));
+        body.push_back(Message(mTheme, Tr("jam.backingTracksAreTurnedOff")));
     }
     else if (search && mJamLoading)
     {
-        body.push_back(Message(mTheme, "Searching YouTube for backing tracks..."));
+        body.push_back(Message(mTheme, Tr("jam.searchingYoutubeForBackingTracks")));
     }
     else if (search && !mJamError.empty())
     {
@@ -735,12 +737,11 @@ Ptr Shell::BuildBackingTracks(float width)
     }
     else if (!search && favorites.empty())
     {
-        body.push_back(EmptyState("No favourites yet", "Star a backing track to pin it here.", PageRoom()));
+        body.push_back(EmptyState(Tr("jam.noFavouritesYet"), Tr("jam.starABackingTrackTo"), PageRoom()));
     }
     else if (search && list.empty())
     {
-        body.push_back(
-            Message(mTheme, "Search for an artist, song, style, or key. \"Backing track\" is added automatically."));
+        body.push_back(Message(mTheme, Tr("jam.searchForAnArtistSong")));
     }
     else
     {
@@ -801,7 +802,7 @@ Ptr Shell::BuildRiffSection()
     const float width = std::min(820.0f, StageWidth() - (mWide ? 245.0f : 0.0f) - 40.0f);
 
     // ── Header: title, count, and primary action buttons ──
-    auto title = std::make_shared<Text>(mTheme, "Riff Library", 16.0f, Weight::SemiBold);
+    auto title = std::make_shared<Text>(mTheme, Tr("jam.riffLibrary"), 16.0f, Weight::SemiBold);
     title->Colour(mTheme.Ink()).Fixed(true);
 
     const std::size_t totalCount = mState.riffs.riffs.size();
@@ -841,7 +842,7 @@ Ptr Shell::BuildRiffSection()
                 }
             }
 
-            countText = std::to_string(shownCount) + " of " + std::to_string(totalCount);
+            countText = Tr("common.of", {{"count", shownCount}, {"total", totalCount}});
         }
         else
         {
@@ -853,16 +854,16 @@ Ptr Shell::BuildRiffSection()
     count->Colour(mTheme.TextMuted()).Fixed(true);
 
     auto capture = std::make_shared<IconButton>(mTheme, mIcons, "ui-record", IconButton::Look::Accent);
-    capture->Size(108, 32).IconSize(14).Label("New Riff", 11.5f);
+    capture->Size(108, 32).IconSize(14).Label(Tr("common.newRiff"), 11.5f);
     capture->onClick = [this] { OpenRiffCapture(false); };
 
     auto import = std::make_shared<IconButton>(mTheme, mIcons, "ui-folder", IconButton::Look::Boxed);
-    import->Size(92, 32).IconSize(14).Label("Import", 11.5f);
+    import->Size(92, 32).IconSize(14).Label(Tr("common.import2"), 11.5f);
     import->onClick = [this] { ImportRiffAudio(); };
 
     auto refresh = std::make_shared<IconButton>(mTheme, mIcons, "ui-refresh", IconButton::Look::Boxed);
     refresh->Size(32, 32).IconSize(14);
-    refresh->AccessName("Refresh library");
+    refresh->AccessName(Tr("jam.refreshLibrary"));
     refresh->onClick = [this] { mSession.Commands().GetRiffLibrary(); };
 
     auto header = FixedHeight(34, Row({Middle(title), HGap(10), Middle(count), Stretch(), Middle(capture), HGap(8),
@@ -871,7 +872,7 @@ Ptr Shell::BuildRiffSection()
     // ── Toolbar: search input + filter pills (All / Favourites / Unused) ──
     if (!mRiffSearchBox)
     {
-        auto [element, box] = el::input_box("Search riffs, tags, notes...", Font(Weight::Regular), 1.0f);
+        auto [element, box] = el::input_box(Tr("jam.searchRiffsTagsNotes"), Font(Weight::Regular), 1.0f);
         mRiffSearchBox = box;
         mRiffSearchField = el::share(std::move(element));
         mRiffSearchBox->on_text = [this](std::string_view text) {
@@ -883,10 +884,10 @@ Ptr Shell::BuildRiffSection()
     std::vector<Ptr> toolbarItems{
         Middle(FixedHeight(32, Rounded(mTheme.Tertiary(), 6.0f, mRiffSearchField))), HGap(8),
         Middle(ToolSelect(
-            "Tags", !mRiffTags.empty(), [this](el::rect anchor) { OpenRiffTagsPanel(anchor); },
+            Tr("common.tags"), !mRiffTags.empty(), [this](el::rect anchor) { OpenRiffTagsPanel(anchor); },
             static_cast<int>(mRiffTags.size()))),
         HGap(8)};
-    const char* filterLabels[] = {"All", "Favourites", "Unused"};
+    const char* filterLabels[] = {Tr("common.all"), Tr("common.favourites"), Tr("common.unused")};
 
     for (int i = 0; i < 3; ++i)
     {
@@ -912,8 +913,8 @@ Ptr Shell::BuildRiffSection()
 
     const bool useRiffPreset = frame::BoolSetting(mState.appSettings, frame::kRiffUsePresetSetting, false);
     auto usePresetBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
-    usePresetBtn->Size(108.0f, 30.0f).Label("Use Riff Preset", 11.0f).Lit(useRiffPreset);
-    usePresetBtn->AccessName("Switch to the riff's saved preset when playing from the Riff Library");
+    usePresetBtn->Size(108.0f, 30.0f).Label(Tr("jam.useRiffPreset"), 11.0f).Lit(useRiffPreset);
+    usePresetBtn->AccessName(Tr("jam.switchToTheRiffsSaved"));
     usePresetBtn->onClick = [this, useRiffPreset] {
         mSession.Commands().SetSetting(frame::kRiffUsePresetSetting, !useRiffPreset);
         Mark(kPage);
@@ -940,7 +941,7 @@ Ptr Shell::BuildRiffSection()
             chips.push_back(HGap(6));
         }
 
-        auto clear = std::make_shared<resource_browser::FilterChip>(mTheme, mIcons, "Clear all", false);
+        auto clear = std::make_shared<resource_browser::FilterChip>(mTheme, mIcons, Tr("common.clearAll"), false);
         clear->onClick = [this] {
             mRiffTags.clear();
             Mark(kPage);
@@ -951,9 +952,7 @@ Ptr Shell::BuildRiffSection()
         sections.push_back(FixedHeight(metrics::Hit(24.0f, 36.0f) + 2.0f, HScroll(Row(std::move(chips)))));
     }
 
-    auto hint = std::make_shared<Text>(
-        mTheme, "Tip: Star (favourite) a riff to make it available in the Demo Audio selector when previewing presets.",
-        11.0f);
+    auto hint = std::make_shared<Text>(mTheme, Tr("jam.tipStarFavouriteARiff"), 11.0f);
     hint->Colour(mTheme.TextMuted());
 
     sections.push_back(VGap(6));
@@ -1018,7 +1017,8 @@ void Shell::OpenRiffTagsPanel(el::rect anchor)
 
         if (rows.empty())
         {
-            auto none = std::make_shared<Text>(mTheme, panel->tags.empty() ? "No tags yet" : "No tag matches", 11.5f);
+            auto none = std::make_shared<Text>(
+                mTheme, panel->tags.empty() ? Tr("library.noTagsYet2") : Tr("library.noTagMatches"), 11.5f);
             none->Colour(mTheme.TextMuted());
             rows.push_back(Pad(10, 8, 10, 8, none));
         }
@@ -1027,7 +1027,7 @@ void Shell::OpenRiffTagsPanel(el::rect anchor)
     };
     fill();
 
-    auto [element, box] = el::input_box("Find a tag\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+    auto [element, box] = el::input_box(Tr("library.findATag"), Font(Weight::Regular), 1.0f);
     box->on_text = [this, panel, fill](std::string_view typed) {
         panel->query = std::string(typed);
         fill();
@@ -1066,15 +1066,15 @@ Ptr Shell::BuildJamPage()
         switch (section)
         {
         case JamSection::Search:
-            return "Search";
+            return Tr("common.search");
         case JamSection::Favorites:
-            return "Favourites";
+            return Tr("common.favourites");
         case JamSection::Scales:
-            return "Scales";
+            return Tr("common.scales");
         case JamSection::Riffs:
-            return "Riff Library";
+            return Tr("jam.riffLibrary");
         case JamSection::Practice:
-            return "Practice Tool";
+            return Tr("common.practiceTool");
         }
 
         return "";
@@ -1094,8 +1094,7 @@ Ptr Shell::BuildJamPage()
                              }});
     }
 
-    nav.help = "Find a backing track, pin favourites, and keep the YouTube player playing while you use the rest "
-               "of the app.";
+    nav.help = Tr("jam.findABackingTrackPin");
 
     Ptr content;
 

@@ -21,6 +21,7 @@ import { updatePresetDropdownSelection } from "./filter.js";
 import { requestPresetUIRender } from "./refresh.js";
 import { updatePresetActionButtons } from "./toolbar.js";
 import { hasGraphNodes } from "./validate.js";
+import { tr } from "../i18n.js";
 
 export function bindLoadButtons(): void {
   const loadModelBtn = document.getElementById("load-model-btn");
@@ -92,19 +93,19 @@ export async function loadPresetMetadata(presetId: string): Promise<Preset> {
   }
 
   if (!REMOTE_BASE_URL) {
-    throw new Error("Remote preset service is not configured.");
+    throw new Error(tr("presets.remotePresetServiceIsNot"));
   }
 
   const baseUrl = REMOTE_BASE_URL.replace(/\/$/, "");
   const response = await fetch(`${baseUrl}/presets/${encodeURIComponent(presetId)}`);
   if (!response.ok) {
-    throw new Error(`Failed to fetch preset ${presetId}: ${response.status}`);
+    throw new Error(tr("presets.failedToFetchPreset", { presetId, status: response.status }));
   }
 
   const data = await response.json();
   const preset = Array.isArray(data) ? data[0] : data;
   if (!preset) {
-    throw new Error(`Preset ${presetId} not found`);
+    throw new Error(tr("presets.presetNotFound2", { presetId }));
   }
 
   const cleaned = stripLegacyGlobals(preset as Preset);
@@ -124,7 +125,7 @@ export async function enrichAttachment(attachment: Attachment): Promise<Attachme
 
   const response = await fetch(url);
   if (!response.ok) {
-    throw new Error(`Failed to fetch attachment from ${url}`);
+    throw new Error(tr("presets.failedToFetchAttachmentFrom", { url }));
   }
 
   const buffer = await response.arrayBuffer();
@@ -179,7 +180,7 @@ export async function applyPresetFromLibrary(presetId: string): Promise<void> {
   // Loading the preset being edited reloads its saved copy, so it discards the edits just as
   // surely as switching away does.
   if (uiState.presetDirty && uiState.activePresetId) {
-    const confirmDiscard = await showConfirm("Discard unsaved changes?", "Unsaved changes");
+    const confirmDiscard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
     if (!confirmDiscard) {
       return;
     }
@@ -231,19 +232,19 @@ export async function applyPresetFromLibrary(presetId: string): Promise<void> {
   } catch (error) {
     setPresetLoadingId(null);
     console.error("Failed to apply preset", error);
-    showNotification("Failed to apply preset", error instanceof Error ? error.message : "Unknown error");
+    showNotification(tr("presets.failedToApplyPreset"), error instanceof Error ? error.message : tr("presets.unknownError"));
   }
 }
 
 export async function loadPresetIndex(): Promise<void> {
   try {
     if (!REMOTE_BASE_URL) {
-      throw new Error("Remote preset service disabled");
+      throw new Error(tr("presets.remotePresetServiceDisabled"));
     }
 
     const response = await fetch(`${REMOTE_BASE_URL.replace(/\/$/, "")}/presets`);
     if (!response.ok) {
-      throw new Error(`Failed to fetch presets index: ${response.status}`);
+      throw new Error(tr("presets.failedToFetchPresetsIndex", { status: response.status }));
     }
 
     const data = await response.json();

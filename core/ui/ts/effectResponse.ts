@@ -15,6 +15,7 @@
  */
 
 import { sendEffectResponseRequest, sendExportEffectAsIr, sendMatchSimpleCabToIr } from "./bridge.js";
+import { tr } from "./i18n.js";
 
 /** Points per curve: log-spaced 20 Hz to 20 kHz, plenty for a panel-wide plot. */
 export const EFFECT_RESPONSE_POINTS = 160;
@@ -264,7 +265,7 @@ export function requestSimpleCabIrMatch(resourceId: string, listener: (result: S
   const timer = setTimeout(() => {
     if (pendingMatch?.id === id) {
       pendingMatch = null;
-      listener({ ok: false, error: "The engine did not answer" });
+      listener({ ok: false, error: tr("common.theEngineDidNotAnswer") });
     }
   }, EFFECT_TOOL_TIMEOUT_MS);
   pendingMatch = { id, listener, timer };
@@ -282,7 +283,7 @@ export function applySimpleCabIrMatch(payload: Record<string, unknown>): boolean
 
   const params = payload.params;
   if (typeof payload.error === "string" || !params || typeof params !== "object") {
-    listener({ ok: false, error: typeof payload.error === "string" ? payload.error : "No match came back" });
+    listener({ ok: false, error: typeof payload.error === "string" ? payload.error : tr("effects.noMatchCameBack") });
     return true;
   }
   const numeric = Object.fromEntries(
@@ -322,7 +323,7 @@ export function exportEffectAsIr(
     document.removeEventListener("resource-browser:resource-import-failed", onFailed);
     listener(result);
   };
-  const timer = setTimeout(() => finish({ ok: false, error: "The engine did not answer" }), EFFECT_TOOL_TIMEOUT_MS);
+  const timer = setTimeout(() => finish({ ok: false, error: tr("common.theEngineDidNotAnswer") }), EFFECT_TOOL_TIMEOUT_MS);
   const onImported = (event: Event): void => {
     const detail = (event as CustomEvent<{ requestId?: string; name?: string }>).detail;
     if (detail?.requestId === id) {
@@ -332,7 +333,7 @@ export function exportEffectAsIr(
   const onFailed = (event: Event): void => {
     const detail = (event as CustomEvent<{ requestId?: string; message?: string }>).detail;
     if (detail?.requestId === id) {
-      finish({ ok: false, error: detail.message ?? "Export failed" });
+      finish({ ok: false, error: detail.message ?? tr("common.exportFailed") });
     }
   };
   document.addEventListener("resource-browser:resource-imported", onImported);

@@ -5,6 +5,7 @@
 
 #![allow(dead_code)]
 
+use crate::i18n::{tr, tr_args};
 use crate::app_config;
 use crate::app_state::AppState;
 use crate::layouts::{
@@ -262,7 +263,7 @@ pub fn build_custom_layout_view(
                 .role("button")
                 .focusable(true)
                 .cursor(Cursor::Pointer)
-                .help(if cur_en { "Click to bypass effect" } else { "Click to enable effect" })
+                .help(if cur_en { tr("layouts.clickToBypassEffect") } else { tr("layouts.clickToEnableEffect") })
                 .hover_fill(set_alpha(Color::WHITE, 0.06))
                 .on_press(move |s: &mut AppState| {
                     s.proto.set_node_bypassed(&mut s.client, &nid_bp, cur_en);
@@ -545,7 +546,7 @@ fn build_layout_control_inner(
         let cur_id = cur_ref.map(|r| r.resource_id.clone()).unwrap_or_default();
         let disp = cur_ref
             .and_then(|r| s.client.find_library_resource(&r.resource_type, &r.resource_id).map(|lr| lr.name.clone()))
-            .unwrap_or_else(|| format!("Select {}…", rtype.to_uppercase()));
+            .unwrap_or_else(|| tr_args("common.select3", &[("label", &rtype.to_uppercase())]));
         let w = (ctrl.width.unwrap_or(220.0) * scale).max(130.0);
         let h = (28.0 * scale).max(22.0);
         let res_list = s.client.resources.get(&rtype).map(Vec::as_slice).unwrap_or_default();

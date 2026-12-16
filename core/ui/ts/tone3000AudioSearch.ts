@@ -21,15 +21,16 @@ import type {
 } from "./tone3000ApiTypes.js";
 import { tone3000HybridFetch } from "./tone3000.js";
 import { backfillTone3000ResourceImages } from "./tone3000Shared.js";
+import { tr } from "./i18n.js";
 
 export type AudioEmbedStage = "uploading" | "embedding";
 
 export const TONE2VEC_GEAR_FILTERS: ReadonlyArray<{ value: string; label: string; apiGear?: string[] }> = [
-  { value: "all", label: "All NAM Gear" },
-  { value: "amp", label: "Amps", apiGear: ["amp"] },
-  { value: "amp-cab", label: "Full Rigs (Amp + Cab)", apiGear: ["amp-cab"] },
-  { value: "pedal", label: "Pedals (FX)", apiGear: ["pedal"] },
-  { value: "outboard", label: "Preamps & Outboard", apiGear: ["outboard"] },
+  { value: "all", label: tr("tone3000.allNamGear") },
+  { value: "amp", label: tr("common.amps"), apiGear: ["amp"] },
+  { value: "amp-cab", label: tr("tone3000.fullRigsAmpCab"), apiGear: ["amp-cab"] },
+  { value: "pedal", label: tr("common.pedalsFx"), apiGear: ["pedal"] },
+  { value: "outboard", label: tr("tone3000.preampsOutboard"), apiGear: ["outboard"] },
 ];
 
 export function mapGearFilterToApi(filterValue: string): string[] | undefined {
@@ -104,7 +105,7 @@ export async function fetchTone3000ModelEmbedding(modelId: string | number): Pro
     return null;
   }
   if (!response.ok) {
-    throw new Error(await readErrorMessage(response, `Could not fetch model embedding (${response.status})`));
+    throw new Error(await readErrorMessage(response, tr("tone3000.couldNotFetchModelEmbedding", { status: response.status })));
   }
   return (await response.json()) as Tone3000ModelEmbedding;
 }
@@ -130,15 +131,15 @@ export async function embedTone3000AudioWav(
   });
 
   if (uploadRes.status === 429) {
-    throw new Error("Too many audio searches right now — please wait a minute and try again.");
+    throw new Error(tr("tone3000.tooManyAudioSearchesRight"));
   }
   if (!uploadRes.ok) {
-    throw new Error(await readErrorMessage(uploadRes, `Audio upload request failed (${uploadRes.status})`));
+    throw new Error(await readErrorMessage(uploadRes, tr("tone3000.audioUploadRequestFailed", { status: uploadRes.status })));
   }
 
   const upload = (await uploadRes.json()) as Tone3000UploadResponse;
   if (!upload?.upload_id || !upload?.url || !isSafePresignedUploadUrl(upload.url)) {
-    throw new Error("Tone3000 returned an invalid upload target.");
+    throw new Error(tr("tone3000.tone3000ReturnedAnInvalidUpload"));
   }
 
   const putRes = await fetch(upload.url, {
@@ -147,7 +148,7 @@ export async function embedTone3000AudioWav(
     body: wavBuffer,
   });
   if (!putRes.ok) {
-    throw new Error(`Audio upload failed (${putRes.status}). Please try again.`);
+    throw new Error(tr("tone3000.audioUploadFailedPleaseTry", { status: putRes.status }));
   }
 
   onStage?.("embedding");
@@ -160,21 +161,21 @@ export async function embedTone3000AudioWav(
   });
 
   if (embedRes.status === 422) {
-    throw new Error("The selected snippet appears to be silent. Choose a louder section with clear guitar audio.");
+    throw new Error(tr("tone3000.theSelectedSnippetAppearsTo"));
   }
   if (embedRes.status === 429) {
-    throw new Error("Too many audio searches right now — please wait a minute and try again.");
+    throw new Error(tr("tone3000.tooManyAudioSearchesRight"));
   }
   if (embedRes.status === 503) {
-    throw new Error("Tone3000's audio matching service is busy right now. Please try again in a moment.");
+    throw new Error(tr("tone3000.tone3000sAudioMatchingServiceIs"));
   }
   if (!embedRes.ok) {
-    throw new Error(await readErrorMessage(embedRes, `Could not analyse audio snippet (${embedRes.status})`));
+    throw new Error(await readErrorMessage(embedRes, tr("tone3000.couldNotAnalyseAudioSnippet", { status: embedRes.status })));
   }
 
   const embeddingPayload = (await embedRes.json()) as Tone3000AudioEmbedding;
   if (!Array.isArray(embeddingPayload?.embedding) || !embeddingPayload.embedding.length) {
-    throw new Error("Tone3000 did not return an audio embedding vector.");
+    throw new Error(tr("tone3000.tone3000DidNotReturnAn"));
   }
   return embeddingPayload;
 }
@@ -190,13 +191,13 @@ export async function findSimilarTone3000Models(request: Tone3000SimilarRequest)
   });
 
   if (response.status === 404) {
-    throw new Error("This model does not have a Tone2Vec embedding yet (only indexed A2 NAM captures are supported).");
+    throw new Error(tr("common.thisModelDoesNotHave"));
   }
   if (response.status === 429) {
-    throw new Error("Too many similarity searches right now — please wait a minute and try again.");
+    throw new Error(tr("common.tooManySimilaritySearchesRight"));
   }
   if (!response.ok) {
-    throw new Error(await readErrorMessage(response, `Similar model search failed (${response.status})`));
+    throw new Error(await readErrorMessage(response, tr("common.similarModelSearchFailed", { status: response.status })));
   }
 
   const payload = (await response.json()) as { data?: Tone3000SimilarModel[] };

@@ -26,6 +26,7 @@ import {
 import { escapeHtml } from "./utils.js";
 import { syncSetlistMidiOutControls, wireSetlistMidiOutControls } from "./midiSetlistOut.js";
 import { AppSetting } from "./generated/appConfig.js";
+import { tr, trHtml } from "./i18n.js";
 
 let modalInitialized = false;
 let pendingLearnSlotId: string | null = null;
@@ -316,14 +317,14 @@ function renderAutomationPanel(): void {
 
   const state = uiState.automation;
   if (!state) {
-    container.innerHTML = "<p>Loading automation…</p>";
+    container.innerHTML = "<p>" + trHtml("midi.loadingAutomation") + "</p>";
     return;
   }
 
   let html = "";
 
   // Default slots
-  html += '<div class="automation-section"><h3>Default Slots</h3>';
+  html += '<div class="automation-section"><h3>' + trHtml("midi.defaultSlots") + '</h3>';
   for (const slot of state.slots.filter((s) => s.isDefault)) {
     html += renderSlotRow(slot, state.registry);
   }
@@ -331,7 +332,7 @@ function renderAutomationPanel(): void {
 
   // Custom slots
   const customSlots = state.slots.filter((s) => !s.isDefault && !s.presetId);
-  html += `<div class="automation-section"><h3>Custom Slots (${customSlots.length}/${state.maxCustomSlots})</h3>`;
+  html += `<div class="automation-section"><h3>${trHtml("midi.customSlots", { count: customSlots.length, maxCustomSlots: state.maxCustomSlots })}</h3>`;
   for (const slot of customSlots) {
     html += renderSlotRow(slot, state.registry);
     if (editingSlotId === slot.slotId) {
@@ -340,14 +341,14 @@ function renderAutomationPanel(): void {
   }
 
   if (customSlots.length < state.maxCustomSlots) {
-    html += `<button class="automation-add-slot" id="automation-add-slot">+ Add Custom Slot</button>`;
+    html += `<button class="automation-add-slot" id="automation-add-slot">${trHtml("midi.addCustomSlot")}</button>`;
   }
   html += "</div>";
 
   // Per-preset MIDI mappings, made with "MIDI Learn for this preset…" on a control
   const presetSlots = state.slots.filter((s) => s.presetId);
   if (presetSlots.length > 0) {
-    html += '<div class="automation-section"><h3>Preset Mappings</h3>';
+    html += '<div class="automation-section"><h3>' + trHtml("midi.presetMappings") + '</h3>';
     for (const slot of presetSlots) {
       html += renderSlotRow(slot, state.registry);
     }
@@ -386,14 +387,14 @@ function renderSlotRow(slot: AutomationSlot, registry: AutomationRegistryEntry[]
     <div class="automation-slot-row" data-slot-id="${escapeHtml(slot.slotId)}">
       <span class="automation-slot-label">${escapeHtml(slot.label)}</span>
       <span class="automation-slot-address" title="${escapeHtml(addressText)}">${escapeHtml(addressText)} ${escapeHtml(rangeText)}</span>
-      <span class="automation-slot-midi">${escapeHtml(midiText)}${modePicker}${slot.midiMap ? ` <button class="automation-clear-btn automation-clear-midi" data-slot-id="${escapeHtml(slot.slotId)}" title="Clear MIDI mapping">${getXMarkSvg()}</button>` : ""}</span>
-      <span class="automation-slot-key">${escapeHtml(keyText)}${(slot.keyMap && slot.keyMap.length > 0) ? ` <button class="automation-clear-btn automation-clear-key" data-slot-id="${escapeHtml(slot.slotId)}" title="Clear keyboard mapping">${getXMarkSvg()}</button>` : ""}</span>
+      <span class="automation-slot-midi">${escapeHtml(midiText)}${modePicker}${slot.midiMap ? ` <button class="automation-clear-btn automation-clear-midi" data-slot-id="${escapeHtml(slot.slotId)}" title="${trHtml("midi.clearMidiMapping")}">${getXMarkSvg()}</button>` : ""}</span>
+      <span class="automation-slot-key">${escapeHtml(keyText)}${(slot.keyMap && slot.keyMap.length > 0) ? ` <button class="automation-clear-btn automation-clear-key" data-slot-id="${escapeHtml(slot.slotId)}" title="${trHtml("midi.clearKeyboardMapping")}">${getXMarkSvg()}</button>` : ""}</span>
       <div>
         <button class="automation-learn-btn ${isLearn ? "active" : ""}" data-slot-id="${escapeHtml(slot.slotId)}">
-          ${isLearn ? "Listening…" : "Learn"}
+          ${isLearn ? trHtml("midi.listening") : trHtml("common.learn")}
         </button>
-        ${showTestButton ? `<button class="automation-test-btn" data-slot-id="${escapeHtml(slot.slotId)}" title="Fire this mapping now">Test</button>` : ""}
-        ${!slot.isDefault && !slot.presetId ? `<button class="automation-target-btn" data-slot-id="${escapeHtml(slot.slotId)}" title="Edit target parameter">${editingSlotId === slot.slotId ? "Close" : "Target"}</button>` : ""}
+        ${showTestButton ? `<button class="automation-test-btn" data-slot-id="${escapeHtml(slot.slotId)}" title="${trHtml("midi.fireThisMappingNow")}">${trHtml("common.test")}</button>` : ""}
+        ${!slot.isDefault && !slot.presetId ? `<button class="automation-target-btn" data-slot-id="${escapeHtml(slot.slotId)}" title="${trHtml("midi.editTargetParameter")}">${editingSlotId === slot.slotId ? trHtml("common.close") : trHtml("common.target")}</button>` : ""}
         ${!slot.isDefault ? `<button class="automation-remove-btn" data-slot-id="${escapeHtml(slot.slotId)}">${getXMarkSvg()}</button>` : ""}
       </div>
     </div>
@@ -487,7 +488,7 @@ function wireSlotEvents(container: HTMLElement): void {
     addBtn.addEventListener("click", () => {
       const slotNum = Date.now() % 100000;
       const slotId = `custom.${slotNum}`;
-      postMessage({ type: "setAutomationSlot", slotId, label: "New Slot", address: "" });
+      postMessage({ type: "setAutomationSlot", slotId, label: tr("midi.newSlot"), address: "" });
       blurActive();
     });
   }
@@ -517,7 +518,7 @@ function renderMidiModePicker(slot: AutomationSlot): string {
   const current = slot.midiMap?.mode ?? 0;
   const options = MIDI_MODE_OPTIONS.map((option) =>
     `<option value="${option.mode}" title="${escapeHtml(option.title)}"${option.mode === current ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("");
-  return ` <select class="automation-midi-mode" data-slot-id="${escapeHtml(slot.slotId)}" aria-label="MIDI mode for ${escapeHtml(slot.label)}" title="How the MIDI control drives the target">${options}</select>`;
+  return ` <select class="automation-midi-mode" data-slot-id="${escapeHtml(slot.slotId)}" aria-label="${trHtml("midi.midiModeFor", { label: escapeHtml(slot.label) })}" title="${trHtml("midi.howTheMidiControlDrives")}">${options}</select>`;
 }
 
 function renderTargetEditor(slot: AutomationSlot, registry: AutomationRegistryEntry[]): string {
@@ -549,16 +550,16 @@ function renderTargetEditor(slot: AutomationSlot, registry: AutomationRegistryEn
   return `
     <div class="automation-target-editor" data-slot-id="${escapeHtml(slot.slotId)}">
       <label class="automation-target-field">
-        <span>Label</span>
+        <span>${trHtml("common.label")}</span>
         <input type="text" class="automation-target-label-input" value="${escapeHtml(labelValue)}" />
       </label>
       <label class="automation-target-field">
-        <span>Target parameter</span>
+        <span>${trHtml("midi.targetParameter")}</span>
         <select class="automation-target-select">${optgroups}</select>
       </label>
       <div class="automation-target-actions">
-        <button class="automation-target-save" data-slot-id="${escapeHtml(slot.slotId)}">Apply</button>
-        <button class="automation-target-cancel" data-slot-id="${escapeHtml(slot.slotId)}">Cancel</button>
+        <button class="automation-target-save" data-slot-id="${escapeHtml(slot.slotId)}">${trHtml("common.apply")}</button>
+        <button class="automation-target-cancel" data-slot-id="${escapeHtml(slot.slotId)}">${trHtml("common.cancel")}</button>
       </div>
     </div>
   `;
@@ -613,7 +614,7 @@ function renderKeyboardPanel(): void {
 
   const state = uiState.automation;
   if (!state) {
-    container.innerHTML = "<p>Loading automation…</p>";
+    container.innerHTML = "<p>" + trHtml("midi.loadingAutomation") + "</p>";
     return;
   }
 
@@ -623,7 +624,7 @@ function renderKeyboardPanel(): void {
     (slot) => slot.keyMap?.some((k) => normalizeMappedKey(k.key) === SPACEBAR_KEY));
 
   let html = hasStaleSpaceMapping
-    ? `<p class="midi-help">A slot is mapped to Space. The spacebar is reserved for your DAW's transport, so that mapping never fires — use Clear to remove it.</p>`
+    ? `<p class="midi-help">${trHtml("midi.aSlotIsMappedTo")}</p>`
     : "";
 
   // Keys are global, so per-preset MIDI mappings take none.
@@ -644,9 +645,9 @@ function renderKeyboardPanel(): void {
         <span class="automation-slot-key-display">${escapeHtml(keyText)}</span>
         <div class="keyboard-slot-actions">
           <button class="automation-key-learn-btn ${isKeyLearn ? "active" : ""}" data-slot-id="${escapeHtml(slot.slotId)}">
-            ${isKeyLearn ? "Press a key…" : "Learn"}
+            ${isKeyLearn ? trHtml("midi.pressAKey") : trHtml("common.learn")}
           </button>
-          ${(slot.keyMap && slot.keyMap.length > 0) ? `<button class="automation-key-clear-btn" data-slot-id="${escapeHtml(slot.slotId)}">Clear</button>` : ""}
+          ${(slot.keyMap && slot.keyMap.length > 0) ? `<button class="automation-key-clear-btn" data-slot-id="${escapeHtml(slot.slotId)}">${trHtml("common.clear")}</button>` : ""}
         </div>
       </div>
     `;
@@ -696,12 +697,12 @@ function renderMidiLog(): void {
   if (!output) return;
 
   if (!midiLogEnabled) {
-    output.innerHTML = '<p class="midi-log-empty">MIDI logging is disabled. Enable it to see incoming MIDI events.</p>';
+    output.innerHTML = '<p class="midi-log-empty">' + trHtml("midi.midiLoggingIsDisabledEnable") + '</p>';
     return;
   }
 
   if (midiLogEntries.length === 0) {
-    output.innerHTML = '<p class="midi-log-empty">No MIDI events received yet.</p>';
+    output.innerHTML = '<p class="midi-log-empty">' + trHtml("midi.noMidiEventsReceivedYet") + '</p>';
     return;
   }
 

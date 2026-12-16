@@ -7,6 +7,7 @@
 
 #include "dsp/EffectGuids.h"
 #include "dsp/FiniteCheck.h"
+#include "ui/UiText.h"
 #include "ui/effects/SpatialPanner.h"
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/Graphics.h"
@@ -218,13 +219,14 @@ class AnalyzerPanel final : public el::element, public Drawn
         const auto& body = mTheme.Controls().body;
         const ControlText title{0xBDDCE3F3, 10.0f, 800, 0.12f, true, body.family};
         const auto statusFont = Font().size(10.0f);
-        const std::string status = !mHasFrame        ? "Waiting for live analyzer data\xE2\x80\xA6"
-                                   : mLastTime > 0.0 ? "Updated: " + LocalTime(mLastTime)
-                                                     : "Updated: live";
+        const std::string status = !mHasFrame ? Tr("effects.waitingForLiveAnalyzerData")
+                                   : mLastTime > 0.0
+                                       ? Tr("effects.updated", {{"toLocaleTimeString", LocalTime(mLastTime)}})
+                                       : Tr("effects.updatedLive");
         const float statusWidth = std::min(b.width() * 0.6f, MeasureTextWidth(status, statusFont));
         FillText(cnv, Ellipsize(cnv, status, statusFont, statusWidth), statusFont, el::rgba(201, 209, 225, 173),
                  el::rect{b.right - statusWidth, b.top, b.right, b.top + kLine10}, HAlign::Right);
-        DrawControlText(cnv, "Signal Analyzer", title,
+        DrawControlText(cnv, Tr("effects.signalAnalyzer"), title,
                         el::rect{b.left, b.top, b.right - statusWidth - 8.0f, b.top + kLine10}, HAlign::Left);
 
         // The readout tiles.
@@ -285,7 +287,7 @@ class AnalyzerPanel final : public el::element, public Drawn
         const el::rect barkWell{b.left, barkTop, b.right, barkTop + kBarkWell};
         DrawControlBox(cnv, barkWell, kWellBox);
         const float inner = barkWell.top + kWellInset;
-        DrawControlText(cnv, "Bark Perception", LabelText(mTheme, 0xB8C2CBDE),
+        DrawControlText(cnv, Tr("effects.barkPerception"), LabelText(mTheme, 0xB8C2CBDE),
                         el::rect{barkWell.left + kWellInset, inner, barkWell.right - kWellInset, inner + kLine10},
                         HAlign::Left);
         DrawBark(cnv, el::rect{barkWell.left + kWellInset, inner + kLine10 + 6.0f, barkWell.right - kWellInset,
@@ -304,7 +306,7 @@ class AnalyzerPanel final : public el::element, public Drawn
     /// Only the Channels tile keeps a line for its hint, filled or not.
     static bool HasHint(const guitarfx::uiclient::AnalyzerReadout& r)
     {
-        return r.label == "Channels";
+        return r.label == Tr("common.channels");
     }
 
     /// The grid (repeat(auto-fit, minmax(130px, 1fr)), gap 8): as many columns as fit, never

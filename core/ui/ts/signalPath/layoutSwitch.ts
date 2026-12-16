@@ -21,6 +21,7 @@ import {
 } from "./state.js";
 import { buildNodeLayoutMatchText, getNodeDisplayName } from "./nodeLabels.js";
 import { requestNodeParamsRefresh, requestSignalPathRender } from "./render.js";
+import { tr, trHtml } from "../i18n.js";
 /**
  * Header control for choosing how this effect is presented, as a split toggle: the
  * left half selects the standard auto-generated controls in one click, the right half
@@ -34,8 +35,8 @@ export function renderLayoutSwitchButtonHtml(node: GraphNode, blendId: string, u
   if (!canDesign && !hasSelectableLayouts(node.type, blendId || undefined)) {
     return "";
   }
-  const label = `Effect layout: ${usingCustomLayout ? "custom layout" : "standard controls"}`;
-  const standardTitle = usingCustomLayout ? "Show the standard controls" : "Showing the standard controls";
+  const label = tr("layouts.effectLayout", { usingCustomLayout: usingCustomLayout ? "custom layout" : "standard controls" });
+  const standardTitle = usingCustomLayout ? trHtml("layouts.showTheStandardControls") : trHtml("layouts.showingTheStandardControls");
   return `
     <div class="node-layout-split" role="group" aria-label="${escapeHtml(label)}">
       <button
@@ -43,7 +44,7 @@ export function renderLayoutSwitchButtonHtml(node: GraphNode, blendId: string, u
         type="button"
         aria-pressed="${usingCustomLayout ? "false" : "true"}"
         title="${standardTitle}"
-        aria-label="Standard controls"
+        aria-label="${trHtml("common.standardControls")}"
       >
         ${renderIcon("sliders", "effect-visualization-toolbar-icon")}
       </button>
@@ -55,8 +56,8 @@ export function renderLayoutSwitchButtonHtml(node: GraphNode, blendId: string, u
         type="button"
         aria-haspopup="dialog"
         aria-expanded="false"
-        title="${escapeHtml(label)} — choose layout"
-        aria-label="${escapeHtml(label)}. Choose effect layout"
+        title="${trHtml("layouts.chooseLayout", { label: escapeHtml(label) })}"
+        aria-label="${trHtml("layouts.chooseEffectLayout", { label: escapeHtml(label) })}"
       >
         ${renderIcon("ui-layout", "effect-visualization-toolbar-icon layout-switch-icon")}
         ${renderIcon("ui-caret", "node-layout-split-caret")}
@@ -128,7 +129,7 @@ export function openLayoutDesignerForNode(
   if (layoutId) {
     existingLayout = findLayoutById(layoutId, effectType, blendId || undefined);
     if (!existingLayout) {
-      showNotification("That layout is no longer available");
+      showNotification(tr("layouts.thatLayoutIsNoLonger"));
       return;
     }
     if (asCopy) {

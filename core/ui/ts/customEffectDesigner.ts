@@ -6,6 +6,7 @@ import { getApiBaseUrl } from "./apiConfig.js";
 import { toneSharingFetch } from "./toneSharingPanel/api.js";
 import type { GraphNode } from "./types.js";
 import { arrayBufferToBase64, escapeHtml } from "./utils.js";
+import { tr, trHtml } from "./i18n.js";
 
 type ModuleNodeContext = {
   nodeId?: string;
@@ -121,7 +122,7 @@ function describeError(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
   }
-  return typeof error === "string" ? error : "Unexpected error";
+  return typeof error === "string" ? error : tr("customEffects.unexpectedError");
 }
 
 function currentNodeLinkedEntry(node: GraphNode): ReturnType<typeof getCustomEffectEntry> {
@@ -171,7 +172,7 @@ function buildNodeContextKey(node: GraphNode): string {
 async function designerApiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const apiBase = getApiBaseUrl().trim().replace(/\/+$/, "");
   if (!apiBase) {
-    throw new Error("Tone Sharing API base URL is empty");
+    throw new Error(tr("customEffects.toneSharingApiBaseUrl"));
   }
 
   const headers = new Headers(init.headers ?? {});
@@ -192,7 +193,7 @@ async function designerApiFetch<T>(path: string, init: RequestInit = {}): Promis
   }
 
   if (!response.ok || !payload?.ok) {
-    throw new Error(payload?.error?.message ?? `Request failed (${response.status})`);
+    throw new Error(payload?.error?.message ?? tr("common.requestFailed", { status: response.status }));
   }
 
   return payload.data as T;
@@ -218,7 +219,7 @@ function slugifyFileStem(value: string): string {
 function formatParamRows(parameters: Record<string, number>): string {
   const entries = Object.entries(parameters);
   if (entries.length === 0) {
-    return '<div class="custom-effect-designer-empty">No parameters in this plan yet.</div>';
+    return '<div class="custom-effect-designer-empty">' + trHtml("customEffects.noParametersInThisPlan") + '</div>';
   }
   return entries
     .map(([key, value]) => `
@@ -238,12 +239,12 @@ function renderThread(messages: DesignerMessage[]): void {
     ? messages
         .map((message) => `
           <div class="custom-effect-designer-bubble ${message.role === "user" ? "is-user" : "is-assistant"}">
-            <div class="custom-effect-designer-bubble-role">${message.role === "user" ? "You" : "Designer"}</div>
+            <div class="custom-effect-designer-bubble-role">${message.role === "user" ? trHtml("customEffects.you") : trHtml("customEffects.designer")}</div>
             <div class="custom-effect-designer-bubble-text">${escapeHtml(message.content)}</div>
           </div>
         `)
         .join("")
-    : '<div class="custom-effect-designer-empty">Start by describing the effect you want.</div>';
+    : '<div class="custom-effect-designer-empty">' + trHtml("customEffects.startByDescribingTheEffect") + '</div>';
   threadElement.scrollTop = threadElement.scrollHeight;
 }
 
@@ -252,7 +253,7 @@ function renderPlan(plan: ModuleDesignPlan | null): void {
     return;
   }
   if (!plan) {
-    planElement.innerHTML = '<div class="custom-effect-designer-empty">Describe the sound you want, then refine it until the plan looks right.</div>';
+    planElement.innerHTML = '<div class="custom-effect-designer-empty">' + trHtml("customEffects.describeTheSoundYouWant") + '</div>';
     return;
   }
 
@@ -265,7 +266,7 @@ function renderPlan(plan: ModuleDesignPlan | null): void {
   const limitations = plan.limitations.length > 0
     ? `<div class="custom-effect-designer-limitations">${plan.limitations.map((item) => `<p>${escapeHtml(item)}</p>`).join("")}</div>`
     : "";
-  const readinessLabel = plan.executionReadiness === "plan_only" ? "Design Brief" : "Executable";
+  const readinessLabel = plan.executionReadiness === "plan_only" ? tr("customEffects.designBrief") : tr("customEffects.executable");
 
   planElement.innerHTML = `
     <div class="custom-effect-designer-plan-header">
@@ -285,7 +286,7 @@ function renderRevision(revision: DesignerRevisionDetail | null): void {
     return;
   }
   if (!revision) {
-    revisionElement.innerHTML = '<div class="custom-effect-designer-empty">Generate a module to create a usable Custom Effect revision.</div>';
+    revisionElement.innerHTML = '<div class="custom-effect-designer-empty">' + trHtml("customEffects.generateAModuleToCreate") + '</div>';
     return;
   }
 
@@ -302,10 +303,10 @@ function renderRevision(revision: DesignerRevisionDetail | null): void {
   const specText = normaliseText(revision.specText, 12_000);
   const descriptorText = normaliseText(revision.descriptorText, 12_000);
   const specBlock = specText
-    ? `<div class="custom-effect-designer-limitations"><strong>Implementation Spec</strong><pre>${escapeHtml(specText)}</pre></div>`
+    ? `<div class="custom-effect-designer-limitations"><strong>${trHtml("customEffects.implementationSpec")}</strong><pre>${escapeHtml(specText)}</pre></div>`
     : "";
   const descriptorBlock = descriptorText
-    ? `<div class="custom-effect-designer-limitations"><strong>Descriptor</strong><pre>${escapeHtml(descriptorText)}</pre></div>`
+    ? `<div class="custom-effect-designer-limitations"><strong>${trHtml("customEffects.descriptor")}</strong><pre>${escapeHtml(descriptorText)}</pre></div>`
     : "";
 
   revisionElement.innerHTML = `
@@ -315,10 +316,10 @@ function renderRevision(revision: DesignerRevisionDetail | null): void {
     </div>
     <p class="custom-effect-designer-plan-summary">${escapeHtml(revision.summary)}</p>
     <div class="custom-effect-designer-revision-meta">
-      <div><span>File</span><strong>${escapeHtml(fileName)}</strong></div>
-      <div><span>Size</span><strong>${byteLength.toLocaleString()} bytes</strong></div>
-      <div><span>Revision</span><strong>${escapeHtml(revision.id)}</strong></div>
-      ${version ? `<div><span>Version</span><strong>${escapeHtml(version)}</strong></div>` : ""}
+      <div><span>${trHtml("common.file2")}</span><strong>${escapeHtml(fileName)}</strong></div>
+      <div><span>${trHtml("common.size")}</span><strong>${trHtml("customEffects.bytes", { byteLength: byteLength.toLocaleString() })}</strong></div>
+      <div><span>${trHtml("customEffects.revision")}</span><strong>${escapeHtml(revision.id)}</strong></div>
+      ${version ? `<div><span>${trHtml("customEffects.version")}</span><strong>${escapeHtml(version)}</strong></div>` : ""}
     </div>
     <div class="custom-effect-designer-param-grid">${formatParamRows(revision.plan.parameters)}</div>
     ${specBlock}
@@ -339,9 +340,9 @@ function renderDesigner(): void {
 
   subtitleElement!.textContent = state.node
     ? `${state.node.displayName || state.node.id} · ${resolveCurrentModuleName(state.node)}`
-    : "Describe the Custom Effect you want to build.";
-  statusElement!.textContent = state.statusMessage || (response ? `Session ${response.session.id}` : "");
-  footerNoteElement!.textContent = plan?.limitations[0] ?? "Generated modules stay local until you explicitly share or publish them.";
+    : tr("effects.describeTheCustomEffectYou");
+  statusElement!.textContent = state.statusMessage || (response ? tr("customEffects.session", { session: response.session.id }) : "");
+  footerNoteElement!.textContent = plan?.limitations[0] ?? tr("customEffects.generatedModulesStayLocalUntil");
 
   renderThread(response?.session.messages ?? []);
   renderPlan(plan);
@@ -357,9 +358,9 @@ function renderDesigner(): void {
   if (generateButton) {
     generateButton.disabled = state.busy || !canGenerate;
     if (pendingPrompt) {
-      generateButton.textContent = plan ? "Generate From Prompt" : "Design + Generate";
+      generateButton.textContent = plan ? tr("customEffects.generateFromPrompt") : tr("customEffects.designGenerate");
     } else {
-      generateButton.textContent = plan?.executionReadiness === "plan_only" ? "Plan Only" : "Generate Module";
+      generateButton.textContent = plan?.executionReadiness === "plan_only" ? tr("customEffects.planOnly") : tr("common.generateModule");
     }
   }
   if (downloadButton) {
@@ -404,7 +405,7 @@ async function submitPrompt(content: string, options: { clearInput?: boolean } =
   const sessionId = state.response?.session.id ?? "";
   if (!content || !sessionId) {
     if (!content) {
-      showNotification("Custom Effect Designer", "Enter a prompt first");
+      showNotification(tr("customEffects.customEffectDesigner"), tr("customEffects.enterAPromptFirst"));
     }
     return null;
   }
@@ -430,10 +431,10 @@ async function sendPrompt(): Promise<void> {
   const content = getPendingPrompt();
 
   try {
-    setBusy(true, "Updating design...");
+    setBusy(true, tr("customEffects.updatingDesign"));
     await submitPrompt(content);
   } catch (error) {
-    showNotification("Custom Effect Designer", describeError(error));
+    showNotification(tr("customEffects.customEffectDesigner"), describeError(error));
   } finally {
     setBusy(false);
     inputElement?.focus();
@@ -443,24 +444,24 @@ async function sendPrompt(): Promise<void> {
 async function generateRevision(): Promise<void> {
   const sessionId = state.response?.session.id ?? "";
   if (!sessionId) {
-    showNotification("Custom Effect Designer", "Open a designer session first");
+    showNotification(tr("customEffects.customEffectDesigner"), tr("customEffects.openADesignerSessionFirst"));
     return;
   }
 
   try {
     const pendingPrompt = getPendingPrompt();
-    setBusy(true, pendingPrompt ? "Designing and generating..." : "Generating module...");
+    setBusy(true, pendingPrompt ? tr("customEffects.designingAndGenerating") : tr("customEffects.generatingModule"));
     if (pendingPrompt) {
       await submitPrompt(pendingPrompt);
     }
 
     const plan = state.response?.session.currentPlan ?? null;
     if (!plan) {
-      showNotification("Custom Effect Designer", "Describe the effect you want first");
+      showNotification(tr("customEffects.customEffectDesigner"), tr("customEffects.describeTheEffectYouWant"));
       return;
     }
     if (plan.executionReadiness === "plan_only") {
-      showNotification("Custom Effect Designer", plan.limitations[0] ?? "This design is not executable in the current generation backend yet.");
+      showNotification(tr("customEffects.customEffectDesigner"), plan.limitations[0] ?? tr("customEffects.thisDesignIsNotExecutable"));
       return;
     }
 
@@ -476,7 +477,7 @@ async function generateRevision(): Promise<void> {
       });
     }
   } catch (error) {
-    showNotification("Custom Effect Designer", describeError(error));
+    showNotification(tr("customEffects.customEffectDesigner"), describeError(error));
   } finally {
     setBusy(false);
   }
@@ -485,18 +486,18 @@ async function generateRevision(): Promise<void> {
 async function downloadLatestRevision(): Promise<void> {
   const revision = latestRevision();
   if (!revision) {
-    showNotification("Custom Effect Designer", "Generate a revision first");
+    showNotification(tr("customEffects.customEffectDesigner"), tr("customEffects.generateARevisionFirst"));
     return;
   }
 
   const zipLib = window.JSZip;
   if (!zipLib) {
-    showNotification("Custom Effect Designer", "Archive library is not available in this build");
+    showNotification(tr("customEffects.customEffectDesigner"), tr("customEffects.archiveLibraryIsNotAvailable"));
     return;
   }
 
   try {
-    setBusy(true, "Preparing bundle download...");
+    setBusy(true, tr("customEffects.preparingBundleDownload"));
     const manifest = revision.manifest ?? {};
     const zip = new zipLib();
     const folderName = `${slugifyFileStem(revision.title)}-${revision.id}`;
@@ -533,7 +534,7 @@ async function downloadLatestRevision(): Promise<void> {
       data: arrayBufferToBase64(await blob.arrayBuffer()),
     });
   } catch (error) {
-    showNotification("Custom Effect Designer", describeError(error));
+    showNotification(tr("customEffects.customEffectDesigner"), describeError(error));
   } finally {
     setBusy(false);
   }
@@ -544,7 +545,7 @@ function importLatestRevision(applyToNode: boolean): void {
   const response = state.response;
   const revision = latestRevision();
   if (!node || !response || !revision) {
-    showNotification("Custom Effect Designer", "Generate a revision first");
+    showNotification(tr("customEffects.customEffectDesigner"), tr("customEffects.generateARevisionFirst"));
     return;
   }
 
@@ -589,17 +590,17 @@ function importLatestRevision(applyToNode: boolean): void {
 
   sessionCacheByNodeId.delete(node.id);
 
-  showNotification(applyToNode ? "Applying generated Custom Effect" : "Saving generated Custom Effect", revision.title);
+  showNotification(applyToNode ? tr("customEffects.applyingGeneratedCustomEffect") : tr("customEffects.savingGeneratedCustomEffect"), revision.title);
 }
 
 export async function openCustomEffectDesigner(node: GraphNode): Promise<void> {
   if (!isFeatureEnabled(Features.CustomEffects)) {
-    showNotification("Custom Effect Designer", "Custom Effects are disabled in Settings > User Interface > Features");
+    showNotification(tr("customEffects.customEffectDesigner"), tr("customEffects.customEffectsAreDisabledIn"));
     return;
   }
 
   if (!modal) {
-    showNotification("Custom Effect Designer", "Designer UI is unavailable");
+    showNotification(tr("customEffects.customEffectDesigner"), tr("customEffects.designerUiIsUnavailable"));
     return;
   }
 
@@ -621,10 +622,10 @@ export async function openCustomEffectDesigner(node: GraphNode): Promise<void> {
 
   try {
     state.response = null;
-    setBusy(true, "Opening designer...");
+    setBusy(true, tr("customEffects.openingDesigner"));
     await createSessionForNode(node);
   } catch (error) {
-    showNotification("Custom Effect Designer", describeError(error));
+    showNotification(tr("customEffects.customEffectDesigner"), describeError(error));
   } finally {
     setBusy(false);
     inputElement?.focus();

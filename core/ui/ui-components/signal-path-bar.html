@@ -1,50 +1,50 @@
     <!-- Signal Path Bar -->
     <section class="signal-path-bar film-grain" id="signal-path-bar">
       <button class="signal-path-collapse-btn" id="signal-path-collapse-btn" type="button"
-        aria-expanded="true" aria-label="Collapse signal chain" title="Collapse signal chain">
+        aria-expanded="true" aria-label="{{app.collapseSignalChain}}" title="{{app.collapseSignalChain}}">
         <ssg-icon name="ui-chevron-down" width="11" height="11"></ssg-icon>
-        <span class="signal-path-collapsed-label" aria-hidden="true"><span>SIGNAL CHAIN</span></span>
+        <span class="signal-path-collapsed-label" aria-hidden="true"><span>{{common.signalChainCaps}}</span></span>
       </button>
       <button class="signal-path-wrap-btn" id="signal-path-wrap-btn" type="button"
-        aria-pressed="false" aria-label="Wrap signal chain" title="Wrap the signal chain onto more lines">
+        aria-pressed="false" aria-label="{{app.wrapSignalChain}}" title="{{app.wrapTheSignalChainOnto}}">
         <ssg-icon name="ui-wrap" width="12" height="12"></ssg-icon>
       </button>
       <div class="signal-path-body">
       <!-- Composite effect bar (shown when the active preset is a composite effect) -->
       <div class="composite-edit-banner" id="composite-edit-banner" style="display: none;">
-        <span class="composite-edit-banner-label">Composite Effect:</span>
+        <span class="composite-edit-banner-label">{{common.compositeEffect}}</span>
         <span class="composite-edit-banner-name" id="composite-edit-banner-name"></span>
-        <div class="composite-edit-banner-tabs" role="tablist" aria-label="Composite editor view">
-          <button type="button" role="tab" id="composite-tab-chain-btn" class="composite-edit-banner-tab active" aria-selected="true">Signal Chain</button>
-          <button type="button" role="tab" id="composite-tab-props-btn" class="composite-edit-banner-tab" aria-selected="false">Properties</button>
+        <div class="composite-edit-banner-tabs" role="tablist" aria-label="{{app.compositeEditorView}}">
+          <button type="button" role="tab" id="composite-tab-chain-btn" class="composite-edit-banner-tab active" aria-selected="true">{{common.signalChain}}</button>
+          <button type="button" role="tab" id="composite-tab-props-btn" class="composite-edit-banner-tab" aria-selected="false">{{common.properties}}</button>
         </div>
         <div class="composite-edit-banner-actions">
-          <button type="button" id="composite-banner-save-btn" class="composite-edit-banner-btn primary" title="Save composite">Save</button>
-          <button type="button" id="composite-banner-save-as-btn" class="composite-edit-banner-btn" title="Save as new composite">Save As</button>
-          <button type="button" id="composite-banner-cancel-btn" class="composite-edit-banner-btn" title="Discard unsaved changes and exit composite editor">Cancel</button>
+          <button type="button" id="composite-banner-save-btn" class="composite-edit-banner-btn primary" title="{{common.saveComposite}}">{{common.save}}</button>
+          <button type="button" id="composite-banner-save-as-btn" class="composite-edit-banner-btn" title="{{app.saveAsNewComposite}}">{{common.saveAs}}</button>
+          <button type="button" id="composite-banner-cancel-btn" class="composite-edit-banner-btn" title="{{app.discardUnsavedChangesAndExit}}">{{common.cancel}}</button>
         </div>
       </div>
       <div class="signal-path-visualizer">
-        <div class="signal-path-scene-badges" id="signal-path-scene-badges" role="toolbar" aria-label="Scenes" hidden></div>
+        <div class="signal-path-scene-badges" id="signal-path-scene-badges" role="toolbar" aria-label="{{common.scenes}}" hidden></div>
         <div class="signal-path-scroll scrollbar-thin">
           <div class="signal-path-nodes" id="signal-path-nodes">
             <!-- Signal path nodes will be rendered here by JavaScript (or x-for in future) -->
-            <div class="signal-node input-node" data-node-id="__input__" title="Input" aria-label="Input">
+            <div class="signal-node input-node" data-node-id="__input__" title="{{common.input}}" aria-label="{{common.input}}">
               <div class="node-icon"><span class="fx-effect-icon" style="--icon-url: url('/images/icons/amp.svg')" aria-hidden="true"></span>
               </div>
-              <span class="node-label">Input</span>
+              <span class="node-label">{{common.input}}</span>
             </div>
             <div class="signal-connector"></div>
-            <div class="signal-node" data-node-id="placeholder" title="No Preset" aria-label="No Preset">
+            <div class="signal-node" data-node-id="placeholder" title="{{app.noPreset}}" aria-label="{{app.noPreset}}">
               <div class="node-icon"><span class="fx-effect-icon" style="--icon-url: url('/images/icons/bolt.svg')" aria-hidden="true"></span>
               </div>
-              <span class="node-label">No Preset</span>
+              <span class="node-label">{{app.noPreset}}</span>
             </div>
             <div class="signal-connector"></div>
-            <div class="signal-node output-node" data-node-id="__output__" title="Output" aria-label="Output">
+            <div class="signal-node output-node" data-node-id="__output__" title="{{common.output}}" aria-label="{{common.output}}">
               <div class="node-icon"><span class="fx-effect-icon" style="--icon-url: url('/images/icons/speaker.svg')" aria-hidden="true"></span>
               </div>
-              <span class="node-label">Output</span>
+              <span class="node-label">{{common.output}}</span>
             </div>
           </div>
         </div>
@@ -55,14 +55,14 @@
             type="button"
             aria-expanded="false"
             aria-haspopup="menu"
-            aria-label="Add to signal chain"
-            title="Add to signal chain"
+            aria-label="{{app.addToSignalChain}}"
+            title="{{app.addToSignalChain}}"
           >
             <span aria-hidden="true">+</span>
           </button>
           <div class="signal-path-add-menu-options" id="signal-path-add-menu-options" role="menu" hidden>
-            <button type="button" role="menuitem" id="signal-path-floating-add-fx">Add FX…</button>
-            <button type="button" role="menuitem" id="signal-path-add-scene">Add Scene…</button>
+            <button type="button" role="menuitem" id="signal-path-floating-add-fx">{{common.addFx}}</button>
+            <button type="button" role="menuitem" id="signal-path-add-scene">{{app.addScene}}</button>
           </div>
         </div>
       </div>
@@ -71,12 +71,12 @@
         id="signal-path-resize-handle"
         role="separator"
         aria-orientation="horizontal"
-        aria-label="Signal chain display mode"
+        aria-label="{{app.signalChainDisplayMode}}"
         aria-valuemin="48"
         aria-valuemax="96"
         aria-valuenow="96"
-        aria-valuetext="Full signal chain"
-        title="Drag up for compact signal chain or down for full (double-click for full)"
+        aria-valuetext="{{app.fullSignalChain}}"
+        title="{{app.dragUpForCompactSignal}}"
         tabindex="0"
       >
         <span class="signal-path-resize-handle-grip" aria-hidden="true"></span>

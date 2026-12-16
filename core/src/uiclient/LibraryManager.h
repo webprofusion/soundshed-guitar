@@ -28,6 +28,8 @@ namespace guitarfx::uiclient::library_manager
 /// Where a resource came from (inferResourceOrigin): "Tone3000", "Imported", "Local", "Built-in",
 /// or "Unknown" with no file. Its metadata's provider first, else its file's place.
 [[nodiscard]] std::string Origin(const LibraryResource& resource);
+/// An origin's name, as shown.
+[[nodiscard]] std::string OriginLabel(const std::string& origin);
 /// "Model", "IR", else the type in capitals.
 [[nodiscard]] std::string TypeLabel(const std::string& type);
 

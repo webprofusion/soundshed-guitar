@@ -3,6 +3,7 @@
  */
 
 import { uiState } from "../state.js";
+import { tr } from "../i18n.js";
 
 /** Updates the current version display in the Software Updates section. */
 export function updateCurrentVersionDisplay(): void {
@@ -28,7 +29,7 @@ export function refreshSettingsUpdateBanner(): void {
   const linkEl = document.getElementById("settings-update-banner-link") as HTMLAnchorElement | null;
 
   if (titleEl) {
-    titleEl.textContent = `Software Update Version ${update.version} is available`;
+    titleEl.textContent = tr("settings.softwareUpdateVersionIsAvailable", { version: update.version });
   }
 
   if (notesEl && update.releaseNotes) {

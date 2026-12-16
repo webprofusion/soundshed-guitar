@@ -7,6 +7,7 @@
 
 import { escapeHtml } from "../utils.js";
 import type { ScaleGuideShape, ScaleGuideView } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 const SLOT = 30;
 const LEFT = 30;
@@ -55,10 +56,10 @@ export function renderChordTabSvg(shape: ScaleGuideShape, view: ScaleGuideView, 
   const isRoot = (string: number, fret: number): boolean => ((((view.strings[string]?.openMidi ?? 0) + fret) % 12) + 12) % 12 === chord.rootPitchClass;
   const parts: string[] = [];
 
-  parts.push(`<text class="sg-tab-interval" x="${strumX}" y="${LABEL_Y}" text-anchor="middle">Strum</text>`);
+  parts.push(`<text class="sg-tab-interval" x="${strumX}" y="${LABEL_Y}" text-anchor="middle">${trHtml("scaleGuide.strum")}</text>`);
 
   if (picked.length > 0) {
-    parts.push(`<text class="sg-tab-interval" x="${pickFrom + 2}" y="${LABEL_Y}">Picked</text>`);
+    parts.push(`<text class="sg-tab-interval" x="${pickFrom + 2}" y="${LABEL_Y}">${trHtml("scaleGuide.picked")}</text>`);
   }
 
   for (let string = 0; string < strings; string += 1) {
@@ -95,7 +96,7 @@ export function renderChordTabSvg(shape: ScaleGuideShape, view: ScaleGuideView, 
     .map((fret, string) => `${view.strings[string]?.name ?? ""} ${fret < 0 ? "muted" : fret === 0 ? "open" : `fret ${fret}`}`)
     .reverse()
     .join(", ");
-  return `<svg class="sg-tab-svg sg-chord-tab-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(`${chord.name} as tab: ${spoken}`)}">${parts.join("")}</svg>`;
+  return `<svg class="sg-tab-svg sg-chord-tab-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(tr("scaleGuide.asTab", { name: chord.name, spoken }))}">${parts.join("")}</svg>`;
 }
 
 /** The card beside the boxes, shown in Chords only, with its row; a hint while the whole neck is showing. */
@@ -117,6 +118,6 @@ export function renderChordTabCard(card: HTMLElement | null, view: ScaleGuideVie
   const head = `<div class="sg-arp-tab-head"><span class="sg-summary-name">${escapeHtml(chord.name)}</span><span class="sg-arp-tab-frets">${escapeHtml(chord.caption)}</span></div>`;
   const body = chord.shape
     ? `<div class="sg-arp-tab-scroll">${renderChordTabSvg(chord.shape, view, chord)}</div>`
-    : `<p class="sg-chord-tab-hint">${view.progression ? "No shape for this chord." : "Pick a shape to see it as tab."}</p>`;
+    : `<p class="sg-chord-tab-hint">${view.progression ? trHtml("scaleGuide.noShapeForThisChord") : trHtml("scaleGuide.pickAShapeToSee")}</p>`;
   card.innerHTML = head + body;
 }

@@ -2,6 +2,7 @@ import type { Preset } from "../types.js";
 import { postMessage } from "../bridge.js";
 import { clonePreset } from "../state.js";
 import { cachePreset, upsertLibraryPreset } from "../presetLibraryStore.js";
+import { tr } from "../i18n.js";
 const PRESET_REQUEST_TIMEOUT_MS = 5000;
 const pendingPresetRequests = new Map<string, {
   presetId: string;
@@ -23,7 +24,7 @@ export function requestPresetFromBackend(presetId: string): Promise<Preset> {
   return new Promise((resolve, reject) => {
     const timeoutId = window.setTimeout(() => {
       pendingPresetRequests.delete(requestId);
-      reject(new Error(`Preset ${presetId} request timed out`));
+      reject(new Error(tr("presets.presetRequestTimedOut", { presetId })));
     }, PRESET_REQUEST_TIMEOUT_MS);
 
     pendingPresetRequests.set(requestId, { presetId, resolve, reject, timeoutId });

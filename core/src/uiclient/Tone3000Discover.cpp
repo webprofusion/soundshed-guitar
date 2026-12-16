@@ -3,6 +3,7 @@
 // as the web UI's tone3000Api.ts, tone3000DiscoverModel.ts and tone3000TonePageModel.ts.
 
 #include "config/AppConfig.generated.h"
+#include "uiclient/Strings.h"
 #include "uiclient/Tone3000.h"
 #include "uiclient/ToneSharing.h"
 #include "uiclient/TonesBrowse.h"
@@ -250,15 +251,15 @@ bool IsTone3000IrTone(const tone3000::Tone& tone)
 std::string DescribeTone3000Gear(const std::string& gear)
 {
     static const std::array<std::pair<const char*, const char*>, 9> kLabels{{
-        {"amp", "Amp"},
-        {"amp-cab", "Full rig"},
-        {"full-rig", "Full rig"},
-        {"pedal", "Pedal"},
-        {"outboard", "Preamp"},
-        {"cab", "Cab IR"},
-        {"space", "Room IR"},
-        {"ir", "IR"},
-        {"experimental", "Experimental"},
+        {"amp", Tr("common.amp")},
+        {"amp-cab", Tr("common.fullRig")},
+        {"full-rig", Tr("common.fullRig")},
+        {"pedal", Tr("common.pedal")},
+        {"outboard", Tr("tone3000.preamp")},
+        {"cab", Tr("common.cabIr")},
+        {"space", Tr("tone3000.roomIr")},
+        {"ir", Tr("common.ir")},
+        {"experimental", Tr("tone3000.experimental")},
     }};
     const auto key = Lower(gear);
 
@@ -272,7 +273,7 @@ std::string DescribeTone3000Gear(const std::string& gear)
 
     if (key.empty())
     {
-        return "Tone";
+        return Tr("common.tone");
     }
 
     auto label = key;
@@ -286,7 +287,7 @@ std::string DescribeTone3000Contents(const tone3000::Tone& tone)
 
     if (IsTone3000IrTone(tone))
     {
-        return Plural(tone.irsCount > 0 ? tone.irsCount : models, "IR");
+        return Plural(tone.irsCount > 0 ? tone.irsCount : models, Tr("common.ir"));
     }
 
     auto text = Plural(models, "model");
@@ -337,19 +338,20 @@ std::string Tone3000BackLabel(const tone3000::Tone* previous, Tone3000Mode mode,
     if (previous)
     {
         const auto title = Trim(previous->title);
-        return "Back to " + (title.empty() ? std::string("the last tone") : title);
+        return Tr("common.backTo", {{"cleanCurrent", (title.empty() ? std::string("the last tone") : title)}});
     }
 
     switch (mode)
     {
     case Tone3000Mode::Discover:
-        return "Back to Discover";
+        return Tr("tone3000.backToDiscover");
     case Tone3000Mode::Audio:
-        return "Back to audio matches";
+        return Tr("tone3000.backToAudioMatches");
     case Tone3000Mode::Favourites:
-        return "Back to favourites";
+        return Tr("tone3000.backToFavourites");
     default:
-        return creatorLabel.empty() ? std::string("Back to results") : "Back to " + creatorLabel;
+        return creatorLabel.empty() ? std::string(Tr("tone3000.backToResults"))
+                                    : Tr("common.backTo", {{"cleanCurrent", creatorLabel}});
     }
 }
 
@@ -498,7 +500,7 @@ std::string DescribeTone3000Licence(const std::string& licence)
 
     if (id == "t3k")
     {
-        return "Tone3000 licence";
+        return Tr("tone3000.tone3000Licence");
     }
 
     if (id == "cc0")
@@ -508,7 +510,7 @@ std::string DescribeTone3000Licence(const std::string& licence)
 
     if (id.rfind("cc-", 0) == 0)
     {
-        return "CC " + Upper(id.substr(3));
+        return Tr("tone3000.cc", {{"slice", Upper(id.substr(3))}});
     }
 
     return Upper(id);
@@ -562,8 +564,10 @@ std::string DescribeTone3000Published(const tone3000::Tone& tone)
         return {};
     }
 
-    static const std::array<const char*, 12> kMonths{"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                                     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    static const std::array<const char*, 12> kMonths{Tr("tone3000.jan"), Tr("tone3000.feb"), Tr("tone3000.mar"),
+                                                     Tr("tone3000.apr"), Tr("tone3000.may"), Tr("tone3000.jun"),
+                                                     Tr("tone3000.jul"), Tr("tone3000.aug"), Tr("tone3000.sep"),
+                                                     Tr("tone3000.oct"), Tr("tone3000.nov"), Tr("tone3000.dec")};
     return std::to_string(day) + " " + kMonths[static_cast<std::size_t>(month - 1)] + " " + std::to_string(year);
 }
 

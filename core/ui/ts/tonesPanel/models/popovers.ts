@@ -8,6 +8,7 @@
 import { htmlAttrs, htmlTag, htmlText } from "../../htmlBuild.js";
 import { closePopupMenu, openPopupPanel } from "../../popupMenu.js";
 import { SOURCE_LABELS, STATUS_LABELS, statusesFor, type ModelsFilter, type ModelsSourceGroup } from "./model.js";
+import { tr, trHtml } from "../../i18n.js";
 
 export interface TagsPopoverHost {
   /** Every tag with how many of the rows in view carry it, and which are on. Read on each draw. */
@@ -19,12 +20,12 @@ export interface TagsPopoverHost {
 export function openTagsPopover(anchor: HTMLElement, host: TagsPopoverHost): void {
   void openPopupPanel({
     anchor,
-    label: "Filter by tag",
+    label: tr("library.filterByTag"),
     className: "models-popover",
     build(panel) {
-      panel.innerHTML = `<input class="models-popover-search" type="search" placeholder="Find a tag…" aria-label="Find a tag" autocomplete="off" />`
-        + `<div class="models-popover-list" role="group" aria-label="Tags"></div>`
-        + (host.manage ? `<div class="models-popover-actions"><button class="models-link-btn" type="button" data-popover="manage">Manage tags…</button></div>` : "");
+      panel.innerHTML = `<input class="models-popover-search" type="search" placeholder="${trHtml("library.findATag")}" aria-label="${trHtml("library.findATag2")}" autocomplete="off" />`
+        + `<div class="models-popover-list" role="group" aria-label="${trHtml("common.tags")}"></div>`
+        + (host.manage ? `<div class="models-popover-actions"><button class="models-link-btn" type="button" data-popover="manage">${trHtml("common.manageTags")}</button></div>` : "");
       const search = panel.querySelector<HTMLInputElement>(".models-popover-search")!;
       const list = panel.querySelector<HTMLElement>(".models-popover-list")!;
       const draw = (): void => {
@@ -42,7 +43,7 @@ export function openTagsPopover(anchor: HTMLElement, host: TagsPopoverHost): voi
           }, `<span class="popup-menu-tick" aria-hidden="true">${entry.active ? "✓" : ""}</span>`
             + `<span class="popup-menu-label">${htmlText(entry.tag)}</span>`
             + `<span class="popup-menu-hint">${entry.count > 0 ? entry.count.toLocaleString("en-GB") : ""}</span>`)).join("")
-          : `<div class="models-popover-empty">${query ? "No tag matches." : "No tags yet."}</div>`;
+          : `<div class="models-popover-empty">${query ? trHtml("library.noTagMatches") : trHtml("library.noTagsYet")}</div>`;
       };
       search.addEventListener("input", draw);
       panel.addEventListener("click", (event) => {
@@ -103,7 +104,7 @@ function choiceGroup(legend: string, name: string, choices: Array<[value: string
 export function openFiltersPopover(anchor: HTMLElement, host: FiltersPopoverHost): void {
   void openPopupPanel({
     anchor,
-    label: "More filters",
+    label: tr("library.moreFilters"),
     className: "models-popover",
     alignEnd: true,
     build(panel) {
@@ -113,18 +114,18 @@ export function openFiltersPopover(anchor: HTMLElement, host: FiltersPopoverHost
         const parts: string[] = [];
         if (library) {
           if (filter.type !== "ir") {
-            parts.push(choiceGroup("Architecture", "architecture", [["all", "Any"], ["A1", "A1"], ["A2", "A2"]], filter.architecture));
+            parts.push(choiceGroup(tr("common.architecture"), "architecture", [["all", "Any"], ["A1", "A1"], ["A2", "A2"]], filter.architecture));
           }
-          parts.push(choiceGroup("Source", "source", [["all", "Any"], ...Object.entries(SOURCE_LABELS)], filter.source));
+          parts.push(choiceGroup(tr("common.source"), "source", [["all", "Any"], ...Object.entries(SOURCE_LABELS)], filter.source));
         }
-        parts.push(choiceGroup("Status", "status", statusesFor(host.group()).map((status) => [status, STATUS_LABELS[status]]), filter.status));
+        parts.push(choiceGroup(tr("common.status"), "status", statusesFor(host.group()).map((status) => [status, STATUS_LABELS[status]]), filter.status));
         if (library) {
-          parts.push(`<label class="models-popover-check"><input${htmlAttrs({ type: "checkbox", "data-popover": "group-packs", checked: host.groupPacks() })} />Group packs</label>`);
+          parts.push(`<label class="models-popover-check"><input${htmlAttrs({ type: "checkbox", "data-popover": "group-packs", checked: host.groupPacks() })} />${trHtml("common.groupPacks")}</label>`);
         }
         const save = library && host.showSave !== false
-          ? `<button${htmlAttrs({ class: "models-link-btn", type: "button", "data-popover": "save", disabled: !host.canSave() })}>Save these filters…</button>`
+          ? `<button${htmlAttrs({ class: "models-link-btn", type: "button", "data-popover": "save", disabled: !host.canSave() })}>${trHtml("library.saveTheseFilters2")}</button>`
           : "<span></span>";
-        parts.push(`<div class="models-popover-actions">${save}<button class="models-link-btn" type="button" data-popover="reset">Reset</button></div>`);
+        parts.push(`<div class="models-popover-actions">${save}<button class="models-link-btn" type="button" data-popover="reset">${trHtml("common.reset")}</button></div>`);
         panel.innerHTML = parts.join("");
         if (focus) {
           panel.querySelector<HTMLElement>(`[data-choice="${focus.name}"][data-value="${CSS.escape(focus.value)}"]`)?.focus({ preventScroll: true });

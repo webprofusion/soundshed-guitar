@@ -17,6 +17,7 @@ import type { Preset } from "../types.js";
 import { apiFetch, toneSharingFetch } from "./api.js";
 import { getToneSharingHostActions } from "./hostActions.js";
 import type { ToneSharingItem } from "./types.js";
+import { tr } from "../i18n.js";
 
 /** Uploads one blob as an asset of the given kind and returns its id. */
 export async function uploadToneSharingAsset(kind: "item_payload" | "thumbnail", blob: Blob): Promise<string> {
@@ -34,7 +35,7 @@ export async function uploadToneSharingAsset(kind: "item_payload" | "thumbnail",
   });
   const uploadPayload = await uploadResponse.json().catch(() => null);
   if (!uploadResponse.ok || uploadPayload?.ok === false) {
-    throw new Error(uploadPayload?.error?.message || `Upload failed (${uploadResponse.status})`);
+    throw new Error(uploadPayload?.error?.message || tr("toneSharing.uploadFailed", { status: uploadResponse.status }));
   }
 
   const complete = await apiFetch<{ assetId: string }>("/uploads/complete", {

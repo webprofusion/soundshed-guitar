@@ -3,9 +3,8 @@
  * the panel Settings was opened from, not always to Play. Escape leaves an open dialog, or a field
  * being typed in, to deal with the key first.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readPagePart } from "./pageParts";
 
 vi.mock("../ts/compactMode.js", () => ({ isCompact: () => false }));
 vi.mock("../ts/settings.js", () => ({
@@ -23,7 +22,7 @@ vi.mock("../ts/toneSharingPanel.js", () => ({ initializeToneSharingPanel: vi.fn(
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
 window.IPlugSendMsg = () => {};
 
-const SETTINGS_PANEL = readFileSync(join(__dirname, "..", "ui-components", "panels", "settings-panel.html"), "utf8");
+const SETTINGS_PANEL = readPagePart("panels/settings-panel.html");
 const CLOSE_BUTTON = SETTINGS_PANEL.match(/<button[^>]*id="settings-close-btn"[\s\S]*?<\/button>/)?.[0] ?? "";
 
 const { closeSettings, initializeIconBarTabs, initSettingsClose, switchMainPanel } = await import("../ts/navigation.js");

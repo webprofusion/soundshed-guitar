@@ -11,6 +11,7 @@
 import { EffectGuids } from "./effectGuids.js";
 import type { EffectTypeInfo } from "./presetV2.js";
 import type { AutomationMidiMap, AutomationRegistryEntry, AutomationSlot, GraphNode } from "./types.js";
+import { tr } from "./i18n.js";
 
 /** An automation address a control drives, and a label for it. */
 export interface MidiLearnTarget {
@@ -100,7 +101,7 @@ export function isTunerAddress(address: string): boolean {
  * value (CC 127 = on), `bypassed` turns it off with one: the two senses a mapping can have.
  */
 export function bypassTargetLabel(effectLabel: string, paramId: string): string {
-  return paramId === "enabled" ? `${effectLabel}: On/Off` : `${effectLabel}: Bypass`;
+  return paramId === "enabled" ? tr("midi.onOff", { effectLabel }) : tr("midi.bypass", { effectLabel });
 }
 
 /**
@@ -345,16 +346,16 @@ export const MIDI_MODE_TOGGLE = 2;
  * held. Toggle switches it on each press (a value of 64 or more), from the state it is in.
  */
 export const MIDI_MODE_OPTIONS: readonly { mode: number; label: string; title: string }[] = [
-  { mode: 0, label: "Absolute", title: "The control's value sets the target. On an effect's on/off: 127 one way, 0 the other (latch)." },
-  { mode: 2, label: "Toggle", title: "Each press (value 64 or more) switches the target; releases are ignored." },
-  { mode: 1, label: "Relative", title: "An endless encoder: values above 64 step up, below 64 step down." },
-  { mode: 3, label: "Pickup", title: "The target only follows once the control reaches its current value." },
+  { mode: 0, label: tr("midi.absolute"), title: tr("midi.theControlsValueSetsThe") },
+  { mode: 2, label: tr("common.toggle"), title: tr("midi.eachPressValue64Or") },
+  { mode: 1, label: tr("midi.relative"), title: tr("midi.anEndlessEncoderValuesAbove") },
+  { mode: 3, label: tr("midi.pickup"), title: tr("midi.theTargetOnlyFollowsOnce") },
 ];
 
 /** "CC 7 ch1 Abs". The mode is left off when there is none, as in a learn capture. */
 export function describeMidiMap(map: Pick<AutomationMidiMap, "eventType" | "channel" | "controller"> & { mode?: number }): string {
   const text = `${MIDI_EVENT_NAMES[map.eventType] || "CC"} ${map.controller} ch${formatMidiChannel(map.channel)}`;
-  return map.mode === undefined ? text : `${text} ${MIDI_MODE_NAMES[map.mode] || "Abs"}`;
+  return map.mode === undefined ? text : `${text} ${MIDI_MODE_NAMES[map.mode] || tr("midi.abs")}`;
 }
 
 export type MidiLearnMenuAction = "learn" | "learnToggle" | "learnPreset" | "learnPresetToggle" | "cancel" | "clear";
@@ -397,53 +398,53 @@ export function buildMidiLearnMenuItems(state: MidiLearnMenuState): MidiLearnMen
   const listening = [slot, presetSlot].some((candidate) => candidate !== undefined && candidate.slotId === state.armedSlotId);
 
   if (listening) {
-    items.push({ action: "cancel", label: "Cancel MIDI Learn", hint: "Listening…", disabled: false });
+    items.push({ action: "cancel", label: tr("midi.cancelMidiLearn"), hint: tr("midi.listening"), disabled: false });
   } else {
     // A control no slot drives yet needs a free slot to learn into.
     const noCustomSlot = !slot && state.customSlotCount >= state.maxCustomSlots;
-    const customFullHint = noCustomSlot ? `All ${state.maxCustomSlots} custom slots in use` : "";
+    const customFullHint = noCustomSlot ? tr("midi.allCustomSlotsInUse", { maxCustomSlots: state.maxCustomSlots }) : "";
     if (isTunerAddress(state.address)) {
       items.push({
         action: "learnToggle",
-        label: "MIDI Learn toggle…",
-        hint: customFullHint || "Each press switches it",
+        label: tr("midi.midiLearnToggle"),
+        hint: customFullHint || tr("midi.eachPressSwitchesIt"),
         disabled: noCustomSlot,
       });
       items.push({
         action: "learn",
-        label: "MIDI Learn latch…",
+        label: tr("midi.midiLearnLatch"),
         hint: customFullHint || "127 on, 0 off",
         disabled: noCustomSlot,
       });
     } else {
       items.push({
         action: "learn",
-        label: "MIDI Learn…",
+        label: tr("common.midiLearn"),
         hint: customFullHint,
         disabled: noCustomSlot,
       });
     }
     if (presetId && allowsPresetMapping(state.address)) {
       const noPresetSlot = !presetSlot && state.presetSlotCount >= state.maxPresetSlots;
-      const hint = noPresetSlot ? `All ${state.maxPresetSlots} preset slots in use` : "";
+      const hint = noPresetSlot ? tr("midi.allPresetSlotsInUse", { maxPresetSlots: state.maxPresetSlots }) : "";
       if (isBypassAddress(state.address)) {
-        items.push({ action: "learnPreset", label: "MIDI Learn latch for this preset…", hint: hint || "127 on, 0 off", disabled: noPresetSlot });
+        items.push({ action: "learnPreset", label: tr("midi.midiLearnLatchForThis"), hint: hint || "127 on, 0 off", disabled: noPresetSlot });
         items.push({
           action: "learnPresetToggle",
-          label: "MIDI Learn toggle for this preset…",
-          hint: hint || "Each press switches it",
+          label: tr("midi.midiLearnToggleForThis"),
+          hint: hint || tr("midi.eachPressSwitchesIt"),
           disabled: noPresetSlot,
         });
       } else {
-        items.push({ action: "learnPreset", label: "MIDI Learn for this preset…", hint, disabled: noPresetSlot });
+        items.push({ action: "learnPreset", label: tr("midi.midiLearnForThisPreset"), hint, disabled: noPresetSlot });
       }
     }
   }
 
   if (presetSlot?.midiMap) {
-    items.push({ action: "clear", label: "Clear Mapping", hint: `${describeMidiMap(presetSlot.midiMap)} · this preset`, disabled: false });
+    items.push({ action: "clear", label: tr("midi.clearMapping"), hint: tr("midi.thisPreset", { midiMap: describeMidiMap(presetSlot.midiMap) }), disabled: false });
   } else if (slot?.midiMap) {
-    items.push({ action: "clear", label: "Clear Mapping", hint: describeMidiMap(slot.midiMap), disabled: false });
+    items.push({ action: "clear", label: tr("midi.clearMapping"), hint: describeMidiMap(slot.midiMap), disabled: false });
   }
 
   return items;

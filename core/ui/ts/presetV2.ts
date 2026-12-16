@@ -9,6 +9,7 @@ import type { Preset, GraphNode } from "./types.js";
 import type { ParamTaper } from "./paramTaper.js";
 import { EffectGuids, migrateLegacyEffectType, resolveEffectType } from "./effectGuids.js";
 import { safeImageDataUrl } from "./utils.js";
+import { tr } from "./i18n.js";
 
 export interface ParameterDef {
   key: string;
@@ -424,7 +425,7 @@ const EFFECT_STUBS: EffectStub[] = [
 const ROUTING_NODE_EFFECTS: EffectTypeInfo[] = [
   {
     type: "input",
-    displayName: "Input",
+    displayName: tr("common.input"),
     category: "utility",
     catalogHidden: true,
     requiresResource: false,
@@ -434,7 +435,7 @@ const ROUTING_NODE_EFFECTS: EffectTypeInfo[] = [
   },
   {
     type: "output",
-    displayName: "Output",
+    displayName: tr("common.output"),
     category: "utility",
     catalogHidden: true,
     requiresResource: false,
@@ -493,12 +494,12 @@ export function addNodeToGraph(
   displayName: string | null = null
 ): GraphNode {
   if (!preset.graph) {
-    throw new Error("Preset does not have a signal graph");
+    throw new Error(tr("presets.presetDoesNotHaveA"));
   }
 
   const typeInfo = EffectTypeRegistry.get(nodeType);
   if (!typeInfo) {
-    throw new Error(`Unknown effect type: ${nodeType}`);
+    throw new Error(tr("presets.unknownEffectType", { nodeType }));
   }
 
   const newNode: GraphNode = {
@@ -519,7 +520,7 @@ export function addNodeToGraph(
   // Find the edge to split
   const edgeIndex = preset.graph.edges.findIndex(e => e.from === afterNodeId);
   if (edgeIndex < 0) {
-    throw new Error(`No outgoing edge from node: ${afterNodeId}`);
+    throw new Error(tr("presets.noOutgoingEdgeFromNode", { afterNodeId }));
   }
 
   const oldEdge = preset.graph.edges[edgeIndex];
@@ -550,7 +551,7 @@ export function addNodeToGraph(
  */
 export function removeNodeFromGraph(preset: Preset, nodeId: string): void {
   if (!preset.graph) {
-    throw new Error("Preset does not have a signal graph");
+    throw new Error(tr("presets.presetDoesNotHaveA"));
   }
 
   // Find incoming and outgoing edges
@@ -558,7 +559,7 @@ export function removeNodeFromGraph(preset: Preset, nodeId: string): void {
   const outgoingEdge = preset.graph.edges.find(e => e.from === nodeId);
 
   if (!incomingEdge || !outgoingEdge) {
-    throw new Error(`Cannot remove node ${nodeId}: missing edges`);
+    throw new Error(tr("presets.cannotRemoveNodeMissingEdges", { nodeId }));
   }
 
   // Reconnect: incoming -> outgoing
@@ -578,12 +579,12 @@ export function removeNodeFromGraph(preset: Preset, nodeId: string): void {
  */
 export function setNodeParam(preset: Preset, nodeId: string, key: string, value: number): void {
   if (!preset.graph) {
-    throw new Error("Preset does not have a signal graph");
+    throw new Error(tr("presets.presetDoesNotHaveA"));
   }
 
   const node = preset.graph.nodes.find(n => n.id === nodeId);
   if (!node) {
-    throw new Error(`Node not found: ${nodeId}`);
+    throw new Error(tr("presets.nodeNotFound", { nodeId }));
   }
 
   node.params[key] = value;
@@ -595,12 +596,12 @@ export function setNodeParam(preset: Preset, nodeId: string, key: string, value:
  */
 export function setNodeBypassed(preset: Preset, nodeId: string, bypassed: boolean): void {
   if (!preset.graph) {
-    throw new Error("Preset does not have a signal graph");
+    throw new Error(tr("presets.presetDoesNotHaveA"));
   }
 
   const node = preset.graph.nodes.find(n => n.id === nodeId);
   if (!node) {
-    throw new Error(`Node not found: ${nodeId}`);
+    throw new Error(tr("presets.nodeNotFound", { nodeId }));
   }
 
   node.bypassed = bypassed;
@@ -668,21 +669,21 @@ export interface ValidationResult {
 export function validatePresetV2(preset: Preset): ValidationResult {
   const errors: string[] = [];
 
-  if (!preset.id) errors.push("Missing preset ID");
-  if (!preset.name) errors.push("Missing preset name");
-  if (preset.formatVersion !== 2) errors.push("Invalid format version");
+  if (!preset.id) errors.push(tr("presets.missingPresetId"));
+  if (!preset.name) errors.push(tr("presets.missingPresetName"));
+  if (preset.formatVersion !== 2) errors.push(tr("presets.invalidFormatVersion"));
 
   if (!preset.graph) {
-    errors.push("Missing signal graph");
+    errors.push(tr("presets.missingSignalGraph"));
   } else {
     // Check for cycles
     try {
       const order = getProcessingOrder(preset);
       if (order.length !== preset.graph.nodes.length) {
-        errors.push("Signal graph contains cycles or disconnected nodes");
+        errors.push(tr("presets.signalGraphContainsCyclesOr"));
       }
     } catch (e) {
-      errors.push(`Graph validation error: ${(e as Error).message}`);
+      errors.push(tr("presets.graphValidationError", { message: (e as Error).message }));
     }
 
     // Check that all edge endpoints exist
@@ -692,17 +693,17 @@ export function validatePresetV2(preset: Preset): ValidationResult {
 
     preset.graph.edges.forEach((edge, i) => {
       if (!nodeIds.has(edge.from)) {
-        errors.push(`Edge ${i}: source node '${edge.from}' not found`);
+        errors.push(tr("presets.edgeSourceNodeNotFound", { value: i, from: edge.from }));
       }
       if (!nodeIds.has(edge.to)) {
-        errors.push(`Edge ${i}: target node '${edge.to}' not found`);
+        errors.push(tr("presets.edgeTargetNodeNotFound", { value: i, edge: edge.to }));
       }
     });
 
     // Check node types
     preset.graph.nodes.forEach(node => {
       if (!EffectTypeRegistry.get(node.type)) {
-        errors.push(`Unknown effect type: ${node.type}`);
+        errors.push(tr("presets.unknownEffectType", { nodeType: node.type }));
       }
     });
   }

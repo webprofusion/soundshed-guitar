@@ -16,6 +16,7 @@ import { bindSwitchGroup, renderSwitchGroup } from "./switchProperties.js";
 import { openLayoutSizePreview } from "./sizePreview.js";
 import { colorInputValue } from "../layoutRenderer.js";
 import { escapeHtml } from "../utils.js";
+import { trHtml } from "../i18n.js";
 
 export class CanvasProperties {
   constructor(private readonly host: LayoutPropertiesHost) {}
@@ -36,187 +37,187 @@ export class CanvasProperties {
 
     const backdropSections = isBackdrop ? `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Default Controls</div>
+        <div class="layout-property-group-title">${trHtml("layouts.defaultControls")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Main Tab Only</span>
+          <span class="layout-property-label">${trHtml("layouts.mainTabOnly")}</span>
           <div class="layout-property-input">
-            <input type="checkbox" id="prop-dc-main-only" ${layout.defaultControlsMainOnly === true ? "checked" : ""} title="Show only the Main tab's controls, with no tab bar and no Advanced tab">
+            <input type="checkbox" id="prop-dc-main-only" ${layout.defaultControlsMainOnly === true ? "checked" : ""} title="${trHtml("layouts.showOnlyTheMainTabs")}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Group Panels</span>
+          <span class="layout-property-label">${trHtml("layouts.groupPanels")}</span>
           <div class="layout-property-input">
-            <input type="checkbox" id="prop-dc-panels" ${layout.defaultControlsPanels !== false ? "checked" : ""} title="Draw each group's heading and panel; off, the controls sit straight on the background">
+            <input type="checkbox" id="prop-dc-panels" ${layout.defaultControlsPanels !== false ? "checked" : ""} title="${trHtml("layouts.drawEachGroupsHeadingAnd")}">
           </div>
         </div>
       </div>
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Default Controls — Position</div>
+        <div class="layout-property-group-title">${trHtml("layouts.defaultControlsPosition")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Left (px)</span>
+          <span class="layout-property-label">${trHtml("layouts.leftPx")}</span>
           <div class="layout-property-input">
             <input type="number" id="prop-dc-offset-x" value="${offsetX}" step="1">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Top (px)</span>
+          <span class="layout-property-label">${trHtml("layouts.topPx")}</span>
           <div class="layout-property-input">
             <input type="number" id="prop-dc-offset-y" value="${offsetY}" step="1">
           </div>
         </div>
         <div class="layout-property-hint">
-          The box the controls stay inside: they wrap at its width and shrink to fit its height. Empty, they wrap at the canvas width and may run past its foot.
+          ${trHtml("layouts.theBoxTheControlsStay")}
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Width (px)</span>
+          <span class="layout-property-label">${trHtml("layouts.widthPx")}</span>
           <div class="layout-property-input">
-            <input type="number" id="prop-dc-area-w" min="1" step="1" placeholder="Canvas" value="${area?.width ?? ""}" title="Width of the box the controls wrap within">
+            <input type="number" id="prop-dc-area-w" min="1" step="1" placeholder="${trHtml("layouts.canvas")}" value="${area?.width ?? ""}" title="${trHtml("layouts.widthOfTheBoxThe")}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Height (px)</span>
+          <span class="layout-property-label">${trHtml("layouts.heightPx")}</span>
           <div class="layout-property-input">
-            <input type="number" id="prop-dc-area-h" min="1" step="1" placeholder="Any" value="${area?.height ?? ""}" title="Height the controls shrink to fit">
+            <input type="number" id="prop-dc-area-h" min="1" step="1" placeholder="${trHtml("common.any")}" value="${area?.height ?? ""}" title="${trHtml("layouts.heightTheControlsShrinkTo")}">
           </div>
         </div>
         <div class="layout-property-row">
-          <button type="button" class="btn btn-secondary btn-sm" id="prop-dc-area-fill" title="Size the box to the canvas, with the same margin on the right and bottom as on the left and top">Fit to Canvas</button>
-          ${area ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-dc-area-clear" title="Let the controls wrap at the canvas width, at any height">Clear</button>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" id="prop-dc-area-fill" title="${trHtml("layouts.sizeTheBoxToThe")}">${trHtml("layouts.fitToCanvas")}</button>
+          ${area ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-dc-area-clear" title="${trHtml("layouts.letTheControlsWrapAt")}">${trHtml("common.clear")}</button>` : ""}
         </div>
       </div>
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Default Controls — Scale</div>
+        <div class="layout-property-group-title">${trHtml("layouts.defaultControlsScale")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Scale X</span>
+          <span class="layout-property-label">${trHtml("layouts.scaleX")}</span>
           <div class="layout-property-input">
             <input type="number" id="prop-dc-scale-x" value="${scaleX}" min="0.1" max="3" step="0.05">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Scale Y</span>
+          <span class="layout-property-label">${trHtml("layouts.scaleY")}</span>
           <div class="layout-property-input">
             <input type="number" id="prop-dc-scale-y" value="${scaleY}" min="0.1" max="3" step="0.05">
           </div>
         </div>
         <div class="layout-property-row">
-          <button type="button" class="btn btn-secondary btn-sm" id="prop-dc-scale-reset">Reset to 1:1</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="prop-dc-scale-reset">${trHtml("layouts.resetTo11")}</button>
         </div>
       </div>
     ` : `
       <div class="layout-property-hint">
-        Select a control, label, background, or rectangle to edit its properties.
+        ${trHtml("layouts.selectAControlLabelBackground")}
       </div>
     `;
 
     sidebarContent.innerHTML = `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Container</div>
+        <div class="layout-property-group-title">${trHtml("layouts.container")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Theme</span>
+          <span class="layout-property-label">${trHtml("common.theme")}</span>
           <div class="layout-property-input">
-            <select id="prop-container-theme" title="Override CSS colour variables inside this container. Useful when the layout background differs from the global app theme.">
-              <option value="" ${containerTheme === '' ? 'selected' : ''}>Inherit (app theme)</option>
-              <option value="dark" ${containerTheme === 'dark' ? 'selected' : ''}>Dark</option>
-              <option value="light" ${containerTheme === 'light' ? 'selected' : ''}>Light</option>
-              <option value="classic" ${containerTheme === 'classic' ? 'selected' : ''}>Classic</option>
+            <select id="prop-container-theme" title="${trHtml("layouts.overrideCssColourVariablesInside")}">
+              <option value="" ${containerTheme === '' ? 'selected' : ''}>${trHtml("layouts.inheritAppTheme")}</option>
+              <option value="dark" ${containerTheme === 'dark' ? 'selected' : ''}>${trHtml("layouts.dark")}</option>
+              <option value="light" ${containerTheme === 'light' ? 'selected' : ''}>${trHtml("layouts.light")}</option>
+              <option value="classic" ${containerTheme === 'classic' ? 'selected' : ''}>${trHtml("layouts.classic")}</option>
             </select>
           </div>
         </div>
       </div>
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Control Text</div>
+        <div class="layout-property-group-title">${trHtml("layouts.controlText")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Label Color</span>
+          <span class="layout-property-label">${trHtml("layouts.labelColor")}</span>
           <div class="layout-property-input">
-            <input type="color" id="prop-layout-label-color" value="${escapeHtml(colorInputValue(layout.controlLabelColor, "#ffffff"))}" title="Label colour for every control that does not set its own">
-            ${layout.controlLabelColor ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-layout-label-color-reset" title="Use the theme's label colour">Theme</button>` : ""}
+            <input type="color" id="prop-layout-label-color" value="${escapeHtml(colorInputValue(layout.controlLabelColor, "#ffffff"))}" title="${trHtml("layouts.labelColourForEveryControl")}">
+            ${layout.controlLabelColor ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-layout-label-color-reset" title="${trHtml("layouts.useTheThemesLabelColour")}">${trHtml("common.theme")}</button>` : ""}
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Value Color</span>
+          <span class="layout-property-label">${trHtml("layouts.valueColor")}</span>
           <div class="layout-property-input">
-            <input type="color" id="prop-layout-value-color" value="${escapeHtml(colorInputValue(layout.controlValueColor, "#a0a0a0"))}" title="Value colour for every control that does not set its own">
-            ${layout.controlValueColor ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-layout-value-color-reset" title="Use the theme's value colour">Theme</button>` : ""}
+            <input type="color" id="prop-layout-value-color" value="${escapeHtml(colorInputValue(layout.controlValueColor, "#a0a0a0"))}" title="${trHtml("layouts.valueColourForEveryControl")}">
+            ${layout.controlValueColor ? `<button type="button" class="btn btn-secondary btn-sm" id="prop-layout-value-color-reset" title="${trHtml("layouts.useTheThemesValueColour")}">${trHtml("common.theme")}</button>` : ""}
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Label Size</span>
+          <span class="layout-property-label">${trHtml("layouts.labelSize")}</span>
           <div class="layout-property-input">
-            <input type="number" id="prop-layout-label-size" min="6" max="96" step="1" placeholder="10" value="${layout.controlLabelFontSize ?? ""}" title="Label text size (px) for every control that does not set its own">
+            <input type="number" id="prop-layout-label-size" min="6" max="96" step="1" placeholder="10" value="${layout.controlLabelFontSize ?? ""}" title="${trHtml("layouts.labelTextSizePxFor")}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Value Size</span>
+          <span class="layout-property-label">${trHtml("layouts.valueSize")}</span>
           <div class="layout-property-input">
-            <input type="number" id="prop-layout-value-size" min="6" max="96" step="1" placeholder="9" value="${layout.controlValueFontSize ?? ""}" title="Value text size (px) for every control that does not set its own">
+            <input type="number" id="prop-layout-value-size" min="6" max="96" step="1" placeholder="9" value="${layout.controlValueFontSize ?? ""}" title="${trHtml("layouts.valueTextSizePxFor")}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Font</span>
+          <span class="layout-property-label">${trHtml("layouts.font")}</span>
           <div class="layout-property-input">
-            <input type="text" id="prop-layout-font" placeholder="Theme font" value="${escapeHtml(layout.controlFontFamily ?? "")}" title="CSS font family for control labels and values">
+            <input type="text" id="prop-layout-font" placeholder="${trHtml("layouts.themeFont")}" value="${escapeHtml(layout.controlFontFamily ?? "")}" title="${trHtml("layouts.cssFontFamilyForControl")}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Label Width</span>
+          <span class="layout-property-label">${trHtml("layouts.labelWidth")}</span>
           <div class="layout-property-input">
-            <input type="number" id="prop-layout-label-width" min="16" max="2048" step="8" placeholder="80" value="${layout.controlLabelMaxWidth ?? ""}" title="Widest a control label may be (px) before it is cut short">
+            <input type="number" id="prop-layout-label-width" min="16" max="2048" step="8" placeholder="80" value="${layout.controlLabelMaxWidth ?? ""}" title="${trHtml("layouts.widestAControlLabelMay")}">
           </div>
         </div>
       </div>
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Knobs</div>
+        <div class="layout-property-group-title">${trHtml("layouts.knobs")}</div>
         <div class="layout-property-hint">
-          The image every knob is drawn from${isBackdrop ? ", the default controls' included" : ""}, unless a knob sets its own image or a knob style other than Default.
+          ${trHtml("layouts.theImageEveryKnobIs", { isBackdrop: isBackdrop ? ", the default controls' included" : "" })}
         </div>${renderKnobImageRows(layout.knobImage, (_purpose, selected) => this.host.renderImageOptionsHtml("knob", selected), "prop-layout-knob", "Standard")}
       </div>${renderSwitchGroup(layout, (purpose, selected) => this.host.renderImageOptionsHtml(purpose, selected), isBackdrop)}${renderShadowGroup(layout)}
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Fit to Panel</div>
+        <div class="layout-property-group-title">${trHtml("layouts.fitToPanel")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Mode</span>
+          <span class="layout-property-label">${trHtml("common.mode")}</span>
           <div class="layout-property-input">
-            <select id="prop-scaling-mode" title="How the layout is sized in the effect panel">
-              <option value="" ${!scaling.mode || scaling.mode === "fit-width" ? "selected" : ""}>Fit width</option>
-              <option value="fit" ${scaling.mode === "fit" ? "selected" : ""}>Fit width and height</option>
-              <option value="fixed" ${scaling.mode === "fixed" ? "selected" : ""}>Fixed size</option>
+            <select id="prop-scaling-mode" title="${trHtml("layouts.howTheLayoutIsSized")}">
+              <option value="" ${!scaling.mode || scaling.mode === "fit-width" ? "selected" : ""}>${trHtml("layouts.fitWidth")}</option>
+              <option value="fit" ${scaling.mode === "fit" ? "selected" : ""}>${trHtml("layouts.fitWidthAndHeight")}</option>
+              <option value="fixed" ${scaling.mode === "fixed" ? "selected" : ""}>${trHtml("layouts.fixedSize")}</option>
             </select>
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Max Scale</span>
+          <span class="layout-property-label">${trHtml("layouts.maxScale")}</span>
           <div class="layout-property-input">
-            <input type="number" id="prop-scaling-max" min="0.25" max="8" step="0.25" placeholder="1" value="${scaling.maxScale ?? ""}" title="Largest the layout is drawn, as a multiple of its own size. Above 1 it grows to fill a larger panel.">
+            <input type="number" id="prop-scaling-max" min="0.25" max="8" step="0.25" placeholder="1" value="${scaling.maxScale ?? ""}" title="${trHtml("layouts.largestTheLayoutIsDrawn")}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Min Scale</span>
+          <span class="layout-property-label">${trHtml("layouts.minScale")}</span>
           <div class="layout-property-input">
-            <input type="number" id="prop-scaling-min" min="0" max="8" step="0.05" placeholder="0" value="${scaling.minScale ?? ""}" title="Smallest the layout is drawn; below it the panel scrolls sideways">
+            <input type="number" id="prop-scaling-min" min="0" max="8" step="0.05" placeholder="0" value="${scaling.minScale ?? ""}" title="${trHtml("layouts.smallestTheLayoutIsDrawn")}">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Align</span>
+          <span class="layout-property-label">${trHtml("layouts.align")}</span>
           <div class="layout-property-input">
             <select id="prop-scaling-align">
-              <option value="" ${scaling.align !== "start" ? "selected" : ""}>Centre</option>
-              <option value="start" ${scaling.align === "start" ? "selected" : ""}>Left</option>
+              <option value="" ${scaling.align !== "start" ? "selected" : ""}>${trHtml("layouts.centre")}</option>
+              <option value="start" ${scaling.align === "start" ? "selected" : ""}>${trHtml("common.left")}</option>
             </select>
           </div>
         </div>
       </div>
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Grid</div>
+        <div class="layout-property-group-title">${trHtml("layouts.grid")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Snap (px)</span>
+          <span class="layout-property-label">${trHtml("layouts.snapPx")}</span>
           <div class="layout-property-input">
-            <input type="number" id="prop-grid-size" min="1" max="64" step="1" placeholder="8" value="${layout.gridSize ?? ""}" title="Snap step for dragging and placing. Hold Alt while dragging to place freely.">
+            <input type="number" id="prop-grid-size" min="1" max="64" step="1" placeholder="8" value="${layout.gridSize ?? ""}" title="${trHtml("layouts.snapStepForDraggingAnd")}">
           </div>
         </div>
       </div>
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Preview</div>
+        <div class="layout-property-group-title">${trHtml("common.preview")}</div>
         <div class="layout-property-row">
-          <button type="button" class="btn btn-secondary btn-sm" id="prop-size-preview" title="See the layout as the effect panel draws it at different window sizes">Preview at panel size…</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="prop-size-preview" title="${trHtml("layouts.seeTheLayoutAsThe")}">${trHtml("layouts.previewAtPanelSize")}</button>
         </div>
       </div>
       ${renderLayoutAssetsGroup(layout, (selected) => this.host.renderImageOptionsHtml("background", selected))}
@@ -431,7 +432,7 @@ export class CanvasProperties {
     if (bg.type === "color") {
       valueEditor = `
         <div class="layout-property-row">
-          <span class="layout-property-label">Color</span>
+          <span class="layout-property-label">${trHtml("layouts.color")}</span>
           <div class="layout-property-input">
             <input type="color" id="prop-bg-color" value="${escapeHtml(bg.value || "#1a1a2e")}">
           </div>
@@ -440,9 +441,9 @@ export class CanvasProperties {
     } else if (bg.type === "gradient") {
       valueEditor = `
         <div class="layout-property-row">
-          <span class="layout-property-label">Gradient</span>
+          <span class="layout-property-label">${trHtml("common.gradient")}</span>
           <div class="layout-property-input">
-            <input type="text" id="prop-bg-gradient" value="${escapeHtml(bg.value)}" placeholder="linear-gradient(...)">
+            <input type="text" id="prop-bg-gradient" value="${escapeHtml(bg.value)}" placeholder="${trHtml("layouts.linearGradient")}">
           </div>
         </div>
       `;
@@ -451,36 +452,36 @@ export class CanvasProperties {
     // Type selector
     const typeSelector = bg.type !== "image" ? `
       <div class="layout-property-row">
-        <span class="layout-property-label">Type</span>
+        <span class="layout-property-label">${trHtml("layouts.type")}</span>
         <div class="layout-property-input">
           <select id="prop-bg-type">
-            <option value="color" ${bg.type === "color" ? "selected" : ""}>Solid Color</option>
-            <option value="gradient" ${bg.type === "gradient" ? "selected" : ""}>Gradient</option>
+            <option value="color" ${bg.type === "color" ? "selected" : ""}>${trHtml("layouts.solidColor")}</option>
+            <option value="gradient" ${bg.type === "gradient" ? "selected" : ""}>${trHtml("common.gradient")}</option>
           </select>
         </div>
       </div>
     ` : `
       <div class="layout-property-row">
-        <span class="layout-property-label">Type</span>
-        <span class="layout-property-input">Image</span>
+        <span class="layout-property-label">${trHtml("layouts.type")}</span>
+        <span class="layout-property-input">${trHtml("common.image")}</span>
       </div>
     `;
 
     sidebarContent.innerHTML = `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Background Layer ${layerIndex + 1}</div>
+        <div class="layout-property-group-title">${trHtml("layouts.backgroundLayer", { layerIndex: layerIndex + 1 })}</div>
         ${typeSelector}
         ${valueEditor}
       </div>
 
       ${isImage ? `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Image Source</div>
+        <div class="layout-property-group-title">${trHtml("layouts.imageSource")}</div>
         <div class="layout-image-preview">
-          ${bg.value ? `<img src="${escapeHtml(getLayoutImageUrl(bg.value) || "")}" alt="Background">` : `<span class="layout-image-preview-placeholder">No image</span>`}
+          ${bg.value ? `<img src="${escapeHtml(getLayoutImageUrl(bg.value) || "")}" alt="${trHtml("layouts.background")}">` : `<span class="layout-image-preview-placeholder">${trHtml("layouts.noImage")}</span>`}
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Use Existing</span>
+          <span class="layout-property-label">${trHtml("layouts.useExisting")}</span>
           <div class="layout-property-input">
             <select id="prop-bg-image-select">
               ${this.host.renderImageOptionsHtml("background", bg.value)}
@@ -488,27 +489,27 @@ export class CanvasProperties {
           </div>
         </div>
         <div class="layout-image-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="prop-browse-bg-image">Browse...</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="prop-browse-bg-image">${trHtml("common.browse2")}</button>
         </div>
       </div>
 
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Size & Position</div>
+        <div class="layout-property-group-title">${trHtml("layouts.sizePosition")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Size Mode</span>
+          <span class="layout-property-label">${trHtml("layouts.sizeMode")}</span>
           <div class="layout-property-input">
             <select id="prop-bg-size">
-              <option value="cover" ${bg.size === "cover" ? "selected" : ""}>Cover</option>
-              <option value="contain" ${bg.size === "contain" || !bg.size ? "selected" : ""}>Contain</option>
-              <option value="stretch" ${bg.size === "stretch" ? "selected" : ""}>Stretch</option>
-              <option value="tile" ${bg.size === "tile" ? "selected" : ""}>Tile</option>
-              <option value="custom" ${bg.size === "custom" ? "selected" : ""}>Custom Scale</option>
+              <option value="cover" ${bg.size === "cover" ? "selected" : ""}>${trHtml("layouts.cover")}</option>
+              <option value="contain" ${bg.size === "contain" || !bg.size ? "selected" : ""}>${trHtml("layouts.contain")}</option>
+              <option value="stretch" ${bg.size === "stretch" ? "selected" : ""}>${trHtml("layouts.stretch")}</option>
+              <option value="tile" ${bg.size === "tile" ? "selected" : ""}>${trHtml("layouts.tile")}</option>
+              <option value="custom" ${bg.size === "custom" ? "selected" : ""}>${trHtml("layouts.customScale")}</option>
             </select>
           </div>
         </div>
         ${isCustomScale ? `
         <div class="layout-property-row">
-          <span class="layout-property-label">Scale</span>
+          <span class="layout-property-label">${trHtml("common.scale")}</span>
           <div class="layout-property-input">
             <input type="range" id="prop-bg-scale" min="10" max="300" value="${(bg.scale || 1) * 100}">
             <span id="prop-bg-scale-value">${Math.round((bg.scale || 1) * 100)}%</span>
@@ -516,13 +517,13 @@ export class CanvasProperties {
         </div>
         ` : ""}
         <div class="layout-property-row">
-          <span class="layout-property-label">Offset X</span>
+          <span class="layout-property-label">${trHtml("layouts.offsetX")}</span>
           <div class="layout-property-input">
             <input type="number" id="prop-bg-offset-x" value="${bg.offsetX || 0}" step="8">
           </div>
         </div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Offset Y</span>
+          <span class="layout-property-label">${trHtml("layouts.offsetY")}</span>
           <div class="layout-property-input">
             <input type="number" id="prop-bg-offset-y" value="${bg.offsetY || 0}" step="8">
           </div>
@@ -531,9 +532,9 @@ export class CanvasProperties {
       ` : ""}
 
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Appearance</div>
+        <div class="layout-property-group-title">${trHtml("layouts.appearance")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Opacity</span>
+          <span class="layout-property-label">${trHtml("layouts.opacity")}</span>
           <div class="layout-property-input">
             <input type="range" id="prop-bg-opacity" min="0" max="100" value="${(bg.opacity ?? 1) * 100}">
             <span id="prop-bg-opacity-value">${Math.round((bg.opacity ?? 1) * 100)}%</span>
@@ -542,7 +543,7 @@ export class CanvasProperties {
       </div>
 
       <div class="layout-property-group">
-        <button type="button" class="btn btn-secondary btn-sm btn-block layout-danger-btn" id="prop-delete-bg">Remove Background</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-block layout-danger-btn" id="prop-delete-bg">${trHtml("layouts.removeBackground")}</button>
       </div>
     `;
 

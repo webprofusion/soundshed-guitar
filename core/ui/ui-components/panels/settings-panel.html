@@ -2,10 +2,10 @@
         <div class="panel-content settings-panel">
 
           <div class="settings-header">
-            <h2 class="settings-title">Settings</h2>
-            <button type="button" class="settings-close-btn" id="settings-close-btn" title="Close Settings (Esc)" aria-label="Close Settings">
+            <h2 class="settings-title">{{common.settings}}</h2>
+            <button type="button" class="settings-close-btn" id="settings-close-btn" title="{{settings.closeSettingsEsc}}" aria-label="{{settings.closeSettings}}">
               <ssg-icon name="ui-close"></ssg-icon>
-              <span>Close</span>
+              <span>{{common.close}}</span>
             </button>
           </div>
 
@@ -15,20 +15,20 @@
               <ssg-icon name="ui-update" width="18" height="18"></ssg-icon>
             </div>
             <div class="settings-update-banner-body">
-              <strong id="settings-update-banner-title">Software Update Available</strong>
+              <strong id="settings-update-banner-title">{{settings.softwareUpdateAvailable}}</strong>
               <span id="settings-update-banner-notes" class="settings-update-banner-notes"></span>
             </div>
-            <a id="settings-update-banner-link" href="#" target="_blank" rel="noopener noreferrer" class="settings-update-banner-btn">Download</a>
+            <a id="settings-update-banner-link" href="#" target="_blank" rel="noopener noreferrer" class="settings-update-banner-btn">{{common.download}}</a>
           </div>
 
           <div class="settings-layout">
-            <div class="equipment-tabs tab-bar" role="tablist" aria-label="Settings sections">
-              <button class="equipment-tab-btn tab-btn active" data-equipment-tab="settings" role="tab" aria-selected="true" aria-controls="equipment-tab-settings">General</button>
-              <button class="equipment-tab-btn tab-btn" data-equipment-tab="audio-midi" role="tab" aria-selected="false" aria-controls="equipment-tab-audio-midi">Audio &amp; MIDI</button>
-              <button class="equipment-tab-btn tab-btn" data-equipment-tab="performance" role="tab" aria-selected="false" aria-controls="equipment-tab-performance">DSP Performance</button>
-              <button class="equipment-tab-btn tab-btn" data-equipment-tab="ui" role="tab" aria-selected="false" aria-controls="equipment-tab-ui">User Interface</button>
-              <button class="equipment-tab-btn tab-btn" data-equipment-tab="library" role="tab" aria-selected="false" aria-controls="equipment-tab-library">Collections</button>
-              <button class="equipment-tab-btn tab-btn" data-equipment-tab="help" role="tab" aria-selected="false" aria-controls="equipment-tab-help">Help</button>
+            <div class="equipment-tabs tab-bar" role="tablist" aria-label="{{settings.settingsSections}}">
+              <button class="equipment-tab-btn tab-btn active" data-equipment-tab="settings" role="tab" aria-selected="true" aria-controls="equipment-tab-settings">{{common.general}}</button>
+              <button class="equipment-tab-btn tab-btn" data-equipment-tab="audio-midi" role="tab" aria-selected="false" aria-controls="equipment-tab-audio-midi">{{settings.audioMidi}}</button>
+              <button class="equipment-tab-btn tab-btn" data-equipment-tab="performance" role="tab" aria-selected="false" aria-controls="equipment-tab-performance">{{settings.dspPerformance}}</button>
+              <button class="equipment-tab-btn tab-btn" data-equipment-tab="ui" role="tab" aria-selected="false" aria-controls="equipment-tab-ui">{{settings.userInterface}}</button>
+              <button class="equipment-tab-btn tab-btn" data-equipment-tab="library" role="tab" aria-selected="false" aria-controls="equipment-tab-library">{{settings.collections}}</button>
+              <button class="equipment-tab-btn tab-btn" data-equipment-tab="help" role="tab" aria-selected="false" aria-controls="equipment-tab-help">{{settings.help}}</button>
             </div>
 
             <div class="settings-content">

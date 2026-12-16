@@ -24,6 +24,7 @@ import { collectPreferredNodeResourceIds, getDeduplicatedLibraryResources } from
 import { resolveResourceContextKey, resolveResourceNavigationCategoryHint } from "../resourceContext.js";
 import type { IrAbSlots } from "./irAbPanel.js";
 import { buildIrSlotListHtml } from "./irSlotList.js";
+import { tr, trHtml } from "../../i18n.js";
 
 /**
  * Warms the resource browser's navigation cache so a node's prev/next buttons
@@ -104,10 +105,10 @@ export function buildNodeResourceSelector(
         const preferredResourceIds = collectPreferredNodeResourceIds(node, resourceType);
         const { resources, aliasById } = getDeduplicatedLibraryResources(resourceType, preferredResourceIds);
         const emptyDisplayName = resourceType === "ir"
-          ? "No IR selected"
+          ? tr("library.noIrSelected")
           : resourceType === "nam"
-            ? "No model selected"
-            : "No resource selected";
+            ? tr("library.noModelSelected")
+            : tr("layouts.noResourceSelected");
         const current = getNodeResourceAtIndex(node, resourceIndex);
         const resolvedCurrentId = resolveResourceIdAlias(current.id ?? "", aliasById);
         // Folder navigation lands a file path with no library id, so key the
@@ -138,13 +139,13 @@ export function buildNodeResourceSelector(
           return `<option value="${escapeHtml(res.id)}" ${selected}>${escapeHtml(res.name)}</option>`;
         }).join("");
         const customOption = current.filePath
-          ? `<option value="__custom__" selected>Custom: ${escapeHtml(current.filePath.split("/").pop())}</option>`
+          ? `<option value="__custom__" selected>${trHtml("library.custom", { pop: escapeHtml(current.filePath.split("/").pop()) })}</option>`
           : "";
         const hostedPluginOpenButton = resourceType === "plugin"
-          ? `<button type="button" class="resource-picker-btn plugin-host-open-btn" data-node-id="${escapeHtml(node.id)}" ${hasCurrentSelection ? "" : "disabled"}>Open Plugin</button>`
+          ? `<button type="button" class="resource-picker-btn plugin-host-open-btn" data-node-id="${escapeHtml(node.id)}" ${hasCurrentSelection ? "" : "disabled"}>${trHtml("common.openPlugin")}</button>`
           : "";
         const hostedPluginSelectionLabel = resourceType === "plugin"
-          ? `<div class="plugin-host-selected-name" title="${escapeHtml(hasCurrentSelection ? getNodeResourceDisplayName(node, resourceIndex, "plugin") : "No plugin selected")}">${escapeHtml(hasCurrentSelection ? getNodeResourceDisplayName(node, resourceIndex, "plugin") : "No plugin selected")}</div>`
+          ? `<div class="plugin-host-selected-name" title="${escapeHtml(hasCurrentSelection ? getNodeResourceDisplayName(node, resourceIndex, "plugin") : tr("library.noPluginSelected"))}">${escapeHtml(hasCurrentSelection ? getNodeResourceDisplayName(node, resourceIndex, "plugin") : tr("library.noPluginSelected"))}</div>`
           : "";
         const hostedPluginLoadError = resourceType === "plugin"
           ? buildHostedPluginLoadErrorHtml(node, resourceIndex)
@@ -185,7 +186,7 @@ export function buildNodeResourceSelector(
                   data-resource-type="${escapeHtml(resourceType)}"
                   data-resource-index="${resourceIndex}"
                   data-exposed-resource-id="${escapeHtml(exposedResource.resourceId)}"
-                  title="Clear selected resource"
+                  title="${trHtml("library.clearSelectedResource")}"
                   ${hasCurrentSelection ? "" : "disabled"}
                 >${renderIcon("ui-close", "resource-clear-icon")}</button>
               `}
@@ -197,7 +198,7 @@ export function buildNodeResourceSelector(
                   data-resource-index="${resourceIndex}"
                   data-exposed-resource-id="${escapeHtml(exposedResource.resourceId)}"
                   data-accept="${browseAccept}"
-                  title="Browse for file..."
+                  title="${trHtml("common.browseForFile")}"
                 >${renderIcon(isPluginPicker ? "ui-plus" : "ui-folder", "resource-browse-icon")}</button>
               ` : ""}
               ${hostedPluginOpenButton}
@@ -250,9 +251,9 @@ export function buildNodeResourceSelector(
         ? renderBlendInfoHtml(node, blendState)
         : `
           <div class="node-resource-selector" data-node-id="${escapeHtml(node.id)}">
-            <label>Blend</label>
+            <label>${trHtml("common.blend")}</label>
             <div class="resource-controls">
-              ${isFeatureEnabled(Features.BlendTools) ? `<button class="blend-open-btn" data-node-id="${escapeHtml(node.id)}">Edit Blend</button>` : ""}
+              ${isFeatureEnabled(Features.BlendTools) ? `<button class="blend-open-btn" data-node-id="${escapeHtml(node.id)}">${trHtml("common.editBlend")}</button>` : ""}
             </div>
           </div>
         `;
@@ -270,7 +271,7 @@ export function buildNodeResourceSelector(
       const current = getNodeResourceAtIndex(node, index);
       const resourceOptions = buildOptions(current.id);
       const customOption = current.filePath
-        ? `<option value="__custom__" selected>Custom: ${escapeHtml(current.filePath.split("/").pop())}</option>`
+        ? `<option value="__custom__" selected>${trHtml("library.custom", { pop: escapeHtml(current.filePath.split("/").pop()) })}</option>`
         : "";
       const indexAttr = includeIndexAttr ? `data-resource-index="${index}"` : "";
       const isPluginPicker = resourceType === "plugin";
@@ -295,10 +296,10 @@ export function buildNodeResourceSelector(
         ? libraryPickerNavigation(navResourceType, current.id ?? "", current.filePath ?? "", navOptions)
         : null;
       const hostedPluginOpenButton = resourceType === "plugin"
-        ? `<button type="button" class="resource-picker-btn plugin-host-open-btn" data-node-id="${escapeHtml(node.id)}" ${hasCurrentSelection ? "" : "disabled"}>Open Plugin</button>`
+        ? `<button type="button" class="resource-picker-btn plugin-host-open-btn" data-node-id="${escapeHtml(node.id)}" ${hasCurrentSelection ? "" : "disabled"}>${trHtml("common.openPlugin")}</button>`
         : "";
       const hostedPluginSelectionLabel = resourceType === "plugin"
-        ? `<div class="plugin-host-selected-name" title="${escapeHtml(hasCurrentSelection ? getNodeResourceDisplayName(node, index, "plugin") : "No plugin selected")}">${escapeHtml(hasCurrentSelection ? getNodeResourceDisplayName(node, index, "plugin") : "No plugin selected")}</div>`
+        ? `<div class="plugin-host-selected-name" title="${escapeHtml(hasCurrentSelection ? getNodeResourceDisplayName(node, index, "plugin") : tr("library.noPluginSelected"))}">${escapeHtml(hasCurrentSelection ? getNodeResourceDisplayName(node, index, "plugin") : tr("library.noPluginSelected"))}</div>`
         : "";
       const hostedPluginLoadError = resourceType === "plugin"
         ? buildHostedPluginLoadErrorHtml(node, index)
@@ -327,7 +328,7 @@ export function buildNodeResourceSelector(
                 data-resource-type="${escapeHtml(resourceType)}"
                 ${indexAttr}
               >
-                <option value="">-- Select from Library --</option>
+                <option value="">${trHtml("library.selectFromLibrary")}</option>
                 ${resourceOptions}
                 ${customOption}
               </select>
@@ -336,7 +337,7 @@ export function buildNodeResourceSelector(
                 data-node-id="${escapeHtml(node.id)}"
                 data-resource-type="${escapeHtml(resourceType)}"
                 ${indexAttr}
-                title="Clear selected resource"
+                title="${trHtml("library.clearSelectedResource")}"
                 ${hasCurrentSelection ? "" : "disabled"}
               >${renderIcon("ui-close", "resource-clear-icon")}</button>
             `}
@@ -346,7 +347,7 @@ export function buildNodeResourceSelector(
                 data-resource-type="${escapeHtml(resourceType)}"
                 ${indexAttr}
                 data-accept="${browseAccept}"
-                title="Browse for file..."
+                title="${trHtml("common.browseForFile")}"
               >${renderIcon(isPluginPicker ? "ui-plus" : "ui-folder", "resource-browse-icon")}</button>
             ${hostedPluginOpenButton}
             ${hostedPluginSelectionLabel}
@@ -386,28 +387,28 @@ export function buildNodeResourceSelector(
         const modelSelectors = items.length ? items.map((_, index) => {
           const paramValue = getNodeResourceAtIndex(node, index).parameterValue ?? index;
           return `
-            ${buildSelector(index, `Model ${index + 1}`, true)}
+            ${buildSelector(index, tr("common.model2", { index: index + 1 }), true)}
             <div class="node-resource-meta">
-              <label>Model ${index + 1} Value</label>
+              <label>${trHtml("library.modelValue", { index: index + 1 })}</label>
               <input class="resource-param-value" type="number" step="0.1" data-node-id="${escapeHtml(node.id)}" data-resource-index="${index}" value="${paramValue}" />
             </div>
           `;
         }).join("") : `
-          ${buildSelector(0, "Model 1", true)}
+          ${buildSelector(0, tr("library.model1"), true)}
           <div class="node-resource-meta">
-            <label>Model 1 Value</label>
+            <label>${trHtml("library.model1Value")}</label>
             <input class="resource-param-value" type="number" step="0.1" data-node-id="${escapeHtml(node.id)}" data-resource-index="0" value="0" />
           </div>
         `;
         resourceSelector = modelSelectors;
       } else if (node.type === EffectGuids.kCabIr) {
-        const irSlotA = buildSelector(0, "IR A", true);
-        const irSlotB = buildSelector(1, "IR B", true);
+        const irSlotA = buildSelector(0, tr("common.irA"), true);
+        const irSlotB = buildSelector(1, tr("common.irB"), true);
         // The IR list sits between the slots it drags onto.
         cabIrPickers = { slots: [irSlotA, irSlotB], list: buildIrSlotListHtml(node, preset) };
         resourceSelector = `${irSlotA}${cabIrPickers.list}${irSlotB}`;
       } else {
-        resourceSelector = buildSelector(0, resourceType === "nam" ? "Model" : resourceType === "ir" ? "IR" : resourceType === "plugin" ? "Plugin" : "Resource", false);
+        resourceSelector = buildSelector(0, resourceType === "nam" ? tr("common.model") : resourceType === "ir" ? tr("common.ir") : resourceType === "plugin" ? tr("common.plugin") : tr("common.resource"), false);
       }
     }
   }

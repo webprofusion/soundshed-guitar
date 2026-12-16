@@ -12,6 +12,7 @@
 #include "ui/shell/Shell.h"
 
 #include "Paths.h"
+#include "ui/UiText.h"
 
 #include <algorithm>
 
@@ -222,16 +223,17 @@ void Shell::SyncTonePreview()
     dot->Size(24, 24).IconSize(13).Ink(mTheme.Accent());
     dot->Disabled(false);
     auto text = std::make_shared<Text>(
-        mTheme, (service.IsPreviewLoading() ? "Loading preview: " : "Previewing preset: ") + item.title,
+        mTheme,
+        (service.IsPreviewLoading() ? Tr("library.loadingPreview") : Tr("library.previewingPreset")) + item.title,
         metrics::kSmallText, Weight::Medium);
     auto install =
         std::make_shared<IconButton>(mTheme, mIcons, installed ? "" : "ui-download", IconButton::Look::Boxed);
     install->Size(installed || installing ? 86.0f : 30.0f, 28)
-        .Label(installed ? "Installed" : (installing ? "Installing..." : ""), 10.5f);
+        .Label(installed ? Tr("common.installed") : (installing ? Tr("common.installing") : ""), 10.5f);
     install->Disabled(installed || installing);
     install->onClick = [this, item] { mSession.Tones().Install(item); };
     auto stop = std::make_shared<IconButton>(mTheme, mIcons, "ui-stop", IconButton::Look::Primary);
-    stop->Size(70, 28).IconSize(12).Label("Stop", 10.5f);
+    stop->Size(70, 28).IconSize(12).Label(Tr("common.stop"), 10.5f);
     stop->onClick = [this] { mSession.Tones().StopPreview(); };
 
     const float width = std::min(520.0f, std::max(300.0f, ViewSize().x - 24.0f));
@@ -262,7 +264,7 @@ void Shell::OpenToneLink(const tones::LinkTarget& target)
             }
             else
             {
-                ShowToast("Could not open the shared pack", response.error, true);
+                ShowToast(Tr("library.couldNotOpenTheShared"), response.error, true);
             }
         });
         return;
@@ -274,7 +276,7 @@ void Shell::OpenToneLink(const tones::LinkTarget& target)
 
         if (!item)
         {
-            ShowToast("Could not open the shared preset", response.error, true);
+            ShowToast(Tr("library.couldNotOpenTheSharedPreset"), response.error, true);
             return;
         }
 
@@ -290,7 +292,7 @@ void Shell::OpenPackDetail(const tones::Tone& pack)
 
         if (!detail)
         {
-            ShowToast("Could not open \"" + pack.title + "\"", response.error, true);
+            ShowToast(Tr("library.couldNotOpen", {{"title", pack.title}}), response.error, true);
             return;
         }
 
@@ -322,7 +324,9 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
                                      packInstalled || packBusy ? IconButton::Look::Boxed : IconButton::Look::Primary);
     installPack->Size(packInstalled || packBusy ? 96.0f : 116.0f, 28)
         .IconSize(12)
-        .Label(packInstalled ? "Installed" : (packBusy ? "Installing..." : "Install pack"), 10.5f);
+        .Label(packInstalled ? Tr("common.installed")
+                             : (packBusy ? Tr("common.installing") : Tr("library.installPack")),
+               10.5f);
     installPack->Disabled(packInstalled || packBusy);
     installPack->onClick = [this, pack] { mSession.Tones().Install(pack); };
 
@@ -377,7 +381,7 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
 
         auto viewBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-eye", IconButton::Look::Boxed);
         viewBtn->Size(30, 28).IconSize(12);
-        viewBtn->Tooltip("View preset details");
+        viewBtn->Tooltip(Tr("common.viewPresetDetails"));
         viewBtn->onClick = [this, item] { OpenCommunityPresetDetail(item); };
 
         auto preview = std::make_shared<IconButton>(mTheme, mIcons,
@@ -400,7 +404,7 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
                                          installed || busy ? IconButton::Look::Boxed : IconButton::Look::Primary);
         install->Size(installed || busy ? 80.0f : 30.0f, 28)
             .IconSize(12)
-            .Label(installed ? "Installed" : (busy ? "Installing..." : ""), 10.0f);
+            .Label(installed ? Tr("common.installed") : (busy ? Tr("common.installing") : ""), 10.0f);
         install->Disabled(installed || busy);
         install->onClick = [this, item] { mSession.Tones().Install(item); };
 
@@ -422,7 +426,7 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
 
     if (list.empty())
     {
-        auto none = std::make_shared<Text>(mTheme, "No presets in this pack.", metrics::kSmallText);
+        auto none = std::make_shared<Text>(mTheme, Tr("toneSharing.noPresetsInThisPack"), metrics::kSmallText);
         none->Colour(mTheme.TextMuted());
         list.push_back(FixedHeight(30, none));
     }

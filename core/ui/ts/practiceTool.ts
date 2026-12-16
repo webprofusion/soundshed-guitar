@@ -76,6 +76,7 @@ import {
   renderPracticeToolSpeedPresets,
   renderPracticeToolWorkspace,
 } from "./practiceTool/workspace.js";
+import { tr, trHtml } from "./i18n.js";
 
 export { applyPracticeToolSmartMetronomeState, applyPracticeToolStemsState };
 
@@ -496,7 +497,7 @@ function renderWaveform(): void {
     // Two lanes: a backing track is genuinely stereo, and a collapsed trace
     // hides that.
     lanes: hasAudio ? [player.waveformPeaksL, player.waveformPeaksR] : [],
-    empty: { text: "Drop a WAV, AIFF, or MP3 file here, or use Browse File...", align: "center" },
+    empty: { text: tr("practice.dropAWavAiffOr"), align: "center" },
     range: hasAudio && range
       ? {
           ...range,
@@ -538,7 +539,7 @@ function renderFileInfo(): void {
   const player = ensurePracticeToolState();
   const hasAudio = Boolean(player.filePath) && player.durationSec > 0;
   if (info) {
-    info.textContent = hasAudio ? player.title : "No file loaded";
+    info.textContent = hasAudio ? player.title : tr("jam.noFileLoaded");
   }
   if (clock) {
     const position = hasAudio ? formatClockTime(getInterpolatedPositionSec()) : "0:00";
@@ -563,8 +564,8 @@ function renderTransportControls(): void {
     playPauseBtn.disabled = !hasAudio;
     playPauseBtn.textContent = player.playing ? "⏸" : "▶";
     playPauseBtn.classList.toggle("is-playing", player.playing);
-    playPauseBtn.setAttribute("aria-label", player.playing ? "Pause" : "Play");
-    playPauseBtn.title = player.playing ? "Pause (Space)" : "Play (Space)";
+    playPauseBtn.setAttribute("aria-label", player.playing ? tr("common.pause") : tr("common.play"));
+    playPauseBtn.title = player.playing ? tr("practice.pauseSpace") : tr("practice.playSpace");
   }
   if (stopBtn) {
     stopBtn.disabled = !hasAudio;
@@ -577,7 +578,7 @@ function renderTransportControls(): void {
   if (loopStatus) {
     loopStatus.hidden = !hasAudio || !activeLoop;
     if (activeLoop) {
-      loopStatus.textContent = `Looping "${activeLoop.name}"`;
+      loopStatus.textContent = tr("practice.looping", { name: activeLoop.name });
     }
   }
 
@@ -620,14 +621,14 @@ function renderLoopList(): void {
   const undoBannerHtml = pendingDeletedLoop
     ? `
         <div class="practice-tool-loop-undo-banner">
-          <span>Deleted "${escapeHtml(pendingDeletedLoop.loop.name)}".</span>
-          <button type="button" class="practice-tool-loop-undo-btn">Undo</button>
+          <span>${trHtml("practice.deleted", { name: escapeHtml(pendingDeletedLoop.loop.name) })}</span>
+          <button type="button" class="practice-tool-loop-undo-btn">${trHtml("common.undo")}</button>
         </div>
       `
     : "";
 
   if (!player.loops.length) {
-    list.innerHTML = `${undoBannerHtml}<div class="practice-tool-empty-loops">No loops saved for this track yet — drag across the waveform or click <strong>+ New Loop</strong> to mark a riff, solo, or section.</div>`;
+    list.innerHTML = `${undoBannerHtml}<div class="practice-tool-empty-loops">${trHtml("practice.noLoopsSavedForThis")} <strong>${trHtml("common.newLoop")}</strong> ${trHtml("practice.toMarkARiffSolo")}</div>`;
     return;
   }
 
@@ -649,10 +650,10 @@ function renderLoopList(): void {
       const segStyle = escapeHtml(`left:${leftPct}%;width:${widthPct}%`);
       const rowMainHtml = isEditing
         ? `
-            <input type="text" class="practice-tool-loop-editable practice-tool-loop-name-input" data-loop-id="${escapeHtml(loop.id)}" data-field="name" list="practice-tool-loop-name-templates" placeholder="Loop name" value="${escapeHtml(loop.name)}" />
-            <input type="number" class="practice-tool-loop-editable practice-tool-loop-time-input" data-loop-id="${escapeHtml(loop.id)}" data-field="start" min="0" max="${escapeHtml(maxSec)}" step="0.01" value="${loop.startSec.toFixed(2)}" aria-label="Start time in seconds" />
+            <input type="text" class="practice-tool-loop-editable practice-tool-loop-name-input" data-loop-id="${escapeHtml(loop.id)}" data-field="name" list="practice-tool-loop-name-templates" placeholder="${trHtml("common.loopName")}" value="${escapeHtml(loop.name)}" />
+            <input type="number" class="practice-tool-loop-editable practice-tool-loop-time-input" data-loop-id="${escapeHtml(loop.id)}" data-field="start" min="0" max="${escapeHtml(maxSec)}" step="0.01" value="${loop.startSec.toFixed(2)}" aria-label="${trHtml("practice.startTimeInSeconds")}" />
             <span class="practice-tool-loop-time-sep">–</span>
-            <input type="number" class="practice-tool-loop-editable practice-tool-loop-time-input" data-loop-id="${escapeHtml(loop.id)}" data-field="end" min="0" max="${escapeHtml(maxSec)}" step="0.01" value="${loop.endSec.toFixed(2)}" aria-label="End time in seconds" />
+            <input type="number" class="practice-tool-loop-editable practice-tool-loop-time-input" data-loop-id="${escapeHtml(loop.id)}" data-field="end" min="0" max="${escapeHtml(maxSec)}" step="0.01" value="${loop.endSec.toFixed(2)}" aria-label="${trHtml("practice.endTimeInSeconds")}" />
             <span class="practice-tool-loop-time-unit">s</span>
           `
         : `
@@ -667,14 +668,14 @@ function renderLoopList(): void {
           `;
       return `
         <div class="practice-tool-loop-row${isActive ? " is-active" : ""}${isEditing ? " is-editing" : ""}" data-loop-id="${escapeHtml(loop.id)}">
-          <button type="button" class="practice-tool-loop-select-btn" data-loop-id="${escapeHtml(loop.id)}" aria-pressed="${isActive}" title="${isActive ? "Active loop — click to deactivate" : "Select loop"}">${isActive ? "●" : "○"}</button>
+          <button type="button" class="practice-tool-loop-select-btn" data-loop-id="${escapeHtml(loop.id)}" aria-pressed="${isActive}" title="${isActive ? trHtml("practice.activeLoopClickToDeactivate") : trHtml("practice.selectLoop")}">${isActive ? "●" : "○"}</button>
           <button type="button" class="practice-tool-loop-play-btn" data-loop-id="${escapeHtml(loop.id)}"></button>
           <div class="practice-tool-loop-row-main" data-loop-id="${escapeHtml(loop.id)}">
             ${rowMainHtml}
           </div>
           <div class="practice-tool-loop-row-actions">
-            ${isEditing ? "" : `<button type="button" class="practice-tool-loop-rename-btn" data-loop-id="${escapeHtml(loop.id)}" title="Edit name/time" aria-label="Edit loop name and time">✎</button>`}
-            <button type="button" class="practice-tool-loop-delete-btn" data-loop-id="${escapeHtml(loop.id)}" title="Delete" aria-label="Delete loop">✕</button>
+            ${isEditing ? "" : `<button type="button" class="practice-tool-loop-rename-btn" data-loop-id="${escapeHtml(loop.id)}" title="${trHtml("practice.editNameTime")}" aria-label="${trHtml("practice.editLoopNameAndTime")}">✎</button>`}
+            <button type="button" class="practice-tool-loop-delete-btn" data-loop-id="${escapeHtml(loop.id)}" title="${trHtml("common.delete")}" aria-label="${trHtml("common.deleteLoop")}">✕</button>
           </div>
         </div>
       `;
@@ -696,7 +697,7 @@ function renderLoopPlayButtons(): void {
   const player = ensurePracticeToolState();
   document.querySelectorAll<HTMLButtonElement>("#practice-tool-loop-list .practice-tool-loop-play-btn").forEach((btn) => {
     const playingThis = player.playing && btn.dataset.loopId === player.activeLoopId;
-    const label = playingThis ? "Stop this loop" : "Play this loop from its start";
+    const label = playingThis ? tr("practice.stopThisLoop") : tr("practice.playThisLoopFromIts");
     if (btn.textContent !== (playingThis ? "■" : "▶")) {
       btn.textContent = playingThis ? "■" : "▶";
       btn.title = label;
@@ -874,10 +875,10 @@ function finishEditingLoop(): void {
 function suggestDefaultLoopName(existingLoops: readonly PracticeToolLoopRegion[]): string {
   const existingNames = existingLoops.map((loop) => loop.name);
   let n = existingLoops.length + 1;
-  let candidate = `New Loop ${n}`;
+  let candidate = tr("practice.newLoop", { value: n });
   while (existingNames.includes(candidate)) {
     n += 1;
-    candidate = `New Loop ${n}`;
+    candidate = tr("practice.newLoop", { value: n });
   }
   return candidate;
 }
@@ -907,7 +908,7 @@ function createLoopFromRange(range: SecondsRange): void {
 function addNewLoop(): void {
   const player = ensurePracticeToolState();
   if (player.durationSec <= 0) {
-    showNotification("Load an audio file first");
+    showNotification(tr("practice.loadAnAudioFileFirst"));
     return;
   }
   if (candidateRange) {

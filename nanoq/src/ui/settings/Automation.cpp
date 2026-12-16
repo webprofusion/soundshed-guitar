@@ -12,6 +12,7 @@
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/Automation.h"
 #include "uiclient/NodeLabels.h"
 
@@ -33,8 +34,14 @@ constexpr const char* kSetlistOutEnabledSetting = guitarfx::settings::kMidiSetli
 constexpr const char* kSetlistOutChannelSetting = guitarfx::settings::kMidiSetlistOutChannel;
 constexpr const char* kSetlistOutBankSelectSetting = guitarfx::settings::kMidiSetlistOutBankSelect;
 
-const std::pair<const char*, const char*> kBankSelectModes[] = {
-    {"msbLsb", "CC0 + CC32"}, {"msb", "CC0 only"}, {"lsb", "CC32 only"}, {"none", "Don't send"}};
+const auto& BankSelectModes()
+{
+    static const std::pair<const char*, const char*> kBankSelectModes[] = {{"msbLsb", Tr("midi.cc0Cc32")},
+                                                                           {"msb", Tr("midi.cc0Only")},
+                                                                           {"lsb", Tr("midi.cc32Only")},
+                                                                           {"none", Tr("midi.dontSend")}};
+    return kBankSelectModes;
+}
 
 /// How the DOM's KeyboardEvent.key names an Elements key: the engine's keyboard mappings, and the
 /// web UI's, are written in those names. A printable key is its unshifted character.
@@ -73,7 +80,7 @@ std::string DomKeyName(el::key_code key)
     case key_code::insert:
         return "Insert";
     case key_code::_delete:
-        return "Delete";
+        return Tr("common.delete");
     case key_code::right:
         return "ArrowRight";
     case key_code::left:
@@ -93,7 +100,7 @@ std::string DomKeyName(el::key_code key)
     case key_code::caps_lock:
         return "CapsLock";
     case key_code::pause:
-        return "Pause";
+        return Tr("common.pause");
     case key_code::kp_decimal:
         return ".";
     case key_code::kp_divide:
@@ -111,7 +118,7 @@ std::string DomKeyName(el::key_code key)
         return "Shift";
     case key_code::left_control:
     case key_code::right_control:
-        return "Control";
+        return Tr("common.control");
     case key_code::left_alt:
     case key_code::right_alt:
         return "Alt";
@@ -201,8 +208,8 @@ void Shell::OpenMidiLearnMenu(const MidiLearnTarget& target, el::point at)
                 if (!message.empty())
                 {
                     const bool refused = message.rfind("MIDI Learn unavailable", 0) == 0;
-                    ShowToast(refused ? "MIDI Learn unavailable" : "MIDI mapping cleared",
-                              refused ? message.substr(std::string("MIDI Learn unavailable: ").size()) : message,
+                    ShowToast(refused ? Tr("midi.midiLearnUnavailable") : Tr("midi.midiMappingCleared"),
+                              refused ? message.substr(std::string(Tr("midi.midiLearnUnavailable2")).size()) : message,
                               refused);
                     return;
                 }
@@ -218,11 +225,13 @@ void Shell::OpenMidiLearnMenu(const MidiLearnTarget& target, el::point at)
                                       : forPreset && !target.nodeLabel.empty() ? target.nodeLabel
                                                                                : target.label;
                     const auto* preset = forPreset ? mState.FindPresetSummary(mState.activePresetId) : nullptr;
-                    ShowToast("MIDI Learn",
-                              "Move a MIDI control to map " + mMenuLearnLabel +
-                                  (forPreset ? " for " + (preset != nullptr ? preset->name : mState.activePresetId)
-                                             : std::string()) +
-                                  (toggle ? " as a toggle" : "") + " (Esc cancels)",
+                    ShowToast(Tr("midi.midiLearn"),
+                              Tr("midi.moveAMidiControlToMap",
+                                 {{"menuLearnLabel", mMenuLearnLabel},
+                                  {"activePresetId",
+                                   (forPreset ? " for " + (preset != nullptr ? preset->name : mState.activePresetId)
+                                              : std::string())},
+                                  {"toggle", (toggle ? " as a toggle" : "")}}),
                               false);
                 }
             };
@@ -247,9 +256,10 @@ void Shell::SyncAutomation()
         const std::string label = capture.slotId == mMenuLearnSlotId ? mMenuLearnLabel
                                   : slot != nullptr                  ? slot->label
                                                                      : capture.slotId;
-        ShowToast("MIDI mapped",
-                  DescribeMidiMap(capture.eventType, capture.channel, capture.controller, std::nullopt) + " to " +
-                      label,
+        ShowToast(Tr("midi.midiMapped"),
+                  Tr("midi.to", {{"nullopt", DescribeMidiMap(capture.eventType, capture.channel, capture.controller,
+                                                             std::nullopt)},
+                                 {"label", label}}),
                   false);
         mMenuLearnSlotId.clear();
     }
@@ -312,7 +322,7 @@ bool Shell::RouteAutomationKey(const el::key_info& k)
     {
         commands.CancelMidiLearn();
         mMenuLearnSlotId.clear();
-        ShowToast("MIDI Learn cancelled", "", false);
+        ShowToast(Tr("midi.midiLearnCancelled"), "", false);
         return true;
     }
 
@@ -346,7 +356,7 @@ void Shell::OpenMidiAutomation()
     Fill(*mMidiDialogBody, BuildMidiAutomationBody());
 
     const auto view = ViewSize();
-    ShowDialog({.title = "MIDI & Automation",
+    ShowDialog({.title = Tr("common.midiAutomation"),
                 .body = mMidiDialogBody,
                 .width = DialogWidthFor(view, 860.0f),
                 .height = std::max(320.0f, view.y - 60.0f),
@@ -391,7 +401,7 @@ Ptr Shell::BuildMidiAutomationBody()
 
     for (int i = 0; i < 3; ++i)
     {
-        const char* labels[] = {"Mappings", "Keyboard", "MIDI Log"};
+        const char* labels[] = {Tr("midi.mappings"), Tr("midi.keyboard"), Tr("midi.midiLog")};
         auto tab = std::make_shared<UnderlineTab>(mTheme, labels[i], mMidiDialogTab == i);
         tab->onClick = [this, i, rebuild] {
             mMidiDialogTab = i;
@@ -410,21 +420,20 @@ Ptr Shell::BuildMidiAutomationBody()
 
     if (!automation.loaded)
     {
-        rows.push_back(FixedHeight(24, text("Loading automation\xE2\x80\xA6", 11.0f, mTheme.TextMuted())));
+        rows.push_back(FixedHeight(24, text(Tr("midi.loadingAutomation"), 11.0f, mTheme.TextMuted())));
     }
     else if (mMidiDialogTab == 0)
     {
         // ── The MIDI device options ──
         const auto& settings = mState.appSettings;
         const bool showName = BoolSettingOr(settings, kControllerDisplaySetting, true);
-        auto nameToggle = std::make_shared<CheckBox>(mTheme, "Show the preset name on the MIDI controller's display");
+        auto nameToggle = std::make_shared<CheckBox>(mTheme, Tr("midi.showThePresetNameOn"));
         nameToggle->Set(showName);
         nameToggle->onClick = [&commands, showName] { commands.SetSetting(kControllerDisplaySetting, !showName); };
         rows.push_back(FixedHeight(28, Row({nameToggle, Stretch()})));
 
         const bool outOn = BoolSettingOr(settings, kSetlistOutEnabledSetting, false);
-        auto outToggle = std::make_shared<CheckBox>(
-            mTheme, "Send a program change to the MIDI device when a bank or setlist slot is picked here");
+        auto outToggle = std::make_shared<CheckBox>(mTheme, Tr("midi.sendAProgramChangeTo"));
         outToggle->Set(outOn);
         outToggle->onClick = [&commands, outOn] { commands.SetSetting(kSetlistOutEnabledSetting, !outOn); };
         rows.push_back(VGap(4));
@@ -444,9 +453,9 @@ Ptr Shell::BuildMidiAutomationBody()
             bank = it->get<std::string>();
         }
 
-        std::string bankLabel = kBankSelectModes[0].second;
+        std::string bankLabel = BankSelectModes()[0].second;
 
-        for (const auto& [id, label] : kBankSelectModes)
+        for (const auto& [id, label] : BankSelectModes())
         {
             if (bank == id)
             {
@@ -455,7 +464,7 @@ Ptr Shell::BuildMidiAutomationBody()
         }
 
         auto channelButton = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        channelButton->Size(70, 26).Label("Ch " + std::to_string(channel), 11.0f).Caret(true).Disabled(!outOn);
+        channelButton->Size(70, 26).Label(Tr("midi.ch", {{"channel", channel}}), 11.0f).Caret(true).Disabled(!outOn);
         channelButton->onClick = [this, &commands, channel, b = channelButton.get()] {
             std::vector<MenuItem> items;
 
@@ -472,7 +481,7 @@ Ptr Shell::BuildMidiAutomationBody()
         bankButton->onClick = [this, &commands, bank, b = bankButton.get()] {
             std::vector<MenuItem> items;
 
-            for (const auto& [id, label] : kBankSelectModes)
+            for (const auto& [id, label] : BankSelectModes())
             {
                 items.push_back({label, bank == id, false, [&commands, id = std::string(id)] {
                                      commands.SetSetting(kSetlistOutBankSelectSetting, id);
@@ -483,8 +492,9 @@ Ptr Shell::BuildMidiAutomationBody()
         };
         rows.push_back(VGap(4));
         rows.push_back(FixedHeight(
-            28, Row({HGap(20), FixedWidth(56, text("Channel", 11.0f, mTheme.TextSecondary())), channelButton, HGap(16),
-                     FixedWidth(76, text("Bank select", 11.0f, mTheme.TextSecondary())), bankButton, Stretch()})));
+            28, Row({HGap(20), FixedWidth(56, text(Tr("midi.channel"), 11.0f, mTheme.TextSecondary())), channelButton,
+                     HGap(16), FixedWidth(76, text(Tr("midi.bankSelect"), 11.0f, mTheme.TextSecondary())), bankButton,
+                     Stretch()})));
         rows.push_back(VGap(8));
         help(
             "Map automation slots to MIDI control messages, keyboard keys, or DAW parameters. Default slots are always available;");
@@ -531,7 +541,9 @@ Ptr Shell::BuildMidiAutomationBody()
                     return o.mode == slot.midiMap->mode;
                 });
                 auto mode = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-                mode->Size(78, 24).Label(current != options.end() ? current->label : "Absolute", 10.5f).Caret(true);
+                mode->Size(78, 24)
+                    .Label(current != options.end() ? current->label : Tr("midi.absolute"), 10.5f)
+                    .Caret(true);
                 mode->Tooltip(current != options.end() ? current->title : "");
                 mode->onClick = [this, &commands, slotId, map = *slot.midiMap, b = mode.get()] {
                     std::vector<MenuItem> items;
@@ -576,7 +588,7 @@ Ptr Shell::BuildMidiAutomationBody()
             cells.push_back(Stretch());
 
             auto learn = button(
-                listening ? "Listening\xE2\x80\xA6" : "Learn",
+                listening ? Tr("midi.listening") : Tr("common.learn"),
                 [&commands, slotId, listening] {
                     if (listening)
                     {
@@ -595,7 +607,7 @@ Ptr Shell::BuildMidiAutomationBody()
             {
                 cells.push_back(HGap(4));
                 cells.push_back(button(
-                    "Test",
+                    Tr("common.test"),
                     [this, &commands, slotId] {
                         if (const auto* s = mState.automation.FindSlot(slotId))
                         {
@@ -610,18 +622,19 @@ Ptr Shell::BuildMidiAutomationBody()
             {
                 cells.push_back(HGap(4));
                 cells.push_back(button(
-                    "Rename",
+                    Tr("common.rename"),
                     [this, slotId, label = slot.label] {
-                        OpenPrompt("Rename Slot", label, "Rename", [this, slotId](const std::string& name) {
-                            if (!name.empty())
-                            {
-                                mSession.Commands().SetAutomationSlot(slotId, name, std::nullopt);
-                            }
-                        });
+                        OpenPrompt(Tr("midi.renameSlot"), label, Tr("common.rename"),
+                                   [this, slotId](const std::string& name) {
+                                       if (!name.empty())
+                                       {
+                                           mSession.Commands().SetAutomationSlot(slotId, name, std::nullopt);
+                                       }
+                                   });
                     },
                     60.0f));
                 cells.push_back(HGap(4));
-                auto target = button("Target", nullptr, 56.0f);
+                auto target = button(Tr("common.target"), nullptr, 56.0f);
                 target->onClick = [this, slotId, t = target.get()] {
                     gTargetAnchor = t->Bounds();
                     OpenAutomationTargetPicker(slotId);
@@ -646,7 +659,7 @@ Ptr Shell::BuildMidiAutomationBody()
             rows.push_back(FixedHeight(20, t));
         };
 
-        section("DEFAULT SLOTS");
+        section(TrUpper("midi.defaultSlots"));
 
         for (const auto& slot : automation.slots)
         {
@@ -657,7 +670,7 @@ Ptr Shell::BuildMidiAutomationBody()
         }
 
         const int customCount = CountCustomSlots(automation.slots);
-        section("CUSTOM SLOTS (" + std::to_string(customCount) + "/" + std::to_string(automation.maxCustomSlots) + ")");
+        section(Tr("midi.customSlots2", {{"customCount", customCount}, {"maxCustomSlots", automation.maxCustomSlots}}));
 
         for (const auto& slot : automation.slots)
         {
@@ -671,11 +684,11 @@ Ptr Shell::BuildMidiAutomationBody()
         {
             rows.push_back(VGap(4));
             rows.push_back(FixedHeight(26, Row({button(
-                                                    "+ Add Custom Slot",
+                                                    Tr("midi.addCustomSlot"),
                                                     [this, &commands] {
                                                         commands.SetAutomationSlot(
                                                             NextCustomSlotId(mState.automation.slots),
-                                                            std::string("New Slot"), std::string());
+                                                            std::string(Tr("midi.newSlot")), std::string());
                                                     },
                                                     130.0f),
                                                 Stretch()})));
@@ -684,7 +697,7 @@ Ptr Shell::BuildMidiAutomationBody()
         if (std::any_of(automation.slots.begin(), automation.slots.end(),
                         [](const AutomationSlotInfo& s) { return !s.presetId.empty(); }))
         {
-            section("Preset Mappings");
+            section(Tr("midi.presetMappings"));
 
             for (const auto& slot : automation.slots)
             {
@@ -699,8 +712,7 @@ Ptr Shell::BuildMidiAutomationBody()
     {
         help(
             "Map computer keyboard keys to automation slots. Click Learn, then press a key. Trigger mode fires on key press;");
-        help(
-            "Set Value sets a specific level. Mapped keys work whether or not this dialog is open. Space is left for the transport.");
+        help(Tr("midi.setValueSetsASpecific"));
         const bool staleSpace =
             std::any_of(automation.slots.begin(), automation.slots.end(), [](const AutomationSlotInfo& s) {
                 return std::any_of(s.keyMap.begin(), s.keyMap.end(),
@@ -709,8 +721,7 @@ Ptr Shell::BuildMidiAutomationBody()
 
         if (staleSpace)
         {
-            rows.push_back(FixedHeight(18, text("A slot is mapped to Space, which never fires: use Clear to remove it.",
-                                                10.5f, mTheme.Warning())));
+            rows.push_back(FixedHeight(18, text(Tr("midi.aSlotIsMappedToSpace"), 10.5f, mTheme.Warning())));
         }
 
         rows.push_back(VGap(6));
@@ -726,7 +737,7 @@ Ptr Shell::BuildMidiAutomationBody()
             const std::string slotId = slot.slotId;
             const bool learning = automation.keyLearnSlotId == slotId;
             auto learn = button(
-                learning ? "Press a key\xE2\x80\xA6" : "Learn",
+                learning ? Tr("midi.pressAKey") : Tr("common.learn"),
                 [&commands, slotId, learning] { commands.ArmKeyLearn(learning ? std::string() : slotId); }, 96.0f);
             learn->Lit(learning);
             std::vector<Ptr> cells{FixedWidth(220, text(slot.label, 11.0f)), HGap(8),
@@ -736,7 +747,7 @@ Ptr Shell::BuildMidiAutomationBody()
             {
                 cells.push_back(HGap(4));
                 cells.push_back(
-                    button("Clear", [&commands, slotId] { commands.ClearAutomationKeyMap(slotId); }, 52.0f));
+                    button(Tr("common.clear"), [&commands, slotId] { commands.ClearAutomationKeyMap(slotId); }, 52.0f));
             }
 
             cells.push_back(HGap(12)); // clear of the scroll bar
@@ -746,11 +757,11 @@ Ptr Shell::BuildMidiAutomationBody()
     else
     {
         const bool logging = automation.midiLogEnabled;
-        auto enable = std::make_shared<CheckBox>(mTheme, "Enable MIDI logging");
+        auto enable = std::make_shared<CheckBox>(mTheme, Tr("midi.enableMidiLogging"));
         enable->Set(logging);
         enable->onClick = [&commands, logging] { commands.SetMidiLogEnabled(!logging); };
         auto clear = button(
-            "Clear",
+            Tr("common.clear"),
             [this, rebuild] {
                 mSession.Client().MutableState().automation.midiLog.clear();
                 rebuild();
@@ -761,12 +772,11 @@ Ptr Shell::BuildMidiAutomationBody()
 
         if (!logging)
         {
-            rows.push_back(FixedHeight(20, text("MIDI logging is disabled. Enable it to see incoming MIDI events.",
-                                                11.0f, mTheme.TextMuted())));
+            rows.push_back(FixedHeight(20, text(Tr("midi.midiLoggingIsDisabledEnable"), 11.0f, mTheme.TextMuted())));
         }
         else if (automation.midiLog.empty())
         {
-            rows.push_back(FixedHeight(20, text("No MIDI events received yet.", 11.0f, mTheme.TextMuted())));
+            rows.push_back(FixedHeight(20, text(Tr("midi.noMidiEventsReceivedYet"), 11.0f, mTheme.TextMuted())));
         }
 
         // The newest first, the last 200.
@@ -835,7 +845,7 @@ void Shell::OpenAutomationTargetPicker(const std::string& slotId)
                                           // A slot keeps a label the user gave it; a new one takes the target's.
                                           const auto* s = mState.automation.FindSlot(slotId);
                                           const bool named = s != nullptr && !s->label.empty() &&
-                                                             s->label != "New Slot" &&
+                                                             s->label != Tr("midi.newSlot") &&
                                                              s->label != DeriveSlotLabel(mState, s->address);
                                           mSession.Commands().SetAutomationSlot(slotId, named ? s->label : option.label,
                                                                                 option.address);

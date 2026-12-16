@@ -57,6 +57,7 @@ import { buildIrAbSectionHtml, IR_AB_PARAM_KEYS } from "./irAbPanel.js";
 import { setNodeParamsPanelRenderer } from "../render.js";
 import { nodeParamKnobs, paramsPanelInteractions } from "./state.js";
 import { refreshNodeVisualizations } from "./visualizations.js";
+import { tr, trHtml } from "../../i18n.js";
 
 /// The node the panel was last drawn for, and which file each of its slots
 /// pointed at. Blend values are left out: they move with a knob mid-drag.
@@ -232,7 +233,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
             <input class="node-param-toggle" type="checkbox" data-node-id="${escapeHtml(node.id)}" data-param-key="${escapeHtml(key)}" ${checked ? "checked" : ""}>
             <span class="toggle-slider"></span>
           </label>
-          <span class="node-param-value">${checked ? "On" : "Off"}</span>
+          <span class="node-param-value">${checked ? trHtml("common.on2") : trHtml("common.off")}</span>
         </div>
       `;
     }
@@ -342,8 +343,8 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   const eqVisualizer = isEqNode && !isGraphicEqNode ? `
     <div class="eq-visualizer" data-node-id="${escapeHtml(node.id)}">
       <div class="eq-visualizer-header">
-        <span>EQ Curve</span>
-        <span class="eq-visualizer-range">±18 dB</span>
+        <span>${trHtml("common.eqCurve")}</span>
+        <span class="eq-visualizer-range">${trHtml("effects.18Db")}</span>
       </div>
       <canvas class="eq-curve-canvas" data-node-id="${escapeHtml(node.id)}"></canvas>
     </div>
@@ -353,20 +354,20 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   const spatialVisualizer = isSpatialNode ? `
     <div class="spatial-visualizer" data-node-id="${escapeHtml(node.id)}">
       <div class="spatial-visualizer-header">
-        <span>Source Position</span>
+        <span>${trHtml("effects.sourcePosition")}</span>
         <span class="spatial-visualizer-hint">${spatialSpeakerMode
-          ? "Speaker mode &mdash; height and behind are reduced"
-          : "Best on headphones"}</span>
+          ? trHtml("effects.speakerModeHeightAndBehind")
+          : trHtml("effects.bestOnHeadphones")}</span>
       </div>
       <canvas class="spatial-panner-canvas" data-node-id="${escapeHtml(node.id)}" tabindex="0"></canvas>
-      <p class="spatial-visualizer-help">Drag the radar to pan and set distance, drag the arc for height. Shift for fine, double-click to reset.</p>
+      <p class="spatial-visualizer-help">${trHtml("effects.dragTheRadarToPan")}</p>
     </div>
   ` : "";
   const graphicEqControls = isGraphicEqNode ? `
     <section class="graphic-eq-controls" data-node-id="${escapeHtml(node.id)}">
       <canvas class="graphic-eq-curve-canvas" aria-hidden="true"></canvas>
       <div class="graphic-eq-toolbar">
-        <button type="button" class="graphic-eq-reset-btn" title="Reset all band gains to 0 dB">Reset</button>
+        <button type="button" class="graphic-eq-reset-btn" title="${trHtml("effects.resetAllBandGainsTo")}">${trHtml("common.reset")}</button>
       </div>
       <div class="graphic-eq-bands">
         ${GRAPHIC_EQ_FREQUENCIES.map((defaultFreq, index) => {
@@ -435,7 +436,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   const shellTitleTooltip = shellUserTitle ? ` title="${escapeHtml(getNodeAutomaticName(node))}"` : "";
   const canRenameNode = node.id !== "__input__" && node.id !== "__output__";
   const shellTitleEditButton = canRenameNode
-    ? `<button class="default-effect-shell-title-edit" type="button" title="Rename" aria-label="Rename effect">${renderIcon("ui-pencil", "default-effect-shell-title-edit-icon")}</button>`
+    ? `<button class="default-effect-shell-title-edit" type="button" title="${trHtml("common.rename")}" aria-label="${trHtml("effects.renameEffect")}">${renderIcon("ui-pencil", "default-effect-shell-title-edit-icon")}</button>`
     : "";
   const isNeuralModel = isNeuralModelNode(node);
   const shellCategoryLabel = escapeHtml(
@@ -445,13 +446,13 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   );
   const shellTypeLabel = escapeHtml(typeInfo?.displayName || shellCategoryLabel);
   const nodeIsBypassed = isNodeBypassed(node);
-  const shellStatusLabel = nodeIsBypassed ? "Off" : "On";
-  const shellBypassTitle = isNodeBypassed(node) ? "Enable effect" : "Bypass effect";
+  const shellStatusLabel = nodeIsBypassed ? tr("common.off") : tr("common.on2");
+  const shellBypassTitle = isNodeBypassed(node) ? trHtml("effects.enableEffect") : trHtml("effects.bypassEffect");
   const architectureBadge = getNodeArchitectureBadge(node);
   const calibrationMetadataChip = getNodeNamCalibrationMetadataChip(node);
   const shellBlendId = getBlendState(node)?.blend?.id || "";
   const fullRigCabModelNote = shouldShowFullRigCabModelNote(node, preset)
-    ? `<div class="default-effect-shell-inline-note" role="status" aria-live="polite">Signal chain already includes a Cabinet Model (a "Full Rig").</div>`
+    ? `<div class="default-effect-shell-inline-note" role="status" aria-live="polite">${trHtml("effects.signalChainAlreadyIncludesA")}</div>`
     : "";
   const equipmentImage = getEffectVisualizationEquipmentImage(node);
   const layoutSwitchButton = renderLayoutSwitchButtonHtml(node, shellBlendId, Boolean(customLayout));
@@ -462,28 +463,28 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   const analyzerSection = isInputAnalyzerNode ? `
     <section class="default-effect-section input-analyzer-panel" data-node-id="${escapeHtml(node.id)}">
       <div class="input-analyzer-header">
-        <div class="input-analyzer-title">Signal Analyzer</div>
-        <div class="input-analyzer-updated">Waiting for live analyzer data…</div>
+        <div class="input-analyzer-title">${trHtml("effects.signalAnalyzer")}</div>
+        <div class="input-analyzer-updated">${trHtml("effects.waitingForLiveAnalyzerData")}</div>
       </div>
       <div class="input-analyzer-stats-grid">
-        <div class="input-analyzer-stat"><span class="input-analyzer-label">Peak (dBFS)</span><span class="input-analyzer-value" data-analyzer-field="peakDbfs">—</span></div>
-        <div class="input-analyzer-stat"><span class="input-analyzer-label">RMS (dBFS)</span><span class="input-analyzer-value" data-analyzer-field="rmsDbfs">—</span></div>
-        <div class="input-analyzer-stat"><span class="input-analyzer-label">Peak (%FS)</span><span class="input-analyzer-value" data-analyzer-field="peakPercent">—</span></div>
-        <div class="input-analyzer-stat"><span class="input-analyzer-label">RMS (%FS)</span><span class="input-analyzer-value" data-analyzer-field="rmsPercent">—</span></div>
-        <div class="input-analyzer-stat"><span class="input-analyzer-label">RMS (dBu)</span><span class="input-analyzer-value" data-analyzer-field="rmsDbu">—</span></div>
-        <div class="input-analyzer-stat"><span class="input-analyzer-label">RMS (dBV)</span><span class="input-analyzer-value" data-analyzer-field="rmsDbv">—</span></div>
-        <div class="input-analyzer-stat"><span class="input-analyzer-label">RMS (Vrms)</span><span class="input-analyzer-value" data-analyzer-field="rmsVolts">—</span></div>
-        <div class="input-analyzer-stat"><span class="input-analyzer-label">Momentary (LUFS)</span><span class="input-analyzer-value" data-analyzer-field="momentaryLufs">—</span></div>
-        <div class="input-analyzer-stat"><span class="input-analyzer-label">Short-term (LUFS)</span><span class="input-analyzer-value" data-analyzer-field="shortTermLufs">—</span></div>
-        <div class="input-analyzer-stat"><span class="input-analyzer-label">Integrated (LUFS)</span><span class="input-analyzer-value" data-analyzer-field="integratedLufs">—</span></div>
-        <div class="input-analyzer-stat"><span class="input-analyzer-label">Channels</span><span class="input-analyzer-value" data-analyzer-field="channelMode">—</span><span class="input-analyzer-hint" data-analyzer-field="channelHint"></span></div>
+        <div class="input-analyzer-stat"><span class="input-analyzer-label">${trHtml("common.peakDbfs")}</span><span class="input-analyzer-value" data-analyzer-field="peakDbfs">—</span></div>
+        <div class="input-analyzer-stat"><span class="input-analyzer-label">${trHtml("common.rmsDbfs")}</span><span class="input-analyzer-value" data-analyzer-field="rmsDbfs">—</span></div>
+        <div class="input-analyzer-stat"><span class="input-analyzer-label">${trHtml("common.peakFs")}</span><span class="input-analyzer-value" data-analyzer-field="peakPercent">—</span></div>
+        <div class="input-analyzer-stat"><span class="input-analyzer-label">${trHtml("common.rmsFs")}</span><span class="input-analyzer-value" data-analyzer-field="rmsPercent">—</span></div>
+        <div class="input-analyzer-stat"><span class="input-analyzer-label">${trHtml("common.rmsDbu")}</span><span class="input-analyzer-value" data-analyzer-field="rmsDbu">—</span></div>
+        <div class="input-analyzer-stat"><span class="input-analyzer-label">${trHtml("common.rmsDbv")}</span><span class="input-analyzer-value" data-analyzer-field="rmsDbv">—</span></div>
+        <div class="input-analyzer-stat"><span class="input-analyzer-label">${trHtml("common.rmsVrms")}</span><span class="input-analyzer-value" data-analyzer-field="rmsVolts">—</span></div>
+        <div class="input-analyzer-stat"><span class="input-analyzer-label">${trHtml("common.momentaryLufs")}</span><span class="input-analyzer-value" data-analyzer-field="momentaryLufs">—</span></div>
+        <div class="input-analyzer-stat"><span class="input-analyzer-label">${trHtml("effects.shortTermLufs")}</span><span class="input-analyzer-value" data-analyzer-field="shortTermLufs">—</span></div>
+        <div class="input-analyzer-stat"><span class="input-analyzer-label">${trHtml("common.integratedLufs")}</span><span class="input-analyzer-value" data-analyzer-field="integratedLufs">—</span></div>
+        <div class="input-analyzer-stat"><span class="input-analyzer-label">${trHtml("common.channels")}</span><span class="input-analyzer-value" data-analyzer-field="channelMode">—</span><span class="input-analyzer-hint" data-analyzer-field="channelHint"></span></div>
       </div>
       <div class="input-analyzer-spectrogram-wrap">
-        <canvas class="input-analyzer-spectrogram-canvas" aria-label="Live spectrogram"></canvas>
+        <canvas class="input-analyzer-spectrogram-canvas" aria-label="${trHtml("effects.liveSpectrogram")}"></canvas>
       </div>
       <div class="input-analyzer-bark-wrap">
-        <div class="input-analyzer-bark-title">Bark Perception</div>
-        <canvas class="input-analyzer-bark-canvas" aria-label="Bark-band perception"></canvas>
+        <div class="input-analyzer-bark-title">${trHtml("effects.barkPerception")}</div>
+        <canvas class="input-analyzer-bark-canvas" aria-label="${trHtml("effects.barkBandPerception")}"></canvas>
       </div>
     </section>
   ` : "";
@@ -530,9 +531,9 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
     const defaultControlsHtml = `
       ${neuralResourceSelector}
       ${hasAdvancedTab ? `
-      <div class="node-param-tabs" role="tablist" aria-label="Parameter Groups">
-        <button class="node-param-tab is-active" data-tab="main" type="button" role="tab" aria-selected="true">Main</button>
-        <button class="node-param-tab" data-tab="advanced" type="button" role="tab" aria-selected="false">Advanced</button>
+      <div class="node-param-tabs" role="tablist" aria-label="${trHtml("common.parameterGroups")}">
+        <button class="node-param-tab is-active" data-tab="main" type="button" role="tab" aria-selected="true">${trHtml("common.main")}</button>
+        <button class="node-param-tab" data-tab="advanced" type="button" role="tab" aria-selected="false">${trHtml("common.advanced")}</button>
       </div>
       <div class="node-param-tab-panels">
         <div class="node-param-tab-panel is-active" data-tab="main" role="tabpanel">
@@ -580,11 +581,11 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   // would otherwise be denied presets despite having plenty to save.
   const hasSavableParams = (typeInfo?.parameters?.length ?? 0) > 0;
   const effectPresetsButton = hasSavableParams
-    ? `<button class="default-effect-shell-chip default-effect-shell-chip-presets" type="button" data-effect-presets-open title="Factory and saved presets for this effect" aria-label="Effect presets" aria-haspopup="dialog" aria-expanded="false"><span>Presets</span>${renderIcon("ui-caret", "default-effect-shell-chip-caret")}</button>`
+    ? `<button class="default-effect-shell-chip default-effect-shell-chip-presets" type="button" data-effect-presets-open title="${trHtml("effects.factoryAndSavedPresetsFor")}" aria-label="${trHtml("common.effectPresets")}" aria-haspopup="dialog" aria-expanded="false"><span>${trHtml("common.presets")}</span>${renderIcon("ui-caret", "default-effect-shell-chip-caret")}</button>`
     : "";
   const compositeId = isCompositeEffectType(node.type) ? compositeDefinitionId(node.type) : null;
   const editCompositeButton = compositeId && isFeatureEnabled(Features.CompositeEffects)
-    ? `<button class="default-effect-shell-chip node-edit-composite-btn" type="button" data-composite-id="${escapeHtml(compositeId)}" title="Open this composite effect as the active preset to edit"><span>Edit Composite</span></button>`
+    ? `<button class="default-effect-shell-chip node-edit-composite-btn" type="button" data-composite-id="${escapeHtml(compositeId)}" title="${trHtml("effects.openThisCompositeEffectAs")}"><span>${trHtml("common.editComposite")}</span></button>`
     : "";
 
   nodeParamsPanelElement.innerHTML = `
@@ -598,21 +599,21 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
               <div class="default-effect-shell-title"><span class="default-effect-shell-title-text"${shellTitleTooltip}>${shellTitle}</span>${shellTitleEditButton}</div>
               <div class="default-effect-shell-subtitle">
                 <span class="default-effect-shell-subtitle-text">${shellCategoryLabel} · ${shellTypeLabel}</span>
-                ${architectureBadge ? `<span class="default-effect-shell-architecture-badge" title="Loaded model architecture">${escapeHtml(architectureBadge)}</span>` : ""}
+                ${architectureBadge ? `<span class="default-effect-shell-architecture-badge" title="${trHtml("effects.loadedModelArchitecture")}">${escapeHtml(architectureBadge)}</span>` : ""}
               </div>
             </div>
           </div>
           <div class="default-effect-shell-rail">
-            <button class="default-effect-shell-meter-toggle" type="button" aria-expanded="${isDspStatusVisible()}" title="${isDspStatusVisible() ? "Hide DSP status" : "Show DSP status"}" aria-label="Toggle DSP status">
+            <button class="default-effect-shell-meter-toggle" type="button" aria-expanded="${isDspStatusVisible()}" title="${isDspStatusVisible() ? trHtml("effects.hideDspStatus") : trHtml("effects.showDspStatus")}" aria-label="${trHtml("effects.toggleDspStatus")}">
               <span class="default-effect-shell-meter" style="--meter-fill-scale: 0"></span>
             </button>
-            <div class="effect-dsp-status" aria-label="Live DSP status" ${isDspStatusVisible() ? "" : "hidden"}>
-              <button class="effect-dsp-status-close" type="button" aria-label="Close DSP status" title="Close DSP status">×</button>
+            <div class="effect-dsp-status" aria-label="${trHtml("effects.liveDspStatus")}" ${isDspStatusVisible() ? "" : "hidden"}>
+              <button class="effect-dsp-status-close" type="button" aria-label="${trHtml("effects.closeDspStatus")}" title="${trHtml("effects.closeDspStatus")}">×</button>
               <div class="dsp-status-tiles">${renderDspStatusTiles(EFFECT_DSP_STATUS)}</div>
             </div>
           </div>
-          <div class="default-effect-shell-meta" aria-label="Module status">
-            <button class="effect-visualization-toolbar-btn default-effect-shell-dsp-toggle dsp-badge-toggle${isDspStatusVisible() ? " is-active" : ""}" type="button" aria-expanded="${isDspStatusVisible()}" title="${isDspStatusVisible() ? "Hide DSP status" : "Show DSP status"}" aria-label="Toggle DSP status">${renderIcon("meter", "effect-visualization-toolbar-icon")}</button>
+          <div class="default-effect-shell-meta" aria-label="${trHtml("effects.moduleStatus")}">
+            <button class="effect-visualization-toolbar-btn default-effect-shell-dsp-toggle dsp-badge-toggle${isDspStatusVisible() ? " is-active" : ""}" type="button" aria-expanded="${isDspStatusVisible()}" title="${isDspStatusVisible() ? trHtml("effects.hideDspStatus") : trHtml("effects.showDspStatus")}" aria-label="${trHtml("effects.toggleDspStatus")}">${renderIcon("meter", "effect-visualization-toolbar-icon")}</button>
             ${editCompositeButton}
             ${effectPresetsButton}
             ${calibrationMetadataChip}

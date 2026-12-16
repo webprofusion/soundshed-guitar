@@ -6,6 +6,7 @@
 #include "ui/shell/Shell.h"
 
 #include "dsp/EffectGuids.h"
+#include "ui/UiText.h"
 #include "uiclient/ExposedResources.h"
 #include "uiclient/ParamFormat.h"
 
@@ -29,8 +30,8 @@ LayoutActions Shell::LayoutActionsFor(const std::string& nodeId)
             return;
         }
 
-        OpenPrompt(param.name, EditableParamText(param, NodeParamValue(*n, param)), "Set", {.placeholder = "Value"},
-                   [this, nodeId, param](const std::string& entered) {
+        OpenPrompt(param.name, EditableParamText(param, NodeParamValue(*n, param)), Tr("common.set"),
+                   {.placeholder = Tr("layouts.value")}, [this, nodeId, param](const std::string& entered) {
                        if (const auto typed = ParseTypedNumber(entered))
                        {
                            mSession.Commands().SetNodeParam(nodeId, param.key, SnapParamValue(param, *typed));
@@ -95,9 +96,10 @@ std::function<Ptr(const LayoutResourceSlot&, const std::string&, float)> Shell::
         }
 
         const auto& rt = type->resourceType;
-        const std::string fallback = rt == "nam"  ? "Model"
-                                     : rt == "ir" ? (cab ? (slot.resourceIndex == 0 ? "IR A" : "IR B") : "IR")
-                                                  : "Resource";
+        const std::string fallback =
+            rt == "nam"  ? Tr("common.model")
+            : rt == "ir" ? (cab ? (slot.resourceIndex == 0 ? Tr("common.irA") : Tr("common.irB")) : Tr("common.ir"))
+                         : Tr("common.resource");
         return BuildResourceSlot(node, rt, cab ? slot.resourceIndex : -1, label.empty() ? fallback : label,
                                  cab && slot.resourceIndex == 1);
     };

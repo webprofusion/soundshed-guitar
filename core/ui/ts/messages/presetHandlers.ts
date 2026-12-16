@@ -23,6 +23,7 @@ import { markIgnoreNextStatePreset } from "./echoGuard.js";
 import { normalizePresetResources } from "./normalize.js";
 import { takePendingSharedPresetHydration } from "./sharedSync.js";
 import type { IncomingPayload } from "./types.js";
+import { tr } from "../i18n.js";
 
 /**
  * The engine has a (possibly) different active preset: a load, a scene switch or a scene edit
@@ -92,19 +93,19 @@ export function onPresetRecents(payload: IncomingPayload): void {
 
 export function onPresetExportSaved(payload: IncomingPayload): void {
   const info = payload as { path?: string; warnings?: unknown };
-  showNotification("Preset exported", info.path ?? "");
+  showNotification(tr("common.presetExported"), info.path ?? "");
   // What exportPresetArchive left out: a preset it could not find, a model or IR it could not read,
   // an effect preset whose model, IR or blend the archive could not carry.
   for (const warning of Array.isArray(info.warnings) ? info.warnings : []) {
     if (typeof warning === "string" && warning.length > 0) {
-      showNotification("Export warning", warning);
+      showNotification(tr("common.exportWarning"), warning);
     }
   }
 }
 
 export function onPresetExportFailed(payload: IncomingPayload): void {
   const info = payload as { message?: string };
-  showNotification("Preset export failed", info.message ?? "");
+  showNotification(tr("presets.presetExportFailed"), info.message ?? "");
 }
 
 export function onPresetSaved(payload: IncomingPayload): void {
@@ -133,7 +134,7 @@ export function onPresetSaved(payload: IncomingPayload): void {
     updatePresetDropdownSelection();
     markIgnoreNextStatePreset(savedPreset.id);
   }
-  showNotification("Preset saved", (payload as { path?: string }).path ?? savedPreset?.name ?? "");
+  showNotification(tr("common.presetSaved"), (payload as { path?: string }).path ?? savedPreset?.name ?? "");
 }
 
 /**
@@ -166,18 +167,18 @@ export function onPresetArchiveSessionStarted(payload: IncomingPayload): void {
   });
   renderActivePreset();
   updatePresetActionButtons();
-  showNotification("Preset archive session started", sessionPayload.archiveName ?? "");
+  showNotification(tr("presets.presetArchiveSessionStarted"), sessionPayload.archiveName ?? "");
 }
 
 export function onPresetArchiveSessionEnded(): void {
   applyPresetArchiveSessionState({ active: false });
   renderActivePreset();
   updatePresetActionButtons();
-  showNotification("Preset archive session ended");
+  showNotification(tr("presets.presetArchiveSessionEnded"));
 }
 
 export function onPresetArchiveSessionFailed(payload: IncomingPayload): void {
-  showNotification("Preset archive session failed", (payload as { message?: string }).message ?? "");
+  showNotification(tr("presets.presetArchiveSessionFailed"), (payload as { message?: string }).message ?? "");
 }
 
 export function onPresetList(payload: IncomingPayload): void {

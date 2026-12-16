@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::{tr, tr_args, tr_upper};
 use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem, PendingPresetAction};
 use crate::model::{GUID_MIXER, INPUT_NODE_ID, OUTPUT_NODE_ID, is_splitter_type};
@@ -90,17 +91,17 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             .on_press(|s: &mut AppState| {
                 let used: std::collections::HashSet<i32> = s.client.ext.setlists.banks.iter().map(|b| b.bank_number).collect();
                 let n = (1..).find(|k| !used.contains(k)).unwrap_or(1);
-                let name = format!("Bank {n}");
+                let name = tr_args("common.bank", &[("bank", &n)]);
                 s.proto.send("createSetlist", json!({ "name": name, "bank": n }));
                 s.setlist_bank_name_edit = crate::text_field::TextEdit::new(&name);
                 s.setlist_editing_bank = true;
             })
-            .child(text("Add bank").font(theme.ui_font(10.5, 700.0)).color(theme.text()));
+            .child(text(tr("setlist.addBank")).font(theme.ui_font(10.5, 700.0)).color(theme.text()));
             let bank_jump_dd = if sl.banks.len() > 1 {
                 let bank_ids: Vec<String> = sl.banks.iter().map(|b| b.id.clone()).collect();
                 let cur_bank_lbl = active_bank
-                    .map(|b| format!("Bank {}: {}", b.bank_number, b.name))
-                    .unwrap_or_else(|| "Select bank".to_string());
+                    .map(|b| tr_args("setlist.bank", &[("bankNumber", &b.bank_number), ("name", &b.name)]))
+                    .unwrap_or_else(|| tr("setlist.selectBank").to_string());
                 dropdown(
                     "sl/bank-jump",
                     s,
@@ -111,7 +112,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     sl.banks
                         .iter()
                         .enumerate()
-                        .map(|(i, b)| DropdownItem::new(&format!("Bank {}: {}", b.bank_number, b.name), i == bank_idx))
+                        .map(|(i, b)| DropdownItem::new(&tr_args("setlist.bank", &[("bankNumber", &b.bank_number), ("name", &b.name)]), i == bank_idx))
                         .collect(),
                     move |s, i| {
                         if let Some(id) = bank_ids.get(i) {
@@ -130,7 +131,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .w_full()
                     .center_y()
                     .gap(6.0)
-                    .child(text("Setlist").font(theme.title_font(13.0)).color(theme.text()))
+                    .child(text(tr("common.setlist")).font(theme.title_font(13.0)).color(theme.text()))
                     .child(spacer())
                     .child(add_bank_pill),
             )
@@ -141,7 +142,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .gap(6.0)
                     .child(bank_jump_dd)
                     .child(spacer())
-                    .child(text("PADS").font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.text()))
+                    .child(text(tr_upper("setlist.pads")).font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.text()))
                     .child(pads_dd),
             )
             .child(
@@ -190,12 +191,12 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .on_press(|s: &mut AppState| {
                         let used: std::collections::HashSet<i32> = s.client.ext.setlists.banks.iter().map(|b| b.bank_number).collect();
                         let n = (1..).find(|k| !used.contains(k)).unwrap_or(1);
-                        let name = format!("Bank {n}");
+                        let name = tr_args("common.bank", &[("bank", &n)]);
                         s.proto.send("createSetlist", json!({ "name": name, "bank": n }));
                         s.setlist_bank_name_edit = crate::text_field::TextEdit::new(&name);
                         s.setlist_editing_bank = true;
                     })
-                    .child(text("Add bank").font(theme.ui_font(10.5, 700.0)).color(theme.text()))
+                    .child(text(tr("setlist.addBank")).font(theme.ui_font(10.5, 700.0)).color(theme.text()))
             } else {
                 el()
             })
@@ -207,7 +208,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     &s.assets,
                     if s.setlist_effects_edit_mode { ButtonLook::Active } else { ButtonLook::Edged },
                     Some("ui-pencil"),
-                    Some(if s.setlist_effects_edit_mode { "Done Editing" } else { "Edit Assignments" }),
+                    Some(if s.setlist_effects_edit_mode { tr("setlist.doneEditing") } else { tr("setlist.editAssignments") }),
                     None,
                     26.0,
                     10.5,
@@ -220,10 +221,10 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             .child(
                 row()
                     .gap(4.0)
-                    .child(mode_btn("sl/mode-sl", "Setlist", !effective_effects_mode, false))
-                    .child(if fx_pads_enabled { mode_btn("sl/mode-fx", "Effects", effective_effects_mode, true) } else { el() }),
+                    .child(mode_btn("sl/mode-sl", tr("common.setlist"), !effective_effects_mode, false))
+                    .child(if fx_pads_enabled { mode_btn("sl/mode-fx", tr("common.effects"), effective_effects_mode, true) } else { el() }),
             )
-            .child(text("PADS").font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.text()))
+            .child(text(tr_upper("setlist.pads")).font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.text()))
             .child(pads_dd)
     };
 
@@ -279,16 +280,16 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             let lbl = if !a.label.is_empty() { a.label.clone() } else { nname.clone() };
                             (nid.clone(), lbl, *en, false)
                         } else {
-                            let lbl = if !a.label.is_empty() { a.label.clone() } else { "Removed Effect".to_string() };
+                            let lbl = if !a.label.is_empty() { a.label.clone() } else { tr("setlist.removedEffect").to_string() };
                             (String::new(), lbl, false, true)
                         }
                     } else {
-                        (String::new(), "Empty Pad".to_string(), false, false)
+                        (String::new(), tr("setlist.emptyPad").to_string(), false, false)
                     }
                 } else if let Some((nid, _, nname, en)) = toggleable_nodes.get(idx) {
                     (nid.clone(), nname.clone(), *en, false)
                 } else {
-                    (String::new(), "Empty Pad".to_string(), false, false)
+                    (String::new(), tr("setlist.emptyPad").to_string(), false, false)
                 };
 
                 let has = !nid.is_empty();
@@ -333,9 +334,9 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                                 .w_full()
                                 .center_y()
                                 .gap(6.0)
-                                .child(text(format!("PAD {}", idx + 1)).font(theme.ui_font(10.0, 800.0).tracking(0.8)).color(if is_target_pad { theme.accent() } else { theme.text_muted() }))
+                                .child(text(tr_args("setlist.pad3", &[("idx", &(idx + 1))])).font(theme.ui_font(10.0, 800.0).tracking(0.8)).color(if is_target_pad { theme.accent() } else { theme.text_muted() }))
                                 .child(spacer())
-                                .child(text(if is_missing { "MISSING" } else if !has { "—" } else if enabled { "ON" } else { "BYPASSED" }).font(theme.ui_font(10.0, 700.0)).color(if is_missing { theme.warning() } else if !has { theme.text_muted() } else if enabled { theme.success() } else { theme.error() }))
+                                .child(text(if is_missing { tr_upper("common.missing") } else if !has { "—" } else if enabled { tr("common.on") } else { tr("setlist.bypassed") }).font(theme.ui_font(10.0, 700.0)).color(if is_missing { theme.warning() } else if !has { theme.text_muted() } else if enabled { theme.success() } else { theme.error() }))
                                 .child(if edit_mode {
                                     skinned_button(
                                         &format!("sl/fxpad-clr/{idx}"),
@@ -452,7 +453,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .center_y()
                     .gap(8.0)
                     .child(
-                        text(format!("ASSIGN EFFECT TO PAD {} (FOR CURRENT PRESET)", selected_assign_pad + 1))
+                        text(tr_args("setlist.assignEffectToPadFor", &[("assignPad", &(selected_assign_pad + 1))]))
                             .font(theme.ui_font(9.5, 700.0).tracking(0.7))
                             .color(theme.text_muted()),
                     )
@@ -463,7 +464,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                         &s.assets,
                         ButtonLook::Tool,
                         None,
-                        Some("Auto-Fill from Chain"),
+                        Some(tr("setlist.autoFillFromChain")),
                         None,
                         22.0,
                         10.0,
@@ -475,7 +476,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     )),
             )
             .child(if toggleable_nodes.is_empty() {
-                text("No toggleable effects in the active preset.").font(theme.ui_font(11.0, 500.0)).color(theme.text_muted())
+                text(tr("setlist.noToggleableEffectsInThe")).font(theme.ui_font(11.0, 500.0)).color(theme.text_muted())
             } else {
                 node_chips
             });
@@ -495,8 +496,8 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
     // Bank strip (setlistPads/view.ts): the bank before | this bank or its editor | the bank after.
     let prev_id = if bank_idx > 0 { sl.banks.get(bank_idx - 1).map(|b| b.id.clone()) } else { None };
     let next_id = if active_bank.is_some() { sl.banks.get(bank_idx + 1).map(|b| b.id.clone()) } else { None };
-    let prev_name = prev_id.as_ref().map(|_| sl.banks[bank_idx - 1].name.clone()).unwrap_or_else(|| "First".to_string());
-    let next_name = next_id.as_ref().map(|_| sl.banks[bank_idx + 1].name.clone()).unwrap_or_else(|| "Last".to_string());
+    let prev_name = prev_id.as_ref().map(|_| sl.banks[bank_idx - 1].name.clone()).unwrap_or_else(|| tr("setlist.first").to_string());
+    let next_name = next_id.as_ref().map(|_| sl.banks[bank_idx + 1].name.clone()).unwrap_or_else(|| tr("setlist.last").to_string());
     let strip_h = if builder { 64.0 } else { 86.0 };
     let nav_btn = |key: String, down: bool, label: String, target: Option<String>| {
         let enabled = target.is_some();
@@ -538,11 +539,11 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         let bname_del = bank.name.clone();
         let filled = bank.slots.iter().filter(|x| !x.trim().is_empty()).count();
         let summary = if builder {
-            if filled > 0 { format!("{filled} {}", if filled == 1 { "preset" } else { "presets" }) } else { "Drag presets onto the pads".to_string() }
+            if filled > 0 { format!("{filled} {}", if filled == 1 { "preset" } else { "presets" }) } else { tr("setlist.dragPresetsOntoThePads").to_string() }
         } else if filled > 0 {
-            format!("{} of {} paths visible", pad_count.min(bank.slots.len()), bank.slots.len())
+            tr_args("setlist.ofPathsVisible", &[("count", &(pad_count.min(bank.slots.len()))), ("total", &bank.slots.len())])
         } else {
-            "No paths assigned".to_string()
+            tr("setlist.noPathsAssigned").to_string()
         };
         let card = col()
             .grow(if builder { 1.0 } else { 1.6 })
@@ -567,7 +568,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                         .border(1.0, theme.accent())
                         .child(
                             text_input(&s.setlist_bank_name_edit, theme.ui_font(12.0, 600.0))
-                                .label("Bank name")
+                                .label(tr("setlist.bankName"))
                                 .color(theme.text())
                                 .grow(1.0)
                                 .min_w(0.0)
@@ -593,22 +594,22 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                 .child(
                     row()
                         .gap(6.0)
-                        .child(skinned_button("sl/bsave", theme, &s.assets, ButtonLook::Primary, None, Some("Save"), None, 22.0, 10.0, false, move |s| {
+                        .child(skinned_button("sl/bsave", theme, &s.assets, ButtonLook::Primary, None, Some(tr("common.save")), None, 22.0, 10.0, false, move |s| {
                             let name = s.setlist_bank_name_edit.text.trim().to_string();
                             if !name.is_empty() {
                                 s.proto.send("updateSetlist", json!({ "setlistId": bid_save, "name": name }));
                             }
                             s.setlist_editing_bank = false;
                         }))
-                        .child(skinned_button("sl/bcancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 22.0, 10.0, false, |s| {
+                        .child(skinned_button("sl/bcancel", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.cancel")), None, 22.0, 10.0, false, |s| {
                             s.setlist_editing_bank = false;
                         }))
-                        .child(skinned_button("sl/bdel", theme, &s.assets, ButtonLook::Unsaved, None, Some("Delete"), None, 22.0, 10.0, false, move |s| {
+                        .child(skinned_button("sl/bdel", theme, &s.assets, ButtonLook::Unsaved, None, Some(tr("common.delete")), None, 22.0, 10.0, false, move |s| {
                             s.setlist_editing_bank = false;
                             s.ask_confirm(
-                                "Delete Setlist Bank?",
-                                format!("Delete bank '{}' and its pad assignments?", bname_del),
-                                "Delete",
+                                tr("setlist.deleteSetlistBank"),
+                                tr_args("setlist.deleteBankAndItsPad", &[("bnameDel", &bname_del)]),
+                                tr("common.delete"),
                                 ConfirmAction::DeleteSetlistBank(bid_del.clone()),
                             );
                         })),
@@ -620,13 +621,13 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .center_y()
                     .child(el().w(44.0))
                     .child(spacer())
-                    .child(text(format!("BANK {}", bank.bank_number)).font(theme.ui_font(10.0, 800.0).tracking(0.8)).color(theme.accent()))
+                    .child(text(tr_args("setlist.bank2", &[("bankNumber", &bank.bank_number)])).font(theme.ui_font(10.0, 800.0).tracking(0.8)).color(theme.accent()))
                     .child(spacer())
                     .child(
                         row()
                             .w(44.0)
                             .justify_end()
-                            .child(skinned_button(&format!("sl/bedit/{builder}"), theme, &s.assets, ButtonLook::Edged, None, Some("Edit"), None, 20.0, 9.5, false, move |s| {
+                            .child(skinned_button(&format!("sl/bedit/{builder}"), theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.edit")), None, 20.0, 9.5, false, move |s| {
                                 s.setlist_editing_bank = true;
                                 s.setlist_bank_name_edit = crate::text_field::TextEdit::new(&bname_init);
                             })),
@@ -645,9 +646,9 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             .radius(10.0)
             .fill(theme.card())
             .border(1.0, theme.border())
-            .child(text("NO BANK").font(theme.ui_font(10.0, 800.0).tracking(0.8)).color(theme.accent()))
-            .child(text("No setlist selected").font(theme.title_font(15.0)).color(theme.text()))
-            .child(text("Create a bank to start assigning paths.").font(theme.ui_font(10.5, 500.0)).color(theme.text_muted()))
+            .child(text(tr_upper("common.noBank")).font(theme.ui_font(10.0, 800.0).tracking(0.8)).color(theme.accent()))
+            .child(text(tr("setlist.noSetlistSelected")).font(theme.title_font(15.0)).color(theme.text()))
+            .child(text(tr("setlist.createABankToStart")).font(theme.ui_font(10.5, 500.0)).color(theme.text_muted()))
     };
     let bank_strip = row()
         .w_full()
@@ -656,17 +657,17 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         .child(crate::ui::widgets::with_midi_learn(
             nav_btn(format!("sl/prev/{builder}"), true, prev_name, prev_id),
             "setlist.bankDown".to_string(),
-            "Setlist · Bank Down".to_string(),
+            tr("setlist.setlistBankDown").to_string(),
         ))
         .child(crate::ui::widgets::with_midi_learn(
             current_card,
             "setlist.bankSelect".to_string(),
-            "Setlist · Select Bank".to_string(),
+            tr("setlist.setlistSelectBank").to_string(),
         ))
         .child(crate::ui::widgets::with_midi_learn(
             nav_btn(format!("sl/next/{builder}"), false, next_name, next_id),
             "setlist.bankUp".to_string(),
-            "Setlist · Bank Up".to_string(),
+            tr("setlist.setlistBankUp").to_string(),
         ));
 
     // Pad grid (4 / 6 / 8 pads, filling the stage height).
@@ -687,18 +688,18 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                 let assigned_name = if has_assigned {
                     s.client.find_preset_summary(&assigned_id).map(|p| p.name.clone()).unwrap_or_else(|| assigned_id.clone())
                 } else {
-                    "Empty Path".to_string()
+                    tr("common.emptyPath").to_string()
                 };
                 let cursor = if sl.cursor_index >= 0 { sl.cursor_index as usize } else { 0 };
                 let is_active = idx == cursor && !(builder && !has_assigned);
                 let sub = if is_active && has_assigned {
-                    "CURRENT"
+                    tr_upper("common.current")
                 } else if !has_assigned {
-                    if builder { "DROP A PRESET" } else { "ASSIGN IN SETLIST" }
+                    if builder { tr_upper("setlist.dropAPreset") } else { tr_upper("setlist.assignInSetlist") }
                 } else if builder {
-                    "DRAG TO MOVE"
+                    tr_upper("setlist.dragToMove")
                 } else {
-                    "TAP TO LOAD"
+                    tr_upper("setlist.tapToLoad")
                 };
                 let bid_set = active_bank.map(|b| b.id.clone()).unwrap_or_default();
                 let bid_clr = bid_set.clone();
@@ -742,9 +743,9 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                         }
                         if has_assigned && assigned_id != drag.preset_id {
                             s.ask_confirm(
-                                "Replace Pad Preset?",
-                                format!("Replace '{}' on Pad {} with '{}'?", assigned_name_ow, idx + 1, drag.name),
-                                "Replace",
+                                tr("setlist.replacePadPreset"),
+                                tr_args("setlist.replaceOnPadWith", &[("assignedNameOw", &assigned_name_ow), ("idx", &(idx + 1)), ("name", &drag.name)]),
+                                tr("common.replace2"),
                                 ConfirmAction::OverwriteSetlistPad(bid_drop.clone(), idx, drag.preset_id.clone(), drag.name.clone()),
                             );
                             return;
@@ -757,7 +758,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             }
                             bank.slots[idx] = drag.preset_id.clone();
                         }
-                        s.client.set_toast(format!("{} on Pad {}", drag.name, idx + 1));
+                        s.client.set_toast(tr_args("common.onPad", &[("presetName", &drag.name), ("slotIdx", &(idx + 1))]));
                     })
                     .on_payload_drop_as::<AppState, crate::app_state::SetlistPadDrag>(move |s, drag, _pt, _tx| {
                         s.setlist_dragging_pad = None;
@@ -774,7 +775,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             let dest = idx.min(bank.slots.len());
                             bank.slots.insert(dest, item);
                         }
-                        s.client.set_toast(format!("Moved '{}' to Pad {}", drag.name, idx + 1));
+                        s.client.set_toast(tr_args("setlist.movedToPad", &[("name", &drag.name), ("idx", &(idx + 1))]));
                     });
                 if builder && has_assigned && !bid_pad_drag.is_empty() {
                     let drag_payload = crate::app_state::SetlistPadDrag {
@@ -800,7 +801,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                 let side = if builder {
                     if has_assigned {
                         skinned_button(&format!("sl/clr/{builder}/{idx}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(22.0), 22.0, 10.0, false, move |s| {
-                            s.ask_confirm("Clear Pad?", format!("Unassign '{}' from Pad {}?", assigned_name_clr, idx + 1), "Clear", ConfirmAction::ClearSetlistPad(bid_clr.clone(), idx));
+                            s.ask_confirm(tr("setlist.clearPad4"), tr_args("setlist.unassignFromPad", &[("assignedNameClr", &assigned_name_clr), ("idx", &(idx + 1))]), tr("common.clear"), ConfirmAction::ClearSetlistPad(bid_clr.clone(), idx));
                         })
                     } else {
                         el()
@@ -814,19 +815,19 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             .active_preset
                             .as_ref()
                             .map(|p| p.name.clone())
-                            .unwrap_or_else(|| "Current Preset".to_string());
+                            .unwrap_or_else(|| tr("setlist.currentPreset").to_string());
                         if has_assigned {
                             s.ask_confirm(
-                                "Replace Pad Preset?",
-                                format!("Replace '{}' on Pad {} with '{}'?", cur_assigned_for_save, idx + 1, pname),
-                                "Replace",
+                                tr("setlist.replacePadPreset"),
+                                tr_args("setlist.replaceOnPadWith", &[("assignedNameOw", &cur_assigned_for_save), ("idx", &(idx + 1)), ("name", &pname)]),
+                                tr("common.replace2"),
                                 ConfirmAction::OverwriteSetlistPad(bid_set.clone(), idx, pid, pname),
                             );
                         } else {
                             s.proto.send("setSetlistSlot", json!({ "setlistId": bid_set, "index": idx, "presetId": pid }));
                         }
                     })
-                    .help("Save current preset")
+                    .help(tr("setlist.saveCurrentPreset"))
                 };
                 tile = tile
                     .child(
@@ -856,7 +857,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     tile = crate::ui::widgets::with_midi_learn(
                         tile,
                         format!("setlist.preset{}", idx + 1),
-                        format!("Setlist · Pad {}", idx + 1),
+                        tr_args("setlist.setlistPad", &[("idx", &(idx + 1))]),
                     );
                 }
                 r = r.child(tile);
@@ -873,8 +874,8 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                 .radius(10.0)
                 .fill(theme.card())
                 .border(1.0, theme.border())
-                .child(text("No setlist selected").font(theme.ui_font(12.5, 700.0)).color(theme.text()))
-                .child(text(if builder { "Add a bank, then drag presets onto its pads." } else { "Create a setlist in the preset library, then return here for live path selection." }).font(theme.ui_font(11.5, 400.0)).color(theme.text_secondary())),
+                .child(text(tr("setlist.noSetlistSelected")).font(theme.ui_font(12.5, 700.0)).color(theme.text()))
+                .child(text(if builder { tr("setlist.addABankThenDrag") } else { tr("setlist.createASetlistInThe") }).font(theme.ui_font(11.5, 400.0)).color(theme.text_secondary())),
         );
     }
 
@@ -907,9 +908,9 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             }
                             b.slots[idx] = drag.preset_id.clone();
                         }
-                        s.client.set_toast(format!("{} assigned to Pad {}", drag.name, idx + 1));
+                        s.client.set_toast(tr_args("setlist.assignedToPad", &[("name", &drag.name), ("idx", &(idx + 1))]));
                     } else {
-                        s.client.set_toast("All pads in this bank are full — drop directly onto a pad to replace it.");
+                        s.client.set_toast(tr("setlist.allPadsInThisBank"));
                     }
                 });
         }

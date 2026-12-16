@@ -16,6 +16,7 @@
 
 #include "uiclient/ClientState.h"
 #include "uiclient/EffectLayoutTypes.h"
+#include "uiclient/Strings.h"
 
 #include <nlohmann/json.hpp>
 
@@ -152,7 +153,7 @@ bool SetSize(nlohmann::json& layout, const Ref& ref, double width, double height
 bool Remove(nlohmann::json& layout, const Ref& ref);
 
 /// The new label's or rectangle's ref; `at` is its top-left corner.
-Ref AddLabel(nlohmann::json& layout, LayoutPoint at, const std::string& text = "New Label");
+Ref AddLabel(nlohmann::json& layout, LayoutPoint at, const std::string& text = Tr("layouts.newLabel"));
 Ref AddOverlay(nlohmann::json& layout, LayoutPoint at);
 /// A colour layer on the next free layer; an empty ref when both are taken.
 Ref AddColourBackground(nlohmann::json& layout, const std::string& colour = "#1a1a2e");

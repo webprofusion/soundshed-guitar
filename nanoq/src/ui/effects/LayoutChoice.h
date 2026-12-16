@@ -3,6 +3,7 @@
 // One choice in the Effect layout popover (LayoutPicker.cpp): the web's .layout-picker-option and
 // its drop-down's trigger and items (layoutPicker.ts).
 
+#include "ui/UiText.h"
 #include "ui/widgets/Buttons.h"
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/Pressable.h"
@@ -79,7 +80,7 @@ class LayoutChoice final : public Pressable
             break;
         case Kind::Trigger:
             info.role = AccessRole::ComboBox;
-            info.name = NameOr("Custom layout");
+            info.name = NameOr(Tr("common.customLayout"));
             info.value = mName;
             info.expanded = mOpen ? 1 : 0;
             break;

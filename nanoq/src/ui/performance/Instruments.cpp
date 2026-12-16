@@ -7,6 +7,7 @@
 #include "ui/performance/IntonationPanel.h"
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/Instruments.h"
 #include "uiclient/Intonation.h"
 
@@ -136,7 +137,8 @@ class TunerFace final : public el::element, public Drawn, public AccessStatic
 
         if (r.detected)
         {
-            reading = gTunerShowsHz ? Fixed(r.frequency, 1) + " Hz" : (r.cents >= 0.0 ? "+" : "") + Fixed(r.cents, 1);
+            reading = gTunerShowsHz ? Tr("common.hz", {{"value", Fixed(r.frequency, 1)}})
+                                    : (r.cents >= 0.0 ? "+" : "") + Fixed(r.cents, 1);
         }
 
         DrawText(cnv, reading, Font(Weight::Regular).size(18.0f), mTheme.ModalTextSecondary(), {at(2.0f / 3.0f), rowY},
@@ -192,7 +194,7 @@ class TunerFace final : public el::element, public Drawn, public AccessStatic
 
         if (mFretMode && r.detected)
         {
-            DrawText(cnv, "FRET", Font(Weight::SemiBold).size(11.0f), mTheme.ModalTextMuted(),
+            DrawText(cnv, Tr("app.fret"), Font(Weight::SemiBold).size(11.0f), mTheme.ModalTextMuted(),
                      {(b.left + b.right) * 0.5f, noteY - 42.0f}, canvas::center | canvas::middle);
         }
 
@@ -231,10 +233,10 @@ class TunerFace final : public el::element, public Drawn, public AccessStatic
 
         if (!r.detected)
         {
-            return "No note";
+            return Tr("app.noNote");
         }
 
-        std::string note = mFretMode ? "Fret " + r.note : r.note;
+        std::string note = mFretMode ? Tr("common.fret", {{"fretFrom", r.note}}) : r.note;
 
         // "C#" read as "C sharp", not "C number".
         if (const auto hash = note.find('#'); hash != std::string::npos)
@@ -244,7 +246,7 @@ class TunerFace final : public el::element, public Drawn, public AccessStatic
 
         if (r.inTune)
         {
-            return note + ", in tune";
+            return Tr("app.inTune", {{"note", note}});
         }
 
         const int cents = static_cast<int>(std::lround(std::abs(r.cents)));
@@ -256,7 +258,7 @@ class TunerFace final : public el::element, public Drawn, public AccessStatic
     {
         AccessInfo info;
         info.role = AccessRole::Label;
-        info.name = "Tuner: " + Spoken();
+        info.name = Tr("app.tuner", {{"spoken", Spoken()}});
         return info;
     }
 
@@ -312,19 +314,19 @@ void Shell::OpenTuner(bool sendStart)
     mute->onClick = [this, &commands] { commands.SetTunerLiveMode(!mState.tuner.liveMode); };
 
     // ── The controls: the reading's unit, the live switch and the reference pitch ──
-    auto units = std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Cents", "Hz"});
+    auto units = std::make_shared<Segmented>(mTheme, std::vector<std::string>{Tr("common.cents"), "Hz"});
     units->Select(gTunerShowsHz ? 1 : 0);
-    units->AccessName("Reading");
+    units->AccessName(Tr("app.reading2"));
     auto live = std::make_shared<ToggleSwitch>(mTheme);
-    live->AccessName("Live Tuner");
+    live->AccessName(Tr("common.liveTuner"));
     live->onClick = [this, &commands] { commands.SetTunerLiveMode(!mState.tuner.liveMode); };
-    auto liveLabel = std::make_shared<Text>(mTheme, "Live Tuner", 13.0f);
+    auto liveLabel = std::make_shared<Text>(mTheme, Tr("common.liveTuner"), 13.0f);
     liveLabel->Colour(mTheme.ModalTextSecondary()).Fixed(true);
     auto reference = std::make_shared<Stepper>(mTheme, 92.0f);
     reference->onStep = [this, setReference](int direction, bool) {
         setReference(mState.tuner.referenceFrequency + 0.1 * direction);
     };
-    reference->AccessName("Reference pitch, Hz");
+    reference->AccessName(Tr("app.referencePitchHz"));
     // A pitch typed in where it shows.
     reference->editText = [this] { return Fixed(mState.tuner.referenceFrequency, 1); };
     reference->onTyped = [setReference](const std::string& text) {
@@ -341,7 +343,7 @@ void Shell::OpenTuner(bool sendStart)
     auto& intonation = Intonation();
     intonation.ResetReadings();
     // On, it takes the accent, as the web UI's .tuner-intonation-btn.active.
-    auto intonationBtn = std::make_shared<Button>(mTheme, "Intonation", nullptr,
+    auto intonationBtn = std::make_shared<Button>(mTheme, Tr("common.intonation"), nullptr,
                                                   gTunerIntonation ? Button::Style::Primary : Button::Style::Plain);
     intonationBtn->OnClick([this] {
         gTunerIntonation = !gTunerIntonation;
@@ -353,9 +355,9 @@ void Shell::OpenTuner(bool sendStart)
     });
     auto panel = std::make_shared<IntonationPanel>(mTheme, IntonationPanel::Part::Status);
     auto strings = std::make_shared<IntonationPanel>(mTheme, IntonationPanel::Part::Strings);
-    auto setOpen = std::make_shared<Button>(mTheme, "Set open string", nullptr, Button::Style::Primary);
-    auto newString = std::make_shared<Button>(mTheme, "New string");
-    auto clear = std::make_shared<Button>(mTheme, "Clear results");
+    auto setOpen = std::make_shared<Button>(mTheme, Tr("tuner.setOpenString"), nullptr, Button::Style::Primary);
+    auto newString = std::make_shared<Button>(mTheme, Tr("common.newString"));
+    auto clear = std::make_shared<Button>(mTheme, Tr("common.clearResults"));
     // The last reading handed to the check: the feed may notify more than once per reading.
     auto lastReading = std::make_shared<std::uint64_t>(mState.tuner.readings);
 
@@ -392,8 +394,8 @@ void Shell::OpenTuner(bool sendStart)
 
         // As the web UI's .tuner-mute-btn: muted, it takes the accent.
         mute->Ink(t.liveMode ? mTheme.ModalTextMuted() : mTheme.Accent());
-        mute->Tooltip(t.liveMode ? "Mute output while tuning" : "Unmute output");
-        mute->AccessName(t.liveMode ? "Mute output while tuning" : "Unmute output");
+        mute->Tooltip(t.liveMode ? Tr("tuner.muteOutputWhileTuning") : Tr("common.unmuteOutput"));
+        mute->AccessName(t.liveMode ? Tr("tuner.muteOutputWhileTuning") : Tr("common.unmuteOutput"));
         live->Set(t.liveMode);
         reference->Set(Fixed(t.referenceFrequency, 1));
         units->Select(gTunerShowsHz ? 1 : 0);
@@ -434,7 +436,7 @@ void Shell::OpenTuner(bool sendStart)
                     strings});
     }
 
-    ShowDialog({.title = "Tuner",
+    ShowDialog({.title = Tr("common.tuner"),
                 .body = body,
                 .footerLeft = Row(
                     {Middle(units), Stretch(), Middle(live), HGap(8), Middle(liveLabel), Stretch(), Middle(reference)}),

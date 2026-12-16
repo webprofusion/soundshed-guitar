@@ -7,6 +7,7 @@
 
 import { escapeHtml } from "../utils.js";
 import type { ScaleGuideShape, ScaleGuideView } from "./types.js";
+import { tr } from "../i18n.js";
 
 export interface ChordBoxOptions {
   leftHanded: boolean;
@@ -102,6 +103,6 @@ export function renderChordBoxSvg(shape: ScaleGuideShape, view: ScaleGuideView, 
     parts.push(`<text class="sg-box-caged" x="${width / 2}" y="${height - 4}" text-anchor="middle">${escapeHtml(caption)}</text>`);
   }
 
-  const label = `${options.chordName ?? view.title} at fret ${shape.position}`;
+  const label = tr("scaleGuide.atFret", { title: options.chordName ?? view.title, position: shape.position });
   return `<svg class="sg-box-svg${options.selected ? " selected" : ""}" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(label)}">${parts.join("")}</svg>`;
 }

@@ -8,6 +8,7 @@ import type { Tone3000Architecture, Tone3000License, Tone3000Model, Tone3000Tone
 import type { BlendDefinition, LibraryResource } from "./types.js";
 import { fetchAllTone3000ModelPages, sortTone3000ModelsByName } from "./tone3000Api.js";
 import { Links } from "./generated/appConfig.js";
+import { tr } from "./i18n.js";
 
 interface JSZipObject {
   name: string;
@@ -103,7 +104,7 @@ export function tone3000ToneFromResource(resource: LibraryResource | undefined):
   const sourcePrefix = Links.tone3000Tones;
   return {
     id: toneId,
-    title: metadata.toneTitle?.trim() || metadata.groupName?.trim() || `Tone3000 pack ${toneId}`,
+    title: metadata.toneTitle?.trim() || metadata.groupName?.trim() || tr("common.tone3000Pack", { toneId }),
     description: resource?.description,
     gear: metadata.gear || metadata.tone3000Category,
     platform: metadata.platform,
@@ -128,7 +129,7 @@ export async function fetchTone3000Models(
   const models = await fetchAllTone3000ModelPages(async (url) => {
     const response = await tone3000AuthenticatedFetch(url);
     if (!response.ok) {
-      throw new Error(`Model fetch failed: ${response.status}`);
+      throw new Error(tr("toneSharing.modelFetchFailed", { status: response.status }));
     }
     return response.json();
   }, tone.id, architecture);
@@ -157,7 +158,7 @@ export async function importTone3000Models(
     const modelResponse = await tone3000AuthenticatedFetch(model.model_url);
 
     if (!modelResponse.ok) {
-      throw new Error(`Model download failed: ${modelResponse.status}`);
+      throw new Error(tr("toneSharing.modelDownloadFailed", { status: modelResponse.status }));
     }
 
     const buffer = await modelResponse.arrayBuffer();
@@ -231,7 +232,7 @@ export function createTone3000BlendDefinition(tone: Tone3000Tone, modelIds: stri
   const library = { ...uiState.resourceLibrary, nam: [...known, ...fresh] };
   const state: BlendEditState = {
     id,
-    name: `${tone.title ?? tone.name ?? "Tone3000"} Blend`,
+    name: tr("toneSharing.blend", { name: tone.title ?? tone.name ?? "Tone3000" }),
     category: normalizeBlendCategory(tone.gear),
     mode: "interpolate",
     axis: "sweep",
@@ -341,7 +342,7 @@ async function importZipBuffer(
 ): Promise<Tone3000ImportResult> {
   const zipLib = window.JSZip;
   if (!zipLib) {
-    throw new Error("JSZip not loaded");
+    throw new Error(tr("tone3000.jszipNotLoaded"));
   }
 
   const zip = await zipLib.loadAsync(buffer);
@@ -387,7 +388,7 @@ async function importZipBuffer(
   }
 
   if (!importedResourceIds.length) {
-    throw new Error("No supported files found in archive");
+    throw new Error(tr("tone3000.noSupportedFilesFoundIn"));
   }
 
   return {

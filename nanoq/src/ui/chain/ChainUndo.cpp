@@ -3,6 +3,7 @@
 
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/NodeLabels.h"
 
 #include <algorithm>
@@ -41,7 +42,7 @@ void Shell::CommitChainHistory()
     if (context != mHistoryContext || !mHistory.IsSeeded())
     {
         mHistoryContext = context;
-        mHistory.Reset(MakeSnapshot(preset->graph, mState.activePresetId, mState.activeSceneId, "Loaded"));
+        mHistory.Reset(MakeSnapshot(preset->graph, mState.activePresetId, mState.activeSceneId, Tr("common.loaded")));
         Mark(kTransport);
         return;
     }
@@ -82,7 +83,7 @@ void Shell::ApplyChainSnapshot(const guitarfx::uiclient::ChainSnapshot& target)
 
     if (!preset || target.presetId != mState.activePresetId)
     {
-        ShowToast("Chain history unavailable", "The active preset changed", true);
+        ShowToast(Tr("effects.chainHistoryUnavailable"), Tr("effects.theActivePresetChanged"), true);
         Mark(kTransport);
         return;
     }
@@ -136,7 +137,7 @@ void Shell::UndoChain()
     if (const auto* target = mHistory.Undo())
     {
         ApplyChainSnapshot(*target);
-        AccessBridge::Announce("Undo");
+        AccessBridge::Announce(Tr("common.undo"));
     }
 }
 
@@ -147,7 +148,7 @@ void Shell::RedoChain()
     if (const auto* target = mHistory.Redo())
     {
         ApplyChainSnapshot(*target);
-        AccessBridge::Announce("Redo");
+        AccessBridge::Announce(Tr("common.redo"));
     }
 }
 
@@ -170,7 +171,8 @@ void Shell::CopyChainSlot()
 
     if (mHistory.CopyActiveToOther())
     {
-        ShowToast(std::string("Chain ") + (fromA ? "A copied to B" : "B copied to A"), "", false);
+        ShowToast(std::string(Tr("effects.chain2")) + (fromA ? Tr("effects.aCopiedToB") : Tr("effects.bCopiedToA")), "",
+                  false);
     }
 
     Mark(kTransport);

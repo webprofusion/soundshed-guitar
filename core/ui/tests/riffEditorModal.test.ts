@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RiffEntry } from "../ts/types.js";
+import { readPagePart } from "./pageParts";
 
 const updateRiff = vi.fn();
 const saveRiffTake = vi.fn();
@@ -40,10 +39,7 @@ const { isUseRiffPresetOnPlaybackEnabled, setUseRiffPresetOnPlayback } =
   await import("../ts/riffEditorSupport.js");
 const { uiState } = await import("../ts/state.js");
 
-const modalHtml = readFileSync(
-  resolve(import.meta.dirname, "../ui-components/modals/riff-save-modal.html"),
-  "utf8",
-);
+const modalHtml = readPagePart("modals/riff-save-modal.html");
 
 function makeRiff(overrides: Partial<RiffEntry> = {}): RiffEntry {
   return {

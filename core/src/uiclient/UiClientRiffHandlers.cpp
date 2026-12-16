@@ -5,6 +5,7 @@
  */
 
 #include "uiclient/Riffs.h"
+#include "uiclient/Strings.h"
 #include "uiclient/UiClient.h"
 #include "uiclient/UiCommands.h"
 #include "util/Base64.h"
@@ -136,7 +137,7 @@ void UiClient::RegisterRiffHandlers()
         riffs.capture = RiffCapture{};
         riffs.lastSavedRiffId = m.value("riffId", std::string{});
         ++riffs.savedSerial;
-        PostNotification({Notification::Kind::Info, "Riff saved", m.value("path", std::string{})});
+        PostNotification({Notification::Kind::Info, Tr("common.riffSaved"), m.value("path", std::string{})});
         Notify(Topic::Riffs);
     });
 
@@ -149,14 +150,14 @@ void UiClient::RegisterRiffHandlers()
         }
 
         ++riffs.updatedSerial;
-        PostNotification({Notification::Kind::Info, "Riff updated", ""});
+        PostNotification({Notification::Kind::Info, Tr("common.riffUpdated"), ""});
         Notify(Topic::Riffs);
     });
 
     On("riffExported", [this](const nlohmann::json& m) {
         ++mState.riffs.exportSerial;
         const std::string mode = m.value("mode", std::string("di"));
-        const std::string title = mode == "rendered" ? "Riff rendered" : "Riff DI exported";
+        const std::string title = mode == "rendered" ? Tr("common.riffRendered") : Tr("app.riffDiExported");
         PostNotification({Notification::Kind::Info, title, m.value("path", std::string{})});
         Notify(Topic::Riffs);
     });
@@ -167,7 +168,7 @@ void UiClient::RegisterRiffHandlers()
         if (!m.value("canceled", false))
         {
             const std::string mode = m.value("mode", std::string("di"));
-            const std::string title = mode == "rendered" ? "Riff render failed" : "Riff DI export failed";
+            const std::string title = mode == "rendered" ? Tr("app.riffRenderFailed") : Tr("app.riffDiExportFailed");
             PostNotification({Notification::Kind::Error, title, m.value("message", std::string{})});
         }
 

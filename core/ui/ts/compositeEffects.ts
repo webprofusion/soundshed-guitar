@@ -21,6 +21,7 @@ import {
   createEmptyCompositeDefinition,
   createCompositeFromNodes,
 } from "./compositeTypes.js";
+import { tr } from "./i18n.js";
 // ─────────────────────────────────────────────────────────────
 // State
 // ─────────────────────────────────────────────────────────────
@@ -115,14 +116,14 @@ export function saveCompositeDefinition(
   definition: CompositeEffectDefinition
 ): void {
   if (!definition.id || !definition.name) {
-    showNotification("Composite definition requires an ID and name");
+    showNotification(tr("composites.compositeDefinitionRequiresAnId"));
     return;
   }
   if (
     !definition.innerGraph?.nodes ||
     definition.innerGraph.nodes.length === 0
   ) {
-    showNotification("Composite definition requires an inner graph");
+    showNotification(tr("composites.compositeDefinitionRequiresAnInner"));
     return;
   }
 
@@ -156,7 +157,7 @@ export function addCompositeToSignalPath(
 ): void {
   const def = getCompositeDefinition(definitionId);
   if (!def) {
-    showNotification("Composite definition not found");
+    showNotification(tr("composites.compositeDefinitionNotFound"));
     return;
   }
 

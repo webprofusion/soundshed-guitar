@@ -35,7 +35,7 @@ function row(over: Partial<ResourceRow> & { name: string }): ResourceRow {
     architecture: "",
     gear: "",
     toneType: "",
-    source: "Local",
+    source: "local",
     sizeBytes: 0,
     extra: [],
     tags: [],
@@ -257,7 +257,7 @@ describe("library rows", () => {
   const rows = [
     row({ name: "Zed", favourite: true, creator: "bob", sizeBytes: 10, tags: ["Clean"], architecture: "A2", category: "amp" }),
     row({ name: "alpha 10", creator: "Ann", sizeBytes: 30, gear: "Plexi 100", category: "Amps" }),
-    row({ name: "Alpha 2", sizeBytes: 20, contentHash: "same", source: "Tone3000" }),
+    row({ name: "Alpha 2", sizeBytes: 20, contentHash: "same", source: "tone3000" }),
     row({ name: "Box", resourceType: "ir", category: "cab", contentHash: "same", status: "notFound" }),
     row({ name: "Copy", contentHash: "same", libraryId: "copy" }),
   ];

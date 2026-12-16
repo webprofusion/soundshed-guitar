@@ -526,7 +526,9 @@ endif()
 # plugin format links no backend, so it offers no device settings and needs none of those symbols.
 if(TARGET nanoq_standalone)
     target_sources(nanoq_standalone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/standalone/ClapWrapperDevices.cpp")
-    target_include_directories(nanoq_standalone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_include_directories(nanoq_standalone PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../core/src") # uiclient/Strings.h; nanoq_impl brings the library
 endif()
 q_plug_fix_auv2_plist(nanoq)
 

@@ -7,6 +7,7 @@
 import { escapeHtml } from "./utils.js";
 import type { Tone3000EmbeddedUser } from "./tone3000ApiTypes.js";
 import { getTone3000CreatorLabel, getTone3000Initials, safeTone3000PictureUrl } from "./tone3000DiscoverModel.js";
+import { trHtml } from "./i18n.js";
 
 export function avatarMarkup(user: Tone3000EmbeddedUser | undefined, size: "sm" | "md" | "lg"): string {
   const label = getTone3000CreatorLabel(user);
@@ -19,7 +20,7 @@ export function avatarMarkup(user: Tone3000EmbeddedUser | undefined, size: "sm" 
 }
 
 export function verifiedMarkup(user: Tone3000EmbeddedUser | undefined): string {
-  return user?.is_verified ? `<span class="t3k-verified" title="Verified creator" aria-label="verified">✓</span>` : "";
+  return user?.is_verified ? `<span class="t3k-verified" title="${trHtml("tone3000.verifiedCreator")}" aria-label="${trHtml("tone3000.verified")}">✓</span>` : "";
 }
 
 export function creatorButtonMarkup(user: Tone3000EmbeddedUser | undefined, className: string): string {
@@ -28,5 +29,5 @@ export function creatorButtonMarkup(user: Tone3000EmbeddedUser | undefined, clas
   if (!username) {
     return `<span class="${escapeHtml(className)}">${escapeHtml(label)}</span>`;
   }
-  return `<button type="button" class="${escapeHtml(className)} t3k-creator-link" data-t3k-action="creator" data-username="${escapeHtml(username)}" data-label="${escapeHtml(label)}" title="More tones by ${escapeHtml(label)}">${escapeHtml(label)}${verifiedMarkup(user)}</button>`;
+  return `<button type="button" class="${escapeHtml(className)} t3k-creator-link" data-t3k-action="creator" data-username="${escapeHtml(username)}" data-label="${escapeHtml(label)}" title="${trHtml("tone3000.moreTonesBy", { label: escapeHtml(label) })}">${escapeHtml(label)}${verifiedMarkup(user)}</button>`;
 }

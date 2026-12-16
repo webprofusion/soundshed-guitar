@@ -7,6 +7,7 @@
 import { htmlAttrs, htmlTag, htmlText } from "../../htmlBuild.js";
 import type { PopupMenuItem } from "../../popupMenu.js";
 import { sameSource, sourceKey, type FilterChip, type ModelsSource } from "./model.js";
+import { tr, trHtml } from "../../i18n.js";
 
 const count = (value: number): string => value.toLocaleString("en-GB");
 
@@ -55,52 +56,52 @@ export function renderRail(model: RailModel): string {
     const combined: ModelsSource = { group: "all", id: "all" };
     const all: ModelsSource = { group: "library", id: "all" };
     const favourites: ModelsSource = { group: "library", id: "favourites" };
-    parts.push(railRow(combined, model.active, railButton(combined, model.active, "All", railCount(model.allCount ?? null), "Everything in your library and indexed folders")));
-    parts.push(`<div class="models-rail-heading">Library</div>`);
-    parts.push(railRow(all, model.active, railButton(all, model.active, "All library", railCount(model.libraryCount))));
-    parts.push(railRow(favourites, model.active, railButton(favourites, model.active, "Favourites", railCount(model.favouriteCount))));
+    parts.push(railRow(combined, model.active, railButton(combined, model.active, tr("common.all"), railCount(model.allCount ?? null), tr("library.everythingInYourLibraryAnd"))));
+    parts.push(`<div class="models-rail-heading">${trHtml("common.library")}</div>`);
+    parts.push(railRow(all, model.active, railButton(all, model.active, tr("common.allLibrary"), railCount(model.libraryCount))));
+    parts.push(railRow(favourites, model.active, railButton(favourites, model.active, tr("common.favourites"), railCount(model.favouriteCount))));
     for (const name of model.savedFilters) {
       const source: ModelsSource = { group: "library", id: "saved", name };
       const remove = htmlTag("button", {
         class: "models-rail-side",
         type: "button",
         "data-delete-filter": name,
-        title: "Delete this saved filter",
-        "aria-label": `Delete the saved filter ${name}`,
+        title: tr("library.deleteThisSavedFilter"),
+        "aria-label": tr("library.deleteTheSavedFilter2", { name }),
       }, "✕");
-      parts.push(railRow(source, model.active, railButton(source, model.active, name, "", "Saved filter") + remove));
+      parts.push(railRow(source, model.active, railButton(source, model.active, name, "", tr("library.savedFilter")) + remove));
     }
   }
   const everywhere: ModelsSource = { group: "folders", id: "all" };
-  parts.push(`<div class="models-rail-heading">Folders</div>`);
-  parts.push(railRow(everywhere, model.active, railButton(everywhere, model.active, "All folders", railCount(model.indexCount))));
+  parts.push(`<div class="models-rail-heading">${trHtml("common.folders")}</div>`);
+  parts.push(railRow(everywhere, model.active, railButton(everywhere, model.active, tr("common.allFolders"), railCount(model.indexCount))));
   for (const folder of model.folders) {
     const source: ModelsSource = { group: "folders", id: "root", rootId: folder.id };
-    const mark = folder.offline ? `<span class="models-rail-mark" title="Drive not connected" aria-label="Drive not connected">⚠</span>` : "";
+    const mark = folder.offline ? `<span class="models-rail-mark" title="${trHtml("library.driveNotConnected")}" aria-label="${trHtml("library.driveNotConnected")}">⚠</span>` : "";
     const menu = htmlTag("button", {
       class: "models-rail-side",
       type: "button",
       "data-folder-menu": folder.id,
-      title: "Folder actions",
-      "aria-label": `Actions for the folder ${folder.label}`,
+      title: tr("library.folderActions"),
+      "aria-label": tr("library.actionsForTheFolder", { label: folder.label }),
       "aria-haspopup": "menu",
       "aria-expanded": "false",
     }, "⋯");
     parts.push(railRow(source, model.active, railButton(source, model.active, folder.label, mark, folder.path) + menu));
   }
-  parts.push(`<div class="models-rail-row"><button class="models-rail-btn models-rail-add" type="button" data-add-folder>＋ Add folder…</button></div>`);
+  parts.push(`<div class="models-rail-row"><button class="models-rail-btn models-rail-add" type="button" data-add-folder>${trHtml("library.addFolder")}</button></div>`);
   return parts.join("");
 }
 
 /** What the folded rail's button says: the current source. */
 export function sourceLabel(model: RailModel): string {
   const source = model.active;
-  if (source.group === "all") return "All";
+  if (source.group === "all") return tr("common.all");
   if (source.group === "library") {
-    return source.id === "saved" ? source.name : source.id === "favourites" ? "Favourites" : "Library";
+    return source.id === "saved" ? source.name : source.id === "favourites" ? tr("common.favourites") : tr("common.library");
   }
-  if (source.id === "all") return "All folders";
-  return model.folders.find((folder) => folder.id === source.rootId)?.label ?? "Folder";
+  if (source.id === "all") return tr("common.allFolders");
+  return model.folders.find((folder) => folder.id === source.rootId)?.label ?? tr("common.folder");
 }
 
 export const ADD_FOLDER_MENU_ID = "add-folder";
@@ -116,18 +117,18 @@ export function railMenuItems(model: RailModel): PopupMenuItem[] {
     checked: sameSource(source, model.active),
   });
   if (model.library) {
-    items.push(entry({ group: "all", id: "all" }, "All", model.allCount == null ? undefined : count(model.allCount)));
-    items.push({ id: "", label: "Library", note: true, separator: true });
-    items.push(entry({ group: "library", id: "all" }, "All library", count(model.libraryCount)));
-    items.push(entry({ group: "library", id: "favourites" }, "Favourites", count(model.favouriteCount)));
+    items.push(entry({ group: "all", id: "all" }, tr("common.all"), model.allCount == null ? undefined : count(model.allCount)));
+    items.push({ id: "", label: tr("common.library"), note: true, separator: true });
+    items.push(entry({ group: "library", id: "all" }, tr("common.allLibrary"), count(model.libraryCount)));
+    items.push(entry({ group: "library", id: "favourites" }, tr("common.favourites"), count(model.favouriteCount)));
     for (const name of model.savedFilters) items.push(entry({ group: "library", id: "saved", name }, name));
   }
-  items.push({ id: "", label: "Folders", note: true, separator: items.length > 0 });
-  items.push(entry({ group: "folders", id: "all" }, "All folders", model.indexCount === null ? undefined : count(model.indexCount)));
+  items.push({ id: "", label: tr("common.folders"), note: true, separator: items.length > 0 });
+  items.push(entry({ group: "folders", id: "all" }, tr("common.allFolders"), model.indexCount === null ? undefined : count(model.indexCount)));
   for (const folder of model.folders) {
-    items.push(entry({ group: "folders", id: "root", rootId: folder.id }, folder.label, folder.offline ? "Drive not connected" : undefined));
+    items.push(entry({ group: "folders", id: "root", rootId: folder.id }, folder.label, folder.offline ? tr("library.driveNotConnected") : undefined));
   }
-  items.push({ id: ADD_FOLDER_MENU_ID, label: "Add folder…", separator: true });
+  items.push({ id: ADD_FOLDER_MENU_ID, label: tr("common.addFolder"), separator: true });
   return items;
 }
 
@@ -138,12 +139,12 @@ export function renderChips(chips: FilterChip[]): string {
       class: "models-chip-remove",
       type: "button",
       "data-chip": chip.id,
-      title: "Remove this filter",
-      "aria-label": `Remove the filter ${chip.label}`,
+      title: tr("library.removeThisFilter"),
+      "aria-label": tr("library.removeTheFilter", { label: chip.label }),
     }, "✕");
     return `<span class="models-chip"><span class="models-chip-label">${htmlText(chip.label)}</span>${remove}</span>`;
   });
-  parts.push(`<button class="models-link-btn" type="button" data-chip="all">Clear all</button>`);
+  parts.push(`<button class="models-link-btn" type="button" data-chip="all">${trHtml("common.clearAll")}</button>`);
   return parts.join("");
 }
 
@@ -157,8 +158,8 @@ export function renderProblems(notFound: number, offline: number, active: "not-f
     title,
   }, htmlText(`⚠ ${label}`));
   return [
-    notFound > 0 ? chip("not-found", `${count(notFound)} not found`, "Show the entries whose file is not where it was") : "",
-    offline > 0 ? chip("offline", "Drive not connected", "Show the entries on a drive or folder that is not connected") : "",
+    notFound > 0 ? chip("not-found", `${count(notFound)} not found`, tr("library.showTheEntriesWhoseFile")) : "",
+    offline > 0 ? chip("offline", tr("library.driveNotConnected"), tr("library.showTheEntriesOnA")) : "",
   ].join("");
 }
 
@@ -183,20 +184,20 @@ export function renderBulkBar(model: BulkModel): string {
   const button = (action: string, label: string, title = "", className = "btn btn-secondary"): string =>
     htmlTag("button", { class: className, type: "button", "data-bulk": action, title: title || undefined }, htmlText(label));
   const identify = model.toIdentify > model.identifyBatch
-    ? `Identify on Tone3000 (${model.identifyBatch} of ${count(model.toIdentify)})`
-    : `Identify on Tone3000 (${model.toIdentify})`;
+    ? tr("library.identifyOnTone3000Of", { identifyBatch: model.identifyBatch, toIdentify: count(model.toIdentify) })
+    : tr("library.identifyOnTone30002", { count: model.toIdentify });
   return [
-    `<span class="models-bulk-count">${count(model.selected)} selected</span>`,
-    model.selected < model.listed ? button("all", `Select all ${count(model.listed)}`, "", "models-link-btn") : "",
+    `<span class="models-bulk-count">${trHtml("library.selected3", { selected: count(model.selected) })}</span>`,
+    model.selected < model.listed ? button("all", tr("library.selectAll", { listed: count(model.listed) }), "", "models-link-btn") : "",
     `<span class="models-bulk-spacer"></span>`,
-    button("tags", "Tags…", "Add or remove tags on the selection"),
-    model.categorisable ? button("category", "Set category…") : "",
-    button("favourite", "★ Favourite", model.toAdd ? "Files that are not in your library are added to it" : ""),
-    model.toAdd ? button("add", `Add to library (${count(model.toAdd)})`) : "",
-    model.toIdentify ? button("identify", identify, "Looks each file up on Tone3000 by its content") : "",
-    model.blendable >= 2 ? button("blend", "Create blend") : "",
-    model.deletable ? button("delete", "Delete…") : "",
-    button("clear", "Clear"),
+    button("tags", tr("library.tags"), tr("library.addOrRemoveTagsOn")),
+    model.categorisable ? button("category", tr("library.setCategory")) : "",
+    button("favourite", "★ Favourite", model.toAdd ? tr("library.filesThatAreNotIn") : ""),
+    model.toAdd ? button("add", tr("library.addToLibrary3", { toAdd: count(model.toAdd) })) : "",
+    model.toIdentify ? button("identify", identify, tr("library.looksEachFileUpOn")) : "",
+    model.blendable >= 2 ? button("blend", tr("library.createBlend2")) : "",
+    model.deletable ? button("delete", tr("common.delete3")) : "",
+    button("clear", tr("common.clear")),
   ].join("");
 }
 
@@ -207,19 +208,19 @@ export function renderEmpty(state: EmptyState, message = ""): string {
   const body = ((): string => {
     switch (state) {
       case "loading":
-        return `<p>Loading…</p>`;
+        return `<p>${trHtml("common.loading")}</p>`;
       case "library-empty":
-        return `<p>Nothing in your library yet. Add a folder on the left, or import files from the ⋯ menu.</p>`;
+        return `<p>${trHtml("library.nothingInYourLibraryYetAdd")}</p>`;
       case "no-match":
-        return `<p>Nothing matches.</p>${action("clear", "Clear filters")}`;
+        return `<p>${trHtml("library.nothingMatches")}</p>${action("clear", tr("library.clearFilters2"))}`;
       case "folder-empty":
-        return `<p>This folder has no models or IRs in it.</p>`;
+        return `<p>${trHtml("library.thisFolderHasNoModels")}</p>`;
       case "no-folders":
-        return `<p>No folders yet. Add one to see the models and IRs in it, without copying them.</p>${action("add-folder", "Add folder…")}`;
+        return `<p>${trHtml("library.noFoldersYetAddOne")}</p>${action("add-folder", tr("common.addFolder"))}`;
       case "index-empty":
-        return `<p>Nothing has been found in your folders yet. Rescan folders from the ⋯ menu.</p>`;
+        return `<p>${trHtml("library.nothingHasBeenFoundIn")}</p>`;
       default:
-        return `<p>${htmlText(message || "This folder could not be read.")}</p>`;
+        return `<p>${htmlText(message || tr("library.thisFolderCouldNotBe"))}</p>`;
     }
   })();
   return `<div class="models-empty" role="status">${body}</div>`;

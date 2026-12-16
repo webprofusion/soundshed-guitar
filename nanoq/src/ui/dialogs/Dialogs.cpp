@@ -5,6 +5,7 @@
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 #include "ui/input/AccessBridge.h"
+#include "ui/UiText.h"
 
 #include <algorithm>
 #include <chrono>
@@ -418,7 +419,7 @@ void Shell::OpenPrompt(const std::string& title, const std::string& initial, con
 
         if (text.empty() && !allowEmpty)
         {
-            note->Set("Enter something first, or Cancel.");
+            note->Set(Tr("app.enterSomethingFirstOrCancel"));
             mSession.View().refresh();
             return;
         }
@@ -439,7 +440,7 @@ void Shell::OpenPrompt(const std::string& title, const std::string& initial, con
     ShowDialog({.title = title,
                 .body = Col(rows),
                 .actions = {DialogButton(
-                                "Cancel", [this] { DismissOverlay(); }, false),
+                                Tr("common.cancel"), [this] { DismissOverlay(); }, false),
                             DialogButton(confirmLabel, submit, true)},
                 .width = width,
                 .height = kDialogHeaderHeight + kDialogFooterHeight + 36.0f + bodyHeight,
@@ -501,7 +502,7 @@ void Shell::OpenAlert(const std::string& title, const std::string& message, std:
     mNextOverlayInterrupts = true;
     ShowDialog({.title = title,
                 .body = Col({body, Stretch()}),
-                .actions = {DialogButton("OK", done, true)},
+                .actions = {DialogButton(Tr("common.ok"), done, true)},
                 .width = width,
                 .height = TextDialogHeight(*body),
                 .onClose = done,

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readPagePart } from "./pageParts";
 
 const apiFetch = vi.fn();
 const deleteAsset = vi.fn();
@@ -23,7 +22,7 @@ const { bindAdminEditModal, confirmAndDelete, openAdminEditModal, saveAdminEdit,
 const { renderFeedRows } = await import("../ts/toneSharingPanel/feed.js");
 const { browseCollections, browseState } = await import("../ts/toneSharingPanel/state.js");
 
-const modalMarkup = readFileSync(join(__dirname, "..", "ui-components", "modals", "tone-sharing-admin-edit-modal.html"), "utf8");
+const modalMarkup = readPagePart("modals/tone-sharing-admin-edit-modal.html");
 
 function patchBodies(path: string): unknown[] {
   return apiFetch.mock.calls

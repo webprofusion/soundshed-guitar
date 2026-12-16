@@ -34,6 +34,7 @@ import {
   getLibraryItems,
   groupLibraryItemsByTone,
   inferResourceOrigin,
+  resourceOriginLabel,
   isBuiltInTag,
   normalizeLibraryFilterValue,
   replaceTagInList,
@@ -43,6 +44,7 @@ import type { LibraryItem } from "./libraryData.js";
 import { buildUsedResourceSet } from "./resourceUsage.js";
 import { uiIcon } from "../uiIcon.js";
 import { Links } from "../generated/appConfig.js";
+import { tr, trHtml } from "../i18n.js";
 
 export interface ResourceLibraryElements {
   searchInput: HTMLInputElement | null;
@@ -106,24 +108,24 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     }
     const oldTag = activeList[0];
     const editableMatches = lastFilteredItems.filter(
-      (item) => inferResourceOrigin(item.filePath, item.metadata) !== "Built-in",
+      (item) => inferResourceOrigin(item.filePath, item.metadata) !== "built-in",
     );
     if (!editableMatches.length) {
-      showNotification("Replace tag", "No editable resources in the current results can be updated.");
+      showNotification(tr("library.replaceTag"), tr("library.noEditableResourcesInThe"));
       return;
     }
 
     const input = await showPrompt(
-      `Replace tag "${oldTag}" across ${editableMatches.length} matching resource${editableMatches.length === 1 ? "" : "s"} with:`,
+      tr("library.replaceTagAcrossMatchingResources", { oldTag, count: editableMatches.length }),
       oldTag,
-      { title: "Replace Tag" },
+      { title: tr("library.replaceTag2") },
     );
     if (input === null) {
       return;
     }
     const replacement = input.trim();
     if (!replacement) {
-      showNotification("Replace tag", "Enter a replacement tag name.");
+      showNotification(tr("library.replaceTag"), tr("library.enterAReplacementTagName"));
       return;
     }
     if (normalizeLibraryFilterValue(replacement) === normalizeLibraryFilterValue(oldTag) && replacement === oldTag) {
@@ -143,7 +145,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     elements.activeTagFilters.delete(oldTag);
     elements.activeTagFilters.add(replacement);
     render();
-    showNotification("Tag replaced", `Replaced "${oldTag}" with "${replacement}" on ${updated} resource${updated === 1 ? "" : "s"}.`);
+    showNotification(tr("library.tagReplaced"), tr("library.replacedWithOnResources", { oldTag, replacement, count: updated }));
   }
 
   async function renameActiveTagLibraryWide(): Promise<void> {
@@ -154,24 +156,24 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     const oldTag = activeList[0];
     const allItems = getLibraryItems();
     if (isBuiltInTag(allItems, oldTag)) {
-      showNotification("Rename unavailable", `Built-in tag "${oldTag}" cannot be renamed.`);
+      showNotification(tr("library.renameUnavailable"), tr("library.builtInTagCannotBe", { oldTag }));
       return;
     }
     const targetNorm = normalizeLibraryFilterValue(oldTag);
     const editableMatches = allItems.filter(
       (item) =>
-        inferResourceOrigin(item.filePath, item.metadata) !== "Built-in"
+        inferResourceOrigin(item.filePath, item.metadata) !== "built-in"
         && getLibraryItemTags(item).some((t) => normalizeLibraryFilterValue(t) === targetNorm),
     );
     if (!editableMatches.length) {
-      showNotification("Rename tag", `No editable resources use tag "${oldTag}".`);
+      showNotification(tr("library.renameTag"), tr("library.noEditableResourcesUseTag", { oldTag }));
       return;
     }
 
     const input = await showPrompt(
-      `Rename tag "${oldTag}" across all ${editableMatches.length} resource${editableMatches.length === 1 ? "" : "s"} in your library to:`,
+      tr("library.renameTagAcrossAllResources", { oldTag, count: editableMatches.length }),
       oldTag,
-      { title: "Rename Tag" },
+      { title: tr("library.renameTag2") },
     );
     if (input === null) {
       return;
@@ -193,7 +195,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     elements.activeTagFilters.delete(oldTag);
     elements.activeTagFilters.add(nextName);
     render();
-    showNotification("Tag renamed", `Renamed "${oldTag}" to "${nextName}" on ${updated} resource${updated === 1 ? "" : "s"}.`);
+    showNotification(tr("library.tagRenamed"), tr("library.renamedToOnResources", { oldTag, nextName, count: updated }));
   }
 
   async function deleteActiveTagWithNoResults(): Promise<void> {
@@ -208,13 +210,13 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
       getLibraryItemTags(item).some((t) => normalizeLibraryFilterValue(t) === targetNorm),
     );
     const editableAll = matchingAll.filter(
-      (item) => inferResourceOrigin(item.filePath, item.metadata) !== "Built-in",
+      (item) => inferResourceOrigin(item.filePath, item.metadata) !== "built-in",
     );
 
     if (editableAll.length > 0) {
       const confirmed = await showConfirm(
-        `Remove tag "${targetTag}" from ${editableAll.length} resource${editableAll.length === 1 ? "" : "s"} in your library?`,
-        "Delete Tag",
+        tr("library.removeTagFromResourcesIn", { targetTag, count: editableAll.length }),
+        tr("library.deleteTag"),
       );
       if (!confirmed) {
         return;
@@ -230,10 +232,10 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     elements.activeTagFilters.delete(targetTag);
     render();
     showNotification(
-      "Tag deleted",
+      tr("library.tagDeleted"),
       editableAll.length > 0
-        ? `Removed "${targetTag}" from ${editableAll.length} resource${editableAll.length === 1 ? "" : "s"}.`
-        : `Removed unused tag "${targetTag}".`,
+        ? tr("library.removedFromResources", { targetTag, count: editableAll.length })
+        : tr("library.removedUnusedTag", { targetTag }),
     );
   }
 
@@ -248,7 +250,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     ).sort((a, b) => a.localeCompare(b));
 
     const previousSelection = select.value;
-    const options = ["<option value=\"all\">All Categories</option>"]
+    const options = ["<option value=\"all\">" + trHtml("library.allCategories") + "</option>"]
       .concat(categories.map((category) => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`))
       .join("");
 
@@ -266,7 +268,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     if (elements.creatorSelect) {
       const current = creatorFilterState || "all";
       elements.creatorSelect.innerHTML = [
-        `<option value="all">All Creators</option>`,
+        `<option value="all">${trHtml("library.allCreators")}</option>`,
         ...creators.map((creator) => `<option value="${escapeHtml(creator)}">${escapeHtml(creator)}</option>`),
       ].join("");
       elements.creatorSelect.value = creators.includes(current) ? current : "all";
@@ -282,7 +284,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     const activeTags = elements.activeTagFilters;
     const mergedTags = Array.from(new Set([...tags, ...Array.from(activeTags)])).sort((a, b) => a.localeCompare(b));
     if (!mergedTags.length) {
-      elements.tagFilterBar.innerHTML = `<span class="results-empty">No tags available for these resources.</span>`;
+      elements.tagFilterBar.innerHTML = `<span class="results-empty">${trHtml("library.noTagsAvailableForThese")}</span>`;
       return;
     }
 
@@ -292,24 +294,24 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
       && !isBuiltInTag(allItems, activeFirst)
       && allItems.some(
         (item) =>
-          inferResourceOrigin(item.filePath, item.metadata) !== "Built-in"
+          inferResourceOrigin(item.filePath, item.metadata) !== "built-in"
           && getLibraryItemTags(item).some((t) => normalizeLibraryFilterValue(t) === normalizeLibraryFilterValue(activeFirst)),
       ),
     );
     const renameAction = canRename
-      ? `<button class="preset-tag-filter-chip" type="button" data-tag="__rename__" title="Rename this tag across the entire library">Rename tag…</button>`
+      ? `<button class="preset-tag-filter-chip" type="button" data-tag="__rename__" title="${trHtml("library.renameThisTagAcrossThe")}">${trHtml("library.renameTag3")}</button>`
       : "";
     const activeAction = activeTags.size > 0
       ? (filteredCount > 0
-        ? `<button class="preset-tag-filter-chip" type="button" data-tag="__replace__" title="Replace selected tag across the current results">Replace tag…</button>`
-        : `<button class="preset-tag-filter-chip danger" type="button" data-tag="__delete__" title="Delete tag with no results">Delete tag</button>`)
+        ? `<button class="preset-tag-filter-chip" type="button" data-tag="__replace__" title="${trHtml("library.replaceSelectedTagAcrossThe")}">${trHtml("library.replaceTag3")}</button>`
+        : `<button class="preset-tag-filter-chip danger" type="button" data-tag="__delete__" title="${trHtml("library.deleteTagWithNoResults")}">${trHtml("library.deleteTag2")}</button>`)
       : "";
     elements.tagFilterBar.innerHTML = [
-      `<button class="preset-tag-filter-chip${activeTags.size === 0 ? " active" : ""}" type="button" data-tag="">All Tags</button>`,
+      `<button class="preset-tag-filter-chip${activeTags.size === 0 ? " active" : ""}" type="button" data-tag="">${trHtml("common.allTags2")}</button>`,
       ...mergedTags.map((tag) => `<button class="preset-tag-filter-chip${activeTags.has(tag) ? " active" : ""}" type="button" data-tag="${escapeHtml(tag)}" title="${escapeHtml(tag)}">${escapeHtml(truncateTagLabel(tag))}</button>`),
       renameAction,
       activeAction,
-      activeTags.size > 0 ? `<button class="preset-tag-filter-chip" type="button" data-tag="__clear__">Clear</button>` : "",
+      activeTags.size > 0 ? `<button class="preset-tag-filter-chip" type="button" data-tag="__clear__">${trHtml("common.clear")}</button>` : "",
     ].join("");
   }
 
@@ -322,7 +324,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     return [
       `<div class="equipment-library-empty">`,
       `  <span>${escapeHtml(label)}</span>`,
-      `  <button type="button" class="equipment-library-delete-empty-tag" data-tag="${escapeHtml(tag)}">Delete tag "${escapeHtml(truncateTagLabel(tag))}"</button>`,
+      `  <button type="button" class="equipment-library-delete-empty-tag" data-tag="${escapeHtml(tag)}">${trHtml("library.deleteTag3", { tag: escapeHtml(truncateTagLabel(tag)) })}</button>`,
       `</div>`,
     ].join("\n");
   }
@@ -333,11 +335,11 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     }
 
     if (elements.summary) {
-      elements.summary.textContent = `Showing ${filtered.length} of ${totalCount} resources`;
+      elements.summary.textContent = tr("library.showingOfResources", { count: filtered.length, totalCount });
     }
 
     if (!filtered.length) {
-      elements.results.innerHTML = emptyResultsMarkup("No resources match the current filters.");
+      elements.results.innerHTML = emptyResultsMarkup(tr("library.noResourcesMatchTheCurrent"));
       return;
     }
 
@@ -355,11 +357,11 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     const grouped = groupLibraryItemsByTone(filtered);
     const usedResources = buildUsedResourceSet();
     if (elements.summary) {
-      elements.summary.textContent = `Showing ${grouped.length} of ${totalCount} resources (grouped)`;
+      elements.summary.textContent = tr("library.showingOfResourcesGrouped", { count: grouped.length, totalCount });
     }
 
     if (!grouped.length) {
-      elements.results.innerHTML = emptyResultsMarkup("No grouped resources match the current filters.");
+      elements.results.innerHTML = emptyResultsMarkup(tr("library.noGroupedResourcesMatchThe"));
       return;
     }
 
@@ -367,17 +369,17 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
       .map((group) => {
         const typeLabel = group.types.size === 1
           ? Array.from(group.types)[0]
-          : "Mixed";
+          : tr("library.mixed");
         const categoryLabel = group.categories.size === 1
           ? Array.from(group.categories)[0]
-          : "Multiple";
+          : tr("library.multiple");
         const originLabel = group.origins.size === 1
           ? Array.from(group.origins)[0]
-          : "Mixed";
+          : tr("library.mixed");
         const modelCountLabel = `${group.count} models`;
         const usedCount = group.items.filter((item) => usedResources.has(`${item.type}:${item.id}`)).length;
         const usedBadge = usedCount > 0
-          ? `<span class="equipment-library-used" title="${usedCount} used by presets or blends">${renderIcon("ui-link", "equipment-library-used-icon")}</span>`
+          ? `<span class="equipment-library-used" title="${trHtml("library.usedByPresetsOrBlends", { usedCount })}">${renderIcon("ui-link", "equipment-library-used-icon")}</span>`
           : "";
         return `
           <div class="results-item equipment-library-item equipment-library-group" data-group-id="${escapeHtml(group.groupId)}">
@@ -389,13 +391,13 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
                 <span>${escapeHtml(originLabel)}</span>
                 <span>${escapeHtml(group.groupId)}</span>
                 <span>${escapeHtml(modelCountLabel)}</span>
-                ${group.items[0]?.metadata?.authorUsername ? `<span>by: ${escapeHtml(group.items[0].metadata.authorUsername)}</span>` : ""}
-                ${(group.items[0]?.metadata?.sourceUrl ?? "").startsWith(`${Links.tone3000}/`) ? `<a href="${escapeHtml(group.items[0].metadata!.sourceUrl!)}" target="_blank" rel="noopener noreferrer">↗ tone3000</a>` : ""}
+                ${group.items[0]?.metadata?.authorUsername ? `<span>${trHtml("library.by", { authorUsername: escapeHtml(group.items[0].metadata.authorUsername) })}</span>` : ""}
+                ${(group.items[0]?.metadata?.sourceUrl ?? "").startsWith(`${Links.tone3000}/`) ? `<a href="${escapeHtml(group.items[0].metadata!.sourceUrl!)}" target="_blank" rel="noopener noreferrer">${trHtml("library.tone3000")}</a>` : ""}
               </div>
             </div>
             <div class="results-item-actions equipment-library-item-actions">
-              ${isFeatureEnabled(Features.BlendTools) ? `<button class="equipment-library-create-blend" data-group-id="${escapeHtml(group.groupId)}">Create Blend</button>` : ""}
-              <button class="equipment-library-delete-group icon-btn danger" data-group-id="${escapeHtml(group.groupId)}" title="Delete Group">${uiIcon("ui-trash", { size: 14 })}</button>
+              ${isFeatureEnabled(Features.BlendTools) ? `<button class="equipment-library-create-blend" data-group-id="${escapeHtml(group.groupId)}">${trHtml("common.createBlend")}</button>` : ""}
+              <button class="equipment-library-delete-group icon-btn danger" data-group-id="${escapeHtml(group.groupId)}" title="${trHtml("library.deleteGroup")}">${uiIcon("ui-trash", { size: 14 })}</button>
             </div>
           </div>
         `;
@@ -434,8 +436,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
 
     if (sourceFilter !== "all") {
       filtered = filtered.filter((item) => {
-        const origin = inferResourceOrigin(item.filePath, item.metadata).toLowerCase();
-        return origin === sourceFilter;
+        return inferResourceOrigin(item.filePath, item.metadata) === sourceFilter;
       });
     }
 
@@ -579,36 +580,36 @@ export function renderLibraryView(): void {
 }
 
 export function renderLibraryItemRow(item: LibraryItem, usedResources: Set<string>): string {
-  const typeLabel = item.type === "ir" ? "Cab IR" : item.type === "nam" ? "Amp Model" : item.type.toUpperCase();
+  const typeLabel = item.type === "ir" ? tr("common.cabIr") : item.type === "nam" ? tr("common.ampModel") : item.type.toUpperCase();
   const categoryLabel = item.category ? item.category : "Uncategorized";
-  const originLabel = inferResourceOrigin(item.filePath, item.metadata);
+  const origin = inferResourceOrigin(item.filePath, item.metadata);
   const metadataBadges = buildMetadataBadges(item.metadata);
   const creator = getLibraryItemCreator(item);
-  const creatorBadge = creator ? `<span>by: ${escapeHtml(creator)}</span>` : "";
+  const creatorBadge = creator ? `<span>${trHtml("library.by", { authorUsername: escapeHtml(creator) })}</span>` : "";
   const tags = getLibraryItemTags(item);
   const tagsBadge = tags.length
     ? `<span class="equipment-library-item-tags">${tags.map((tag) => `<span class="equipment-library-item-tag" title="${escapeHtml(tag)}">${escapeHtml(truncateTagLabel(tag))}</span>`).join("")}</span>`
     : "";
-  const missingBadge = item.fileMissing ? "<span class=\"equipment-library-missing\">Missing File</span>" : "";
-  const browseLabel = originLabel === "Local"
-    ? (item.fileMissing ? "Set Path" : "Change Path")
-    : (item.fileMissing ? "Browse File" : "Replace File");
+  const missingBadge = item.fileMissing ? "<span class=\"equipment-library-missing\">" + trHtml("library.missingFile") + "</span>" : "";
+  const browseLabel = origin === "local"
+    ? (item.fileMissing ? tr("common.setPath") : tr("library.changePath2"))
+    : (item.fileMissing ? tr("library.browseFile") : tr("library.replaceFile"));
   const safeType = escapeHtml(item.type);
   const safeId = escapeHtml(item.id);
   const safeName = escapeHtml(item.name || item.id);
   const browseAction = `<button class="equipment-library-browse" data-resource-type="${safeType}" data-resource-id="${safeId}">${browseLabel}</button>`;
-  const editAction = originLabel !== "Built-in"
-    ? `<button class="equipment-library-edit" data-resource-type="${safeType}" data-resource-id="${safeId}">Edit</button>`
+  const editAction = origin !== "built-in"
+    ? `<button class="equipment-library-edit" data-resource-type="${safeType}" data-resource-id="${safeId}">${trHtml("common.edit")}</button>`
     : "";
-  const deleteAction = originLabel !== "Built-in"
-    ? `<button class="equipment-library-delete icon-btn danger" data-resource-type="${safeType}" data-resource-id="${safeId}" title="Delete resource" aria-label="Delete resource">${uiIcon("ui-trash", { size: 14 })}</button>`
+  const deleteAction = origin !== "built-in"
+    ? `<button class="equipment-library-delete icon-btn danger" data-resource-type="${safeType}" data-resource-id="${safeId}" title="${trHtml("library.deleteResource2")}" aria-label="${trHtml("library.deleteResource2")}">${uiIcon("ui-trash", { size: 14 })}</button>`
     : "";
-  const copyPathAction = originLabel === "Local" && Boolean(item.filePath.trim())
-    ? `<button class="equipment-library-copy-path" data-resource-type="${safeType}" data-resource-id="${safeId}" title="Copy local file path" aria-label="Copy local file path">${uiIcon("ui-copy", { size: 14 })}</button>`
+  const copyPathAction = origin === "local" && Boolean(item.filePath.trim())
+    ? `<button class="equipment-library-copy-path" data-resource-type="${safeType}" data-resource-id="${safeId}" title="${trHtml("library.copyLocalFilePath")}" aria-label="${trHtml("library.copyLocalFilePath")}">${uiIcon("ui-copy", { size: 14 })}</button>`
     : "";
   const usedKey = `${item.type}:${item.id}`;
   const usedBadge = usedResources.has(usedKey)
-    ? `<span class="equipment-library-used" title="Used by preset">${renderIcon("ui-link", "equipment-library-used-icon")}</span>`
+    ? `<span class="equipment-library-used" title="${trHtml("library.usedByPreset")}">${renderIcon("ui-link", "equipment-library-used-icon")}</span>`
     : "";
   const dragAttrs = (item.type === "nam" || item.type === "ir")
     ? ` data-resource-drag-item="true" data-resource-type="${safeType}" data-resource-id="${safeId}" data-resource-name="${safeName}"`
@@ -620,7 +621,7 @@ export function renderLibraryItemRow(item: LibraryItem, usedResources: Set<strin
     `    <div class="results-item-meta equipment-library-item-meta">`,
     `      <span>${escapeHtml(typeLabel)}</span>`,
     `      <span>${escapeHtml(categoryLabel)}</span>`,
-    `      <span>${escapeHtml(originLabel)}</span>`,
+    `      <span>${escapeHtml(resourceOriginLabel(origin))}</span>`,
     `      ${creatorBadge}`,
     `      ${missingBadge}`,
     `      <span>${safeId}</span>`,

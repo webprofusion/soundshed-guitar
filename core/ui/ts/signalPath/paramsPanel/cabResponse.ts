@@ -29,6 +29,7 @@ import { getLibraryResourceName } from "../nodeTypes.js";
 import { nodeParamsPanelElement } from "../state.js";
 import { ensureNodeSpectrumWatcher, fitCanvasToLayout } from "./nodeSpectrum.js";
 import { paramsPanelInteractions } from "./state.js";
+import { tr, trHtml } from "../../i18n.js";
 
 /** The plot's range: a cabinet lifts its low resonance by up to ~15 dB and rolls
  * the top off by far more, so the axis leans low. */
@@ -55,16 +56,16 @@ export function buildCabResponseSectionHtml(node: GraphNode): string {
     <section class="cab-response" data-node-id="${escapeHtml(node.id)}">
       <div class="eq-visualizer cab-response-visualizer">
         <div class="eq-visualizer-header">
-          <span>Cabinet Response</span>
-          <span class="eq-visualizer-range">+${CURVE_MAX_DB} / ${CURVE_MIN_DB} dB</span>
+          <span>${trHtml("common.cabinetResponse")}</span>
+          <span class="eq-visualizer-range">${trHtml("effects.db", { max: CURVE_MAX_DB, min: CURVE_MIN_DB })}</span>
         </div>
-        <canvas class="eq-curve-canvas cab-response-canvas" role="img" aria-label="Cabinet frequency response"></canvas>
+        <canvas class="eq-curve-canvas cab-response-canvas" role="img" aria-label="${trHtml("effects.cabinetFrequencyResponse")}"></canvas>
       </div>
       <div class="cab-response-tools">
         <button type="button" class="cab-response-match-btn"
-          title="Pick an IR, and set the cabinet, mic and tone to the closest shape this cab can make">Match an IR…</button>
+          title="${trHtml("effects.pickAnIrAndSet")}">${trHtml("effects.matchAnIr")}</button>
         <button type="button" class="cab-response-export-btn"
-          title="Save this voicing to the IR library, for an IR cabinet or another app">Export as IR</button>
+          title="${trHtml("effects.saveThisVoicingToThe")}">${trHtml("effects.exportAsIr")}</button>
         <span class="cab-response-status" role="status" aria-live="polite"></span>
       </div>
     </section>
@@ -122,7 +123,7 @@ function exportName(node: GraphNode): string {
     const value = node.params?.[key] ?? def?.default ?? 0;
     return def?.labels ? (enumLabel(value, def.labels, def.min, def.step) ?? "") : "";
   };
-  return ["Simple Cab", label("cabinet"), label("micType")].filter(Boolean).join(" ");
+  return [tr("effects.simpleCab"), label("cabinet"), label("micType")].filter(Boolean).join(" ");
 }
 
 export function bindCabResponseControls(node: GraphNode, preset: Preset): void {
@@ -154,20 +155,20 @@ export function bindCabResponseControls(node: GraphNode, preset: Preset): void {
         button.disabled = matching;
       }
       if (text) {
-        text.textContent = matching ? "Matching…" : "";
+        text.textContent = matching ? tr("common.matching") : "";
       }
     };
     showMatching(true);
     requestSimpleCabIrMatch(resourceId, (result) => {
       if (!result.ok) {
         showMatching(false);
-        showNotification("Match failed", result.error);
+        showNotification(tr("effects.matchFailed"), result.error);
         return;
       }
       // Rebuilds the panel, so the knobs and the curve both show the match.
       applyEffectPresetParams(node, preset, result.params);
-      const error = Number.isFinite(result.rmsErrorDb) ? ` (shape within ${result.rmsErrorDb.toFixed(1)} dB)` : "";
-      showNotification("Cabinet matched", `${irName}${error}`);
+      const error = Number.isFinite(result.rmsErrorDb) ? tr("effects.shapeWithinDb", { rmsErrorDb: result.rmsErrorDb.toFixed(1) }) : "";
+      showNotification(tr("effects.cabinetMatched"), `${irName}${error}`);
     });
   };
 
@@ -180,22 +181,22 @@ export function bindCabResponseControls(node: GraphNode, preset: Preset): void {
       currentId: lastMatchedIrId,
       libraryCategoryHint: "cab",
       contextKey: "ir-match",
-      title: "Match an IR",
-      hint: "Double click an IR, or select it and click OK, to match the cabinet to it.",
+      title: tr("effects.matchAnIr2"),
+      hint: tr("effects.doubleClickAnIrOr"),
       onSelect: matchIr,
     });
   });
 
   exportButton?.addEventListener("click", () => {
     exportButton.disabled = true;
-    setStatus("Exporting…");
+    setStatus(tr("effects.exporting"));
     exportEffectAsIr(node.type, node.params ?? {}, exportName(node), (result) => {
       exportButton.disabled = false;
       setStatus("");
       if (result.ok) {
-        showNotification("IR saved to your library", result.name);
+        showNotification(tr("effects.irSavedToYourLibrary"), result.name);
       } else {
-        showNotification("IR export failed", result.error);
+        showNotification(tr("effects.irExportFailed"), result.error);
       }
     });
   });

@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::{tr, tr_args};
 use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::model_ext::{
     INTONATION_MAX_FRET, IntonationQuality, format_intonation_cents, fret_reading,
@@ -63,8 +64,8 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let (prev_label, main_label, octave_label, next_label) = if let Some(fr) = &fret_readout {
         let prev = if fr.fret > 0 { format!("{}", fr.fret - 1) } else { String::new() };
         let next = if fr.fret < INTONATION_MAX_FRET { format!("{}", fr.fret + 1) } else { String::new() };
-        let main = if fr.fret == 0 { "Open".to_string() } else { format!("{}", fr.fret) };
-        (prev, main, "FRET".to_string(), next)
+        let main = if fr.fret == 0 { tr("common.open").to_string() } else { format!("{}", fr.fret) };
+        (prev, main, tr("app.fret").to_string(), next)
     } else {
         let primary_note = t.note_name.split('/').next().unwrap_or(t.note_name.as_str()).trim();
         let note_idx = NOTE_NAMES.iter().position(|&n| n.eq_ignore_ascii_case(primary_note));
@@ -103,9 +104,9 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let readout = if !t.detected {
-        "Play a string…".to_string()
+        tr("app.playAString").to_string()
     } else if t.show_hz {
-        format!("{:.1} Hz", t.frequency)
+        tr_args("common.hz", &[("value", &format!("{:.1}", t.frequency))])
     } else if fret_readout.is_some() {
         format_intonation_cents(active_cents)
     } else {
@@ -116,7 +117,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .center_y()
         .gap(8.0)
-        .child(text("Tuner").font(theme.title_font(15.5)).color(theme.modal_text()))
+        .child(text(tr("common.tuner")).font(theme.title_font(15.5)).color(theme.modal_text()))
         .child(spacer())
         .child(skinned_button(
             "tuner/intonation",
@@ -124,7 +125,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             if t.intonation_mode { ButtonLook::Active } else { ButtonLook::Edged },
             None,
-            Some("Intonation"),
+            Some(tr("common.intonation")),
             None,
             26.0,
             11.0,
@@ -140,7 +141,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             if !t.live_mode { ButtonLook::Unsaved } else { ButtonLook::Edged },
             Some(if !t.live_mode { "ui-out-muted" } else { "ui-out-speaker" }),
-            Some(if !t.live_mode { "Muted" } else { "Mute" }),
+            Some(if !t.live_mode { tr("common.muted") } else { tr("common.mute") }),
             None,
             26.0,
             11.0,
@@ -258,24 +259,16 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
         let hint_msg = if !in_fret_phase {
             if let Some((cname, _, ccents)) = &candidate {
-                format!(
-                    "Heard {} ({}). Set it as the open string, or retune and play it again.",
-                    cname,
-                    format_intonation_cents(*ccents)
-                )
+                tr_args("tuner.heardSetItAsThe", &[("name", &cname), ("cents", &format_intonation_cents(*ccents))])
             } else {
-                "Tune an open string, pick it gently and let it ring, then set it as the reference.".to_string()
+                tr("tuner.tuneAnOpenStringPick").to_string()
             }
         } else {
             let sname = cur_str.map(|st| st.name.as_str()).unwrap_or("");
             if it.off_string {
-                format!(
-                    "That note isn't on the {sname} string (below it, or past fret {INTONATION_MAX_FRET}). Play this string, or start a new one."
-                )
+                tr_args("tuner.thatNoteIsntOnThe", &[("name", &sname), ("kIntonationMaxFret", &INTONATION_MAX_FRET)])
             } else {
-                format!(
-                    "Play the {sname} string at any fret, picking gently and letting it ring; the 12th is the usual check. The fret is found from the pitch."
-                )
+                tr_args("tuner.playTheStringAtAny", &[("name", &sname)])
             }
         };
 
@@ -294,7 +287,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             let set_lbl = candidate
                 .as_ref()
                 .map(|(n, _, _)| format!("Set {n} as open string"))
-                .unwrap_or_else(|| "Set open string".to_string());
+                .unwrap_or_else(|| tr("tuner.setOpenString").to_string());
             action_row = action_row.child(skinned_button(
                 "tuner/int-open",
                 theme,
@@ -317,7 +310,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 &s.assets,
                 ButtonLook::Edged,
                 None,
-                Some("New string"),
+                Some(tr("common.newString")),
                 None,
                 26.0,
                 11.0,
@@ -335,7 +328,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 &s.assets,
                 ButtonLook::Tool,
                 None,
-                Some("Clear results"),
+                Some(tr("common.clearResults")),
                 None,
                 24.0,
                 10.5,
@@ -352,9 +345,9 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             if let Some(m) = &it.measurement {
                 let qcol = quality_color(m.quality, theme);
                 let fret_lbl = if m.fret == 0 {
-                    "Open".to_string()
+                    tr("common.open").to_string()
                 } else {
-                    format!("Fret {}", m.fret)
+                    tr_args("common.fret", &[("fretFrom", &m.fret)])
                 };
                 let adv = intonation_advice(m.fret, m.cents);
                 let mut mcard = col()
@@ -396,9 +389,9 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .radius(6.0)
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
-                        .child(text("Fret –").font(theme.ui_font(12.0, 700.0)).color(theme.modal_text_muted()))
+                        .child(text(tr("common.fret2")).font(theme.ui_font(12.0, 700.0)).color(theme.modal_text_muted()))
                         .child(spacer())
-                        .child(text("Waiting for a steady note").font(theme.ui_font(10.5, 500.0)).color(theme.modal_text_muted())),
+                        .child(text(tr("tuner.waitingForASteadyNote")).font(theme.ui_font(10.5, 500.0)).color(theme.modal_text_muted())),
                 );
             }
         }
@@ -411,7 +404,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 let mut fret_chips = row().gap(5.0).center_y().wrap().grow(1.0);
                 if st.frets.is_empty() {
                     fret_chips = fret_chips.child(
-                        text("No frets checked yet")
+                        text(tr("tuner.noFretsCheckedYet"))
                             .font(theme.ui_font(10.0, 400.0))
                             .color(theme.modal_text_muted()),
                     );
@@ -480,7 +473,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             if !t.show_hz { ButtonLook::Active } else { ButtonLook::Edged },
             None,
-            Some("Cents"),
+            Some(tr("common.cents")),
             None,
             26.0,
             11.0,
@@ -504,7 +497,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .center_y()
                 .gap(6.0)
-                .child(text("Live Tuner").font(theme.ui_font(11.0, 600.0)).color(theme.modal_text_secondary()))
+                .child(text(tr("common.liveTuner")).font(theme.ui_font(11.0, 600.0)).color(theme.modal_text_secondary()))
                 .child(toggle_switch("tuner/live", theme, t.live_mode, false, |s| {
                     let lm = !s.client.ext.tuner.live_mode;
                     s.client.ext.tuner.live_mode = lm;
@@ -547,7 +540,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .border(1.0, theme.accent())
                         .child(
                             text_input(&s.tuner_ref_edit, theme.ui_font(11.0, 700.0))
-                                .label("A4 reference Hz")
+                                .label(tr("app.a4ReferenceHz"))
                                 .color(theme.modal_text())
                                 .grow(1.0)
                                 .min_w(0.0)
@@ -579,13 +572,13 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .radius(4.0)
                         .hover_fill(set_alpha(theme.modal_text(), 0.08))
                         .cursor(Cursor::Text)
-                        .help("Click to type custom A4 reference (e.g. 432)")
+                        .help(tr("app.clickToTypeCustomA4"))
                         .on_press(move |s: &mut AppState| {
                             s.tuner_ref_edit = crate::text_field::TextEdit::new(&format!("{cur_rf:.1}"));
                             s.tuner_ref_editing = true;
                         })
                         .child(
-                            text(format!("{:.1} Hz", t.reference_hz))
+                            text(tr_args("common.hz", &[("value", &format!("{:.1}", t.reference_hz))]))
                                 .font(theme.ui_font(11.5, 700.0))
                                 .color(theme.modal_text()),
                         )

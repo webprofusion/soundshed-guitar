@@ -43,6 +43,7 @@ import {
 } from "./tabView.js";
 import { parseYouTubeStartSeconds, parseYouTubeVideoId } from "./youtubeUrl.js";
 import { AppSetting } from "../../generated/appConfig.js";
+import { tr } from "../../i18n.js";
 
 const STAVES_SETTING_KEY = AppSetting.practiceToolTabStaves;
 const SHIFT_STEP_MS = 10;
@@ -78,7 +79,7 @@ function ordinal(n: number): string {
 }
 
 function describeSlot(slot: { barIndex: number; occurrence: number }): string {
-  return `bar ${slot.barIndex + 1}${slot.occurrence > 0 ? ` (${ordinal(slot.occurrence + 1)} time)` : ""}`;
+  return `bar ${slot.barIndex + 1}${slot.occurrence > 0 ? tr("practice.time", { occurrence: ordinal(slot.occurrence + 1) }) : ""}`;
 }
 
 function hintText(): string {
@@ -90,25 +91,25 @@ function hintText(): string {
   const reference = getActiveReference();
   const referenceName = getReferenceKind() === "youtube" ? "the video" : "the backing track";
   if (!binding) {
-    return "Open or drop a Guitar Pro, MusicXML or alphaTex file to show its tab and follow it with the reference.";
+    return tr("practice.openOrDropAGuitar");
   }
   if (isTabLoading() || !hasScore()) {
-    return `Opening ${binding.fileName}…`;
+    return tr("practice.opening", { fileName: binding.fileName });
   }
   if (!reference?.isAvailable()) {
     return getReferenceKind() === "youtube"
-      ? "Paste a YouTube link and load it to play the tab along with the video."
-      : "Load a backing track to play the tab along with it.";
+      ? tr("practice.pasteAYoutubeLinkAnd")
+      : tr("practice.loadABackingTrackToPlay");
   }
   if (syncEditing) {
     const target = getSyncTarget();
     return target
-      ? `Play ${referenceName} and press T (or the button) on the first beat of ${describeSlot(target)}; each press moves on a bar. Paused, it sets the bar to the exact spot. Click a bar to choose another.`
-      : "Click the bar to sync.";
+      ? tr("practice.playAndPressTOr", { referenceName, target: describeSlot(target) })
+      : tr("practice.clickTheBarToSync");
   }
   return binding.syncPoints.length
-    ? `The cursor follows ${referenceName}. Click a beat to jump there.`
-    : `Not synced yet: the cursor follows ${referenceName} at the score's own tempo from 0:00. Use Edit Sync to line the bars up.`;
+    ? tr("practice.theCursorFollowsClickA", { referenceName })
+    : tr("practice.notSyncedYetTheCursor", { referenceName });
 }
 
 function renderToolbar(): void {
@@ -173,7 +174,7 @@ function renderSyncBar(): void {
   const setButton = byId<HTMLButtonElement>("practice-tool-tab-sync-set");
   if (setButton) {
     setButton.disabled = !target || !available;
-    setButton.textContent = target ? `Bar ${target.barIndex + 1} starts here` : "Bar starts here";
+    setButton.textContent = target ? tr("practice.barStartsHere", { barIndex: target.barIndex + 1 }) : tr("jam.barStartsHere");
   }
   const onTarget = target
     ? points.some((point) => point.barIndex === target.barIndex && point.barOccurence === target.occurrence && point.barPosition === 0)
@@ -193,8 +194,7 @@ function renderSyncBar(): void {
     const onTargetPoint = target
       ? points.find((point) => point.barIndex === target.barIndex && point.barOccurence === target.occurrence && point.barPosition === 0)
       : undefined;
-    status.textContent = `${points.length} sync point${points.length === 1 ? "" : "s"}`
-      + (onTargetPoint ? ` · ${describeSlot(target!)} at ${formatSyncTime(onTargetPoint.millisecondOffset)}` : "");
+    status.textContent = tr("practice.syncPoints", { count: points.length, onTargetPoint: (onTargetPoint ? tr("practice.at", { target: describeSlot(target!), millisecondOffset: formatSyncTime(onTargetPoint.millisecondOffset) }) : "") });
   }
 }
 
@@ -204,7 +204,7 @@ function renderStage(): void {
   const video = byId<HTMLElement>("practice-tool-tab-video");
   if (viewport) {
     viewport.hidden = !binding;
-    viewport.setAttribute("aria-label", getScoreTitle() || binding?.fileName || "Tablature");
+    viewport.setAttribute("aria-label", getScoreTitle() || binding?.fileName || tr("common.tablature"));
   }
   if (video) {
     video.hidden = getReferenceKind() !== "youtube" || !getYouTubeReference();
@@ -263,7 +263,7 @@ function loadVideoFromInput(): void {
   const text = input?.value ?? "";
   const videoId = parseYouTubeVideoId(text);
   if (!videoId) {
-    showNotification("Not a YouTube link", "Paste a link to a YouTube video, like https://youtu.be/…");
+    showNotification(tr("practice.notAYoutubeLink"), tr("practice.pasteALinkToA"));
     input?.focus();
     return;
   }
@@ -292,12 +292,12 @@ function bindDropZone(section: HTMLElement): void {
     }
     event.preventDefault();
     if (!isTabFile(file.name)) {
-      showNotification("Not a tab file", "Drop a Guitar Pro (.gp, .gp5, .gpx…), MusicXML, Capella or alphaTex file");
+      showNotification(tr("practice.notATabFile"), tr("practice.dropAGuitarProGp"));
       return;
     }
     void file.arrayBuffer()
       .then((buffer) => importPracticeToolTabData(file.name, arrayBufferToBase64(buffer)))
-      .catch((error: unknown) => showNotification("Unable to read dropped file", error instanceof Error ? error.message : String(error)));
+      .catch((error: unknown) => showNotification(tr("practice.unableToReadDroppedFile"), error instanceof Error ? error.message : String(error)));
   });
 }
 

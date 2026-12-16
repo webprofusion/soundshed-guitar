@@ -29,6 +29,7 @@ import { sendSignalPathNodeParamUpdate } from "../commands.js";
 import { nodeParamsPanelElement } from "../state.js";
 import { ensureNodeSpectrumWatcher, fitCanvasToLayout } from "./nodeSpectrum.js";
 import { nodeParamKnobs, paramsPanelInteractions } from "./state.js";
+import { tr, trHtml } from "../../i18n.js";
 
 /** How hard each band works, as drawn, for the node the panel shows. */
 const depthDisplay = new DepthDisplay();
@@ -72,9 +73,9 @@ function bandParam(params: Record<string, number | undefined>, key: string, fall
 export const MULTIBAND_KINDS: Readonly<Record<string, MultibandKind>> = {
   [EffectGuids.kMultibandCompressor]: {
     sectionClass: "mb-compressor",
-    depthLegend: "Reduction",
+    depthLegend: tr("effects.reduction"),
     depthSign: "−",
-    ariaLabel: "Spectrum in and out, with each band's gain reduction and level; drag a crossover to move it",
+    ariaLabel: tr("effects.spectrumInAndOutWith"),
     // From the knobs, so the mark follows a turn at once.
     thresholds: (params) =>
       Array.from({ length: MB_BAND_COUNT }, (_, band) => bandParam(params, `threshold${band + 1}`, MB_DEFAULT_THRESHOLD_DB)),
@@ -83,9 +84,9 @@ export const MULTIBAND_KINDS: Readonly<Record<string, MultibandKind>> = {
   },
   [EffectGuids.kMultibandDistortion]: {
     sectionClass: "mb-distortion",
-    depthLegend: "Drive",
+    depthLegend: tr("effects.drive"),
     depthSign: "+",
-    ariaLabel: "Spectrum in and out, with how hard each band is driven and its level; drag a crossover to move it",
+    ariaLabel: tr("effects.spectrumInAndOutWithHow"),
     // The engine's, which knows the nominal level; worked out from Drive until the first frame.
     thresholds: (params, bands) =>
       Array.from({ length: MB_BAND_COUNT }, (_, band) => {
@@ -114,9 +115,9 @@ export function buildMultibandSectionHtml(node: GraphNode): string {
     <section class="mb-section ${escapeHtml(kind.sectionClass)}" data-node-id="${escapeHtml(node.id)}">
       <div class="eq-visualizer mb-visualizer">
         <div class="eq-visualizer-header">
-          <span>Bands</span>
+          <span>${trHtml("effects.bands")}</span>
           <span class="eq-visualizer-range mb-legend">
-            <span class="mb-legend-in">In</span><span class="mb-legend-out">Out</span><span class="mb-legend-depth">${escapeHtml(kind.depthLegend)}</span>
+            <span class="mb-legend-in">${trHtml("effects.in")}</span><span class="mb-legend-out">${trHtml("common.out2")}</span><span class="mb-legend-depth">${escapeHtml(kind.depthLegend)}</span>
           </span>
         </div>
         <canvas class="eq-curve-canvas mb-canvas" role="img"

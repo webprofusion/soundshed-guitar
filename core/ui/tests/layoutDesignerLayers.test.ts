@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../ts/bridge.js", () => ({ postMessage: vi.fn(), setAppSetting: vi.fn() }));
@@ -10,8 +8,8 @@ import { layoutDesigner } from "../ts/layoutDesigner.js";
 import type { EffectLayout } from "../ts/layoutTypes.js";
 import { EffectTypeRegistry } from "../ts/presetV2.js";
 import { uiState } from "../ts/state.js";
+import { readPagePart } from "./pageParts";
 
-const MODALS = path.resolve(__dirname, "../ui-components/modals");
 
 function layout(useDefaultControls = false): EffectLayout {
   return {
@@ -41,8 +39,8 @@ const sidebarText = () => document.getElementById("layout-designer-sidebar-conte
 describe("layout designer: the layers list", () => {
   beforeAll(() => {
     document.body.innerHTML = [
-      fs.readFileSync(path.join(MODALS, "layout-designer-modal.html"), "utf8"),
-      fs.readFileSync(path.join(MODALS, "dialog-modal.html"), "utf8"),
+      readPagePart("modals/layout-designer-modal.html"),
+      readPagePart("modals/dialog-modal.html"),
     ].join("\n");
     initializeDialogModals();
     const delay = EffectTypeRegistry.resolve("delay_digital");

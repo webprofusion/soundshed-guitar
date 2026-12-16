@@ -18,6 +18,7 @@ import { buildInstalledToneSharingLookup } from "./presetLinks.js";
 import { requestBrowseReload } from "./refresh.js";
 import { SHOW_TONE_SHARING_STATS, browseCollections, browseState, previewState, storageKeys } from "./state.js";
 import type { ToneSharingItem, ToneSharingPack, ToneSharingRow } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 let communitySearchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -74,7 +75,7 @@ export async function renderFeedRows(rows: ToneSharingRow[], requestVersion = br
   const adminEditTools = adminTools && browseState.mode !== "mine";
 
   if (!rows.length) {
-    feed.innerHTML = `<div class="tone-sharing-status">No content yet. Publish the first tone.</div>`;
+    feed.innerHTML = `<div class="tone-sharing-status">${trHtml("library.noContentYetPublishThe")}</div>`;
     updateBrowseFooter();
     return;
   }
@@ -123,19 +124,19 @@ export async function renderFeedRows(rows: ToneSharingRow[], requestVersion = br
               ? [`<span class="tone-sharing-meta-chip">${safeTypeLabel}</span>`]
               : []),
             ...(item.kind === "item"
-              ? [`<span class="tone-sharing-meta-chip">${formatCompactMetric(itemDownloadCount)} downloads</span>`]
+              ? [`<span class="tone-sharing-meta-chip">${trHtml("common.downloads", { downloadsCount: formatCompactMetric(itemDownloadCount) })}</span>`]
               : []),
           ];
           const creatorDisplayName = typeof item.creatorDisplayName === "string" ? item.creatorDisplayName.trim() : "";
           const creatorLineLabel = creatorDisplayName && creatorHandle && creatorDisplayName !== creatorHandle
             ? `${creatorDisplayName} (${creatorHandle})`
-            : (creatorDisplayName || creatorHandle || (creatorAvatarUrl ? "Creator" : ""));
+            : (creatorDisplayName || creatorHandle || (creatorAvatarUrl ? tr("common.creator") : ""));
           const safeCreatorLineLabel = escapeHtml(creatorLineLabel);
           const safeCreatorAvatarUrl = creatorAvatarUrl ? escapeHtml(creatorAvatarUrl) : "";
           const showCreatorIdentity = Boolean(creatorLineLabel || creatorAvatarUrl);
           const creatorIdentityMarkup = showCreatorIdentity
             ? `<div class="tone-sharing-card-creator">`
-              + `${creatorAvatarUrl ? `<img class="tone-sharing-card-creator-avatar" src="${safeCreatorAvatarUrl}" alt="Creator avatar" loading="lazy" />` : ""}`
+              + `${creatorAvatarUrl ? `<img class="tone-sharing-card-creator-avatar" src="${safeCreatorAvatarUrl}" alt="${trHtml("common.creatorAvatar")}" loading="lazy" />` : ""}`
               + `${creatorLineLabel ? `<span class="tone-sharing-card-creator-handle">${safeCreatorLineLabel}</span>` : ""}`
               + `</div>`
             : "";
@@ -149,13 +150,13 @@ export async function renderFeedRows(rows: ToneSharingRow[], requestVersion = br
           // Only the creator's own lists and the admin's carry a note; public listings never do.
           const moderationNoteText = item.moderationNote?.notes?.trim() ?? "";
           const moderationNoteMarkup = moderationNoteText
-            ? `<div class="tone-sharing-card-moderation-note"><span class="tone-sharing-card-moderation-note-label">Moderator</span>${escapeHtml(moderationNoteText)}</div>`
+            ? `<div class="tone-sharing-card-moderation-note"><span class="tone-sharing-card-moderation-note-label">${trHtml("toneSharing.moderator")}</span>${escapeHtml(moderationNoteText)}</div>`
             : "";
           const itemStats = SHOW_TONE_SHARING_STATS && item.kind === "item"
             ? [
-                `<span class="tone-sharing-card-stat"><span class="tone-sharing-card-stat-label">Fav</span><strong>${formatCompactMetric(item.favoriteCount)}</strong></span>`,
-                `<span class="tone-sharing-card-stat"><span class="tone-sharing-card-stat-label">Rating</span><strong>${typeof item.averageRating === "number" && Number.isFinite(item.averageRating) ? `${item.averageRating.toFixed(1)}/5` : "--"}</strong></span>`,
-                `<span class="tone-sharing-card-stat"><span class="tone-sharing-card-stat-label">Votes</span><strong>${formatCompactMetric(item.ratingCount)}</strong></span>`,
+                `<span class="tone-sharing-card-stat"><span class="tone-sharing-card-stat-label">${trHtml("common.fav")}</span><strong>${formatCompactMetric(item.favoriteCount)}</strong></span>`,
+                `<span class="tone-sharing-card-stat"><span class="tone-sharing-card-stat-label">${trHtml("common.rating")}</span><strong>${typeof item.averageRating === "number" && Number.isFinite(item.averageRating) ? `${item.averageRating.toFixed(1)}/5` : "--"}</strong></span>`,
+                `<span class="tone-sharing-card-stat"><span class="tone-sharing-card-stat-label">${trHtml("toneSharing.votes")}</span><strong>${formatCompactMetric(item.ratingCount)}</strong></span>`,
               ].join("")
             : "";
           const displayTags = item.kind === "item" ? getToneSharingDisplayTags(item.tags) : [];
@@ -167,14 +168,14 @@ export async function renderFeedRows(rows: ToneSharingRow[], requestVersion = br
             : "";
           const actionsMarkup = item.kind === "item"
             ? `
-                        ${renderToneIconButton({ kind: "action", value: "view", icon: "view", label: "View preset details" })}
-                        ${renderToneIconButton({ kind: "action", value: "preview", icon: "preview", label: isPreviewing ? "Previewing preset" : "Preview preset", active: isPreviewing })}
-                        ${renderToneIconButton({ kind: "action", value: "download", icon: "download", label: isInstalled ? "Preset already installed" : "Download preset", primary: true, disabled: isInstalled })}
-                        ${renderToneIconButton({ kind: "action", value: "share", icon: "share", label: "Share preset" })}`
+                        ${renderToneIconButton({ kind: "action", value: "view", icon: "view", label: tr("common.viewPresetDetails") })}
+                        ${renderToneIconButton({ kind: "action", value: "preview", icon: "preview", label: isPreviewing ? tr("common.previewingPreset") : tr("common.previewPreset"), active: isPreviewing })}
+                        ${renderToneIconButton({ kind: "action", value: "download", icon: "download", label: isInstalled ? tr("toneSharing.presetAlreadyInstalled") : tr("common.downloadPreset"), primary: true, disabled: isInstalled })}
+                        ${renderToneIconButton({ kind: "action", value: "share", icon: "share", label: tr("common.sharePreset") })}`
             : `
-                        ${renderToneIconButton({ kind: "action", value: "view", icon: "view", label: "Open pack" })}
-                        ${renderToneIconButton({ kind: "action", value: "download", icon: "download", label: isInstalled ? "Pack already installed" : "Download pack", primary: true, disabled: isInstalled })}
-                        ${renderToneIconButton({ kind: "action", value: "share", icon: "share", label: "Share pack" })}`;
+                        ${renderToneIconButton({ kind: "action", value: "view", icon: "view", label: tr("common.openPack") })}
+                        ${renderToneIconButton({ kind: "action", value: "download", icon: "download", label: isInstalled ? tr("toneSharing.packAlreadyInstalled") : tr("common.downloadPack"), primary: true, disabled: isInstalled })}
+                        ${renderToneIconButton({ kind: "action", value: "share", icon: "share", label: tr("common.sharePack") })}`;
           return `
                   <div class="${escapeHtml(cardClass)}${isPreviewing ? " is-previewing" : ""}" data-kind="${item.kind}" data-id="${itemId}" data-title="${safeTitle}"${styleAttr}${lazyThumbAttr}>
                     <div class="tone-sharing-card-item-content">
@@ -192,9 +193,9 @@ export async function renderFeedRows(rows: ToneSharingRow[], requestVersion = br
                     </div>
                     <div class="tone-sharing-card-item-actions">
                       ${actionsMarkup}
-                      ${reviewMode ? `${renderToneIconButton({ kind: "action", value: "approve", icon: "approve", label: "Approve", primary: true })}${renderToneIconButton({ kind: "action", value: "reject", icon: "reject", label: "Reject" })}` : ""}
-                      ${browseState.mode === "mine" && item.kind === "pack" ? renderToneIconButton({ kind: "action", value: "edit-pack", icon: "edit", label: "Edit pack" }) : ""}
-                      ${browseState.mode === "mine" ? renderToneIconButton({ kind: "action", value: "delete", icon: "delete", label: "Delete" }) : ""}
+                      ${reviewMode ? `${renderToneIconButton({ kind: "action", value: "approve", icon: "approve", label: tr("common.approve"), primary: true })}${renderToneIconButton({ kind: "action", value: "reject", icon: "reject", label: tr("common.reject") })}` : ""}
+                      ${browseState.mode === "mine" && item.kind === "pack" ? renderToneIconButton({ kind: "action", value: "edit-pack", icon: "edit", label: tr("toneSharing.editPack") }) : ""}
+                      ${browseState.mode === "mine" ? renderToneIconButton({ kind: "action", value: "delete", icon: "delete", label: tr("common.delete") }) : ""}
                       ${renderAdminActionMenu({ canFeature: adminTools && canFeature(item.moderationStatus), featured: Boolean(item.featured), canEdit: adminEditTools, canDelete: adminEditTools })}
                     </div>
                   </div>
@@ -228,14 +229,14 @@ export function updateActiveSharedFilter(): void {
 
   if (!browseState.activeSharedTarget) {
     container.classList.add("tone-sharing-active-filter--hidden");
-    label.textContent = "Filtered to a shared tone.";
+    label.textContent = tr("common.filteredToASharedTone");
     return;
   }
 
   container.classList.remove("tone-sharing-active-filter--hidden");
   label.textContent = browseState.activeSharedTarget.kind === "pack"
-    ? `Filtered to shared pack ${browseState.activeSharedTarget.id}`
-    : `Filtered to shared preset ${browseState.activeSharedTarget.id}`;
+    ? tr("toneSharing.filteredToSharedPack", { activeSharedTarget: browseState.activeSharedTarget.id })
+    : tr("toneSharing.filteredToSharedPreset", { activeSharedTarget: browseState.activeSharedTarget.id });
 }
 
 export function updateBrowseFooter(): void {
@@ -258,12 +259,12 @@ export function updateBrowseFooter(): void {
     prevButton.disabled = false;
     button.disabled = false;
     nextButton.disabled = false;
-    button.textContent = "Load More";
+    button.textContent = tr("common.loadMore");
     return;
   }
 
   footer.classList.remove("tone-sharing-feed-footer--hidden");
-  const loadingLabel = browseCollections.loadingMore ? "Loading..." : "Load More";
+  const loadingLabel = browseCollections.loadingMore ? tr("common.loading2") : tr("common.loadMore");
   button.textContent = loadingLabel;
 
   const loadedCount = browseState.mode === "items" ? browseCollections.items.length : browseCollections.packs.length;
@@ -273,10 +274,10 @@ export function updateBrowseFooter(): void {
     nextButton.classList.remove("tone-sharing-feed-footer-btn--hidden");
     prevButton.disabled = browseCollections.loadingMore || browseCollections.page <= 1;
     nextButton.disabled = browseCollections.loadingMore || !browseCollections.hasMore;
-    prevButton.textContent = browseCollections.loadingMore ? "Loading..." : "Previous";
-    nextButton.textContent = browseCollections.loadingMore ? "Loading..." : "Next";
+    prevButton.textContent = browseCollections.loadingMore ? tr("common.loading2") : tr("common.previous");
+    nextButton.textContent = browseCollections.loadingMore ? tr("common.loading2") : tr("common.next");
     label.textContent = loadedCount > 0
-      ? `Page ${browseCollections.page}${browseCollections.hasMore ? "" : " · end of results"}`
+      ? tr("common.page2", { page: browseCollections.page, totalPages: browseCollections.hasMore ? "" : " · end of results" })
       : "";
     return;
   }
@@ -289,7 +290,7 @@ export function updateBrowseFooter(): void {
   label.textContent = browseCollections.hasMore
     ? `${loadedCount} loaded`
     : loadedCount > 0
-      ? `${loadedCount} loaded, end of results`
+      ? tr("toneSharing.loadedEndOfResults", { loadedCount })
       : "";
 }
 
@@ -312,7 +313,7 @@ export async function renderStandardBrowseCollection(): Promise<void> {
     if (!items.length && searching) {
       const feed = element<HTMLElement>("tone-sharing-feed");
       if (feed) {
-        feed.innerHTML = `<div class="tone-sharing-status">No community presets match${browseState.searchQuery.trim() ? ` "${escapeHtml(browseState.searchQuery.trim())}"` : ""}${browseState.tagFilter ? ` with the tag "${escapeHtml(browseState.tagFilter)}"` : ""}.</div>`;
+        feed.innerHTML = `<div class="tone-sharing-status">${trHtml("toneSharing.noCommunityPresetsMatch", { searchQuery: browseState.searchQuery.trim() ? ` "${escapeHtml(browseState.searchQuery.trim())}"` : "", tagFilter: browseState.tagFilter ? trHtml("toneSharing.withTheTag", { tagFilter: escapeHtml(browseState.tagFilter) }) : "" })}</div>`;
       }
       updateBrowseFooter();
       return;
@@ -321,14 +322,14 @@ export async function renderStandardBrowseCollection(): Promise<void> {
     // Presets opens on the featured packs over the community presets; a search replaces both.
     const rows = searching ? [] : [...browseCollections.featuredRows];
     if (items.length > 0) {
-      rows.push(buildSingleRow(searching ? "Search Results" : "Community Presets", items, "item"));
+      rows.push(buildSingleRow(searching ? tr("common.searchResults") : tr("common.communityPresets"), items, "item"));
     }
     await renderFeedRows(rows);
     return;
   }
 
   if (browseState.mode === "packs") {
-    await renderFeedRows([buildSingleRow("Latest Packs", browseCollections.packs, "pack")]);
+    await renderFeedRows([buildSingleRow(tr("common.latestPacks"), browseCollections.packs, "pack")]);
   }
 }
 
@@ -551,7 +552,7 @@ export function scheduleCommunitySearch(delay = 250): void {
   resetBrowseCollections();
   const version = browseState.requestVersion;
   const feed = element<HTMLElement>("tone-sharing-feed");
-  if (feed) feed.innerHTML = '<div class="tone-sharing-status" role="status">Searching...</div>';
+  if (feed) feed.innerHTML = '<div class="tone-sharing-status" role="status">' + trHtml("common.searching2") + '</div>';
   updateBrowseFooter();
   communitySearchTimer = setTimeout(() => {
     if (version !== browseState.requestVersion || browseState.mode !== "items" || browseState.activeSharedTarget !== null) return;

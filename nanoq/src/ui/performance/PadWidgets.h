@@ -6,6 +6,7 @@
 // builder's are `compact`, sized for a column: smaller type, the steps only their arrows, and a
 // pad's clear button at its top right where the save button would be.
 
+#include "ui/UiText.h"
 #include "ui/shell/Shell.h"
 #include "ui/widgets/ControlSkin.h"
 
@@ -65,7 +66,7 @@ class PerformancePad final : public Pressable
     {
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::ListItem;
-        info.name = NameOr("Pad " + std::to_string(mNumber));
+        info.name = NameOr(Tr("common.pad", {{"index", mNumber}}));
         info.value = effect ? mName + ", " + effect->sub : mState == State::Empty ? std::string("empty") : mName;
         info.selected = mState == State::Current;
         return info;
@@ -186,7 +187,7 @@ class PerformancePad final : public Pressable
         const float textWidth = textRight - b.left - inset;
         // As large as the pad's height allows, smaller (down to 15, 12 compact) before a long name
         // is cut short.
-        const std::string name = mState == State::Empty && !effect ? std::string("Empty Path") : mName;
+        const std::string name = mState == State::Empty && !effect ? std::string(Tr("common.emptyPath")) : mName;
         const float smallest = compact ? 12.0f : 15.0f;
         float nameSize = compact ? 15.0f : std::clamp(b.height() * 0.16f, 17.0f, 24.5f);
 
@@ -200,11 +201,12 @@ class PerformancePad final : public Pressable
         FillText(cnv, Ellipsize(cnv, name, nameFont, textWidth), nameFont,
                  mState == State::Empty ? mTheme.TextSecondary() : mTheme.Text(),
                  el::rect{b.left + inset, b.bottom - foot - nameSize * 1.4f, textRight, b.bottom - foot}, HAlign::Left);
-        const std::string sub = effect                      ? Upper(effect->sub)
-                                : mState == State::Current  ? "CURRENT"
-                                : mState == State::Loadable ? (compact ? "DRAG TO MOVE" : "TAP TO LOAD")
-                                : compact                   ? "DROP A PRESET"
-                                                            : "ASSIGN IN SETLIST";
+        const std::string sub = effect                     ? Upper(effect->sub)
+                                : mState == State::Current ? TrUpper("common.current")
+                                : mState == State::Loadable
+                                    ? (compact ? TrUpper("setlist.dragToMove") : TrUpper("setlist.tapToLoad"))
+                                : compact ? TrUpper("setlist.dropAPreset")
+                                          : TrUpper("setlist.assignInSetlist");
         FillText(
             cnv, sub, Font(Weight::SemiBold).size(compact ? 9.5f : 11.0f),
             mState == State::Current ? CurrentInk(mTheme) : mTheme.TextSecondary(),
@@ -358,7 +360,7 @@ class BankStep final : public Pressable
     [[nodiscard]] AccessInfo Describe() const override
     {
         AccessInfo info = Pressable::Describe();
-        info.name = NameOr(std::string(mUp ? "Next bank, " : "Previous bank, ") + mLabel);
+        info.name = NameOr(std::string(mUp ? Tr("app.nextBank") : Tr("app.previousBank")) + mLabel);
         return info;
     }
 
@@ -496,7 +498,8 @@ class BankCurrent final : public el::element, public Drawn
             cnv.stroke_style(mHover ? mTheme.Accent() : mTheme.BorderStrong());
             cnv.line_width(1.0f);
             cnv.stroke_round_rect(e.inset(0.5f, 0.5f), e.height() * 0.5f);
-            FillText(cnv, "Edit", Font(Weight::SemiBold).size(11.0f), mTheme.TextSecondary(), e, HAlign::Centre);
+            FillText(cnv, Tr("common.edit"), Font(Weight::SemiBold).size(11.0f), mTheme.TextSecondary(), e,
+                     HAlign::Centre);
         }
     }
 

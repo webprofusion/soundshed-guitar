@@ -1,0 +1,23 @@
+{
+  "strings": {
+    "plain": "Too short to loop.",
+    "quoted": "You already have a pack called \"{title}\".",
+    "order": "{done} of {total}: {name}",
+    "twice": "{name} and {name}",
+    "models": { "one": "{count} model is missing", "other": "{count} models are missing" },
+    "named": { "one": "Saved {count} preset to {folder}", "other": "Saved {count} presets to {folder}" }
+  },
+  "cases": [
+    { "key": "plain", "args": {}, "text": "Too short to loop." },
+    { "key": "quoted", "args": { "title": "Café {count} $& \\1" }, "text": "You already have a pack called \"Café {count} $& \\1\"." },
+    { "key": "order", "args": { "name": "Riff", "total": 12, "done": 3 }, "text": "3 of 12: Riff" },
+    { "key": "twice", "args": { "name": "A" }, "text": "A and A" },
+    { "key": "order", "args": { "done": 3 }, "text": "3 of {total}: {name}" },
+    { "key": "models", "args": { "count": 1 }, "text": "1 model is missing" },
+    { "key": "models", "args": { "count": 0 }, "text": "0 models are missing" },
+    { "key": "models", "args": { "count": 21 }, "text": "21 models are missing" },
+    { "key": "named", "args": { "count": 1, "folder": "Live" }, "text": "Saved 1 preset to Live" },
+    { "key": "named", "args": { "count": "1", "folder": "Live" }, "text": "Saved 1 preset to Live" },
+    { "key": "no.such.key", "args": {}, "text": "no.such.key" }
+  ]
+}

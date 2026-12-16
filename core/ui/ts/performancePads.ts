@@ -27,6 +27,7 @@ import {
 } from "./setlistPads/actions.js";
 import { renderSetlistBankView } from "./setlistPads/view.js";
 import { AppSetting } from "./generated/appConfig.js";
+import { tr, trHtml } from "./i18n.js";
 
 type PerformancePadMode = "setlist" | "effects";
 type PerformancePadCount = 4 | 6 | 8;
@@ -154,7 +155,7 @@ function setPadCount(nextCount: PerformancePadCount): void {
 function startEditingSetlist(): void {
   const setlist = getActiveSetlist();
   if (!setlist) {
-    showNotification("No setlist selected", "Create a setlist before editing it.");
+    showNotification(tr("setlist.noSetlistSelected"), tr("setlist.createASetlistBeforeEditing"));
     return;
   }
   editingSetlistId = setlist.id;
@@ -247,20 +248,20 @@ function toggleEffectPad(padIndex: number): void {
   }
   const preset = getActivePresetForRender();
   if (!preset?.id) {
-    showNotification("No active preset", "Load a preset before using effect pads.");
+    showNotification(tr("common.noActivePreset"), tr("setlist.loadAPresetBeforeUsing"));
     return;
   }
   const assignment = getAssignmentForPad(preset.id, padIndex);
   if (!assignment) {
     draftPadIndex = padIndex;
-    showNotification("Pad is unassigned", "Choose an effect below and press Assign.");
+    showNotification(tr("setlist.padIsUnassigned"), tr("setlist.chooseAnEffectBelowAnd"));
     renderPerformancePads();
     return;
   }
 
   const node = getAssignedNode(preset, assignment);
   if (!node) {
-    showNotification("Assigned effect missing", "Reassign this pad to a node in the current chain.");
+    showNotification(tr("setlist.assignedEffectMissing"), tr("setlist.reassignThisPadToA"));
     renderPerformancePads();
     return;
   }
@@ -275,7 +276,7 @@ function assignDraftPad(): void {
   }
   const preset = getActivePresetForRender();
   if (!preset?.id) {
-    showNotification("No active preset", "Load a preset before assigning effect pads.");
+    showNotification(tr("common.noActivePreset"), tr("setlist.loadAPresetBeforeAssigning"));
     return;
   }
   const nodes = getAssignableNodes(preset);
@@ -284,7 +285,7 @@ function assignDraftPad(): void {
     ?? nodes[0]
     ?? null;
   if (!node) {
-    showNotification("No assignable effects", "Add a toggleable effect to the signal chain first.");
+    showNotification(tr("setlist.noAssignableEffects"), tr("setlist.addAToggleableEffectTo"));
     return;
   }
 
@@ -298,7 +299,7 @@ function assignDraftPad(): void {
     .filter((assignment) => assignment.padIndex !== draftPadIndex);
   next.push(nextAssignment);
   setPresetAssignments(preset.id, next);
-  showNotification("Pad assigned", `Pad ${draftPadIndex + 1}: ${nextAssignment.label}`);
+  showNotification(tr("setlist.padAssigned"), tr("setlist.pad", { draftPadIndex: draftPadIndex + 1, label: nextAssignment.label }));
   renderPerformancePads();
 }
 
@@ -348,17 +349,17 @@ function renderHeader(): string {
   return `
     <header class="performance-pad-header">
       ${showSetlistActions ? `
-        <div class="performance-header-actions" aria-label="Setlist actions">
-          ${showAddAction ? renderHeaderActionButton("add-setlist", "Add bank") : ""}
+        <div class="performance-header-actions" aria-label="${trHtml("setlist.setlistActions")}">
+          ${showAddAction ? renderHeaderActionButton("add-setlist", tr("setlist.addBank")) : ""}
         </div>
       ` : '<div class="performance-header-actions" aria-hidden="true"></div>'}
-      <div class="performance-pad-controls" aria-label="Performance pad controls">
-        <div class="performance-mode-switch" role="group" aria-label="Pad mode">
-          ${renderModeButton("setlist", "Setlist")}
-          ${areEffectsPerformancePadsEnabled() ? renderModeButton("effects", "Effects") : ""}
+      <div class="performance-pad-controls" aria-label="${trHtml("setlist.performancePadControls")}">
+        <div class="performance-mode-switch" role="group" aria-label="${trHtml("setlist.padMode")}">
+          ${renderModeButton("setlist", tr("common.setlist"))}
+          ${areEffectsPerformancePadsEnabled() ? renderModeButton("effects", tr("common.effects")) : ""}
         </div>
         <label class="performance-pad-count">
-          <span>Pads</span>
+          <span>${trHtml("setlist.pads")}</span>
           <select id="performance-pad-count-select" class="themed-select">
             ${VALID_PAD_COUNTS.map((count) => `<option value="${count}"${count === padCount ? " selected" : ""}>${count}</option>`).join("")}
           </select>
@@ -406,7 +407,7 @@ function renderEffectAssignmentPanel(preset: Preset | null): string {
   if (!preset) {
     return `
       <div class="performance-assignment-panel is-empty">
-        Load a preset to assign effects to pads.
+        ${trHtml("setlist.loadAPresetToAssign")}
       </div>
     `;
   }
@@ -414,34 +415,34 @@ function renderEffectAssignmentPanel(preset: Preset | null): string {
   if (!nodes.length) {
     return `
       <div class="performance-assignment-panel is-empty">
-        Add a toggleable effect to the active chain before assigning pads.
+        ${trHtml("setlist.addAToggleableEffectToThe")}
       </div>
     `;
   }
 
   return `
-    <div class="performance-assignment-panel" aria-label="Effect pad assignment">
+    <div class="performance-assignment-panel" aria-label="${trHtml("setlist.effectPadAssignment")}">
       <label>
-        <span>Pad</span>
+        <span>${trHtml("setlist.pad2")}</span>
         <select id="performance-assign-pad" class="themed-select">
-          ${Array.from({ length: padCount }, (_, index) => `<option value="${index}"${index === draftPadIndex ? " selected" : ""}>Pad ${index + 1}</option>`).join("")}
+          ${Array.from({ length: padCount }, (_, index) => `<option value="${index}"${index === draftPadIndex ? " selected" : ""}>${trHtml("common.pad", { index: index + 1 })}</option>`).join("")}
         </select>
       </label>
       <label>
-        <span>Effect type</span>
+        <span>${trHtml("setlist.effectType")}</span>
         <select id="performance-assign-effect-type" class="themed-select">
           ${typeOptions.map(([type, label]) => `<option value="${escapeHtml(type)}"${type === draftEffectType ? " selected" : ""}>${escapeHtml(label)}</option>`).join("")}
         </select>
       </label>
       <label>
-        <span>Node</span>
+        <span>${trHtml("common.node")}</span>
         <select id="performance-assign-node" class="themed-select">
           ${nodeOptions.map((node) => `<option value="${escapeHtml(node.id)}"${node.id === draftNodeId ? " selected" : ""}>${escapeHtml(getNodeLabel(node))}</option>`).join("")}
         </select>
       </label>
       <div class="performance-assignment-actions">
-        <button class="performance-assign-btn" type="button" data-performance-action="assign-effect">Assign</button>
-        <button class="performance-clear-btn" type="button" data-performance-action="clear-effect">Clear Pad</button>
+        <button class="performance-assign-btn" type="button" data-performance-action="assign-effect">${trHtml("setlist.assign")}</button>
+        <button class="performance-clear-btn" type="button" data-performance-action="clear-effect">${trHtml("setlist.clearPad")}</button>
       </div>
     </div>
   `;
@@ -450,13 +451,13 @@ function renderEffectAssignmentPanel(preset: Preset | null): string {
 function renderEffectsMode(): string {
   const preset = getActivePresetForRender();
   const presetId = preset?.id ?? "";
-  const presetName = preset?.name ?? "No preset loaded";
+  const presetName = preset?.name ?? tr("setlist.noPresetLoaded");
   const padHtml = Array.from({ length: padCount }, (_, padIndex) => {
     const assignment = presetId ? getAssignmentForPad(presetId, padIndex) : null;
     const node = preset && assignment ? getAssignedNode(preset, assignment) : null;
     const missing = Boolean(assignment && !node);
     const on = Boolean(node && !isNodeBypassed(node));
-    const assignedLabel = node ? getNodeLabel(node) : assignment?.label || "Unassigned";
+    const assignedLabel = node ? getNodeLabel(node) : assignment?.label || tr("common.unassigned");
     return `
       <button
         class="performance-pad performance-effect-pad${assignment ? " is-assigned" : " is-empty"}${on ? " is-on" : " is-off"}${missing ? " is-missing" : ""}${padIndex === draftPadIndex ? " is-editing" : ""}"
@@ -467,17 +468,17 @@ function renderEffectsMode(): string {
       >
         <span class="performance-pad-number">${padIndex + 1}</span>
         <span class="performance-pad-main">${escapeHtml(assignedLabel)}</span>
-        <span class="performance-pad-sub">${missing ? "Missing" : assignment ? (on ? "On" : "Off") : "Tap to assign"}</span>
+        <span class="performance-pad-sub">${missing ? trHtml("common.missing") : assignment ? (on ? trHtml("common.on2") : trHtml("common.off")) : trHtml("setlist.tapToAssign")}</span>
       </button>
     `;
   }).join("");
 
   return `
-    <section class="performance-pad-mode performance-pad-mode-effects" aria-label="Effect bypass pads">
+    <section class="performance-pad-mode performance-pad-mode-effects" aria-label="${trHtml("setlist.effectBypassPads")}">
       <div class="performance-effect-context">
-        <span>Active preset</span>
+        <span>${trHtml("setlist.activePreset")}</span>
         <strong>${escapeHtml(presetName)}</strong>
-        <small>Tap assigned pads to toggle bypass. Use assignment controls for the selected pad.</small>
+        <small>${trHtml("setlist.tapAssignedPadsToToggle")}</small>
       </div>
       <div class="performance-pad-grid performance-pad-grid-${padCount}">${padHtml}</div>
       ${renderEffectAssignmentPanel(preset ? clonePreset(preset) : null)}
@@ -637,7 +638,7 @@ function handleAssignPointerUp(event: PointerEvent): void {
     if (existingPresetId) {
       selectSetlistPad(slotIndex);
     }
-    showNotification("Hold to assign", "Press and hold the save button to assign the current preset to this pad.");
+    showNotification(tr("setlist.holdToAssign"), tr("setlist.pressAndHoldTheSave"));
   }
 }
 

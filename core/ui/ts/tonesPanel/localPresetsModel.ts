@@ -6,6 +6,7 @@
 
 import { presetNameCollator, sortPresetsAlphabetically } from "../presets/sorting.js";
 import type { Preset, PresetFolder } from "../types.js";
+import { tr } from "../i18n.js";
 
 export type LocalPresetSort = "name" | "rating";
 
@@ -80,5 +81,5 @@ export function flattenPresetFolders(folders: PresetFolder[], depth = 0): LocalF
 /** "12 presets", or "3 of 12 presets" when a search or a tag has narrowed them. */
 export function describePresetCount(shown: number, inFolder: number): string {
   const noun = inFolder === 1 ? "preset" : "presets";
-  return shown === inFolder ? `${inFolder} ${noun}` : `${shown} of ${inFolder} ${noun}`;
+  return shown === inFolder ? `${inFolder} ${noun}` : tr("common.of2", { shown, inFolder, noun });
 }

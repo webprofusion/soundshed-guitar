@@ -2,6 +2,7 @@
 
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/ChainLayout.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/NodeLabels.h"
@@ -139,10 +140,11 @@ void Shell::OpenNodeMenu(const std::string& nodeId, bool fromEditor)
 
         if (isInput)
         {
-            items.push_back({"Add effect at the start...", false, false, [this, nodeId] { OpenEffectPicker(nodeId); }});
+            items.push_back(
+                {Tr("app.addEffectAtTheStart"), false, false, [this, nodeId] { OpenEffectPicker(nodeId); }});
         }
 
-        OpenMenu(isInput ? "Input" : "Output", std::move(items));
+        OpenMenu(isInput ? Tr("common.input") : Tr("common.output"), std::move(items));
         return;
     }
 
@@ -160,27 +162,28 @@ void Shell::OpenNodeMenu(const std::string& nodeId, bool fromEditor)
         {
             if (item->collapsible)
             {
-                items.push_back({"Back to one lane", false, false,
+                items.push_back({Tr("effects.backToOneLane"), false, false,
                                  [&commands, splitter = item->splitNodeId] { commands.CollapseSplit(splitter); }});
             }
 
             if (!item->joinNodeId.empty())
             {
-                items.push_back({"Add effect after the blend...", false, false,
+                items.push_back({Tr("app.addEffectAfterTheBlend"), false, false,
                                  [this, join = item->joinNodeId] { OpenEffectPicker(join); }});
             }
         }
 
         if (guitarfx::uiclient::IsSplitterType(node->type))
         {
-            items.insert(items.begin(), {"Show branches", false, false, [this, nodeId] { SelectNode(nodeId); }});
+            items.insert(items.begin(), {Tr("app.showBranches"), false, false, [this, nodeId] { SelectNode(nodeId); }});
         }
         else
         {
-            items.insert(items.begin(), {"Show branch levels", false, false, [this, nodeId] { SelectNode(nodeId); }});
+            items.insert(items.begin(),
+                         {Tr("app.showBranchLevels"), false, false, [this, nodeId] { SelectNode(nodeId); }});
         }
 
-        OpenMenu("Parallel lanes", std::move(items));
+        OpenMenu(Tr("app.parallelLanes"), std::move(items));
         return;
     }
 
@@ -188,15 +191,15 @@ void Shell::OpenNodeMenu(const std::string& nodeId, bool fromEditor)
 
     if (!fromEditor)
     {
-        items.push_back({"Show controls", false, false, [this, nodeId] { SelectNode(nodeId); }});
+        items.push_back({Tr("app.showControls"), false, false, [this, nodeId] { SelectNode(nodeId); }});
     }
 
-    items.push_back({node->enabled ? "Turn off" : "Turn on", false, false,
+    items.push_back({node->enabled ? Tr("app.turnOff") : Tr("app.turnOn"), false, false,
                      [&commands, nodeId, bypass = node->enabled] { commands.SetNodeBypassed(nodeId, bypass); }});
 
     if (!MoveTarget(nodeId, -1).empty())
     {
-        items.push_back({"Move earlier", false, false, [this, nodeId] {
+        items.push_back({Tr("common.moveEarlier"), false, false, [this, nodeId] {
                              if (const auto t = MoveTarget(nodeId, -1); !t.empty())
                              {
                                  mSession.Commands().MoveNode(nodeId, t);
@@ -206,7 +209,7 @@ void Shell::OpenNodeMenu(const std::string& nodeId, bool fromEditor)
 
     if (!MoveTarget(nodeId, 1).empty())
     {
-        items.push_back({"Move later", false, false, [this, nodeId] {
+        items.push_back({Tr("common.moveLater"), false, false, [this, nodeId] {
                              if (const auto t = MoveTarget(nodeId, 1); !t.empty())
                              {
                                  mSession.Commands().MoveNode(nodeId, t);
@@ -218,22 +221,22 @@ void Shell::OpenNodeMenu(const std::string& nodeId, bool fromEditor)
         guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects))
     {
         const std::string compId = node->type.substr(std::string("composite:").size());
-        items.push_back({"Edit Composite\xE2\x80\xA6", false, false, [this, compId] { OpenCompositeForEdit(compId); }});
+        items.push_back({Tr("app.editComposite"), false, false, [this, compId] { OpenCompositeForEdit(compId); }});
     }
 
-    items.push_back({"Replace with...", false, false, [this, nodeId] { OpenEffectPicker({}, nodeId); }});
-    items.push_back({"Rename...", false, false, [this, nodeId] { RenameNodeWithPrompt(nodeId); }});
+    items.push_back({Tr("app.replaceWith"), false, false, [this, nodeId] { OpenEffectPicker({}, nodeId); }});
+    items.push_back({Tr("common.rename2"), false, false, [this, nodeId] { RenameNodeWithPrompt(nodeId); }});
 
     if (!node->title.empty())
     {
         items.push_back(
-            {"Use the automatic name", false, false, [&commands, nodeId] { commands.RenameNode(nodeId, {}); }});
+            {Tr("app.useTheAutomaticName"), false, false, [&commands, nodeId] { commands.RenameNode(nodeId, {}); }});
     }
 
-    items.push_back({"Add effect after...", false, false, [this, nodeId] { OpenEffectPicker(nodeId); }});
-    items.push_back({"Remove...", false, false, [this, nodeId, name] {
-                         OpenConfirm("Remove effect", "Remove " + name + " from this preset?", "Remove",
-                                     [this, nodeId] {
+    items.push_back({Tr("app.addEffectAfter"), false, false, [this, nodeId] { OpenEffectPicker(nodeId); }});
+    items.push_back({Tr("app.remove"), false, false, [this, nodeId, name] {
+                         OpenConfirm(Tr("common.removeEffect"), Tr("app.removeFromThisPreset", {{"name", name}}),
+                                     Tr("common.remove"), [this, nodeId] {
                                          if (mSelectedNode == nodeId)
                                          {
                                              mSelectedNode.clear();
@@ -276,17 +279,17 @@ void Shell::OpenAddMenu(el::rect anchor)
 {
     const bool isComp = mState.activePreset && mState.activePreset->composite.has_value();
     std::vector<MenuItem> items{
-        {"Add FX\xE2\x80\xA6", false, false, [this] { OpenEffectPicker(LastNodeBeforeOutput()); }},
+        {Tr("common.addFx"), false, false, [this] { OpenEffectPicker(LastNodeBeforeOutput()); }},
     };
 
     if (!isComp)
     {
-        items.push_back({"Add Scene\xE2\x80\xA6", false, false, [this] { mSession.Commands().AddScene(); }});
+        items.push_back({Tr("app.addScene"), false, false, [this] { mSession.Commands().AddScene(); }});
 
         if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects))
         {
             items.push_back(
-                {"Create Composite Effect\xE2\x80\xA6", false, false, [this] { SaveCurrentPresetAsComposite(); }});
+                {Tr("presets.createCompositeEffect"), false, false, [this] { SaveCurrentPresetAsComposite(); }});
         }
     }
 
@@ -314,12 +317,12 @@ void Shell::OpenPresetMenu(std::optional<el::rect> anchor)
     {
         if (mPresetTrail.CanGoBack())
         {
-            items.push_back({"Back to previous preset", false, false, [this] { StepPresetTrail(-1); }});
+            items.push_back({Tr("app.backToPreviousPreset"), false, false, [this] { StepPresetTrail(-1); }});
         }
 
         if (mPresetTrail.CanGoForward())
         {
-            items.push_back({"Forward to next preset", false, false, [this] { StepPresetTrail(1); }});
+            items.push_back({Tr("app.forwardToNextPreset"), false, false, [this] { StepPresetTrail(1); }});
         }
     }
 
@@ -328,22 +331,22 @@ void Shell::OpenPresetMenu(std::optional<el::rect> anchor)
         // Save over it only where the toolbar's Save would; Save As copies any preset.
         if (canModify)
         {
-            items.push_back({"Save", false, false, [this] { SaveActivePreset(false); }});
+            items.push_back({Tr("common.save"), false, false, [this] { SaveActivePreset(false); }});
         }
 
-        items.push_back({"Save as new preset...", false, false, [this] { SaveActivePreset(true); }});
+        items.push_back({Tr("app.saveAsNewPreset"), false, false, [this] { SaveActivePreset(true); }});
 
         if (canModify)
         {
-            items.push_back({"Edit details...", false, false, [this] { OpenPresetDetails(false); }});
+            items.push_back({Tr("app.editDetails"), false, false, [this] { OpenPresetDetails(false); }});
         }
 
         // The web UI's Export preset: a .soundshed.preset through a save dialog.
-        items.push_back({"Export preset...", false, false, [&commands, presetId, presetName] {
+        items.push_back({Tr("app.exportPreset"), false, false, [&commands, presetId, presetName] {
                              commands.ExportPresetArchive({presetId}, presetName.empty() ? presetId : presetName);
                          }});
 
-        items.push_back({favourite ? "Remove from favourites" : "Add to favourites", false, false,
+        items.push_back({favourite ? Tr("common.removeFromFavourites") : Tr("common.addToFavourites"), false, false,
                          [&commands, presetId, favourite] { commands.SetPresetFavorite(presetId, !favourite); }});
     }
 
@@ -355,32 +358,33 @@ void Shell::OpenPresetMenu(std::optional<el::rect> anchor)
 
     if (session && (anchor || sessionPresets > 0))
     {
-        MenuItem item{"Export archive session...", false, false,
+        MenuItem item{Tr("app.exportArchiveSession"), false, false,
                       [&commands] { commands.ExportPresetArchiveSession(); }};
         item.disabled = sessionPresets == 0;
-        item.tooltip = "Export archive session (" + std::to_string(sessionPresets) + " presets)";
+        item.tooltip = Tr("presets.exportArchiveSessionPresets", {{"count", sessionPresets}});
         items.push_back(std::move(item));
     }
 
-    items.push_back({"Import preset...", false, false, [this] { ImportPresetArchive({}); }});
+    items.push_back({Tr("app.importPreset"), false, false, [this] { ImportPresetArchive({}); }});
 
     if (session)
     {
-        MenuItem item{"Exit archive session", false, false, [&commands] { commands.EndPresetArchiveSession(); }};
-        item.tooltip = "Exit archive session and restore the normal preset library";
+        MenuItem item{Tr("presets.exitArchiveSession"), false, false,
+                      [&commands] { commands.EndPresetArchiveSession(); }};
+        item.tooltip = Tr("presets.exitArchiveSessionAndRestore");
         items.push_back(std::move(item));
     }
 
-    items.push_back({"Input and output...", false, false, [this] { OpenControls(); }});
+    items.push_back({Tr("app.inputAndOutput"), false, false, [this] { OpenControls(); }});
     items.push_back(NewPresetItem());
 
     if (havePreset)
     {
-        items.push_back({"Add scene", false, false, [&commands] { commands.AddScene(); }});
+        items.push_back({Tr("common.addScene"), false, false, [&commands] { commands.AddScene(); }});
 
         if (mState.activePreset->scenes.size() > 1)
         {
-            items.push_back({"Rename scene...", false, false, [this] {
+            items.push_back({Tr("app.renameScene"), false, false, [this] {
                                  const auto* scene = mState.ActiveScene();
 
                                  if (scene == nullptr)
@@ -389,12 +393,12 @@ void Shell::OpenPresetMenu(std::optional<el::rect> anchor)
                                  }
 
                                  const std::string id = scene->id;
-                                 OpenPrompt("Rename scene", scene->title, "Rename",
+                                 OpenPrompt(Tr("common.renameScene"), scene->title, Tr("common.rename"),
                                             [this, id](const std::string& entered) {
                                                 mSession.Commands().RenameScene(id, entered);
                                             });
                              }});
-            items.push_back({"Remove this scene...", false, false, [this] {
+            items.push_back({Tr("app.removeThisScene"), false, false, [this] {
                                  const auto* scene = mState.ActiveScene();
 
                                  if (scene == nullptr)
@@ -403,14 +407,14 @@ void Shell::OpenPresetMenu(std::optional<el::rect> anchor)
                                  }
 
                                  const std::string id = scene->id;
-                                 OpenConfirm("Remove scene", "Remove this scene from the preset?", "Remove",
-                                             [this, id] { mSession.Commands().RemoveScene(id); });
+                                 OpenConfirm(Tr("common.removeScene"), Tr("app.removeThisSceneFromThe"),
+                                             Tr("common.remove"), [this, id] { mSession.Commands().RemoveScene(id); });
                              }});
         }
 
         if (canModify)
         {
-            items.push_back({"Delete preset...", false, false, [this, presetId] { DeleteWithConfirm(presetId); }});
+            items.push_back({Tr("app.deletePreset"), false, false, [this, presetId] { DeleteWithConfirm(presetId); }});
         }
     }
 
@@ -420,7 +424,7 @@ void Shell::OpenPresetMenu(std::optional<el::rect> anchor)
     }
     else
     {
-        OpenMenu("Preset", std::move(items));
+        OpenMenu(Tr("common.preset"), std::move(items));
     }
 }
 
@@ -446,8 +450,8 @@ void Shell::ImportPresetArchive(const std::string& path)
         if (it->second.status == guitarfx::uiclient::ToneInstall::Status::Installed)
         {
             const auto count = it->second.presetIds.size();
-            ShowToast("Preset imported", std::to_string(count) + (count == 1 ? " preset added" : " presets added"),
-                      false);
+            ShowToast(Tr("common.presetImported"),
+                      std::to_string(count) + (count == 1 ? " preset added" : " presets added"), false);
         }
 
         // Not from inside the callback that holds it.
@@ -466,24 +470,21 @@ void Shell::OfferPresetArchiveDrop(const std::string& path)
     // or, cancelled, a session of the archive's presets alone that leaves the library as it is.
     const std::string title = guitarfx::util::PathToUtf8(guitarfx::util::PathFromUtf8(path).filename());
     const auto session = [this, path, title] {
-        OpenConfirm("Use Temporary Session",
-                    "Switch to temporary session mode with only presets from \"" + title +
-                        "\"?\n\nYour normal library stays unchanged and returns after restart.",
-                    "OK", [this, path, title] {
+        OpenConfirm(Tr("presets.useTemporarySession"), Tr("presets.switchToTemporarySessionMode", {{"title", title}}),
+                    Tr("common.ok"), [this, path, title] {
                         if (mSession.Commands().StartPresetArchiveSession(path))
                         {
-                            ShowToast("Loading preset archive session", title, false);
+                            ShowToast(Tr("presets.loadingPresetArchiveSession"), title, false);
                         }
                         else
                         {
-                            ShowToast("Preset archive session failed", "Could not read " + title + ".", true);
+                            ShowToast(Tr("presets.presetArchiveSessionFailed"),
+                                      Tr("app.couldNotRead", {{"title", title}}), true);
                         }
                     });
     };
     OpenConfirm(
-        "Preset Pack Drop",
-        "Import pack \"" + title +
-            "\" into your local library?\n\nSelect Cancel to choose temporary session mode instead.",
-        "OK", [this, path] { ImportPresetArchive(path); }, "Cancel", session);
+        Tr("presets.presetPackDrop"), Tr("presets.importPackIntoYourLocalLibrary", {{"title", title}}), Tr("common.ok"),
+        [this, path] { ImportPresetArchive(path); }, Tr("common.cancel"), session);
 }
 } // namespace nanoq::ui

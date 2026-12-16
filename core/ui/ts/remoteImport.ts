@@ -7,6 +7,7 @@
  */
 
 import { postMessage } from "./bridge.js";
+import { tr } from "./i18n.js";
 
 const IMPORT_TIMEOUT_MS = 120_000;
 let nextImportRequestId = 0;
@@ -30,11 +31,11 @@ export function importRemoteResourceAndWait(payload: Record<string, unknown>, re
       const detail = (event as CustomEvent<{ requestId?: string; message?: string }>).detail;
       if (detail?.requestId !== requestId) return;
       cleanup();
-      reject(new Error(detail.message || "Resource import failed"));
+      reject(new Error(detail.message || tr("app.resourceImportFailed")));
     };
     const timeout = setTimeout(() => {
       cleanup();
-      reject(new Error("Timed out waiting for resource import"));
+      reject(new Error(tr("app.timedOutWaitingForResource")));
     }, IMPORT_TIMEOUT_MS);
     document.addEventListener("resource-browser:resource-imported", onImported);
     document.addEventListener("resource-browser:resource-import-failed", onFailed);

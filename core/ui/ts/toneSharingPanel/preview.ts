@@ -14,6 +14,7 @@ import { element } from "./dom.js";
 import { getToneSharingHostActions } from "./hostActions.js";
 import { readDownload } from "./install.js";
 import { previewState } from "./state.js";
+import { tr } from "../i18n.js";
 
 export function showPreviewIndicator(title: string): void {
   const selector = element<HTMLElement>("preset-selector");
@@ -21,7 +22,7 @@ export function showPreviewIndicator(title: string): void {
   const indicatorText = element<HTMLElement>("tone-sharing-preview-text");
   if (selector) selector.style.display = "none";
   if (indicator) indicator.style.display = "flex";
-  if (indicatorText) indicatorText.textContent = `Previewing preset: ${title}`;
+  if (indicatorText) indicatorText.textContent = tr("toneSharing.previewingPreset", { title });
 }
 
 export function hidePreviewIndicator(): void {
@@ -42,8 +43,8 @@ function clearDetailsModalPreviewButton(): void {
   if (btn) {
     btn.classList.remove("is-active");
     btn.setAttribute("aria-pressed", "false");
-    btn.textContent = "Preview";
-    btn.title = "Temporarily load this preset without installing";
+    btn.textContent = tr("common.preview");
+    btn.title = tr("toneSharing.temporarilyLoadThisPresetWithout");
   }
 }
 
@@ -93,7 +94,7 @@ export async function previewPreset(itemId: string, itemTitle: string): Promise<
     return;
   }
   if (!response.ok) {
-    throw new Error(`Preview download failed (${response.status})`);
+    throw new Error(tr("toneSharing.previewDownloadFailed", { status: response.status }));
   }
 
   const archive = await readDownload({ title: itemTitle, data: await response.arrayBuffer(), itemId });
@@ -118,8 +119,8 @@ export async function previewPreset(itemId: string, itemTitle: string): Promise<
   });
   if (preview.unavailable.length > 0) {
     showNotification(
-      "Preview is missing models",
-      `${preview.unavailable.join(", ")} could not be loaded, so the preview plays without ${preview.unavailable.length === 1 ? "it" : "them"}. Installing the tone fetches them.`,
+      tr("toneSharing.previewIsMissingModels"),
+      tr("toneSharing.couldNotBeLoadedSo", { unavailable: preview.unavailable.join(", "), count: preview.unavailable.length }),
     );
   }
 

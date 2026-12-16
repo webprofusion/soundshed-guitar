@@ -1,4 +1,5 @@
 import type { Attachment } from "./types.js";
+import { tr } from "./i18n.js";
 
 /**
  * Derives a stable HSL accent colour from an ID string via a simple hash.
@@ -276,6 +277,6 @@ export async function copyTextToClipboard(value: string): Promise<void> {
   const copied = document.execCommand("copy");
   document.body.removeChild(textarea);
   if (!copied) {
-    throw new Error("Clipboard unavailable");
+    throw new Error(tr("app.clipboardUnavailable"));
   }
 }

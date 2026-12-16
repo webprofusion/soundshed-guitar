@@ -30,6 +30,7 @@ import { nodeThumbnailImage } from "./nodeThumbnails.js";
 import { getCategoryClass, getNodeCategory, getNodeIcon } from "./nodeTypes.js";
 import { collapseSplitTitle } from "./paramsPanel.js";
 import { getEffectVisualizationEquipmentImage } from "./visualization.js";
+import { tr, trHtml } from "../i18n.js";
 
 export type SignalGraphRenderOptions = {
   /** Interactive bar includes +, delete, bypass controls and focusable tiles. Defaults to true. */
@@ -123,7 +124,7 @@ function renderNodeElement(
   const missingTooltip = buildMissingResourceTooltip(missingEntries);
   const architectureBadge = getNodeArchitectureBadge(node);
   const missingBadge = missingEntries.length
-    ? `<div class="node-missing-badge" title="${escapeHtml(missingTooltip)}" aria-label="Missing resource">⚠</div>`
+    ? `<div class="node-missing-badge" title="${escapeHtml(missingTooltip)}" aria-label="${trHtml("effects.missingResource")}">⚠</div>`
     : "";
   // Tooltip remains available when the compact viewport hides node text.
   const nodeTitle = [displayName, effectTypeName, architectureBadge]
@@ -153,11 +154,11 @@ function renderNodeElement(
   const thumbClass = thumbUrl ? " has-thumb" : "";
   const deleteButton = allowDelete
     ? (canCollapseParallel
-      ? `<button class="signal-node-delete" type="button" title="${escapeHtml(nodeOptions?.collapseTitle ?? "Remove split")}" aria-label="Collapse split" data-collapse-splitter-id="${escapeHtml(collapseSplitterId!)}" data-collapse-mixer-id="${escapeHtml(node.id)}">×</button>`
-      : '<button class="signal-node-delete" type="button" title="Remove" aria-label="Remove">×</button>')
+      ? `<button class="signal-node-delete" type="button" title="${escapeHtml(nodeOptions?.collapseTitle ?? tr("effects.removeSplit"))}" aria-label="${trHtml("effects.collapseSplit")}" data-collapse-splitter-id="${escapeHtml(collapseSplitterId!)}" data-collapse-mixer-id="${escapeHtml(node.id)}">×</button>`
+      : '<button class="signal-node-delete" type="button" title="' + trHtml("common.remove") + '" aria-label="' + trHtml("common.remove") + '">×</button>')
     : "";
   const bypassButton = interactive && isToggleableSignalPathNode(node)
-    ? `<button class="signal-node-bypass${nodeBypassed ? " bypassed" : ""}" type="button" title="${nodeBypassed ? "Enable effect" : "Bypass effect"}" aria-label="${nodeBypassed ? "Enable effect" : "Bypass effect"}" aria-pressed="${String(nodeBypassed)}">${renderIcon("ui-out-speaker", "fx-effect-icon signal-node-bypass-icon")}</button>`
+    ? `<button class="signal-node-bypass${nodeBypassed ? " bypassed" : ""}" type="button" title="${nodeBypassed ? trHtml("effects.enableEffect") : trHtml("effects.bypassEffect")}" aria-label="${nodeBypassed ? trHtml("effects.enableEffect") : trHtml("effects.bypassEffect")}" aria-pressed="${String(nodeBypassed)}">${renderIcon("ui-out-speaker", "fx-effect-icon signal-node-bypass-icon")}</button>`
     : "";
   const tabIndexAttr = interactive ? ' tabindex="0"' : "";
 
@@ -171,10 +172,10 @@ function renderNodeElement(
       <div class="node-info">
         <div class="node-name">${escapeHtml(displayName)}</div>
         ${effectTypeName ? `<div class="node-type">${escapeHtml(effectTypeName)}</div>` : ""}
-        ${architectureBadge ? `<div class="node-architecture-badge" aria-label="Model architecture">${escapeHtml(architectureBadge)}</div>` : ""}
+        ${architectureBadge ? `<div class="node-architecture-badge" aria-label="${trHtml("common.modelArchitecture")}">${escapeHtml(architectureBadge)}</div>` : ""}
       </div>
       <span class="node-clip-indicator clip-inactive" aria-hidden="true"></span>
-      ${nodeBypassed ? '<div class="node-bypass-badge">OFF</div>' : ""}
+      ${nodeBypassed ? '<div class="node-bypass-badge">' + trHtml("common.offCaps") + '</div>' : ""}
       ${missingBadge}
     </div>
   `;
@@ -186,7 +187,7 @@ function renderNodeElement(
 export function renderEmptySignalChainHtml(interactive = true): string {
   const addBtn = interactive
     ? `
-        <button class="signal-add-btn" data-insert-after="__input__" title="Add Effect">
+        <button class="signal-add-btn" data-insert-after="__input__" title="${trHtml("common.addEffect")}">
           <span class="add-icon">+</span>
         </button>`
     : "";

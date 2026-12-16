@@ -27,6 +27,7 @@ import { EffectTypeRegistry } from "./presetV2.js";
 import type { ParameterDef } from "./presetV2.js";
 import { uiState } from "./state.js";
 import { escapeHtml } from "./utils.js";
+import { tr, trHtml } from "./i18n.js";
 
 export class LayoutDesignerModal {
   /**
@@ -369,7 +370,7 @@ export class LayoutDesignerModal {
     const baseName = typeInfo?.displayName || effectType;
     const blendSuffix = options?.blendName ? ` — ${options.blendName}` : "";
     if (this.titleEl) {
-      this.titleEl.textContent = `Layout Designer - ${baseName}${blendSuffix}`;
+      this.titleEl.textContent = tr("layouts.layoutDesigner2", { baseName, blendSuffix });
     }
     this.fallbackLayoutName = `${baseName}${blendSuffix}`;
 
@@ -424,7 +425,7 @@ export class LayoutDesignerModal {
         this.layout.layoutId = generateLayoutId();
         // Rename the fork so it is distinguishable from the factory original
         const forkedFrom = this.layout.name || this.fallbackLayoutName;
-        this.layout.name = `${forkedFrom} (copy)`;
+        this.layout.name = tr("common.copy", { forkedFrom });
       }
     }
 
@@ -495,9 +496,9 @@ export class LayoutDesignerModal {
     }
     this.confirmingClose = true;
     try {
-      const discard = await showConfirm("Close the layout designer and discard your changes?", "Unsaved changes", {
-        ok: "Discard changes",
-        cancel: "Keep editing",
+      const discard = await showConfirm(tr("layouts.closeTheLayoutDesignerAnd"), tr("common.unsavedChanges"), {
+        ok: tr("layouts.discardChanges"),
+        cancel: tr("layouts.keepEditing"),
       });
       if (discard && this.layout) this.close();
     } finally {
@@ -517,8 +518,8 @@ export class LayoutDesignerModal {
     if (this.addControlBtn) {
       this.addControlBtn.style.opacity = isDefaultControls ? "0.4" : "";
       this.addControlBtn.title = isDefaultControls
-        ? "Add Control (disabled \u2014 Default Controls mode)"
-        : "Add Parameter Control";
+        ? tr("layouts.addControlDisabledDefaultControls")
+        : tr("layouts.addParameterControl");
     }
   }
 
@@ -560,7 +561,7 @@ export class LayoutDesignerModal {
     this.updateNameInput();
     this.renderCanvas();
     this.renderSidebar();
-    showNotification(`Now editing “${copy.name}”. Save to keep it; the original keeps its last save.`);
+    showNotification(tr("layouts.nowEditingSaveToKeep", { name: copy.name }));
   }
 
   private updateDeleteButtonVisibility(): void {
@@ -604,7 +605,7 @@ export class LayoutDesignerModal {
     }
 
     const name = current.entry.layout.name || current.entry.layout.effectType;
-    const confirmed = await showConfirm(`Delete layout "${name}"? This cannot be undone.`, "Delete Layout");
+    const confirmed = await showConfirm(tr("common.deleteLayoutThisCannotBe", { name }), tr("common.deleteLayout"));
     if (!confirmed) {
       return;
     }
@@ -628,7 +629,7 @@ export class LayoutDesignerModal {
     this.refreshEditorChrome();
     this.renderCanvas();
     this.renderSidebar();
-    showNotification("Layout reset to default");
+    showNotification(tr("layouts.layoutResetToDefault"));
   }
 
   private toggleGrid(): void {
@@ -688,11 +689,11 @@ export class LayoutDesignerModal {
   private updateUndoRedoButtons(): void {
     if (this.undoBtn) {
       this.undoBtn.disabled = this.undoStack.length === 0;
-      this.undoBtn.title = this.undoStack.length ? `Undo (Ctrl+Z) — ${this.undoStack.length} step${this.undoStack.length > 1 ? "s" : ""}` : "Undo (Ctrl+Z)";
+      this.undoBtn.title = this.undoStack.length ? tr("layouts.undoCtrlZSteps", { count: this.undoStack.length }) : tr("layouts.undoCtrlZ");
     }
     if (this.redoBtn) {
       this.redoBtn.disabled = this.redoStack.length === 0;
-      this.redoBtn.title = this.redoStack.length ? `Redo (Ctrl+Y) — ${this.redoStack.length} step${this.redoStack.length > 1 ? "s" : ""}` : "Redo (Ctrl+Y)";
+      this.redoBtn.title = this.redoStack.length ? tr("layouts.redoCtrlYSteps", { count: this.redoStack.length }) : tr("layouts.redoCtrlY");
     }
   }
 
@@ -760,7 +761,7 @@ export class LayoutDesignerModal {
   private updateNameInput(): void {
     if (!this.nameInput) return;
     this.nameInput.value = this.layout?.name ?? "";
-    this.nameInput.placeholder = this.fallbackLayoutName || "Untitled layout";
+    this.nameInput.placeholder = this.fallbackLayoutName || tr("layouts.untitledLayout");
   }
 
   /** The layout's snap step (its gridSize, else 8 px). */
@@ -847,7 +848,7 @@ export class LayoutDesignerModal {
     [...this.layout.backgrounds].sort((a, b) => a.layerIndex - b.layerIndex).forEach((bg) => {
       const isSelected = this.selectedElement?.type === "background" && this.selectedElement.layerIndex === bg.layerIndex;
       const layer = document.createElement("div");
-      layer.className = `layout-designer-background layer-${bg.layerIndex}${isSelected ? " selected" : ""}`;
+      layer.className = tr("layouts.layoutDesignerBackgroundLayer", { layerIndex: bg.layerIndex, isSelected: isSelected ? " selected" : "" });
       layer.dataset.layerIndex = String(bg.layerIndex);
 
       // Filtered as the runtime renderer filters them: an imported gradient could otherwise
@@ -933,7 +934,7 @@ export class LayoutDesignerModal {
     if (toggleBypassOnClick && !this.previewMode) {
       const badgeEl = document.createElement("span");
       badgeEl.className = "layout-overlay-power-badge";
-      badgeEl.textContent = "PWR";
+      badgeEl.textContent = tr("layouts.pwr");
       el.appendChild(badgeEl);
     }
 
@@ -947,7 +948,7 @@ export class LayoutDesignerModal {
     if (isSelected && !this.previewMode) {
       (["top-left", "top-right", "bottom-left", "bottom-right"] as const).forEach((handle) => {
         const handleEl = document.createElement("div");
-        handleEl.className = `layout-resize-handle ${handle}`;
+        handleEl.className = tr("layouts.layoutResizeHandle", { handle });
         handleEl.dataset.overlayHandle = handle;
         el.appendChild(handleEl);
       });
@@ -983,8 +984,8 @@ export class LayoutDesignerModal {
     if (this.addControlBtn) {
       this.addControlBtn.style.opacity = this.layout.useDefaultControls ? "0.4" : "";
       this.addControlBtn.title = this.layout.useDefaultControls
-        ? "Add Control (disabled — Default Controls mode)"
-        : "Add Parameter Control";
+        ? tr("layouts.addControlDisabledDefaultControls")
+        : tr("layouts.addParameterControl");
     }
     this.selectedElement = null;
     this.renderCanvas();
@@ -1012,7 +1013,7 @@ export class LayoutDesignerModal {
       // The panel draws nothing for it (no such parameter or slot on this effect); keep it selectable.
       const missing = document.createElement("div");
       missing.className = "layout-control-missing";
-      missing.title = "Not shown in the panel: this effect has no such parameter";
+      missing.title = tr("layouts.notShownInThePanel");
       missing.textContent = control.labelOverride || control.paramKey;
       el.appendChild(missing);
     }
@@ -1145,7 +1146,7 @@ export class LayoutDesignerModal {
     this.pushUndoState();
     const newLabel: LayoutTextLabel = {
       id: generateLabelId(),
-      text: "New Label",
+      text: tr("layouts.newLabel"),
       position: { x: this.snap(this.layout.dimensions.width / 2 - 40), y: this.snap(20) },
       fontSize: 14,
       fontWeight: "normal",
@@ -1196,7 +1197,7 @@ export class LayoutDesignerModal {
 
     const targetLayerIndex = nextFreeBackgroundLayer(this.layout.backgrounds);
     if (targetLayerIndex === null) {
-      showNotification(`Maximum ${MAX_BACKGROUND_LAYERS} background layers`);
+      showNotification(tr("layouts.maximumBackgroundLayers", { max: MAX_BACKGROUND_LAYERS }));
       return;
     }
 
@@ -1205,10 +1206,10 @@ export class LayoutDesignerModal {
     this.selectedElement = null;
     this.sidebarContent.innerHTML = `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Add Background Layer ${targetLayerIndex + 1}</div>
-        <div class="layout-property-hint">Choose an existing image resource or browse for a new file</div>
+        <div class="layout-property-group-title">${trHtml("layouts.addBackgroundLayer", { targetLayerIndex: targetLayerIndex + 1 })}</div>
+        <div class="layout-property-hint">${trHtml("layouts.chooseAnExistingImageResource")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Use Existing</span>
+          <span class="layout-property-label">${trHtml("layouts.useExisting")}</span>
           <div class="layout-property-input">
             <select id="layout-add-bg-image-select">
               ${imageOptionsHtml("background")}
@@ -1217,11 +1218,11 @@ export class LayoutDesignerModal {
         </div>
         ${images.length > 0 ? `
         <div class="layout-property-hint is-small">
-          Found ${images.length} reusable image${images.length === 1 ? "" : "s"}
+          ${trHtml("layouts.foundReusableImages", { count: images.length })}
         </div>
         ` : ""}
         <div class="layout-image-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="layout-add-bg-browse">Browse...</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="layout-add-bg-browse">${trHtml("common.browse2")}</button>
         </div>
       </div>
     `;
@@ -1267,7 +1268,7 @@ export class LayoutDesignerModal {
   private browseBackgroundImage(layerIndex?: number): void {
     const targetLayerIndex = layerIndex ?? (this.layout ? nextFreeBackgroundLayer(this.layout.backgrounds) : 0);
     if (targetLayerIndex === null) {
-      showNotification(`Maximum ${MAX_BACKGROUND_LAYERS} background layers`);
+      showNotification(tr("layouts.maximumBackgroundLayers", { max: MAX_BACKGROUND_LAYERS }));
       return;
     }
     postMessage({
@@ -1283,7 +1284,7 @@ export class LayoutDesignerModal {
 
     const layerIndex = nextFreeBackgroundLayer(this.layout.backgrounds);
     if (layerIndex === null) {
-      showNotification(`Maximum ${MAX_BACKGROUND_LAYERS} background layers`);
+      showNotification(tr("layouts.maximumBackgroundLayers", { max: MAX_BACKGROUND_LAYERS }));
       return;
     }
 
@@ -1310,7 +1311,7 @@ export class LayoutDesignerModal {
     const availableResources = this.resourceCandidates.filter((resource) => !usedKeys.has(resource.controlKey));
 
     if (availableParams.length === 0 && availableResources.length === 0) {
-      showNotification("All controls are already in the layout");
+      showNotification(tr("layouts.allControlsAreAlreadyIn"));
       return;
     }
 
@@ -1318,8 +1319,8 @@ export class LayoutDesignerModal {
     this.selectedElement = null;
     this.sidebarContent.innerHTML = `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Add Parameter Control</div>
-        <div class="layout-property-hint">Click a parameter or resource selector to add it to the layout</div>
+        <div class="layout-property-group-title">${trHtml("layouts.addParameterControl")}</div>
+        <div class="layout-property-hint">${trHtml("layouts.clickAParameterOrResource")}</div>
         ${availableParams
           .map(
             (p) => `
@@ -1334,7 +1335,7 @@ export class LayoutDesignerModal {
           )
           .join("")}
         ${availableResources.length > 0 ? `
-          <div class="layout-property-hint layout-add-control-heading">Resource Selectors</div>
+          <div class="layout-property-hint layout-add-control-heading">${trHtml("layouts.resourceSelectors")}</div>
           ${availableResources
             .map(
               (resource) => `
@@ -1464,7 +1465,7 @@ export class LayoutDesignerModal {
     if (typeInfo?.requiresResource && typeInfo.resourceType) {
       candidates.push({
         controlKey: `__resource__:primary:0`,
-        displayName: typeInfo.resourceType === "nam" ? "Model" : typeInfo.resourceType === "ir" ? "IR" : "Resource",
+        displayName: typeInfo.resourceType === "nam" ? tr("common.model") : typeInfo.resourceType === "ir" ? tr("common.ir") : tr("common.resource"),
         resourceType: typeInfo.resourceType,
         resourceIndex: 0,
         allowBrowseFile: true,

@@ -22,6 +22,7 @@
 #include "ui/shell/Shell.h"
 
 #include "dsp/EffectGuids.h"
+#include "ui/UiText.h"
 #include "uiclient/PickupMatch.h"
 
 #include <algorithm>
@@ -206,7 +207,7 @@ Ptr Shell::BuildInputLevellingTabs(el::rect anchor, bool pickupTab)
         };
         return t;
     };
-    auto row = Row({tab("Levelling", false), HGap(18), tab("Pickup Match", true), Stretch()});
+    auto row = Row({tab(Tr("common.levelling"), false), HGap(18), tab(Tr("common.pickupMatch"), true), Stretch()});
     return Over(row, Col({Stretch(), FixedHeight(1, Fill(mTheme.Border(), std::make_shared<el::element>()))}));
 }
 
@@ -285,18 +286,18 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
     if (node == nullptr || defs.empty())
     {
         float h = 0.0f;
-        add(hint("Pickup Match is not available yet.", h), h, 4.0f);
+        add(hint(Tr("pickup.pickupMatchIsNotAvailable"), h), h, 4.0f);
     }
     else
     {
         // ── The header (.flyout-settings-header): the title and its on/off, ruled off ──
         auto enabled = std::make_shared<ToggleSwitch>(mTheme, on);
-        enabled->AccessName("Pickup Match on or off");
-        enabled->Tooltip("Pickup Match on or off");
+        enabled->AccessName(Tr("pickup.pickupMatchOnOrOff"));
+        enabled->Tooltip(Tr("pickup.pickupMatchOnOrOff"));
         enabled->onClick = [this, &commands] { commands.SetGlobalChainToggle("pickup.enabled", !pm::IsOn(mState)); };
         mLive.Bind(enabled, [this] { return pm::IsOn(mState); }, &ToggleSwitch::Set);
-        auto title =
-            heading("Pickup Match", 11.0f, mTheme.DarkOr(el::rgba(220, 227, 243, 200), mTheme.TextSecondary()));
+        auto title = heading(Tr("common.pickupMatch"), 11.0f,
+                             mTheme.DarkOr(el::rgba(220, 227, 243, 200), mTheme.TextSecondary()));
         title->AccessHeading(2);
         auto header = Col({FixedHeight(26, Row({Middle(title), Stretch(), Middle(enabled)})), VGap(6),
                            FixedHeight(1, Fill(mTheme.Border(), std::make_shared<el::element>()))});
@@ -317,36 +318,32 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
         };
 
         float h = 0.0f;
-        auto intro = hint("Converts your pickup first, before every preset: set Your Pickup to the guitar you play and "
-                          "Sound Like to the pickup you want to hear.",
-                          h);
+        auto intro = hint(Tr("pickup.convertsYourPickupFirstBefore"), h);
         put(intro, h);
 
         // ── My Guitars ──
-        std::vector<Ptr> guitars{FixedHeight(14, heading("My Guitars", 10.0f, mTheme.TextMuted())), VGap(4)};
+        std::vector<Ptr> guitars{FixedHeight(14, heading(Tr("common.myGuitars"), 10.0f, mTheme.TextMuted())), VGap(4)};
         float guitarsHeight = 18.0f;
         const std::string effectType = node->type;
 
         if (pm::SavedGuitars(mState).empty())
         {
             float hintHeight = 0.0f;
-            guitars.push_back(hint("Set Your Pickup for the guitar you are playing, then save it under the guitar's "
-                                   "name to switch back to it in one click.",
-                                   hintHeight));
+            guitars.push_back(hint(Tr("pickup.setYourPickupForThe"), hintHeight));
             guitarsHeight += hintHeight;
         }
         else
         {
             // A drop-down of the saved guitars showing the current one, and a delete for it.
             auto field = std::make_shared<PickerField>(mTheme, mIcons);
-            field->AccessName("Load a saved guitar");
+            field->AccessName(Tr("pickup.loadASavedGuitar"));
             mLive.Bind(
                 field,
                 [this] {
                     const auto* current = pm::CurrentGuitar(mState);
                     return current != nullptr
                                ? std::make_pair(current->name, pm::SavedConversion(mState, *current).text)
-                               : std::make_pair(std::string("Unsaved settings"), std::string());
+                               : std::make_pair(std::string(Tr("pickup.unsavedSettings")), std::string());
                 },
                 [](PickerField& f, const std::pair<std::string, std::string>& shown) {
                     f.Set(shown.first);
@@ -401,10 +398,11 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
                     return;
                 }
 
-                OpenConfirm("Delete guitar", "Delete the saved settings for \"" + current->name + "\"?", "OK",
+                OpenConfirm(Tr("pickup.deleteGuitar"),
+                            Tr("pickup.deleteTheSavedSettingsFor", {{"name", current->name}}), Tr("common.ok"),
                             [this, &commands, anchor, effectType, id = current->id, name = current->name] {
                                 commands.DeleteEffectPreset(effectType, id);
-                                ShowToast("Guitar deleted", name, false);
+                                ShowToast(Tr("pickup.guitarDeleted"), name, false);
                                 // The confirm took the flyout with it; it comes back as it was.
                                 mSession.View().post([this, anchor, alive = mAlive] {
                                     if (*alive)
@@ -419,7 +417,7 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
         }
 
         // The name and Save (Enter saves too).
-        auto [nameElement, nameBox] = el::input_box("Guitar name, e.g. My Strat", Font(Weight::Regular), 1.0f);
+        auto [nameElement, nameBox] = el::input_box(Tr("pickup.guitarNameEGMy"), Font(Weight::Regular), 1.0f);
         std::shared_ptr<el::basic_input_box> name = nameBox;
         name->set_text(flyout->draftName);
         const auto save = [this, &commands, anchor, effectType, weakFlyout = std::weak_ptr<PickupMatchFlyout>(flyout),
@@ -429,7 +427,7 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
 
             if (entered.empty())
             {
-                ShowToast("Name required", "Enter the name of the guitar these settings are for.", false);
+                ShowToast(Tr("common.nameRequired"), Tr("pickup.enterTheNameOfThe"), false);
                 return;
             }
 
@@ -446,7 +444,7 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
                     b->set_text("");
                 }
 
-                ShowToast("Guitar saved", entered, false);
+                ShowToast(Tr("pickup.guitarSaved"), entered, false);
             };
 
             if (!pm::GuitarNameTaken(mState, entered))
@@ -455,8 +453,8 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
                 return;
             }
 
-            OpenConfirm("Overwrite guitar", "Replace the saved settings for \"" + entered + "\"?", "OK",
-                        [this, anchor, store] {
+            OpenConfirm(Tr("pickup.overwriteGuitar"), Tr("pickup.replaceTheSavedSettingsFor", {{"name", entered}}),
+                        Tr("common.ok"), [this, anchor, store] {
                             store();
                             mPickupFlyout.reset(); // the name is saved: the field starts empty
                             mSession.View().post([this, anchor, alive = mAlive] {
@@ -491,11 +489,10 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
             return true;
         };
         name->on_escape = [this] { CloseOverlay(); };
-        auto nameField = Over(
-            PadXY(8, 0,
-                  Middle(Labelled("Name of the guitar to save these settings for", el::share(std::move(nameElement))))),
-            el::share(Surface(mTheme.Input(), mTheme.BorderStrong(), 6.0f)));
-        auto saveButton = std::make_shared<Button>(mTheme, "Save", save, Button::Style::Plain);
+        auto nameField =
+            Over(PadXY(8, 0, Middle(Labelled(Tr("pickup.nameOfTheGuitarTo"), el::share(std::move(nameElement))))),
+                 el::share(Surface(mTheme.Input(), mTheme.BorderStrong(), 6.0f)));
+        auto saveButton = std::make_shared<Button>(mTheme, Tr("common.save"), save, Button::Style::Plain);
         saveButton->MinWidth(56);
         guitars.push_back(VGap(4));
         guitars.push_back(FixedHeight(32, Row({nameField, HGap(6), saveButton})));
@@ -517,8 +514,8 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
 
         if (mOverlayPlot)
         {
-            mOverlayPlot->plot->Card("Pickup Conversion", "\xC2\xB1"
-                                                          "24 dB");
+            mOverlayPlot->plot->Card(Tr("common.pickupConversion"), "\xC2\xB1"
+                                                                    "24 dB");
         }
 
         put(plot, ResponsePlot::CardHeight(mTheme, kCurveHeight));
@@ -557,7 +554,7 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
 
         if (!advanced.empty())
         {
-            put(Middle(heading("Advanced", 10.0f, mTheme.TextMuted())), 16.0f);
+            put(Middle(heading(Tr("common.advanced"), 10.0f, mTheme.TextMuted())), 16.0f);
             body.push_back(VGap(4));
             bodyHeight += 4.0f;
             body.push_back(FixedHeight(FlyoutParamRowsHeight(advanced), BuildFlyoutParamRows(advanced, binding)));

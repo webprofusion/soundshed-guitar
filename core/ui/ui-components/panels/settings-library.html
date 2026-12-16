@@ -1,20 +1,20 @@
           <div class="equipment-tab-panel" id="equipment-tab-library" hidden>
             <div class="settings-library-redirect-banner">
-              <span>Models, IRs, their tags and what the app stores are under <strong>Tones → Library</strong>.</span>
-              <button type="button" class="btn btn-secondary" id="settings-open-tones-resources-btn">Open Library →</button>
+              <span>{{library.modelsIrsTheirTagsAnd}} <strong>{{library.tonesLibrary}}</strong>.</span>
+              <button type="button" class="btn btn-secondary" id="settings-open-tones-resources-btn">{{common.openLibrary}}</button>
             </div>
             <div class="library-tab-panel active" id="library-tab-advanced">
               <div class="advanced-panel">
                 <div class="advanced-sub-tabs tab-bar">
-                  <button class="advanced-sub-tab-btn tab-btn active" data-advanced-tab="composites">Composite Effects</button>
-                  <button class="advanced-sub-tab-btn tab-btn" data-advanced-tab="blends">Blends</button>
-                  <button class="advanced-sub-tab-btn tab-btn" data-advanced-tab="layouts">Effect Layouts</button>
+                  <button class="advanced-sub-tab-btn tab-btn active" data-advanced-tab="composites">{{common.compositeEffects}}</button>
+                  <button class="advanced-sub-tab-btn tab-btn" data-advanced-tab="blends">{{library.blends}}</button>
+                  <button class="advanced-sub-tab-btn tab-btn" data-advanced-tab="layouts">{{common.effectLayouts}}</button>
                 </div>
 
                 <div class="advanced-sub-panel active" id="advanced-tab-composites">
                   <div class="advanced-toolbar">
-                    <input type="text" id="composite-search-input" class="advanced-search-input" placeholder="Search composites…" />
-                    <button id="composite-new-btn" class="advanced-action-btn" title="Create new composite effect">+ New Composite</button>
+                    <input type="text" id="composite-search-input" class="advanced-search-input" placeholder="{{library.searchComposites}}" />
+                    <button id="composite-new-btn" class="advanced-action-btn" title="{{library.createNewCompositeEffect}}">{{common.newComposite}}</button>
                   </div>
                   <div class="composite-list" id="composite-list">
                     <!-- Composite list rendered by JS -->
@@ -23,9 +23,9 @@
 
                 <div class="advanced-sub-panel" id="advanced-tab-blends">
                   <div class="advanced-toolbar">
-                    <input type="text" id="blend-search-input" class="advanced-search-input" placeholder="Search blends…" />
-                    <button id="blend-new-btn" class="advanced-action-btn" type="button">+ New Blend</button>
-                    <button id="blend-import-btn" class="advanced-action-btn" type="button" title="Import a .namz blend with its models">Import .namz</button>
+                    <input type="text" id="blend-search-input" class="advanced-search-input" placeholder="{{library.searchBlends}}" />
+                    <button id="blend-new-btn" class="advanced-action-btn" type="button">{{library.newBlend}}</button>
+                    <button id="blend-import-btn" class="advanced-action-btn" type="button" title="{{library.importANamzBlendWith}}">{{library.importNamz}}</button>
                     <input type="file" id="blend-import-input" accept=".namz" hidden />
                   </div>
                   <div class="composite-list" id="blend-list">
@@ -35,7 +35,7 @@
 
                 <div class="advanced-sub-panel" id="advanced-tab-layouts">
                   <div class="advanced-toolbar">
-                    <input type="text" id="layout-search-input" class="advanced-search-input" placeholder="Search layouts…" />
+                    <input type="text" id="layout-search-input" class="advanced-search-input" placeholder="{{library.searchLayouts}}" />
                   </div>
                   <div class="layout-list" id="layout-list">
                     <!-- Layout list rendered by JS -->

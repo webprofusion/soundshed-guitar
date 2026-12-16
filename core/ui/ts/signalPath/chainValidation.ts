@@ -20,6 +20,7 @@ import { normalizeNamGearCategory } from "./chainRules.js";
 import { buildGraphMaps } from "./graph.js";
 import { getNodeResourceAtIndex } from "./nodeResources.js";
 import { getNodeDisplayName } from "./nodeLabels.js";
+import { tr } from "../i18n.js";
 
 export interface SignalChainIssue {
   rule: "gain-stage-after-cab";
@@ -171,7 +172,7 @@ function findIssuesInGraph(graph: SignalGraph, sceneTitle?: string): SignalChain
         reported.add(node.id);
         const nodeName = getNodeDisplayName(node);
         const cabNodeName = getNodeDisplayName(cab);
-        const where = sceneTitle ? ` in scene "${sceneTitle}"` : "";
+        const where = sceneTitle ? tr("common.inScene", { sceneTitle }) : "";
         issues.push({
           rule: "gain-stage-after-cab",
           nodeId: node.id,
@@ -179,8 +180,7 @@ function findIssuesInGraph(graph: SignalGraph, sceneTitle?: string): SignalChain
           cabNodeId: cab.id,
           cabNodeName,
           ...(sceneTitle ? { sceneTitle } : {}),
-          message: `"${nodeName}" is ${describeGainStage(node)} after ${describeCabStage(cab)} "${cabNodeName}"${where}. `
-            + "Drives and amps belong before the cab or full-rig model.",
+          message: tr("effects.isAfterDrivesAndAmps", { nodeName, node: describeGainStage(node), cab: describeCabStage(cab), cabNodeName, where }),
         });
       }
     }
@@ -221,6 +221,6 @@ export function summarizeSignalChainIssues(issues: SignalChainIssue[]): string {
   if (issues.length === 0) {
     return "";
   }
-  const more = issues.length > 1 ? ` (${issues.length - 1} more chain problem${issues.length > 2 ? "s" : ""})` : "";
+  const more = issues.length > 1 ? tr("effects.moreChainProblem", { count: issues.length - 1, total: issues.length > 2 ? "s" : "" }) : "";
   return `${issues[0].message}${more}`;
 }

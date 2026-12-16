@@ -1,17 +1,17 @@
           <div class="preset-row preset-selector-row">
-            <button class="nav-btn preset-nav-btn" id="prev-preset" type="button" title="Previous Preset" aria-label="Previous Preset">
+            <button class="nav-btn preset-nav-btn" id="prev-preset" type="button" title="{{common.previousPreset}}" aria-label="{{common.previousPreset}}">
               <ssg-icon name="ui-prev" width="20" height="20"></ssg-icon>
             </button>
             <div class="preset-selector" id="preset-selector">
-              <button class="preset-favorite" id="preset-favorite" type="button" title="Toggle Favorite" aria-label="Toggle favorite">
+              <button class="preset-favorite" id="preset-favorite" type="button" title="{{presets.toggleFavorite}}" aria-label="{{presets.toggleFavorite2}}">
                 <span class="preset-favorite-icon" aria-hidden="true"></span>
               </button>
               <button class="preset-chooser-label" id="preset-chooser-label" type="button" aria-haspopup="dialog" aria-expanded="false">
-                Default Preset
+                {{presets.defaultPreset}}
               </button>
-              <span class="preset-selector-status" id="preset-selector-status">Factory</span>
+              <span class="preset-selector-status" id="preset-selector-status">{{common.factory}}</span>
             </div>
-            <button class="nav-btn preset-nav-btn" id="next-preset" type="button" title="Next Preset" aria-label="Next Preset">
+            <button class="nav-btn preset-nav-btn" id="next-preset" type="button" title="{{common.nextPreset}}" aria-label="{{common.nextPreset}}">
               <ssg-icon name="ui-next" width="20" height="20"></ssg-icon>
             </button>
           </div>

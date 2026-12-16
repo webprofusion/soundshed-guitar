@@ -9,6 +9,7 @@ import { escapeHtml } from "../utils.js";
 import { progressionTabMarkup } from "./progressionTab.js";
 import { renderRunTabSvg } from "./runTab.js";
 import type { ArpeggioStyle, ScaleGuideLabels, ScaleGuideSettings, ScaleGuideView } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 /** The arpeggio-only labels: other views show notes in their place. */
 export function effectiveLabels(settings: ScaleGuideSettings): ScaleGuideLabels {
@@ -86,10 +87,10 @@ export function renderRunCard(card: HTMLElement | null, view: ScaleGuideView): v
     return;
   }
 
-  const frets = run.fretFrom === run.fretTo ? `Fret ${run.fretFrom}` : `Frets ${run.fretFrom}–${run.fretTo}`;
+  const frets = run.fretFrom === run.fretTo ? tr("common.fret", { fretFrom: run.fretFrom }) : tr("scaleGuide.frets", { fretFrom: run.fretFrom, fretTo: run.fretTo });
   card.innerHTML =
     `<div class="sg-arp-tab-head"><span class="sg-summary-name">${escapeHtml(run.name)}</span><span class="sg-arp-tab-frets">${escapeHtml(frets)}</span>` +
-    `<button type="button" class="sg-listen sg-play sg-tab-play" data-sg-play aria-pressed="false" title="Hear this run played through the current preset">Play</button></div>` +
+    `<button type="button" class="sg-listen sg-play sg-tab-play" data-sg-play aria-pressed="false" title="${trHtml("scaleGuide.hearThisRunPlayedThrough")}">${trHtml("common.play")}</button></div>` +
     `<div class="sg-arp-tab-scroll">${renderRunTabSvg(run, view, `${view.title}, ${run.name}`)}</div>`;
 }
 

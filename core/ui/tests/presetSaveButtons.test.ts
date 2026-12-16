@@ -3,10 +3,9 @@
  * was only in the "..." menu, so neither was easy to find. The toolbar's Save As does what the
  * menu's does, and follows the same rules for when it is available.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Preset } from "../ts/types";
+import { readPagePart } from "./pageParts";
 
 const showNotification = vi.fn();
 
@@ -16,7 +15,7 @@ vi.mock("../ts/notifications.js", () => ({
 }));
 vi.mock("../ts/logging.js", () => ({ appendLog: vi.fn() }));
 
-const TOOLBAR = readFileSync(join(__dirname, "..", "ui-components", "preset-toolbar-row.html"), "utf8");
+const TOOLBAR = readPagePart("preset-toolbar-row.html");
 
 const { uiState } = await import("../ts/state.js");
 const { updatePresetActionButtons } = await import("../ts/presets/toolbar.js");

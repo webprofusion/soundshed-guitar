@@ -2,45 +2,45 @@
                (tonesPanel/models/page.ts). The rail picks the source; one toolbar serves them all. -->
           <div class="tones-tab-panel" id="tones-tab-models" role="tabpanel" aria-labelledby="tones-tab-btn-models">
             <div class="models-shell" id="models-shell">
-              <aside class="models-rail" id="models-rail" aria-label="Where to look">
+              <aside class="models-rail" id="models-rail" aria-label="{{library.whereToLook}}">
                 <!-- LIBRARY and FOLDERS, rendered by JS -->
               </aside>
               <div class="models-main">
-                <div class="models-toolbar" role="toolbar" aria-label="Library">
+                <div class="models-toolbar" role="toolbar" aria-label="{{common.library}}">
                   <!-- The rail, folded into one button while the layout is compact. -->
-                  <button class="btn btn-secondary models-menu-btn models-source-btn" id="models-source" type="button" aria-haspopup="menu" aria-expanded="false" title="Where to look">
-                    <span class="models-menu-btn-label" id="models-source-label">All</span>
+                  <button class="btn btn-secondary models-menu-btn models-source-btn" id="models-source" type="button" aria-haspopup="menu" aria-expanded="false" title="{{library.whereToLook}}">
+                    <span class="models-menu-btn-label" id="models-source-label">{{common.all}}</span>
                   </button>
-                  <input id="models-search" class="models-search" type="search" placeholder="Search models and IRs…" autocomplete="off" aria-label="Search models and IRs" />
-                  <button class="btn btn-secondary models-menu-btn" id="models-kind" type="button" aria-haspopup="menu" aria-expanded="false" title="Kind">
-                    <span class="models-menu-btn-label" id="models-kind-label">All kinds</span>
+                  <input id="models-search" class="models-search" type="search" placeholder="{{library.searchModelsAndIrs}}" autocomplete="off" aria-label="{{common.searchModelsAndIrs}}" />
+                  <button class="btn btn-secondary models-menu-btn" id="models-kind" type="button" aria-haspopup="menu" aria-expanded="false" title="{{common.kind}}">
+                    <span class="models-menu-btn-label" id="models-kind-label">{{common.allKinds}}</span>
                   </button>
-                  <button class="btn btn-secondary models-fav-btn" id="models-fav" type="button" aria-pressed="false" title="Favourites only" aria-label="Favourites only">★</button>
-                  <button class="btn btn-secondary models-menu-btn" id="models-tags" type="button" aria-haspopup="dialog" aria-expanded="false" title="Filter by tag">
-                    <span class="models-menu-btn-label">Tags</span>
+                  <button class="btn btn-secondary models-fav-btn" id="models-fav" type="button" aria-pressed="false" title="{{common.favouritesOnly}}" aria-label="{{common.favouritesOnly}}">★</button>
+                  <button class="btn btn-secondary models-menu-btn" id="models-tags" type="button" aria-haspopup="dialog" aria-expanded="false" title="{{library.filterByTag}}">
+                    <span class="models-menu-btn-label">{{common.tags}}</span>
                     <span class="models-count-badge" id="models-tags-count" hidden></span>
                   </button>
-                  <button class="btn btn-secondary models-menu-btn" id="models-sort" type="button" aria-haspopup="menu" aria-expanded="false" title="Sort">
-                    <span class="models-menu-btn-label" id="models-sort-label">Name (A–Z)</span>
+                  <button class="btn btn-secondary models-menu-btn" id="models-sort" type="button" aria-haspopup="menu" aria-expanded="false" title="{{common.sort}}">
+                    <span class="models-menu-btn-label" id="models-sort-label">{{common.nameAZ}}</span>
                   </button>
-                  <button class="btn btn-secondary models-menu-btn" id="models-filters" type="button" aria-haspopup="dialog" aria-expanded="false" title="More filters">
-                    <span class="models-menu-btn-label">Filters</span>
+                  <button class="btn btn-secondary models-menu-btn" id="models-filters" type="button" aria-haspopup="dialog" aria-expanded="false" title="{{library.moreFilters}}">
+                    <span class="models-menu-btn-label">{{common.filters}}</span>
                     <span class="models-count-badge" id="models-filters-count" hidden></span>
                   </button>
-                  <button class="btn btn-secondary models-tools-btn" id="models-tools" type="button" aria-haspopup="menu" aria-expanded="false" title="Tools" aria-label="Tools">⋯</button>
+                  <button class="btn btn-secondary models-tools-btn" id="models-tools" type="button" aria-haspopup="menu" aria-expanded="false" title="{{common.tools}}" aria-label="{{common.tools}}">⋯</button>
                   <span class="models-count" id="models-count" aria-live="polite"></span>
                 </div>
                 <div class="models-chips" id="models-chips" hidden></div>
                 <div class="models-path" id="models-path" hidden>
-                  <button class="resource-browser-toolbar-icon-btn models-up-btn" id="models-up" type="button" title="Up one level" aria-label="Up one level">
+                  <button class="resource-browser-toolbar-icon-btn models-up-btn" id="models-up" type="button" title="{{library.upOneLevel}}" aria-label="{{library.upOneLevel}}">
                     <ssg-icon name="ui-arrow-up" width="14" height="14"></ssg-icon>
-                    <span>Up</span>
+                    <span>{{common.up}}</span>
                   </button>
-                  <nav class="models-crumbs" id="models-crumbs" aria-label="Folder path"></nav>
+                  <nav class="models-crumbs" id="models-crumbs" aria-label="{{library.folderPath}}"></nav>
                   <div class="models-problems" id="models-problems"></div>
                 </div>
-                <div class="results results--compact resource-browser-list resource-browser-folder-list models-list scrollbar-thin" id="models-list" tabindex="0" role="group" aria-label="Library"></div>
-                <div class="models-bulk" id="models-bulk" role="toolbar" aria-label="Selected models and IRs" hidden></div>
+                <div class="results results--compact resource-browser-list resource-browser-folder-list models-list scrollbar-thin" id="models-list" tabindex="0" role="group" aria-label="{{common.library}}"></div>
+                <div class="models-bulk" id="models-bulk" role="toolbar" aria-label="{{library.selectedModelsAndIrs}}" hidden></div>
                 <input type="file" id="models-import-input" accept=".nam,.wav,.ir,.json" multiple hidden />
               </div>
             </div>

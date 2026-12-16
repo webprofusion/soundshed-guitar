@@ -4,6 +4,7 @@
  */
 
 import { AppSetting } from "../generated/appConfig.js";
+import { tr } from "../i18n.js";
 
 export const RESOURCE_FAVORITES_SETTING = AppSetting.resourcesFavorites;
 
@@ -39,17 +40,17 @@ export function resourceRoleContextKey(contextKey: string): string {
 export function folderRoleLabel(contextKey: string): string {
   switch (resourceRoleContextKey(contextKey)) {
     case "nam-amp":
-      return "Amps";
+      return tr("common.amps");
     case "nam-fx":
-      return "Pedals";
+      return tr("common.pedals");
     case "ir-cab":
-      return "Cabs";
+      return tr("library.cabs");
     case "ir-reverb":
-      return "Reverbs";
+      return tr("library.reverbs");
     case "blend-models":
-      return "Blend models";
+      return tr("library.blendModels");
     default:
-      return "Models and IRs";
+      return tr("library.modelsAndIrs2");
   }
 }
 

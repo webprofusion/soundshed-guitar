@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import type { Preset } from "../ts/types";
+import { tr, trHtml } from "../ts/i18n";
 
 // Preview, below, is run from its module with the network and the page stubbed.
 const previewStubs = vi.hoisted(() => ({
@@ -61,6 +62,7 @@ function harness(apiFetch: (path: string) => Promise<unknown>) {
   const browseState = { mode: "review", activeSharedTarget: null as null | { kind: string; id: string }, requestVersion: 0 };
   const rendered: Array<{ titles: string[] }> = [];
   const context = {
+    tr, trHtml,
     apiFetch,
     browseState,
     toneSharingState: { user: { id: "me" }, myItems: [] },

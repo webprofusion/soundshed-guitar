@@ -8,6 +8,7 @@ import { uiState } from "../state.js";
 import type { LibraryResource } from "../types.js";
 import { escapeHtml } from "../utils.js";
 import { Links } from "../generated/appConfig.js";
+import { tr, trHtml } from "../i18n.js";
 
 export type LibraryItem = {
   type: string;
@@ -99,7 +100,7 @@ export function isBuiltInTag(items: LibraryItem[], tag: string): boolean {
   }
   return items.some(
     (item) =>
-      inferResourceOrigin(item.filePath, item.metadata) === "Built-in"
+      inferResourceOrigin(item.filePath, item.metadata) === "built-in"
       && getLibraryItemTags(item).some((t) => normalizeLibraryFilterValue(t) === targetNorm),
   );
 }
@@ -236,7 +237,7 @@ export function groupLibraryItemsByTone(items: LibraryItem[]): ToneGroup[] {
 
     const key = `${toneId}:${toneTitle}`;
     const existing = groups.get(key);
-    const origin = inferResourceOrigin(item.filePath, item.metadata);
+    const origin = resourceOriginLabel(inferResourceOrigin(item.filePath, item.metadata));
     const gear = item.metadata?.gear ?? item.category;
     if (existing) {
       existing.count += 1;
@@ -268,16 +269,19 @@ export function groupLibraryItemsByTone(items: LibraryItem[]): ToneGroup[] {
   return Array.from(groups.values()).sort((a, b) => a.title.localeCompare(b.title));
 }
 
-export function inferResourceOrigin(filePath: string, metadata?: Record<string, string>, inAppData?: boolean): string {
+/** Where a library entry came from. */
+export type ResourceOrigin = "tone3000" | "built-in" | "imported" | "local" | "unknown";
+
+export function inferResourceOrigin(filePath: string, metadata?: Record<string, string>, inAppData?: boolean): ResourceOrigin {
   const provider = (metadata?.provider ?? metadata?.archiveProvider ?? metadata?.source ?? "").trim().toLowerCase();
   if (provider === "tone3000") {
-    return "Tone3000";
+    return "tone3000";
   }
   if (provider === "built-in" || provider === "builtin" || provider === "factory") {
-    return "Built-in";
+    return "built-in";
   }
   if (provider === "local" || (metadata?.origin ?? "").trim().toLowerCase() === "folder-browser") {
-    return "Local";
+    return "local";
   }
 
   const importedProviders = new Set([
@@ -292,30 +296,41 @@ export function inferResourceOrigin(filePath: string, metadata?: Record<string, 
     "manual",
   ]);
   if (provider && importedProviders.has(provider)) {
-    return "Imported";
+    return "imported";
   }
 
   if (!filePath) {
-    return "Unknown";
+    return "unknown";
   }
   const normalized = filePath.toLowerCase().replace(/\\/g, "/");
   if (normalized.includes("/content/tone3000/")) {
-    return "Tone3000";
+    return "tone3000";
   }
   if (normalized.includes("/content/presetarchive/")
     || normalized.includes("/content/blendarchive/")
     || normalized.includes("/content/factory-archives/")
     || normalized.includes("/content/remote/")
     || normalized.includes("/imports/")) {
-    return "Imported";
+    return "imported";
   }
   if (inAppData) {
-    return "Imported";
+    return "imported";
   }
   if (normalized.includes("/assets/") || normalized.includes("/factory/") || normalized.includes("/bundled/")) {
-    return "Built-in";
+    return "built-in";
   }
-  return "Local";
+  return "local";
+}
+
+/** An origin's name, as shown. */
+export function resourceOriginLabel(origin: ResourceOrigin): string {
+  switch (origin) {
+    case "tone3000": return "Tone3000";
+    case "built-in": return tr("library.builtIn");
+    case "imported": return tr("common.imported2");
+    case "local": return tr("library.local");
+    default: return tr("common.unknown");
+  }
 }
 
 export function buildMetadataBadges(metadata?: Record<string, string>): string {
@@ -335,25 +350,25 @@ export function buildMetadataBadges(metadata?: Record<string, string>): string {
   const authorUsername = metadata.authorUsername;
 
   if (provider) badges.push(`<span>${escapeHtml(provider)}</span>`);
-  if (toneTitle) badges.push(`<span>tone: ${escapeHtml(toneTitle)}</span>`);
-  if (groupName) badges.push(`<span>group: ${escapeHtml(groupName)}</span>`);
-  if (groupId) badges.push(`<span>groupId: ${escapeHtml(groupId)}</span>`);
-  if (gear) badges.push(`<span>gear: ${escapeHtml(gear)}</span>`);
-  if (modelName) badges.push(`<span>model: ${escapeHtml(modelName)}</span>`);
-  if (entryName) badges.push(`<span>file: ${escapeHtml(entryName)}</span>`);
-  if (authorUsername) badges.push(`<span>by: ${escapeHtml(authorUsername)}</span>`);
+  if (toneTitle) badges.push(`<span>${trHtml("library.tone", { toneTitle: escapeHtml(toneTitle) })}</span>`);
+  if (groupName) badges.push(`<span>${trHtml("library.group", { groupName: escapeHtml(groupName) })}</span>`);
+  if (groupId) badges.push(`<span>${trHtml("library.groupid", { groupId: escapeHtml(groupId) })}</span>`);
+  if (gear) badges.push(`<span>${trHtml("library.gear", { gear: escapeHtml(gear) })}</span>`);
+  if (modelName) badges.push(`<span>${trHtml("library.model", { modelName: escapeHtml(modelName) })}</span>`);
+  if (entryName) badges.push(`<span>${trHtml("library.file", { entryName: escapeHtml(entryName) })}</span>`);
+  if (authorUsername) badges.push(`<span>${trHtml("library.by", { authorUsername: escapeHtml(authorUsername) })}</span>`);
   const safeTone3000Url = sourceUrl?.startsWith(`${Links.tone3000}/`) ? sourceUrl : null;
-  if (safeTone3000Url) badges.push(`<a href="${escapeHtml(safeTone3000Url)}" target="_blank" rel="noopener noreferrer">↗ tone3000</a>`);
+  if (safeTone3000Url) badges.push(`<a href="${escapeHtml(safeTone3000Url)}" target="_blank" rel="noopener noreferrer">${trHtml("library.tone3000")}</a>`);
 
   return badges.join("");
 }
 
 export function dedupeLibraryItems(items: LibraryItem[]): LibraryItem[] {
   const map = new Map<string, LibraryItem>();
-  const originRank = (origin: string): number => {
-    if (origin === "Imported") return 3;
-    if (origin === "Local") return 2;
-    if (origin === "Built-in") return 1;
+  const originRank = (origin: ResourceOrigin): number => {
+    if (origin === "imported") return 3;
+    if (origin === "local") return 2;
+    if (origin === "built-in") return 1;
     return 0;
   };
 
@@ -375,7 +390,7 @@ export function dedupeLibraryItems(items: LibraryItem[]): LibraryItem[] {
 
 export function humanizeId(value: string): string {
   if (!value) {
-    return "Resource";
+    return tr("common.resource");
   }
   return value
     .replace(/[_-]+/g, " ")

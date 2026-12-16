@@ -23,6 +23,7 @@ import { closePresetExtraActionsMenu, closePresetLibraryPopover, syncPresetLibra
 import { initializePresetToolbarFit } from "./toolbarFit.js";
 import { initPresetFolderPicker } from "./folderPicker.js";
 import { initPresetLibraryTabs } from "./libraryTabs.js";
+import { tr } from "../i18n.js";
 
 export function getActivePresetIndex(): number {
   if (!uiState.activePresetId) return -1;
@@ -80,7 +81,7 @@ export function initializePresetControls(): void {
       event.stopPropagation();
       const presetId = uiState.activePresetId;
       if (!presetId) {
-        showNotification("No preset", "Select a preset to favourite");
+        showNotification(tr("common.noPreset"), tr("presets.selectAPresetToFavourite"));
         return;
       }
       toggleFavoritePreset(presetId);
@@ -162,7 +163,7 @@ export function initializePresetControls(): void {
   if (randomPresetBtn) {
     randomPresetBtn.addEventListener("click", async () => {
       if (!uiState.presets.length) {
-        showNotification("No presets", "Preset library is empty");
+        showNotification(tr("presets.noPresets"), tr("presets.presetLibraryIsEmpty"));
         return;
       }
       const list = uiState.filteredPresets.length ? uiState.filteredPresets : uiState.presets;
@@ -204,7 +205,7 @@ export function initializePresetControls(): void {
     presetFolderAddButton.addEventListener("click", () => {
       const name = presetFolderNameInput?.value ?? "";
       if (!name.trim()) {
-        showNotification("Folder name required", "Enter a folder name to create.");
+        showNotification(tr("presets.folderNameRequired"), tr("presets.enterAFolderNameTo"));
         return;
       }
       const activeFolderId = uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID;
@@ -220,17 +221,17 @@ export function initializePresetControls(): void {
     presetFolderRenameButton.addEventListener("click", async () => {
       const activeFolder = getCurrentRealPresetFolder();
       if (!activeFolder) {
-        showNotification("Select a folder", "Choose a real folder to rename.");
+        showNotification(tr("presets.selectAFolder"), tr("presets.chooseARealFolderTo"));
         return;
       }
 
       const trimmed = (presetFolderNameInput?.value ?? "").trim();
       if (!trimmed) {
-        showNotification("Folder name required", "Enter a folder name to rename.");
+        showNotification(tr("presets.folderNameRequired"), tr("presets.enterAFolderNameToRename"));
         return;
       }
 
-      const confirmed = await showConfirm(`Rename folder "${activeFolder.name}" to "${trimmed}"?`, "Rename folder");
+      const confirmed = await showConfirm(tr("presets.renameFolderTo", { name: activeFolder.name, trimmed }), tr("common.renameFolder"));
       if (!confirmed) {
         return;
       }
@@ -246,11 +247,11 @@ export function initializePresetControls(): void {
     presetFolderDeleteButton.addEventListener("click", async () => {
       const activeFolder = getCurrentRealPresetFolder();
       if (!activeFolder) {
-        showNotification("Select a folder", "Choose a real folder to delete.");
+        showNotification(tr("presets.selectAFolder"), tr("presets.chooseARealFolderToDelete"));
         return;
       }
 
-      const confirmed = await showConfirm(`Delete folder "${activeFolder.name}" and all subfolders?`, "Delete folder");
+      const confirmed = await showConfirm(tr("presets.deleteFolderAndAllSubfolders", { name: activeFolder.name }), tr("common.deleteFolder"));
       if (!confirmed) {
         return;
       }

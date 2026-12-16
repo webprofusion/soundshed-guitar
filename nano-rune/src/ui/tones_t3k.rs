@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::{tr, tr_args, tr_upper};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
 use crate::model_ext::{Tone3000Creator, Tone3000Tone};
@@ -43,14 +44,14 @@ fn format_thousands(n: i64) -> String {
 
 pub fn describe_t3k_gear(gear: &str) -> &'static str {
     match gear.trim().to_lowercase().as_str() {
-        "amp" => "Amp",
-        "amp-cab" | "full-rig" => "Full Rig",
-        "pedal" => "Pedal",
-        "cab" | "cab-ir" | "ir" => "Cab IR",
-        "space" | "room-ir" => "Room / Reverb IR",
-        "outboard" | "preamp" => "Outboard",
-        "" => "Capture",
-        _ => "Capture",
+        "amp" => tr("common.amp"),
+        "amp-cab" | "full-rig" => tr("common.fullRig"),
+        "pedal" => tr("common.pedal"),
+        "cab" | "cab-ir" | "ir" => tr("common.cabIr"),
+        "space" | "room-ir" => tr("tone3000.roomReverbIr"),
+        "outboard" | "preamp" => tr("common.outboard"),
+        "" => tr("tone3000.capture"),
+        _ => tr("tone3000.capture"),
     }
 }
 
@@ -58,7 +59,7 @@ fn describe_t3k_contents(tone: &Tone3000Tone) -> String {
     let is_ir = is_ir_tone(tone);
     if is_ir {
         let c = tone.irs_count.max(tone.models.len()).max(1);
-        format!("{c} IR{}", if c == 1 { "" } else { "s" })
+        tr_args("tone3000.irs", &[("count", &c)])
     } else {
         let c = tone.models_count.max(tone.models.len()).max(1);
         format!("{c} model{}", if c == 1 { "" } else { "s" })
@@ -284,10 +285,10 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
         .py(10.0)
         .gap(6.0)
         .center_y()
-        .child(mode_btn(0, "Discover", None))
-        .child(mode_btn(1, "Search", Some("ui-search")))
-        .child(mode_btn(2, "By Audio", Some("ui-waveform")))
-        .child(mode_btn(3, "Favourites", Some("ui-heart")))
+        .child(mode_btn(0, tr("tone3000.discover"), None))
+        .child(mode_btn(1, tr("common.search"), Some("ui-search")))
+        .child(mode_btn(2, tr("common.byAudio"), Some("ui-waveform")))
+        .child(mode_btn(3, tr("common.favourites"), Some("ui-heart")))
         .child(spacer())
         .child(
             skinned_button("t3k/refresh", theme, &s.assets, ButtonLook::Tool, Some("ui-refresh"), None, Some(28.0), 28.0, 11.0, false, |s| {
@@ -312,7 +313,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                     }
                 }
             })
-            .help("Refresh Tone3000 results"),
+            .help(tr("effects.refreshTone3000Results")),
         )
         .child(
             row()
@@ -325,7 +326,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                 .hover_fill(set_alpha(theme.text(), 0.05))
                 .cursor(Cursor::Pointer)
                 .on_press(|s: &mut AppState| s.proto.open_url(app_config::LINK_TONE3000))
-                .child(text("Powered by Tone3000").font(theme.ui_font(10.0, 600.0)).color(theme.text_muted()))
+                .child(text(tr("effects.poweredByTone3000")).font(theme.ui_font(10.0, 600.0)).color(theme.text_muted()))
                 .child(icon_el(&s.assets, "ui-external", 10.0, theme.text_muted())),
         );
 
@@ -358,7 +359,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             .padding(24.0)
             .center()
             .gap(8.0)
-            .child(text("Discovering popular Tone3000 captures…").font(theme.ui_font(13.0, 500.0)).color(theme.text_muted()));
+            .child(text(tr("tone3000.discoveringPopularTone3000Captures")).font(theme.ui_font(13.0, 500.0)).color(theme.text_muted()));
     }
 
     if !s.client.ext.t3k_discover_error.is_empty() && trending.is_empty() {
@@ -370,8 +371,8 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             .items_center()
             .justify_center()
             .gap(10.0)
-            .child(text(format!("Could not load Tone3000 Discover: {}", s.client.ext.t3k_discover_error)).font(theme.ui_font(12.5, 600.0)).color(theme.warning()))
-            .child(skinned_button("t3k/disc-retry", theme, &s.assets, ButtonLook::Primary, Some("ui-refresh"), Some("Retry"), None, 30.0, 11.5, false, |s| {
+            .child(text(tr_args("tone3000.couldNotLoadTone3000Discover", &[("error", &s.client.ext.t3k_discover_error)])).font(theme.ui_font(12.5, 600.0)).color(theme.warning()))
+            .child(skinned_button("t3k/disc-retry", theme, &s.assets, ButtonLook::Primary, Some("ui-refresh"), Some(tr("common.retry")), None, 30.0, 11.5, false, |s| {
                 s.proto.fetch_tone3000_discover(&mut s.client, true);
             }));
     }
@@ -385,8 +386,8 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             .items_center()
             .justify_center()
             .gap(10.0)
-            .child(text("Discover trending NAM captures, IRs, and top creators on Tone3000.").font(theme.ui_font(12.5, 500.0)).color(theme.text_secondary()))
-            .child(skinned_button("t3k/disc-load", theme, &s.assets, ButtonLook::Primary, None, Some("Load Discover"), None, 30.0, 11.5, false, |s| {
+            .child(text(tr("tone3000.discoverTrendingNamCapturesIrs")).font(theme.ui_font(12.5, 500.0)).color(theme.text_secondary()))
+            .child(skinned_button("t3k/disc-load", theme, &s.assets, ButtonLook::Primary, None, Some(tr("tone3000.loadDiscover")), None, 30.0, 11.5, false, |s| {
                 s.proto.fetch_tone3000_discover(&mut s.client, true);
             }));
     }
@@ -462,8 +463,8 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             col()
                 .w_full()
                 .gap(2.0)
-                .child(text("Popular Captures").font(theme.title_font(14.5)).color(theme.text()))
-                .child(text("The most downloaded captures right now").font(theme.ui_font(10.5, 400.0)).color(theme.text_muted())),
+                .child(text(tr("common.popularCaptures")).font(theme.title_font(14.5)).color(theme.text()))
+                .child(text(tr("tone3000.theMostDownloadedCapturesRight")).font(theme.ui_font(10.5, 400.0)).color(theme.text_muted())),
         )
         .child(chart_list)
         .child(
@@ -486,7 +487,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                             s.client.ext.t3k_page = 1;
                             s.proto.fetch_tone3000_with_creator(&mut s.client, "search", "", "downloads-weekly", "all", "");
                         })
-                        .child(text("Popular in each category →").font(theme.ui_font(11.0, 600.0)).color(theme.accent())),
+                        .child(text(tr("tone3000.popularInEachCategory")).font(theme.ui_font(11.0, 600.0)).color(theme.accent())),
                 ),
         );
 
@@ -541,7 +542,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                 .radius(12.0)
                 .fill(argb(0xAA0B0C10))
                 .border(1.0, argb(0x44FFFFFF))
-                .child(text(format!("#{} Trending", hero_idx + 1)).font(theme.ui_font(10.5, 700.0)).color(theme.accent())),
+                .child(text(tr_args("tone3000.trending", &[("heroIdx", &(hero_idx + 1))])).font(theme.ui_font(10.5, 700.0)).color(theme.accent())),
         )
         .child(spacer())
         .child(
@@ -584,7 +585,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
     let mut hero_actions = row()
         .gap(8.0)
         .center_y()
-        .child(skinned_button("t3k/hero-details", theme, &s.assets, ButtonLook::Primary, None, Some("Details"), None, 32.0, 11.5, false, move |s| {
+        .child(skinned_button("t3k/hero-details", theme, &s.assets, ButtonLook::Primary, None, Some(tr("common.details")), None, 32.0, 11.5, false, move |s| {
             open_tone_detail(s, hero_open.clone(), false);
         }))
         .child(skinned_button(
@@ -593,7 +594,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             ButtonLook::Edged,
             Some("ui-download"),
-            Some(if hero_lib_status == "none" { "Import" } else { "Re-import" }),
+            Some(if hero_lib_status == "none" { tr("common.import2") } else { tr("common.reImport") }),
             None,
             32.0,
             11.5,
@@ -611,7 +612,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                             queued += 1;
                         }
                     }
-                    s.client.set_toast(format!("Importing {queued} capture{} from {}…", if queued == 1 { "" } else { "s" }, hero_imp.title));
+                    s.client.set_toast(tr_args("tone3000.importingCapturesFrom", &[("count", &queued), ("title", &hero_imp.title)]));
                 }
             },
         ));
@@ -622,7 +623,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             if hero_fav { ButtonLook::Active } else { ButtonLook::Edged },
             Some(if hero_fav { "ui-heart-filled" } else { "ui-heart" }),
-            Some(if hero_fav { "Favourited" } else { "Favourite" }),
+            Some(if hero_fav { tr("common.favourited") } else { tr("common.favourite") }),
             None,
             32.0,
             11.0,
@@ -690,7 +691,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                         .fill(set_alpha(theme.success(), 0.25))
                         .border(1.0, set_alpha(theme.success(), 0.6))
                         .child(
-                            text(if hero_lib_status == "imported" { "✓ In your library" } else { "Partly imported" })
+                            text(if hero_lib_status == "imported" { "✓ In your library" } else { tr("common.partlyImported") })
                                 .font(theme.ui_font(9.5, 700.0))
                                 .color(argb(0xFFFFFFFF)),
                         )
@@ -702,8 +703,8 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             row()
                 .gap(16.0)
                 .center_y()
-                .child(text(format!("↓ {} downloads", format_thousands(hero_tone.downloads))).font(theme.ui_font(11.5, 600.0)).color(argb(0xE8FFFFFF)))
-                .child(text(format!("♥ {} favourites", format_thousands(hero_tone.favorites))).font(theme.ui_font(11.5, 600.0)).color(argb(0xE8FFFFFF))),
+                .child(text(tr_args("tone3000.downloads2", &[("downloads", &format_thousands(hero_tone.downloads))])).font(theme.ui_font(11.5, 600.0)).color(argb(0xE8FFFFFF)))
+                .child(text(tr_args("tone3000.favourites2", &[("favorites", &format_thousands(hero_tone.favorites))])).font(theme.ui_font(11.5, 600.0)).color(argb(0xE8FFFFFF))),
         )
         .child(
             row()
@@ -742,8 +743,8 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(2.0)
-                    .child(text("Creators").font(theme.title_font(15.0)).color(theme.text()))
-                    .child(text("Who is behind the most downloaded captures on Tone3000. Choose one to see everything they share.").font(theme.ui_font(11.0, 400.0)).color(theme.text_muted())),
+                    .child(text(tr("common.creators")).font(theme.title_font(15.0)).color(theme.text()))
+                    .child(text(tr("tone3000.whoIsBehindTheMost")).font(theme.ui_font(11.0, 400.0)).color(theme.text_muted())),
             )
             .child(if visible_creators.len() > per_page {
                 row()
@@ -762,9 +763,9 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
     if visible_creators.is_empty() {
         creators_section = creators_section.child(
             text(if s.client.ext.t3k_creators_failed {
-                "Creators could not be loaded."
+                tr("tone3000.creatorsCouldNotBeLoaded")
             } else {
-                "Loading top creators…"
+                tr("tone3000.loadingTopCreators")
             })
             .font(theme.ui_font(11.5, 400.0))
             .color(theme.text_muted()),
@@ -775,7 +776,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
         for c in visible_creators.iter().skip(off).take(per_page) {
             let uname = c.username.clone();
             let lbl = c.name.clone();
-            let bio_tip = if c.bio.is_empty() { format!("Tones by {}", c.name) } else { c.bio.clone() };
+            let bio_tip = if c.bio.is_empty() { tr_args("common.tonesBy", &[("label", &c.name)]) } else { c.bio.clone() };
             cr_row = cr_row.child(
                 col()
                     .key(format!("t3k/creator/{}", c.username))
@@ -839,16 +840,16 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
     let show_sidebar = !favorites_mode && !has_creator;
 
     let cats = [
-        ("all", "All Gear"),
-        ("amp", "Amplifiers"),
-        ("full-rig", "Full Rigs"),
-        ("pedal", "Pedals"),
-        ("cab-ir", "Cab IRs"),
-        ("room-ir", "Room / Reverb IRs"),
-        ("outboard", "Outboard"),
+        ("all", tr("common.allGear")),
+        ("amp", tr("tone3000.amplifiers")),
+        ("full-rig", tr("common.fullRigs")),
+        ("pedal", tr("common.pedals")),
+        ("cab-ir", tr("common.cabIrs")),
+        ("room-ir", tr("tone3000.roomReverbIrs")),
+        ("outboard", tr("common.outboard")),
     ];
     let mut cat_col = col().w(168.0).h_full().padding(10.0).gap(3.0).fill(theme.surface());
-    cat_col = cat_col.child(text("GEAR CATEGORY").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()).px(8.0).py(4.0));
+    cat_col = cat_col.child(text(tr("tone3000.gearCategory")).font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()).px(8.0).py(4.0));
     for (cid, cname) in cats {
         let active = s.tones_t3k_category == cid;
         cat_col = cat_col.child(
@@ -873,19 +874,19 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
         );
     }
 
-    let sort_options: &[(&str, &str)] = &[
-        ("downloads-all-time", "Most Popular"),
-        ("downloads-weekly", "Trending"),
-        ("newest", "Newest"),
-        ("relevance", "Best Match"),
-        ("name-az", "Name (A–Z)"),
+    let sort_options = [
+        ("downloads-all-time", tr("common.mostPopular")),
+        ("downloads-weekly", tr("common.trending")),
+        ("newest", tr("common.newest")),
+        ("relevance", tr("common.bestMatch")),
+        ("name-az", tr("common.nameAZ")),
     ];
     let cur_sort_val = if s.tones_t3k_sort == "popular" { "downloads-all-time" } else { s.tones_t3k_sort.as_str() };
     let cur_sort_label = sort_options
         .iter()
         .find(|(v, _)| *v == cur_sort_val)
         .map(|(_, l)| *l)
-        .unwrap_or("Most Popular");
+        .unwrap_or(tr("common.mostPopular"));
     let sort_dd = dropdown(
         "t3k/sort-dd",
         s,
@@ -907,9 +908,9 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
         },
     );
 
-    let arch_options: &[(&str, &str)] = &[("", "Any Arch"), ("2", "A2 (Latest)"), ("1", "A1")];
+    let arch_options = [("", tr("tone3000.anyArch")), ("2", tr("tone3000.a2Latest")), ("1", "A1")];
     let cur_arch = s.client.ext.t3k_arch.as_str();
-    let cur_arch_label = arch_options.iter().find(|(v, _)| *v == cur_arch).map(|(_, l)| *l).unwrap_or("Any Arch");
+    let cur_arch_label = arch_options.iter().find(|(v, _)| *v == cur_arch).map(|(_, l)| *l).unwrap_or(tr("tone3000.anyArch"));
     let arch_dd = dropdown(
         "t3k/arch-dd",
         s,
@@ -951,8 +952,8 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                     .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
                     .child(
                         text_input(&s.tones_t3k_search, theme.ui_font(11.5, 400.0))
-                            .label("Search Tone3000")
-                            .placeholder("Search amps, pedals, IRs, gear…", theme.text_muted())
+                            .label(tr("tone3000.searchTone3000"))
+                            .placeholder(tr("tone3000.searchAmpsPedalsIrsGear"), theme.text_muted())
                             .color(theme.text())
                             .grow(1.0)
                             .min_w(0.0)
@@ -969,7 +970,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
             )
             .child(sort_dd)
             .child(arch_dd)
-            .child(skinned_button("t3k/go", theme, &s.assets, ButtonLook::Primary, Some("ui-search"), Some("Search"), None, 30.0, 11.0, false, |s| {
+            .child(skinned_button("t3k/go", theme, &s.assets, ButtonLook::Primary, Some("ui-search"), Some(tr("common.search")), None, 30.0, 11.0, false, |s| {
                 s.client.ext.t3k_page = 1;
                 let q = s.tones_t3k_search.text.clone();
                 let sort = s.tones_t3k_sort.clone();
@@ -993,7 +994,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                         .radius(14.0)
                         .fill(theme.accent_tint())
                         .border(1.0, set_alpha(theme.accent(), 0.5))
-                        .child(text(format!("Tones by {label}")).font(theme.ui_font(11.0, 600.0)).color(theme.accent()))
+                        .child(text(tr_args("common.tonesBy", &[("label", &label)])).font(theme.ui_font(11.0, 600.0)).color(theme.accent()))
                         .child(
                             el().key("t3k/clear-creator")
                                 .size(18.0, 18.0)
@@ -1021,7 +1022,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
 
     let mut content = col().w_full().gap(10.0);
     if s.client.ext.t3k_loading {
-        content = content.child(el().w_full().py(40.0).center().child(text("Loading Tone3000 captures…").font(theme.ui_font(12.5, 500.0)).color(theme.text_muted())));
+        content = content.child(el().w_full().py(40.0).center().child(text(tr("tone3000.loadingTone3000Captures")).font(theme.ui_font(12.5, 500.0)).color(theme.text_muted())));
     } else if !s.client.ext.t3k_error.is_empty() {
         content = content.child(
             col()
@@ -1031,8 +1032,8 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                 .radius(8.0)
                 .fill(theme.card())
                 .border(1.0, theme.warning())
-                .child(text(format!("Tone3000 notice: {}", s.client.ext.t3k_error)).font(theme.ui_font(12.0, 600.0)).color(theme.warning()))
-                .child(text("Sign in with Tone3000 in Settings → General or retry search.").font(theme.ui_font(11.0, 400.0)).color(theme.text_muted())),
+                .child(text(tr_args("tone3000.tone3000Notice", &[("error", &s.client.ext.t3k_error)])).font(theme.ui_font(12.0, 600.0)).color(theme.warning()))
+                .child(text(tr("tone3000.signInWithTone3000In")).font(theme.ui_font(11.0, 400.0)).color(theme.text_muted())),
         );
     } else if s.client.ext.t3k_tones.is_empty() {
         content = content.child(
@@ -1042,12 +1043,12 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                 .items_center()
                 .gap(10.0)
                 .child(text(if favorites_mode {
-                    "No favourited tones found on your Tone3000 account."
+                    tr("tone3000.noFavouritedTonesFoundOn")
                 } else {
-                    "No captures matched this search."
+                    tr("tone3000.noCapturesMatchedThisSearch")
                 }).font(theme.ui_font(12.5, 500.0)).color(theme.text_secondary()))
                 .child(if !favorites_mode {
-                    skinned_button("t3k/load", theme, &s.assets, ButtonLook::Primary, None, Some("Load Popular Captures"), None, 30.0, 11.5, false, |s| {
+                    skinned_button("t3k/load", theme, &s.assets, ButtonLook::Primary, None, Some(tr("tone3000.loadPopularCaptures")), None, 30.0, 11.5, false, |s| {
                         s.proto.fetch_tone3000_with_creator(&mut s.client, "search", "", "downloads-all-time", "all", "");
                     })
                 } else {
@@ -1059,9 +1060,9 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
         if let Some(ts) = s.client.ext.t3k_discover_fetched_at {
             let secs = ts.elapsed().as_secs();
             let age = if secs < 60 {
-                format!("Updated {secs}s ago")
+                tr_args("tone3000.updatedSAgo", &[("secs", &secs)])
             } else {
-                format!("Updated {}m ago", secs / 60)
+                tr_args("tone3000.updatedMAgo", &[("secs", &(secs / 60))])
             };
             content = content.child(
                 row().w_full().justify_end().child(
@@ -1107,7 +1108,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                     .justify_center()
                     .center_y()
                     .gap(10.0)
-                    .child(skinned_button("t3k/prev-p", theme, &s.assets, ButtonLook::Edged, Some("ui-prev"), Some("Prev"), None, 26.0, 10.5, cur_p <= 1, move |s| {
+                    .child(skinned_button("t3k/prev-p", theme, &s.assets, ButtonLook::Edged, Some("ui-prev"), Some(tr("common.prev")), None, 26.0, 10.5, cur_p <= 1, move |s| {
                         s.client.ext.t3k_page = (s.client.ext.t3k_page - 1).max(1);
                         let q = s.tones_t3k_search.text.clone();
                         let sort = s.tones_t3k_sort.clone();
@@ -1116,8 +1117,8 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                         let mode = if favorites_mode { "favorites" } else { "search" };
                         s.proto.fetch_tone3000_with_creator(&mut s.client, mode, &q, &sort, &cat, &cr);
                     }))
-                    .child(text(format!("Page {cur_p} / {tot_p}")).font(theme.ui_font(11.0, 600.0)).color(theme.text_secondary()))
-                    .child(skinned_button("t3k/next-p", theme, &s.assets, ButtonLook::Edged, Some("ui-next"), Some("Next"), None, 26.0, 10.5, cur_p >= tot_p, move |s| {
+                    .child(text(tr_args("common.page3", &[("page", &cur_p), ("total", &tot_p)])).font(theme.ui_font(11.0, 600.0)).color(theme.text_secondary()))
+                    .child(skinned_button("t3k/next-p", theme, &s.assets, ButtonLook::Edged, Some("ui-next"), Some(tr("common.next")), None, 26.0, 10.5, cur_p >= tot_p, move |s| {
                         s.client.ext.t3k_page += 1;
                         let q = s.tones_t3k_search.text.clone();
                         let sort = s.tones_t3k_sort.clone();
@@ -1185,7 +1186,7 @@ fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_deta
                 .py(2.0)
                 .radius(4.0)
                 .fill(argb(0xCC0D2A42))
-                .child(text("IR").font(theme.ui_font(8.5, 700.0)).color(theme.info_col()))
+                .child(text(tr("common.ir")).font(theme.ui_font(8.5, 700.0)).color(theme.info_col()))
         } else if !tone.architecture.is_empty() {
             el().px(6.0)
                 .py(2.0)
@@ -1224,7 +1225,7 @@ fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_deta
                 .gap(4.0)
                 .child(text(tone.title.as_str()).font(theme.title_font(12.5)).color(theme.text()).truncate())
                 .child(
-                    text(format!("by {} · {}", creator_label(tone), describe_t3k_gear(&tone.gear)))
+                    text(tr_args("common.by3", &[("shared", &creator_label(tone)), ("value", &describe_t3k_gear(&tone.gear))]))
                         .font(theme.ui_font(10.0, 500.0))
                         .color(theme.text_muted())
                         .truncate(),
@@ -1250,15 +1251,15 @@ fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_deta
 // ── Mode 2: By Audio / Tone2Vec Similarity ─────────────────────────────────────
 
 fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
-    let gear_opts: &[(&str, &str)] = &[
-        ("all", "All NAM Gear"),
-        ("amp", "Amps"),
-        ("amp-cab", "Full Rigs (Amp + Cab)"),
-        ("pedal", "Pedals (FX)"),
-        ("outboard", "Preamps & Outboard"),
+    let gear_opts = [
+        ("all", tr("tone3000.allNamGear")),
+        ("amp", tr("common.amps")),
+        ("amp-cab", tr("tone3000.fullRigsAmpCab")),
+        ("pedal", tr("common.pedalsFx")),
+        ("outboard", tr("tone3000.preampsOutboard")),
     ];
     let cur_g = s.client.ext.t3k_audio_gear.as_str();
-    let cur_g_label = gear_opts.iter().find(|(v, _)| *v == cur_g).map(|(_, l)| *l).unwrap_or("All NAM Gear");
+    let cur_g_label = gear_opts.iter().find(|(v, _)| *v == cur_g).map(|(_, l)| *l).unwrap_or(tr("tone3000.allNamGear"));
     let gear_dd = dropdown(
         "t3k/audio-gear",
         s,
@@ -1298,14 +1299,14 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, set_alpha(theme.accent(), 0.5))
                 .child(icon_el(&s.assets, "ui-waveform", 14.0, theme.accent()))
                 .child(
-                    text(format!("Matching A2 captures similar to {} — {}", seed_tone.title, seed_model.name))
+                    text(tr_args("tone3000.matchingA2CapturesSimilarTo", &[("title", &seed_tone.title), ("name", &seed_model.name)]))
                         .font(theme.ui_font(11.5, 600.0))
                         .color(theme.text())
                         .truncate()
                         .grow(1.0)
                         .min_w(0.0),
                 )
-                .child(skinned_button("t3k/audio-clear-seed", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), Some("Clear"), None, 24.0, 10.0, false, |s| {
+                .child(skinned_button("t3k/audio-clear-seed", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), Some(tr("common.clear")), None, 24.0, 10.0, false, |s| {
                     s.client.ext.t3k_audio_seed_model = None;
                     s.client.ext.t3k_audio_results.clear();
                     s.client.ext.t3k_audio_status.clear();
@@ -1321,9 +1322,9 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                 .fill(set_alpha(theme.text(), 0.03))
                 .border(1.0, theme.border_medium())
                 .child(icon_el(&s.assets, "ui-waveform", 22.0, theme.accent()))
-                .child(text("Tone2Vec Similarity Search (A2 NAM Captures)").font(theme.title_font(13.5)).color(theme.text()))
+                .child(text(tr("tone3000.tone2vecSimilaritySearchA2Nam")).font(theme.title_font(13.5)).color(theme.text()))
                 .child(
-                    text("Open any A2 NAM capture in Discover or Search and click \"Find similar\", or choose a local WAV/MP3/FLAC guitar clip below to match.")
+                    text(tr("tone3000.openAnyA2NamCapture"))
                         .font(theme.ui_font(11.0, 400.0))
                         .color(theme.text_secondary())
                         .w_full()
@@ -1347,28 +1348,28 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                                 .border(1.0, theme.border())
                                 .child(
                                     text_input(&s.t3k_audio_file_path, theme.ui_font(11.0, 400.0))
-                                        .label("Audio file path")
-                                        .placeholder("Path to audio file (.wav / .mp3 / .flac)…", theme.text_muted())
+                                        .label(tr("tone3000.audioFilePath"))
+                                        .placeholder(tr("tone3000.pathToAudioFileWav"), theme.text_muted())
                                         .color(theme.text())
                                         .grow(1.0)
                                         .min_w(0.0)
                                         .on_edit(|s: &mut AppState| &mut s.t3k_audio_file_path),
                                 ),
                         )
-                        .child(text(format!("Snippet {:.1}s – {:.1}s", s.t3k_audio_start_sec, s.t3k_audio_end_sec)).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
-                        .child(skinned_button("t3k/aud-s-", theme, &s.assets, ButtonLook::Tool, None, Some("Start-"), None, 24.0, 9.5, s.t3k_audio_start_sec <= 0.0, |s| {
+                        .child(text(tr_args("tone3000.snippetSS", &[("start", &format!("{:.1}", s.t3k_audio_start_sec)), ("end", &format!("{:.1}", s.t3k_audio_end_sec))])).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                        .child(skinned_button("t3k/aud-s-", theme, &s.assets, ButtonLook::Tool, None, Some(tr("tone3000.start")), None, 24.0, 9.5, s.t3k_audio_start_sec <= 0.0, |s| {
                             s.t3k_audio_start_sec = (s.t3k_audio_start_sec - 1.0).max(0.0);
                         }))
-                        .child(skinned_button("t3k/aud-s+", theme, &s.assets, ButtonLook::Tool, None, Some("Start+"), None, 24.0, 9.5, false, |s| {
+                        .child(skinned_button("t3k/aud-s+", theme, &s.assets, ButtonLook::Tool, None, Some(tr("tone3000.start2")), None, 24.0, 9.5, false, |s| {
                             s.t3k_audio_start_sec = (s.t3k_audio_start_sec + 1.0).min((s.t3k_audio_end_sec - 1.0).max(0.0));
                         }))
-                        .child(skinned_button("t3k/aud-e-", theme, &s.assets, ButtonLook::Tool, None, Some("End-"), None, 24.0, 9.5, s.t3k_audio_end_sec <= s.t3k_audio_start_sec + 1.0, |s| {
+                        .child(skinned_button("t3k/aud-e-", theme, &s.assets, ButtonLook::Tool, None, Some(tr("tone3000.end")), None, 24.0, 9.5, s.t3k_audio_end_sec <= s.t3k_audio_start_sec + 1.0, |s| {
                             s.t3k_audio_end_sec = (s.t3k_audio_end_sec - 1.0).max(s.t3k_audio_start_sec + 1.0);
                         }))
-                        .child(skinned_button("t3k/aud-e+", theme, &s.assets, ButtonLook::Tool, None, Some("End+"), None, 24.0, 9.5, false, |s| {
+                        .child(skinned_button("t3k/aud-e+", theme, &s.assets, ButtonLook::Tool, None, Some(tr("tone3000.end2")), None, 24.0, 9.5, false, |s| {
                             s.t3k_audio_end_sec = (s.t3k_audio_end_sec + 1.0).min(120.0);
                         }))
-                        .child(skinned_button("t3k/aud-pick", theme, &s.assets, ButtonLook::Edged, Some("ui-search"), Some("Match Clip"), None, 26.0, 10.0, s.t3k_audio_file_path.text.trim().is_empty(), |s| {
+                        .child(skinned_button("t3k/aud-pick", theme, &s.assets, ButtonLook::Edged, Some("ui-search"), Some(tr("tone3000.matchClip")), None, 26.0, 10.0, s.t3k_audio_file_path.text.trim().is_empty(), |s| {
                             let p = s.t3k_audio_file_path.text.trim().to_string();
                             if std::path::Path::new(&p).exists() {
                                 let name = std::path::Path::new(&p)
@@ -1376,9 +1377,9 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                                     .map(|n| n.to_string_lossy().into_owned())
                                     .unwrap_or_else(|| p.clone());
                                 s.client.ext.t3k_audio_source_label = format!("{name} ({:.1}s–{:.1}s)", s.t3k_audio_start_sec, s.t3k_audio_end_sec);
-                                s.client.set_toast(format!("Prepared audio snippet '{}' ({:.1}s–{:.1}s) — click Search similar to match.", name, s.t3k_audio_start_sec, s.t3k_audio_end_sec));
+                                s.client.set_toast(tr_args("tone3000.preparedAudioSnippetSS", &[("name", &name), ("start", &format!("{:.1}", s.t3k_audio_start_sec)), ("end", &format!("{:.1}", s.t3k_audio_end_sec))]));
                             } else {
-                                s.client.set_toast("Audio file not found — enter a valid .wav/.mp3/.flac path.");
+                                s.client.set_toast(tr("tone3000.audioFileNotFoundEnter"));
                             }
                         })),
                 )
@@ -1388,7 +1389,7 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(10.0)
                 .center_y()
-                .child(text("Gear").font(theme.ui_font(11.0, 600.0)).color(theme.text_secondary()))
+                .child(text(tr("common.gear")).font(theme.ui_font(11.0, 600.0)).color(theme.text_secondary()))
                 .child(gear_dd)
                 .child(skinned_button(
                     "t3k/audio-verified",
@@ -1396,7 +1397,7 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                     &s.assets,
                     if verified_on { ButtonLook::Active } else { ButtonLook::Edged },
                     Some(if verified_on { "ui-check" } else { "ui-verified" }),
-                    Some("Verified creators only"),
+                    Some(tr("tone3000.verifiedCreatorsOnly")),
                     None,
                     28.0,
                     11.0,
@@ -1415,7 +1416,7 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                     &s.assets,
                     ButtonLook::Primary,
                     Some("ui-search"),
-                    Some("Find Matching Tones"),
+                    Some(tr("tone3000.findMatchingTones")),
                     None,
                     28.0,
                     11.0,
@@ -1437,7 +1438,7 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
 
     let mut results_col = col().w_full().gap(8.0);
     if s.client.ext.t3k_audio_loading {
-        results_col = results_col.child(el().w_full().py(32.0).center().child(text("Searching Tone2Vec index…").font(theme.ui_font(12.0, 500.0)).color(theme.text_muted())));
+        results_col = results_col.child(el().w_full().py(32.0).center().child(text(tr("tone3000.searchingTone2vecIndex")).font(theme.ui_font(12.0, 500.0)).color(theme.text_muted())));
     } else {
         for (idx, item) in s.client.ext.t3k_audio_results.iter().enumerate() {
             let pct = (item.score * 100.0).clamp(0.0, 100.0).round() as i32;
@@ -1484,7 +1485,7 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                             .min_w(0.0)
                             .gap(2.0)
                             .child(text(item.tone.title.as_str()).font(theme.title_font(13.0)).color(theme.text()).truncate())
-                            .child(text(format!("{} · by {} · {}", item.model_name, creator_label(&item.tone), describe_t3k_gear(&item.tone.gear))).font(theme.ui_font(10.5, 500.0)).color(theme.text_muted()).truncate()),
+                            .child(text(tr_args("tone3000.by2", &[("modelName", &item.model_name), ("tone", &creator_label(&item.tone)), ("gear", &describe_t3k_gear(&item.tone.gear))])).font(theme.ui_font(10.5, 500.0)).color(theme.text_muted()).truncate()),
                     )
                     .child(
                         el().px(8.0)
@@ -1494,10 +1495,10 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                             .border(1.0, set_alpha(theme.accent(), 0.5))
                             .child(text(format!("{pct}% match")).font(theme.ui_font(10.0, 700.0)).color(theme.accent())),
                     )
-                    .child(skinned_button(&format!("t3k/sim-prev/{}", item.model_id), theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some("Preview"), None, 26.0, 10.5, murl.is_empty(), move |s| {
+                    .child(skinned_button(&format!("t3k/sim-prev/{}", item.model_id), theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some(tr("common.preview")), None, 26.0, 10.5, murl.is_empty(), move |s| {
                         let nid = compat_node_id(s, "nam");
                         if nid.is_empty() {
-                            s.client.set_toast(format!("Add an amp (NAM) to the chain to preview {mname}"));
+                            s.client.set_toast(tr_args("tone3000.addAnAmpNamTo", &[("mname", &mname)]));
                             return;
                         }
                         s.client.ext.t3k_preview_active = true;
@@ -1515,11 +1516,11 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                             "creator": creator,
                             "gear": gear,
                         }));
-                        s.client.set_toast(format!("Downloading & previewing {mname}…"));
+                        s.client.set_toast(tr_args("tone3000.downloadingPreviewing", &[("mname", &mname)]));
                     }))
-                    .child(skinned_button(&format!("t3k/sim-imp/{}", item.model_id), theme, &s.assets, ButtonLook::Primary, Some("ui-download"), Some("Import"), None, 26.0, 10.5, item.download_url.is_empty(), move |s| {
+                    .child(skinned_button(&format!("t3k/sim-imp/{}", item.model_id), theme, &s.assets, ButtonLook::Primary, Some("ui-download"), Some(tr("common.import2")), None, 26.0, 10.5, item.download_url.is_empty(), move |s| {
                         s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_imp, &model_imp, "nam", &format!("t3k-imp-{}", model_imp.id)));
-                        s.client.set_toast(format!("Importing {}…", model_imp.name));
+                        s.client.set_toast(tr_args("tone3000.importing", &[("name", &model_imp.name)]));
                     })),
             );
         }
@@ -1554,15 +1555,15 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         .map(|i| i + 1);
 
     let back_label = if !s.client.ext.t3k_tone_stack.is_empty() {
-        "Back".to_string()
+        tr("common.back").to_string()
     } else if s.tones_t3k_mode == 0 {
-        "Back to Discover".to_string()
+        tr("tone3000.backToDiscover").to_string()
     } else if s.tones_t3k_mode == 2 {
-        "Back to By Audio".to_string()
+        tr("tone3000.backToByAudio").to_string()
     } else if s.tones_t3k_mode == 3 {
-        "Back to Favourites".to_string()
+        tr("tone3000.backToFavourites").to_string()
     } else {
-        "Back to results".to_string()
+        tr("tone3000.backToResults").to_string()
     };
 
     let sel_count = tone
@@ -1597,7 +1598,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                 .radius(10.0)
                 .fill(set_alpha(theme.accent(), 0.28))
                 .border(1.0, theme.accent())
-                .child(text(format!("#{rank} on the hot list")).font(theme.ui_font(9.5, 700.0)).color(argb(0xFFFFFFFF))),
+                .child(text(tr_args("tone3000.onTheHotList", &[("rank", &rank)])).font(theme.ui_font(9.5, 700.0)).color(argb(0xFFFFFFFF))),
         );
     }
     facts = facts.child(
@@ -1615,7 +1616,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                 .py(2.0)
                 .radius(10.0)
                 .fill(argb(0x880B0C10))
-                .child(text(format!("Published {date_short}")).font(theme.ui_font(9.5, 500.0)).color(argb(0xCCFFFFFF))),
+                .child(text(tr_args("common.published", &[("published", &date_short)])).font(theme.ui_font(9.5, 500.0)).color(argb(0xCCFFFFFF))),
         );
     }
     if lib_status != "none" {
@@ -1625,7 +1626,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                 .radius(10.0)
                 .fill(set_alpha(theme.success(), 0.25))
                 .border(1.0, set_alpha(theme.success(), 0.6))
-                .child(text(if lib_status == "imported" { "✓ In your library" } else { "Partly in your library" }).font(theme.ui_font(9.5, 700.0)).color(argb(0xFFFFFFFF))),
+                .child(text(if lib_status == "imported" { "✓ In your library" } else { tr("tone3000.partlyInYourLibrary") }).font(theme.ui_font(9.5, 700.0)).color(argb(0xFFFFFFFF))),
         );
     }
 
@@ -1637,11 +1638,11 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
     let fav_tid = tone.id.clone();
 
     let import_btn_lbl = if tone.models.is_empty() {
-        "Import".to_string()
+        tr("common.import2").to_string()
     } else if is_ir {
-        format!("Import {} IR{}", effective_sel, if effective_sel == 1 { "" } else { "s" })
+        tr_args("tone3000.importIrs", &[("count", &effective_sel)])
     } else {
-        format!("Import {} model{}", effective_sel, if effective_sel == 1 { "" } else { "s" })
+        tr_args("tone3000.importModels", &[("count", &effective_sel)])
     };
 
     let mut banner_actions = row()
@@ -1668,7 +1669,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                         imported += 1;
                     }
                 }
-                s.client.set_toast(format!("Queued {imported} Tone3000 import{}…", if imported == 1 { "" } else { "s" }));
+                s.client.set_toast(tr_args("tone3000.queuedTone3000Imports", &[("count", &imported)]));
             },
         ));
     if !is_ir && tone.models.len() > 1 {
@@ -1678,7 +1679,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
             &s.assets,
             ButtonLook::Edged,
             None,
-            Some("Import & create blend"),
+            Some(tr("tone3000.importCreateBlend")),
             None,
             30.0,
             11.0,
@@ -1702,7 +1703,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                         imported_model_ids: Vec::new(),
                         ready: false,
                     });
-                    s.client.set_toast(format!("Importing {imported} models — Blend Editor will open automatically when ready…"));
+                    s.client.set_toast(tr_args("tone3000.importingModelsBlendEditorWill", &[("imported", &imported)]));
                 }
             },
         ));
@@ -1714,7 +1715,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
             &s.assets,
             if favorited { ButtonLook::Active } else { ButtonLook::Edged },
             Some(if favorited { "ui-heart-filled" } else { "ui-heart" }),
-            Some(if favorited { "Favourited" } else { "Favourite" }),
+            Some(if favorited { tr("common.favourited") } else { tr("common.favourite") }),
             None,
             30.0,
             11.0,
@@ -1776,7 +1777,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                                     el()
                                 }),
                         )
-                        .child(text(format!("↓ {} downloads · ♥ {} favourites", format_thousands(tone.downloads), format_thousands(tone.favorites))).font(theme.ui_font(11.0, 500.0)).color(argb(0xCCFFFFFF))),
+                        .child(text(tr_args("tone3000.downloadsFavourites", &[("downloads", &format_thousands(tone.downloads)), ("favorites", &format_thousands(tone.favorites))])).font(theme.ui_font(11.0, 500.0)).color(argb(0xCCFFFFFF))),
                 )
                 .child(banner_actions),
         );
@@ -1801,10 +1802,10 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         .radius(10.0)
         .fill(theme.card())
         .border(1.0, theme.border())
-        .child(text("About this tone").font(theme.title_font(13.5)).color(theme.text()));
+        .child(text(tr("tone3000.aboutThisTone")).font(theme.title_font(13.5)).color(theme.text()));
 
     if desc_raw.is_empty() {
-        about_card = about_card.child(text("The creator has not written a description.").font(theme.ui_font(11.0, 400.0)).color(theme.text_muted()).w_full().wrap());
+        about_card = about_card.child(text(tr("tone3000.theCreatorHasNotWritten")).font(theme.ui_font(11.0, 400.0)).color(theme.text_muted()).w_full().wrap());
     } else {
         about_card = about_card.child(text(desc_shown).font(theme.ui_font(11.5, 400.0)).color(theme.text_secondary()).w_full().wrap());
         if long_desc {
@@ -1812,13 +1813,13 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                 el().key("t3k/desc-more")
                     .cursor(Cursor::Pointer)
                     .on_press(|s: &mut AppState| s.t3k_desc_expanded = !s.t3k_desc_expanded)
-                    .child(text(if s.t3k_desc_expanded { "Show less" } else { "Show more" }).font(theme.ui_font(10.5, 600.0)).color(theme.accent())),
+                    .child(text(if s.t3k_desc_expanded { tr("common.showLess") } else { tr("common.showMore") }).font(theme.ui_font(10.5, 600.0)).color(theme.accent())),
             );
         }
     }
 
     if !tone.makes.is_empty() {
-        about_card = about_card.child(text("CAPTURED GEAR").font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.text_muted()));
+        about_card = about_card.child(text(tr_upper("common.capturedGear")).font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.text_muted()));
         let mut chips = row().w_full().gap(5.0).wrap();
         for mk in &tone.makes {
             let q = mk.clone();
@@ -1840,7 +1841,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
     }
 
     if !tone.tags.is_empty() {
-        about_card = about_card.child(text("TAGS").font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.text_muted()));
+        about_card = about_card.child(text(tr_upper("common.tags")).font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.text_muted()));
         let mut chips = row().w_full().gap(5.0).wrap();
         for tg in &tone.tags {
             let q = tg.clone();
@@ -1862,7 +1863,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
 
     if !tone.license.is_empty() {
         about_card = about_card.child(
-            text(format!("License: {}", tone.license.to_uppercase()))
+            text(tr_args("tone3000.license", &[("license", &tone.license.to_uppercase())]))
                 .font(theme.ui_font(10.0, 500.0))
                 .color(theme.text_muted()),
         );
@@ -1874,9 +1875,9 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         .w_full()
         .center_y()
         .gap(8.0)
-        .child(text(if is_ir { "IRs" } else { "Models" }).font(theme.title_font(13.5)).color(theme.text()))
+        .child(text(if is_ir { tr("common.irs") } else { tr("common.models") }).font(theme.title_font(13.5)).color(theme.text()))
         .child(if !tone.models.is_empty() {
-            text(format!("{sel_count} of {} selected", tone.models.len())).font(theme.ui_font(10.5, 500.0)).color(theme.text_muted())
+            text(tr_args("common.ofSelected", &[("count", &sel_count), ("total", &tone.models.len())])).font(theme.ui_font(10.5, 500.0)).color(theme.text_muted())
         } else {
             el()
         })
@@ -1884,12 +1885,12 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         .child(if tone.models.len() > 1 {
             row()
                 .gap(6.0)
-                .child(skinned_button("t3k/sel-all", theme, &s.assets, ButtonLook::Tool, None, Some("All"), None, 22.0, 10.0, false, move |s| {
+                .child(skinned_button("t3k/sel-all", theme, &s.assets, ButtonLook::Tool, None, Some(tr("common.all")), None, 22.0, 10.0, false, move |s| {
                     for id in &all_ids {
                         s.tones_t3k_selected_models.insert(id.clone());
                     }
                 }))
-                .child(skinned_button("t3k/sel-none", theme, &s.assets, ButtonLook::Tool, None, Some("None"), None, 22.0, 10.0, false, |s| {
+                .child(skinned_button("t3k/sel-none", theme, &s.assets, ButtonLook::Tool, None, Some(tr("common.none")), None, 22.0, 10.0, false, |s| {
                     s.tones_t3k_selected_models.clear();
                 }))
         } else {
@@ -1900,9 +1901,9 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
     if tone.models.is_empty() {
         models_list = models_list.child(
             text(if s.client.ext.t3k_models_loading_for == tone.id {
-                "Loading models from Tone3000…"
+                tr("tone3000.loadingModelsFromTone3000")
             } else {
-                "This tone has no downloadable models."
+                tr("tone3000.thisToneHasNoDownloadable")
             })
             .font(theme.ui_font(11.5, 500.0))
             .color(theme.text_muted()),
@@ -1984,7 +1985,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                                     .center_y()
                                     .child(text(m.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.text()).truncate())
                                     .child(if is_owned {
-                                        text("✓").font(theme.ui_font(11.0, 700.0)).color(theme.success()).help("Already in your library")
+                                        text("✓").font(theme.ui_font(11.0, 700.0)).color(theme.success()).help(tr("tone3000.alreadyInYourLibrary"))
                                     } else {
                                         el()
                                     }),
@@ -1996,7 +1997,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                             }),
                     )
                     .child(if !is_ir && is_a2 {
-                        skinned_button(&format!("t3k/sim-m/{}", m.id), theme, &s.assets, ButtonLook::Tool, Some("ui-waveform"), Some("Find similar"), None, 24.0, 9.5, false, move |s| {
+                        skinned_button(&format!("t3k/sim-m/{}", m.id), theme, &s.assets, ButtonLook::Tool, Some("ui-waveform"), Some(tr("common.findSimilar")), None, 24.0, 9.5, false, move |s| {
                             s.client.ext.t3k_selected_tone = None;
                             s.client.ext.t3k_tone_stack.clear();
                             s.tones_t3k_mode = 2;
@@ -2005,11 +2006,11 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                     } else {
                         el()
                     })
-                    .child(skinned_button(&format!("t3k/prev/{}", m.id), theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some("Preview"), None, 24.0, 10.0, murl.is_empty(), move |s| {
+                    .child(skinned_button(&format!("t3k/prev/{}", m.id), theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some(tr("common.preview")), None, 24.0, 10.0, murl.is_empty(), move |s| {
                         let nid = compat_node_id(s, rtype);
                         if nid.is_empty() {
                             let slot = if rtype.eq_ignore_ascii_case("ir") { "a cab (IR)" } else { "an amp (NAM)" };
-                            s.client.set_toast(format!("Add {slot} to the chain to preview {mname}"));
+                            s.client.set_toast(tr_args("tone3000.addToTheChainTo", &[("slot", &slot), ("mname", &mname)]));
                             return;
                         }
                         s.client.ext.t3k_preview_active = true;
@@ -2027,11 +2028,11 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                             "creator": creator,
                             "gear": gear,
                         }));
-                        s.client.set_toast(format!("Downloading & previewing {mname}…"));
+                        s.client.set_toast(tr_args("tone3000.downloadingPreviewing", &[("mname", &mname)]));
                     }))
-                    .child(skinned_button(&format!("t3k/imp/{}", m.id), theme, &s.assets, ButtonLook::Primary, Some("ui-download"), Some("Import"), None, 24.0, 10.0, murl2.is_empty(), move |s| {
+                    .child(skinned_button(&format!("t3k/imp/{}", m.id), theme, &s.assets, ButtonLook::Primary, Some("ui-download"), Some(tr("common.import2")), None, 24.0, 10.0, murl2.is_empty(), move |s| {
                         s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_one, &model_one, rtype, &format!("t3k-imp-{mid2}")));
-                        s.client.set_toast(format!("Downloading & importing {mname2}…"));
+                        s.client.set_toast(tr_args("tone3000.downloadingImporting", &[("mname2", &mname2)]));
                     })),
             );
         }
@@ -2072,13 +2073,13 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                         .center_y()
                         .gap(8.0)
                         .child(creator_avatar(s, theme, &tone.creator_avatar_url, &cr_l, 22.0))
-                        .child(text(format!("More from {cr_l}")).font(theme.title_font(14.5)).color(theme.text()))
+                        .child(text(tr_args("common.moreFrom", &[("label", &cr_l)])).font(theme.title_font(14.5)).color(theme.text()))
                         .child(spacer())
                         .child(
                             el().key("t3k/more-cr-all")
                                 .cursor(Cursor::Pointer)
                                 .on_press(move |s: &mut AppState| browse_creator(s, cr_u.clone(), cr_l.clone()))
-                                .child(text("See all →").font(theme.ui_font(11.0, 600.0)).color(theme.accent())),
+                                .child(text(tr("common.seeAll")).font(theme.ui_font(11.0, 600.0)).color(theme.accent())),
                         ),
                 )
                 .child(strip),
@@ -2107,7 +2108,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                         .w_full()
                         .center_y()
                         .gap(8.0)
-                        .child(text("Similar tones").font(theme.title_font(14.5)).color(theme.text()))
+                        .child(text(tr("common.similarTones")).font(theme.title_font(14.5)).color(theme.text()))
                         .child(if !sim_lbl.is_empty() {
                             text(sim_lbl).font(theme.ui_font(11.0, 500.0)).color(theme.text_muted())
                         } else {
@@ -2118,7 +2119,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                             el().key("t3k/sim-all")
                                 .cursor(Cursor::Pointer)
                                 .on_press(move |s: &mut AppState| search_for(s, sim_q.clone(), sim_g.clone()))
-                                .child(text("See all →").font(theme.ui_font(11.0, 600.0)).color(theme.accent())),
+                                .child(text(tr("common.seeAll")).font(theme.ui_font(11.0, 600.0)).color(theme.accent())),
                         ),
                 )
                 .child(strip),

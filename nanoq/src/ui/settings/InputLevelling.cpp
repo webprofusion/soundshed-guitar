@@ -11,6 +11,7 @@
 #include "ui/shell/Shell.h"
 #include "ui/widgets/TextArea.h"
 
+#include "ui/UiText.h"
 #include "uiclient/InputLevelling.h"
 #include "uiclient/PickupMatch.h"
 
@@ -119,7 +120,7 @@ Ptr Shell::BuildInputLevellingButton()
     // The web UI's chevron under the input meter; lit while a profile is applied.
     // 18 x 16, edged in the accent while levelling is applied (.input-vu-meter-dropdown-trigger).
     auto button = std::make_shared<IconButton>(mTheme, mIcons, "ui-chevron-down", IconButton::Look::Pill);
-    button->Size(18, 16).IconSize(9).TouchTarget(36).AccessName("Input levelling and Pickup Match");
+    button->Size(18, 16).IconSize(9).TouchTarget(36).AccessName(Tr("audio.inputLevellingAndPickupMatch"));
     button->onClick = [this, b = button.get()] { OpenInputLevelling(b->Bounds()); };
     mLive.Bind(
         button,
@@ -151,44 +152,50 @@ void Shell::OpenInputLevelling(el::rect anchor, bool pickupTab)
         const auto& levelling = mState.inputLevelling;
         const auto* active = levelling.trainingActive ? nullptr : levelling.Active();
 
-        auto title = std::make_shared<Text>(mTheme, "INPUT LEVELLING", 9.0f, Weight::SemiBold);
+        auto title = std::make_shared<Text>(mTheme, TrUpper("common.inputLevelling"), 9.0f, Weight::SemiBold);
         title->Colour(mTheme.DarkOr(el::rgba(220, 227, 243, 173), mTheme.TextSecondary()));
         auto subtitle = std::make_shared<Text>(mTheme,
-                                               levelling.trainingActive ? "Training bypass active"
+                                               levelling.trainingActive ? Tr("settings.trainingBypassActive")
                                                : active != nullptr      ? active->name + " active"
-                                                                        : "No active levelling",
+                                                                        : Tr("settings.noActiveLevelling"),
                                                10.0f);
         subtitle->Colour(mTheme.TextMuted()).Alignment(Text::Align::Right);
 
         std::vector<Ptr> rows{FixedHeight(16, Row({title, Stretch(nullptr, 0.001), subtitle})), VGap(6)};
         // Each row is its name over a note, and what it applies at the right (.input-calibration-
         // toolbar-item).
-        auto none = std::make_shared<ListRow>(mTheme, "No levelling", active == nullptr ? "ACTIVE" : "OFF",
+        auto none = std::make_shared<ListRow>(mTheme, Tr("settings.noLevelling"),
+                                              active == nullptr ? Tr("settings.active") : Tr("common.offCaps"),
                                               active == nullptr, false, [this] {
                                                   mSession.Commands().SelectInputLevellingProfile("");
                                                   CloseOverlay();
                                               });
-        none->Note("Use raw input without a global trim");
+        none->Note(Tr("settings.useRawInputWithoutA"));
         rows.push_back(FixedHeight(kLevellingRowHeight, none));
 
         for (const auto& profile : levelling.profiles)
         {
             const bool isActive = active != nullptr && active->id == profile.id;
             // The name, and what it applies (active) or its description or captured peak.
-            auto row = std::make_shared<ListRow>(
-                mTheme, profile.name, isActive ? "ACTIVE" : guitarfx::uiclient::FormatInputTrimDb(profile.gainDb),
-                isActive, false, [this, id = profile.id] {
-                    mSession.Commands().SelectInputLevellingProfile(id);
-                    CloseOverlay();
-                });
+            auto row = std::make_shared<ListRow>(mTheme, profile.name,
+                                                 isActive ? Tr("settings.active")
+                                                          : guitarfx::uiclient::FormatInputTrimDb(profile.gainDb),
+                                                 isActive, false, [this, id = profile.id] {
+                                                     mSession.Commands().SelectInputLevellingProfile(id);
+                                                     CloseOverlay();
+                                                 });
             row->Note(guitarfx::uiclient::InputLevellingProfileNote(profile, isActive));
             auto remove = std::make_shared<IconButton>(mTheme, mIcons, "ui-trash");
-            remove->Size(36, 36).IconSize(13).Ink(mTheme.TextMuted()).AccessName("Delete " + profile.name);
+            remove->Size(36, 36)
+                .IconSize(13)
+                .Ink(mTheme.TextMuted())
+                .AccessName(Tr("common.delete2", {{"name", profile.name}}));
             remove->onClick = [this, id = profile.id, name = profile.name] {
-                OpenConfirm("Delete Input Levelling Profile", "Delete input levelling profile \"" + name + "\"?",
-                            "Delete", [this, id, name] {
+                OpenConfirm(Tr("settings.deleteInputLevellingProfile2"),
+                            Tr("settings.deleteInputLevellingProfile", {{"name", name}}), Tr("common.delete"),
+                            [this, id, name] {
                                 mSession.Commands().DeleteInputLevellingProfile(id);
-                                ShowToast("Input levelling profile deleted", name, false);
+                                ShowToast(Tr("settings.inputLevellingProfileDeleted"), name, false);
                             });
             };
             rows.push_back(
@@ -197,10 +204,10 @@ void Shell::OpenInputLevelling(el::rect anchor, bool pickupTab)
         }
 
         rows.push_back(VGap(6));
-        auto train = std::make_shared<ListRow>(mTheme, "Train Input Level", "TRAIN", false, false,
-                                               [this] { OpenInputLevellingTraining(); });
+        auto train = std::make_shared<ListRow>(mTheme, Tr("settings.trainInputLevel"), Tr("settings.train"), false,
+                                               false, [this] { OpenInputLevellingTraining(); });
         train->Icon(&mIcons, "ui-io", mTheme.Accent());
-        train->Note("Open the training dialog and save a new profile").TextInk(mTheme.Accent());
+        train->Note(Tr("settings.openTheTrainingDialogAnd")).TextInk(mTheme.Accent());
         rows.push_back(FixedHeight(kLevellingRowHeight, train));
         rows.push_back(std::make_shared<el::element>());
         Fill(*body, Col(rows));
@@ -280,9 +287,9 @@ void Shell::OpenInputLevellingTraining()
                     std::make_shared<MetricFace>(mTheme, accent));
     };
     std::shared_ptr<Text> live, captured, trim;
-    auto liveCard = metric("Live Peak", "Raw input before any trim", false, live);
-    auto capturedCard = metric("Captured Peak", "Peak hold saved into this profile", true, captured);
-    auto trimCard = metric("Recommended Trim", "Applied globally before the chain", false, trim);
+    auto liveCard = metric(Tr("common.livePeak"), Tr("audio.rawInputBeforeAnyTrim"), false, live);
+    auto capturedCard = metric(Tr("common.capturedPeak"), Tr("audio.peakHoldSavedIntoThis"), true, captured);
+    auto trimCard = metric(Tr("common.recommendedTrim"), Tr("audio.appliedGloballyBeforeTheChain"), false, trim);
     constexpr float kCardHeight = 120.0f;
     const float metricsHeight = stackMetrics ? kCardHeight * 3.0f + 24.0f : kCardHeight;
     Ptr metrics = stackMetrics
@@ -298,10 +305,10 @@ void Shell::OpenInputLevellingTraining()
         return t;
     };
 
-    auto [nameElement, nameBox] = el::input_box("Guitar X, Interface Gain at 0", Font(Weight::Regular), 1.0f);
+    auto [nameElement, nameBox] = el::input_box(Tr("audio.guitarXInterfaceGainAt"), Font(Weight::Regular), 1.0f);
     // The description is three rows (a textarea, rows=3, maxlength=200), and Enter starts a new line in it.
     auto description = std::make_shared<TextArea>(std::string_view{}, Font(Weight::Regular),
-                                                  "Single coils, bridge pickup, interface knob at 12 o'clock", 200);
+                                                  Tr("audio.singleCoilsBridgePickupInterface"), 200);
     const auto descriptionPad = Font(Weight::Regular)._size * 0.3f; // the name field's inset
     auto descriptionElement = el::share(el::layer(
         el::hold(VScroll(el::share(el::margin(el::rect{descriptionPad, descriptionPad, descriptionPad, descriptionPad},
@@ -319,10 +326,12 @@ void Shell::OpenInputLevellingTraining()
 
         mSession.Commands().SaveInputLevellingProfile(text, Trimmed(description->get_utf8()));
     };
-    auto save = std::make_shared<Button>(mTheme, "Save Profile", submit, Button::Style::Primary);
+    auto save = std::make_shared<Button>(mTheme, Tr("common.saveProfile"), submit, Button::Style::Primary);
     auto reset = std::make_shared<Button>(
-        mTheme, "Reset Peak Hold", [this] { mSession.Commands().ResetInputLevellingTraining(); }, Button::Style::Plain);
-    auto cancel = std::make_shared<Button>(mTheme, "Cancel", [this] { CloseOverlay(); }, Button::Style::Plain);
+        mTheme, Tr("common.resetPeakHold"), [this] { mSession.Commands().ResetInputLevellingTraining(); },
+        Button::Style::Plain);
+    auto cancel =
+        std::make_shared<Button>(mTheme, Tr("common.cancel"), [this] { CloseOverlay(); }, Button::Style::Plain);
     save->MinWidth(110);
     cancel->MinWidth(88);
 
@@ -368,11 +377,7 @@ void Shell::OpenInputLevellingTraining()
     };
     name->on_escape = [this] { CloseOverlay(); };
 
-    auto intro = std::make_shared<Paragraph>(
-        mTheme,
-        "Play the loudest picking or strumming you expect to use with this guitar and interface gain setting. "
-        "Soundshed will save the captured raw input peak and apply a fixed global trim for this setup.",
-        inner, 13.0f);
+    auto intro = std::make_shared<Paragraph>(mTheme, Tr("audio.playTheLoudestPickingOr"), inner, 13.0f);
     intro->Colour(mTheme.ModalTextSecondary());
     reset->MinWidth(130).TextSize(12.0f);
     auto training = Over(
@@ -380,12 +385,12 @@ void Shell::OpenInputLevellingTraining()
         std::make_shared<TrainingFace>(mTheme));
     const float introHeight = 60.0f;
 
-    ShowDialog({.title = "Input Level Training",
+    ShowDialog({.title = Tr("audio.inputLevelTraining"),
                 .body = Col({FixedHeight(introHeight, Row({el::share(el::hold_any(intro)), Stretch()})), VGap(18),
                              FixedHeight(metricsHeight, metrics), VGap(18), FixedHeight(60, training), VGap(18),
-                             FixedHeight(18, label("Profile Name")), VGap(6),
+                             FixedHeight(18, label(Tr("common.profileName"))), VGap(6),
                              FixedHeight(40, PadXY(0, 2, el::share(std::move(nameElement)))), VGap(10),
-                             FixedHeight(18, label("Description")), VGap(6),
+                             FixedHeight(18, label(Tr("common.description"))), VGap(6),
                              FixedHeight(64, PadXY(0, 2, descriptionElement))}),
                 .actions = {cancel, save},
                 .width = width,

@@ -18,6 +18,7 @@ import { getLibraryResource } from "../resourceLibrary.js";
 import { arrayBufferToBase64 } from "../utils.js";
 import { getToneSharingHostActions } from "./hostActions.js";
 import type { ToneSharingHostActions } from "./hostActions.js";
+import { tr } from "../i18n.js";
 
 /**
  * One download: a preset archive (zip), or a bare preset JSON as some items are. `itemId` is the
@@ -40,7 +41,7 @@ function awaitReply(key: string, timeoutMs: number, send: () => void): Promise<R
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(key);
-      reject(new Error("Timed out waiting for the engine"));
+      reject(new Error(tr("toneSharing.timedOutWaitingForThe")));
     }, timeoutMs);
     pending.set(key, { resolve, reject, timer });
     try {
@@ -73,7 +74,7 @@ export function onPresetArchivesInstalled(payload: IncomingPayload): void {
 
 export function onPresetArchivesInstallFailed(payload: IncomingPayload): void {
   const reply = payload as { requestId?: string; message?: string; detail?: string };
-  settle(`install:${reply.requestId ?? ""}`, {}, new Error(reply.detail || reply.message || "Install failed"));
+  settle(`install:${reply.requestId ?? ""}`, {}, new Error(reply.detail || reply.message || tr("toneSharing.installFailed")));
 }
 
 export function onInstalledPresetArchiveDeleted(payload: IncomingPayload): void {
@@ -102,7 +103,7 @@ export type ReadArchive = {
 export async function readDownload(download: DownloadedArchive): Promise<ReadArchive> {
   const zipLib = window.JSZip;
   if (!zipLib) {
-    throw new Error("Archive library not available");
+    throw new Error(tr("presets.archiveLibraryNotAvailable"));
   }
 
   const bytes = new Uint8Array(download.data);
@@ -112,7 +113,7 @@ export async function readDownload(download: DownloadedArchive): Promise<ReadArc
     const zip = await zipLib.loadAsync(buffer);
     const entry = zip.file("preset.json") ?? zip.file("presets.json");
     if (!entry) {
-      throw new Error(`"${download.title}" is not a preset archive`);
+      throw new Error(tr("toneSharing.isNotAPresetArchive", { title: download.title }));
     }
     root = JSON.parse(await entry.async("text")) as Record<string, unknown>;
   } else {
@@ -166,7 +167,7 @@ export async function installDownloadedArchives(request: {
       tone3000ResourceCount: [...refs.values()].filter((ref) => ref.provider === "tone3000").length,
       packId: request.entry.packId,
     });
-    if (!(await showConfirm(message, "Import Pack"))) {
+    if (!(await showConfirm(message, tr("common.importPack")))) {
       return null;
     }
   }
@@ -201,18 +202,16 @@ export async function installDownloadedArchives(request: {
   }
 
   const name = request.downloads.length === 1 ? request.downloads[0].title : request.entry.title;
-  const summary = presetIds.length === 1 ? `"${name}" imported` : `${presetIds.length} presets imported`;
+  const summary = presetIds.length === 1 ? tr("common.imported", { name }) : tr("common.presetsImported", { count: presetIds.length });
   const missing = [...new Set([...unavailable, ...stringList(reply.missingRemote)])];
   if (missing.length > 0) {
     // A toast is gone before a list of names can be read.
     void showAlert(
-      `${summary}, but ${missing.length === 1 ? "this model" : "these models"} could not be downloaded `
-        + `and ${missing.length === 1 ? "its slot is" : "their slots are"} left empty: ${missing.join(", ")}. `
-        + "A model goes missing when its creator removes, replaces or hides it.",
-      "Some models are missing",
+      tr("presets.butTheseModelsCouldNot", { importedSummary: summary, names: missing.join(", "), count: missing.length }),
+      tr("common.someModelsAreMissing"),
     );
   } else {
-    showNotification(presetIds.length === 1 ? "Preset imported" : "Presets imported", presetIds.length === 1 ? name : summary);
+    showNotification(presetIds.length === 1 ? tr("common.presetImported") : tr("common.presetsImported2"), presetIds.length === 1 ? name : summary);
   }
   return presetIds;
 }

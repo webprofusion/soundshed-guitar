@@ -16,6 +16,7 @@
 #include "ui/input/SystemPreferences.h"
 #include "ui/library/Tone3000Parts.h"
 
+#include "ui/UiText.h"
 #include "uiclient/TonesBrowse.h"
 
 #include <algorithm>
@@ -40,7 +41,7 @@ const char* const kTick = "\xE2\x9C\x93";  // ✓
 
 std::string TitleOf(const t3::Tone& tone)
 {
-    return tone.title.empty() ? std::string("Untitled tone") : tone.title;
+    return tone.title.empty() ? std::string(Tr("common.untitledTone2")) : tone.title;
 }
 
 const t3::Tone* SlideOf(const Tone3000DiscoverView& d)
@@ -138,18 +139,18 @@ class HeroView final : public Pressable
     [[nodiscard]] AccessInfo Describe() const override
     {
         AccessInfo info = Pressable::Describe();
-        info.name = "Tone3000 hot list";
+        info.name = Tr("tone3000.tone3000HotList");
 
         if (const auto v = mView.lock())
         {
             if (const auto* tone = SlideOf(*v))
             {
-                info.value = "#" + std::to_string(v->hero + 1) + " of " + std::to_string(v->data->trending.size()) +
-                             ": " + TitleOf(*tone);
+                info.value = Tr("library.of",
+                                {{"hero", v->hero + 1}, {"count", v->data->trending.size()}, {"tone", TitleOf(*tone)}});
             }
         }
 
-        info.help = "Left and Right step through the hot list; Enter opens the tone";
+        info.help = Tr("library.leftAndRightStepThrough");
         return info;
     }
 
@@ -579,7 +580,7 @@ void Shell::LoadTone3000Discover(bool refresh)
             // What was shown stays; with nothing shown, why.
             if (!view.data)
             {
-                view.failure = "Tone3000 could not be reached (" + pending->trendingError + ").";
+                view.failure = Tr("tone3000.tone3000CouldNotBeReached", {{"reason", pending->trendingError}});
             }
         }
         else
@@ -636,7 +637,7 @@ Ptr Shell::BuildTone3000Discover(float width)
     const auto image = [this](const std::string& url) { return RemoteImage(url); };
 
     const auto retryLink = [this] {
-        auto retry = std::make_shared<t3k::TextLink>(mTheme, "Retry", 12.0f, mTheme.Accent());
+        auto retry = std::make_shared<t3k::TextLink>(mTheme, Tr("common.retry"), 12.0f, mTheme.Accent());
         retry->onClick = [this] { LoadTone3000Discover(true); };
         return retry;
     };
@@ -687,9 +688,7 @@ Ptr Shell::BuildTone3000Discover(float width)
     {
         if (d.waitingForKey)
         {
-            return scrolled(message(
-                "Add a Tone3000 API key in Settings, or turn on the Soundshed Tone Search API, to discover tones.",
-                false, 32.0f));
+            return scrolled(message(Tr("tone3000.addATone3000ApiKeyIn"), false, 32.0f));
         }
 
         if (!d.failure.empty())
@@ -698,7 +697,7 @@ Ptr Shell::BuildTone3000Discover(float width)
         }
 
         const auto heroBox = Over(Col({FixedHeight(56, Pad(16, 18, 16, 0,
-                                                           Line(mTheme, "Discovering\xE2\x80\xA6", 12.0f,
+                                                           Line(mTheme, Tr("common.discovering"), 12.0f,
                                                                 Weight::Regular, mTheme.TextSecondary(), 20.0f))),
                                        std::make_shared<el::element>()}),
                                   CardBackground(mTheme));
@@ -714,20 +713,20 @@ Ptr Shell::BuildTone3000Discover(float width)
     const auto& data = *d.data;
     const auto badgeFor = [this](const t3::Tone& tone) -> std::string {
         const auto status = Tone3000ToneImportStatus(mState, tone);
-        return status.kind == Tone3000ImportStatus::Kind::Imported  ? "In your library"
-               : status.kind == Tone3000ImportStatus::Kind::Partial ? "Partly imported"
+        return status.kind == Tone3000ImportStatus::Kind::Imported  ? Tr("library.inYourLibrary")
+               : status.kind == Tone3000ImportStatus::Kind::Partial ? Tr("common.partlyImported")
                                                                     : "";
     };
     // The cards' Import, as the search results' (and "Importing 2/5..." while it runs).
     const auto importLabel = [this, badgeFor](const t3::Tone& tone) -> std::string {
         if (const auto it = mT3->importing.find(tone.id); it != mT3->importing.end())
         {
-            return it->second.second == 0 ? std::string("Importing...")
-                                          : "Importing " + std::to_string(it->second.first) + "/" +
-                                                std::to_string(it->second.second) + "...";
+            return it->second.second == 0
+                       ? std::string(Tr("common.importing"))
+                       : Tr("common.importing3", {{"completed", it->second.first}, {"total", it->second.second}});
         }
 
-        return badgeFor(tone).empty() ? "Import" : "Re-import";
+        return badgeFor(tone).empty() ? Tr("common.import2") : Tr("common.reImport");
     };
     const auto browseCreator = [this](const t3::Tone& tone) {
         const auto username = Tone3000CreatorUsername(tone);
@@ -749,7 +748,7 @@ Ptr Shell::BuildTone3000Discover(float width)
     if (data.trending.empty())
     {
         sections.push_back(
-            Over(Col({message("Trending tones could not be loaded.", true, 18.0f), std::make_shared<el::element>()}),
+            Over(Col({message(Tr("tone3000.trendingTonesCouldNotBe"), true, 18.0f), std::make_shared<el::element>()}),
                  CardBackground(mTheme)));
     }
     else
@@ -786,9 +785,9 @@ Ptr Shell::BuildTone3000Discover(float width)
         mLive.Bind(hero, [view] { return view.lock() ? view.lock()->hero : -1; }, [](HeroView&, int) {});
 
         // Details, Import, and (when signed in) Favourite (.t3k-hero-actions), for the slide showing.
-        auto details = std::make_shared<t3k::PillButton>(mTheme, "Details", t3k::PillLook::Outline, true);
+        auto details = std::make_shared<t3k::PillButton>(mTheme, Tr("common.details"), t3k::PillLook::Outline, true);
         details->onClick = hero->onClick;
-        auto import = std::make_shared<t3k::PillButton>(mTheme, "Import", t3k::PillLook::Glass, true);
+        auto import = std::make_shared<t3k::PillButton>(mTheme, Tr("common.import2"), t3k::PillLook::Glass, true);
         import->onClick = [this, view] {
             const auto v = view.lock();
 
@@ -840,8 +839,8 @@ Ptr Shell::BuildTone3000Discover(float width)
                         const bool pending = mSession.Tones().IsTone3000FavoritePending(tone->id);
                         button.Label(favorited ? "\xE2\x99\xA5 Favourited" : "\xE2\x99\xA1 Favourite")
                             .Disabled(pending);
-                        const std::string tip =
-                            favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+                        const std::string tip = favorited ? Tr("tone3000.removeFromTone3000Favourites")
+                                                          : Tr("tone3000.addToTone3000Favourites");
                         button.Tooltip(tip);
                         button.AccessName(tip + ": " + TitleOf(*tone));
                     }
@@ -1007,13 +1006,13 @@ Ptr Shell::BuildTone3000Discover(float width)
         }
 
         auto more =
-            std::make_shared<t3k::TextLink>(mTheme, "Popular in each category \xE2\x86\x92", 11.0f, mTheme.Accent());
+            std::make_shared<t3k::TextLink>(mTheme, Tr("tone3000.popularInEachCategory"), 11.0f, mTheme.Accent());
         more->onClick = [this] { BrowseTone3000Trending(); };
         auto chartBody =
             Pad(10, 14, 10, 10,
                 Col({Pad(6, 0, 6, 8,
-                         Col({Line(mTheme, "Popular Captures", 15.0f, Weight::Title, mTheme.Text(), 19.0f),
-                              Line(mTheme, "The most downloaded captures right now", 11.0f, Weight::Regular,
+                         Col({Line(mTheme, Tr("common.popularCaptures"), 15.0f, Weight::Title, mTheme.Text(), 19.0f),
+                              Line(mTheme, Tr("tone3000.theMostDownloadedCapturesRight"), 11.0f, Weight::Regular,
                                    mTheme.TextMuted(), 13.0f)})),
                      Col(rows), std::make_shared<el::element>(),
                      FixedHeight(23, Pad(6, 6, 0, 0, Row({FixedWidth(more->Width(), more), Stretch()})))}));
@@ -1047,11 +1046,11 @@ Ptr Shell::BuildTone3000Discover(float width)
                                                     : static_cast<float>(creators.size()) * kCreatorCard +
                                                           static_cast<float>(creators.size() - 1) * kCreatorGap;
         std::vector<Ptr> head;
-        auto sub = std::make_shared<Paragraph>(
-            mTheme, "Who is behind the most downloaded captures on Tone3000. Choose one to see everything they share.",
-            width - (creators.empty() ? 0.0f : 78.0f), 11.0f);
+        auto sub = std::make_shared<Paragraph>(mTheme, Tr("tone3000.whoIsBehindTheMost"),
+                                               width - (creators.empty() ? 0.0f : 78.0f), 11.0f);
         sub->Colour(mTheme.TextMuted());
-        head.push_back(Col({Line(mTheme, "Creators", 15.0f, Weight::Title, mTheme.Text(), 19.0f), VGap(2), sub}));
+        head.push_back(
+            Col({Line(mTheme, Tr("common.creators"), 15.0f, Weight::Title, mTheme.Text(), 19.0f), VGap(2), sub}));
 
         // ‹ › (.t3k-round-btn) scroll the strip by most of its width.
         const auto scrollBy = [this, view, contentWidth, width](float direction) {
@@ -1073,8 +1072,9 @@ Ptr Shell::BuildTone3000Discover(float width)
         {
             std::vector<Ptr> buttons;
 
-            for (const auto& [glyph, direction, name] : {std::tuple{"\xE2\x80\xB9", -1.0f, "Scroll creators left"},
-                                                         std::tuple{"\xE2\x80\xBA", 1.0f, "Scroll creators right"}})
+            for (const auto& [glyph, direction, name] :
+                 {std::tuple{"\xE2\x80\xB9", -1.0f, Tr("tone3000.scrollCreatorsLeft")},
+                  std::tuple{"\xE2\x80\xBA", 1.0f, Tr("tone3000.scrollCreatorsRight")}})
             {
                 auto button = std::make_shared<t3k::PaintedButton>(
                     30.0f, 30.0f, name, [this, text = std::string(glyph)](const el::context& ctx, bool hover) {
@@ -1109,7 +1109,8 @@ Ptr Shell::BuildTone3000Discover(float width)
         if (creators.empty())
         {
             sections.push_back(
-                message(data.creatorsFailed ? "Creators could not be loaded." : "No creators to show.", true, 18.0f));
+                message(data.creatorsFailed ? Tr("tone3000.creatorsCouldNotBeLoaded") : Tr("tone3000.noCreatorsToShow"),
+                        true, 18.0f));
         }
         else
         {
@@ -1165,7 +1166,7 @@ Ptr Shell::BuildTone3000Discover(float width)
                                  mTheme.TextMuted(), el::rect{r.left, y, r.right, y + 13.0f}, HAlign::Centre);
                     });
                 const auto bio = user.bio.substr(0, 200);
-                card->Tooltip(bio.empty() ? "Tones by " + label : bio);
+                card->Tooltip(bio.empty() ? Tr("common.tonesBy", {{"label", label}}) : bio);
                 card->onClick = [this, username = user.username, label] { BrowseTone3000Creator(username, label); };
 
                 if (!cards.empty())

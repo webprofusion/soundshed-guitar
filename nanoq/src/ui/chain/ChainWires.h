@@ -4,6 +4,7 @@
 // the rails where a parallel block splits and joins, and the cable that runs back under a wrapped
 // line. Each paints from the theme; the strip decides where they go.
 
+#include "ui/UiText.h"
 #include "ui/chain/NodeCard.h"
 
 #include <algorithm>
@@ -31,7 +32,7 @@ class Connector final : public el::element, public Drawn, public Focusable
     [[nodiscard]] AccessInfo Describe() const override
     {
         AccessInfo info;
-        info.name = NameOr("Add effect here");
+        info.name = NameOr(Tr("effects.addEffectHere"));
         return info;
     }
 

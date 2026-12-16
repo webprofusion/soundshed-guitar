@@ -3,6 +3,7 @@
 
 #include "uiclient/LibraryManager.h"
 
+#include "uiclient/Strings.h"
 #include "uiclient/UiCommands.h"
 
 #include <algorithm>
@@ -103,7 +104,7 @@ std::string NormalizeArchitectureBadge(const std::string& raw)
 
     if (value == "custom")
     {
-        return "Custom";
+        return Tr("common.custom");
     }
 
     if (value.find("slimmable") != std::string::npos)
@@ -624,7 +625,7 @@ std::optional<LibraryPack> LibraryPackOf(const LibraryResource& resource)
             title = Trim(MetaString(resource, "groupName"));
         }
 
-        return LibraryPack{"tone:" + toneId, title.empty() ? "Tone3000 pack " + toneId : title};
+        return LibraryPack{"tone:" + toneId, title.empty() ? Tr("common.tone3000Pack", {{"toneId", toneId}}) : title};
     }
 
     const auto archive = Trim(MetaString(resource, "factoryArchiveKey"));
@@ -859,7 +860,8 @@ std::string FolderFileMetaLine(const ResourceFolderListing::File& file, const st
         }
     };
 
-    add(wantedType == file.resourceType ? std::string() : (file.resourceType == "ir" ? "IR" : "Model"));
+    add(wantedType == file.resourceType ? std::string()
+                                        : (file.resourceType == "ir" ? Tr("common.ir") : Tr("common.model")));
 
     if (nam)
     {
@@ -896,7 +898,7 @@ std::string FolderFileMetaLine(const ResourceFolderListing::File& file, const st
 
     if (const auto rate = JsonText(m, "sampleRate"); !rate.empty() && rate != "0")
     {
-        add(rate + " Hz");
+        add(Tr("common.hz", {{"value", rate}}));
     }
 
     std::string tags;
@@ -924,7 +926,7 @@ std::string FormatBytes(std::int64_t bytes)
         return "0 B";
     }
 
-    static const char* const units[] = {"B", "KB", "MB", "GB"};
+    static const char* const units[] = {"B", Tr("library.kb"), Tr("library.mb"), Tr("library.gb")};
     double value = static_cast<double>(bytes);
     int unit = 0;
 

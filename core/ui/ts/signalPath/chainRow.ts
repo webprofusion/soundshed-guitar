@@ -28,6 +28,7 @@ import { getCurrentUiSettings, updateUiSettings } from "../windowSettings.js";
 import type { EdgeRef } from "./graph.js";
 import { escapeHtml } from "../utils.js";
 import { updateSignalPathFlow } from "./signalFlow.js";
+import { tr, trHtml } from "../i18n.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -55,7 +56,7 @@ export function toggleSignalChainWrap(): void {
 }
 
 export function renderBoundaryNode(kind: "input" | "output"): string {
-  const label = kind === "input" ? "Input" : "Output";
+  const label = kind === "input" ? trHtml("common.input") : trHtml("common.output");
   const icon = kind === "input" ? renderIcon("guitar", "fx-effect-icon") : "🔈";
   return `
     <div class="signal-node ${kind}-node" data-node-id="__${kind}__" title="${label}" aria-label="${label}">
@@ -72,7 +73,7 @@ export function renderConnectorWrapper(edge: EdgeRef, interactive = true): strin
     + ` data-edge-to-port="${edge.toPort}" data-edge-gain="${edge.gain}"`;
   const addBtn = interactive
     ? `
-      <button class="signal-add-btn" ${data} title="Add Effect">
+      <button class="signal-add-btn" ${data} title="${trHtml("common.addEffect")}">
         <span class="add-icon">+</span>
       </button>`
     : "";
@@ -101,7 +102,7 @@ export function applySignalChainWrapState(bar: HTMLElement | null): boolean {
   const button = document.getElementById("signal-path-wrap-btn");
   if (button) {
     button.setAttribute("aria-pressed", String(wrap));
-    button.title = wrap ? "Show the signal chain on one line" : "Wrap the signal chain onto more lines";
+    button.title = wrap ? tr("effects.showTheSignalChainOn") : tr("app.wrapTheSignalChainOnto");
   }
   return wrap;
 }

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScaleGuideShape, ScaleGuideView } from "../ts/scaleGuide/types";
 
@@ -20,8 +18,9 @@ import { onScaleGuideCatalog, onScaleGuideReading, onScaleGuideView, renderScale
 import { onScaleGuidePlaybackEnded, onScaleGuidePlaybackStarted } from "../ts/scaleGuide/playback";
 import { normalizeProgressions, PROGRESSIONS_SETTING, romanToken } from "../ts/scaleGuide/progressions";
 import { DEFAULT_SETTINGS, normalizeSettings, SCALE_GUIDE_SETTING } from "../ts/scaleGuide/state";
+import { readPagePart } from "./pageParts";
 
-const JAM_PANEL = readFileSync(join(__dirname, "..", "ui-components", "panels", "jam-panel.html"), "utf8");
+const JAM_PANEL = readPagePart("panels/jam-panel.html");
 
 const OPEN_C: ScaleGuideShape = { frets: [0, 0, 0, 3], fingers: [0, 0, 0, 1], barres: [], position: 3, caged: "" };
 

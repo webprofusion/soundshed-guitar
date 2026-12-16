@@ -15,6 +15,7 @@ import {
 } from "../looper/state.js";
 import { showNotification } from "../notifications.js";
 import type { IncomingPayload } from "./types.js";
+import { tr } from "../i18n.js";
 
 export function onLooperState(payload: IncomingPayload): void {
   setLooperStatus(parseLooperStatus(payload));
@@ -38,6 +39,6 @@ export function onLooperProjects(payload: IncomingPayload): void {
 }
 
 export function onLooperProjectSaved(payload: IncomingPayload): void {
-  const title = typeof payload.title === "string" && payload.title ? payload.title : "Loop";
-  showNotification(`Saved “${title}” in the riff library`);
+  const title = typeof payload.title === "string" && payload.title ? payload.title : tr("common.loop");
+  showNotification(tr("looper.savedInTheRiffLibrary", { title }));
 }

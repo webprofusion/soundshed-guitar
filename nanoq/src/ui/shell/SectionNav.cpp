@@ -7,6 +7,7 @@
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 
 namespace nanoq::ui
@@ -308,16 +309,13 @@ void Shell::OpenPublishInfo(bool pack)
     // Nano Q installs and previews shared tones, but publishing them is Soundshed Guitar's (its
     // Publish button, its pack editor and the review they go through); what is published shows
     // here under Tones > My Content.
-    const std::string what = pack ? "A pack" : "A preset";
+    const std::string what = pack ? Tr("app.aPack") : Tr("app.aPreset");
     auto text = std::make_shared<Paragraph>(
         mTheme,
         what +
             " is published to Soundshed tone sharing from Soundshed Guitar, the full app or plugin, with the "
             "same account and the same library. " +
-            (pack ? std::string("There, choose + Create Pack on its Tones page, add your published presets, and "
-                                "submit it.")
-                  : std::string("There, load the preset and choose Publish; once it is approved, Share on its card "
-                                "gives a link to it.")) +
+            (pack ? std::string(Tr("app.thereChooseCreatePackOn")) : std::string(Tr("app.thereLoadThePresetAnd"))) +
             " What you publish appears here under Tones > My Content.",
         420.0f, 13.0f);
     text->Colour(mTheme.ModalText());
@@ -327,7 +325,7 @@ void Shell::OpenPublishInfo(bool pack)
     if (tones)
     {
         actions.push_back(DialogButton(
-            "My Content",
+            Tr("common.myContent"),
             [this] {
                 CloseOverlay();
                 OpenTonesCommunity(TonesTab::Mine);
@@ -335,8 +333,8 @@ void Shell::OpenPublishInfo(bool pack)
             false));
     }
 
-    actions.push_back(DialogButton("OK", [this] { CloseOverlay(); }, true));
-    ShowDialog({.title = pack ? "Create a pack" : "Publish",
+    actions.push_back(DialogButton(Tr("common.ok"), [this] { CloseOverlay(); }, true));
+    ShowDialog({.title = pack ? Tr("toneSharing.createANewPack") : Tr("common.publish"),
                 .body = text,
                 .actions = std::move(actions),
                 .width = 480.0f,

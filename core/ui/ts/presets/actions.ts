@@ -30,17 +30,18 @@ import { configureSavePresetModalLabels, populateSavePresetModalFields, resolveP
 import { initializeNewPresetMenu } from "./newPresetMenu.js";
 import { canModifyPreset, isActivePresetNewDraft, updatePresetActionButtons } from "./toolbar.js";
 import { stripGlobalSignalChainForSave } from "./validate.js";
+import { tr } from "../i18n.js";
 
 export function openPublishPresetFlow(): void {
   const activePreset = uiState.presetCache.get(uiState.activePresetId ?? "") ?? null;
   if (!activePreset) {
-    showNotification("No preset", "Select a preset to publish.");
+    showNotification(tr("common.noPreset"), tr("toneSharing.selectAPresetToPublish"));
     return;
   }
 
   const toneSharingOrigin = getToneSharingOriginMetadata(activePreset);
   if (toneSharingOrigin?.republishBlocked) {
-    showNotification("Save As first", "Imported Tone Sharing presets need a local copy before they can be published again.");
+    showNotification(tr("presets.saveAsFirst"), tr("presets.importedToneSharingPresetsNeed"));
     return;
   }
 
@@ -64,19 +65,19 @@ export function deletePresetFromBackend(presetId: string): boolean {
 export async function deleteCurrentPreset(): Promise<void> {
   const activePresetId = uiState.activePresetId;
   if (!activePresetId) {
-    showNotification("Error", "No preset selected");
+    showNotification(tr("common.error"), tr("presets.noPresetSelected"));
     return;
   }
 
   if (!canModifyPreset(activePresetId)) {
-    showNotification("Error", "Cannot delete factory presets");
+    showNotification(tr("common.error"), tr("presets.cannotDeleteFactoryPresets"));
     return;
   }
 
   const preset = uiState.presetCache.get(activePresetId);
   const presetName = preset?.name ?? "Unknown";
 
-  const confirmed = await showConfirm(`Are you sure you want to delete "${presetName}"?`, "Delete preset");
+  const confirmed = await showConfirm(tr("presets.areYouSureYouWant", { presetName }), tr("common.deletePreset"));
   if (!confirmed) {
     return;
   }
@@ -105,9 +106,9 @@ export async function deleteCurrentPreset(): Promise<void> {
 
     populatePresetDropdown();
     renderActivePreset();
-    showNotification("Preset deleted", presetName);
+    showNotification(tr("presets.presetDeleted"), presetName);
   } else {
-    showNotification("Error", "Failed to delete preset");
+    showNotification(tr("common.error"), tr("presets.failedToDeletePreset"));
   }
 }
 
@@ -128,13 +129,13 @@ export function saveOverwriteCurrentPreset(): void {
       exposedResources: activePreset.composite.exposedResources ?? [],
     });
     setPresetDirty(false);
-    showNotification("Composite saved", activePreset.name);
+    showNotification(tr("common.compositeSaved"), activePreset.name);
     return;
   }
 
   const activePresetId = uiState.activePresetId;
   if (!activePresetId) {
-    showNotification("Error", "No preset selected");
+    showNotification(tr("common.error"), tr("presets.noPresetSelected"));
     return;
   }
 
@@ -144,13 +145,13 @@ export function saveOverwriteCurrentPreset(): void {
   }
 
   if (!canModifyPreset(activePresetId)) {
-    showNotification("Error", "Cannot overwrite factory presets. Use 'Save As' instead.");
+    showNotification(tr("common.error"), tr("presets.cannotOverwriteFactoryPresetsUse"));
     return;
   }
 
   const existingPreset = getActivePresetForRender();
   if (!existingPreset) {
-    showNotification("Error", "Preset not found");
+    showNotification(tr("common.error"), tr("presets.presetNotFound"));
     return;
   }
 
@@ -186,7 +187,7 @@ export function saveOverwriteCurrentPreset(): void {
   setActivePresetSnapshot(updatedPreset);
   setActivePresetDraft(updatedPreset);
   setPresetDirty(false);
-  showNotification("Preset saved", existingPreset.name);
+  showNotification(tr("common.presetSaved"), existingPreset.name);
 }
 
 // Open edit preset modal (reuses save modal with pre-filled data)
@@ -199,18 +200,18 @@ export function openEditPresetModal(): void {
 
   const activePresetId = uiState.activePresetId;
   if (!activePresetId) {
-    showNotification("Error", "No preset selected");
+    showNotification(tr("common.error"), tr("presets.noPresetSelected"));
     return;
   }
 
   if (!canModifyPreset(activePresetId)) {
-    showNotification("Error", "Cannot edit factory presets. Use 'Save As' instead.");
+    showNotification(tr("common.error"), tr("presets.cannotEditFactoryPresetsUse"));
     return;
   }
 
   const preset = getActivePresetForRender();
   if (!preset) {
-    showNotification("Error", "Preset not found");
+    showNotification(tr("common.error"), tr("presets.presetNotFound"));
     return;
   }
 

@@ -6,6 +6,7 @@
 #include "uiclient/Intonation.h"
 
 #include "dsp/FiniteCheck.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <array>
@@ -18,10 +19,20 @@ namespace
 {
 constexpr double kNewNoteSemitones = 0.5;
 
-const char* const kSaddleSharp = "Move this string's saddle further from the fretboard (lengthens the string).";
-const char* const kSaddleFlat = "Move this string's saddle closer to the fretboard (shortens the string).";
-const char* const kNutHigh = "The nut slot may be cut too high: fretting near the nut stretches the string sharp. "
-                             "Fret lightly to rule out finger pressure.";
+const char* SaddleSharp()
+{
+    return Tr("tuner.moveThisStringsSaddleFurther");
+}
+
+const char* SaddleFlat()
+{
+    return Tr("tuner.moveThisStringsSaddleCloser");
+}
+
+const char* NutHigh()
+{
+    return Tr("tuner.theNutSlotMayBe");
+}
 
 bool Fine(double cents)
 {
@@ -59,13 +70,13 @@ const char* QualityLabel(Quality quality)
     switch (quality)
     {
     case Quality::Excellent:
-        return "Excellent";
+        return Tr("common.excellent");
     case Quality::Good:
-        return "Good";
+        return Tr("common.good");
     case Quality::Fair:
-        return "Fair";
+        return Tr("common.fair");
     case Quality::Poor:
-        return "Poor";
+        return Tr("common.poor");
     }
 
     return "";
@@ -117,21 +128,20 @@ std::string Advice(int fret, double cents)
 
     if (fret == 0)
     {
-        return "The open string has drifted: retune it and set it again.";
+        return Tr("tuner.theOpenStringHasDrifted");
     }
 
     if (fret <= kNutFrets)
     {
-        return sharp ? kNutHigh : "Flat this close to the nut: check the open string is still in tune.";
+        return sharp ? NutHigh() : Tr("tuner.flatThisCloseToThe");
     }
 
     if (fret < kSaddleFrets)
     {
-        return sharp ? "Sharp: fret lightly, then check the 12th fret to see whether the saddle needs moving."
-                     : "Flat: check the 12th fret to see whether the saddle needs moving.";
+        return sharp ? Tr("tuner.sharpFretLightlyThenCheck") : Tr("tuner.flatCheckThe12thFret");
     }
 
-    return sharp ? kSaddleSharp : kSaddleFlat;
+    return sharp ? SaddleSharp() : SaddleFlat();
 }
 
 std::vector<std::string> StringAdvice(const std::vector<Fret>& frets)
@@ -149,12 +159,12 @@ std::vector<std::string> StringAdvice(const std::vector<Fret>& frets)
 
     if (saddle && !Fine(saddle->cents))
     {
-        out.emplace_back(saddle->cents > 0.0 ? kSaddleSharp : kSaddleFlat);
+        out.emplace_back(saddle->cents > 0.0 ? SaddleSharp() : SaddleFlat());
     }
     else if (saddle)
     {
-        out.push_back("Saddle is right: fret " + std::to_string(saddle->fret) + " is within " +
-                      std::to_string(static_cast<int>(std::ceil(std::abs(saddle->cents)))) + "\xC2\xA2.");
+        out.push_back(Tr("tuner.saddleIsRightFretIs",
+                         {{"fret", saddle->fret}, {"cents", static_cast<int>(std::ceil(std::abs(saddle->cents)))}}));
     }
 
     double lowSum = 0.0;
@@ -176,7 +186,7 @@ std::vector<std::string> StringAdvice(const std::vector<Fret>& frets)
 
         if (lowCents > 5.0 && lowCents - highCents > 4.0)
         {
-            out.emplace_back(kNutHigh);
+            out.emplace_back(NutHigh());
         }
     }
 

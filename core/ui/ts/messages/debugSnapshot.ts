@@ -11,6 +11,7 @@ import { showNotification } from "../notifications.js";
 import { getActivePresetForRender, uiState } from "../state.js";
 import type { Preset } from "../types.js";
 import type { IncomingPayload } from "./types.js";
+import { tr } from "../i18n.js";
 
 export const DEBUG_SNAPSHOT_SKIP_TYPES = new Set(["dspPerformance", "sld", "sldA", "sldS", "sldL", "sldRoster", "spatialPosition", "captureDebugSnapshot", "debugSnapshotWritten"]);
 
@@ -196,6 +197,6 @@ export function onDebugSnapshotWritten(payload: IncomingPayload): void {
   console.log("[DebugSnapshot] written", info.path ?? "", info.source ?? "");
   if (info.source === "footer-button") {
     appendLog(`debug snapshot written ← ${info.path ?? "unknown path"}`);
-    showNotification("Debug state captured", info.path ?? "logs/debug-state.json");
+    showNotification(tr("app.debugStateCaptured"), info.path ?? "logs/debug-state.json");
   }
 }

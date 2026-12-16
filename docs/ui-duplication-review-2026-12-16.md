@@ -191,6 +191,8 @@ Each step stands alone and can be merged separately.
 7. **Second language.** Add the made-up test language first, then fonts, then a language picker.
 8. **Shared logic.** Move decisions to the engine as each area is touched. Decide on `SoundshedUiClient` for Rune separately.
 
+**Progress.** Steps 1 to 5 are done. Step 5 moved all the text in one go with a script rather than area by area: about 5,700 texts, one key per distinct wording, and the web's wording where a native UI's was only slightly different. `tools/gen-ui-strings.mjs --check` stops new text being typed in. About 100 entries are still parts of a sentence (" (up to {bytes} MB)"), which a translator can work with but not reorder.
+
 Steps 1 to 4 are mostly mechanical and remove the drift that has caused visible differences. Step 5 is the largest, since about 1,800 strings are already used by more than one UI, but it can be done gradually.
 
 ## Decisions needed

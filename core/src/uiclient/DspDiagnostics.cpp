@@ -9,6 +9,7 @@
 #include "uiclient/ChainLayout.h"
 #include "uiclient/DspStatus.h"
 #include "uiclient/NodeLabels.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -131,7 +132,8 @@ std::string SplitterBranchSuffix(const ClientState& state, const SignalGraph& gr
 
         if (upstream->type == EffectGuids::kSplitter || outgoing > 1)
         {
-            return " (" + NodeDisplayName(state, *upstream) + " ch " + std::to_string(incoming->fromPort + 1) + ")";
+            return Tr("effects.ch",
+                      {{"splitterName", NodeDisplayName(state, *upstream)}, {"fromPort", incoming->fromPort + 1}});
         }
 
         current = upstream->id;
@@ -164,12 +166,12 @@ std::string GroupTitle(const ClientState& state, const std::string& scope)
 {
     if (scope == "pre")
     {
-        return "Global pre chain";
+        return Tr("effects.globalPreChain");
     }
 
     if (scope == "post")
     {
-        return "Global post chain";
+        return Tr("effects.globalPostChain");
     }
 
     if (const auto it = state.mixer.slots.find(scope); it != state.mixer.slots.end() && !it->second.name.empty())
@@ -300,7 +302,7 @@ std::vector<DspDiagnosticsGroup> DspDiagnostics::Table(const ClientState& state)
 
     // The chain's input first, on its own.
     DspDiagnosticsRow input;
-    input.label = "Chain input";
+    input.label = Tr("effects.chainInput");
     input.channels = input.time = input.share = input.latency = kNone;
     input.peak = Fixed(Held(kInputKey, t.input.peakDb), 1);
     input.clipped = t.input.clipped;
@@ -377,8 +379,8 @@ std::vector<DspDiagnosticsGroup> DspDiagnostics::Table(const ClientState& state)
             }
             else
             {
-                row.label = node->nodeId == kInputNodeId    ? "Input"
-                            : node->nodeId == kOutputNodeId ? "Output"
+                row.label = node->nodeId == kInputNodeId    ? Tr("common.input")
+                            : node->nodeId == kOutputNodeId ? Tr("common.output")
                                                             : node->nodeId;
             }
 

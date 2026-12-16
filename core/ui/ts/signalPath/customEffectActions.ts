@@ -7,9 +7,10 @@ import { getNodeEffectInfo } from "../presetV2.js";
 import { saveCurrentCustomEffect } from "../customEffects.js";
 import { getNodeCategory } from "./nodeTypes.js";
 import { getLinkedCustomEffectEntry, getNodeDisplayName, hasCustomEffectModuleSelection } from "./nodeLabels.js";
+import { tr } from "../i18n.js";
 export async function promptSaveCurrentCustomEffect(node: GraphNode, applyToNode: boolean): Promise<void> {
   if (!hasCustomEffectModuleSelection(node)) {
-    showNotification("Custom Effect save failed", "Select a WASM module first");
+    showNotification(tr("customEffects.customEffectSaveFailed"), tr("customEffects.selectAWasmModuleFirst"));
     return;
   }
 
@@ -19,15 +20,15 @@ export async function promptSaveCurrentCustomEffect(node: GraphNode, applyToNode
   const suggestedName = linkedEntry?.name
     || getNodeDisplayName(node)
     || typeInfo?.displayName
-    || "Custom Effect";
-  const rawName = await showPrompt("Name", suggestedName, { title: "Save Custom Effect" });
+    || tr("common.customEffect");
+  const rawName = await showPrompt(tr("common.name"), suggestedName, { title: tr("customEffects.saveCustomEffect") });
   if (rawName === null) {
     return;
   }
 
   const name = rawName.trim();
   if (!name) {
-    showNotification("Custom Effect save failed", "A name is required");
+    showNotification(tr("customEffects.customEffectSaveFailed"), tr("customEffects.aNameIsRequired"));
     return;
   }
 
@@ -35,13 +36,13 @@ export async function promptSaveCurrentCustomEffect(node: GraphNode, applyToNode
     || getNodeCategory(node)
     || typeInfo?.category
     || "utility";
-  const rawCategory = await showPrompt("Category", suggestedCategory, { title: "Save Custom Effect" });
+  const rawCategory = await showPrompt(tr("common.category"), suggestedCategory, { title: tr("customEffects.saveCustomEffect") });
   if (rawCategory === null) {
     return;
   }
 
   const descriptionDefault = linkedEntry?.description ?? typeInfo?.description ?? "";
-  const rawDescription = await showPrompt("Description", descriptionDefault, { title: "Save Custom Effect", multiline: true });
+  const rawDescription = await showPrompt(tr("common.description"), descriptionDefault, { title: tr("customEffects.saveCustomEffect"), multiline: true });
   if (rawDescription === null) {
     return;
   }

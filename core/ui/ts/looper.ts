@@ -42,6 +42,7 @@ import {
 import { renderLooperStrip, updateLooperStrip } from "./looper/strip.js";
 import { showNotification } from "./notifications.js";
 import { SHARED_LOOPER_LIMITS, SHARED_LOOPER_NOTICES } from "./generated/uiShared.js";
+import { tr } from "./i18n.js";
 
 let strip: HTMLElement | null = null;
 /** The footer's Loop button and the compact rail's Looper button. */
@@ -251,7 +252,7 @@ function handleClick(event: MouseEvent): void {
     const command = commandButton.dataset.looperCommand ?? "";
 
     if (command === "clear" && status.dirty) {
-      void showConfirm("Clear the loop? It has not been saved.", "Clear loop", { ok: "Clear" }).then((ok) => {
+      void showConfirm(tr("looper.clearTheLoopItHas"), tr("looper.clearLoop"), { ok: tr("common.clear") }).then((ok) => {
         if (ok) {
           sendLooperCommand(command);
         }
@@ -279,7 +280,7 @@ function handleClick(event: MouseEvent): void {
       return;
     }
 
-    void showConfirm("Open this loop? The one playing has not been saved.", "Open loop", { ok: "Open" }).then((ok) => {
+    void showConfirm(tr("looper.openThisLoopTheOne"), tr("looper.openLoop"), { ok: tr("common.open") }).then((ok) => {
       if (ok) {
         sendLoadLooperProject(projectId);
       }
@@ -288,7 +289,7 @@ function handleClick(event: MouseEvent): void {
   }
 
   if (projectId && target.closest("[data-looper-delete]")) {
-    void showConfirm("Delete this saved loop?", "Delete loop", { ok: "Delete" }).then((ok) => {
+    void showConfirm(tr("looper.deleteThisSavedLoop"), tr("common.deleteLoop"), { ok: tr("common.delete") }).then((ok) => {
       if (ok) {
         sendDeleteLooperProject(projectId);
       }

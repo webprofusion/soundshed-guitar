@@ -2,10 +2,9 @@
  * The FX library's close button and Escape, and the library opened to replace a node
  * (double-click it in the chain): a click on an effect replaces the node, no drag needed.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GraphNode, Preset } from "../ts/types.js";
+import { readPagePart } from "./pageParts";
 
 let livePreset: Preset | null = null;
 
@@ -26,7 +25,7 @@ vi.mock("../ts/signalPath/bypass.js", () => ({
 document.body.innerHTML = `
   <div class="signal-path-stage">
     <div id="signal-path-bar"><div class="signal-node" tabindex="0" id="node-tile"></div></div>
-    ${readFileSync(join(__dirname, "..", "ui-components", "fx-selector-panel.html"), "utf8")}
+    ${readPagePart("fx-selector-panel.html")}
   </div>
   <div class="modal"><input id="modal-input" /></div>`;
 

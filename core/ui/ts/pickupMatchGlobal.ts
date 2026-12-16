@@ -61,6 +61,7 @@ import { uiState } from "./state.js";
 import type { GraphNode, StoredEffectPreset } from "./types.js";
 import { escapeHtml } from "./utils.js";
 import { uiIcon } from "./uiIcon.js";
+import { tr, trHtml } from "./i18n.js";
 
 export const GLOBAL_PICKUP_NODE_ID = "global_pickup";
 
@@ -197,18 +198,17 @@ const DELETE_ICON = uiIcon("ui-trash", { size: 14 });
  */
 function guitarListHtml(guitars: readonly StoredEffectPreset[], current: StoredEffectPreset | undefined): string {
   if (guitars.length === 0) {
-    return `<p class="pickup-match-tab-hint">Set Your Pickup for the guitar you are playing, then save it under
-      the guitar's name to switch back to it in one click.</p>`;
+    return `<p class="pickup-match-tab-hint">${trHtml("pickup.setYourPickupForThe")}</p>`;
   }
   const options = sortFactoryEffectPresets(guitars).map((entry) =>
     `<option value="${escapeHtml(entry.id)}"${entry.id === current?.id ? " selected" : ""}>${escapeHtml(entry.name)}</option>`,
   ).join("");
   const conversion = current ? conversionChoices((def) => savedValue(current, def) ?? def.default).text : "";
-  const deleteLabel = escapeHtml(current ? `Delete ${current.name}` : "Load a saved guitar to delete it");
+  const deleteLabel = escapeHtml(current ? tr("common.delete2", { name: current.name }) : tr("pickup.loadASavedGuitarTo"));
   return `
     <div class="pickup-guitar-row">
-      <select class="pickup-guitar-select" aria-label="Load a saved guitar" title="${escapeHtml(conversion)}">
-        ${current ? "" : `<option value="" disabled selected>Unsaved settings</option>`}
+      <select class="pickup-guitar-select" aria-label="${trHtml("pickup.loadASavedGuitar")}" title="${escapeHtml(conversion)}">
+        ${current ? "" : `<option value="" disabled selected>${trHtml("pickup.unsavedSettings")}</option>`}
         ${options}
       </select>
       <button type="button" class="pickup-guitar-delete" data-guitar-delete="${escapeHtml(current?.id ?? "")}"
@@ -270,17 +270,17 @@ async function saveGuitar(input: HTMLInputElement): Promise<void> {
   const name = input.value.trim();
   if (!name) {
     input.focus();
-    showNotification("Name required", "Enter the name of the guitar these settings are for.");
+    showNotification(tr("common.nameRequired"), tr("pickup.enterTheNameOfThe"));
     return;
   }
   if (savedGuitars().some((entry) => entry.name === name)
-      && !(await showConfirm(`Replace the saved settings for "${name}"?`, "Overwrite guitar"))) {
+      && !(await showConfirm(tr("pickup.replaceTheSavedSettingsFor", { name }), tr("pickup.overwriteGuitar")))) {
     return;
   }
   const parameters = Object.fromEntries(pickupParamDefs().map((def) => [def.key, paramValue(def)]));
   postMessage({ type: "saveEffectPreset", effectType: effectPresetStorageKey(node), name, parameters });
   input.value = "";
-  showNotification("Guitar saved", name);
+  showNotification(tr("pickup.guitarSaved"), name);
 }
 
 async function deleteGuitar(id: string): Promise<void> {
@@ -289,22 +289,22 @@ async function deleteGuitar(id: string): Promise<void> {
   if (!node || !entry) {
     return;
   }
-  if (!(await showConfirm(`Delete the saved settings for "${entry.name}"?`, "Delete guitar"))) {
+  if (!(await showConfirm(tr("pickup.deleteTheSavedSettingsFor", { name: entry.name }), tr("pickup.deleteGuitar")))) {
     return;
   }
   postMessage({ type: "deleteEffectPreset", effectType: effectPresetStorageKey(node), presetId: entry.id });
-  showNotification("Guitar deleted", entry.name);
+  showNotification(tr("pickup.guitarDeleted"), entry.name);
 }
 
 function guitarsSectionHtml(): string {
   return `
     <div class="pickup-guitars">
-      <div class="flyout-settings-section-title">My Guitars</div>
+      <div class="flyout-settings-section-title">${trHtml("common.myGuitars")}</div>
       <div class="pickup-guitar-list"></div>
       <div class="pickup-guitar-save">
-        <input type="text" class="pickup-guitar-name-input" maxlength="60" placeholder="Guitar name, e.g. My Strat"
-          aria-label="Name of the guitar to save these settings for" />
-        <button type="button" class="pickup-guitar-save-button">Save</button>
+        <input type="text" class="pickup-guitar-name-input" maxlength="60" placeholder="${trHtml("pickup.guitarNameEGMy")}"
+          aria-label="${trHtml("pickup.nameOfTheGuitarTo")}" />
+        <button type="button" class="pickup-guitar-save-button">${trHtml("common.save")}</button>
       </div>
     </div>`;
 }
@@ -350,7 +350,7 @@ export function renderPickupMatchTab(container: HTMLElement): void {
   const defs = pickupParamDefs();
 
   if (!node || defs.length === 0) {
-    container.innerHTML = `<p class="pickup-match-tab-hint">Pickup Match is not available yet.</p>`;
+    container.innerHTML = `<p class="pickup-match-tab-hint">${trHtml("pickup.pickupMatchIsNotAvailable")}</p>`;
     return;
   }
 
@@ -363,19 +363,18 @@ export function renderPickupMatchTab(container: HTMLElement): void {
   container.innerHTML = `
     <div class="pickup-match-tab${enabled ? "" : " is-off"}">
       <div class="flyout-settings-header">
-        <span class="flyout-settings-title">Pickup Match</span>
-        <label class="toggle-switch" title="Pickup Match on or off">
+        <span class="flyout-settings-title">${trHtml("common.pickupMatch")}</span>
+        <label class="toggle-switch" title="${trHtml("pickup.pickupMatchOnOrOff")}">
           <input type="checkbox" class="pickup-match-enable-input" ${enabled ? "checked" : ""} />
           <span class="toggle-slider"></span>
         </label>
       </div>
-      <p class="pickup-match-tab-hint">Converts your pickup first, before every preset: set Your Pickup to the
-        guitar you play and Sound Like to the pickup you want to hear.</p>
+      <p class="pickup-match-tab-hint">${trHtml("pickup.convertsYourPickupFirstBefore")}</p>
       ${guitarsSectionHtml()}
       ${buildPickupResponseSectionHtml(node)}
       ${rows(main)}
       ${buildPickupDesignSectionHtml(node, defs, rows)}
-      ${advanced.length === 0 ? "" : `<div class="flyout-settings-section-title">Advanced</div>${rows(advanced)}`}
+      ${advanced.length === 0 ? "" : `<div class="flyout-settings-section-title">${trHtml("common.advanced")}</div>${rows(advanced)}`}
     </div>`;
 
   tabKnobs = bindFlyoutParamRows(container, defs.filter((def) => !isPickerParam(def)), binding);
@@ -404,9 +403,9 @@ export function updatePickupMatchIndicator(): void {
   const guitar = currentGuitar()?.name;
   indicator.innerHTML = pickerIcon(icon);
   const detail = guitar && text ? `${guitar} (${text})` : guitar ?? text;
-  const title = detail ? `Pickup Match on: ${detail}` : "Pickup Match on";
+  const title = detail ? tr("pickup.pickupMatchOn2", { value: detail }) : tr("pickup.pickupMatchOn");
   indicator.title = title;
-  indicator.setAttribute("aria-label", `${title}. Open its settings`);
+  indicator.setAttribute("aria-label", tr("pickup.openItsSettings", { title }));
 }
 
 /** The saved effect presets changed: a guitar was saved or deleted, here or in a params panel. */

@@ -9,6 +9,7 @@
 #include "uiclient/FeatureFlags.h"
 
 #include "dsp/EffectGuids.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -332,8 +333,10 @@ EffectPadLook DescribeEffectPad(const ClientState& state, const PerformancePadAs
     look.on = node != nullptr && node->enabled;
     look.label = node != nullptr                         ? PadNodeLabel(state, *node)
                  : pad != nullptr && !pad->label.empty() ? pad->label
-                                                         : std::string("Unassigned");
-    look.sub = look.missing ? "Missing" : pad != nullptr ? (look.on ? "On" : "Off") : "Tap to assign";
+                                                         : std::string(Tr("common.unassigned"));
+    look.sub = look.missing     ? Tr("common.missing")
+               : pad != nullptr ? (look.on ? Tr("common.on2") : Tr("common.off"))
+                                : Tr("setlist.tapToAssign");
     return look;
 }
 

@@ -28,6 +28,7 @@ import {
   type Tone3000ModelDragPayload,
   type Tone3000ToneDragPayload,
 } from "./resourceItemDragEvents.js";
+import { tr } from "../i18n.js";
 
 export {
   RESOURCE_ITEM_DRAG_START_EVENT,
@@ -154,7 +155,7 @@ export async function applyResourceItemDropToNode(
       return;
     }
 
-    showNotification("Tone 3000", `Importing "${payload.name}"…`);
+    showNotification(tr("common.tone3000"), tr("common.importing2", { name: payload.name }));
     try {
       const normalizedTone: Tone3000Tone = payload.tone.platform
         ? payload.tone
@@ -162,7 +163,7 @@ export async function applyResourceItemDropToNode(
       const result = await importTone3000Models(normalizedTone, [payload.model]);
       const importedId = result.importedResourceIds[0];
       if (!importedId) {
-        showNotification("Tone 3000", `Could not import "${payload.name}".`);
+        showNotification(tr("common.tone3000"), tr("library.couldNotImport", { name: payload.name }));
         return;
       }
       sendNodeResourceUpdate(
@@ -174,20 +175,20 @@ export async function applyResourceItemDropToNode(
         undefined,
         slot.exposedResourceId,
       );
-      showNotification("Tone 3000", `Loaded "${payload.name}" into signal chain.`);
+      showNotification(tr("common.tone3000"), tr("library.loadedIntoSignalChain", { name: payload.name }));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      showNotification("Tone 3000", `Import failed: ${message}`);
+      showNotification(tr("common.tone3000"), tr("common.importFailed2", { error: message }));
     }
     return;
   }
 
   // tone3000-tone: fetch its models, prefer one already in library else import the first.
-  showNotification("Tone 3000", `Loading "${payload.name}"…`);
+  showNotification(tr("common.tone3000"), tr("common.loading3", { name: payload.name }));
   try {
     const models = await fetchTone3000Models(payload.tone);
     if (!models.length) {
-      showNotification("Tone 3000", `No models found for "${payload.name}".`);
+      showNotification(tr("common.tone3000"), tr("library.noModelsFoundFor", { name: payload.name }));
       return;
     }
     const existingModel = models.find((m) => findLibraryResourceById(payload.resourceType, `tone3000:${m.id}`));
@@ -203,7 +204,7 @@ export async function applyResourceItemDropToNode(
         undefined,
         slot.exposedResourceId,
       );
-      showNotification("Tone 3000", `Loaded "${chosen.name || payload.name}" into signal chain.`);
+      showNotification(tr("common.tone3000"), tr("library.loadedIntoSignalChain", { name: chosen.name || payload.name }));
       return;
     }
     const normalizedTone: Tone3000Tone = payload.tone.platform
@@ -212,7 +213,7 @@ export async function applyResourceItemDropToNode(
     const result = await importTone3000Models(normalizedTone, [chosen]);
     const importedId = result.importedResourceIds[0];
     if (!importedId) {
-      showNotification("Tone 3000", `Could not import "${chosen.name || payload.name}".`);
+      showNotification(tr("common.tone3000"), tr("library.couldNotImport", { name: chosen.name || payload.name }));
       return;
     }
     sendNodeResourceUpdate(
@@ -224,10 +225,10 @@ export async function applyResourceItemDropToNode(
       undefined,
       slot.exposedResourceId,
     );
-    showNotification("Tone 3000", `Loaded "${chosen.name || payload.name}" into signal chain.`);
+    showNotification(tr("common.tone3000"), tr("library.loadedIntoSignalChain", { name: chosen.name || payload.name }));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    showNotification("Tone 3000", `Import failed: ${message}`);
+    showNotification(tr("common.tone3000"), tr("common.importFailed2", { error: message }));
   }
 }
 

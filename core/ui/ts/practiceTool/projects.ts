@@ -21,6 +21,7 @@ import type { AppSettingValue, PracticeToolLoopRegion, PracticeToolProject, Prac
 import { sanitizePracticeToolEq } from "./eq.js";
 import { parseTabBinding, parseYouTubeReference } from "./tab/tabState.js";
 import { AppSetting } from "../generated/appConfig.js";
+import { tr } from "../i18n.js";
 
 const LOOPS_SETTING_KEY = AppSetting.practiceToolLoops;
 const PROJECTS_SETTING_KEY = AppSetting.practiceToolProjects;
@@ -184,7 +185,7 @@ export function parsePracticeToolProject(value: unknown): PracticeToolProject | 
     filePath,
     fileTitle: typeof record.fileTitle === "string" && record.fileTitle
       ? record.fileTitle
-      : (filePath.split(/[\\/]/).pop() || youtube?.title || "YouTube video"),
+      : (filePath.split(/[\\/]/).pop() || youtube?.title || tr("common.youtubeVideo")),
     durationSec: Math.max(0, readNumber(record.durationSec, 0)),
     loops,
     activeLoopId,
@@ -264,7 +265,7 @@ export function capturePracticeToolProject(
     id: options.projectId ?? generateProjectId(),
     name: trimmedName,
     filePath: player.filePath,
-    fileTitle: player.title || player.filePath.split(/[\\/]/).pop() || tabView.youtube?.title || "YouTube video",
+    fileTitle: player.title || player.filePath.split(/[\\/]/).pop() || tabView.youtube?.title || tr("common.youtubeVideo"),
     durationSec: player.durationSec,
     loops: player.loops.map((loop) => ({ ...loop })),
     activeLoopId: player.activeLoopId,

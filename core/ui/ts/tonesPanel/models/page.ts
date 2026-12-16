@@ -52,6 +52,7 @@ import {
   type EmptyState, type RailModel,
 } from "./view.js";
 import { AppSetting } from "../../generated/appConfig.js";
+import { tr } from "../../i18n.js";
 
 /** The folder the page was left in, kept with the slot dialog's folder locations. */
 const FOLDER_CONTEXT = "models-page";
@@ -194,7 +195,7 @@ function listDirectory(): Listing {
     ...rowEntries(rows),
   ];
   if (listing.truncated) {
-    entries.push({ key: "foot", kind: "foot", text: "This folder holds more than can be listed here. Search to find the rest." });
+    entries.push({ key: "foot", kind: "foot", text: tr("library.thisFolderHoldsMoreThan") });
   }
   return {
     entries,
@@ -216,7 +217,7 @@ function listIndex(): Listing {
   }
   const rows = fileRows(listing.files, readRowWorld({ basePath: folder ? state.folderPath || folder.path : "" }));
   const entries = rowEntries(rows);
-  if (listing.hasMore) entries.push({ key: "foot", kind: "foot", text: "Loading more…" });
+  if (listing.hasMore) entries.push({ key: "foot", kind: "foot", text: tr("library.loadingMore") });
   const narrowed = isFilterActive(state.filter) || Boolean(folder);
   const empty: EmptyState | null = rows.length
     ? null
@@ -236,7 +237,7 @@ function listAll(): Listing {
   const filter = effectiveFilter();
   const built = buildAllRows(filter, usesIndex(state.source, filter));
   const entries = rowEntries(built.rows);
-  if (built.hasMore || (built.loading && built.rows.length > 0)) entries.push({ key: "foot", kind: "foot", text: "Loading more…" });
+  if (built.hasMore || (built.loading && built.rows.length > 0)) entries.push({ key: "foot", kind: "foot", text: tr("library.loadingMore") });
   const empty: EmptyState | null = built.rows.length ? null : built.loading ? "loading" : built.narrowed ? "no-match" : "library-empty";
   return { entries, shown: built.shown, total: built.total, empty, message: "" };
 }
@@ -483,7 +484,7 @@ function onFolderPicked(event: Event): void {
   if (!detail?.success || !detail.path) return;
   const { root, added } = addFolderRoot(detail.path, detail.name ?? "");
   setSource({ group: "folders", id: "root", rootId: root.id });
-  if (added) showNotification("Folder added", "Its files are listed where they are; nothing is copied.");
+  if (added) showNotification(tr("library.folderAdded"), tr("library.itsFilesAreListedWhere"));
 }
 
 function addFolder(): void {
@@ -494,7 +495,7 @@ function addFolder(): void {
 // ── Rail ───────────────────────────────────────────────────────────────────────
 
 async function deleteSavedFilter(name: string): Promise<void> {
-  if (!(await showConfirm(`Delete the saved filter "${name}"?`, "Delete saved filter", { ok: "Delete" }))) return;
+  if (!(await showConfirm(tr("library.deleteTheSavedFilter", { name }), tr("library.deleteSavedFilter"), { ok: tr("common.delete") }))) return;
   writeSavedLibraryFilters(readSavedLibraryFilters().filter((saved) => saved.name !== name));
   if (state.source.group === "library" && state.source.id === "saved" && state.source.name === name) {
     setSource({ group: "library", id: "all" });
@@ -508,15 +509,15 @@ async function openFolderMenu(rootId: string, anchor: HTMLElement | null, point?
   if (!folder) return;
   const status = localIndexStatus();
   const choice = await openPopupMenu({
-    label: `Actions for ${folder.label}`,
+    label: tr("library.actionsFor", { name: folder.label }),
     anchor,
     point,
     items: [
       status.maintenanceAvailable === false
-        ? { id: "", label: "Folders are scanned by the standalone app", note: true }
-        : { id: "rescan", label: status.running ? "Scanning…" : "Rescan", disabled: Boolean(status.running) },
-      { id: "reveal", label: "Show in file manager" },
-      { id: "remove", label: "Remove from list…", separator: true, danger: true },
+        ? { id: "", label: tr("library.foldersAreScannedByThe"), note: true }
+        : { id: "rescan", label: status.running ? tr("common.scanning") : tr("common.rescan"), disabled: Boolean(status.running) },
+      { id: "reveal", label: tr("library.showInFileManager") },
+      { id: "remove", label: tr("library.removeFromList"), separator: true, danger: true },
     ],
   });
   if (choice === "rescan") {
@@ -559,7 +560,7 @@ function onRailClick(event: Event): void {
 
 async function openSourceMenu(): Promise<void> {
   if (!els) return;
-  const choice = await openPopupMenu({ label: "Where to look", anchor: els.sourceBtn, items: railMenuItems(railModel()) });
+  const choice = await openPopupMenu({ label: tr("library.whereToLook"), anchor: els.sourceBtn, items: railMenuItems(railModel()) });
   if (choice === ADD_FOLDER_MENU_ID) {
     addFolder();
     return;
@@ -572,7 +573,7 @@ async function openKindMenu(): Promise<void> {
   if (!els) return;
   const options = state.kindOptions;
   const items = kindMenuItems(options, state.filter).map((item, index) => (options[index].count < 0 ? { ...item, hint: undefined } : item));
-  const choice = await openPopupMenu({ label: "Kind", anchor: els.kindBtn, items });
+  const choice = await openPopupMenu({ label: tr("common.kind"), anchor: els.kindBtn, items });
   const picked = choice === null ? undefined : options[Number(choice)];
   if (picked) setFilter({ type: picked.type, category: picked.category, ...(picked.type === "ir" ? { architecture: "all" } : {}) });
 }
@@ -581,7 +582,7 @@ async function openSortMenu(): Promise<void> {
   if (!els) return;
   const sorts = sortsFor(state.source.group);
   const choice = await openPopupMenu({
-    label: "Sort",
+    label: tr("common.sort"),
     anchor: els.sortBtn,
     items: sorts.map((sort) => ({ id: sort, label: SORT_LABELS[sort], radio: true, checked: state.filter.sort === sort })),
   });
@@ -599,20 +600,20 @@ function manageTags(): void {
 }
 
 async function saveFilters(): Promise<void> {
-  const name = (await showPrompt("Name these filters. They appear under Library on the left.", "", { title: "Save these filters" }))?.trim();
+  const name = (await showPrompt(tr("library.nameTheseFiltersTheyAppear"), "", { title: tr("library.saveTheseFilters") }))?.trim();
   if (!name) return;
   const saved = withSavedLibraryFilter(readSavedLibraryFilters(), name, toSavedFilter(effectiveFilter()));
   writeSavedLibraryFilters(saved);
   state.source = { group: "library", id: "saved", name: saved.find((entry) => entry.name.toLowerCase() === name.toLowerCase())?.name ?? name };
   rememberSource();
   draw();
-  showNotification("Filters saved", name);
+  showNotification(tr("library.filtersSaved"), name);
 }
 
 async function openToolsMenu(): Promise<void> {
   if (!els) return;
   const choice = await openPopupMenu({
-    label: "Tools",
+    label: tr("common.tools"),
     anchor: els.toolsBtn,
     alignEnd: true,
     items: toolsMenuItems({ group: state.source.group, status: localIndexStatus(), rows: state.rows }),

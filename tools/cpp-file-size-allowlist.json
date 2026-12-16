@@ -65,7 +65,6 @@
     "core/src/uiclient/LayoutEditingMedia.cpp": 1250,
     "core/src/controller/LooperServiceProjects.cpp": 1250,
     "core/src/uiclient/EffectLayoutDraw.cpp": 1250,
-    "core/src/uiclient/ThemeControls.generated.h": 1250,
     "core/tests/SignalChainMutationStressTest.cpp": 1250,
     "juce/source/StandaloneAudioSettings.cpp": 1250,
     "juce/tests/HostedPluginChainStressTests.cpp": 1250,

@@ -23,6 +23,7 @@ import { findFolderById, findFolderForPreset, isVirtualPresetFolderId, sortPrese
 import { requestPresetFromBackend } from "./fetch.js";
 import { closePresetLibraryPopover } from "./popover.js";
 import { PRESET_FOLDER_ALL_ID } from "./sorting.js";
+import { tr, trHtml } from "../i18n.js";
 
 /** How far inside the window the menu's edges are kept. */
 const VIEWPORT_MARGIN_PX = 4;
@@ -104,7 +105,7 @@ export function openPresetFolderMenu(folderId: string, clientX: number, clientY:
   menu.innerHTML = `
     <div class="preset-folder-menu-title">${escapeHtml(folder.name)}</div>
     <button class="preset-folder-menu-item" type="button" role="menuitem" data-action="createPack"${presetCount === 0 ? " disabled" : ""}>
-      <span>Create Pack…</span>
+      <span>${trHtml("common.createPack3")}</span>
       <span class="preset-folder-menu-hint">${presetCount === 1 ? "1 preset" : `${presetCount} presets`}</span>
     </button>
   `;
@@ -165,12 +166,12 @@ export function openPresetMoveMenu(presetId: string, clientX: number, clientY: n
   const menu = document.createElement("div");
   menu.className = "preset-folder-menu preset-move-menu";
   menu.setAttribute("role", "menu");
-  menu.setAttribute("aria-label", `Move ${preset.name} to folder`);
+  menu.setAttribute("aria-label", tr("library.moveToFolder", { name: preset.name }));
   menu.setAttribute("data-control-bar-popover", "");
   menu.innerHTML = `
-    <div class="preset-folder-menu-title">Move “${escapeHtml(preset.name)}” to</div>
-    ${moveRow(PRESET_FOLDER_ALL_ID, "No folder", 0, current === PRESET_FOLDER_ALL_ID)}
-    ${rows.length ? rows.join("") : '<div class="preset-folder-menu-hint preset-move-menu-empty">No folders yet: make one with the folder tools.</div>'}
+    <div class="preset-folder-menu-title">${trHtml("library.moveTo", { name: escapeHtml(preset.name) })}</div>
+    ${moveRow(PRESET_FOLDER_ALL_ID, tr("common.noFolder"), 0, current === PRESET_FOLDER_ALL_ID)}
+    ${rows.length ? rows.join("") : '<div class="preset-folder-menu-hint preset-move-menu-empty">' + trHtml("library.noFoldersYetMakeOne") + '</div>'}
   `;
   menu.addEventListener("click", (event) => {
     const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".preset-folder-menu-item") : null;
@@ -187,7 +188,7 @@ function moveRow(folderId: string, name: string, depth: number, isCurrent: boole
   return `
     <button class="preset-folder-menu-item" type="button" role="menuitem" data-folder-id="${escapeHtml(folderId)}"${isCurrent ? " disabled" : ""}>
       <span style="padding-left: ${depth * 12}px">${escapeHtml(name)}</span>
-      ${isCurrent ? '<span class="preset-folder-menu-hint">Here now</span>' : ""}
+      ${isCurrent ? '<span class="preset-folder-menu-hint">' + trHtml("library.hereNow") + '</span>' : ""}
     </button>
   `;
 }
@@ -216,7 +217,7 @@ async function createPackFromFolder(folderId: string): Promise<void> {
     signedIn = false;
   }
   if (!signedIn) {
-    showNotification("Sign in to create a pack", "Packs are shared through Tone Sharing.");
+    showNotification(tr("library.signInToCreateA"), tr("library.packsAreSharedThroughTone"));
     switchMainPanel("tones-community");
     openToneSharingSignInModal();
     return;

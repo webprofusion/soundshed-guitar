@@ -19,6 +19,7 @@ import { getLibraryResource } from "../resourceLibrary.js";
 import { getActivePresetForRender, uiState } from "../state.js";
 import type { LibraryResource, Preset } from "../types.js";
 import { importArchiveRemoteResources } from "./remoteArchiveResources.js";
+import { tr } from "../i18n.js";
 
 const TONE3000 = "tone3000";
 
@@ -136,7 +137,7 @@ let offering = false;
 function listNames(names: string[]): string {
   const shown = names.slice(0, 6).map((name) => `• ${name}`);
   if (names.length > shown.length) {
-    shown.push(`• and ${names.length - shown.length} more`);
+    shown.push(tr("common.andMore", { count: names.length - shown.length }));
   }
   return shown.join("\n");
 }
@@ -167,7 +168,7 @@ export async function offerMissingPresetResources(): Promise<void> {
 
   if (unfetchable.length > 0) {
     showNotification(
-      unfetchable.length === 1 ? "A model is missing" : `${unfetchable.length} models are missing`,
+      unfetchable.length === 1 ? tr("common.aModelIsMissing") : tr("common.modelsAreMissing", { count: unfetchable.length }),
       unfetchable.map((resource) => resource.name).join(", "),
     );
   }
@@ -179,9 +180,9 @@ export async function offerMissingPresetResources(): Promise<void> {
   try {
     const names = fetchable.map((ref) => ref.name ?? ref.id);
     const download = await showConfirm(
-      `${fetchable.length === 1 ? "This tone uses a Tone3000 model" : `This tone uses ${fetchable.length} Tone3000 models`} that ${fetchable.length === 1 ? "is" : "are"} no longer in your library:\n\n${listNames(names)}\n\nDownload ${fetchable.length === 1 ? "it" : "them"} again from Tone3000?`,
-      "Missing Tone3000 models",
-      { ok: "Download", cancel: "Not now" },
+      tr("library.thatAreNoLongerIn", { total: fetchable.length === 1 ? tr("library.thisToneUsesATone3000") : tr("library.thisToneUsesTone3000Models", { count: fetchable.length }), names: listNames(names), count: fetchable.length }),
+      tr("common.missingTone3000Models"),
+      { ok: tr("common.download"), cancel: tr("common.notNow") },
     );
     if (!download) {
       return;
@@ -190,14 +191,14 @@ export async function offerMissingPresetResources(): Promise<void> {
     // The imports are queued ahead of this, so the rebuilt slots find them.
     postMessage({ type: "reloadPresetResources" });
     if (unavailable.length > 0) {
-      showNotification("Some models could not be downloaded", unavailable.join(", "));
+      showNotification(tr("library.someModelsCouldNotBe"), unavailable.join(", "));
     } else {
-      showNotification("Models downloaded", names.join(", "));
+      showNotification(tr("common.modelsDownloaded"), names.join(", "));
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     appendLog(`missing model download failed: ${message}`);
-    showNotification("Download failed", message);
+    showNotification(tr("common.downloadFailed"), message);
   } finally {
     offering = false;
   }

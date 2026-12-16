@@ -21,6 +21,7 @@ import {
 } from "../blendUtils.js";
 import type { BlendDefinition, BlendMode, BlendModelMapping, LibraryResource, ResourceLibrary } from "../types.js";
 import { findResourceById } from "../utils.js";
+import { tr } from "../i18n.js";
 
 export type BlendAxis = "params" | "sweep";
 
@@ -326,12 +327,12 @@ export interface BlendWarning {
 export function blendWarnings(state: BlendEditState, library: ResourceLibrary): BlendWarning[] {
   const warnings: BlendWarning[] = [];
   if (state.rows.length < 2) {
-    warnings.push({ text: "A blend needs at least two models." });
+    warnings.push({ text: tr("blends.aBlendNeedsAtLeast") });
   }
 
   const missing = state.rows.filter((row) => !libraryModel(library, row.id)).length;
   if (missing) {
-    warnings.push({ text: `${missing} model${missing === 1 ? " is" : "s are"} not in your library, so ${missing === 1 ? "it" : "they"} will not play.` });
+    warnings.push({ text: tr("blends.modelsAreNotInYour", { count: missing }) });
   }
 
   if (state.axis === "params") {
@@ -339,17 +340,17 @@ export function blendWarnings(state: BlendEditState, library: ResourceLibrary): 
       const blank = state.rows.filter((row) => typeof row.values[paramId] !== "number").length;
       if (blank) {
         const label = getBlendParamSpec(paramId)?.label ?? paramId;
-        warnings.push({ text: `${blank} model${blank === 1 ? " has" : "s have"} no ${label} value.` });
+        warnings.push({ text: tr("blends.modelsHaveNoValue", { count: blank, label }) });
       }
     });
 
     const shared = sharedPositions(state);
     if (shared.length) {
       const first = shared[0];
-      const more = shared.length > 1 ? `, and ${shared.length - 1} more position${shared.length === 2 ? "" : "s"}` : "";
+      const more = shared.length > 1 ? tr("blends.andMorePosition", { count: shared.length - 1, total: shared.length === 2 ? "" : "s" }) : "";
       const voicings = groupByVoicing(state, library);
       warnings.push({
-        text: `${first.length} models share ${positionLabel(state, first[0])}${more}: the knobs reach only one model at each.`,
+        text: tr("blends.modelsShareTheKnobsReach", { count: first.length, positionLabel: positionLabel(state, first[0]), more }),
         action: voicings.length > 1 ? "split-voicings" : undefined,
       });
     }

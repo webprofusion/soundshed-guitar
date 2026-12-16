@@ -20,6 +20,7 @@ import type { PracticeToolTabSyncPoint } from "../types.js";
 import { type AlphaTabNamespace, alphaTabVendorUrl, loadAlphaTab } from "./alphaTabLoader.js";
 import type { ReferenceSource } from "./reference.js";
 import { type BarSlot, buildPlaybackOrder, slotForBarNearTick } from "./syncPoints.js";
+import { tr } from "../../i18n.js";
 
 export type StaveChoice = "tab" | "scoretab" | "score";
 
@@ -203,7 +204,7 @@ async function ensureApi(): Promise<AlphaTabApi> {
     return api;
   }
   if (!surface || !callbacks) {
-    throw new Error("The tab view is not mounted");
+    throw new Error(tr("practice.theTabViewIsNot"));
   }
   namespace = await loadAlphaTab();
   const at = namespace;
@@ -242,7 +243,7 @@ async function ensureApi(): Promise<AlphaTabApi> {
     if (pendingTrackIndex >= score.tracks.length && score.tracks[0]) {
       created.renderTracks([score.tracks[0]]);
     }
-    callbacks?.onScoreLoaded(score.tracks.map((track) => track.name || `Track ${track.index + 1}`), score.title);
+    callbacks?.onScoreLoaded(score.tracks.map((track) => track.name || tr("practice.track", { index: track.index + 1 })), score.title);
   });
   created.midiLoaded.on(() => {
     // Fired from inside alphaTab's loadMidiForScore, which afterwards hands the
@@ -262,7 +263,7 @@ async function ensureApi(): Promise<AlphaTabApi> {
     callbacks?.onRendered();
   });
   created.error.on((error) => {
-    callbacks?.onError(error?.message ? error.message : "The file could not be read as tablature");
+    callbacks?.onError(error?.message ? error.message : tr("practice.theFileCouldNotBe"));
   });
   created.playerReady.on(() => {
     const output = externalOutput();
@@ -305,7 +306,7 @@ export async function openScore(bytes: Uint8Array, trackIndex: number): Promise<
   const created = await ensureApi();
   pendingTrackIndex = trackIndex;
   if (!created.load(bytes, [trackIndex])) {
-    callbacks?.onError("The file could not be read as tablature");
+    callbacks?.onError(tr("practice.theFileCouldNotBe"));
   }
 }
 

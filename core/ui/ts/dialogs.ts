@@ -1,3 +1,5 @@
+import { tr } from "./i18n.js";
+
 type DialogMode = "alert" | "confirm" | "prompt";
 
 interface DialogOptions {
@@ -63,11 +65,11 @@ function openDialog(options: DialogOptions): Promise<boolean> {
   }
 
   activeMode = options.mode;
-  dialogTitle.textContent = options.title ?? (options.mode === "confirm" ? "Confirm" : "Notice");
+  dialogTitle.textContent = options.title ?? (options.mode === "confirm" ? tr("app.confirm") : tr("app.notice"));
   dialogMessage.textContent = options.message;
 
-  dialogOkButton.textContent = options.okLabel ?? "OK";
-  dialogCancelButton.textContent = options.cancelLabel ?? "Cancel";
+  dialogOkButton.textContent = options.okLabel ?? tr("common.ok");
+  dialogCancelButton.textContent = options.cancelLabel ?? tr("common.cancel");
   dialogCancelButton.style.display = options.mode === "alert" ? "none" : "inline-flex";
 
   activeField = options.mode === "prompt" ? (options.multiline ? dialogTextarea : dialogInput) : null;
@@ -95,7 +97,7 @@ export function showAlert(message: string, title = "Notice"): Promise<void> {
     mode: "alert",
     title,
     message,
-    okLabel: "OK",
+    okLabel: tr("common.ok"),
   }).then(() => undefined);
 }
 
@@ -108,8 +110,8 @@ export function showConfirm(
     mode: "confirm",
     title,
     message,
-    okLabel: labels.ok ?? "OK",
-    cancelLabel: labels.cancel ?? "Cancel",
+    okLabel: labels.ok ?? tr("common.ok"),
+    cancelLabel: labels.cancel ?? tr("common.cancel"),
   });
 }
 
@@ -130,10 +132,10 @@ export async function showPrompt(
   const field = options.multiline ? dialogTextarea : dialogInput;
   const ok = await openDialog({
     mode: "prompt",
-    title: options.title ?? "Enter a value",
+    title: options.title ?? tr("app.enterAValue"),
     message,
-    okLabel: options.okLabel ?? "OK",
-    cancelLabel: options.cancelLabel ?? "Cancel",
+    okLabel: options.okLabel ?? tr("common.ok"),
+    cancelLabel: options.cancelLabel ?? tr("common.cancel"),
     defaultValue,
     multiline: options.multiline,
   });

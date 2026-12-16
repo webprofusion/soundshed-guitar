@@ -6,6 +6,7 @@
  */
 
 import type { Setlist } from "../types.js";
+import { tr } from "../i18n.js";
 
 /** The bank on show: the active setlist, else the first. */
 export function pickActiveSetlist(setlists: Setlist[], activeId: string | null | undefined): Setlist | null {
@@ -14,9 +15,9 @@ export function pickActiveSetlist(setlists: Setlist[], activeId: string | null |
 
 export function setlistBankLabel(setlist: Setlist | null): string {
   if (!setlist) {
-    return "No bank";
+    return tr("common.noBank");
   }
-  return typeof setlist.bank === "number" ? `Bank ${setlist.bank}` : "Unassigned bank";
+  return typeof setlist.bank === "number" ? tr("common.bank", { bank: setlist.bank }) : tr("common.unassignedBank");
 }
 
 /** One past the highest bank number in use; 1 when none has one. */
@@ -28,7 +29,7 @@ export function nextSetlistBank(setlists: Setlist[]): number {
 }
 
 export function defaultSetlistName(bank: number): string {
-  return `Bank ${bank}`;
+  return tr("common.bank", { bank });
 }
 
 /** The slot's preset, "" for an empty pad or one past the setlist's end. */

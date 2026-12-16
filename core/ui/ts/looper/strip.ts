@@ -21,14 +21,15 @@ import {
 } from "./state.js";
 import { drawLooperWaveform } from "./waveform.js";
 import { uiIcon } from "../uiIcon.js";
+import { tr, trHtml } from "../i18n.js";
 
 const STATE_LABELS: Record<string, string> = {
-  empty: "Ready",
+  empty: tr("common.ready"),
   countIn: "Count-in",
-  armed: "Play to start",
+  armed: tr("looper.playToStart"),
   recording: "Recording",
   playing: "Playing",
-  overdubArmed: "Play to overdub",
+  overdubArmed: tr("looper.playToOverdub"),
   overdubbing: "Overdubbing",
   stopped: "Stopped",
 };
@@ -56,28 +57,28 @@ function option(value: number | string, label: string, current: number | string)
 
 function renderOptions(status: LooperStatus): string {
   const s = status.settings;
-  const countIn = [0, 1, 2].map((n) => option(n, n === 0 ? "None" : `${n} bar${n > 1 ? "s" : ""}`, s.countInBars)).join("");
+  const countIn = [0, 1, 2].map((n) => option(n, n === 0 ? tr("common.none") : `${n} bar${n > 1 ? "s" : ""}`, s.countInBars)).join("");
   const limits = SHARED_LOOPER_LIMITS;
   const maxSeconds = limits.maxSecondsOptions.map((n) => option(n, `${n} s`, s.maxSeconds)).join("");
-  const budgetOptions = limits.memoryBudgetOptions.map((n) => option(n, `${n} MB`, s.memoryBudgetMb)).join("");
-  const after = option("play", "Play", s.afterRecord) + option("overdub", "Overdub", s.afterRecord);
+  const budgetOptions = limits.memoryBudgetOptions.map((n) => option(n, tr("common.mb", { bytes: n }), s.memoryBudgetMb)).join("");
+  const after = option("play", tr("common.play"), s.afterRecord) + option("overdub", tr("looper.overdub"), s.afterRecord);
   const click = `<input type="checkbox" data-looper-option="clickWhileRecording"${s.clickWhileRecording ? " checked" : ""} />`;
-  const level = `<input type="range" min="0" max="2" step="0.01" value="${s.level}" data-looper-option="level" title="Double-click to reset to 100%" /><span class="looper-opt-val" data-looper-option-val="level">${Math.round(s.level * 100)}%</span>`;
-  const threshold = `<input type="range" min="${limits.armThresholdMin}" max="${limits.armThresholdMax}" step="1" value="${s.armThresholdDb}" data-looper-option="armThresholdDb" title="Double-click to reset to ${limits.armThresholdDefault} dB" /><span class="looper-opt-val" data-looper-option-val="armThresholdDb">${Math.round(s.armThresholdDb)} dB</span>`;
+  const level = `<input type="range" min="0" max="2" step="0.01" value="${s.level}" data-looper-option="level" title="${trHtml("looper.doubleClickToResetTo")}" /><span class="looper-opt-val" data-looper-option-val="level">${Math.round(s.level * 100)}%</span>`;
+  const threshold = `<input type="range" min="${limits.armThresholdMin}" max="${limits.armThresholdMax}" step="1" value="${s.armThresholdDb}" data-looper-option="armThresholdDb" title="${trHtml("looper.doubleClickToResetToDb", { value: limits.armThresholdDefault })}" /><span class="looper-opt-val" data-looper-option-val="armThresholdDb">${Math.round(s.armThresholdDb)} dB</span>`;
   const align = `<input type="number" min="${limits.alignOffsetMin}" max="${limits.alignOffsetMax}" step="1" value="${s.alignOffsetMs}" data-looper-option="alignOffsetMs" />`;
   return `
     <details class="looper-options">
-      <summary title="Looper options">Options</summary>
+      <summary title="${trHtml("looper.looperOptions")}">${trHtml("common.options")}</summary>
       <div class="looper-options-body">
-        <label>Loop level <span class="looper-opt-range">${level}</span></label>
-        <label>Count-in <select data-looper-option="countInBars">${countIn}</select></label>
-        <label>${click} Click while recording</label>
-        <label>After a Bars take <select data-looper-option="afterRecord">${after}</select></label>
-        <label>Arm threshold <span class="looper-opt-range">${threshold}</span></label>
-        <label>Longest loop <select data-looper-option="maxSeconds">${maxSeconds}</select></label>
-        <label>Memory limit <select data-looper-option="memoryBudgetMb">${budgetOptions}</select></label>
-        <label>Timing offset (ms) ${align}</label>
-        <span class="looper-memory">${status.memoryMb.toFixed(0)} / ${s.memoryBudgetMb} MB in use</span>
+        <label>${trHtml("looper.loopLevel")} <span class="looper-opt-range">${level}</span></label>
+        <label>${trHtml("common.countIn")} <select data-looper-option="countInBars">${countIn}</select></label>
+        <label>${trHtml("looper.clickWhileRecording", { click })}</label>
+        <label>${trHtml("looper.afterABarsTake")} <select data-looper-option="afterRecord">${after}</select></label>
+        <label>${trHtml("looper.armThreshold")} <span class="looper-opt-range">${threshold}</span></label>
+        <label>${trHtml("looper.longestLoop")} <select data-looper-option="maxSeconds">${maxSeconds}</select></label>
+        <label>${trHtml("looper.memoryLimit")} <select data-looper-option="memoryBudgetMb">${budgetOptions}</select></label>
+        <label>${trHtml("looper.timingOffsetMs", { align })}</label>
+        <span class="looper-memory">${trHtml("looper.mbInUse", { memoryMb: status.memoryMb.toFixed(0), memoryBudgetMb: s.memoryBudgetMb })}</span>
       </div>
     </details>`;
 }
@@ -86,23 +87,23 @@ function renderModes(status: LooperStatus): string {
   const s = status.settings;
   const bars = s.length === "bars"
     ? `<span class="looper-bars-stepper">
-         <button type="button" class="looper-step" data-looper-bars="-1" aria-label="Fewer bars">−</button>
-         <span class="looper-bars-value">${s.bars} bar${s.bars === 1 ? "" : "s"}</span>
-         <button type="button" class="looper-step" data-looper-bars="1" aria-label="More bars">+</button>
+         <button type="button" class="looper-step" data-looper-bars="-1" aria-label="${trHtml("looper.fewerBars")}">−</button>
+         <span class="looper-bars-value">${trHtml("looper.bars", { count: s.bars })}</span>
+         <button type="button" class="looper-step" data-looper-bars="1" aria-label="${trHtml("looper.moreBars")}">+</button>
        </span>`
     : "";
   const tempo = status.tempoBpm ?? null;
   const lock = status.tempoLocked ? " is-locked" : "";
-  const tempoTitle = status.tempoLocked ? "Tempo locked to the loop" : "Open the metronome";
-  const clickTitle = "The metronome as the loop's click: it stops with the loop and starts again in time with it. Saved with the loop.";
-  const click = `<button type="button" class="looper-click-toggle${status.click ? " is-on" : ""}" data-looper-click aria-pressed="${status.click}" title="${escapeHtml(clickTitle)}">Click</button>`;
+  const tempoTitle = status.tempoLocked ? trHtml("looper.tempoLockedToTheLoop") : trHtml("looper.openTheMetronome");
+  const clickTitle = tr("looper.theMetronomeAsTheLoops");
+  const click = `<button type="button" class="looper-click-toggle${status.click ? " is-on" : ""}" data-looper-click aria-pressed="${status.click}" title="${escapeHtml(clickTitle)}">${trHtml("common.click")}</button>`;
   return `
     <div class="looper-modes">
-      <span class="looper-segmented" role="group" aria-label="Start">${segment("start", "press", "Press", s.start)}${segment("start", "armed", "Armed", s.start)}</span>
-      <span class="looper-segmented" role="group" aria-label="Length">${segment("length", "free", "Free", s.length)}${segment("length", "bars", "Bars", s.length)}</span>
+      <span class="looper-segmented" role="group" aria-label="${trHtml("common.start")}">${segment("start", "press", tr("looper.press"), s.start)}${segment("start", "armed", tr("looper.armed"), s.start)}</span>
+      <span class="looper-segmented" role="group" aria-label="${trHtml("common.length")}">${segment("length", "free", tr("looper.free"), s.length)}${segment("length", "bars", tr("looper.bars2"), s.length)}</span>
       ${bars}
       ${click}
-      <button type="button" class="looper-tempo-chip${lock}" data-looper-tempo title="${tempoTitle}">${tempo ? `${tempo.toFixed(0)} BPM` : "Tempo"}</button>
+      <button type="button" class="looper-tempo-chip${lock}" data-looper-tempo title="${tempoTitle}">${tempo ? trHtml("common.bpm", { tempo: tempo.toFixed(0) }) : trHtml("common.tempo")}</button>
       ${renderOptions(status)}
     </div>`;
 }
@@ -110,45 +111,45 @@ function renderModes(status: LooperStatus): string {
 function renderProjectMenu(status: LooperStatus): string {
   const recover = status.recoverable
     ? `<div class="looper-project-recover">
-         <span>The last session ended with an unsaved loop.</span>
-         <button type="button" data-looper-recover>Recover</button>
-         <button type="button" data-looper-dismiss>Discard</button>
+         <span>${trHtml("looper.theLastSessionEndedWith")}</span>
+         <button type="button" data-looper-recover>${trHtml("looper.recover")}</button>
+         <button type="button" data-looper-dismiss>${trHtml("common.discard")}</button>
        </div>`
     : "";
   const rows = getLooperProjects().map((project) => {
     const id = escapeHtml(project.id);
     const current = project.id === status.projectId ? " is-current" : "";
-    const detail = `${project.lengthSec.toFixed(1)} s · ${project.layerCount} layer${project.layerCount === 1 ? "" : "s"}${project.bars ? ` · ${project.bars} bars` : ""}`;
+    const detail = tr("looper.sLayers", { lengthSec: project.lengthSec.toFixed(1), count: project.layerCount, bars: project.bars ? tr("looper.bars3", { bars: project.bars }) : "" });
     return `
       <li class="looper-project-row${current}" data-project-id="${id}">
-        <button type="button" class="looper-project-open" data-looper-open title="Open">${escapeHtml(project.title || "Untitled loop")}</button>
+        <button type="button" class="looper-project-open" data-looper-open title="${trHtml("common.open")}">${escapeHtml(project.title || tr("common.untitledLoop"))}</button>
         <span class="looper-project-detail">${escapeHtml(detail)}</span>
-        <button type="button" class="looper-project-delete" data-looper-delete title="Delete" aria-label="Delete loop">×</button>
+        <button type="button" class="looper-project-delete" data-looper-delete title="${trHtml("common.delete")}" aria-label="${trHtml("common.deleteLoop")}">×</button>
       </li>`;
   }).join("");
-  const list = rows ? `<ul class="looper-project-list">${rows}</ul>` : `<p class="looper-project-empty">No saved loops yet.</p>`;
+  const list = rows ? `<ul class="looper-project-list">${rows}</ul>` : `<p class="looper-project-empty">${trHtml("looper.noSavedLoopsYet")}</p>`;
   // Riffs come in as a layer, rendered through the current rig (or as the loop, when there is none).
   const riffRows = (uiState.riffLibrary?.riffs ?? []).map((riff) => {
     const take = riff.takes.find((t) => t.id === riff.preferredTakeId) ?? riff.takes[riff.takes.length - 1];
     return take
-      ? `<li class="looper-riff-row"><button type="button" class="looper-project-open" data-looper-add-riff="${escapeHtml(take.id)}" title="Add as a layer">${escapeHtml(riff.title || "Riff")}</button></li>`
+      ? `<li class="looper-riff-row"><button type="button" class="looper-project-open" data-looper-add-riff="${escapeHtml(take.id)}" title="${trHtml("looper.addAsALayer")}">${escapeHtml(riff.title || tr("common.riff"))}</button></li>`
       : "";
   }).join("");
-  const riffs = riffRows ? `<p class="looper-projects-heading">Add a riff as a layer</p><ul class="looper-project-list">${riffRows}</ul>` : "";
+  const riffs = riffRows ? `<p class="looper-projects-heading">${trHtml("looper.addARiffAsA")}</p><ul class="looper-project-list">${riffRows}</ul>` : "";
   const recoverBadge = status.recoverable
-    ? `<span class="looper-badge" title="Unsaved loop from last session can be recovered" aria-label="Recoverable loop"></span>`
+    ? `<span class="looper-badge" title="${trHtml("looper.unsavedLoopFromLastSession")}" aria-label="${trHtml("looper.recoverableLoop")}"></span>`
     : "";
   return `
     <details class="looper-projects-menu" data-looper-projects>
-      <summary title="${status.recoverable ? "Saved loops (unsaved session can be recovered)" : "Saved loops"}">Loops${recoverBadge}</summary>
+      <summary title="${status.recoverable ? trHtml("looper.savedLoopsUnsavedSessionCan") : trHtml("looper.savedLoops")}">${trHtml("common.loops")}${recoverBadge}</summary>
       <div class="looper-projects-body">${recover}${list}${riffs}</div>
     </details>`;
 }
 
 function renderProject(status: LooperStatus): string {
-  const dirty = status.dirty ? `<span class="looper-dirty" title="Not saved">•</span>` : "";
-  const title = `<input type="text" class="looper-project-title" maxlength="120" placeholder="Untitled loop" value="${escapeHtml(status.projectTitle)}" data-looper-title aria-label="Loop name" />`;
-  const save = `<button type="button" class="looper-save-btn" data-looper-save${status.layerCount === 0 ? " disabled" : ""}>Save</button>`;
+  const dirty = status.dirty ? `<span class="looper-dirty" title="${trHtml("looper.notSaved")}">•</span>` : "";
+  const title = `<input type="text" class="looper-project-title" maxlength="120" placeholder="${trHtml("common.untitledLoop")}" value="${escapeHtml(status.projectTitle)}" data-looper-title aria-label="${trHtml("common.loopName")}" />`;
+  const save = `<button type="button" class="looper-save-btn" data-looper-save${status.layerCount === 0 ? " disabled" : ""}>${trHtml("common.save")}</button>`;
   return `<div class="looper-project">${title}${dirty}${save}${renderProjectMenu(status)}</div>`;
 }
 
@@ -173,16 +174,16 @@ export function renderLooperStrip(root: HTMLElement, compact = false): void {
     ? `<div class="looper-countin" aria-live="assertive">${status.countInBeatsLeft}</div>`
     : "";
   const layersOpen = isLooperLayersOpen();
-  const redoClear = `${command("redo", "Redo", "Redo", !status.canRedo)}
-        ${command("clear", "Clear", "Clear the loop", empty && !status.canRedo)}`;
-  const layersLabel = status.layerCount > 0 ? `Layers (${status.layerCount})` : "Layers";
+  const redoClear = `${command("redo", tr("common.redo"), tr("common.redo"), !status.canRedo)}
+        ${command("clear", tr("common.clear"), tr("looper.clearTheLoop"), empty && !status.canRedo)}`;
+  const layersLabel = status.layerCount > 0 ? tr("looper.layers", { layerCount: status.layerCount }) : tr("common.layers");
   const layersToggle = `<button type="button" class="looper-layers-toggle" data-looper-layers aria-expanded="${layersOpen}">${layersLabel}</button>`;
   const moreOpen = root.classList.contains("is-more-open");
   const tail = compact
     ? `${layersToggle}
-      <button type="button" class="looper-more-btn" data-looper-more aria-label="More looper controls" title="More looper controls" aria-haspopup="true" aria-expanded="${moreOpen}" aria-controls="looper-more-sheet">${MORE_ICON}</button>
+      <button type="button" class="looper-more-btn" data-looper-more aria-label="${trHtml("looper.moreLooperControls")}" title="${trHtml("looper.moreLooperControls")}" aria-haspopup="true" aria-expanded="${moreOpen}" aria-controls="looper-more-sheet">${MORE_ICON}</button>
     </div>
-    <div class="looper-more-sheet" id="looper-more-sheet" role="group" aria-label="More looper controls">
+    <div class="looper-more-sheet" id="looper-more-sheet" role="group" aria-label="${trHtml("looper.moreLooperControls")}">
       <div class="looper-transport looper-more-transport">
         ${redoClear}
       </div>
@@ -197,9 +198,9 @@ export function renderLooperStrip(root: HTMLElement, compact = false): void {
   root.innerHTML = `
     <div class="looper-strip-row">
       <div class="looper-transport">
-        ${command("recPlayDub", mainButtonLabel(state), "Record, play, overdub")}
-        ${command("stop", "Stop", "Stop", empty)}
-        ${command("undo", "Undo", "Undo", !status.canUndo && !["recording", "overdubbing", "countIn", "armed", "overdubArmed"].includes(state))}
+        ${command("recPlayDub", mainButtonLabel(state), tr("looper.recordPlayOverdub"))}
+        ${command("stop", tr("common.stop"), tr("common.stop"), empty)}
+        ${command("undo", tr("common.undo"), tr("common.undo"), !status.canUndo && !["recording", "overdubbing", "countIn", "armed", "overdubArmed"].includes(state))}
         ${compact ? "" : redoClear}
       </div>
       <div class="looper-display">
@@ -209,7 +210,7 @@ export function renderLooperStrip(root: HTMLElement, compact = false): void {
           <span class="looper-status">${escapeHtml(STATE_LABELS[state] ?? state)}</span>
           <span class="looper-time"></span>
           <span class="looper-bar"></span>
-          <span class="looper-layer-count">${status.layerCount} layer${status.layerCount === 1 ? "" : "s"}</span>
+          <span class="looper-layer-count">${trHtml("looper.layers2", { count: status.layerCount })}</span>
         </div>
         ${countIn}
       </div>
@@ -242,7 +243,7 @@ export function updateLooperStrip(root: HTMLElement): void {
   }
 
   if (bar) {
-    bar.textContent = status.bars && status.barIndex ? `bar ${status.barIndex} of ${status.bars}` : "";
+    bar.textContent = status.bars && status.barIndex ? tr("looper.barOf", { barIndex: status.barIndex, bars: status.bars }) : "";
   }
 
   if (progress) {

@@ -10,6 +10,7 @@
 
 import { DEFAULT_RESOURCE_CONTEXT_KEY } from "./settings.js";
 import type { ResourceBrowserOptions } from "./types.js";
+import { tr } from "../i18n.js";
 
 type SlotOptions = Pick<ResourceBrowserOptions, "resourceType" | "libraryCategoryHint" | "tone3000CategoryFilter" | "contextKey">;
 
@@ -17,9 +18,9 @@ export type IrLibraryCategory = "cab" | "reverb";
 
 /// Tone3000's IR gear: cab IRs, rooms ("space"), or every IR, reverb pedals included.
 export const TONE3000_IR_GEAR_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: "cab", label: "Cab IRs" },
-  { value: "space", label: "Room & Reverb IRs" },
-  { value: "ir", label: "All IRs" },
+  { value: "cab", label: tr("common.cabIrs") },
+  { value: "space", label: tr("common.roomReverbIrs") },
+  { value: "ir", label: tr("library.allIrs") },
 ];
 
 export function irSlotCategory(options: SlotOptions): IrLibraryCategory {
@@ -49,7 +50,7 @@ export function slotImportCategory(options: SlotOptions | null, fallback: string
     return gear;
   }
 
-  return fallback.trim() || "Local";
+  return fallback.trim() || tr("library.local");
 }
 
 /// Remembered filters and Tone3000 results are per slot, so the reverb picker never
@@ -61,8 +62,8 @@ export function slotStateKey(options: SlotOptions): string {
 
 export function slotTitle(options: SlotOptions): string {
   if (options.resourceType !== "ir") {
-    return "Select Amp Model";
+    return tr("library.selectAmpModel");
   }
 
-  return irSlotCategory(options) === "reverb" ? "Select Reverb IR" : "Select IR Cabinet";
+  return irSlotCategory(options) === "reverb" ? tr("library.selectReverbIr") : tr("library.selectIrCabinet");
 }

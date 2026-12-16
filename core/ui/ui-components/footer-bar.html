@@ -3,37 +3,37 @@
 <footer class="footer-bar film-grain">
       <!-- Compact density: the demo clip's chooser and play button, first on the bar as the
            full bar has them first after the history (ts/footerFit.ts moves them here, and back). -->
-      <div class="footer-compact-demo" aria-label="Demo audio"></div>
+      <div class="footer-compact-demo" aria-label="{{common.demoAudio}}"></div>
       <!-- Compact density: Setlists and Tuner, then Record and Loop as they fit. On the landscape
            rail the Tuner and Loop are rail buttons instead (css/compact/rail.css). -->
-      <div class="footer-compact-shortcuts" aria-label="Quick tools">
-        <button class="footer-btn footer-icon-btn" id="footer-compact-pads-btn" type="button" aria-label="Setlists" aria-pressed="false" title="Setlists">
+      <div class="footer-compact-shortcuts" aria-label="{{app.quickTools}}">
+        <button class="footer-btn footer-icon-btn" id="footer-compact-pads-btn" type="button" aria-label="{{app.setlists}}" aria-pressed="false" title="{{app.setlists}}">
           <ssg-icon name="ui-pads" class="footer-tool-icon"></ssg-icon>
         </button>
-        <button class="footer-btn footer-icon-btn" id="footer-compact-tuner-btn" type="button" aria-label="Tuner" title="Tuner">
+        <button class="footer-btn footer-icon-btn" id="footer-compact-tuner-btn" type="button" aria-label="{{common.tuner}}" title="{{common.tuner}}">
           <ssg-icon name="ui-tuner" class="footer-tool-icon"></ssg-icon>
         </button>
       </div>
       <!-- Signal-chain undo/redo and the A/B pair. Outside footer-actions-panel so it stays on
            the full bar at every width; at compact density they are in the OPTIONS sheet's Chain row. -->
-      <div id="footer-chain-history" class="footer-chain-history" aria-label="Signal chain history">
-        <button class="footer-btn footer-icon-btn footer-chain-step-btn" id="footer-chain-undo" type="button" aria-label="Undo signal chain change" title="Nothing to undo (Ctrl+Z)" disabled>
+      <div id="footer-chain-history" class="footer-chain-history" aria-label="{{app.signalChainHistory}}">
+        <button class="footer-btn footer-icon-btn footer-chain-step-btn" id="footer-chain-undo" type="button" aria-label="{{app.undoSignalChainChange}}" title="{{app.nothingToUndoCtrlZ}}" disabled>
           <ssg-icon name="ui-undo"></ssg-icon>
         </button>
-        <button class="footer-btn footer-icon-btn footer-chain-step-btn" id="footer-chain-redo" type="button" aria-label="Redo signal chain change" title="Nothing to redo (Ctrl+Shift+Z)" disabled>
+        <button class="footer-btn footer-icon-btn footer-chain-step-btn" id="footer-chain-redo" type="button" aria-label="{{app.redoSignalChainChange}}" title="{{app.nothingToRedoCtrlShift}}" disabled>
           <ssg-icon name="ui-redo"></ssg-icon>
         </button>
-        <div class="footer-ab-switch" role="group" aria-label="Signal chain A/B">
-          <button class="footer-ab-btn is-active" id="footer-chain-slot-a" type="button" aria-pressed="true" title="Chain A">A</button>
-          <button class="footer-ab-btn" id="footer-chain-slot-b" type="button" aria-pressed="false" title="Chain B">B</button>
+        <div class="footer-ab-switch" role="group" aria-label="{{app.signalChainAB}}">
+          <button class="footer-ab-btn is-active" id="footer-chain-slot-a" type="button" aria-pressed="true" title="{{app.chainA}}">A</button>
+          <button class="footer-ab-btn" id="footer-chain-slot-b" type="button" aria-pressed="false" title="{{app.chainB}}">B</button>
         </div>
-        <button class="footer-btn footer-icon-btn footer-chain-step-btn footer-chain-copy-btn" id="footer-chain-copy" type="button" aria-label="Copy the live chain to the other slot" title="Copy chain A to B" disabled>
+        <button class="footer-btn footer-icon-btn footer-chain-step-btn footer-chain-copy-btn" id="footer-chain-copy" type="button" aria-label="{{app.copyTheLiveChainTo}}" title="{{app.copyChainAToB}}" disabled>
           <ssg-icon name="ui-swap"></ssg-icon>
         </button>
       </div>
       <!-- Compact density: the tempo, the metronome and its play when the bar has room for them
            (ts/footerFit.ts moves them here from the tempo group, and back). -->
-      <div class="footer-compact-tempo" aria-label="Tempo"></div>
+      <div class="footer-compact-tempo" aria-label="{{common.tempo}}"></div>
       <button
         id="footer-actions-toggle"
         class="footer-btn footer-actions-toggle"
@@ -41,43 +41,43 @@
         aria-expanded="false"
         aria-controls="footer-actions-panel"
       >
-        OPTIONS
+        {{app.options}}
       </button>
       <div id="footer-actions-panel" class="footer-actions-panel" aria-hidden="false">
         <!-- The footer-sheet-label spans name each row of the compact OPTIONS sheet; the full bar hides them. -->
-        <div class="footer-history-sheet-group" aria-label="Signal chain">
-          <span class="footer-sheet-label">Chain</span>
+        <div class="footer-history-sheet-group" aria-label="{{app.signalChain}}">
+          <span class="footer-sheet-label">{{app.chain}}</span>
         </div>
-        <div class="footer-group footer-demo-group" aria-label="Demo audio">
-          <span class="footer-sheet-label">Demo audio</span>
+        <div class="footer-group footer-demo-group" aria-label="{{common.demoAudio}}">
+          <span class="footer-sheet-label">{{common.demoAudio}}</span>
           <div id="footer-demo-audio-container" class="footer-demo-audio-container">
             <!-- Demo audio controls rendered by JavaScript -->
           </div>
         </div>
-        <div class="footer-group footer-tools-group" aria-label="Tools">
-          <button class="footer-btn footer-icon-btn" id="footer-pads-btn" type="button" aria-label="Setlists" aria-pressed="false" title="Setlists">
+        <div class="footer-group footer-tools-group" aria-label="{{common.tools}}">
+          <button class="footer-btn footer-icon-btn" id="footer-pads-btn" type="button" aria-label="{{app.setlists}}" aria-pressed="false" title="{{app.setlists}}">
             <ssg-icon name="ui-pads" class="footer-tool-icon"></ssg-icon>
-            <span class="footer-tool-label">Setlists</span>
+            <span class="footer-tool-label">{{app.setlists}}</span>
           </button>
-          <button class="footer-btn footer-icon-btn" id="footer-tuner-btn" type="button" aria-label="Tuner" title="Tuner">
+          <button class="footer-btn footer-icon-btn" id="footer-tuner-btn" type="button" aria-label="{{common.tuner}}" title="{{common.tuner}}">
             <ssg-icon name="ui-tuner" class="footer-tool-icon"></ssg-icon>
-            <span class="footer-tool-label">Tuner</span>
+            <span class="footer-tool-label">{{common.tuner}}</span>
           </button>
-          <button class="footer-btn footer-icon-btn" id="footer-midi-btn" type="button" aria-label="MIDI and automation" title="MIDI &amp; automation">
+          <button class="footer-btn footer-icon-btn" id="footer-midi-btn" type="button" aria-label="{{app.midiAndAutomation}}" title="{{app.midiAutomation}}">
             <ssg-icon name="ui-midi" class="footer-tool-icon footer-midi-icon"></ssg-icon>
-            <span class="footer-tool-label">MIDI</span>
+            <span class="footer-tool-label">{{app.midi}}</span>
           </button>
-          <button class="footer-btn footer-icon-btn metronome-only" id="footer-riff-record-btn" type="button" aria-label="Record riff" title="Record riff">
+          <button class="footer-btn footer-icon-btn metronome-only" id="footer-riff-record-btn" type="button" aria-label="{{app.recordRiff}}" title="{{app.recordRiff}}">
             <ssg-icon name="ui-dot" class="footer-tool-icon footer-record-icon"></ssg-icon>
-            <span class="footer-tool-label">Rec</span>
+            <span class="footer-tool-label">{{common.rec}}</span>
           </button>
-          <button class="footer-btn footer-icon-btn" id="footer-looper-btn" type="button" aria-label="Looper" aria-pressed="false" title="Looper" hidden>
+          <button class="footer-btn footer-icon-btn" id="footer-looper-btn" type="button" aria-label="{{app.looper}}" aria-pressed="false" title="{{app.looper}}" hidden>
             <ssg-icon name="ui-loop" class="footer-tool-icon"></ssg-icon>
-            <span class="footer-tool-label">Loop</span>
+            <span class="footer-tool-label">{{common.loop}}</span>
           </button>
         </div>
-        <div class="footer-group footer-tempo-group" aria-label="Tempo">
-          <button class="footer-btn bpm-display metronome-only" id="footer-bpm-btn" type="button" title="Set BPM">
+        <div class="footer-group footer-tempo-group" aria-label="{{common.tempo}}">
+          <button class="footer-btn bpm-display metronome-only" id="footer-bpm-btn" type="button" title="{{app.setBpm}}">
             <span id="footer-bpm-value">120.0</span> BPM
           </button>
           <div class="footer-bpm-panel metronome-only" id="footer-bpm-panel" aria-hidden="true">
@@ -87,23 +87,23 @@
             </label>
             <input type="range" id="footer-bpm-slider" min="30" max="300" step="1" />
           </div>
-          <button class="footer-btn" id="footer-tap-btn" type="button"><span class="footer-tap-short">TAP</span><span class="footer-tool-label">Tap tempo</span></button>
+          <button class="footer-btn" id="footer-tap-btn" type="button"><span class="footer-tap-short">{{common.tap}}</span><span class="footer-tool-label">{{app.tapTempo}}</span></button>
           <button
             class="footer-btn footer-icon-btn footer-metronome-btn metronome-only"
             id="footer-metronome-btn"
             type="button"
-            aria-label="Metronome"
-            title="Metronome"
+            aria-label="{{common.metronome}}"
+            title="{{common.metronome}}"
           >
             <ssg-icon name="ui-metronome" class="footer-metronome-icon"></ssg-icon>
-            <span class="footer-tool-label">Metronome</span>
+            <span class="footer-tool-label">{{common.metronome}}</span>
           </button>
-          <button class="footer-btn footer-icon-btn footer-metronome-play-btn metronome-only" id="footer-metronome-toggle" type="button" aria-label="Start metronome" aria-pressed="false" title="Start metronome">
+          <button class="footer-btn footer-icon-btn footer-metronome-play-btn metronome-only" id="footer-metronome-toggle" type="button" aria-label="{{common.startMetronome}}" aria-pressed="false" title="{{common.startMetronome}}">
             <span class="footer-metronome-play-icon" aria-hidden="true"><ssg-icon name="ui-play" width="16" height="16"></ssg-icon></span>
-            <span class="footer-tool-label">Click</span>
+            <span class="footer-tool-label">{{common.click}}</span>
           </button>
         </div>
-        <div class="footer-group footer-view-group footer-right" aria-label="View options">
+        <div class="footer-group footer-view-group footer-right" aria-label="{{app.viewOptions}}">
           <!-- Opens the theme flyout below (ts/themeFlyout.ts): the zoom, and every theme as a picture. -->
           <button
             class="footer-btn footer-theme-btn"
@@ -112,38 +112,38 @@
             aria-haspopup="dialog"
             aria-expanded="false"
             aria-controls="theme-flyout"
-            title="Theme and zoom"
+            title="{{app.themeAndZoom}}"
           >
             <ssg-icon name="ui-theme" class="footer-tool-icon"></ssg-icon>
-            <span class="footer-theme-btn-label">Theme</span>
+            <span class="footer-theme-btn-label">{{common.theme}}</span>
           </button>
           <!-- The layout density (Settings has the same choice), in the compact sheet only. -->
           <div class="footer-layout-control">
-            <span class="footer-sheet-label">Layout</span>
-            <select id="footer-density-select" class="footer-demo-select themed-select" aria-label="Layout density" title="Layout density"></select>
+            <span class="footer-sheet-label">{{common.layout}}</span>
+            <select id="footer-density-select" class="footer-demo-select themed-select" aria-label="{{app.layoutDensity}}" title="{{app.layoutDensity}}"></select>
           </div>
         </div>
       </div>
     </footer>
     <!-- The theme flyout (ts/themeFlyout.ts), hung from the body once the page is up. The footer
          sheet and the controls sheet both treat a click in it as a click in themselves. -->
-    <div class="theme-flyout" id="theme-flyout" role="dialog" aria-label="Theme and zoom" data-control-bar-popover data-footer-popover hidden>
+    <div class="theme-flyout" id="theme-flyout" role="dialog" aria-label="{{app.themeAndZoom}}" data-control-bar-popover data-footer-popover hidden>
       <div class="theme-flyout-header">
-        <span class="theme-flyout-title">Theme</span>
+        <span class="theme-flyout-title">{{common.theme}}</span>
         <label class="theme-flyout-zoom">
-          <span>Zoom</span>
-          <select id="zoom-level-select" class="themed-select theme-flyout-zoom-select" aria-label="UI zoom level" title="UI zoom level"></select>
+          <span>{{app.zoom}}</span>
+          <select id="zoom-level-select" class="themed-select theme-flyout-zoom-select" aria-label="{{app.uiZoomLevel}}" title="{{app.uiZoomLevel}}"></select>
         </label>
       </div>
-      <div class="theme-flyout-grid" role="radiogroup" aria-label="Theme"></div>
+      <div class="theme-flyout-grid" role="radiogroup" aria-label="{{common.theme}}"></div>
       <!-- The app's UI: this one, or the native UI from Soundshed Nano Q (ts/settings/nativeEditor.ts).
            Only where the host can build either. -->
       <div class="app-ui" id="app-ui" hidden>
         <div class="app-ui-row">
-          <span class="theme-flyout-title" id="app-ui-label">App UI</span>
+          <span class="theme-flyout-title" id="app-ui-label">{{app.appUi}}</span>
           <div class="app-ui-choices" role="radiogroup" aria-labelledby="app-ui-label">
-            <button type="button" class="app-ui-choice" data-native-editor="false" role="radio" aria-checked="true">Standard</button>
-            <button type="button" class="app-ui-choice" data-native-editor="true" role="radio" aria-checked="false">Native (Nano) <span class="app-ui-beta">Beta</span></button>
+            <button type="button" class="app-ui-choice" data-native-editor="false" role="radio" aria-checked="true">{{common.standard}}</button>
+            <button type="button" class="app-ui-choice" data-native-editor="true" role="radio" aria-checked="false">{{app.nativeNano}} <span class="app-ui-beta">{{app.beta}}</span></button>
           </div>
         </div>
         <div class="app-ui-hint" id="app-ui-hint"></div>

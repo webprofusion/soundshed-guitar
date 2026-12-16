@@ -18,6 +18,7 @@ import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS
 import { isActivePresetComposite, uiState } from "../state.js";
 import { isToneSharingSignedIn } from "../toneSharingPanel.js";
 import { presetExitSessionButton, presetExportFolderButton, presetExportSessionButton, presetSelector, presetSelectorStatus } from "./dom.js";
+import { tr } from "../i18n.js";
 
 // Check if preset is a user preset (can be edited/deleted)
 export function isUserPreset(presetId: string | null): boolean {
@@ -69,14 +70,14 @@ export function updatePresetActionButtons(): void {
     editBtn.hidden = isNewPresetDraft;
     editBtn.disabled = !canModify;
     editBtn.title = canModify
-      ? (isNewPresetDraft ? "Set preset details before saving" : "Edit preset details")
-      : "Save As to edit factory presets";
+      ? (isNewPresetDraft ? tr("presets.setPresetDetailsBeforeSaving") : tr("presets.editPresetDetails"))
+      : tr("presets.saveAsToEditFactory");
   }
   if (saveBtn) {
     saveBtn.disabled = !canModify;
     saveBtn.title = canModify
-      ? (isNewPresetDraft ? "Save preset details first" : "Save changes to this preset")
-      : "Factory presets cannot be overwritten. Use Save As to keep your own copy.";
+      ? (isNewPresetDraft ? tr("presets.savePresetDetailsFirst") : tr("presets.saveChangesToThisPreset"))
+      : tr("presets.factoryPresetsCannotBeOverwritten");
     saveBtn.classList.toggle("preset-action-btn-unsaved", Boolean(uiState.presetDirty));
   }
   for (const button of [saveAsBtn, saveAsToolbarBtn]) {
@@ -84,7 +85,7 @@ export function updatePresetActionButtons(): void {
       const showSaveAs = hasActivePreset && !isNewPresetDraft;
       button.hidden = !showSaveAs;
       button.disabled = !showSaveAs;
-      button.title = "Save this preset as a new copy";
+      button.title = tr("presets.saveThisPresetAsA");
     }
   }
   if (createCompositeBtn) {
@@ -96,20 +97,20 @@ export function updatePresetActionButtons(): void {
   }
   if (deleteBtn) {
     deleteBtn.disabled = !canModify;
-    deleteBtn.title = canModify ? "Delete Preset" : "Cannot delete factory presets";
+    deleteBtn.title = canModify ? tr("common.deletePreset2") : tr("presets.cannotDeleteFactoryPresets");
   }
   if (exportBtn) {
     exportBtn.disabled = !hasActivePreset;
-    exportBtn.title = hasActivePreset ? "Export preset file" : "No preset to export";
+    exportBtn.title = hasActivePreset ? tr("presets.exportPresetFile") : tr("presets.noPresetToExport");
   }
   if (importBtn) {
     importBtn.disabled = false;
-    importBtn.title = "Import a preset file";
+    importBtn.title = tr("presets.importAPresetFile");
   }
   if (presetExportSessionButton) {
     const exportTitle = archiveSession
-      ? `Export archive session (${uiState.presets.length} presets)`
-      : "No preset archive session active";
+      ? tr("presets.exportArchiveSessionPresets", { count: uiState.presets.length })
+      : tr("presets.noPresetArchiveSessionActive");
     presetExportSessionButton.hidden = !archiveSession;
     presetExportSessionButton.disabled = !archiveSession || uiState.presets.length === 0;
     presetExportSessionButton.title = exportTitle;
@@ -118,50 +119,50 @@ export function updatePresetActionButtons(): void {
     presetExitSessionButton.hidden = !archiveSession;
     presetExitSessionButton.disabled = !archiveSession;
     presetExitSessionButton.title = archiveSession
-      ? "Exit archive session and restore the normal preset library"
-      : "No preset archive session active";
+      ? tr("presets.exitArchiveSessionAndRestore")
+      : tr("presets.noPresetArchiveSessionActive");
   }
   if (publishBtn) {
     publishBtn.disabled = !hasActivePreset;
     publishBtn.title = !hasActivePreset
-      ? "No preset to publish"
+      ? tr("presets.noPresetToPublish")
       : toneSharingOrigin?.republishBlocked
-        ? "Save As before publishing this imported preset"
+        ? tr("presets.saveAsBeforePublishingThis")
         : !isToneSharingSignedIn()
-          ? "Sign in to Tone Sharing to publish"
-          : "Publish to Tone Sharing";
+          ? tr("presets.signInToToneSharing")
+          : tr("presets.publishToToneSharing");
   }
 
   if (presetSelector) {
     presetSelector.classList.toggle("has-unsaved-changes", Boolean(activePreset && uiState.presetDirty));
   }
   if (presetSelectorStatus) {
-    let status = "No preset";
-    let statusTitle = "No preset selected";
+    let status = tr("common.noPreset");
+    let statusTitle = tr("presets.noPresetSelected");
     presetSelectorStatus.classList.remove("is-warning", "is-dirty");
 
     if (activePreset) {
       if (archiveSession) {
-        status = "Archive";
-        statusTitle = `Session-only preset archive: ${archiveSession.archiveName ?? "Preset archive"}. Restart or exit the session to restore the normal preset library.`;
+        status = tr("common.archive");
+        statusTitle = tr("presets.sessionOnlyPresetArchiveRestart", { archiveName: archiveSession.archiveName ?? tr("presets.presetArchive2") });
       } else if (toneSharingOrigin?.republishBlocked) {
-        status = "Imported";
-        statusTitle = "Imported from Tone Sharing. Use Save As to publish.";
+        status = tr("common.imported2");
+        statusTitle = tr("presets.importedFromToneSharingUse");
         presetSelectorStatus.classList.add("is-warning");
       } else if (isNewPresetDraft) {
-        status = "New";
-        statusTitle = "New preset draft. Save to set the title and store it.";
+        status = tr("common.new");
+        statusTitle = tr("presets.newPresetDraftSaveTo");
       } else if (canModify) {
-        status = "User";
-        statusTitle = "User preset";
+        status = tr("common.user");
+        statusTitle = tr("presets.userPreset");
       } else {
-        status = "Factory";
-        statusTitle = "Factory preset. Use Save As to edit.";
+        status = tr("common.factory");
+        statusTitle = tr("presets.factoryPresetUseSaveAs");
       }
 
       if (uiState.presetDirty) {
-        status += " • Unsaved";
-        statusTitle += " Unsaved changes.";
+        status += tr("presets.unsaved");
+        statusTitle += tr("presets.unsavedChanges");
         presetSelectorStatus.classList.add("is-dirty");
       }
     }
@@ -175,7 +176,7 @@ export function updatePresetFolderExportButtons(): void {
   const activeFolderId = uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID;
   const folderPresets = getPresetsForFolderId(activeFolderId);
   const folderName = activeFolderId === PRESET_FOLDER_ALL_ID
-    ? "All Presets"
+    ? tr("common.allPresets")
     : activeFolderId === PRESET_FOLDER_FAVORITES_ID
       ? "Favourites"
       : activeFolderId === PRESET_FOLDER_RECENTS_ID
@@ -188,11 +189,11 @@ export function updatePresetFolderExportButtons(): void {
     const archiveSession = getPresetArchiveSessionState();
     const title = count
       ? (archiveSession && isAll
-        ? `Export archive session (${count})`
+        ? tr("presets.exportArchiveSession2", { count })
         : isAll
-          ? `Export all presets (${count})`
-          : `Export ${folderName} (${count})`)
-      : (isAll ? "No presets to export" : `No presets in ${folderName}`);
+          ? tr("presets.exportAllPresets", { count })
+          : tr("presets.export", { folderName, count }))
+      : (isAll ? tr("presets.noPresetsToExport") : tr("presets.noPresetsIn", { folderName }));
     presetExportFolderButton.toggleAttribute("disabled", count === 0);
     presetExportFolderButton.title = title;
     presetExportFolderButton.setAttribute("aria-label", title);

@@ -13,6 +13,7 @@ import { appendLog } from "../logging.js";
 import { showNotification } from "../notifications.js";
 import { uiState } from "../state.js";
 import { arrayBufferToBase64 } from "../utils.js";
+import { tr } from "../i18n.js";
 
 // WebView2 is standard Chromium — a dropped File's real filesystem path is
 // never available to JS (that's an Electron-only extension), so this is
@@ -46,8 +47,8 @@ export async function confirmResetIfNeeded(): Promise<boolean> {
     return true;
   }
   return showConfirm(
-    "Loading a new file will reset the current session — Volume, Balance, Speed, and Pitch will return to their defaults. Save it as a project first if you want it back. Continue?",
-    "Load New File"
+    tr("practice.loadingANewFileWill"),
+    tr("practice.loadNewFile")
   );
 }
 
@@ -73,7 +74,7 @@ export function bindPracticeToolDropZone(): void {
       return;
     }
     if (!hasSupportedAudioExtension(file.name)) {
-      showNotification("Unsupported file", "Drop a WAV, AIFF, or MP3 file");
+      showNotification(tr("practice.unsupportedFile"), tr("practice.dropAWavAiffOrMp3"));
       return;
     }
 
@@ -96,7 +97,7 @@ export function bindPracticeToolDropZone(): void {
           appendLog(`practice tool load requested (drop, data) → ${file.name}`);
         })
         .catch((error) => {
-          showNotification("Unable to read dropped file", error instanceof Error ? error.message : String(error));
+          showNotification(tr("practice.unableToReadDroppedFile"), error instanceof Error ? error.message : String(error));
         });
     });
   });

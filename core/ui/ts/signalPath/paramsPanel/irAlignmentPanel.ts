@@ -33,6 +33,7 @@ import { escapeHtml } from "../../utils.js";
 import { sendSignalPathNodeParamUpdate } from "../commands.js";
 import { nodeParamsPanelElement } from "../state.js";
 import { fitCanvasToLayout } from "./nodeSpectrum.js";
+import { tr, trHtml } from "../../i18n.js";
 
 /** The parameters the section owns; the generic controls leave them out, with one
  * IR loaded too, since the offset does nothing then. */
@@ -82,22 +83,22 @@ function formatOffset(ms: number): string {
 function describeDistance(ms: number): string {
   const cm = Math.abs(ms) * CM_PER_MS;
   if (cm < 0.05) {
-    return "B where it was captured";
+    return tr("effects.bWhereItWasCaptured");
   }
-  return `B ${cm < 10 ? cm.toFixed(1) : Math.round(cm)} cm ${ms < 0 ? "closer" : "further away"}`;
+  return tr("effects.bCm", { value: cm < 10 ? cm.toFixed(1) : Math.round(cm), value2: ms < 0 ? "closer" : "further away" });
 }
 
 /** One IR's response on its own, for a cab with only that slot filled. */
 function singleIrSectionHtml(node: GraphNode, slot: "A" | "B"): string {
   return `
-      <section class="node-param-group-block ir-alignment ir-alignment-single" data-node-id="${escapeHtml(node.id)}" aria-label="IR response">
-        <div class="node-param-group-title">IR Response</div>
+      <section class="node-param-group-block ir-alignment ir-alignment-single" data-node-id="${escapeHtml(node.id)}" aria-label="${trHtml("effects.irResponse")}">
+        <div class="node-param-group-title">${trHtml("effects.irResponse2")}</div>
         <div class="eq-visualizer ir-alignment-response-wrap">
           <div class="eq-visualizer-header">
-            <span>IR ${slot}</span>
+            <span>${trHtml("effects.ir", { letter: slot })}</span>
             <span class="eq-visualizer-range ir-alignment-status" role="status" aria-live="polite"></span>
           </div>
-          <canvas class="eq-curve-canvas ir-alignment-response" role="img" aria-label="Response of IR ${slot}"></canvas>
+          <canvas class="eq-curve-canvas ir-alignment-response" role="img" aria-label="${trHtml("effects.responseOfIr", { slot })}"></canvas>
         </div>
         <p class="ir-alignment-note"></p>
       </section>`;
@@ -125,47 +126,47 @@ export function buildIrAlignmentSectionHtml(node: GraphNode): string {
       <span>${label}</span>
     </label>`;
   return `
-      <section class="node-param-group-block ir-alignment" data-node-id="${escapeHtml(node.id)}" aria-label="IR alignment">
-        <div class="node-param-group-title">Alignment</div>
+      <section class="node-param-group-block ir-alignment" data-node-id="${escapeHtml(node.id)}" aria-label="${trHtml("effects.irAlignment")}">
+        <div class="node-param-group-title">${trHtml("effects.alignment")}</div>
         <div class="ir-alignment-header">
           <span class="ir-alignment-legend">
-            <span class="ir-alignment-key ir-alignment-key-a">IR A</span>
-            <span class="ir-alignment-key ir-alignment-key-b">IR B</span>
+            <span class="ir-alignment-key ir-alignment-key-a">${trHtml("common.irA")}</span>
+            <span class="ir-alignment-key ir-alignment-key-b">${trHtml("common.irB")}</span>
           </span>
           <span class="ir-alignment-status" role="status" aria-live="polite"></span>
         </div>
-        <canvas class="eq-curve-canvas ir-alignment-waves" tabindex="0" role="slider" aria-label="IR B offset: drag to move IR B"
+        <canvas class="eq-curve-canvas ir-alignment-waves" tabindex="0" role="slider" aria-label="${trHtml("effects.irBOffsetDragTo")}"
           aria-valuemin="${-MAX_OFFSET_MS}" aria-valuemax="${MAX_OFFSET_MS}" aria-valuenow="${offset}"></canvas>
-        <canvas class="eq-curve-canvas ir-alignment-match" aria-label="How alike A and B are at each offset: click to move IR B there"></canvas>
+        <canvas class="eq-curve-canvas ir-alignment-match" aria-label="${trHtml("effects.howAlikeAAndB")}"></canvas>
         <div class="ir-alignment-controls">
           <label class="ir-alignment-offset">
-            <span>Offset</span>
+            <span>${trHtml("effects.offset")}</span>
             <input class="ir-alignment-offset-input" type="number" inputmode="decimal" step="0.01"
-              min="${-MAX_OFFSET_MS}" max="${MAX_OFFSET_MS}" value="${offset}" aria-label="IR B offset in ms">
+              min="${-MAX_OFFSET_MS}" max="${MAX_OFFSET_MS}" value="${offset}" aria-label="${trHtml("effects.irBOffsetInMs")}">
             <span>ms</span>
           </label>
-          <span class="ir-alignment-nudges" role="group" aria-label="Nudge IR B">
-            <button type="button" data-nudge="-0.1" title="0.1 ms earlier">&minus;0.1</button>
-            <button type="button" data-nudge="-0.01" title="0.01 ms earlier">&minus;.01</button>
-            <button type="button" data-nudge="0.01" title="0.01 ms later">+.01</button>
-            <button type="button" data-nudge="0.1" title="0.1 ms later">+0.1</button>
+          <span class="ir-alignment-nudges" role="group" aria-label="${trHtml("effects.nudgeIrB")}">
+            <button type="button" data-nudge="-0.1" title="${trHtml("effects.01MsEarlier")}">&minus;0.1</button>
+            <button type="button" data-nudge="-0.01" title="${trHtml("effects.001MsEarlier")}">&minus;.01</button>
+            <button type="button" data-nudge="0.01" title="${trHtml("effects.001MsLater")}">+.01</button>
+            <button type="button" data-nudge="0.1" title="${trHtml("effects.01MsLater")}">+0.1</button>
           </span>
           <button type="button" class="ir-alignment-auto" disabled
-            title="Move IR B, and flip it if needed, to where it lines up best with IR A">Auto Align</button>
-          <button type="button" class="ir-alignment-zero" title="Put IR B back where its file starts it">Zero</button>
+            title="${trHtml("effects.moveIrBAndFlip")}">${trHtml("common.autoAlign")}</button>
+          <button type="button" class="ir-alignment-zero" title="${trHtml("effects.putIrBBackWhere")}">${trHtml("common.zero")}</button>
         </div>
         <div class="ir-alignment-readouts">
-          ${toggle("slotAPolarity", "Invert A", polarity.a < 0)}
-          ${toggle("slotBPolarity", "Invert B", polarity.b < 0)}
+          ${toggle("slotAPolarity", tr("effects.invertA"), polarity.a < 0)}
+          ${toggle("slotBPolarity", tr("effects.invertB"), polarity.b < 0)}
           <span class="ir-alignment-distance"></span>
           <span class="ir-alignment-match-readout"></span>
         </div>
         <div class="eq-visualizer ir-alignment-response-wrap">
           <div class="eq-visualizer-header">
-            <span>A + B Response</span>
-            <span class="eq-visualizer-range">Dashed: without interference</span>
+            <span>${trHtml("effects.aBResponse")}</span>
+            <span class="eq-visualizer-range">${trHtml("effects.dashedWithoutInterference")}</span>
           </div>
-          <canvas class="eq-curve-canvas ir-alignment-response" role="img" aria-label="Response of IR A and IR B summed"></canvas>
+          <canvas class="eq-curve-canvas ir-alignment-response" role="img" aria-label="${trHtml("effects.responseOfIrAAnd")}"></canvas>
         </div>
         <p class="ir-alignment-note"></p>
       </section>`;
@@ -365,11 +366,11 @@ function noteFor(node: GraphNode, single: boolean): string {
   }
   const params = node.params ?? {};
   if ((params.lrSplit ?? 0) >= 0.5) {
-    return "L/R Split is on: A plays left and B right, so the offset sets the stereo width rather than the tone of a blend.";
+    return tr("effects.lRSplitIsOn");
   }
   const blend = params.irBlend ?? 0;
   if (blend <= 0.01 || blend >= 0.99) {
-    return `IR Blend is all ${blend <= 0.01 ? "A" : "B"}, so the offset is not heard yet. Move IR Blend toward the middle.`;
+    return tr("effects.irBlendIsAllSo", { blend: blend <= 0.01 ? "A" : "B" });
   }
   return "";
 }
@@ -407,7 +408,7 @@ function redraw(node: GraphNode, view: WaveView | null = null): void {
   }
   if (!ready || !shown || !analysis) {
     if (status) {
-      status.textContent = failed && failed.key === root.dataset.pairKey ? failed.error : "Analysing…";
+      status.textContent = failed && failed.key === root.dataset.pairKey ? failed.error : tr("effects.analysing");
     }
     return;
   }
@@ -425,13 +426,13 @@ function redraw(node: GraphNode, view: WaveView | null = null): void {
   const lined = Math.abs(offset - analysis.alignedOffsetMs) < 0.02 && (polarity.a * polarity.b < 0) === analysis.invertB;
   if (status) {
     status.textContent = lined
-      ? "Lined up"
-      : `Lines up at ${formatOffset(analysis.alignedOffsetMs)}${analysis.invertB ? ", B inverted" : ""}`;
+      ? tr("effects.linedUp")
+      : tr("effects.linesUpAt", { alignedOffsetMs: formatOffset(analysis.alignedOffsetMs), polarity: analysis.invertB ? ", B inverted" : "" });
   }
   const readout = root.querySelector<HTMLElement>(".ir-alignment-match-readout");
   if (readout) {
     const match = matchAtOffset(analysis, offset) * polarity.a * polarity.b;
-    readout.textContent = `Match ${match >= 0 ? "+" : "−"}${Math.round(Math.abs(match) * 100)}%${match < 0 ? " (cancelling)" : ""}`;
+    readout.textContent = tr("effects.match", { match: match >= 0 ? "+" : "−", match2: Math.round(Math.abs(match) * 100), match3: match < 0 ? " (cancelling)" : "" });
     readout.classList.toggle("is-cancelling", match < 0);
   }
 
@@ -465,7 +466,7 @@ function setParam(node: GraphNode, key: string, value: number): void {
     toggle.checked = value >= 0.5;
     const label = toggle.closest(".node-param-group")?.querySelector(".node-param-value");
     if (label) {
-      label.textContent = value >= 0.5 ? "On" : "Off";
+      label.textContent = value >= 0.5 ? tr("common.on2") : tr("common.off");
     }
   });
 }

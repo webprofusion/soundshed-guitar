@@ -19,6 +19,7 @@ import type { ParameterDef } from "../presetV2.js";
 import type { GraphNode } from "../types.js";
 import { escapeHtml } from "../utils.js";
 import type { LayoutResourceCandidate } from "./types.js";
+import { trHtml } from "../i18n.js";
 
 type PreviewParamDefs = Parameters<typeof renderCustomLayoutPreviewLayers>[2];
 
@@ -110,9 +111,9 @@ export function defaultControlsPreviewHtml(layout: EffectLayout, paramDefs: Para
   const hasAdvancedTab = advancedDefs.length > 0;
 
   const innerHtml = hasAdvancedTab ? `
-    <div class="node-param-tabs" role="tablist" aria-label="Parameter Groups">
-      <button class="node-param-tab is-active" data-tab="main" type="button" role="tab" aria-selected="true">Main</button>
-      <button class="node-param-tab" data-tab="advanced" type="button" role="tab" aria-selected="false">Advanced</button>
+    <div class="node-param-tabs" role="tablist" aria-label="${trHtml("common.parameterGroups")}">
+      <button class="node-param-tab is-active" data-tab="main" type="button" role="tab" aria-selected="true">${trHtml("common.main")}</button>
+      <button class="node-param-tab" data-tab="advanced" type="button" role="tab" aria-selected="false">${trHtml("common.advanced")}</button>
     </div>
     <div class="node-param-tab-panels">
       <div class="node-param-tab-panel is-active" data-tab="main" role="tabpanel">

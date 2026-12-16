@@ -13,6 +13,7 @@
 #include "uiclient/Tone3000.h"
 #include "ui/library/ResourceBrowserParts.h"
 #include "util/PathEncoding.h"
+#include "ui/UiText.h"
 
 #include <algorithm>
 #include <cctype>
@@ -44,7 +45,7 @@ void Shell::OpenInlinePrompt(el::rect anchor, const std::string& title, const st
         return true;
     };
     box->on_escape = [this] { CloseDropdown(); };
-    auto ok = std::make_shared<Button>(mTheme, "OK", submit, Button::Style::Primary);
+    auto ok = std::make_shared<Button>(mTheme, Tr("common.ok"), submit, Button::Style::Primary);
     ok->MinWidth(64);
     auto panel = PadXY(
         10, 8, Col({FixedHeight(22, heading), FixedHeight(36, Row({el::share(std::move(boxElement)), HGap(6), ok}))}));
@@ -72,31 +73,31 @@ bool HasTag(const std::vector<std::string>& tags, const std::string& tag)
 /// key is spaced out from its camel case.
 std::string MetadataLabel(const std::string& key)
 {
-    static const std::map<std::string, std::string> kLabels{{"provider", "Provider"},
-                                                            {"authorUsername", "Author"},
-                                                            {"modeledBy", "Modeled By"},
-                                                            {"sourceUrl", "Source"},
-                                                            {"architectureVersion", "Architecture"},
-                                                            {"architecture_version", "Architecture"},
-                                                            {"architecture", "Architecture"},
-                                                            {"namFileVersion", "NAM File Version"},
-                                                            {"sampleRate", "Sample Rate (Hz)"},
-                                                            {"namName", "Model Name"},
-                                                            {"gearMake", "Gear Make"},
-                                                            {"gearModel", "Gear Model"},
-                                                            {"gear_type", "Gear Type"},
-                                                            {"toneType", "Tone Type"},
-                                                            {"inputLevelDbu", "Input Level (dBu)"},
-                                                            {"outputLevelDbu", "Output Level (dBu)"},
-                                                            {"modelDate", "Model Date"},
-                                                            {"trainingFinalLoss", "Training Final Loss"},
-                                                            {"archive", "Pack Archive"},
-                                                            {"factoryArchiveKey", "Pack"},
-                                                            {"factoryArchiveHash", "Pack Hash"},
-                                                            {"originalId", "Source ID"},
-                                                            {"sourceFileName", "Source File"},
-                                                            {"contentHash", "Content Hash"},
-                                                            {"tone3000MatchedBy", "Tone3000 Match"}};
+    static const std::map<std::string, std::string> kLabels{{"provider", Tr("library.provider")},
+                                                            {"authorUsername", Tr("common.author")},
+                                                            {"modeledBy", Tr("library.modeledBy")},
+                                                            {"sourceUrl", Tr("common.source")},
+                                                            {"architectureVersion", Tr("common.architecture")},
+                                                            {"architecture_version", Tr("common.architecture")},
+                                                            {"architecture", Tr("common.architecture")},
+                                                            {"namFileVersion", Tr("library.namFileVersion")},
+                                                            {"sampleRate", Tr("library.sampleRateHz")},
+                                                            {"namName", Tr("library.modelName")},
+                                                            {"gearMake", Tr("library.gearMake")},
+                                                            {"gearModel", Tr("library.gearModel")},
+                                                            {"gear_type", Tr("library.gearType")},
+                                                            {"toneType", Tr("library.toneType")},
+                                                            {"inputLevelDbu", Tr("library.inputLevelDbu")},
+                                                            {"outputLevelDbu", Tr("library.outputLevelDbu")},
+                                                            {"modelDate", Tr("library.modelDate")},
+                                                            {"trainingFinalLoss", Tr("library.trainingFinalLoss")},
+                                                            {"archive", Tr("library.packArchive")},
+                                                            {"factoryArchiveKey", Tr("common.pack")},
+                                                            {"factoryArchiveHash", Tr("library.packHash")},
+                                                            {"originalId", Tr("library.sourceId")},
+                                                            {"sourceFileName", Tr("library.sourceFile")},
+                                                            {"contentHash", Tr("library.contentHash")},
+                                                            {"tone3000MatchedBy", Tr("library.tone3000Match")}};
 
     if (const auto it = kLabels.find(key); it != kLabels.end())
     {
@@ -210,8 +211,9 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
         title = title.empty() ? text("groupName") : title;
         auto creator = text("creatorName");
         creator = creator.empty() ? text("authorUsername") : creator;
-        auto card = std::make_shared<resource_browser::BrowserRow>(
-            mTheme, mIcons, title.empty() ? "Tone3000 tone" : title, creator.empty() ? std::string() : "by " + creator);
+        auto card = std::make_shared<resource_browser::BrowserRow>(mTheme, mIcons,
+                                                                   title.empty() ? Tr("common.tone3000Tone") : title,
+                                                                   creator.empty() ? std::string() : "by " + creator);
         const auto image = text("imageUrl");
         card->pictureSlot = true;
 
@@ -228,21 +230,21 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
         {
             if (const auto modelId = text("modelId"); !modelName.empty() || !modelId.empty())
             {
-                facts = "Model: " + (modelName.empty() ? std::string("unnamed") : modelName) +
-                        (modelId.empty() ? "" : " #" + modelId) + " \xC2\xB7 ";
+                facts = Tr("library.model2", {{"modelName", (modelName.empty() ? std::string("unnamed") : modelName)},
+                                              {"modelId", (modelId.empty() ? "" : " #" + modelId)}});
             }
         }
 
-        facts += "Tone: #" + toneId;
+        facts += Tr("library.tone3", {{"toneId", toneId}});
 
         if (const auto licence = text("licence"); !licence.empty())
         {
-            facts += " \xC2\xB7 Licence: " + licence;
+            facts += Tr("library.licence", {{"licence", licence}});
         }
 
         if (text("tone3000MatchedBy") == "contentHash")
         {
-            facts += " \xC2\xB7 Found by content hash";
+            facts += Tr("library.foundByContentHash2");
         }
 
         auto factsText = std::make_shared<Paragraph>(mTheme, facts, inner - 60.0f, 11.0f);
@@ -254,7 +256,7 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
                                  : guitarfx::links::kTone3000Tones + toneId;
         // The one way to its tone: the Tone 3000 tab where the list can open it there, else its page.
         auto page = std::make_shared<Button>(
-            mTheme, "Open on Tone3000",
+            mTheme, Tr("library.openOnTone3000"),
             onOpen ? onOpen : std::function<void()>([this, pageUrl] { mSession.Commands().OpenUrl(pageUrl); }),
             Button::Style::Flat);
         page->TextSize(11.0f);
@@ -364,24 +366,24 @@ Ptr Shell::LibraryPackDetailsPanel(const std::vector<std::pair<std::string, std:
     }
 
     const std::string platform = resource_browser::MetaText(representative->metadata, "platform");
-    const std::string noun = (hasNam && hasIr) ? "items" : (hasIr ? "IRs" : "models");
+    const std::string noun = (hasNam && hasIr) ? "items" : (hasIr ? Tr("common.irs") : "models");
     std::vector<std::pair<std::string, std::string>> info;
 
     if (!gear.empty())
     {
-        info.emplace_back("Gear", gear);
+        info.emplace_back(Tr("common.gear"), gear);
     }
 
     if (!platform.empty())
     {
-        info.emplace_back("Platform", platform);
+        info.emplace_back(Tr("library.platform"), platform);
     }
 
-    info.emplace_back("In library", std::to_string(items.size()) + " " + noun);
+    info.emplace_back(Tr("common.inLibrary"), std::to_string(items.size()) + " " + noun);
 
     if (!creator.empty())
     {
-        info.emplace_back("Creator", creator);
+        info.emplace_back(Tr("common.creator"), creator);
     }
 
     std::vector<Ptr> badges;
@@ -397,7 +399,7 @@ Ptr Shell::LibraryPackDetailsPanel(const std::vector<std::pair<std::string, std:
     column.push_back(VGap(8));
 
     auto paragraph = std::make_shared<Paragraph>(
-        mTheme, description.empty() ? std::string("No description provided.") : description, inner, 11.5f);
+        mTheme, description.empty() ? std::string(Tr("common.noDescriptionProvided")) : description, inner, 11.5f);
     paragraph->Colour(mTheme.TextSecondary());
     column.push_back(paragraph);
     column.push_back(VGap(8));
@@ -412,7 +414,7 @@ Ptr Shell::LibraryPackDetailsPanel(const std::vector<std::pair<std::string, std:
 
     if (tagChips.empty())
     {
-        auto none = std::make_shared<Text>(mTheme, "No tags", 11.0f);
+        auto none = std::make_shared<Text>(mTheme, Tr("common.noTags"), 11.0f);
         none->Colour(mTheme.TextMuted()).Fixed(true);
         tagChips.push_back(none);
     }
@@ -443,35 +445,35 @@ std::string UseKindLabel(const std::string& kind)
 {
     if (kind == "preset")
     {
-        return "Preset";
+        return Tr("common.preset");
     }
 
     if (kind == "blend")
     {
-        return "Blend";
+        return Tr("common.blend");
     }
 
     if (kind == "composite")
     {
-        return "Composite";
+        return Tr("common.composite3");
     }
 
     if (kind == "effectPreset")
     {
-        return "Effect preset";
+        return Tr("library.effectPreset");
     }
 
     if (kind == "customEffect")
     {
-        return "Custom effect";
+        return Tr("library.customEffect");
     }
 
     if (kind == "globalChain")
     {
-        return "Global chain";
+        return Tr("library.globalChain");
     }
 
-    return kind.empty() ? std::string("Preset") : kind;
+    return kind.empty() ? std::string(Tr("common.preset")) : kind;
 }
 
 std::vector<guitarfx::uiclient::ResourceUseItem> ResolveUsageItems(
@@ -509,8 +511,9 @@ std::vector<guitarfx::uiclient::ResourceUseItem> ResolveUsageItems(
         guitarfx::uiclient::ResourceUseItem live;
         live.kind = state.activePresetId.empty() ? "globalChain" : "preset";
         live.id = state.activePresetId;
-        live.name = (state.activePreset && !state.activePreset->name.empty()) ? state.activePreset->name
-                                                                              : std::string("Active signal chain");
+        live.name = (state.activePreset && !state.activePreset->name.empty())
+                        ? state.activePreset->name
+                        : std::string(Tr("library.activeSignalChain"));
         out.push_back(std::move(live));
     }
 
@@ -555,8 +558,8 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
     };
 
     const auto makeTabHeader = [&]() -> Ptr {
-        const std::string usedLabel = "Used by (" + std::to_string(usageCount) + ")";
-        auto tabs = std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Details", usedLabel});
+        const std::string usedLabel = Tr("library.usedBy", {{"usageCount", usageCount}});
+        auto tabs = std::make_shared<Segmented>(mTheme, std::vector<std::string>{Tr("common.details"), usedLabel});
         tabs->Select(onUsedBy ? 1 : 0);
         tabs->onSelect = [switchTab](int index) { switchTab(index == 1); };
         const float tabW = std::min(inner, 224.0f);
@@ -582,7 +585,8 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
                     return;
                 }
 
-                ConfirmDiscardThen("Load " + name, [this, id] { mSession.Commands().LoadPreset(id); });
+                ConfirmDiscardThen(Tr("common.load2", {{"name", name}}),
+                                   [this, id] { mSession.Commands().LoadPreset(id); });
             };
             auto editAction = [this, kind = item.kind, id = item.id, name = item.name] {
                 if (kind == "preset" && !id.empty())
@@ -593,7 +597,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
                         return;
                     }
 
-                    ConfirmDiscardThen("Edit " + name, [this, id] {
+                    ConfirmDiscardThen(Tr("library.edit", {{"name", name}}), [this, id] {
                         mSession.Commands().LoadPreset(id);
                         ShowPage(Split() ? Page::Effect : Page::Chain);
                     });
@@ -634,7 +638,8 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
                 auto nameBtn =
                     std::make_shared<Button>(mTheme, item.name, std::move(primaryAction), Button::Style::Flat);
                 nameBtn->TextSize(11.5f).FaceHeight(22.0f);
-                nameBtn->Tooltip(canPlay ? "Load and listen to " + item.name : "Edit " + item.name);
+                nameBtn->Tooltip(canPlay ? Tr("library.loadAndListenTo", {{"name", item.name}})
+                                         : Tr("library.edit", {{"name", item.name}}));
                 nameEl = FixedHeight(24, nameBtn);
             }
             else
@@ -651,7 +656,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
 
             if (isActive)
             {
-                auto activeText = std::make_shared<Text>(mTheme, "Active", 10.0f);
+                auto activeText = std::make_shared<Text>(mTheme, Tr("common.active"), 10.0f);
                 activeText->Colour(mTheme.Accent()).Fixed(true);
                 auto activePill = FixedHeight(
                     18, Over(PadXY(6, 1, Middle(activeText)),
@@ -664,9 +669,9 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
 
             if (canPlay)
             {
-                auto playBtn = std::make_shared<Button>(mTheme, "Play", playAction, Button::Style::Flat);
+                auto playBtn = std::make_shared<Button>(mTheme, Tr("common.play"), playAction, Button::Style::Flat);
                 playBtn->TextSize(10.5f).FaceHeight(20.0f);
-                playBtn->Tooltip("Load and listen to " + item.name);
+                playBtn->Tooltip(Tr("library.loadAndListenTo", {{"name", item.name}}));
                 rowItems.push_back(Middle(FixedHeight(22, playBtn)));
             }
 
@@ -677,9 +682,10 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
                     rowItems.push_back(HGap(4));
                 }
 
-                auto editBtn = std::make_shared<Button>(mTheme, "Edit", editAction, Button::Style::Plain);
+                auto editBtn = std::make_shared<Button>(mTheme, Tr("common.edit"), editAction, Button::Style::Plain);
                 editBtn->TextSize(10.5f).FaceHeight(20.0f);
-                editBtn->Tooltip(item.kind == "preset" ? "Load and edit " + item.name : "Edit " + item.name);
+                editBtn->Tooltip(item.kind == "preset" ? Tr("library.loadAndEdit", {{"name", item.name}})
+                                                       : Tr("library.edit", {{"name", item.name}}));
                 rowItems.push_back(Middle(FixedHeight(22, editBtn)));
             }
 
@@ -711,8 +717,8 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
         return Ptr(FixedHeight(20, button));
     };
 
-    table.Add("Name", table.Value(subject.name));
-    table.Add("Kind", table.Value(subject.kind));
+    table.Add(Tr("common.name"), table.Value(subject.name));
+    table.Add(Tr("common.kind"), table.Value(subject.kind));
 
     if (!subject.path.empty())
     {
@@ -720,29 +726,28 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
 
         if (subject.fileThere)
         {
-            actions.push_back(
-                small("Show in folder", [this, path = subject.path] { mSession.Commands().RevealFileInFolder(path); }));
+            actions.push_back(small(Tr("library.showInFolder"),
+                                    [this, path = subject.path] { mSession.Commands().RevealFileInFolder(path); }));
             actions.push_back(HGap(6));
         }
 
-        actions.push_back(small("Copy path", [this, path = subject.path] {
+        actions.push_back(small(Tr("library.copyPath"), [this, path = subject.path] {
             el::set_clipboard({{"text/plain", path}});
-            ShowToast("Path copied", path, false);
+            ShowToast(Tr("library.pathCopied"), path, false);
         }));
         actions.push_back(Stretch());
-        table.Add("Path", Col({table.Value(subject.path), VGap(2), Row(actions)}));
+        table.Add(Tr("library.path"), Col({table.Value(subject.path), VGap(2), Row(actions)}));
     }
 
     if (!subject.size.empty())
     {
-        table.Add("Size", table.Value(subject.size));
+        table.Add(Tr("common.size"), table.Value(subject.size));
     }
 
     if (showTabs)
     {
-        const std::string summary =
-            "View " + std::to_string(usageCount) + (usageCount == 1 ? " item \xE2\x86\x92" : " items \xE2\x86\x92");
-        table.Add("Used by", Row({small(summary, [switchTab] { switchTab(true); }), Stretch()}));
+        const std::string summary = Tr("library.viewItemsXe2x86x92", {{"count", usageCount}});
+        table.Add(Tr("library.usedBy2"), Row({small(summary, [switchTab] { switchTab(true); }), Stretch()}));
     }
     else if (!subject.usedBy.empty())
     {
@@ -755,10 +760,11 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
 
         if (subject.usedByCount > static_cast<int>(subject.usedBy.size()))
         {
-            line += " (+" + std::to_string(subject.usedByCount - static_cast<int>(subject.usedBy.size())) + " more)";
+            line +=
+                Tr("common.more2", {{"usedByCount", subject.usedByCount - static_cast<int>(subject.usedBy.size())}});
         }
 
-        table.Add("Used by", table.Value(line));
+        table.Add(Tr("library.usedBy2"), table.Value(line));
     }
 
     {
@@ -769,16 +775,16 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
             joined += (joined.empty() ? "" : ", ") + t;
         }
 
-        auto value = table.Value(joined.empty() ? std::string("None") : joined);
+        auto value = table.Value(joined.empty() ? std::string(Tr("common.none")) : joined);
 
         if (hooks.onEditTags)
         {
-            table.Add("Tags",
-                      Col({value, VGap(2), Row({small("Edit tags\xE2\x80\xA6", hooks.onEditTags), Stretch()})}));
+            table.Add(Tr("common.tags"),
+                      Col({value, VGap(2), Row({small(Tr("library.editTags"), hooks.onEditTags), Stretch()})}));
         }
         else if (!joined.empty())
         {
-            table.Add("Tags", value);
+            table.Add(Tr("common.tags"), value);
         }
     }
 
@@ -789,13 +795,13 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
         for (const auto& location : subject.otherLocations)
         {
             copies.push_back(table.Value(location));
-            copies.push_back(
-                Row({small("Show in folder", [this, location] { mSession.Commands().RevealFileInFolder(location); }),
-                     Stretch()}));
+            copies.push_back(Row({small(Tr("library.showInFolder"),
+                                        [this, location] { mSession.Commands().RevealFileInFolder(location); }),
+                                  Stretch()}));
             copies.push_back(VGap(2));
         }
 
-        table.Add("Other copies", Col(std::move(copies)));
+        table.Add(Tr("library.otherCopies"), Col(std::move(copies)));
     }
 
     // The capture's own facts, each once; what they were read from is not repeated below.
@@ -809,7 +815,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
     // Everything else as stored, closed until asked for.
     const bool open = !subject.key.empty() && mDetailsMetadataOpen == subject.key;
     auto disclose = std::make_shared<Button>(
-        mTheme, std::string(open ? "\xE2\x96\xBE" : "\xE2\x96\xB8") + " All metadata",
+        mTheme, Tr("library.allMetadata2", {{"open", std::string(open ? "\xE2\x96\xBE" : "\xE2\x96\xB8")}}),
         [this, key = subject.key, open, redraw = hooks.redraw, alive = std::weak_ptr<bool>(mAlive)] {
             mDetailsMetadataOpen = open ? std::string() : key;
             // The panel is inside the list this redraws: once the click has returned.
@@ -837,7 +843,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
     {
         if (!subject.id.empty())
         {
-            table.Add("ID", table.Value(subject.id));
+            table.Add(Tr("library.id"), table.Value(subject.id));
         }
 
         std::set<std::string> used;
@@ -902,8 +908,8 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
     if (IsFeatureEnabled(mState, Feature::Tone3000) && FolderToneLookup::CanLookUpEntry(*r))
     {
         const bool busy = mSession.FolderLookup().LookingUpEntry(resourceType, resourceId);
-        const std::string label =
-            busy ? "Looking up on Tone3000\xE2\x80\xA6" : (matched ? "Look up on Tone3000" : "Identify on Tone3000");
+        const std::string label = busy ? Tr("library.lookingUpModelOnTone3000")
+                                       : (matched ? Tr("library.lookUpOnTone3000") : Tr("library.identifyOnTone3000"));
         auto find = std::make_shared<Button>(
             mTheme, label, [this, resourceType, resourceId, hooks, alive = std::weak_ptr<bool>(mAlive)] {
                 const auto* entry = mState.FindLibraryResource(resourceType, resourceId);
@@ -935,19 +941,18 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
                 }
             });
         find->TextSize(11.0f).Enabled(!busy);
-        find->Tooltip("Find the Tone3000 model with the same content, whatever this file is called, and take its "
-                      "tone's details");
+        find->Tooltip(Tr("library.findTheTone3000ModelWithThe"));
         head.push_back(Pad(0, 0, 0, 8, Row({find, Stretch()})));
     }
 
     // A local entry whose file has gone can be pointed at where it is now.
     if (r->fileMissing && !library_manager::PathActionLabel({r, resourceType}).empty())
     {
-        auto locate = std::make_shared<Button>(mTheme, "Locate file\xE2\x80\xA6", [this, resourceType, resourceId] {
+        auto locate = std::make_shared<Button>(mTheme, Tr("library.locateFile"), [this, resourceType, resourceId] {
             mSession.Commands().BrowseLibraryResourcePath(resourceType, resourceId);
         });
         locate->TextSize(11.0f);
-        locate->Tooltip("The file is not where it was. Choose where it is now.");
+        locate->Tooltip(Tr("library.theFileIsNotWhereIt"));
         head.push_back(Pad(0, 0, 0, 8, Row({locate, Stretch()})));
     }
 
@@ -1005,8 +1010,9 @@ Ptr Shell::FolderFileDetailsPanel(const ResourceFolderListing::File& file, const
     if (IsFeatureEnabled(mState, Feature::Tone3000) && subject.fileThere && FolderToneLookup::CanLookUp(file))
     {
         const bool busy = mSession.FolderLookup().Running();
-        const std::string label = busy ? "Looking up on Tone3000\xE2\x80\xA6"
-                                       : (matched != nullptr ? "Look up on Tone3000" : "Identify on Tone3000");
+        const std::string label =
+            busy ? Tr("library.lookingUpModelOnTone3000")
+                 : (matched != nullptr ? Tr("library.lookUpOnTone3000") : Tr("library.identifyOnTone3000"));
         auto find = std::make_shared<Button>(mTheme, label, [this, file, hooks, alive = std::weak_ptr<bool>(mAlive)] {
             const auto again = [this, hooks, alive] {
                 if (!alive.lock())
@@ -1033,11 +1039,11 @@ Ptr Shell::FolderFileDetailsPanel(const ResourceFolderListing::File& file, const
 
                     if (!summary.error.empty())
                     {
-                        ShowToast("Could not identify it", summary.error, true);
+                        ShowToast(Tr("library.couldNotIdentifyIt"), summary.error, true);
                     }
                     else if (summary.found == 0)
                     {
-                        ShowToast("Not found on Tone3000", "No Tone3000 model has the same content.", false);
+                        ShowToast(Tr("library.notFoundOnTone3000"), Tr("library.noTone3000ModelHasThe"), false);
                     }
 
                     again();
@@ -1065,25 +1071,25 @@ void Shell::ConfirmDeleteLibraryResource(const std::string& resourceType, const 
     mSession.Commands().QueryResourceUsage(resourceType, resourceId);
     const std::string name = r->name.empty() ? r->id : r->name;
     const auto usage = mState.resourceUsage.find(resourceType + ":" + resourceId);
-    std::vector<MenuItem> confirm{{"Delete " + name + " from the library?", false, true, {}}};
+    std::vector<MenuItem> confirm{{Tr("library.deleteFromTheLibrary2", {{"name", name}}), false, true, {}}};
 
     if (usage == mState.resourceUsage.end())
     {
         // Not offered until the engine says nothing uses it.
-        confirm.push_back({"Checking whether it is in use...", false, true, {}});
+        confirm.push_back({Tr("library.checkingWhetherItIsIn"), false, true, {}});
     }
     else if (usage->second.inUse)
     {
-        confirm.push_back({usage->second.detail + ": it cannot be deleted while in use.", false, true, {}});
+        confirm.push_back({Tr("library.itCannotBeDeletedWhile", {{"usage", usage->second.detail}}), false, true, {}});
     }
     else
     {
-        confirm.push_back({"Delete", false, false, [this, resourceType, resourceId] {
+        confirm.push_back({Tr("common.delete"), false, false, [this, resourceType, resourceId] {
                                mSession.Commands().DeleteLibraryResource(resourceType, resourceId);
                            }});
     }
 
-    confirm.push_back({"Cancel", false, false, [] {}});
+    confirm.push_back({Tr("common.cancel"), false, false, [] {}});
     OpenDropdown(anchor, std::move(confirm), 300.0f);
 }
 
@@ -1103,7 +1109,7 @@ void Shell::EditLibraryResource(const std::string& resourceType, const std::stri
 
     if (provider == "built-in" || provider == "builtin" || provider == "factory")
     {
-        ShowToast("Built-in", "Built-in models and IRs cannot be edited.", false);
+        ShowToast(Tr("library.builtIn"), Tr("library.builtInModelsAndIrs"), false);
         return;
     }
 
@@ -1116,7 +1122,7 @@ void Shell::EditLibraryResource(const std::string& resourceType, const std::stri
         [this, resourceType, resourceId](std::string name, std::string category, std::vector<std::string> tags) {
             name = name.empty() ? resourceId : name;
             mSession.Commands().UpdateLibraryResource(resourceType, resourceId, name, category, tags);
-            ShowToast("Saved", name, false);
+            ShowToast(Tr("common.saved"), name, false);
         },
         library_manager::SuggestTagsForItem(mState, {r, resourceType}, shownName, ResourceTags(*r)));
 }
@@ -1171,7 +1177,7 @@ void Shell::OpenResourceEditor(el::rect anchor, const std::string& resourceType,
     };
 
     auto save = std::make_shared<Button>(
-        mTheme, "Save",
+        mTheme, Tr("common.save"),
         [this, fields, onSave] {
             auto tags = guitarfx::uiclient::models_irs::ParseTagList(fields->tags->get_utf8());
             auto name = TrimmedText(fields->name->get_utf8());
@@ -1185,12 +1191,14 @@ void Shell::OpenResourceEditor(el::rect anchor, const std::string& resourceType,
         },
         Button::Style::Primary);
     save->MinWidth(80);
-    auto cancel = std::make_shared<Button>(mTheme, "Cancel", [this] { CloseDropdown(); }, Button::Style::Plain);
+    auto cancel =
+        std::make_shared<Button>(mTheme, Tr("common.cancel"), [this] { CloseDropdown(); }, Button::Style::Plain);
     cancel->MinWidth(80);
-    auto heading =
-        std::make_shared<Text>(mTheme, resourceType == "ir" ? "Edit IR" : "Edit model", 13.0f, Weight::SemiBold);
-    std::vector<Ptr> column{FixedHeight(26, heading), VGap(4), field("Name", "Name", name, fields->name),
-                            field("Category", "Category", category, fields->category)};
+    auto heading = std::make_shared<Text>(mTheme, resourceType == "ir" ? Tr("library.editIr") : Tr("library.editModel"),
+                                          13.0f, Weight::SemiBold);
+    std::vector<Ptr> column{FixedHeight(26, heading), VGap(4),
+                            field(Tr("common.name"), Tr("common.name"), name, fields->name),
+                            field(Tr("common.category"), Tr("common.category"), category, fields->category)};
     float height = 26.0f + 4.0f + 2.0f * 58.0f;
 
     if (resourceType == "ir")
@@ -1213,7 +1221,7 @@ void Shell::OpenResourceEditor(el::rect anchor, const std::string& resourceType,
         height += 28.0f;
     }
 
-    column.push_back(field("Tags", "Tags, separated by commas", tagText, fields->tags));
+    column.push_back(field(Tr("common.tags"), Tr("library.tagsSeparatedByCommas"), tagText, fields->tags));
 
     if (!suggestedTags.empty())
     {
@@ -1337,10 +1345,10 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
                 }
 
                 ++shownGroups;
-                auto lbl = std::make_shared<Text>(mTheme, "Similar: " + summary, 10.5f);
+                auto lbl = std::make_shared<Text>(mTheme, Tr("library.similar", {{"summary", summary}}), 10.5f);
                 lbl->Colour(mTheme.TextSecondary());
                 auto mergeBtn = std::make_shared<Button>(
-                    mTheme, "Merge into \"" + canonical.first + "\"",
+                    mTheme, Tr("library.mergeInto2", {{"tag", canonical.first}}),
                     [st, weakRefill, target = canonical.first, others] {
                         for (const auto& src : others)
                         {
@@ -1396,7 +1404,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
             countLbl->Colour(mTheme.TextMuted());
 
             auto filterBtn = std::make_shared<Button>(
-                mTheme, active ? "Filtered" : "Filter",
+                mTheme, active ? Tr("library.filtered") : Tr("common.filter"),
                 [st, weakRefill, tag] {
                     if (st->adapter.onToggleFilter)
                     {
@@ -1415,7 +1423,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
 
             if (builtIn)
             {
-                auto lockLbl = std::make_shared<Text>(mTheme, "Built-in", 10.5f);
+                auto lockLbl = std::make_shared<Text>(mTheme, Tr("library.builtIn"), 10.5f);
                 lockLbl->Colour(mTheme.TextMuted());
                 actions.push_back(HGap(8));
                 actions.push_back(Middle(lockLbl));
@@ -1423,12 +1431,12 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
             else
             {
                 auto renameBtn = std::make_shared<Button>(
-                    mTheme, "Rename\xE2\x80\xA6",
+                    mTheme, Tr("common.rename2"),
                     [this, st, tag, count] {
                         PromptOptions opts;
-                        opts.placeholder = "New tag name (enter an existing tag to merge)";
-                        PostPrompt("Rename / Merge \"" + tag + "\" (" + std::to_string(count) + ")", tag, "Apply", opts,
-                                   [this, st, tag](const std::string& entered) {
+                        opts.placeholder = Tr("library.newTagNameEnterAn");
+                        PostPrompt(Tr("library.renameMerge2", {{"tag", tag}, {"count", count}}), tag,
+                                   Tr("common.apply"), opts, [this, st, tag](const std::string& entered) {
                                        const auto next = TrimmedText(entered);
 
                                        if (!next.empty() && next != tag && st->adapter.onRenameTag)
@@ -1443,19 +1451,20 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
                 renameBtn->TextSize(10.5f);
 
                 auto delBtn = std::make_shared<Button>(
-                    mTheme, "Delete",
+                    mTheme, Tr("common.delete"),
                     [this, st, tag, count] {
-                        OpenConfirm("Delete Tag",
-                                    "Remove tag \"" + tag + "\" from " + std::to_string(count) +
-                                        (count == 1 ? " item?" : " items?"),
-                                    "Delete", [this, st, tag] {
-                                        if (st->adapter.onDeleteTag)
-                                        {
-                                            st->adapter.onDeleteTag(tag);
-                                        }
+                        OpenConfirm(
+                            Tr("library.deleteTag"),
+                            Tr("library.removeTagFrom",
+                               {{"tag", tag}, {"count", count}, {"total", (count == 1 ? " item?" : " items?")}}),
+                            Tr("common.delete"), [this, st, tag] {
+                                if (st->adapter.onDeleteTag)
+                                {
+                                    st->adapter.onDeleteTag(tag);
+                                }
 
-                                        OpenTagManagerDialog(st->adapter, st->query);
-                                    });
+                                OpenTagManagerDialog(st->adapter, st->query);
+                            });
                     },
                     Button::Style::Flat);
                 delBtn->TextSize(10.5f);
@@ -1476,7 +1485,8 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
         if (shown == 0)
         {
             auto empty = std::make_shared<Text>(
-                mTheme, allCounts.empty() ? "No tags in this view yet." : "No tags match your search.", 11.5f);
+                mTheme, allCounts.empty() ? Tr("library.noTagsInThisView") : Tr("library.noTagsMatchYourSearch"),
+                11.5f);
             empty->Colour(mTheme.TextMuted());
             rows.push_back(FixedHeight(40, Middle(empty)));
         }
@@ -1486,7 +1496,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
         mSession.View().refresh();
     };
 
-    auto [searchEl, searchBox] = el::input_box("Search tags\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+    auto [searchEl, searchBox] = el::input_box(Tr("library.searchTags"), Font(Weight::Regular), 1.0f);
     st->searchBox = searchBox;
     st->searchBox->set_text(st->query);
     st->searchElement = el::share(std::move(searchEl));
@@ -1512,7 +1522,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
     bodyCols.push_back(FixedHeight(320, VScroll(st->listSlot)));
 
     auto clearBtn = DialogButton(
-        "Clear Filters",
+        Tr("library.clearFilters"),
         [st, refill] {
             if (st->adapter.onClearFilters)
             {
@@ -1522,7 +1532,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
             (*refill)();
         },
         false);
-    auto closeBtn = DialogButton("Close", [this] { CloseOverlay(); }, true);
+    auto closeBtn = DialogButton(Tr("common.close"), [this] { CloseOverlay(); }, true);
 
     DialogParts parts;
     parts.title = st->adapter.title;

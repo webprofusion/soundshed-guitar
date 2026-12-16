@@ -10,13 +10,14 @@ import {
   setFolderDefaultLocation,
 } from "./folderRoots.js";
 import { folderRoleLabel } from "./settings.js";
+import { tr, trHtml } from "../i18n.js";
 
 export function renderFolderRootOptions(select: HTMLSelectElement | null, removeBtn: HTMLButtonElement | null, contextKey: string): void {
   if (!select) return;
   const roots = getFolderRoots();
   const defaultLocation = resolveFolderDefaultLocation(contextKey);
   if (!roots.length) {
-    select.innerHTML = `<option value="">No folder selected</option>`;
+    select.innerHTML = `<option value="">${trHtml("library.noFolderSelected")}</option>`;
     select.value = "";
   } else {
     select.innerHTML = roots
@@ -42,10 +43,10 @@ export function toggleDefaultFolder(contextKey: string, currentPath: string): vo
   const roleLabel = folderRoleLabel(contextKey);
   if (isDefaultFolder(contextKey, currentPath)) {
     clearFolderDefaultLocation(contextKey);
-    showNotification("Default folder cleared", `Cleared default folder for ${roleLabel}.`);
+    showNotification(tr("library.defaultFolderCleared"), tr("library.clearedDefaultFolderFor", { roleLabel }));
   } else {
     setFolderDefaultLocation(contextKey, activeRoot.id, currentPath);
-    showNotification("Default folder set", `${currentPath} is now the default for ${roleLabel}.`);
+    showNotification(tr("library.defaultFolderSet"), tr("library.isNowTheDefaultFor", { path: currentPath, roleLabel }));
   }
 }
 
@@ -62,14 +63,14 @@ export function updateFolderDefaultControls(
     setBtn.disabled = !getActiveRoot() || !currentPath;
     setBtn.classList.toggle("is-active", isCurrentDefault);
     setBtn.setAttribute("aria-pressed", isCurrentDefault ? "true" : "false");
-    const label = isCurrentDefault ? `Default folder for ${roleLabel} (click to clear)` : `Set as default folder for ${roleLabel}`;
+    const label = isCurrentDefault ? tr("library.defaultFolderForClickTo", { roleLabel }) : tr("library.setAsDefaultFolderFor", { roleLabel });
     setBtn.title = label;
     setBtn.setAttribute("aria-label", label);
   }
   if (goBtn) {
     goBtn.hidden = !(defaultLocation && !isCurrentDefault);
     if (defaultLocation) {
-      const label = `Go to default folder for ${roleLabel} (${defaultLocation.path})`;
+      const label = tr("library.goToDefaultFolderFor", { roleLabel, path: defaultLocation.path });
       goBtn.title = label;
       goBtn.setAttribute("aria-label", label);
     }

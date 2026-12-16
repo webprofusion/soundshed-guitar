@@ -45,6 +45,7 @@ import {
   type BackingTracksTabId,
   type JamSectionId,
 } from "./jam/state.js";
+import { tr } from "./i18n.js";
 
 export { renderJamPanel } from "./jam/panel.js";
 export { renderFloatingPlayer } from "./jam/player.js";
@@ -109,7 +110,7 @@ async function runSearch(): Promise<void> {
   const rawQuery = jam.query;
   const query = normalizeSearchQuery(rawQuery);
   if (!query) {
-    jam.error = "Enter a search term to find backing tracks.";
+    jam.error = tr("jam.enterASearchTermTo");
     jam.results = [];
     renderJamPanel();
     return;
@@ -121,7 +122,7 @@ async function runSearch(): Promise<void> {
     searchRequestId += 1;
     jam.results = cached.results;
     jam.loading = false;
-    jam.error = jam.results.length === 0 ? "No matching backing tracks found." : "";
+    jam.error = jam.results.length === 0 ? tr("jam.noMatchingBackingTracksFound") : "";
     appendLog(`jam search cache hit → ${cached.normalizedQuery}`);
     renderJamPanel();
     return;
@@ -129,7 +130,7 @@ async function runSearch(): Promise<void> {
 
   const apiKey = getApiKey();
   if (!apiKey) {
-    jam.error = "Jam search is unavailable in this build.";
+    jam.error = tr("jam.jamSearchIsUnavailableIn");
     jam.results = [];
     renderJamPanel();
     return;
@@ -148,7 +149,7 @@ async function runSearch(): Promise<void> {
 
     jam.results = results;
     jam.loading = false;
-    jam.error = jam.results.length === 0 ? "No matching backing tracks found." : "";
+    jam.error = jam.results.length === 0 ? tr("jam.noMatchingBackingTracksFound") : "";
     persistSearchCache(rawQuery, jam.results);
     appendLog(`jam search → ${query}`);
   } catch (error) {
@@ -159,7 +160,7 @@ async function runSearch(): Promise<void> {
     jam.results = [];
     jam.error = error instanceof Error ? error.message : String(error);
     appendLog(`jam search failed → ${jam.error}`);
-    showNotification("Jam search failed", jam.error);
+    showNotification(tr("jam.jamSearchFailed"), jam.error);
   }
 
   renderJamPanel();
@@ -235,7 +236,7 @@ export function applyJamAppSettings(): void {
       jam.query = searchCache.query;
     }
     jam.results = searchCache.results;
-    jam.error = jam.results.length === 0 ? "No matching backing tracks found." : "";
+    jam.error = jam.results.length === 0 ? tr("jam.noMatchingBackingTracksFound") : "";
   }
   jam.player = normalizePlayerState(uiState.appSettings?.[PLAYER_UI_SETTING], jam.player);
   jam.player.width = PLAYER_WIDTH;

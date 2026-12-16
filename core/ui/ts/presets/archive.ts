@@ -20,6 +20,7 @@ import { isShareableResourceType, sanitizeImportedPreset, sanitizePresetForArchi
 import { requestPresetLibraryRefresh } from "./refresh.js";
 import { cachePresetInMemory } from "./cache.js";
 import type { SavePresetMessage } from "./savePresetMessage.js";
+import { tr } from "../i18n.js";
 export function buildPresetImportSignature(preset: Preset): string {
   const json = JSON.stringify(preset ?? null);
   let hash = 5381;
@@ -39,30 +40,30 @@ export function buildPresetImportSignatureMap(presets: Preset[]): Record<string,
 export function buildImportSummaryMessage(summary: ImportPackSummary): string {
   const proxyModeEnabled = isTone3000ProxyModeEnabled();
   const lines = [
-    `Import pack "${summary.title}"?`,
-    `Format: ${summary.format === "generatedPack" ? "Generated Pack" : "Preset Archive"}`,
-    `Presets: ${summary.presetCount}`,
-    `Resources: ${summary.resourceCount}`,
-    `Blends: ${summary.blendCount}`,
+    tr("presets.importPack", { title: summary.title }),
+    tr("presets.format", { summary: summary.format === "generatedPack" ? tr("common.generatedPack") : tr("presets.presetArchive") }),
+    tr("presets.presets", { presetCount: summary.presetCount }),
+    tr("presets.resources", { resourceCount: summary.resourceCount }),
+    tr("presets.blends", { blendCount: summary.blendCount }),
   ];
   if (summary.tone3000ResourceCount > 0) {
     if (proxyModeEnabled) {
-      lines.push(`Tone3000 resources: ${summary.tone3000ResourceCount}`);
+      lines.push(tr("presets.tone3000Resources", { count: summary.tone3000ResourceCount }));
     } else {
-      lines.push(`Tone3000 resources: ${summary.tone3000ResourceCount} (requires your Tone3000 API key)`);
+      lines.push(tr("presets.tone3000ResourcesRequiresYourTone3000", { count: summary.tone3000ResourceCount }));
     }
   }
   if (summary.packId) {
-    lines.push(`Pack ID: ${summary.packId}`);
+    lines.push(tr("presets.packId", { packId: summary.packId }));
   }
-  lines.push("This will import resources and presets into your local library.");
+  lines.push(tr("presets.thisWillImportResourcesAnd"));
   return lines.join("\n");
 }
 
 export async function inspectImportPack(file: File, context: ImportPackContext): Promise<ImportPackSummary> {
   const zipLib = window.JSZip;
   if (!zipLib) {
-    throw new Error("Archive library not available");
+    throw new Error(tr("presets.archiveLibraryNotAvailable"));
   }
 
   const buffer = await file.arrayBuffer();
@@ -106,7 +107,7 @@ export async function inspectImportPack(file: File, context: ImportPackContext):
   const presetEntry = zip.file("preset.json");
   const presetsEntry = zip.file("presets.json");
   if (!presetEntry && !presetsEntry) {
-    throw new Error("Archive is missing preset.json, presets.json, or pack-manifest.json");
+    throw new Error(tr("presets.archiveIsMissingPresetJson"));
   }
 
   let presetCount = 0;
@@ -161,7 +162,7 @@ export async function importPackWithConfirmationOptions(
   try {
     const summary = await inspectImportPack(file, context);
     if (!options.skipConfirmation) {
-      const confirmed = await showConfirm(buildImportSummaryMessage(summary), "Import Pack");
+      const confirmed = await showConfirm(buildImportSummaryMessage(summary), tr("common.importPack"));
       if (!confirmed) {
         return;
       }
@@ -185,7 +186,7 @@ export async function importPackWithConfirmationOptions(
       topLevelFolderName: summary.title,
     });
   } catch (error) {
-    showNotification("Import failed", error instanceof Error ? error.message : String(error));
+    showNotification(tr("common.importFailed"), error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -229,7 +230,7 @@ export async function startPresetArchiveSessionFromFile(file: File): Promise<boo
     return false;
   }
 
-  showNotification("Loading preset archive session", file.name);
+  showNotification(tr("presets.loadingPresetArchiveSession"), file.name);
   const data = arrayBufferToBase64(await file.arrayBuffer());
   postMessage({
     type: "startPresetArchiveSession",
@@ -255,8 +256,8 @@ export async function handleDroppedPresetPack(files: File[]): Promise<boolean> {
   const canUseArchiveSession = summary.format === "presetArchive" && await isPresetArchiveDropCandidate(file);
   if (!canUseArchiveSession) {
     const confirmed = await showConfirm(
-      `Import pack "${summary.title}" into your local library?\n\nTemporary session-only editing is available for preset archive packs.`,
-      "Preset Pack Drop",
+      tr("presets.importPackIntoYourLocal", { title: summary.title }),
+      tr("presets.presetPackDrop"),
     );
     if (confirmed) {
       await importPackWithConfirmationOptions(file, { source: "zipImport" }, { skipConfirmation: true });
@@ -265,8 +266,8 @@ export async function handleDroppedPresetPack(files: File[]): Promise<boolean> {
   }
 
   const shouldImport = await showConfirm(
-    `Import pack "${summary.title}" into your local library?\n\nSelect Cancel to choose temporary session mode instead.`,
-    "Preset Pack Drop",
+    tr("presets.importPackIntoYourLocalLibrary", { title: summary.title }),
+    tr("presets.presetPackDrop"),
   );
   if (shouldImport) {
     await importPackWithConfirmationOptions(file, { source: "zipImport" }, { skipConfirmation: true });
@@ -274,8 +275,8 @@ export async function handleDroppedPresetPack(files: File[]): Promise<boolean> {
   }
 
   const useTemporarySession = await showConfirm(
-    `Switch to temporary session mode with only presets from "${summary.title}"?\n\nYour normal library stays unchanged and returns after restart.`,
-    "Use Temporary Session",
+    tr("presets.switchToTemporarySessionMode", { title: summary.title }),
+    tr("presets.useTemporarySession"),
   );
   if (useTemporarySession) {
     await startPresetArchiveSessionFromFile(file);
@@ -454,7 +455,7 @@ export function collectPresetResourceRefs(preset: Preset, blendDefs: BlendDefini
 export function requestPresetArchiveExport(presetIds: string[], name: string, options: { folderId?: string; collection?: boolean } = {}): void {
   const ids = presetIds.filter((id) => typeof id === "string" && id.length > 0);
   if (ids.length === 0) {
-    showNotification("Export failed", "No presets to export");
+    showNotification(tr("common.exportFailed"), tr("presets.noPresetsToExport"));
     return;
   }
   const { folderId, collection } = options;
@@ -478,7 +479,7 @@ export function exportAllPresetsArchive(): void {
 export function exportPresetArchiveSession(): void {
   const session = getPresetArchiveSessionState();
   if (!session) {
-    showNotification("No archive session", "Drop a preset archive to start a session.");
+    showNotification(tr("presets.noArchiveSession"), tr("presets.dropAPresetArchiveTo"));
     return;
   }
   // The engine takes an archive suffix (.soundshed.presets, .zip) off the name itself.
@@ -497,13 +498,13 @@ export function exportSelectedPresetCollectionArchive(): void {
 export async function buildPresetArchiveBlob(preset: Preset): Promise<Blob> {
   const zipLib = window.JSZip;
   if (!zipLib) {
-    throw new Error("Archive library not available");
+    throw new Error(tr("presets.archiveLibraryNotAvailable"));
   }
 
   const zip = new zipLib();
   const resourcesFolder = zip.folder("resources");
   if (!resourcesFolder) {
-    throw new Error("Unable to create archive");
+    throw new Error(tr("presets.unableToCreateArchive"));
   }
 
   const blendIds = collectPresetBlendIds(preset);
@@ -561,13 +562,13 @@ export async function buildToneSharingPresetArchiveBlobs(preset: Preset): Promis
   const privateBlob = await buildPresetArchiveBlob(preset);
   const zipLib = window.JSZip;
   if (!zipLib) {
-    throw new Error("Archive library not available");
+    throw new Error(tr("presets.archiveLibraryNotAvailable"));
   }
 
   const zip = new zipLib();
   const resourcesFolder = zip.folder("resources");
   if (!resourcesFolder) {
-    throw new Error("Unable to create archive");
+    throw new Error(tr("presets.unableToCreateArchive"));
   }
 
   const blendIds = collectPresetBlendIds(preset);
@@ -649,7 +650,7 @@ export function exportCurrentPresetArchive(): void {
   const presetId = uiState.activePresetId ?? "";
   const preset = uiState.presetCache.get(presetId) ?? null;
   if (!preset) {
-    showNotification("Export failed", "No preset selected");
+    showNotification(tr("common.exportFailed"), tr("presets.noPresetSelected"));
     return;
   }
   requestPresetArchiveExport([preset.id || presetId], preset.name || preset.id || "preset");
@@ -663,7 +664,7 @@ export function resolveImportedPresetName(
   if (context.source === "toneSharingApi" && context.itemId && apiTitle) {
     return apiTitle;
   }
-  return preset.name?.trim() || "Imported Preset";
+  return preset.name?.trim() || tr("common.importedPreset");
 }
 
 export function normalizeToneSharingOrigin(value: unknown): ToneSharingOriginMetadata | undefined {
@@ -802,7 +803,7 @@ export async function importPresetArchive(
 
   const zipLib = window.JSZip;
   if (!zipLib) {
-    notifyImportError("Import failed", "Archive library not available");
+    notifyImportError(tr("common.importFailed"), tr("presets.archiveLibraryNotAvailable"));
     return [];
   }
 
@@ -811,7 +812,7 @@ export async function importPresetArchive(
   const presetEntry = zip.file("preset.json");
   const presetsEntry = zip.file("presets.json");
   if (!presetEntry && !presetsEntry) {
-    notifyImportError("Import failed", "Archive is missing preset.json or presets.json");
+    notifyImportError(tr("common.importFailed"), tr("presets.archiveIsMissingPresetJsonOr"));
     return [];
   }
 
@@ -825,7 +826,7 @@ export async function importPresetArchive(
     const presetText = await presetEntry.async("text");
     const archive = JSON.parse(presetText) as PresetArchive;
     if (!archive.preset) {
-      notifyImportError("Import failed", "Archive has no preset data");
+      notifyImportError(tr("common.importFailed"), tr("presets.archiveHasNoPresetData"));
       return [];
     }
     resourcesToImport = archive.resources ?? [];
@@ -836,7 +837,7 @@ export async function importPresetArchive(
     const presetsText = await presetsEntry.async("text");
     const archive = JSON.parse(presetsText) as PresetCollectionArchive;
     if (!Array.isArray(archive.presets) || archive.presets.length === 0) {
-      notifyImportError("Import failed", "Archive has no presets data");
+      notifyImportError(tr("common.importFailed"), tr("presets.archiveHasNoPresetsData"));
       return [];
     }
     resourcesToImport = archive.resources ?? [];
@@ -923,7 +924,7 @@ export async function importPresetArchive(
     const archiveOrigin = getToneSharingOriginMetadata(importedPreset);
     importedPreset.id = generateResourceId(sourcePresetId);
     presetIdMap.set(sourcePresetId, importedPreset.id);
-    importedPreset.name = resolveImportedPresetName(importedPreset, context) || "Imported Preset";
+    importedPreset.name = resolveImportedPresetName(importedPreset, context) || tr("common.importedPreset");
     const contextOrigin = context.source === "toneSharingApi" && context.itemId
       ? createToneSharingOrigin(context.itemId, sourcePresetId, {
           packId: context.packId,
@@ -978,7 +979,7 @@ export async function importPresetArchive(
   }
 
   if (importedPresets.length === 0) {
-    notifyImportError("Import failed", "No presets were imported");
+    notifyImportError(tr("common.importFailed"), tr("presets.noPresetsWereImported"));
     return [];
   }
 
@@ -992,7 +993,7 @@ export async function importPresetArchive(
   
   if (presetFoldersToImport.length > 0) {
     // Archive has folder structure: recreate it under a top-level folder
-    const folderName = topLevelFolderName || file.name.replace(/\.soundshed\.presets$/i, "").replace(/\.zip$/i, "") || "Imported Pack";
+    const folderName = topLevelFolderName || file.name.replace(/\.soundshed\.presets$/i, "").replace(/\.zip$/i, "") || tr("common.importedPack");
     applyImportedPresetFolders(presetFoldersToImport, presetIdMap, importedPresetIds, folderName);
   } else if (topLevelFolderName) {
     // No folder structure in archive, but top-level folder name was provided
@@ -1012,21 +1013,19 @@ export async function importPresetArchive(
     resources: uniqueResources,
   });
   const importedSummary = importedPresets.length === 1
-    ? `"${latestPreset.name ?? ""}" imported`
-    : `${importedPresets.length} presets imported`;
+    ? tr("common.imported", { name: latestPreset.name ?? "" })
+    : tr("common.presetsImported", { count: importedPresets.length });
   if (unavailableRemote.length > 0 && !suppressNotifications) {
     // A toast is gone before a list of names can be read.
     const names = [...new Set(unavailableRemote)];
     void showAlert(
-      `${importedSummary}, but ${names.length === 1 ? "this model" : "these models"} could not be downloaded `
-        + `and ${names.length === 1 ? "its slot is" : "their slots are"} left empty: ${names.join(", ")}. `
-        + "A model goes missing when its creator removes, replaces or hides it.",
-      "Some models are missing",
+      tr("presets.butTheseModelsCouldNot", { importedSummary, names: names.join(", "), count: names.length }),
+      tr("common.someModelsAreMissing"),
     );
   } else {
-    showNotification(importedPresets.length === 1 ? "Preset imported" : "Presets imported", importedPresets.length === 1
+    showNotification(importedPresets.length === 1 ? tr("common.presetImported") : tr("common.presetsImported2"), importedPresets.length === 1
       ? (latestPreset.name ?? "")
-      : `${importedPresets.length} presets imported`);
+      : tr("common.presetsImported", { count: importedPresets.length }));
   }
   requestPresetLibraryRefresh();
 
@@ -1036,7 +1035,7 @@ export async function importPresetArchive(
 export async function importGeneratedPack(file: File, context: ArchiveImportContext = { source: "generatedPack" }): Promise<void> {
   const zipLib = window.JSZip;
   if (!zipLib) {
-    showNotification("Import failed", "Archive library not available");
+    showNotification(tr("common.importFailed"), tr("presets.archiveLibraryNotAvailable"));
     return;
   }
 
@@ -1054,13 +1053,13 @@ export async function importGeneratedPack(file: File, context: ArchiveImportCont
   try {
     manifest = JSON.parse(await manifestEntry.async("text")) as GeneratorPackManifest;
   } catch {
-    showNotification("Import failed", "Invalid pack manifest");
+    showNotification(tr("common.importFailed"), tr("presets.invalidPackManifest"));
     return;
   }
 
   const indexEntry = zip.file("resources/indexes/resources-index.json");
   if (!indexEntry) {
-    showNotification("Import failed", "Pack is missing resource index");
+    showNotification(tr("common.importFailed"), tr("presets.packIsMissingResourceIndex"));
     return;
   }
 
@@ -1068,7 +1067,7 @@ export async function importGeneratedPack(file: File, context: ArchiveImportCont
   try {
     index = JSON.parse(await indexEntry.async("text")) as GeneratorResourceIndex;
   } catch {
-    showNotification("Import failed", "Invalid resource index");
+    showNotification(tr("common.importFailed"), tr("presets.invalidResourceIndex"));
     return;
   }
 
@@ -1116,7 +1115,7 @@ export async function importGeneratedPack(file: File, context: ArchiveImportCont
     }
 
     const importedId = generateResourceId(genPreset.id || genPreset.name || "preset");
-    const importedName = genPreset.name ?? "Generated Preset";
+    const importedName = genPreset.name ?? tr("presets.generatedPreset");
 
     const appPreset: Preset = {
       id: importedId,
@@ -1172,7 +1171,7 @@ export async function importGeneratedPack(file: File, context: ArchiveImportCont
   }
 
   if (!importedPresets.length) {
-    showNotification("Import failed", "No presets found in pack");
+    showNotification(tr("common.importFailed"), tr("presets.noPresetsFoundInPack"));
     return;
   }
 
@@ -1200,9 +1199,9 @@ export async function importGeneratedPack(file: File, context: ArchiveImportCont
     resources: Array.from(new Map(importedResources.map((entry) => [`${entry.type}:${entry.id}`, entry])).values()),
   });
   const packLabel = manifest.packId ?? file.name;
-  const suffix = resourcesSkipped > 0 ? ` (${resourcesSkipped} resource file${resourcesSkipped !== 1 ? "s" : ""} missing in pack)` : "";
+  const suffix = resourcesSkipped > 0 ? tr("presets.resourceFilesMissingInPack", { count: resourcesSkipped }) : "";
   showNotification(
-    importedPresets.length === 1 ? "Preset imported" : `${importedPresets.length} presets imported`,
+    importedPresets.length === 1 ? tr("common.presetImported") : tr("common.presetsImported", { count: importedPresets.length }),
     `${packLabel}${suffix}`
   );
   requestPresetLibraryRefresh();

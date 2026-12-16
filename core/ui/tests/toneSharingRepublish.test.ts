@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Preset } from "../ts/types.js";
 import type { ToneSharingItem, ToneSharingPack } from "../ts/toneSharingPanel/types.js";
+import { readPagePart } from "./pageParts";
 
 /**
  * Publishing a preset or pack again updates what is already on Tone Sharing instead of making a
@@ -36,7 +35,7 @@ const { toneSharingState } = await import("../ts/toneSharingPanel/state.js");
 const { uiState } = await import("../ts/state.js");
 
 const modals = ["tone-sharing-publish-modal.html", "tone-sharing-pack-modal.html"]
-  .map((file) => readFileSync(join(__dirname, "..", "ui-components", "modals", file), "utf8"))
+  .map((file) => readPagePart(`modals/${file}`))
   .join("");
 
 function preset(id: string, name: string): Preset {

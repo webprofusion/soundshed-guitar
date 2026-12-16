@@ -29,6 +29,7 @@ import type { PickerFolderState } from "./pickerFolderState.js";
 import { resourceRowMenu, rowFromFolderFile, rowFromLibraryResource, type ResourceRowContext } from "./resourceRow.js";
 import { copyPath, deleteRows, removeRowFromIndex, revealPath } from "./rowActions.js";
 import type { FolderListingFile, ResourceBrowserOptions, ResourceType } from "./types.js";
+import { tr } from "../i18n.js";
 
 export interface PickerListActionsHost {
   getOptions(): ResourceBrowserOptions | null;
@@ -214,7 +215,7 @@ async function handleFolderClick(event: Event, target: HTMLElement, host: Picker
     if (action === "add") {
       postMessage(host.folders.buildFolderImportPayload(path, file.resourceType));
       file.alreadyInLibrary = true;
-      showNotification("Added to library", host.folders.folderFileDisplayName(path));
+      showNotification(tr("library.addedToLibrary"), host.folders.folderFileDisplayName(path));
       host.draw(false);
     } else if (action === "favourite") {
       toggleFolderFavourite(path, file.resourceType, host);
@@ -240,11 +241,11 @@ function toggleFolderFavourite(path: string, resourceType: ResourceType, host: P
   const fav = Boolean(match.id) && host.isResourceFavorite(match.id);
   if (match.inLibrary && match.id) {
     host.setResourceFavorite(match.id, !fav);
-    showNotification(fav ? "Removed from favourites" : "Added to favourites", host.folders.folderFileDisplayName(path));
+    showNotification(fav ? tr("library.removedFromFavourites") : tr("library.addedToFavourites"), host.folders.folderFileDisplayName(path));
   } else {
     host.folders.pendingFolderFavoritePaths.add(path.replace(/\\/g, "/").toLowerCase());
     postMessage(host.folders.buildFolderImportPayload(path, resourceType));
-    showNotification("Added to your library and favourites", host.folders.folderFileDisplayName(path));
+    showNotification(tr("library.addedToYourLibraryAnd"), host.folders.folderFileDisplayName(path));
     if (file) file.alreadyInLibrary = true;
   }
   host.draw(false);
@@ -326,7 +327,7 @@ async function openLibraryRowMenu(
   const row = rowFromLibraryResource(res, type, host.libraryRowContext());
   const items = resourceRowMenu(row);
   if (!items.length) return;
-  const choice = await openPopupMenu({ label: `Actions for ${row.name}`, anchor, point, alignEnd: true, items });
+  const choice = await openPopupMenu({ label: tr("library.actionsFor", { name: row.name }), anchor, point, alignEnd: true, items });
   if (choice === "edit") host.openEditPopover(resourceId, type);
   else if (choice === "reveal") revealPath(row.filePath);
   else if (choice === "copyPath") await copyPath(row.filePath);
@@ -342,7 +343,7 @@ async function openFolderRowMenu(
   const row = rowFromFolderFile(file, folderRowContext(host.buildFolderRowState()));
   const items = resourceRowMenu(row);
   if (!items.length) return;
-  const choice = await openPopupMenu({ label: `Actions for ${row.name}`, anchor, point, alignEnd: true, items });
+  const choice = await openPopupMenu({ label: tr("library.actionsFor", { name: row.name }), anchor, point, alignEnd: true, items });
   if (choice === "edit") {
     const match = folderFileLibraryMatch(file);
     if (match.inLibrary && match.id) {
@@ -364,7 +365,7 @@ async function openFolderRowMenu(
   } else if (choice === "add") {
     postMessage(host.folders.buildFolderImportPayload(file.path, file.resourceType));
     file.alreadyInLibrary = true;
-    showNotification("Added to library", host.folders.folderFileDisplayName(file.path));
+    showNotification(tr("library.addedToLibrary"), host.folders.folderFileDisplayName(file.path));
     host.draw(false);
   } else if (choice === "reveal") {
     revealPath(file.path);

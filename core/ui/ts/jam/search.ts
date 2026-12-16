@@ -10,6 +10,7 @@
 import type { JamVideoSummary } from "../types.js";
 import { decodeYouTubeText, SEARCH_MAX_RESULTS } from "./state.js";
 import { Links } from "../generated/appConfig.js";
+import { tr } from "../i18n.js";
 
 function getBestThumbnail(snippet: Record<string, unknown> | undefined): string {
   const thumbnails = snippet?.thumbnails as Record<string, { url?: string }> | undefined;
@@ -41,7 +42,7 @@ export function normalizeSearchResults(payload: unknown): JamVideoSummary[] {
       return {
         videoId,
         title: typeof snippet.title === "string" ? decodeYouTubeText(snippet.title) : videoId,
-        channelTitle: typeof snippet.channelTitle === "string" ? decodeYouTubeText(snippet.channelTitle) : "Unknown channel",
+        channelTitle: typeof snippet.channelTitle === "string" ? decodeYouTubeText(snippet.channelTitle) : tr("jam.unknownChannel"),
         thumbnailUrl: getBestThumbnail(snippet),
       } satisfies JamVideoSummary;
     })
@@ -50,14 +51,14 @@ export function normalizeSearchResults(payload: unknown): JamVideoSummary[] {
 
 export function describeFetchError(payload: unknown): string {
   if (!payload || typeof payload !== "object") {
-    return "Request failed.";
+    return tr("common.requestFailed2");
   }
 
   const error = (payload as { error?: { message?: string } }).error;
   if (typeof error?.message === "string" && error.message.trim()) {
     return error.message.trim();
   }
-  return "Request failed.";
+  return tr("common.requestFailed2");
 }
 
 /**

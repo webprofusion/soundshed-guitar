@@ -23,6 +23,7 @@ import { escapeHtml } from "../utils.js";
 import { slotImportCategory } from "./slot.js";
 import type { Tone3000Navigator } from "./tone3000Navigation.js";
 import type { ResourceBrowserOptions, ResourceType } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 export interface Tone3000BulkImportHost {
   navigation: Tone3000Navigator;
@@ -59,7 +60,7 @@ export class Tone3000BulkImporter {
       if (!imported) {
         return "";
       }
-      const label = imported === models.length ? "Imported" : `${imported}/${models.length} imported`;
+      const label = imported === models.length ? tr("common.imported2") : tr("tone3000.imported", { imported, count: models.length });
       return `<span class="resource-browser-tone-imported">${escapeHtml(label)}</span>`;
     }
 
@@ -68,7 +69,7 @@ export class Tone3000BulkImporter {
       .filter((resource) => !resource.fileMissing && resource.metadata?.toneId === toneId)
       .map((resource) => resource.metadata?.modelId ?? resource.id));
     return modelIds.size
-      ? `<span class="resource-browser-tone-imported">${modelIds.size} imported</span>`
+      ? `<span class="resource-browser-tone-imported">${trHtml("tone3000.imported2", { count: modelIds.size })}</span>`
       : "";
   }
 
@@ -85,28 +86,28 @@ export class Tone3000BulkImporter {
     const isThisTone = this.progress?.toneId === String(tone.id);
 
     const status = isThisTone && this.progress
-      ? `Importing ${Math.min(this.progress.completed + 1, this.progress.total)} of ${this.progress.total}...`
+      ? tr("common.importingOf", { total: Math.min(this.progress.completed + 1, this.progress.total), total2: this.progress.total })
       : remaining === 0
-        ? `All ${models.length} models imported`
-        : `${imported} of ${models.length} models imported`;
+        ? tr("tone3000.allModelsImported", { count: models.length })
+        : tr("tone3000.ofModelsImported", { imported, count: models.length });
 
     // Opened by the blend editor, Import All adds the whole tone to that blend, imported or not.
     const forBlend = Boolean(this.host.getOptions()?.onImportMany);
     const importButton = forBlend
       ? `<button class="resource-browser-tone-import-all" type="button" data-tone-id="${toneId}"
-                 title="Import any of the ${models.length} models not in your library, and add them all to the blend" ${busy ? "disabled" : ""}>
-           Add All to Blend
+                 title="${trHtml("tone3000.importAnyOfTheModels", { count: models.length })}" ${busy ? "disabled" : ""}>
+           ${trHtml("tone3000.addAllToBlend")}
          </button>`
       : remaining > 0
       ? `<button class="resource-browser-tone-import-all" type="button" data-tone-id="${toneId}"
-                 title="Import the ${remaining} model${remaining === 1 ? "" : "s"} not in your library yet" ${busy ? "disabled" : ""}>
-           ${imported ? "Import Remaining" : "Import All"}
+                 title="${trHtml("tone3000.importTheModelsNotIn", { count: remaining })}" ${busy ? "disabled" : ""}>
+           ${imported ? trHtml("common.importRemaining") : trHtml("common.importAll")}
          </button>`
       : "";
     const blendButton = resourceType === "nam" && isFeatureEnabled(Features.BlendTools) && !forBlend
       ? `<button class="resource-browser-tone-create-blend" type="button" data-tone-id="${toneId}"
-                 title="${remaining ? "Import every model, then open" : "Open"} a blend of them in the blend editor" ${busy ? "disabled" : ""}>
-           Create Blend
+                 title="${trHtml("tone3000.aBlendOfThemIn", { remaining: remaining ? trHtml("tone3000.importEveryModelThenOpen") : trHtml("common.open") })}" ${busy ? "disabled" : ""}>
+           ${trHtml("common.createBlend")}
          </button>`
       : "";
 
@@ -125,7 +126,7 @@ export class Tone3000BulkImporter {
       return;
     }
     if (!isTone3000AuthReady()) {
-      showNotification("Import failed", "No Tone3000 session");
+      showNotification(tr("common.importFailed"), tr("library.noTone3000Session"));
       return;
     }
 
@@ -179,9 +180,9 @@ export class Tone3000BulkImporter {
         return;
       }
       if (failed) {
-        showNotification(`Imported ${missing.length - failed} of ${missing.length}`, `${toneTitle}: ${lastError}`);
+        showNotification(tr("tone3000.importedOf", { count: missing.length - failed, total: missing.length }), `${toneTitle}: ${lastError}`);
       } else {
-        showNotification(`Imported ${missing.length} model${missing.length === 1 ? "" : "s"}`, toneTitle);
+        showNotification(tr("tone3000.importedModels", { count: missing.length }), toneTitle);
       }
     }
 
@@ -215,7 +216,7 @@ export class Tone3000BulkImporter {
       }
     }
     if (blendIds.length < 2) {
-      showNotification("Blend creation failed", "A blend needs at least two imported models.");
+      showNotification(tr("tone3000.blendCreationFailed"), tr("tone3000.aBlendNeedsAtLeast"));
       return;
     }
 

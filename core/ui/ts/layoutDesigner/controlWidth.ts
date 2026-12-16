@@ -7,6 +7,7 @@
 
 import type { EffectLayout, LayoutControl } from "../layoutTypes.js";
 import type { LayoutPropertiesHost } from "./propertiesHost.js";
+import { tr, trHtml } from "../i18n.js";
 
 /** The narrowest a selector can be when its buttons cannot be measured. */
 export const MIN_RESOURCE_WIDTH = 120;
@@ -49,7 +50,7 @@ export function appendWidthHandle(placeholder: HTMLElement): void {
   const handle = document.createElement("div");
   handle.className = "layout-resize-handle layout-width-handle";
   handle.dataset.controlHandle = "width";
-  handle.title = "Drag to set the width the name can use";
+  handle.title = tr("layouts.dragToSetTheWidth");
   placeholder.appendChild(handle);
 }
 
@@ -65,14 +66,14 @@ export function previewControlWidth(placeholder: HTMLElement, width: number): vo
 export function renderWidthGroup(control: LayoutControl): string {
   return `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Width</div>
+        <div class="layout-property-group-title">${trHtml("layouts.width")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Width</span>
+          <span class="layout-property-label">${trHtml("layouts.width")}</span>
           <div class="layout-property-input">
-            <input type="number" id="prop-control-width" min="${MIN_RESOURCE_WIDTH}" step="8" placeholder="Fit name" value="${control.size ? Math.round(control.size.width) : ""}" title="The room the name can use, in layout pixels; empty fits the name">
+            <input type="number" id="prop-control-width" min="${MIN_RESOURCE_WIDTH}" step="8" placeholder="${trHtml("layouts.fitName")}" value="${control.size ? Math.round(control.size.width) : ""}" title="${trHtml("layouts.theRoomTheNameCan")}">
           </div>
         </div>
-        <div class="layout-property-hint">The room the background leaves for the name. A longer name ends in “…”. Empty fits the name. Drag the selector’s right edge to set it on the canvas.</div>
+        <div class="layout-property-hint">${trHtml("layouts.theRoomTheBackgroundLeaves")}</div>
       </div>`;
 }
 

@@ -19,6 +19,7 @@ import { requestInstalledPackRemoval } from "./install.js";
 import { clearPackDetail } from "./packDetail.js";
 import { browseState, storageKeys, toneSharingState } from "./state.js";
 import type { InstalledPackMetadata, InstalledPackSource } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 export function normalizeInstalledPackMetadata(raw: unknown): InstalledPackMetadata | null {
   if (!raw || typeof raw !== "object") {
@@ -151,12 +152,12 @@ export function registerInstalledToneSharingPack(entry: InstalledPackMetadata): 
 
 export function formatInstalledSource(source: InstalledPackSource): string {
   if (source === "toneSharingApi") {
-    return "Tone Sharing";
+    return tr("common.toneSharing");
   }
   if (source === "generatedPack") {
-    return "Generated Pack";
+    return tr("common.generatedPack");
   }
-  return "Imported Zip";
+  return tr("toneSharing.importedZip");
 }
 
 export function formatInstalledTimestamp(value: string): string {
@@ -177,15 +178,15 @@ export async function renderInstalledPacks(): Promise<void> {
 
   clearPackDetail();
   if (!toneSharingState.installedPacks.length) {
-    feed.innerHTML = `<div class="tone-sharing-status">No installed packs yet. Import a zip or Tone Sharing pack first.</div>`;
+    feed.innerHTML = `<div class="tone-sharing-status">${trHtml("toneSharing.noInstalledPacksYetImport")}</div>`;
     return;
   }
 
   const cards = toneSharingState.installedPacks.map((pack) => {
     const subtitle = `${formatInstalledSource(pack.source)} · ${formatInstalledTimestamp(pack.importedAt)}`;
-    const details = `${pack.presetIds.length} preset${pack.presetIds.length === 1 ? "" : "s"} · ${pack.resources.length} resource${pack.resources.length === 1 ? "" : "s"}`;
+    const details = tr("toneSharing.presetsResource", { count: pack.presetIds.length, total: pack.resources.length, total2: pack.resources.length === 1 ? "" : "s" });
     const archiveDetail = pack.archiveFileName
-      ? `<div class="tone-sharing-card-item-description">Archive: ${escapeHtml(pack.archiveFileName)}</div>`
+      ? `<div class="tone-sharing-card-item-description">${trHtml("toneSharing.archive2", { archiveFileName: escapeHtml(pack.archiveFileName) })}</div>`
       : "";
 
     return `
@@ -197,7 +198,7 @@ export async function renderInstalledPacks(): Promise<void> {
           ${archiveDetail}
         </div>
         <div class="tone-sharing-card-item-actions">
-          ${renderToneIconButton({ kind: "action", value: "delete-installed", icon: "delete", label: "Delete installed pack" })}
+          ${renderToneIconButton({ kind: "action", value: "delete-installed", icon: "delete", label: tr("toneSharing.deleteInstalledPack2") })}
         </div>
       </div>
     `;
@@ -205,7 +206,7 @@ export async function renderInstalledPacks(): Promise<void> {
 
   feed.innerHTML = `
     <div class="tone-sharing-row">
-      <div class="tone-sharing-row-title">Installed Packs</div>
+      <div class="tone-sharing-row-title">${trHtml("common.installedPacks")}</div>
       <div class="tone-sharing-row-track">
         ${cards.join("")}
       </div>
@@ -221,7 +222,7 @@ export async function renderInstalledPacks(): Promise<void> {
 export async function deleteInstalledPackById(id: string): Promise<string[]> {
   const pack = toneSharingState.installedPacks.find((entry) => entry.id === id);
   if (!pack) {
-    throw new Error("Installed pack not found");
+    throw new Error(tr("toneSharing.installedPackNotFound"));
   }
 
   const removed = await requestInstalledPackRemoval(id);

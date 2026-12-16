@@ -9,6 +9,7 @@ import { initializeGateControls, syncGateControlsFromState } from "./gateSetting
 import { syncPickupMatchFromState } from "./pickupMatchGlobal.js";
 import { clampValue, countStepDecimals, deriveRangeStep } from "./utils.js";
 import { isWheelAdjustEnabled } from "./wheelAdjust.js";
+import { tr } from "./i18n.js";
 
 // The knob widget moved to ./knob.js so the EQ panel component (and anything
 // else) can use one without importing this module. Re-exported here so the
@@ -103,8 +104,8 @@ function updateOutputMuteToggleState(): void {
 
   outputMuteToggle.classList.toggle("muted", outputMuted);
   outputMuteToggle.setAttribute("aria-pressed", outputMuted ? "true" : "false");
-  outputMuteToggle.title = outputMuted ? "Unmute output" : "Mute output";
-  outputMuteToggle.setAttribute("aria-label", outputMuted ? "Output muted. Click to unmute" : "Mute output");
+  outputMuteToggle.title = outputMuted ? tr("common.unmuteOutput") : tr("common.muteOutput");
+  outputMuteToggle.setAttribute("aria-label", outputMuted ? tr("app.outputMutedClickToUnmute") : tr("common.muteOutput"));
 }
 
 /**
@@ -248,7 +249,7 @@ function initializeInputOutputKnobs(): void {
       defaultValue: 0,
       displayFormat: (value) => {
         const rounded = Math.round(value);
-        return rounded >= 0 ? `+${rounded} st` : `${rounded} st`;
+        return rounded >= 0 ? tr("app.st", { rounded }) : `${rounded} st`;
       },
       valueDisplayId: "transpose-value",
       sensitivity: 0.1,
@@ -423,7 +424,7 @@ function sendAmpCabStateToPlugin(): void {
     ampEnabled: ampEnabled,
     cabEnabled: cabEnabled,
   });
-  appendLog(`Amp: ${ampEnabled ? "ON" : "OFF"}, Cab: ${cabEnabled ? "ON" : "OFF"}`);
+  appendLog(`Amp: ${ampEnabled ? tr("common.on") : tr("common.offCaps")}, Cab: ${cabEnabled ? tr("common.on") : tr("common.offCaps")}`);
 }
 
 export function initializeAmpCabPowerControls(): void {

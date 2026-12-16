@@ -1,28 +1,28 @@
 <div id="eq-modal" class="modal eq-modal" style="display: none;">
       <div class="eq-modal-content">
         <div class="eq-modal-header">
-          <span class="eq-modal-title">Global EQ</span>
+          <span class="eq-modal-title">{{common.globalEq}}</span>
           <div class="eq-modal-controls">
             <label class="toggle-switch eq-modal-toggle">
               <input type="checkbox" id="eq-modal-toggle" />
               <span class="toggle-slider"></span>
             </label>
-            <span class="eq-modal-toggle-label">Enabled</span>
-            <button class="eq-modal-close" id="eq-modal-close" title="Close EQ">×</button>
+            <span class="eq-modal-toggle-label">{{common.enabled}}</span>
+            <button class="eq-modal-close" id="eq-modal-close" title="{{common.closeEq}}">×</button>
           </div>
         </div>
         <div class="eq-modal-body">
           <div class="eq-visualizer">
             <div class="eq-visualizer-header">
-              <span>EQ Curve</span>
-              <span class="eq-visualizer-range">±12 dB</span>
+              <span>{{common.eqCurve}}</span>
+              <span class="eq-visualizer-range">{{common.12Db}}</span>
             </div>
             <canvas class="eq-curve-canvas" id="eq-curve-canvas"></canvas>
           </div>
 
           <div class="eq-section">
             <div class="eq-header">
-              <span class="eq-label">PARAMETRIC EQ</span>
+              <span class="eq-label">{{common.parametricEq}}</span>
             </div>
 
             <!-- Band knobs are rendered by the shared EqPanel component

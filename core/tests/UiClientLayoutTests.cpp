@@ -572,7 +572,7 @@ void TestClient()
         ui::RulesWithLayoutPreference(state.appSettings, preset, "2026-11-28T00:00:01Z");
     auto forNode = ui::LayoutRulesForKeys(state.appSettings, ui::LayoutLookupKeys(type, ""));
     Expect(forNode.size() == 3 && forNode[1].keyword == "twin" && forNode[1].presetId.empty() &&
-               ui::LayoutRuleScopeLabel(forNode[1]) == "Matching \"twin\"" &&
+               ui::LayoutRuleScopeLabel(forNode[1]) == "Matching \xE2\x80\x9Ctwin\xE2\x80\x9D" &&
                ui::LayoutRuleScopeLabel(forNode[2]) == "Preset: Crunch" &&
                ui::LayoutRuleScopeLabel(forNode[0]) == "This effect type",
            "three rules, one per scope");
@@ -584,7 +584,7 @@ void TestClient()
                std::vector<std::string>{"fender", "twin", "reverb", "ac30"},
            "keywords from the names: no common words, numbers or repeats");
     Expect(ui::LayoutSourceNote({.source = "keyword", .rule = forNode[1]}) ==
-               "Currently set by the \"twin\" keyword rule.",
+               "Currently set by the \xE2\x80\x9Ctwin\xE2\x80\x9D keyword rule.",
            "the source note");
 
     client.RequestLayoutImages();

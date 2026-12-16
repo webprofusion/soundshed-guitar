@@ -7,6 +7,7 @@
 #include "uiclient/LayoutEditing.h"
 
 #include "uiclient/LayoutEditingDetail.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -236,7 +237,9 @@ std::vector<ResourceCandidate> ResourceCandidates(const EffectTypeInfo* type,
     {
         ResourceCandidate c;
         c.controlKey = "__resource__:primary:0";
-        c.displayName = type->resourceType == "nam" ? "Model" : type->resourceType == "ir" ? "IR" : "Resource";
+        c.displayName = type->resourceType == "nam"  ? Tr("common.model")
+                        : type->resourceType == "ir" ? Tr("common.ir")
+                                                     : Tr("common.resource");
         c.resourceType = type->resourceType;
         candidates.push_back(std::move(c));
     }
@@ -458,15 +461,15 @@ ElementName NameOf(const json& layout, const Ref& ref, const EffectTypeInfo* typ
             name = param != nullptr && !param->name.empty() ? param->name : ref.id;
         }
 
-        const char* kind = slot                      ? "Slot"
-                           : param == nullptr        ? "Missing"
-                           : controlType == "toggle" ? "Switch"
-                           : controlType == "slider" ? "Slider"
-                                                     : "Knob";
+        const char* kind = slot                      ? Tr("common.slot")
+                           : param == nullptr        ? Tr("common.missing")
+                           : controlType == "toggle" ? Tr("layouts.switch")
+                           : controlType == "slider" ? Tr("common.slider")
+                                                     : Tr("common.knob");
         return {kind, name};
     }
     case Kind::Label:
-        return {"Text", StringOr(*element, "text")};
+        return {Tr("layouts.text"), StringOr(*element, "text")};
     case Kind::Overlay: {
         const auto& style = ObjectAt(*element, "style");
         const auto mode = StringOr(style, "visibilityMode", "always");
@@ -476,18 +479,23 @@ ElementName NameOf(const json& layout, const Ref& ref, const EffectTypeInfo* typ
 
         if (style.value("toggleBypassOnClick", false) == true)
         {
-            return {"Footswitch", dims};
+            return {Tr("layouts.footswitch"), dims};
         }
 
-        return {mode == "enabled" ? "Light (on)" : mode == "bypassed" ? "Light (off)" : "Rectangle", dims};
+        return {mode == "enabled"    ? Tr("layouts.lightOn")
+                : mode == "bypassed" ? Tr("layouts.lightOff")
+                                     : Tr("layouts.rectangle2"),
+                dims};
     }
     case Kind::Background: {
         const auto bgType = StringOr(*element, "type");
-        const std::string what = bgType == "image" ? "Image" : bgType == "gradient" ? "Gradient" : "Colour";
-        return {"Background", "Layer " + std::to_string(ref.layer + 1) + " \xC2\xB7 " + what};
+        const std::string what = bgType == "image"      ? Tr("common.image")
+                                 : bgType == "gradient" ? Tr("common.gradient")
+                                                        : Tr("layouts.colour");
+        return {Tr("layouts.background"), Tr("layouts.layer", {{"layer", ref.layer + 1}, {"what", what}})};
     }
     case Kind::DefaultControls:
-        return {"Controls", "Standard controls"};
+        return {Tr("common.controls"), Tr("common.standardControls")};
     default:
         return {};
     }

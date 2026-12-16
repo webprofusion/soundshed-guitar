@@ -12,6 +12,7 @@
 #include "uiclient/FxMarks.h"
 #include "uiclient/PresetBrowse.h"
 #include "uiclient/NodeLabels.h"
+#include "ui/UiText.h"
 
 #include <algorithm>
 #include <cctype>
@@ -210,7 +211,7 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
 
     if (categories.empty())
     {
-        OpenMenu("Add effect", {{"No effects are available", false, true, {}}});
+        OpenMenu(Tr("common.addEffect"), {{Tr("effects.noEffectsAreAvailable"), false, true, {}}});
         return;
     }
 
@@ -379,8 +380,8 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
                                                      : recent          ? std::string("ui-clock")
                                                      : look != nullptr ? look->icon
                                                                        : std::string("gear"),
-                                                     fav               ? std::string("Favourites")
-                                                     : recent          ? std::string("Recent")
+                                                     fav               ? std::string(Tr("common.favourites"))
+                                                     : recent          ? std::string(Tr("common.recent"))
                                                      : look != nullptr ? look->name
                                                                        : id,
                                                      static_cast<int>(count),
@@ -578,11 +579,10 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
         {
             const bool marks = query.empty() && (mPickerCategory == kFavouritesTab || mPickerCategory == kRecentTab);
             auto none = std::make_shared<Text>(mTheme,
-                                               !query.empty() ? "No effects match your search"
-                                               : !marks       ? "No effects in this category"
-                                               : mPickerCategory == kFavouritesTab
-                                                   ? "Star an effect to keep it here."
-                                                   : "Effects you add to the chain show up here.",
+                                               !query.empty() ? Tr("effects.noEffectsMatchYourSearch")
+                                               : !marks       ? Tr("effects.noEffectsInThisCategory")
+                                               : mPickerCategory == kFavouritesTab ? Tr("effects.starAnEffectToKeep")
+                                                                                   : Tr("effects.effectsYouAddToThe"),
                                                12.0f);
             none->Colour(mTheme.TextMuted());
             right.push_back(FixedHeight(30, PadXY(8, 0, none)));
@@ -595,13 +595,13 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
     };
     s->fill();
 
-    std::string title = "FX LIBRARY";
+    std::string title = TrUpper("common.fxLibrary");
 
     if (!replaceNodeId.empty() && mState.activePreset)
     {
         if (const auto* node = mState.activePreset->graph.FindNode(replaceNodeId))
         {
-            title = Upper("Replace " + guitarfx::uiclient::NodeDisplayName(mState, *node));
+            title = Upper(Tr("common.replace", {{"name", guitarfx::uiclient::NodeDisplayName(mState, *node)}}));
         }
     }
 
@@ -609,16 +609,13 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
     // Replacing, the title is in the accent (.is-replacing).
     auto heading = std::make_shared<Text>(mTheme, title, 13.0f, Weight::SemiBold);
     heading->Colour(replacing ? mTheme.Accent() : mTheme.Ink());
-    auto hint =
-        std::make_shared<Text>(mTheme,
-                               replacing ? "Click an effect to use it instead, or drag one anywhere in the chain."
-                                         : "Drag an effect into the signal chain, or click one to add it.",
-                               11.5f);
+    auto hint = std::make_shared<Text>(
+        mTheme, replacing ? Tr("app.clickAnEffectToUse") : Tr("effects.dragAnEffectIntoThe"), 11.5f);
     hint->Colour(mTheme.TextSecondary());
     auto close = std::make_shared<Button>(mTheme, "\xC3\x97  Close", [this] { CloseOverlay(); }, Button::Style::Plain);
     close->MinWidth(80).TextSize(12.0f);
 
-    auto [searchElement, searchBox] = el::input_box("Search effects...", Font(Weight::Regular), 1.0f);
+    auto [searchElement, searchBox] = el::input_box(Tr("common.searchEffects"), Font(Weight::Regular), 1.0f);
     s->searchBox = searchBox;
     // Enter takes the first match; Down goes into the list (fxBrowser.ts onSearchKey).
     searchBox->on_enter = [weak = s->self, choose](std::string_view) {
@@ -674,7 +671,7 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
         const float flyWidth = std::min(560.0f, view.x - 16.0f);
         const float flyHeight = std::min(440.0f, view.y - 16.0f);
         const bool above = plus->bottom + 5.0f + flyHeight > view.y - 8.0f;
-        auto flyTitle = std::make_shared<Text>(mTheme, "ADD EFFECT", 12.0f, Weight::Title);
+        auto flyTitle = std::make_shared<Text>(mTheme, TrUpper("common.addEffect"), 12.0f, Weight::Title);
         flyTitle->Colour(mTheme.Ink()).Tracking(0.08f).Fixed(true);
         auto band = Over(Pad(14, 6, 8, 6, Row({Middle(flyTitle), HGap(10), Stretch(FixedHeight(30, search))})),
                          el::share(Surface(mTheme.Bar(), mTheme.ModalRule(), 0.0f)));

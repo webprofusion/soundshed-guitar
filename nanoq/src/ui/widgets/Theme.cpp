@@ -1,5 +1,6 @@
 #include "ui/widgets/Theme.h"
 
+#include "ui/UiText.h"
 #include "ui/widgets/Graphics.h"
 
 #include <algorithm>

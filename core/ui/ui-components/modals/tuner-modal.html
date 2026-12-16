@@ -1,14 +1,14 @@
 <div id="tuner-modal" class="modal tuner-modal" style="display: none;">
       <div class="tuner-content">
         <div class="tuner-header">
-          <span class="tuner-title">Tuner</span>
+          <span class="tuner-title">{{common.tuner}}</span>
           <div class="tuner-header-controls">
             <button class="tuner-intonation-btn" id="tuner-intonation-btn" aria-pressed="false"
-              title="Check intonation: set an open string, then play it at different frets">Intonation</button>
-            <button class="tuner-mute-btn" id="tuner-mute-btn" title="Mute output while tuning" aria-pressed="false">
+              title="{{tuner.checkIntonationSetAnOpen}}">{{common.intonation}}</button>
+            <button class="tuner-mute-btn" id="tuner-mute-btn" title="{{tuner.muteOutputWhileTuning}}" aria-pressed="false">
               <ssg-icon name="ui-speaker" width="20" height="20"></ssg-icon>
             </button>
-            <button class="tuner-close-btn" id="tuner-close-btn" title="Close tuner">×</button>
+            <button class="tuner-close-btn" id="tuner-close-btn" title="{{tuner.closeTuner}}">×</button>
           </div>
         </div>
 
@@ -45,16 +45,16 @@
           </div>
           <p class="tuner-intonation-advice" id="tuner-intonation-advice"></p>
           <div class="tuner-intonation-actions">
-            <button class="tuner-intonation-action primary" id="tuner-intonation-set-open" disabled>Set open string</button>
-            <button class="tuner-intonation-action" id="tuner-intonation-new-string" hidden>New string</button>
-            <button class="tuner-intonation-action" id="tuner-intonation-clear" hidden>Clear results</button>
+            <button class="tuner-intonation-action primary" id="tuner-intonation-set-open" disabled>{{tuner.setOpenString}}</button>
+            <button class="tuner-intonation-action" id="tuner-intonation-new-string" hidden>{{common.newString}}</button>
+            <button class="tuner-intonation-action" id="tuner-intonation-clear" hidden>{{common.clearResults}}</button>
           </div>
           <div class="tuner-intonation-strings" id="tuner-intonation-strings" hidden></div>
         </div>
 
         <div class="tuner-controls">
           <div class="tuner-control-group">
-            <button class="tuner-unit-btn active" id="tuner-cents-btn">Cents</button>
+            <button class="tuner-unit-btn active" id="tuner-cents-btn">{{common.cents}}</button>
             <button class="tuner-unit-btn" id="tuner-hz-btn">Hz</button>
           </div>
 
@@ -63,7 +63,7 @@
               <input type="checkbox" id="tuner-live-toggle" checked />
               <span class="toggle-slider"></span>
             </label>
-            <span class="tuner-toggle-label">Live Tuner</span>
+            <span class="tuner-toggle-label">{{common.liveTuner}}</span>
           </div>
 
           <div class="tuner-control-group tuner-ref-group">

@@ -4,6 +4,7 @@
 #include "ui/library/ModelsIrsPage.h"
 #include "config/AppConfig.generated.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ResourceIndex.h"
 
@@ -504,18 +505,19 @@ Ptr ModelsIrsPage::BuildRail()
         const auto favourites = std::count_if(all.begin(), all.end(), [this](const lm::Item& item) {
             return IsResourceFavorite(s.mState, item.resource->id);
         });
-        auto combined = std::make_shared<RailEntry>(
-            s.mTheme, s.mIcons, "All", mi::Grouped(mi::AggregatedTotalCount(s.mState)), mSource == Source::All);
-        combined->Tooltip("Everything in your library and indexed folders");
+        auto combined =
+            std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.all"),
+                                        mi::Grouped(mi::AggregatedTotalCount(s.mState)), mSource == Source::All);
+        combined->Tooltip(Tr("library.everythingInYourLibraryAnd"));
         combined->onClick = [this] { SetSource(Source::All); };
         column.push_back(combined);
-        column.push_back(heading("LIBRARY"));
+        column.push_back(heading(TrUpper("common.library")));
         auto everything =
-            std::make_shared<RailEntry>(s.mTheme, s.mIcons, "All library",
+            std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.allLibrary"),
                                         mi::Grouped(static_cast<std::int64_t>(all.size())), mSource == Source::Library);
         everything->onClick = [this] { SetSource(Source::Library); };
         column.push_back(everything);
-        auto starred = std::make_shared<RailEntry>(s.mTheme, s.mIcons, "Favourites",
+        auto starred = std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.favourites"),
                                                    mi::Grouped(static_cast<std::int64_t>(favourites)),
                                                    mSource == Source::Favourites);
         starred->onClick = [this] { SetSource(Source::Favourites); };
@@ -529,26 +531,27 @@ Ptr ModelsIrsPage::BuildRail()
             entry->Tooltip(lm::DescribeFilter(saved.filter));
             entry->onClick = [this, name = saved.name] { SetSource(Source::SavedFilter, name); };
             entry->sideIcon = "ui-close";
-            entry->sideTooltip = "Delete this saved filter";
+            entry->sideTooltip = Tr("library.deleteThisSavedFilter");
             entry->onSide = [this, name = saved.name](el::rect) {
-                s.OpenConfirm(
-                    "Delete saved filter", "Delete the saved filter \"" + name + "\"?", "Delete", [this, name] {
-                        auto filters = lm::ParseSavedFilters(
-                            s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
-                        std::erase_if(filters, [&name](const lm::SavedFilter& f) { return f.name == name; });
-                        s.mSession.Commands().SetSetting(lm::kSavedFiltersSetting, lm::SavedFiltersJson(filters));
-                    });
+                s.OpenConfirm(Tr("library.deleteSavedFilter"), Tr("library.deleteTheSavedFilter", {{"name", name}}),
+                              Tr("common.delete"), [this, name] {
+                                  auto filters = lm::ParseSavedFilters(
+                                      s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
+                                  std::erase_if(filters, [&name](const lm::SavedFilter& f) { return f.name == name; });
+                                  s.mSession.Commands().SetSetting(lm::kSavedFiltersSetting,
+                                                                   lm::SavedFiltersJson(filters));
+                              });
             };
             column.push_back(entry);
         }
     }
 
-    column.push_back(heading("FOLDERS"));
+    column.push_back(heading(TrUpper("common.folders")));
     const auto& index = s.mState.localIndex;
-    auto everywhere = std::make_shared<RailEntry>(s.mTheme, s.mIcons, "All folders",
+    auto everywhere = std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.allFolders"),
                                                   index.known ? mi::Grouped(index.totalEntries) : std::string(),
                                                   mSource == Source::AllFolders);
-    everywhere->Tooltip("Every file the saved folders hold");
+    everywhere->Tooltip(Tr("library.everyFileTheSavedFolders"));
     everywhere->onClick = [this] { SetSource(Source::AllFolders); };
     column.push_back(everywhere);
 
@@ -560,7 +563,7 @@ Ptr ModelsIrsPage::BuildRail()
         entry->Tooltip(folder.path);
         entry->onClick = [this, id = folder.id] { SetSource(Source::Folder, id); };
         entry->sideIcon = "ui-more";
-        entry->sideTooltip = "More";
+        entry->sideTooltip = Tr("common.more3");
         entry->onSide = [this, folder](el::rect at) { OpenFolderMenu(folder, at); };
         entry->onMenu = [this, folder](el::point at) {
             OpenFolderMenu(folder, el::rect{at.x, at.y, at.x + 1, at.y + 1});
@@ -568,7 +571,7 @@ Ptr ModelsIrsPage::BuildRail()
         column.push_back(entry);
     }
 
-    auto add = std::make_shared<RailEntry>(s.mTheme, s.mIcons, "Add folder\xE2\x80\xA6", std::string(), false);
+    auto add = std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.addFolder"), std::string(), false);
     add->leadIcon = "ui-folder-add";
     add->onClick = [this] { AddFolder(); };
     column.push_back(add);
@@ -581,15 +584,15 @@ std::string ModelsIrsPage::SourceLabel() const
     switch (mSource)
     {
     case Source::All:
-        return "All";
+        return Tr("common.all");
     case Source::Library:
-        return "Library";
+        return Tr("common.library");
     case Source::Favourites:
-        return "Favourites";
+        return Tr("common.favourites");
     case Source::SavedFilter:
         return mSavedName;
     case Source::AllFolders:
-        return "All folders";
+        return Tr("common.allFolders");
     default:
 
         if (const auto root = Root())
@@ -597,7 +600,7 @@ std::string ModelsIrsPage::SourceLabel() const
             return root->label;
         }
 
-        return "Folder";
+        return Tr("common.folder");
     }
 }
 
@@ -612,12 +615,12 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
         const auto favourites = std::count_if(all.begin(), all.end(), [this](const lm::Item& item) {
             return IsResourceFavorite(s.mState, item.resource->id);
         });
-        items.push_back({"All (" + mi::Grouped(mi::AggregatedTotalCount(s.mState)) + ")", mSource == Source::All, false,
-                         [this] { SetSource(Source::All); }});
-        items.push_back({"Library", false, true, {}});
-        items.push_back({"All library (" + mi::Grouped(static_cast<std::int64_t>(all.size())) + ")",
+        items.push_back({Tr("library.all", {{"state", mi::Grouped(mi::AggregatedTotalCount(s.mState))}}),
+                         mSource == Source::All, false, [this] { SetSource(Source::All); }});
+        items.push_back({Tr("common.library"), false, true, {}});
+        items.push_back({Tr("library.allLibrary", {{"count", mi::Grouped(static_cast<std::int64_t>(all.size()))}}),
                          mSource == Source::Library, false, [this] { SetSource(Source::Library); }});
-        items.push_back({"Favourites (" + mi::Grouped(static_cast<std::int64_t>(favourites)) + ")",
+        items.push_back({Tr("common.favourites2", {{"count", mi::Grouped(static_cast<std::int64_t>(favourites))}}),
                          mSource == Source::Favourites, false, [this] { SetSource(Source::Favourites); }});
 
         for (const auto& saved :
@@ -628,9 +631,10 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
         }
     }
 
-    items.push_back({"Folders", false, true, {}});
+    items.push_back({Tr("common.folders"), false, true, {}});
     const auto& index = s.mState.localIndex;
-    items.push_back({index.known ? "All folders (" + mi::Grouped(index.totalEntries) + ")" : std::string("All folders"),
+    items.push_back({index.known ? Tr("common.allFolders2", {{"totalEntries", mi::Grouped(index.totalEntries)}})
+                                 : std::string(Tr("common.allFolders")),
                      mSource == Source::AllFolders, false, [this] { SetSource(Source::AllFolders); }});
 
     for (const auto& folder : mi::SavedFolders(s.mState.appSettings))
@@ -638,12 +642,12 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
         const bool away = mUnreachable.count(folder.id) > 0;
         MenuItem item{folder.label, mSource == Source::Folder && mRootId == folder.id, false,
                       [this, id = folder.id] { SetSource(Source::Folder, id); }};
-        item.subtitle = away ? "Drive not connected" : std::string();
+        item.subtitle = away ? Tr("library.driveNotConnected") : std::string();
         item.tooltip = folder.path;
         items.push_back(std::move(item));
     }
 
-    MenuItem add{"Add folder\xE2\x80\xA6", false, false, [this] { AddFolder(); }};
+    MenuItem add{Tr("common.addFolder"), false, false, [this] { AddFolder(); }};
     add.icon = "ui-folder-add";
     items.push_back(std::move(add));
 
@@ -653,14 +657,14 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
         if (const auto root = Root())
         {
             items.push_back({root->label, false, true, {}});
-            items.push_back({"Rescan", false, false, [this] {
+            items.push_back({Tr("common.rescan"), false, false, [this] {
                                  s.mSession.Commands().ReindexLocalFolders();
                                  EnsureData(true);
                              }});
             items.back().disabled = !s.mState.localIndex.maintenanceAvailable;
-            items.push_back({"Show in file manager", false, false,
+            items.push_back({Tr("library.showInFileManager"), false, false,
                              [this, path = root->path] { s.mSession.Commands().RevealFileInFolder(path); }});
-            items.push_back({"Remove from list\xE2\x80\xA6", false, false, [this, folder = *root] {
+            items.push_back({Tr("library.removeFromList"), false, false, [this, folder = *root] {
                                  s.mSession.View().post([this, folder, alive = std::weak_ptr<bool>(s.mAlive)] {
                                      if (alive.lock())
                                      {
@@ -674,7 +678,7 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
     {
         items.push_back({mSavedName, false, true, {}});
         items.push_back(
-            {"Delete this saved filter\xE2\x80\xA6", false, false, [this, name = mSavedName] {
+            {Tr("library.deleteThisSavedFilter2"), false, false, [this, name = mSavedName] {
                  s.mSession.View().post([this, name, alive = std::weak_ptr<bool>(s.mAlive)] {
                      if (!alive.lock())
                      {
@@ -682,7 +686,8 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
                      }
 
                      s.OpenConfirm(
-                         "Delete saved filter", "Delete the saved filter \"" + name + "\"?", "Delete", [this, name] {
+                         Tr("library.deleteSavedFilter"), Tr("library.deleteTheSavedFilter", {{"name", name}}),
+                         Tr("common.delete"), [this, name] {
                              auto filters = lm::ParseSavedFilters(
                                  s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
                              std::erase_if(filters, [&name](const lm::SavedFilter& f) { return f.name == name; });
@@ -698,11 +703,8 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
 void ModelsIrsPage::OpenFolderMenu(const SavedFolder& folder, el::rect anchor)
 {
     const auto remove = [this, folder] {
-        s.OpenConfirm("Remove from list",
-                      "Remove \"" + folder.label +
-                          "\" from your folders? Its files stay on disk, and anything added to "
-                          "your library stays in it.",
-                      "Remove", [this, folder] {
+        s.OpenConfirm(Tr("library.removeFromList2"), Tr("library.removeFromYourFoldersIts", {{"label", folder.label}}),
+                      Tr("common.remove"), [this, folder] {
                           auto folders = mi::SavedFolders(s.mState.appSettings);
                           std::erase_if(folders, [&folder](const SavedFolder& f) { return f.id == folder.id; });
                           auto& commands = s.mSession.Commands();
@@ -763,7 +765,7 @@ void ModelsIrsPage::OpenFolderMenu(const SavedFolder& folder, el::rect anchor)
         };
     };
     std::vector<MenuItem> items;
-    MenuItem rescan{"Rescan", false, false, [this, id = folder.id] {
+    MenuItem rescan{Tr("common.rescan"), false, false, [this, id = folder.id] {
                         s.mSession.Commands().ReindexLocalFolders();
 
                         if (mSource == Source::Folder && mRootId == id)
@@ -775,13 +777,13 @@ void ModelsIrsPage::OpenFolderMenu(const SavedFolder& folder, el::rect anchor)
     if (!s.mState.localIndex.maintenanceAvailable)
     {
         rescan.disabled = true;
-        rescan.tooltip = "Folders are scanned by the standalone app";
+        rescan.tooltip = Tr("library.foldersAreScannedByThe");
     }
 
     items.push_back(std::move(rescan));
-    items.push_back({"Show in file manager", false, false,
+    items.push_back({Tr("library.showInFileManager"), false, false,
                      [this, path = folder.path] { s.mSession.Commands().RevealFileInFolder(path); }});
-    items.push_back({"Remove from list\xE2\x80\xA6", false, false, later(remove)});
+    items.push_back({Tr("library.removeFromList"), false, false, later(remove)});
     s.OpenDropdown(anchor, std::move(items), 200.0f);
 }
 

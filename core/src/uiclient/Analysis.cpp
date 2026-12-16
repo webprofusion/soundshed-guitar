@@ -5,6 +5,7 @@
 
 #include "uiclient/Analysis.h"
 
+#include "uiclient/Strings.h"
 #include "uiclient/UiClient.h"
 
 namespace guitarfx::uiclient
@@ -192,7 +193,7 @@ void Analysis::OnIrAlignment(const nlohmann::json& reply)
 
     if (callback)
     {
-        callback(alignment, alignment ? std::string() : reply.value("error", std::string("The analysis failed")));
+        callback(alignment, alignment ? std::string() : reply.value("error", std::string(Tr("app.theAnalysisFailed"))));
     }
 }
 
@@ -264,7 +265,7 @@ void Analysis::OnIrAlignmentResponse(const nlohmann::json& reply)
 
     const auto response = ParseIrAlignmentResponse(reply);
     FinishAlignmentResponse(response,
-                            response ? std::string() : reply.value("error", std::string("No response came back")));
+                            response ? std::string() : reply.value("error", std::string(Tr("app.noResponseCameBack"))));
 }
 
 void Analysis::MatchSimpleCabToIr(const std::string& resourceId, MatchCallback callback)
@@ -295,7 +296,7 @@ void Analysis::OnSimpleCabMatch(const nlohmann::json& reply)
 
     if (reply.contains("error") || params == reply.end() || !params->is_object())
     {
-        callback(std::nullopt, reply.value("error", std::string("No match was found")));
+        callback(std::nullopt, reply.value("error", std::string(Tr("app.noMatchWasFound"))));
         return;
     }
 
@@ -386,7 +387,7 @@ void Analysis::Tick(double nowSeconds)
 
     if (mAlignmentResponseInFlight && nowSeconds - mAlignmentResponseSentAt >= kResponseTimeoutSeconds)
     {
-        FinishAlignmentResponse(std::nullopt, "The engine did not answer");
+        FinishAlignmentResponse(std::nullopt, Tr("common.theEngineDidNotAnswer"));
     }
 
     if (!mAlignmentId.empty() && nowSeconds - mAlignmentSentAt >= kToolTimeoutSeconds)
@@ -397,7 +398,7 @@ void Analysis::Tick(double nowSeconds)
 
         if (callback)
         {
-            callback(std::nullopt, "The engine did not answer");
+            callback(std::nullopt, Tr("common.theEngineDidNotAnswer"));
         }
     }
 
@@ -409,7 +410,7 @@ void Analysis::Tick(double nowSeconds)
 
         if (callback)
         {
-            callback(std::nullopt, "The engine did not answer");
+            callback(std::nullopt, Tr("common.theEngineDidNotAnswer"));
         }
     }
 }

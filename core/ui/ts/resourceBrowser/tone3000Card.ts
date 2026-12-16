@@ -8,6 +8,7 @@
 
 import { escapeHtml } from "../utils.js";
 import { Links } from "../generated/appConfig.js";
+import { tr, trHtml } from "../i18n.js";
 
 const TONE3000_ORIGIN = /^https:\/\/(www\.)?tone3000\.com\//;
 
@@ -50,21 +51,21 @@ export function renderTone3000Card(
   }
   const toneUrl = tone3000TonePageUrl(metadata);
   const imageUrl = httpsOnly(metadata.imageUrl);
-  const title = metadata.toneTitle?.trim() || metadata.groupName?.trim() || "Tone3000 tone";
+  const title = metadata.toneTitle?.trim() || metadata.groupName?.trim() || tr("common.tone3000Tone");
   const creator = metadata.creatorName?.trim() || metadata.authorUsername?.trim() || "";
   const modelName = metadata.modelName?.trim() || metadata.entryName?.trim() || "";
   const modelId = metadata.modelId?.trim() ?? "";
   const facts: string[] = [];
   if (!options.packLevel && (modelName || modelId)) {
     const id = modelId ? ` <span class="resource-browser-details-mono">#${escapeHtml(modelId)}</span>` : "";
-    facts.push(`<div>Model: ${escapeHtml(modelName || "unnamed")}${id}</div>`);
+    facts.push(`<div>${trHtml("tone3000.model", { modelName: escapeHtml(modelName || "unnamed"), value: id })}</div>`);
   }
-  facts.push(`<div>Tone: <span class="resource-browser-details-mono">#${escapeHtml(metadata.toneId.trim())}</span></div>`);
+  facts.push(`<div>${trHtml("tone3000.tone")} <span class="resource-browser-details-mono">#${escapeHtml(metadata.toneId.trim())}</span></div>`);
   if (metadata.licence?.trim()) {
-    facts.push(`<div>Licence: ${link(httpsOnly(metadata.licenceUrl), metadata.licence.trim())}</div>`);
+    facts.push(`<div>${trHtml("tone3000.licence", { licence: link(httpsOnly(metadata.licenceUrl), metadata.licence.trim()) })}</div>`);
   }
   if (metadata.tone3000MatchedBy === "contentHash") {
-    facts.push(`<div class="resource-browser-tone3000-card-note">Found by content hash</div>`);
+    facts.push(`<div class="resource-browser-tone3000-card-note">${trHtml("library.foundByContentHash")}</div>`);
   }
   const image = imageUrl
     ? `<img class="resource-browser-tone3000-card-image" src="${escapeHtml(imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
@@ -74,9 +75,9 @@ export function renderTone3000Card(
       ${image}
       <div class="resource-browser-tone3000-card-body">
         <div class="resource-browser-tone3000-card-title">${link(toneUrl, title)}</div>
-        ${creator ? `<div class="resource-browser-tone3000-card-creator">by ${link(httpsOnly(metadata.creatorUrl), creator)}</div>` : ""}
+        ${creator ? `<div class="resource-browser-tone3000-card-creator">${trHtml("common.by", { author: link(httpsOnly(metadata.creatorUrl), creator) })}</div>` : ""}
         <div class="resource-browser-tone3000-card-facts">${facts.join("")}</div>
-        ${toneUrl && !options.inAppOpen ? `<div class="resource-browser-tone3000-card-open">${link(toneUrl, "Open on tone3000.com ↗")}</div>` : ""}
+        ${toneUrl && !options.inAppOpen ? `<div class="resource-browser-tone3000-card-open">${link(toneUrl, tr("tone3000.openOnTone3000Com"))}</div>` : ""}
       </div>
     </div>
   `;

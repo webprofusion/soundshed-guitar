@@ -19,15 +19,15 @@ describe("truncateTagLabel", () => {
 
 describe("inferResourceOrigin", () => {
   it("classifies external local disk paths as Local, never Built-in", () => {
-    expect(inferResourceOrigin("D:/NAM/Marshall/JCM800.nam", {}, false)).toBe("Local");
-    expect(inferResourceOrigin("C:\\Audio\\IRs\\V30.wav", { provider: "local" }, false)).toBe("Local");
-    expect(inferResourceOrigin("D:/NAM/file.nam", { origin: "folder-browser" }, false)).toBe("Local");
+    expect(inferResourceOrigin("D:/NAM/Marshall/JCM800.nam", {}, false)).toBe("local");
+    expect(inferResourceOrigin("C:\\Audio\\IRs\\V30.wav", { provider: "local" }, false)).toBe("local");
+    expect(inferResourceOrigin("D:/NAM/file.nam", { origin: "folder-browser" }, false)).toBe("local");
   });
 
   it("classifies Tone3000, Imported (app data), and Built-in accurately", () => {
-    expect(inferResourceOrigin("/appdata/resources/content/a.nam", { provider: "tone3000" }, true)).toBe("Tone3000");
-    expect(inferResourceOrigin("/appdata/resources/content/b.nam", {}, true)).toBe("Imported");
-    expect(inferResourceOrigin("/install/resources/builtin.nam", { provider: "built-in" }, false)).toBe("Built-in");
+    expect(inferResourceOrigin("/appdata/resources/content/a.nam", { provider: "tone3000" }, true)).toBe("tone3000");
+    expect(inferResourceOrigin("/appdata/resources/content/b.nam", {}, true)).toBe("imported");
+    expect(inferResourceOrigin("/install/resources/builtin.nam", { provider: "built-in" }, false)).toBe("built-in");
   });
 });
 

@@ -4,6 +4,7 @@ import { CATEGORIES, DEFAULT_ICON, EFFECTS } from "./generated/effectPresentatio
 import type { SharedIconName } from "./generated/uiIcons.js";
 import { uiIcon } from "./uiIcon.js";
 import { escapeHtml } from "./utils.js";
+import { tr } from "./i18n.js";
 
 export type IconKey = SharedIconName;
 
@@ -28,7 +29,7 @@ export function getFxEffectIcon(effectType: string): string {
 
 export function getBadgeIcon(type: "resource" | "blend", titleOverride?: string): string {
   const icon = type === "resource" ? "ui-folder" : "flask";
-  const title = titleOverride ?? (type === "resource" ? "Requires resource" : "Custom blend");
+  const title = titleOverride ?? (type === "resource" ? tr("app.requiresResource") : tr("common.customBlend2"));
   return renderIcon(icon, "fx-badge-icon", title);
 }
 

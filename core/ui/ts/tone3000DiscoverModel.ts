@@ -9,6 +9,7 @@
 
 import type { Tone3000PublicUser, Tone3000Tone } from "./tone3000ApiTypes.js";
 import { isTone3000ResultsFresh } from "./tone3000BrowserCache.js";
+import { tr } from "./i18n.js";
 
 const STORAGE_KEY = "guitarfx.tone3000Discover.v1";
 
@@ -87,19 +88,19 @@ export function isTone3000IrTone(tone: Tone3000Tone): boolean {
 
 const GEAR_LABELS: Record<string, string> = {
   amp: "Amp",
-  "amp-cab": "Full rig",
-  "full-rig": "Full rig",
+  "amp-cab": tr("common.fullRig"),
+  "full-rig": tr("common.fullRig"),
   pedal: "Pedal",
   outboard: "Preamp",
-  cab: "Cab IR",
-  space: "Room IR",
+  cab: tr("common.cabIr"),
+  space: tr("tone3000.roomIr"),
   ir: "IR",
   experimental: "Experimental",
 };
 
 export function describeTone3000Gear(gear: string | null | undefined): string {
   const key = String(gear ?? "").toLowerCase();
-  return GEAR_LABELS[key] ?? (key ? key.charAt(0).toUpperCase() + key.slice(1) : "Tone");
+  return GEAR_LABELS[key] ?? (key ? key.charAt(0).toUpperCase() + key.slice(1) : tr("common.tone"));
 }
 
 function plural(count: number, noun: string): string {

@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../ts/bridge.js", () => ({ postMessage: vi.fn(), setAppSetting: vi.fn() }));
@@ -11,8 +9,8 @@ import { layoutDesigner } from "../ts/layoutDesigner.js";
 import type { EffectLayout, LayoutBackground } from "../ts/layoutTypes.js";
 import { EffectTypeRegistry } from "../ts/presetV2.js";
 import { uiState } from "../ts/state.js";
+import { readPagePart } from "./pageParts";
 
-const MODALS = path.resolve(__dirname, "../ui-components/modals");
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -48,8 +46,8 @@ function sentSaves(): Array<{ layoutId?: string; layout?: EffectLayout }> {
 describe("layout designer: nothing is lost by accident", () => {
   beforeAll(() => {
     document.body.innerHTML = [
-      fs.readFileSync(path.join(MODALS, "layout-designer-modal.html"), "utf8"),
-      fs.readFileSync(path.join(MODALS, "dialog-modal.html"), "utf8"),
+      readPagePart("modals/layout-designer-modal.html"),
+      readPagePart("modals/dialog-modal.html"),
     ].join("\n");
     initializeDialogModals();
     // The designer draws a control as the panel does, which draws only the effect's own parameters.

@@ -18,6 +18,7 @@ import { isPitchShiftRangeSetting, isPitchShiftType, reconcilePitchShiftParams, 
 import { refreshNodeParamVisibility } from "./paramVisibility.js";
 import { nodeParamKnobs } from "./state.js";
 import { refreshNodeVisualizations } from "./visualizations.js";
+import { tr } from "../../i18n.js";
 
 export { buildDefaultParamControlsHtml, formatParamLabel, isToggleParam } from "../../parameterControlMarkup.js";
 
@@ -164,13 +165,13 @@ export function bindNodeParamControls(node: GraphNode): void {
         // Handle standard toggle labels
         const valueLabel = input.closest(".node-param-group")?.querySelector(".node-param-value") as HTMLElement | null;
         if (valueLabel) {
-          valueLabel.textContent = input.checked ? "On" : "Off";
+          valueLabel.textContent = input.checked ? tr("common.on2") : tr("common.off");
         }
         
         // Handle mixer mute labels
         const muteLabel = input.closest(".mixer-input-header")?.querySelector(".mixer-mute-label") as HTMLElement | null;
         if (muteLabel) {
-          muteLabel.textContent = input.checked ? "Muted" : "Active";
+          muteLabel.textContent = input.checked ? tr("common.muted") : tr("common.active");
         }
 
         refreshNodeVisualizations(node);

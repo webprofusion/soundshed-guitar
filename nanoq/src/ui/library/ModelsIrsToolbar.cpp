@@ -5,6 +5,7 @@
 #include "config/AppConfig.generated.h"
 #include "ui/library/ModelsIrsPage.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ResourceIndex.h"
 
@@ -35,29 +36,33 @@ struct SortChoice
     bool libraryOnly;
 };
 
-constexpr SortChoice kSorts[] = {{"Name (A\xE2\x80\x93Z)", "name", false},
-                                 {"Newest first", "recent", false},
-                                 {"Largest first", "size", false},
-                                 {"Creator", "creator", true},
-                                 {"In use first", "used", true}};
+const auto& Sorts()
+{
+    static const SortChoice kSorts[] = {{Tr("common.nameAZ"), "name", false},
+                                        {Tr("library.newestFirst"), "recent", false},
+                                        {Tr("library.largestFirst"), "size", false},
+                                        {Tr("common.creator"), "creator", true},
+                                        {Tr("library.inUseFirst"), "used", true}};
+    return kSorts;
+}
 
 std::string StatusLabel(const std::string& status)
 {
-    return status == "used"           ? "In use"
-           : status == "unused"       ? "Unused"
-           : status == "missing"      ? "File not found"
-           : status == "inLibrary"    ? "In library"
-           : status == "notInLibrary" ? "Not in library"
-           : status == "offline"      ? "Drive not connected"
+    return status == "used"           ? Tr("common.inUse2")
+           : status == "unused"       ? Tr("common.unused")
+           : status == "missing"      ? Tr("library.fileNotFound")
+           : status == "inLibrary"    ? Tr("common.inLibrary")
+           : status == "notInLibrary" ? Tr("library.notInLibrary")
+           : status == "offline"      ? Tr("library.driveNotConnected")
                                       : std::string();
 }
 
 std::string SourceName(const std::string& source)
 {
-    return source == "built-in"   ? "Built-in"
-           : source == "local"    ? "Local"
+    return source == "built-in"   ? Tr("library.builtIn")
+           : source == "local"    ? Tr("library.local")
            : source == "tone3000" ? "Tone3000"
-           : source == "imported" ? "Imported"
+           : source == "imported" ? Tr("common.imported2")
                                   : source;
 }
 } // namespace
@@ -71,7 +76,7 @@ Ptr ModelsIrsPage::BuildToolbar()
 
     if (!mSearchBox)
     {
-        auto [element, box] = el::input_box("Search models and IRs\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+        auto [element, box] = el::input_box(Tr("library.searchModelsAndIrs"), Font(Weight::Regular), 1.0f);
         mSearchBox = box;
         mSearchElement = el::share(std::move(element));
 
@@ -96,15 +101,15 @@ Ptr ModelsIrsPage::BuildToolbar()
     const bool kindSet = mFilter.type != "all" || mFilter.category != "all";
     add(s.ToolSelect(
         mi::KindButtonLabel(mFilter.type, mFilter.category), kindSet, [this](el::rect anchor) { OpenKindMenu(anchor); },
-        0, "Kind"));
+        0, Tr("common.kind")));
 
     // Implied on Favourites, where it is not shown.
     if (mSource != Source::Favourites)
     {
         auto star = std::make_shared<IconButton>(theme, s.mIcons, "ui-star", IconButton::Look::Boxed);
         star->Size(30, 26).Lit(mFilter.favoritesOnly);
-        star->Tooltip(mFilter.favoritesOnly ? "Showing favourites only" : "Favourites only");
-        star->AccessName("Favourites only");
+        star->Tooltip(mFilter.favoritesOnly ? Tr("library.showingFavouritesOnly") : Tr("common.favouritesOnly"));
+        star->AccessName(Tr("common.favouritesOnly"));
         star->onClick = [this] {
             mFilter.favoritesOnly = !mFilter.favoritesOnly;
             ViewChanged();
@@ -113,12 +118,12 @@ Ptr ModelsIrsPage::BuildToolbar()
     }
 
     add(s.ToolSelect(
-        "Tags", !mFilter.tags.empty(), [this](el::rect anchor) { OpenTagsPanel(anchor); },
+        Tr("common.tags"), !mFilter.tags.empty(), [this](el::rect anchor) { OpenTagsPanel(anchor); },
         static_cast<int>(mFilter.tags.size())));
 
-    std::string sortLabel = kSorts[0].label;
+    std::string sortLabel = Sorts()[0].label;
 
-    for (const auto& sort : kSorts)
+    for (const auto& sort : Sorts())
     {
         if (mFilter.sort == sort.value && (library || !sort.libraryOnly))
         {
@@ -126,12 +131,13 @@ Ptr ModelsIrsPage::BuildToolbar()
         }
     }
 
-    add(s.ToolSelect(sortLabel, false, [this](el::rect anchor) { OpenSortMenu(anchor); }, 0, "Sort"));
-    add(s.ToolSelect("Filters", FiltersSet() > 0, [this](el::rect anchor) { OpenFiltersMenu(anchor); }, FiltersSet()));
+    add(s.ToolSelect(sortLabel, false, [this](el::rect anchor) { OpenSortMenu(anchor); }, 0, Tr("common.sort")));
+    add(s.ToolSelect(
+        Tr("common.filters"), FiltersSet() > 0, [this](el::rect anchor) { OpenFiltersMenu(anchor); }, FiltersSet()));
     auto more = std::make_shared<IconButton>(theme, s.mIcons, "ui-more", IconButton::Look::Boxed);
     more->Size(30, 26);
-    more->Tooltip("Tools");
-    more->AccessName("Tools");
+    more->Tooltip(Tr("common.tools"));
+    more->AccessName(Tr("common.tools"));
     more->onClick = [this, button = more.get()] { OpenToolsMenu(button->Bounds()); };
     add(more);
 
@@ -140,7 +146,8 @@ Ptr ModelsIrsPage::BuildToolbar()
 
     if (!s.mWide)
     {
-        source = s.ToolSelect(SourceLabel(), true, [this](el::rect anchor) { OpenSourceMenu(anchor); }, 0, "Source");
+        source = s.ToolSelect(
+            SourceLabel(), true, [this](el::rect anchor) { OpenSourceMenu(anchor); }, 0, Tr("common.source"));
     }
 
     auto count = Middle(mCountSlot);
@@ -283,12 +290,12 @@ void ModelsIrsPage::OpenSortMenu(el::rect anchor)
     std::vector<MenuItem> items;
     bool any = false;
 
-    for (const auto& sort : kSorts)
+    for (const auto& sort : Sorts())
     {
         any = any || (mFilter.sort == sort.value && (library || !sort.libraryOnly));
     }
 
-    for (const auto& sort : kSorts)
+    for (const auto& sort : Sorts())
     {
         if (sort.libraryOnly && !library)
         {
@@ -320,65 +327,68 @@ void ModelsIrsPage::OpenFiltersMenu(el::rect anchor)
     {
         if (mFilter.type != "ir")
         {
-            first.push_back({"Architecture", false, true, {}});
+            first.push_back({Tr("common.architecture"), false, true, {}});
 
-            for (const auto& [label, value] : {std::pair{"Any", "all"}, std::pair{"A1", "A1"}, std::pair{"A2", "A2"}})
+            for (const auto& [label, value] :
+                 {std::pair{Tr("common.any"), "all"}, std::pair{"A1", "A1"}, std::pair{"A2", "A2"}})
             {
                 first.push_back(choice(label, mFilter.architecture == value,
                                        [this, value = std::string(value)] { mFilter.architecture = value; }));
             }
         }
 
-        first.push_back({"Status", false, true, {}});
+        first.push_back({Tr("common.status"), false, true, {}});
 
-        for (const auto& [label, value] : {std::pair{"Any", "all"}, std::pair{"In use", "used"},
-                                           std::pair{"Unused", "unused"}, std::pair{"File not found", "missing"}})
+        for (const auto& [label, value] :
+             {std::pair{Tr("common.any"), "all"}, std::pair{Tr("common.inUse2"), "used"},
+              std::pair{Tr("common.unused"), "unused"}, std::pair{Tr("library.fileNotFound"), "missing"}})
         {
             first.push_back(
                 choice(label, mFilter.usage == value, [this, value = std::string(value)] { mFilter.usage = value; }));
         }
 
-        second.push_back({"Source", false, true, {}});
+        second.push_back({Tr("common.source"), false, true, {}});
 
         for (const char* value : {"all", "built-in", "local", "tone3000", "imported"})
         {
-            second.push_back(choice(std::string(value) == "all" ? std::string("Any") : SourceName(value),
+            second.push_back(choice(std::string(value) == "all" ? std::string(Tr("common.any")) : SourceName(value),
                                     mFilter.source == value,
                                     [this, value = std::string(value)] { mFilter.source = value; }));
         }
 
         const bool grouped = IsPackGroupingEnabled(s.mState);
-        third.push_back({"View", false, true, {}});
-        MenuItem packs{"Group packs", grouped, false, [this, grouped] {
+        third.push_back({Tr("library.view2"), false, true, {}});
+        MenuItem packs{Tr("common.groupPacks"), grouped, false, [this, grouped] {
                            // One setting, the slot dialog's too.
                            s.mSession.Commands().SetSetting(guitarfx::settings::kResourcesLibraryGroupPacks, !grouped);
                        }};
-        packs.tooltip = "Show the models of a pack under one header";
+        packs.tooltip = Tr("library.showTheModelsOfA");
         third.push_back(std::move(packs));
     }
     else
     {
-        first.push_back({"Status", false, true, {}});
+        first.push_back({Tr("common.status"), false, true, {}});
 
         for (const auto& [label, value] :
-             {std::pair{"Any", ""}, std::pair{"In library", "inLibrary"}, std::pair{"Not in library", "notInLibrary"}})
+             {std::pair{Tr("common.any"), ""}, std::pair{Tr("common.inLibrary"), "inLibrary"},
+              std::pair{Tr("library.notInLibrary"), "notInLibrary"}})
         {
             first.push_back(
                 choice(label, mFolderStatus == value, [this, value = std::string(value)] { mFolderStatus = value; }));
         }
     }
 
-    third.push_back({"Filters", false, true, {}});
+    third.push_back({Tr("common.filters"), false, true, {}});
 
     if (library)
     {
-        MenuItem save{"Save these filters\xE2\x80\xA6", false, false, [this] { SaveFilters(); }};
+        MenuItem save{Tr("library.saveTheseFilters2"), false, false, [this] { SaveFilters(); }};
         save.disabled = !lm::IsFilterActive(EffectiveFilter());
-        save.tooltip = save.disabled ? "Nothing is filtered" : "Keep this search and these filters on the left";
+        save.tooltip = save.disabled ? Tr("library.nothingIsFiltered") : Tr("library.keepThisSearchAndThese");
         third.push_back(std::move(save));
     }
 
-    MenuItem reset{"Reset", false, false, [this] { ResetFilters(); }};
+    MenuItem reset{Tr("common.reset"), false, false, [this] { ResetFilters(); }};
     reset.disabled = !AnythingFiltered();
     third.push_back(std::move(reset));
 
@@ -399,10 +409,10 @@ void ModelsIrsPage::SaveFilters()
 {
     const auto filter = EffectiveFilter();
     Shell::PromptOptions options;
-    options.message = "Kept on the left: " + lm::DescribeFilter(filter);
-    options.placeholder = "Name";
-    s.PostPrompt("Save these filters", mSource == Source::SavedFilter ? mSavedName : std::string(), "Save", options,
-                 [this, filter](const std::string& entered) {
+    options.message = Tr("library.keptOnTheLeft", {{"filter", lm::DescribeFilter(filter)}});
+    options.placeholder = Tr("common.name");
+    s.PostPrompt(Tr("library.saveTheseFilters"), mSource == Source::SavedFilter ? mSavedName : std::string(),
+                 Tr("common.save"), options, [this, filter](const std::string& entered) {
                      const auto name = lm::SavedFilterName(entered);
 
                      if (name.empty())
@@ -428,7 +438,7 @@ void ModelsIrsPage::SaveFilters()
                          }
                      }
 
-                     s.ShowToast("Filters saved", mSavedName, false);
+                     s.ShowToast(Tr("library.filtersSaved"), mSavedName, false);
                      Refresh(kRail | kToolbar);
                  });
 }
@@ -493,7 +503,8 @@ void ModelsIrsPage::OpenTagsPanel(el::rect anchor)
 
         if (rows.empty())
         {
-            auto none = std::make_shared<Text>(s.mTheme, panel->tags.empty() ? "No tags yet" : "No tag matches", 11.5f);
+            auto none = std::make_shared<Text>(
+                s.mTheme, panel->tags.empty() ? Tr("library.noTagsYet2") : Tr("library.noTagMatches"), 11.5f);
             none->Colour(s.mTheme.TextMuted());
             rows.push_back(Pad(10, 8, 10, 8, none));
         }
@@ -501,7 +512,7 @@ void ModelsIrsPage::OpenTagsPanel(el::rect anchor)
         Fill(*panel->list, VScroll(Col(rows)));
     };
     fill();
-    auto [element, box] = el::input_box("Search tags\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+    auto [element, box] = el::input_box(Tr("library.searchTags"), Font(Weight::Regular), 1.0f);
     box->on_text = [this, panel, fill](std::string_view typed) {
         panel->query = std::string(typed);
         fill();
@@ -511,7 +522,7 @@ void ModelsIrsPage::OpenTagsPanel(el::rect anchor)
     auto search = Over(PadXY(10, 0, Middle(el::share(std::move(element)))),
                        el::share(Surface(s.mTheme.Input(), s.mTheme.Border(), 6.0f)));
     auto manage = std::make_shared<Button>(
-        s.mTheme, "Manage tags\xE2\x80\xA6",
+        s.mTheme, Tr("common.manageTags"),
         [this] {
             s.CloseDropdown();
             s.mSession.View().post([this, alive = std::weak_ptr<bool>(s.mAlive)] {
@@ -557,8 +568,8 @@ void ModelsIrsPage::OpenToolsMenu(el::rect anchor)
 
     if (library || AllSource())
     {
-        MenuItem import{"Import files\xE2\x80\xA6", false, false, later([this] { ImportFiles(); })};
-        import.tooltip = "Add a model (.nam) or an IR (.wav) to your library";
+        MenuItem import{Tr("library.importFiles"), false, false, later([this] { ImportFiles(); })};
+        import.tooltip = Tr("library.addAModelNamOr");
         items.push_back(std::move(import));
     }
 
@@ -566,7 +577,7 @@ void ModelsIrsPage::OpenToolsMenu(el::rect anchor)
 
     if (index.maintenanceAvailable || !index.known)
     {
-        MenuItem rescan{index.running ? "Scanning\xE2\x80\xA6" : "Rescan folders", false, false, [this] {
+        MenuItem rescan{index.running ? Tr("common.scanning") : Tr("library.rescanFolders"), false, false, [this] {
                             s.mSession.Commands().ReindexLocalFolders();
                             s.mSession.Commands().GetLocalIndexStatus();
                         }};
@@ -575,7 +586,7 @@ void ModelsIrsPage::OpenToolsMenu(el::rect anchor)
     }
     else
     {
-        MenuItem scanned{"Folders are scanned by the standalone app", false, false, {}};
+        MenuItem scanned{Tr("library.foldersAreScannedByThe"), false, false, {}};
         scanned.disabled = true;
         items.push_back(std::move(scanned));
     }
@@ -589,24 +600,22 @@ void ModelsIrsPage::OpenToolsMenu(el::rect anchor)
             const auto batch = std::min<std::size_t>(files.size(), FolderToneLookup::kBatch);
             const auto totalText = mi::Grouped(static_cast<std::int64_t>(files.size()));
             const std::string label =
-                files.size() > batch ? "Identify on Tone3000 (next " + std::to_string(batch) + " of " + totalText + ")"
-                                     : "Identify on Tone3000 (" + totalText + ")";
+                files.size() > batch ? Tr("library.identifyOnTone3000NextOf", {{"batch", batch}, {"count", totalText}})
+                                     : Tr("library.identifyOnTone30002", {{"count", totalText}});
             MenuItem identify{label, false, false, later([this] { IdentifyOnTone3000(FilesToIdentify()); })};
             identify.disabled = s.mSession.FolderLookup().Running();
-            identify.tooltip = "Find the Tone3000 models these files are, by their content";
+            identify.tooltip = Tr("library.findTheTone3000ModelsThese");
             items.push_back(std::move(identify));
         }
     }
 
     if (index.missingLocations > 0)
     {
-        items.push_back({"Remove not-found entries (" + mi::Grouped(index.missingLocations) + ")\xE2\x80\xA6", false,
-                         false, later([this, count = index.missingLocations] {
-                             s.OpenConfirm("Remove not-found entries",
-                                           "Remove the " + mi::Grouped(count) +
-                                               " index entries whose files are not found? Their tags and Tone3000 "
-                                               "matches are forgotten. No file is touched.",
-                                           "Remove", [this] {
+        items.push_back({Tr("library.removeNotFoundEntries", {{"notFound", mi::Grouped(index.missingLocations)}}),
+                         false, false, later([this, count = index.missingLocations] {
+                             s.OpenConfirm(Tr("library.removeNotFoundEntries2"),
+                                           Tr("library.removeTheIndexEntriesWhose", {{"count", mi::Grouped(count)}}),
+                                           Tr("common.remove"), [this] {
                                                s.mSession.Commands().RemoveMissingLocalIndexEntries();
                                                s.mSession.Commands().GetLocalIndexStatus();
                                                EnsureData(true);
@@ -620,21 +629,23 @@ void ModelsIrsPage::OpenToolsMenu(el::rect anchor)
 
         if (stats.count > 0)
         {
-            items.push_back({"Remove unused (" + mi::Grouped(static_cast<std::int64_t>(stats.count)) + ", " +
-                                 FormatBytes(static_cast<std::int64_t>(stats.bytes)) + ")\xE2\x80\xA6",
-                             false, false, later([this, anchor] { RemoveUnused(anchor); })});
+            items.push_back(
+                {Tr("library.removeUnused3", {{"count", mi::Grouped(static_cast<std::int64_t>(stats.count))},
+                                              {"bytes", FormatBytes(static_cast<std::int64_t>(stats.bytes))}}),
+                 false, false, later([this, anchor] { RemoveUnused(anchor); })});
         }
     }
 
-    items.push_back({"Manage tags\xE2\x80\xA6", false, false, later([this] { OpenTagManager(); })});
+    items.push_back({Tr("common.manageTags"), false, false, later([this] { OpenTagManager(); })});
 
     if (LibraryOn())
     {
-        MenuItem stored{"Stored by the app: " +
-                            FormatBytes(static_cast<std::int64_t>(state.resourceStorage.appDataTotalBytes)),
-                        false,
-                        false,
-                        {}};
+        MenuItem stored{
+            Tr("library.storedByTheApp",
+               {{"totalBytes", FormatBytes(static_cast<std::int64_t>(state.resourceStorage.appDataTotalBytes))}}),
+            false,
+            false,
+            {}};
         stored.disabled = true;
         items.push_back(std::move(stored));
     }
@@ -650,7 +661,7 @@ Ptr ModelsIrsPage::BuildChips()
     std::vector<Ptr> chips;
     const auto add = [this, &chips](const std::string& label, std::function<void()> remove, bool warn = false) {
         auto chip = std::make_shared<FilterChip>(s.mTheme, s.mIcons, label, true, warn);
-        chip->Tooltip("Remove this filter");
+        chip->Tooltip(Tr("library.removeThisFilter"));
         chip->onClick = [this, remove = std::move(remove)] {
             remove();
             ViewChanged();
@@ -661,7 +672,7 @@ Ptr ModelsIrsPage::BuildChips()
 
     if (!mCopiesKey.empty())
     {
-        add("Copies of " + mCopiesName, [this] {
+        add(Tr("library.copiesOf", {{"name", mCopiesName}}), [this] {
             mCopiesKey.clear();
             mCopiesName.clear();
         });
@@ -698,7 +709,7 @@ Ptr ModelsIrsPage::BuildChips()
     {
         const bool problem = mFolderStatus == "missing" || mFolderStatus == "offline";
         add(
-            mFolderStatus == "missing" ? std::string("Not found") : StatusLabel(mFolderStatus),
+            mFolderStatus == "missing" ? std::string(Tr("library.notFound")) : StatusLabel(mFolderStatus),
             [this] { mFolderStatus.clear(); }, problem);
     }
 
@@ -707,7 +718,7 @@ Ptr ModelsIrsPage::BuildChips()
         return VGap(0); // an empty slot must not stretch
     }
 
-    auto clear = std::make_shared<FilterChip>(s.mTheme, s.mIcons, "Clear all", false);
+    auto clear = std::make_shared<FilterChip>(s.mTheme, s.mIcons, Tr("common.clearAll"), false);
     clear->onClick = [this] {
         ClearChips();
         ViewChanged();
@@ -749,8 +760,8 @@ Ptr ModelsIrsPage::BuildPath()
             root ? mi::Breadcrumb(mFolderPath, *root) : std::vector<std::pair<std::string, std::string>>{};
         auto up = std::make_shared<IconButton>(theme, s.mIcons, "ui-arrow-up", IconButton::Look::Boxed);
         up->Size(28, 24);
-        up->Tooltip("Up to the folder this is in");
-        up->AccessName("Up");
+        up->Tooltip(Tr("library.upToTheFolderThis"));
+        up->AccessName(Tr("common.up"));
 
         if (crumbs.size() > 1)
         {
@@ -807,7 +818,7 @@ Ptr ModelsIrsPage::BuildPath()
     }
     else
     {
-        auto every = std::make_shared<Text>(theme, "Every file in your saved folders", 11.5f);
+        auto every = std::make_shared<Text>(theme, Tr("library.everyFileInYourSaved"), 11.5f);
         every->Colour(theme.TextMuted());
         row.push_back(Stretch(Middle(every), 1.0));
     }
@@ -830,17 +841,17 @@ Ptr ModelsIrsPage::BuildPath()
         if (index.missingLocations > 0 && mFolderStatus != "missing")
         {
             problem(mi::Grouped(index.missingLocations) + " not found", "missing",
-                    "Files the index knows that are no longer where they were. Show them.");
+                    Tr("library.filesTheIndexKnowsThat"));
         }
 
         if (index.offlineLocations > 0 && mFolderStatus != "offline")
         {
-            problem("Drive not connected", "offline", "Files on a drive that is not connected. Show them.");
+            problem(Tr("library.driveNotConnected"), "offline", Tr("library.filesOnADriveThat"));
         }
     }
     else if (mUnreachable.count(mRootId) > 0 && mFolderStatus != "offline")
     {
-        problem("Drive not connected", "offline", "This folder cannot be read. Show what the index knows of it.");
+        problem(Tr("library.driveNotConnected"), "offline", Tr("library.thisFolderCannotBeReadShow"));
     }
 
     return Pad(0, 6, 0, 0, FixedHeight(28, Row(row)));

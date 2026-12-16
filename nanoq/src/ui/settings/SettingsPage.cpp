@@ -20,6 +20,7 @@
 
 #include "IPluginHost.h"
 #include "Paths.h"
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ParamFormat.h"
 #include "uiclient/Tone3000.h"
@@ -142,7 +143,8 @@ Ptr Shell::BuildSettingsPage()
     auto& commands = mSession.Commands();
     const bool standalone = mState.environment.audioDeviceSettings;
     // As Soundshed Guitar's native editor, this is Soundshed Guitar.
-    const std::string productName = mState.environment.nativeEditor ? "Soundshed Guitar" : "Soundshed Nano Q";
+    const std::string productName =
+        mState.environment.nativeEditor ? Tr("common.soundshedGuitar") : Tr("app.soundshedNanoQ");
 
     // ── The sections ──
     // Settings > Library holds behind-the-scenes admin tools (Composites, Blends, Layouts).
@@ -157,17 +159,17 @@ Ptr Shell::BuildSettingsPage()
         mSettingsSection = SettingsSection::General;
     }
 
-    std::vector<std::pair<const char*, SettingsSection>> sections{{"General", SettingsSection::General},
-                                                                  {"Audio & MIDI", SettingsSection::Audio},
-                                                                  {"DSP Performance", SettingsSection::Dsp},
-                                                                  {"User Interface", SettingsSection::Ui}};
+    std::vector<std::pair<const char*, SettingsSection>> sections{{Tr("common.general"), SettingsSection::General},
+                                                                  {Tr("settings.audioMidi"), SettingsSection::Audio},
+                                                                  {Tr("settings.dspPerformance"), SettingsSection::Dsp},
+                                                                  {Tr("settings.userInterface"), SettingsSection::Ui}};
 
     if (mSettingsLibraryShown)
     {
-        sections.emplace_back("Collections", SettingsSection::Library);
+        sections.emplace_back(Tr("settings.collections"), SettingsSection::Library);
     }
 
-    sections.emplace_back("Help", SettingsSection::Help);
+    sections.emplace_back(Tr("settings.help"), SettingsSection::Help);
     SectionNav nav;
 
     for (const auto& [label, which] : sections)
@@ -344,27 +346,28 @@ Ptr Shell::BuildSettingsPage()
     switch (mSettingsSection)
     {
     case SettingsSection::General: {
-        heading("Software Updates");
-        beginCard("Current Version");
-        row(productName.c_str(),
-            Row({Middle(std::make_shared<ReadOnlyField>(
-                     mTheme, mState.environment.version.empty() ? std::string("Unknown") : mState.environment.version)),
-                 Stretch()}));
+        heading(Tr("settings.softwareUpdates"));
+        beginCard(Tr("settings.currentVersion"));
+        row(productName.c_str(), Row({Middle(std::make_shared<ReadOnlyField>(
+                                          mTheme, mState.environment.version.empty() ? std::string(Tr("common.unknown"))
+                                                                                     : mState.environment.version)),
+                                      Stretch()}));
         endCard();
-        beginCard("App Updates");
+        beginCard(Tr("settings.appUpdates"));
         toggle(
-            "Check for updates on startup",
+            Tr("settings.checkForUpdatesOnStartup"),
             [boolOr] {
                 return boolOr(guitarfx::settings::kAppUpdateCheckEnabled,
                               guitarfx::settings::kAppUpdateCheckEnabledDefault);
             },
             setBool(guitarfx::settings::kAppUpdateCheckEnabled));
-        describe("Automatically checks if a new version of " + productName + " is available.");
+        describe(Tr("settings.automaticallyChecksIfANewVersion", {{"productName", productName}}));
 
         if (mUpdate)
         {
-            card.push_back(FixedHeight(
-                44, button("Version " + mUpdate->version + " is available...", [this] { OpenUpdateDialog(); }, true)));
+            card.push_back(FixedHeight(44, button(
+                                               Tr("settings.versionIsAvailable", {{"latestVersion", mUpdate->version}}),
+                                               [this] { OpenUpdateDialog(); }, true)));
         }
 
         endCard();
@@ -372,7 +375,7 @@ Ptr Shell::BuildSettingsPage()
         if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Tone3000))
         {
             heading("Tone3000");
-            beginCard("Tone3000 Account");
+            beginCard(Tr("settings.tone3000Account"));
             auto& tones = mSession.Tones();
             const bool signedIn = tones.Tone3000SignedIn();
             const bool pending = tones.Tone3000SignInPending();
@@ -381,48 +384,47 @@ Ptr Shell::BuildSettingsPage()
             if (signedIn)
             {
                 auto signOut = std::make_shared<Button>(
-                    mTheme, "Sign out",
+                    mTheme, Tr("common.signOut2"),
                     [this] {
                         mSession.Tones().SignOutTone3000();
                         Mark(kPage);
                     },
                     Button::Style::Plain);
                 signOut->MinWidth(110).TextSize(metrics::kSmallText);
-                row("Account", Row({Middle(FixedHeight(32, signOut)), Stretch()}));
-                describe(username.empty() ? "Signed in to Tone3000. Favourites enabled."
-                                          : "Signed in as @" + username + ". Favourites enabled.");
+                row(Tr("common.account"), Row({Middle(FixedHeight(32, signOut)), Stretch()}));
+                describe(username.empty() ? Tr("tone3000.signedInToTone3000Favourites")
+                                          : Tr("tone3000.signedInAsFavouritesEnabled", {{"username", username}}));
             }
             else if (pending)
             {
                 auto cancelBtn = std::make_shared<Button>(
-                    mTheme, "Cancel",
+                    mTheme, Tr("common.cancel"),
                     [this] {
                         mSession.Tones().CancelTone3000SignIn();
                         Mark(kPage);
                     },
                     Button::Style::Plain);
                 cancelBtn->MinWidth(110).TextSize(metrics::kSmallText);
-                row("Account", Row({Middle(FixedHeight(32, cancelBtn)), Stretch()}));
-                describe("Waiting for browser sign-in to complete...");
+                row(Tr("common.account"), Row({Middle(FixedHeight(32, cancelBtn)), Stretch()}));
+                describe(Tr("settings.waitingForBrowserSignIn"));
             }
             else
             {
                 auto signIn = std::make_shared<Button>(
-                    mTheme, "Sign in with Tone3000",
+                    mTheme, Tr("common.signInWithTone3000"),
                     [this] {
                         mSession.Tones().StartTone3000SignIn();
                         Mark(kPage);
                     },
                     Button::Style::Primary);
                 signIn->MinWidth(180).TextSize(metrics::kSmallText);
-                row("Account", Row({Middle(FixedHeight(32, signIn)), Stretch()}));
-                describe(!tones.Tone3000OAuthError().empty()
-                             ? tones.Tone3000OAuthError()
-                             : "Not signed in. sign in with Tone3000 to view your Favourites.");
+                row(Tr("common.account"), Row({Middle(FixedHeight(32, signIn)), Stretch()}));
+                describe(!tones.Tone3000OAuthError().empty() ? tones.Tone3000OAuthError()
+                                                             : Tr("settings.notSignedInSignIn"));
             }
 
             auto check = std::make_shared<Button>(
-                mTheme, "Check API Health",
+                mTheme, Tr("settings.checkApiHealth"),
                 [this] {
                     if (mTone3000HealthChecking)
                     {
@@ -430,7 +432,7 @@ Ptr Shell::BuildSettingsPage()
                     }
 
                     mTone3000HealthChecking = true;
-                    mTone3000Health = "API health: checking...";
+                    mTone3000Health = Tr("tone3000.apiHealthChecking");
                     Mark(kPage);
                     mSession.Tones().CheckTone3000Health(
                         [this, alive = std::weak_ptr<bool>(mAlive)](const std::string& health) {
@@ -444,7 +446,7 @@ Ptr Shell::BuildSettingsPage()
                 },
                 Button::Style::Plain);
             check->MinWidth(160).TextSize(metrics::kSmallText).Enabled(!mTone3000HealthChecking);
-            row("Soundshed API Health", Row({Middle(FixedHeight(32, check)), Stretch()}));
+            row(Tr("settings.soundshedApiHealth"), Row({Middle(FixedHeight(32, check)), Stretch()}));
             describe(mTone3000Health);
 
             endCard();
@@ -456,40 +458,40 @@ Ptr Shell::BuildSettingsPage()
         const bool showRiffLib = guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary);
 
         // Library Indexing is under it whatever is switched off.
-        heading("Library");
+        heading(Tr("common.library"));
 
         if (showResourceLib)
         {
-            beginCard("Export Presets & Blends");
+            beginCard(Tr("settings.exportPresetsBlends"));
             {
                 auto export_ = std::make_shared<Button>(
-                    mTheme, "Export Library", [this, &commands] { commands.ExportLibraryArchive(mLibraryExportAll); },
-                    Button::Style::Plain);
+                    mTheme, Tr("settings.exportLibrary"),
+                    [this, &commands] { commands.ExportLibraryArchive(mLibraryExportAll); }, Button::Style::Plain);
                 export_->TextSize(metrics::kSmallText);
                 auto kind = std::make_shared<Text>(mTheme, ".soundshed-library.zip", metrics::kSmallText);
                 kind->Colour(mTheme.TextSecondary());
-                row("Resources", Row({picker(
-                                          "Resources", {"Only resources used by presets", "All resources in library"},
-                                          [this] { return mLibraryExportAll ? 1 : 0; },
-                                          [this](int i) { mLibraryExportAll = i == 1; }),
-                                      HGap(8), Middle(FixedHeight(32, export_)), HGap(8), Middle(kind), Stretch()}));
+                row(Tr("settings.resources"),
+                    Row({picker(
+                             Tr("settings.resources"),
+                             {Tr("settings.onlyResourcesUsedByPresets"), Tr("settings.allResourcesInLibrary")},
+                             [this] { return mLibraryExportAll ? 1 : 0; },
+                             [this](int i) { mLibraryExportAll = i == 1; }),
+                         HGap(8), Middle(FixedHeight(32, export_)), HGap(8), Middle(kind), Stretch()}));
             }
-            describe("Exports your presets and every blend, plus IR/NAM files from the library based on the selected "
-                     "scope.");
+            describe(Tr("settings.exportsYourPresetsAndEvery"));
             endCard();
         }
 
         // Active indexing (the engine's kActiveIndexingSettingKey): only the standalone scans.
-        beginCard("Library Indexing");
+        beginCard(Tr("settings.libraryIndexing"));
         toggle(
-            "Active indexing",
+            Tr("settings.activeIndexing"),
             [boolOr] {
                 return boolOr(guitarfx::settings::kResourcesFolderBrowserActiveIndexing,
                               guitarfx::settings::kResourcesFolderBrowserActiveIndexingDefault);
             },
             setBool(guitarfx::settings::kResourcesFolderBrowserActiveIndexing));
-        describe("Checks your model and IR folders for added, changed and removed files every few seconds while "
-                 "the standalone app is open. When off, folders are scanned at startup and when you choose Rescan.");
+        describe(Tr("settings.checksYourModelAndIr"));
         endCard();
 
         if (showRiffLib)
@@ -522,7 +524,7 @@ Ptr Shell::BuildSettingsPage()
 
                 if (path.empty())
                 {
-                    ShowToast("Riff Library path is required", {}, true);
+                    ShowToast(Tr("riffs.riffLibraryPathIsRequired"), {}, true);
                     return;
                 }
 
@@ -533,30 +535,30 @@ Ptr Shell::BuildSettingsPage()
                 return true;
             };
 
-            auto setBtn = std::make_shared<Button>(mTheme, "Set Path", setPath, Button::Style::Primary);
+            auto setBtn = std::make_shared<Button>(mTheme, Tr("common.setPath"), setPath, Button::Style::Primary);
             setBtn->MinWidth(84).TextSize(metrics::kSmallText);
             auto refreshBtn = std::make_shared<Button>(
-                mTheme, "Refresh", [this] { mSession.Commands().GetRiffLibrary(); }, Button::Style::Plain);
+                mTheme, Tr("common.refresh"), [this] { mSession.Commands().GetRiffLibrary(); }, Button::Style::Plain);
             refreshBtn->MinWidth(76).TextSize(metrics::kSmallText);
 
-            beginCard("Riff Library Storage");
-            row("Library Path",
+            beginCard(Tr("settings.riffLibraryStorage"));
+            row(Tr("settings.libraryPath"),
                 Row({FixedWidth(std::max(180.0f, textWidth - labelWidth - 180.0f),
                                 Middle(FixedHeight(32, Rounded(mTheme.Tertiary(), 4.0f, mRiffPathField)))),
                      HGap(8), Middle(FixedHeight(32, setBtn)), HGap(8), Middle(FixedHeight(32, refreshBtn)),
                      Stretch()}));
-            describe("Sets where riff takes and riff metadata are stored on disk.");
+            describe(Tr("settings.setsWhereRiffTakesAnd"));
             endCard();
         }
 
         break;
     }
     case SettingsSection::Audio: {
-        heading("Audio & MIDI");
+        heading(Tr("settings.audioMidi"));
 
         // The devices are the standalone app's (DevicePage.cpp); in a plugin the host sets them.
         // The Signal Path Test is under them in both.
-        beginCard("Audio Device");
+        beginCard(Tr("common.audioDevice"));
 
         if (standalone)
         {
@@ -564,55 +566,50 @@ Ptr Shell::BuildSettingsPage()
         }
         else
         {
-            describe("The host chooses the audio device. The standalone app has its own device settings here.");
+            describe(Tr("settings.theHostChoosesTheAudio"));
         }
 
-        row("Signal Path Test", button("Run Signal Path Test", [&commands] { commands.RunSignalPathTest(); }), 44.0f);
+        row(Tr("common.signalPathTest"),
+            button(Tr("settings.runSignalPathTest"), [&commands] { commands.RunSignalPathTest(); }), 44.0f);
         endCard();
 
         if (standalone && mState.device.known)
         {
-            beginCard("MIDI Devices");
+            beginCard(Tr("common.midiDevices"));
             card.push_back(BuildDeviceSection(true));
             endCard();
         }
 
-        beginCard("Signal Path");
+        beginCard(Tr("common.signalPath"));
         toggle(
-            "Show Effect Channels Choice",
+            Tr("midi.showEffectChannelsChoice"),
             [boolOr] {
                 return boolOr(guitarfx::settings::kAudioSignalPathChannelModeControl,
                               guitarfx::settings::kAudioSignalPathChannelModeControlDefault);
             },
             setBool(guitarfx::settings::kAudioSignalPathChannelModeControl));
-        describe("Adds a Channels choice to each effect's header: Follow takes the stereo or mono signal it is "
-                 "given, Mono folds a stereo input to one channel and runs the effect mono, at half the CPU.");
+        describe(Tr("midi.addsAChannelsChoiceTo"));
         endCard();
         break;
     }
     case SettingsSection::Dsp: {
-        heading("DSP Performance");
+        heading(Tr("settings.dspPerformance"));
         page.push_back(BuildDspFigures());
         page.push_back(VGap(4));
         {
-            auto p =
-                std::make_shared<Paragraph>(mTheme,
-                                            "DSP Load is the share of the audio thread's time per block (typically "
-                                            "one core), not your whole CPU. Peak Load is the worst block lately.",
-                                            textWidth + 32.0f, 11.5f);
+            auto p = std::make_shared<Paragraph>(mTheme, Tr("settings.dspLoadIsTheShare"), textWidth + 32.0f, 11.5f);
             p->Colour(mTheme.TextSecondary());
             page.push_back(Row({el::share(el::hold_any(p)), Stretch()}));
         }
         page.push_back(VGap(10));
-        page.push_back(BuildSettingsTabs({"Diagnostics", "Processing", "Levels & Switching"}, mDspSettingsTab));
+        page.push_back(BuildSettingsTabs(
+            {Tr("common.diagnostics"), Tr("settings.processing"), Tr("settings.levelsSwitching")}, mDspSettingsTab));
         page.push_back(VGap(12));
 
         if (mDspSettingsTab == 0)
         {
             {
-                auto p = std::make_shared<Paragraph>(mTheme,
-                                                     "Signal levels, headroom and clipping, reported continuously for "
-                                                     "the chain's input and output and for each node.",
+                auto p = std::make_shared<Paragraph>(mTheme, Tr("settings.signalLevelsHeadroomAndClipping"),
                                                      textWidth + 32.0f, 11.5f);
                 p->Colour(mTheme.TextSecondary());
                 page.push_back(Row({el::share(el::hold_any(p)), Stretch()}));
@@ -624,7 +621,7 @@ Ptr Shell::BuildSettingsPage()
         }
         else if (mDspSettingsTab == 1)
         {
-            beginCard("Processing");
+            beginCard(Tr("settings.processing"));
             {
                 // The standalone app and the plugins keep their own choice, as in the web UI.
                 const char* key = mState.environment.standalone
@@ -633,31 +630,24 @@ Ptr Shell::BuildSettingsPage()
                 // On by default in the standalone app only, as the engine has it (SettingsKeys.h).
                 const bool byDefault = mState.environment.standalone;
                 toggle(
-                    "Use Multiple CPU Cores", [boolOr, key, byDefault] { return boolOr(key, byDefault); },
+                    Tr("settings.useMultipleCpuCores"), [boolOr, key, byDefault] { return boolOr(key, byDefault); },
                     setBool(key));
-                describe("Spreads heavy chains (stereo NAM and IR, split chains, several presets at once) over extra "
-                         "helper threads. On by default in the standalone app. Off by default in a DAW, which "
-                         "already shares its tracks across your cores: there the extra threads compete with it and "
-                         "can cause crackles. The standalone app and the plugin keep separate settings, and the "
-                         "plugin's applies to every instance.");
+                describe(Tr("settings.spreadsHeavyChainsStereoNam"));
             }
             toggle(
-                "Fast NAM Engine",
+                Tr("settings.fastNamEngine"),
                 [boolOr] {
                     return boolOr(guitarfx::settings::kAudioNamFusedEngine,
                                   guitarfx::settings::kAudioNamFusedEngineDefault);
                 },
                 setBool(guitarfx::settings::kAudioNamFusedEngine));
-            describe("Runs NAM amp and effect models on Soundshed's optimised engine, which typically uses a half to "
-                     "a fifth of the CPU of the standard NAM engine for the same sound. Turn it off to compare the "
-                     "two, or if a model behaves differently. Changing it rebuilds the running presets, and in a DAW "
-                     "it applies to every instance.");
+            describe(Tr("settings.runsNamAmpAndEffect"));
             endCard();
 
-            beginCard("NAM Processing Quality");
+            beginCard(Tr("settings.namProcessingQuality"));
             {
                 auto quality = std::make_shared<ParamSlider>(mTheme, "");
-                quality->AccessName("NAM Processing Quality");
+                quality->AccessName(Tr("settings.namProcessingQuality"));
                 quality->onChange = [&commands](double v) {
                     commands.SetSetting(kNamSlimmableSizeSetting, std::round(v * 100.0) / 100.0);
                 };
@@ -675,70 +665,62 @@ Ptr Shell::BuildSettingsPage()
                     // Level with the track, under the slider's (empty) value line.
                     return Pad(0, 16, 0, 0, Middle(t));
                 };
-                row("Adjust Quality",
-                    Row({end("Min"), HGap(10),
+                row(Tr("settings.adjustQuality"),
+                    Row({end(Tr("common.min")), HGap(10),
                          FixedWidth(std::min(360.0f, textWidth - labelWidth - 80.0f), Middle(quality)), HGap(10),
-                         end("Max"), Stretch()}),
+                         end(Tr("common.max")), Stretch()}),
                     52.0f);
             }
-            describe("Adjust quality while watching DSP Load and Peak Load above. Lower quality reduces CPU use.");
+            describe(Tr("settings.adjustQualityWhileWatchingDsp"));
             pick(
-                "Oversampling", {"Off", "2x", "4x", "8x", "16x", "32x"},
+                Tr("settings.oversampling"), {Tr("common.off"), "2x", "4x", "8x", "16x", "32x"},
                 [this] {
                     return std::clamp(static_cast<int>(NumberSetting(mState.appSettings, kNamOversamplingSetting, 0)),
                                       0, 5);
                 },
                 [&commands](int i) { commands.SetSetting(kNamOversamplingSetting, i); });
-            describe("Renders NAM models at a multiple of their native rate to reduce aliasing on high-gain models. "
-                     "Each step roughly multiplies NAM CPU cost, and applies to every NAM node in every preset.");
+            describe(Tr("settings.rendersNamModelsAtA"));
             pick(
-                "AA Filter", {"Minimum Phase", "Linear Short", "Linear Long"},
+                Tr("settings.aaFilter"),
+                {Tr("settings.minimumPhase"), Tr("settings.linearShort"), Tr("settings.linearLong")},
                 [this] {
                     return std::clamp(static_cast<int>(NumberSetting(mState.appSettings, kNamAntiAliasPhaseSetting, 0)),
                                       0, 2);
                 },
                 [&commands](int i) { commands.SetSetting(kNamAntiAliasPhaseSetting, i); });
-            describe("Anti-alias filter for the NAM resampler. Minimum Phase is the low-latency real-time default; "
-                     "the linear options are phase-linear but add latency. This also applies when oversampling is "
-                     "Off if your sample rate differs from the model's native rate.");
+            describe(Tr("settings.antiAliasFilterForThe"));
             endCard();
         }
         else
         {
-            beginCard("Preset Switching");
+            beginCard(Tr("settings.presetSwitching"));
             pick(
-                "Carry Delay & Reverb Tails", {"Off", "1 bar", "2 bars", "3 bars", "4 bars"},
+                Tr("settings.carryDelayReverbTails"), {Tr("common.off"), "1 bar", "2 bars", "3 bars", "4 bars"},
                 [this] {
                     return std::clamp(static_cast<int>(NumberSetting(mState.appSettings, kPresetSwitchTailSetting,
                                                                      kPresetSwitchTailDefault)),
                                       0, 4);
                 },
                 [&commands](int i) { commands.SetSetting(kPresetSwitchTailSetting, i); });
-            describe(
-                "Lets the preset you just left keep ringing out over the new one. Its input fades away, and its "
-                "delay and reverb state is kept for the selected number of bars before fading out. Bars are counted "
-                "at the current tempo, and each preset still ringing costs CPU. Switching again may end an older tail "
-                "sooner.");
+            describe(Tr("settings.letsThePresetYouJust"));
             endCard();
 
-            beginCard("Advanced DSP Level Targets");
-            describe("Target level when auto levelling signal chain elements.");
-            number("Output Protection Ceiling", guitarfx::settings::kAudioDspOutputProtectionCeilingDbfs,
+            beginCard(Tr("settings.advancedDspLevelTargets"));
+            describe(Tr("settings.targetLevelWhenAutoLevelling"));
+            number(Tr("settings.outputProtectionCeiling"), guitarfx::settings::kAudioDspOutputProtectionCeilingDbfs,
                    guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsMin,
                    guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsMax,
                    guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsDefault, 0.1, "dBFS", 1);
-            describe("The level the Output Limiter holds the mix under.");
+            describe(Tr("settings.theLevelTheOutputLimiter"));
             toggle(
-                "Output Limiter",
+                Tr("settings.outputLimiter"),
                 [boolOr] {
                     return boolOr(kOutputLimiterSetting, guitarfx::settings::kAudioDspOutputLimiterEnabledDefault);
                 },
                 setBool(kOutputLimiterSetting));
-            describe(
-                "Catches peaks at the very end of the chain, at the ceiling above. Applies to the whole output, not "
-                "to any one preset.");
+            describe(Tr("settings.catchesPeaksAtTheVery"));
             toggle(
-                "Full Level on Mono Outputs",
+                Tr("settings.fullLevelOnMonoOutputs"),
                 [boolOr] {
                     return boolOr(guitarfx::settings::kAudioDspMonoOutputUnity,
                                   guitarfx::settings::kAudioDspMonoOutputUnityDefault);
@@ -746,55 +728,50 @@ Ptr Shell::BuildSettingsPage()
                 setBool(guitarfx::settings::kAudioDspMonoOutputUnity));
             {
                 // In a plugin, what this instance runs: it keeps the value it was added with.
-                std::string text =
-                    "A centred rig sits 3 dB below its input, so that it keeps its loudness when panned across a "
-                    "stereo output. A mono output, such as a mono DAW track or a single interface output, has nothing "
-                    "to pan across: this brings the rig back to its input level there. Stereo outputs are unchanged. "
-                    "In a DAW it applies to instances you add after turning it on, and saved projects keep the level "
-                    "they were made with.";
+                std::string text = Tr("settings.aCentredRigSits3");
                 const auto instance = mState.mixer.monoOutputUnity;
 
                 if (!mState.environment.standalone && instance)
                 {
                     const bool setting = boolOr(guitarfx::settings::kAudioDspMonoOutputUnity,
                                                 guitarfx::settings::kAudioDspMonoOutputUnityDefault);
+                    const char* value = *instance ? "on" : "off";
+                    text += " ";
                     text += *instance == setting
-                                ? std::string(" This instance: ") + (*instance ? "on." : "off.")
-                                : std::string(" This instance keeps its own value (") + (*instance ? "on" : "off") +
-                                      "); the setting applies to instances added from now on.";
+                                ? Tr("settings.thisInstance", {{"instanceValue", value}})
+                                : Tr("settings.thisInstanceKeepsItsOwnValue", {{"instanceValue", value}});
                 }
 
                 describe(text);
             }
             toggle(
-                "NAM Auto Input Calibration",
+                Tr("settings.namAutoInputCalibration"),
                 [boolOr] {
                     return boolOr(guitarfx::settings::kAudioNamAutoInputCalibration,
                                   guitarfx::settings::kAudioNamAutoInputCalibrationDefault);
                 },
                 setBool(guitarfx::settings::kAudioNamAutoInputCalibration));
-            describe("Automatically correct NAM input level using model metadata and the interface calibration level "
-                     "below.");
-            number("Interface Calibration Level", guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbu,
+            describe(Tr("settings.automaticallyCorrectNamInputLevel"));
+            number(Tr("settings.interfaceCalibrationLevel"), guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbu,
                    guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuMin,
                    guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuMax,
                    guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuDefault, 0.5, "dBu", 1);
-            describe("Reference level of your audio interface (12 dBu = typical prosumer, 18 dBu = professional).");
+            describe(Tr("settings.referenceLevelOfYourAudio"));
             endCard();
         }
 
         break;
     }
     case SettingsSection::Ui: {
-        heading("User Interface");
-        page.push_back(BuildSettingsTabs({"Interface", "Features"}, mUiSettingsTab));
+        heading(Tr("settings.userInterface"));
+        page.push_back(BuildSettingsTabs({Tr("settings.interface"), Tr("settings.features")}, mUiSettingsTab));
         page.push_back(VGap(12));
 
         if (mUiSettingsTab == 0)
         {
-            beginCard("Layout");
+            beginCard(Tr("common.layout"));
             pick(
-                "Layout Density", {"Auto layout", "Compact", "Full"},
+                Tr("settings.layoutDensity"), {Tr("common.autoLayout"), Tr("common.compact"), Tr("common.full")},
                 [this] {
                     const auto density = StringSetting(mState.appSettings, kDensitySetting, "auto");
                     return density == "compact" ? 1 : density == "full" ? 2 : 0;
@@ -802,11 +779,10 @@ Ptr Shell::BuildSettingsPage()
                 [&commands](int i) {
                     commands.SetSetting(kDensitySetting, i == 1 ? "compact" : i == 2 ? "full" : "auto");
                 });
-            describe("Auto adapts the interface to the available window size. Choose Compact or Full only to "
-                     "override it.");
+            describe(Tr("settings.autoAdaptsTheInterfaceTo"));
             // Hit areas for a finger (Shell::TouchSizes): Auto has them on a touch-first device.
             pick(
-                "Touch Sizes", {"Auto", "On", "Off"},
+                Tr("settings.touchSizes"), {Tr("common.auto"), Tr("common.on2"), Tr("common.off")},
                 [this] {
                     const auto touch = StringSetting(mState.appSettings, kTouchControlsSetting, "auto");
                     return touch == "on" ? 1 : touch == "off" ? 2 : 0;
@@ -815,33 +791,33 @@ Ptr Shell::BuildSettingsPage()
                     commands.SetSetting(kTouchControlsSetting, i == 1 ? "on" : i == 2 ? "off" : "auto");
                 });
             endCard();
-            beginCard("Controls");
+            beginCard(Tr("common.controls"));
             toggle(
-                "Mouse wheel adjusts controls",
+                Tr("settings.mouseWheelAdjustsControls"),
                 [boolOr] {
                     return boolOr(guitarfx::settings::kUiMouseWheelAdjustsControls,
                                   guitarfx::settings::kUiMouseWheelAdjustsControlsDefault);
                 },
                 setBool(guitarfx::settings::kUiMouseWheelAdjustsControls));
-            describe("Turn off to stop the scroll wheel changing knobs and sliders as the pointer passes over them, so "
-                     "it only scrolls the page.");
+            describe(Tr("settings.turnOffToStopThe"));
             endCard();
 
             // The player's own picture behind the effect panel (visualizerBackground.ts): Choose
             // or Change Image, Remove, a preview, and its Fade.
-            beginCard("Effect Panel Background");
+            beginCard(Tr("settings.effectPanelBackground"));
             {
                 namespace vb = guitarfx::uiclient::visualizer_background;
                 mSettingsPanelBackground = vb::Url(mState.appSettings).value_or(std::string());
                 const bool hasPicture = !mSettingsPanelBackground.empty();
                 auto choose = std::make_shared<Button>(
-                    mTheme, hasPicture ? "Change Image\xE2\x80\xA6" : "Choose Image\xE2\x80\xA6",
+                    mTheme, hasPicture ? Tr("common.changeImage") : Tr("common.chooseImage"),
                     [&commands] { commands.BrowseUiBackgroundImage(); }, Button::Style::Plain);
                 choose->TextSize(metrics::kSmallText);
                 auto remove = std::make_shared<Button>(
-                    mTheme, "Remove", [&commands] { commands.ClearUiBackgroundImage(); }, Button::Style::Plain);
+                    mTheme, Tr("common.remove"), [&commands] { commands.ClearUiBackgroundImage(); },
+                    Button::Style::Plain);
                 remove->TextSize(metrics::kSmallText).Enabled(hasPicture);
-                row("Image",
+                row(Tr("common.image"),
                     Row({Middle(FixedHeight(32, choose)), HGap(8), Middle(FixedHeight(32, remove)), Stretch()}));
 
                 if (const auto picture = PanelBackgroundImage(mState.appSettings))
@@ -853,7 +829,7 @@ Ptr Shell::BuildSettingsPage()
                 }
 
                 auto fade = std::make_shared<ParamSlider>(mTheme, "");
-                fade->AccessName("Fade");
+                fade->AccessName(Tr("settings.fade"));
                 fade->Disabled(!hasPicture); // nothing to fade without a picture
 
                 auto percent = std::make_shared<Text>(mTheme, "", metrics::kSmallText);
@@ -884,13 +860,11 @@ Ptr Shell::BuildSettingsPage()
                 mLive.Bind(
                     percent, [this] { return vb::Fade(mState.appSettings); },
                     [](Text& t, int f) { t.Set(std::to_string(f) + "%"); });
-                row("Fade",
+                row(Tr("settings.fade"),
                     Row({FixedWidth(std::min(300.0f, textWidth - labelWidth - 80.0f), Middle(fade)), HGap(10),
                          Pad(0, 16, 0, 0, Middle(FixedWidth(44, percent))), Stretch()}),
                     52.0f);
-                describe("Your own picture behind the effect panel, in place of the theme's backdrop, whichever "
-                         "theme is on. Fade veils it toward the theme's background so the text over it stays "
-                         "readable.");
+                describe(Tr("settings.yourOwnPictureBehindThe"));
             }
             endCard();
 
@@ -902,21 +876,19 @@ Ptr Shell::BuildSettingsPage()
 
             if (mState.environment.nativeEditorOnly)
             {
-                beginCard("Native UI");
-                describe("This copy of Soundshed Guitar uses only the native UI: it was installed that way, or "
-                         "the WebView2 runtime the standard UI needs is not installed.");
+                beginCard(Tr("settings.nativeUi"));
+                describe(Tr("settings.thisCopyOfSoundshedGuitar"));
                 endCard();
             }
 
             if (mState.environment.runeNativeEditor)
             {
-                beginCard("Native UI (Experimental)");
+                beginCard(Tr("settings.nativeUiExperimental"));
                 toggle(
-                    "Use Rust Rune for Nano UI",
+                    Tr("settings.useRustRuneForNano"),
                     [boolOr] { return boolOr(guitarfx::kRuneNativeEditorSettingKey, false); },
                     setBool(guitarfx::kRuneNativeEditorSettingKey));
-                describe("When Native (Nano) UI is selected, launch the experimental Rust + Rune GPU renderer "
-                         "instead of the C++ Nano Q UI. Audio processing remains inside JUCE.");
+                describe(Tr("settings.whenNativeNanoUiIs"));
                 endCard();
             }
 
@@ -925,9 +897,7 @@ Ptr Shell::BuildSettingsPage()
         else
         {
             {
-                auto p = std::make_shared<Paragraph>(mTheme,
-                                                     "Simplify the options available in the app depending on your "
-                                                     "preferences for trying online or advanced features.",
+                auto p = std::make_shared<Paragraph>(mTheme, Tr("settings.simplifyTheOptionsAvailableIn"),
                                                      textWidth + 32.0f, 11.5f);
                 p->Colour(mTheme.TextSecondary());
                 page.push_back(Row({el::share(el::hold_any(p)), Stretch()}));
@@ -967,46 +937,42 @@ Ptr Shell::BuildSettingsPage()
 
             if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::FactoryPresetArchives))
             {
-                beginCard("Factory Preset Archives");
+                beginCard(Tr("settings.factoryPresetArchives"));
                 toggle(
-                    "Load Factory Preset Archives on Startup",
+                    Tr("settings.loadFactoryPresetArchivesOn"),
                     [boolOr] {
                         return boolOr(guitarfx::settings::kFactoryPresetsArchiveLoadingEnabled,
                                       guitarfx::settings::kFactoryPresetsArchiveLoadingEnabledDefault);
                     },
                     setBool(guitarfx::settings::kFactoryPresetsArchiveLoadingEnabled));
-                describe("Disable this while authoring factory preset archives in development so bundled preset packs "
-                         "stay on disk without being imported at startup.");
+                describe(Tr("settings.disableThisWhileAuthoringFactory"));
                 toggle(
-                    "Include My Effect Presets in Preset Exports",
+                    Tr("settings.includeMyEffectPresetsIn"),
                     [boolOr] {
                         return boolOr(guitarfx::settings::kFactoryPresetsExportIncludesEffectPresets,
                                       guitarfx::settings::kFactoryPresetsExportIncludesEffectPresetsDefault);
                     },
                     setBool(guitarfx::settings::kFactoryPresetsExportIncludesEffectPresets));
-                describe("Folder and all-preset exports then carry your saved effect presets, with the models, IRs and "
-                         "blends they choose. Bundled as a factory archive, they become factory presets for those "
-                         "effects.");
+                describe(Tr("settings.folderAndAllPresetExports"));
                 endCard();
             }
 
             beginCard("");
-            describe("Shared with Soundshed Guitar. Some features (the AI Tone Builder, the editors) are there only.");
+            describe(Tr("settings.sharedWithSoundshedGuitarSome"));
             endCard();
         }
 
         break;
     }
     case SettingsSection::Library: {
-        heading("Collections");
+        heading(Tr("settings.collections"));
 
         if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary))
         {
-            beginCard("Library");
-            describe("Browse, tag and tidy your models and IRs, and see what the app stores, in Tones \xE2\x86\x92 "
-                     "Library.");
+            beginCard(Tr("common.library"));
+            describe(Tr("settings.browseTagAndTidyYour"));
             auto openBtn = std::make_shared<Button>(
-                mTheme, "Open Library \xE2\x86\x92", [this] { OpenModelsIrs(false); }, Button::Style::Primary);
+                mTheme, Tr("common.openLibrary"), [this] { OpenModelsIrs(false); }, Button::Style::Primary);
             openBtn->TextSize(metrics::kSmallText);
             card.push_back(FixedHeight(32, Row({FixedWidth(200, openBtn), Stretch()})));
             endCard();
@@ -1026,7 +992,7 @@ Ptr Shell::BuildSettingsPage()
         break;
     }
     case SettingsSection::Help: {
-        heading("Help");
+        heading(Tr("settings.help"));
 
         for (const auto& topic : guitarfx::uiclient::shared::kHelpTopics)
         {
@@ -1042,18 +1008,20 @@ Ptr Shell::BuildSettingsPage()
             endCard();
         }
 
-        beginCard("About");
+        beginCard(Tr("settings.about"));
         const auto line = [&](const char* title, const std::string& value) {
             auto v = std::make_shared<Text>(mTheme, value, metrics::kTextSize, Weight::Medium);
             row(title, Middle(v), 30.0f);
         };
-        line("Product", productName);
-        line("Engine", mState.environment.version.empty() ? "Soundshed engine" : mState.environment.version);
-        line("Interface", mState.environment.nativeEditor ? "Native editor" : "Native (no JUCE)");
+        line(Tr("settings.product"), productName);
+        line(Tr("settings.engine"),
+             mState.environment.version.empty() ? Tr("settings.soundshedEngine") : mState.environment.version);
+        line(Tr("settings.interface"),
+             mState.environment.nativeEditor ? Tr("settings.nativeEditor") : Tr("settings.nativeNoJuce"));
         // As UTF-8, which the text expects: path::string() converts through the ANSI code page on
         // Windows, where a user name that page cannot spell throws, and opening Settings took the
         // app down with it.
-        line("Profile", guitarfx::util::PathToUtf8(ProfileFolder()));
+        line(Tr("common.profile"), guitarfx::util::PathToUtf8(ProfileFolder()));
         card.push_back(VGap(6));
         card.push_back(FixedHeight(40, button("soundshed.com", [&commands] { commands.OpenUrl(kWebsite); })));
 
@@ -1064,12 +1032,12 @@ Ptr Shell::BuildSettingsPage()
 
     auto content = VScroll(mWide ? Pad(24, 20, 24, 12, Col(page))
                                  : Pad(metrics::kPagePad, metrics::kPagePadTop, 14, 12, Col(page)));
-    auto title = std::make_shared<Text>(mTheme, "Settings", 16.0f, Weight::SemiBold);
+    auto title = std::make_shared<Text>(mTheme, Tr("common.settings"), 16.0f, Weight::SemiBold);
     title->AccessHeading(1);
     auto closeBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-close", IconButton::Look::Boxed);
-    closeBtn->Label("Close", 12.0f).Size(78.0f, 30.0f).IconSize(14.0f);
-    closeBtn->AccessName("Close Settings");
-    closeBtn->Tooltip("Close Settings (Esc)");
+    closeBtn->Label(Tr("common.close"), 12.0f).Size(78.0f, 30.0f).IconSize(14.0f);
+    closeBtn->AccessName(Tr("settings.closeSettings"));
+    closeBtn->Tooltip(Tr("settings.closeSettingsEsc"));
     closeBtn->onClick = [this] { CloseSettings(); };
     const float headerPadX = mWide ? 24.0f : metrics::kPagePad;
     auto header = FixedHeight(44, Pad(headerPadX, 8, headerPadX, 6, Row({Middle(title), Stretch(), Middle(closeBtn)})));

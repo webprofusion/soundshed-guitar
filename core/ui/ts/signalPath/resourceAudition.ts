@@ -15,6 +15,7 @@ import { getNodeResourceDisplayName } from "./nodeLabels.js";
 import { getNodeResourceAtIndex } from "./nodeResources.js";
 import { applyResourceItemDropToNode, findResourceLoadTarget, type NodeResourceDropSlot } from "./resourceItemDrag.js";
 import type { DragResourceType, ResourceItemDragPayload, ResourceStepSource } from "./resourceItemDragEvents.js";
+import { tr } from "../i18n.js";
 
 const BAR_ID = "resource-audition-bar";
 
@@ -90,8 +91,8 @@ async function load(into: AuditionSession, payload: ResourceItemDragPayload): Pr
 export async function auditionResource(payload: ResourceItemDragPayload, steps?: ResourceStepSource): Promise<void> {
   const target = findResourceLoadTarget(payload.resourceType);
   if (!target) {
-    const needed = payload.resourceType === "ir" ? "IR Cabinet or IR Reverb" : "NAM Amp or NAM Pedal";
-    showNotification("No compatible node", `Add a ${needed} node to the signal chain first.`);
+    const needed = payload.resourceType === "ir" ? tr("effects.irCabinetOrIrReverb") : tr("effects.namAmpOrNamPedal");
+    showNotification(tr("effects.noCompatibleNode"), tr("effects.addANodeToThe", { needed }));
     return;
   }
   await auditionInto(target, payload, steps);
@@ -163,7 +164,7 @@ async function keepAudition(): Promise<void> {
   if (isUnimportedFile(kept.current)) {
     await applyResourceItemDropToNode(kept.current, kept.nodeId, kept.slot);
   }
-  showNotification("Kept", `${kept.current.name} → ${kept.nodeLabel}`);
+  showNotification(tr("common.kept"), `${kept.current.name} → ${kept.nodeLabel}`);
 }
 
 function revertAudition(): void {
@@ -180,7 +181,7 @@ function revertAudition(): void {
     original.parameterValue,
     reverted.slot.exposedResourceId,
   );
-  showNotification("Reverted", original.name ? `${reverted.nodeLabel} is back on ${original.name}` : `${reverted.nodeLabel} is empty again`);
+  showNotification(tr("common.reverted"), original.name ? tr("library.isBackOn", { nodeLabel: reverted.nodeLabel, name: original.name }) : tr("library.isEmptyAgain", { nodeLabel: reverted.nodeLabel }));
 }
 
 function stepAudition(direction: 1 | -1): void {
@@ -226,7 +227,7 @@ function createBar(): HTMLElement {
   el.id = BAR_ID;
   el.className = "resource-audition-bar";
   el.setAttribute("role", "region");
-  el.setAttribute("aria-label", "Audition");
+  el.setAttribute("aria-label", tr("library.audition"));
 
   const pulse = document.createElement("span");
   pulse.className = "resource-audition-pulse";
@@ -250,8 +251,8 @@ function createBar(): HTMLElement {
     position,
     button("prev", "‹", "resource-audition-step"),
     button("next", "›", "resource-audition-step"),
-    button("revert", "Revert", "resource-audition-revert"),
-    button("keep", "Keep", "resource-audition-keep"),
+    button("revert", tr("common.revert"), "resource-audition-revert"),
+    button("keep", tr("common.keep"), "resource-audition-keep"),
   );
   el.addEventListener("click", (event) => {
     const action = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-audition]")?.dataset.audition;
@@ -277,11 +278,11 @@ function renderBar(): void {
     const el = bar?.querySelector<HTMLElement>(selector);
     if (el) el.textContent = value;
   };
-  set(".resource-audition-label", `Auditioning on ${nodeLabel}`);
+  set(".resource-audition-label", tr("library.auditioningOn", { nodeLabel }));
   set(".resource-audition-name", current.name);
 
   const where = steps?.position?.(current) ?? null;
-  set(".resource-audition-position", where ? `${where.index + 1} of ${where.total}` : "");
+  set(".resource-audition-position", where ? tr("common.of", { count: where.index + 1, total: where.total }) : "");
   const stepButton = (action: string, direction: 1 | -1, title: string): void => {
     const el = bar?.querySelector<HTMLButtonElement>(`[data-audition="${action}"]`);
     if (!el) return;
@@ -290,15 +291,15 @@ function renderBar(): void {
     el.title = title;
     el.setAttribute("aria-label", title);
   };
-  stepButton("prev", -1, "Previous in the list (Up arrow)");
-  stepButton("next", 1, "Next in the list (Down arrow)");
+  stepButton("prev", -1, tr("library.previousInTheListUp"));
+  stepButton("next", 1, tr("library.nextInTheListDown"));
 
   const revert = bar.querySelector<HTMLButtonElement>('[data-audition="revert"]');
-  if (revert) revert.title = original.name ? `Put ${original.name} back (Esc)` : "Empty the slot again (Esc)";
+  if (revert) revert.title = original.name ? tr("library.putBackEsc", { name: original.name }) : tr("library.emptyTheSlotAgainEsc");
   const keep = bar.querySelector<HTMLButtonElement>('[data-audition="keep"]');
   if (keep) {
     keep.title = isUnimportedFile(current)
-      ? "Keep this one and add it to your library (Enter)"
-      : "Keep this one (Enter)";
+      ? tr("library.keepThisOneAndAdd")
+      : tr("library.keepThisOneEnter");
   }
 }

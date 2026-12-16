@@ -13,6 +13,7 @@ import { cleanupResultText } from "../tonesPanel/models/model.js";
 import { handleHostedPluginResourceLoadCompleted, handleHostedPluginResourceLoadFailed, handleNodeResourceBrowseCancelled } from "../signalPath.js";
 import { removeResourceFromUiState, upsertImportedResourceInUiState } from "./normalize.js";
 import type { IncomingPayload } from "./types.js";
+import { tr } from "../i18n.js";
 
 /**
  * What a delete, a bulk delete or a cleanup did, in the engine's own counts. The engine does not
@@ -27,14 +28,14 @@ export function onResourceCleanupResult(payload: IncomingPayload): void {
 export function onModelLoaded(payload: IncomingPayload): void {
   appendLog(`model loaded ← ${(payload as { path?: string }).path ?? "unknown"}`);
   renderActivePreset();
-  showNotification("Model loaded", (payload as { path?: string }).path ?? "");
+  showNotification(tr("library.modelLoaded"), (payload as { path?: string }).path ?? "");
 }
 
 export function onIrLoaded(payload: IncomingPayload): void {
   console.log("[JS] IR loaded event received, path:", (payload as { path?: string }).path);
   appendLog(`IR loaded ← ${(payload as { path?: string }).path ?? "unknown"}`);
   renderActivePreset();
-  showNotification("IR loaded", (payload as { path?: string }).path ?? "");
+  showNotification(tr("library.irLoaded"), (payload as { path?: string }).path ?? "");
 }
 
 export function onResourceImported(payload: IncomingPayload): void {
@@ -42,7 +43,7 @@ export function onResourceImported(payload: IncomingPayload): void {
   upsertImportedResourceInUiState(info);
   appendLog(`resource imported ← ${info.name ?? "unknown"}`);
   if (!info.requestId) {
-    showNotification("Resource imported", info.name ?? info.filePath ?? "");
+    showNotification(tr("library.resourceImported"), info.name ?? info.filePath ?? "");
   }
   document.dispatchEvent(new CustomEvent("resource-browser:resource-imported", {
     detail: {
@@ -59,10 +60,10 @@ export function onResourceImportFailed(payload: IncomingPayload): void {
   const info = payload as { message?: string; detail?: string; requestId?: string };
   appendLog(`resource import failed ← ${info.message ?? "unknown"}`);
   if (!info.requestId) {
-    showNotification(info.message ?? "Import failed", info.detail ?? "");
+    showNotification(info.message ?? tr("common.importFailed"), info.detail ?? "");
   }
   document.dispatchEvent(new CustomEvent("resource-browser:resource-import-failed", {
-    detail: { requestId: info.requestId ?? "", message: info.detail ?? info.message ?? "Import failed" },
+    detail: { requestId: info.requestId ?? "", message: info.detail ?? info.message ?? tr("common.importFailed") },
   }));
 }
 
@@ -83,7 +84,7 @@ export function onResourceRemoved(payload: IncomingPayload): void {
 export function onResourceDeleteFailed(payload: IncomingPayload): void {
   const info = payload as { message?: string; detail?: string; presetName?: string };
   appendLog(`resource delete failed ← ${info.message ?? "unknown"}`);
-  showNotification(info.message ?? "Resource delete failed", info.detail ?? info.presetName ?? "");
+  showNotification(info.message ?? tr("library.resourceDeleteFailed"), info.detail ?? info.presetName ?? "");
 }
 
 export function onResourceUsageInfo(payload: IncomingPayload): void {
@@ -145,7 +146,7 @@ export function onNodeResourceBrowseCancelled(payload: IncomingPayload): void {
 export function onToneSharingPackDeleteFailed(payload: IncomingPayload): void {
   const message = (payload as { message?: string }).message ?? "";
   appendLog(`tone sharing pack delete failed ← ${message}`);
-  showNotification("Pack files not deleted", message);
+  showNotification(tr("library.packFilesNotDeleted"), message);
 }
 
 export function onResourceData(payload: IncomingPayload): void {
@@ -158,26 +159,26 @@ export function onResourceDataFailed(payload: IncomingPayload): void {
 
 export function onBlendExportSaved(payload: IncomingPayload): void {
   const info = payload as { path?: string };
-  showNotification("Blend exported", info.path ?? "");
+  showNotification(tr("library.blendExported"), info.path ?? "");
 }
 
 export function onBlendExportFailed(payload: IncomingPayload): void {
   const info = payload as { message?: string };
-  showNotification("Blend export failed", info.message ?? "");
+  showNotification(tr("library.blendExportFailed"), info.message ?? "");
 }
 
 export function onLibraryExportSaved(payload: IncomingPayload): void {
   const info = payload as { path?: string; warnings?: unknown };
-  showNotification("Library exported", info.path ?? "");
+  showNotification(tr("library.libraryExported"), info.path ?? "");
   // What exportLibraryArchive could not carry: a model or IR it could not read.
   for (const warning of Array.isArray(info.warnings) ? info.warnings : []) {
     if (typeof warning === "string" && warning.length > 0) {
-      showNotification("Export warning", warning);
+      showNotification(tr("common.exportWarning"), warning);
     }
   }
 }
 
 export function onLibraryExportFailed(payload: IncomingPayload): void {
   const info = payload as { message?: string };
-  showNotification("Library export failed", info.message ?? "");
+  showNotification(tr("library.libraryExportFailed"), info.message ?? "");
 }

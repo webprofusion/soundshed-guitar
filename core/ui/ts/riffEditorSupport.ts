@@ -6,6 +6,7 @@ import { getAppSetting, updateAppSetting } from "./appSettingsStore.js";
 import { SHARED_RENDER_SAMPLE_RATES } from "./generated/uiShared.js";
 import type { Preset, RiffEntry, RiffTake } from "./types.js";
 import { AppSetting } from "./generated/appConfig.js";
+import { tr } from "./i18n.js";
 
 export const RIFF_USE_PRESET_SETTING_KEY = AppSetting.riffLibraryUsePresetOnPlayback;
 export const MIN_TRIM_SPAN_RATIO = 0.001;
@@ -135,7 +136,7 @@ export function populateRiffPresetSelect(
   select.innerHTML = "";
   const noneOpt = document.createElement("option");
   noneOpt.value = "";
-  noneOpt.textContent = "None (use active preset)";
+  noneOpt.textContent = tr("riffs.noneUseActivePreset");
   select.appendChild(noneOpt);
 
   const knownIds = new Set<string>();
@@ -145,7 +146,7 @@ export function populateRiffPresetSelect(
     const opt = document.createElement("option");
     opt.value = preset.id;
     const label = preset.name?.trim() || preset.id;
-    opt.textContent = preset.id === activePresetId ? `${label} (Active)` : label;
+    opt.textContent = preset.id === activePresetId ? tr("riffs.active", { label }) : label;
     select.appendChild(opt);
   }
 
@@ -153,8 +154,8 @@ export function populateRiffPresetSelect(
     const missingOpt = document.createElement("option");
     missingOpt.value = targetId;
     missingOpt.textContent = fallbackPresetName?.trim()
-      ? `${fallbackPresetName.trim()} (saved)`
-      : `${targetId} (saved)`;
+      ? tr("riffs.saved", { fallbackPresetName: fallbackPresetName.trim() })
+      : tr("riffs.saved", { fallbackPresetName: targetId });
     select.appendChild(missingOpt);
   }
 

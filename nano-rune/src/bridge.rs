@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::tr_args;
 use libloading::Library;
 use rune::Waker;
 use std::collections::VecDeque;
@@ -243,7 +244,7 @@ impl EngineBridge {
             .ok_or_else(|| "soundshed_rune_bridge library not found".to_string())?;
         unsafe {
             let lib = Library::new(&dll_path)
-                .map_err(|e| format!("failed to load {}: {e}", dll_path.display()))?;
+                .map_err(|e| tr_args("app.failedToLoad", &[("dllPath", &dll_path.display()), ("value", &e)]))?;
             let create_fn: CreateFn = *lib
                 .get::<CreateFn>(b"ssg_bridge_create\0")
                 .map_err(|e| e.to_string())?;

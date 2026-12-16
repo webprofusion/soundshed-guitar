@@ -23,6 +23,7 @@ import { createToneSharingPresetItem, findPublishedItemForPreset, hasPublishable
 import { getPresetToneSharingOrigin } from "./presetLinks.js";
 import { toneSharingState } from "./state.js";
 import type { ToneSharingItem } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 export type FolderPackEntry = {
   preset: Preset;
@@ -53,7 +54,7 @@ export function matchFolderPresetsToItems(presets: Preset[], myItems: ToneSharin
     if (origin) {
       return ownIds.has(origin.itemId)
         ? { preset, itemId: origin.itemId, refresh: false, blockedReason: null }
-        : { preset, itemId: null, refresh: false, blockedReason: "From Tone Sharing" };
+        : { preset, itemId: null, refresh: false, blockedReason: tr("toneSharing.fromToneSharing") };
     }
     const match = findPublishedItemForPreset(preset, myItems, { includeRejected: false });
     return { preset, itemId: match?.item.id ?? null, refresh: Boolean(match), blockedReason: null };
@@ -92,13 +93,13 @@ export function renderFolderPackSelection(): void {
     return;
   }
   if (!session.entries.length) {
-    host.innerHTML = `<div class="tone-sharing-select-item">This folder has no presets.</div>`;
+    host.innerHTML = `<div class="tone-sharing-select-item">${trHtml("toneSharing.thisFolderHasNoPresets")}</div>`;
     return;
   }
 
   host.innerHTML = session.entries
     .map((entry) => {
-      const hint = entry.blockedReason ?? (entry.refresh ? "Updates on Tone Sharing" : entry.itemId ? "On Tone Sharing" : "Uploads as a draft");
+      const hint = entry.blockedReason ?? (entry.refresh ? tr("toneSharing.updatesOnToneSharing") : entry.itemId ? tr("toneSharing.onToneSharing") : tr("toneSharing.uploadsAsADraft"));
       const blocked = entry.blockedReason !== null;
       return `
         <label class="tone-sharing-select-item${blocked ? " is-blocked" : ""}">
@@ -143,12 +144,12 @@ export async function resolveFolderPackItemIds(onProgress: (message: string) => 
 
   const unpublishable = pending.find((entry) => !hasPublishableSignalChain(entry.preset));
   if (unpublishable) {
-    throw new Error(`"${unpublishable.preset.name || unpublishable.preset.id}" has no effects in its signal chain. Uncheck it to continue.`);
+    throw new Error(tr("toneSharing.hasNoEffectsInIts", { preset: unpublishable.preset.name || unpublishable.preset.id }));
   }
   for (const entry of pending) {
     const chainProblem = summarizeSignalChainIssues(validatePresetSignalChain(entry.preset));
     if (chainProblem) {
-      throw new Error(`"${entry.preset.name || entry.preset.id}" can't be published: ${chainProblem} Fix it or uncheck it to continue.`);
+      throw new Error(tr("toneSharing.cantBePublishedFixIt", { preset: entry.preset.name || entry.preset.id, chainProblem }));
     }
   }
 
@@ -156,7 +157,7 @@ export async function resolveFolderPackItemIds(onProgress: (message: string) => 
   for (const entry of pending) {
     const preset = entry.preset;
     uploaded += 1;
-    onProgress(`${entry.itemId ? "Updating" : "Uploading"} preset ${uploaded} of ${pending.length}: ${preset.name || preset.id}`);
+    onProgress(tr("toneSharing.presetOf", { itemId: entry.itemId ? tr("toneSharing.updating") : tr("toneSharing.uploading"), uploaded, count: pending.length, preset: preset.name || preset.id }));
     const meta = { title: preset.name || preset.id, description: preset.description ?? "", tags: preset.tags ?? [] };
     const item = entry.itemId
       ? await updateToneSharingPresetItem(entry.itemId, preset, meta)

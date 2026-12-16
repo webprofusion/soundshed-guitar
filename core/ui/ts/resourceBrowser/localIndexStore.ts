@@ -12,6 +12,7 @@ import { uiState } from "../state.js";
 import { getResourceTags } from "./helpers.js";
 import { countTags } from "./tagBar.js";
 import type { LocalIndexCategoryCount, LocalIndexStatusPayload, ResourceType } from "./types.js";
+import { tr } from "../i18n.js";
 
 export interface AggregatedFacets {
   categories: LocalIndexCategoryCount[];
@@ -86,7 +87,7 @@ export function applyLocalIndexStatus(payload: IncomingPayload): { changed: bool
   };
   const removed = typeof status.removedMissing === "number" ? status.removedMissing : 0;
   if (removed > 0) {
-    showNotification(`Removed ${removed.toLocaleString("en-GB")} not-found ${removed === 1 ? "entry" : "entries"} from the index.`);
+    showNotification(tr("library.removedNotFoundEntriesFrom", { removed: removed.toLocaleString("en-GB"), count: removed }));
   }
   const nextStats = indexStatus.stats;
   const statsChanged = Boolean(

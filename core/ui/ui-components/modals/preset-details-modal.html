@@ -3,11 +3,11 @@
     <div class="modal-header preset-details-header">
       <div class="preset-details-header-main">
         <div class="preset-details-badges" id="preset-details-badges"></div>
-        <h3 class="preset-details-title" id="preset-details-title">Preset Details</h3>
+        <h3 class="preset-details-title" id="preset-details-title">{{presets.presetDetails}}</h3>
       </div>
       <div class="preset-details-header-right">
         <div class="preset-details-header-actions" id="preset-details-header-actions"></div>
-        <button id="preset-details-close" class="modal-close" type="button" aria-label="Close">&times;</button>
+        <button id="preset-details-close" class="modal-close" type="button" aria-label="{{common.close}}">&times;</button>
       </div>
     </div>
 
@@ -20,10 +20,10 @@
         <div class="preset-details-meta-grid" id="preset-details-meta-grid"></div>
       </section>
 
-      <section class="preset-details-chain-section" aria-label="Signal Chain">
+      <section class="preset-details-chain-section" aria-label="{{common.signalChain}}">
         <div class="preset-details-section-header">
-          <h4 class="preset-details-section-title">Signal Chain</h4>
-          <div class="preset-details-scene-tabs" id="preset-details-scene-tabs" role="tablist" aria-label="Scenes" hidden></div>
+          <h4 class="preset-details-section-title">{{common.signalChain}}</h4>
+          <div class="preset-details-scene-tabs" id="preset-details-scene-tabs" role="tablist" aria-label="{{common.scenes}}" hidden></div>
         </div>
         <div class="preset-details-chain-stage" id="preset-details-chain-stage">
           <div class="signal-path-nodes preset-details-chain-nodes" id="preset-details-chain-nodes"></div>
@@ -32,7 +32,7 @@
 
       <section class="preset-details-resources-section" id="preset-details-resources-section" hidden>
         <div class="preset-details-section-header">
-          <h4 class="preset-details-section-title">Models, IRs &amp; Resources</h4>
+          <h4 class="preset-details-section-title">{{presets.modelsIrsResources}}</h4>
         </div>
         <div class="preset-details-resources-list" id="preset-details-resources-list"></div>
       </section>

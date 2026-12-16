@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::{tr, tr_args, tr_upper};
 use crate::app_config;
 use crate::app_state::AppState;
 use crate::model::Page;
@@ -276,11 +277,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .iter()
             .find(|sl| sl.slot_id == *slot_id)
             .map(|sl| sl.label.as_str())
-            .unwrap_or("Control");
+            .unwrap_or(tr("common.control"));
         let banner_msg = if is_midi {
-            format!("Move a MIDI control to map {label}…")
+            tr_args("app.moveAMidiControlTo", &[("label", &label)])
         } else {
-            format!("Press a key to map {label}…")
+            tr_args("app.pressAKeyToMap", &[("label", &label)])
         };
         let pill_w = 340.0_f32;
         root = root.child(
@@ -310,7 +311,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                     &s.assets,
                     ButtonLook::Edged,
                     None,
-                    Some("Cancel"),
+                    Some(tr("common.cancel")),
                     None,
                     22.0,
                     10.0,
@@ -357,7 +358,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 el().size(18.0, 18.0)
                     .role("button")
                     .focusable(true)
-                    .label("Dismiss notification")
+                    .label(tr("app.dismissNotification"))
                     .center()
                     .cursor(Cursor::Pointer)
                     .on_press(|s: &mut AppState| {
@@ -440,7 +441,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
             }
         },
     )
-    .help("Settings")
+    .help(tr("common.settings"))
     .help_keys(["Ctrl", ","]);
 
     let quick_jump_btn = skinned_button(
@@ -460,15 +461,15 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
             s.command_palette_query = crate::text_field::TextEdit::new("");
         },
     )
-    .help("Quick Jump (Presets, Effects & Tools)")
+    .help(tr("app.quickJumpPresetsEffectsTools"))
     .help_keys(["Ctrl", "K"]);
 
     let mut nav_tabs = row()
         .gap(4.0)
-        .child(tab("PLAY", play_active, Page::Chain))
-        .child(tab("TONES", s.page == Page::Tones, Page::Tones));
+        .child(tab(tr("common.playCaps"), play_active, Page::Chain))
+        .child(tab(tr("app.tonesCaps"), s.page == Page::Tones, Page::Tones));
     if s.client.ext.is_jam_experience_enabled() {
-        nav_tabs = nav_tabs.child(tab("JAM", s.page == Page::Jam, Page::Jam));
+        nav_tabs = nav_tabs.child(tab(tr("app.jamCaps"), s.page == Page::Jam, Page::Jam));
     }
 
     let mut right_actions = row().w(180.0).justify_end().center_y().gap(6.0);
@@ -511,7 +512,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
                         .fill(if s.proto.bridge.is_some() { theme.success() } else { theme.warning() }),
                 )
                 .child(
-                    text("Soundshed Guitar")
+                    text(tr("common.soundshedGuitar"))
                         .font(theme.title_font(12.5))
                         .color(theme.text()),
                 )
@@ -587,17 +588,17 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
 
     let mut top_items = col().items_center().gap(6.0);
     if split {
-        top_items = top_items.child(rail_item("rail/play", "ui-chain", "PLAY", play_active, Page::Chain));
+        top_items = top_items.child(rail_item("rail/play", "ui-chain", tr("common.playCaps"), play_active, Page::Chain));
     } else {
         top_items = top_items
-            .child(rail_item("rail/chain", "ui-chain", "CHAIN", s.page == Page::Chain, Page::Chain))
-            .child(rail_item("rail/effect", "ui-effect", "EFFECT", s.page == Page::Effect, Page::Effect));
+            .child(rail_item("rail/chain", "ui-chain", tr_upper("app.chain"), s.page == Page::Chain, Page::Chain))
+            .child(rail_item("rail/effect", "ui-effect", tr_upper("common.effect"), s.page == Page::Effect, Page::Effect));
     }
     top_items = top_items
-        .child(rail_item("rail/setlist", "ui-pads", "SETLIST", s.page == Page::Setlist, Page::Setlist))
-        .child(rail_item("rail/tones", "ui-tones", "TONES", s.page == Page::Tones, Page::Tones));
+        .child(rail_item("rail/setlist", "ui-pads", tr_upper("common.setlist"), s.page == Page::Setlist, Page::Setlist))
+        .child(rail_item("rail/tones", "ui-tones", tr("app.tonesCaps"), s.page == Page::Tones, Page::Tones));
     if s.client.ext.is_jam_experience_enabled() {
-        top_items = top_items.child(rail_item("rail/jam", "ui-jam", "JAM", s.page == Page::Jam, Page::Jam));
+        top_items = top_items.child(rail_item("rail/jam", "ui-jam", tr("app.jamCaps"), s.page == Page::Jam, Page::Jam));
     }
 
     let mut bottom_items = col()
@@ -629,7 +630,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
                 s.close_all_popovers();
                 s.update_modal_open = true;
             })
-            .help("Update available"),
+            .help(tr("app.updateAvailable")),
         );
     }
     bottom_items = bottom_items.child(tool_btn("rail/settings", "ui-gear", s.page == Page::Settings, |s| {
@@ -696,10 +697,10 @@ fn build_portrait_nav_bar(s: &AppState, theme: &Theme) -> El {
         .px(8.0)
         .gap(4.0)
         .center_y()
-        .child(nav_btn("pnav/play", "ui-chain", "PLAY", play_active, Page::Chain))
-        .child(nav_btn("pnav/tones", "ui-tones", "TONES", s.page == Page::Tones, Page::Tones));
+        .child(nav_btn("pnav/play", "ui-chain", tr("common.playCaps"), play_active, Page::Chain))
+        .child(nav_btn("pnav/tones", "ui-tones", tr("app.tonesCaps"), s.page == Page::Tones, Page::Tones));
     if s.client.ext.is_jam_experience_enabled() {
-        bar = bar.child(nav_btn("pnav/jam", "ui-jam", "JAM", s.page == Page::Jam, Page::Jam));
+        bar = bar.child(nav_btn("pnav/jam", "ui-jam", tr("app.jamCaps"), s.page == Page::Jam, Page::Jam));
     }
     bar = bar.child(spacer());
     if !s.client.ext.app_info.update_available_version.is_empty() {
@@ -759,9 +760,9 @@ fn build_compact_stage_tabs(s: &AppState, theme: &Theme) -> El {
         .gap(6.0)
         .center_y()
         .fill(theme.surface())
-        .child(tab("cstage/chain", "Chain", s.page == Page::Chain, Page::Chain))
-        .child(tab("cstage/effect", "Effect", s.page == Page::Effect, Page::Effect))
-        .child(tab("cstage/setlist", "Setlist", s.page == Page::Setlist, Page::Setlist))
+        .child(tab("cstage/chain", tr("app.chain"), s.page == Page::Chain, Page::Chain))
+        .child(tab("cstage/effect", tr("common.effect"), s.page == Page::Effect, Page::Effect))
+        .child(tab("cstage/setlist", tr("common.setlist"), s.page == Page::Setlist, Page::Setlist))
 }
 
 fn build_page_content(s: &AppState, theme: &Theme, wide: bool, split: bool) -> El {
@@ -948,7 +949,7 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             ButtonLook::Edged,
             None,
-            Some("Cancel"),
+            Some(tr("common.cancel")),
             None,
             30.0,
             12.0,
@@ -1010,36 +1011,36 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
     };
 
     let actions: &[(&'static str, &str, &str, fn(&mut AppState))] = &[
-        ("TOOL", "Open Chromatic Tuner", "Tuner & Intonation", |s| {
+        (tr("app.tool"), tr("app.openChromaticTuner"), tr("app.tunerIntonation"), |s| {
             s.tuner_modal_open = true;
             s.proto.tuner_action("start", json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }));
             s.proto.tuner_action("setLiveMode", json!({ "enabled": s.client.ext.tuner.live_mode }));
         }),
-        ("TOOL", "Open Metronome", "BPM & Beat Grid", |s| s.metronome_modal_open = true),
-        ("TOOL", "Toggle Looper Strip", "Multi-layer Looper", |s| {
+        (tr("app.tool"), tr("app.openMetronome"), tr("app.bpmBeatGrid"), |s| s.metronome_modal_open = true),
+        (tr("app.tool"), tr("app.toggleLooperStrip"), tr("app.multiLayerLooper"), |s| {
             s.looper_strip_open = !s.looper_strip_open;
             if s.looper_strip_open {
                 s.proto.send("setLooper", json!({ "enabled": true }));
                 s.proto.send("getLooperState", json!({}));
             }
         }),
-        ("TOOL", "Open MIDI & Automation", "Mappings & Keyboard", |s| {
+        (tr("app.tool"), tr("app.openMidiAutomation"), tr("app.mappingsKeyboard"), |s| {
             s.midi_modal_open = true;
             s.proto.send("getAutomation", json!({}));
         }),
-        ("TOOL", "Open Global 4-Band EQ", "Post-chain EQ", |s| {
+        (tr("app.tool"), tr("app.openGlobal4BandEq"), tr("app.postChainEq"), |s| {
             s.global_eq_open = true;
             s.proto.watch_spectrum("post", "global_eq");
         }),
-        ("TOOL", "Toggle Multi-Rig Mixer", "Blend multiple presets", |s| {
+        (tr("app.tool"), tr("app.toggleMultiRigMixer"), tr("app.blendMultiplePresets"), |s| {
             s.page = Page::Chain;
             s.chain_mixer_view = !s.chain_mixer_view;
         }),
-        ("PAGE", "Go to Play / Signal Chain", "Main rig", |s| s.page = Page::Chain),
-        ("PAGE", "Go to Tones (Community, Presets, Tone3000, Library)", "Browse", |s| s.page = Page::Tones),
-        ("PAGE", "Go to Jam (Scale Guide, Riffs, Practice Tool)", "Practice", |s| s.page = Page::Jam),
-        ("PAGE", "Go to Setlist / Performance Pads", "Stage view", |s| s.page = Page::Setlist),
-        ("PAGE", "Go to Settings", "Ctrl+,", |s| {
+        (tr("app.page"), tr("app.goToPlaySignalChain"), tr("app.mainRig"), |s| s.page = Page::Chain),
+        (tr("app.page"), tr("app.goToTonesCommunityPresets"), tr("common.browse"), |s| s.page = Page::Tones),
+        (tr("app.page"), tr("app.goToJamScaleGuide"), tr("app.practice"), |s| s.page = Page::Jam),
+        (tr("app.page"), tr("app.goToSetlistPerformancePads"), tr("app.stageView"), |s| s.page = Page::Setlist),
+        (tr("app.page"), tr("app.goToSettings"), "Ctrl+,", |s| {
             s.page_before_settings = s.page;
             s.page = Page::Settings;
         }),
@@ -1056,7 +1057,7 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
             let pid = p.id.clone();
             push(
                 format!("cmd/pre/{}", p.id),
-                "PRESET",
+                tr_upper("common.preset"),
                 p.name.clone(),
                 p.category.clone(),
                 Box::new(move |s| {
@@ -1069,12 +1070,12 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
         if eff.catalog_hidden || crate::model::is_mixer_type(&eff.effect_type) {
             continue;
         }
-        let hay = format!("add fx effect {} {}", eff.name, eff.category);
+        let hay = tr_args("app.addFxEffect", &[("name", &eff.name), ("category", &eff.category)]);
         if matches_q(&hay) {
             let et = eff.effect_type.clone();
             push(
                 format!("cmd/fx/{}", eff.effect_type),
-                "ADD FX",
+                tr("app.addFx"),
                 eff.name.clone(),
                 eff.category.clone(),
                 Box::new(move |s| {
@@ -1091,9 +1092,9 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
             let tid = th.id;
             push(
                 format!("cmd/th/{tid}"),
-                "THEME",
-                format!("Switch Theme: {}", th.label),
-                if s.client.theme == tid { "Active".to_string() } else { String::new() },
+                tr_upper("common.theme"),
+                tr_args("app.switchTheme", &[("label", &th.label)]),
+                if s.client.theme == tid { tr("common.active").to_string() } else { String::new() },
                 Box::new(move |s| s.proto.set_theme(&mut s.client, tid)),
             );
         }
@@ -1181,7 +1182,7 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(icon_el(&s.assets, "ui-search", 14.0, theme.accent()))
                 .child(
                     text_input(&s.command_palette_query, theme.ui_font(13.0, 500.0))
-                        .placeholder("Jump to preset, add effect, open tool, or switch theme…", theme.modal_text_muted())
+                        .placeholder(tr("app.jumpToPresetAddEffect"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)
                         .autofocus()
@@ -1201,7 +1202,7 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
                 .scroll(ScrollSpec::default())
                 .child(if count == 0 {
                     el().w_full().py(24.0).center().child(
-                        text("No matching commands, presets, or effects")
+                        text(tr("app.noMatchingCommandsPresetsOr"))
                             .font(theme.ui_font(12.0, 400.0))
                             .color(theme.modal_text_muted()),
                     )

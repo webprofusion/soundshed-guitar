@@ -42,6 +42,7 @@ import {
 import { GenericKnob } from "./knob.js";
 import { EffectTypeRegistry, type ParameterDef } from "./presetV2.js";
 import type { GraphNode } from "./types.js";
+import { trHtml } from "./i18n.js";
 
 /** Threshold's ends before the effect catalogue arrives with the real ones. */
 const FALLBACK_THRESHOLD_RANGE = { min: -80, max: 0, step: 1 };
@@ -167,7 +168,7 @@ function buildFlyout(): boolean {
 
   flyout.innerHTML = `
     <div class="flyout-settings-header">
-      <span class="flyout-settings-title">Noise Gate</span>
+      <span class="flyout-settings-title">${trHtml("common.noiseGate")}</span>
       <label class="toggle-switch gate-settings-enable">
         <input type="checkbox" class="gate-settings-enable-input" ${enabled ? "checked" : ""} />
         <span class="toggle-slider"></span>
@@ -176,10 +177,10 @@ function buildFlyout(): boolean {
     ${gateLearnMeterHtml(GLOBAL_GATE_LEARN)}
     <div class="flyout-settings-params">${buildFlyoutParamRows(main, gateBinding)}</div>
     ${advanced.length === 0 ? "" : `
-      <div class="flyout-settings-section-title">Advanced</div>
+      <div class="flyout-settings-section-title">${trHtml("common.advanced")}</div>
       <div class="flyout-settings-params">${buildFlyoutParamRows(advanced, gateBinding)}</div>`}
     <div class="flyout-settings-footer">
-      <button type="button" class="flyout-settings-reset">Reset to defaults</button>
+      <button type="button" class="flyout-settings-reset">${trHtml("settings.resetToDefaults")}</button>
     </div>`;
 
   bindFlyoutControls(flyout, defs);

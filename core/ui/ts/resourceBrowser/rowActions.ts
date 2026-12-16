@@ -10,6 +10,7 @@ import { showNotification } from "../notifications.js";
 import { copyTextToClipboard } from "../utils.js";
 import { formatBytes } from "./helpers.js";
 import type { ResourceRow } from "./resourceRow.js";
+import { tr } from "../i18n.js";
 
 export const pluralCount = (count: number, one: string, many = `${one}s`): string => `${count.toLocaleString("en-GB")} ${count === 1 ? one : many}`;
 
@@ -19,7 +20,7 @@ export function describeRows(rows: ResourceRow[]): string {
   const irs = rows.length - models;
   if (!irs) return pluralCount(models, "model");
   if (!models) return pluralCount(irs, "IR");
-  return `${rows.length.toLocaleString("en-GB")} models and IRs`;
+  return tr("library.modelsAndIrs", { count: rows.length.toLocaleString("en-GB") });
 }
 
 export function revealPath(path: string): void {
@@ -30,9 +31,9 @@ export async function copyPath(path: string): Promise<void> {
   if (!path) return;
   try {
     await copyTextToClipboard(path);
-    showNotification("Path copied", path);
+    showNotification(tr("library.pathCopied"), path);
   } catch {
-    showNotification("Could not copy the path", path);
+    showNotification(tr("library.couldNotCopyThePath"), path);
   }
 }
 
@@ -45,7 +46,7 @@ export async function deleteRows(rows: ResourceRow[]): Promise<boolean> {
   const deletable = entries.filter((row) => !row.inUse);
   const kept = entries.length - deletable.length;
   if (!deletable.length) {
-    if (entries.length) showNotification("Nothing deleted", kept === 1 ? `${entries[0].name} is in use.` : `All ${kept} are in use.`);
+    if (entries.length) showNotification(tr("library.nothingDeleted"), kept === 1 ? tr("library.isInUse", { name: entries[0].name }) : tr("library.allAreInUse", { kept }));
     return false;
   }
   let stored = 0;
@@ -53,12 +54,12 @@ export async function deleteRows(rows: ResourceRow[]): Promise<boolean> {
     if (row.resource?.inAppData) stored += row.sizeBytes;
   }
   const what = deletable.length === 1 ? `"${deletable[0].name}"` : describeRows(deletable);
-  const lines = [`Delete ${what} from your library?`];
-  if (kept > 0) lines.push(`${pluralCount(kept, "entry", "entries")} in use will be kept.`);
+  const lines = [tr("library.deleteFromYourLibrary", { what })];
+  if (kept > 0) lines.push(tr("library.inUseWillBeKept", { kept: pluralCount(kept, "entry", "entries") }));
   lines.push(stored > 0
-    ? `Files stored by the app (${formatBytes(stored)}) are removed. Files in your own folders stay on disk.`
-    : "Files in your own folders stay on disk.");
-  if (!(await showConfirm(lines.join("\n\n"), deletable.length === 1 ? "Delete" : `Delete ${deletable.length}`, { ok: "Delete" }))) return false;
+    ? tr("library.filesStoredByTheApp", { stored: formatBytes(stored) })
+    : tr("library.filesInYourOwnFolders"));
+  if (!(await showConfirm(lines.join("\n\n"), deletable.length === 1 ? tr("common.delete") : tr("common.delete2", { name: deletable.length }), { ok: tr("common.delete") }))) return false;
   postMessage({
     type: "cleanupResourceLibrary",
     scope: "all",
@@ -71,9 +72,9 @@ export async function deleteRows(rows: ResourceRow[]): Promise<boolean> {
 export async function removeRowFromIndex(row: ResourceRow): Promise<boolean> {
   if (!row.indexEntryId || row.status === "offline") return false;
   const confirmed = await showConfirm(
-    `Remove ${row.name} from the index? Its tags and its Tone3000 match are forgotten. The file is not touched.`,
-    "Remove from index",
-    { ok: "Remove" },
+    tr("library.removeFromTheIndexIts", { name: row.name }),
+    tr("library.removeFromIndex2"),
+    { ok: tr("common.remove") },
   );
   if (!confirmed) return false;
   postMessage({ type: "removeLocalIndexEntry", entryId: row.indexEntryId });
@@ -83,8 +84,8 @@ export async function removeRowFromIndex(row: ResourceRow): Promise<boolean> {
 /** Asks before a folder is taken off the list: nothing on disk and nothing in the library goes. */
 export function confirmRemoveFolder(label: string): Promise<boolean> {
   return showConfirm(
-    `Remove "${label}" from the list?\n\nIts files stay on disk, and anything from it that is in your library stays there.`,
-    "Remove from list",
-    { ok: "Remove" },
+    tr("library.removeFromTheListIts", { label }),
+    tr("library.removeFromList2"),
+    { ok: tr("common.remove") },
   );
 }

@@ -21,22 +21,23 @@ import {
   resolveJamSection,
 } from "./state.js";
 import { uiIcon } from "../uiIcon.js";
+import { trHtml } from "../i18n.js";
 
 function renderSearchStatus(jam: JamState): string {
   if (!isBackingTracksFeatureEnabled()) {
-    return '<div class="jam-empty-state">Backing tracks are disabled in Settings &gt; Features.</div>';
+    return '<div class="jam-empty-state">' + trHtml("jam.backingTracksAreDisabledIn") + '</div>';
   }
   if (jam.loading) {
-    return '<div class="jam-empty-state">Searching YouTube for backing tracks…</div>';
+    return '<div class="jam-empty-state">' + trHtml("jam.searchingYoutubeForBackingTracks") + '</div>';
   }
   if (jam.error) {
     return `<div class="jam-empty-state jam-empty-state-error">${escapeHtml(jam.error)}</div>`;
   }
   if (jam.activeTab === "favorites" && jam.favorites.length === 0) {
-    return '<div class="jam-empty-state">No favourites yet. Star a backing track to pin it here.</div>';
+    return '<div class="jam-empty-state">' + trHtml("jam.noFavouritesYetStarA") + '</div>';
   }
   if (jam.activeTab === "search" && jam.results.length === 0) {
-    return '<div class="jam-empty-state">Search for an artist, song, style, or key. "Backing track" is added automatically.</div>';
+    return '<div class="jam-empty-state">' + trHtml("jam.searchForAnArtistSong") + '</div>';
   }
   return "";
 }
@@ -49,7 +50,7 @@ function renderResultCard(video: JamVideoSummary): string {
   const thumbSrc = video.thumbnailUrl ? escapeHtml(video.thumbnailUrl) : "";
   return `
     <article class="jam-result-card" data-video-id="${videoId}">
-      <button class="jam-result-art" type="button" data-jam-action="play" data-video-id="${videoId}" aria-label="Play ${title}">
+      <button class="jam-result-art" type="button" data-jam-action="play" data-video-id="${videoId}" aria-label="${trHtml("common.play2", { title })}">
         ${thumbSrc
           ? `<img class="jam-result-thumb" src="${thumbSrc}" alt="" loading="lazy" />`
           : '<div class="jam-result-thumb-fallback"></div>'}
@@ -64,7 +65,7 @@ function renderResultCard(video: JamVideoSummary): string {
         </div>
       </div>
       <div class="jam-result-actions">
-        <button class="jam-favorite-toggle${favorite ? " is-active" : ""}" type="button" data-jam-action="favorite" data-video-id="${videoId}" aria-pressed="${favorite ? "true" : "false"}" aria-label="${favorite ? "Remove from favourites" : "Add to favourites"}" title="${favorite ? "Remove from favourites" : "Add to favourites"}">${favorite ? "★" : "☆"}</button>
+        <button class="jam-favorite-toggle${favorite ? " is-active" : ""}" type="button" data-jam-action="favorite" data-video-id="${videoId}" aria-pressed="${favorite ? "true" : "false"}" aria-label="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}" title="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}">${favorite ? "★" : "☆"}</button>
       </div>
     </article>
   `;

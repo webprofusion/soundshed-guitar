@@ -14,6 +14,7 @@
 #include "uiclient/ThemeTokens.generated.h"
 
 #include "presets/PresetTypesJson.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 
@@ -157,7 +158,7 @@ void UiClient::RegisterLibraryHandlers()
         {
             auto& import = mState.resourceImports[requestId];
             import.status = ResourceImport::Status::Failed;
-            import.detail = m.value("detail", m.value("message", std::string("The import failed")));
+            import.detail = m.value("detail", m.value("message", std::string(Tr("library.theImportFailed"))));
             Notify(Topic::Resources);
         }
     });
@@ -226,7 +227,7 @@ void UiClient::RegisterLibraryHandlers()
     On("resourceFolderListingFailed", [this](const nlohmann::json& m) {
         mState.resourceFolder = {};
         mState.resourceFolder.path = m.value("path", "");
-        mState.resourceFolder.error = m.value("message", std::string("The folder could not be read"));
+        mState.resourceFolder.error = m.value("message", std::string(Tr("library.theFolderCouldNotBe")));
         Notify(Topic::ResourceFolders);
     });
 
@@ -462,7 +463,7 @@ void UiClient::RegisterLibraryHandlers()
 
         if (!missing.empty())
         {
-            PostNotification({Notification::Kind::Alert, "Some models are missing",
+            PostNotification({Notification::Kind::Alert, Tr("common.someModelsAreMissing"),
                               tones::MissingModelsNotice(install.presetIds.size(), missing)});
         }
 
@@ -471,19 +472,20 @@ void UiClient::RegisterLibraryHandlers()
 
     // An export through the engine's save dialog: the web UI's notices (messages/presetHandlers.ts).
     On("presetExportSaved", [this](const nlohmann::json& m) {
-        PostNotification({Notification::Kind::Info, "Preset exported", m.value("path", std::string{})});
+        PostNotification({Notification::Kind::Info, Tr("common.presetExported"), m.value("path", std::string{})});
 
         for (const auto& warning : m.value("warnings", nlohmann::json::array()))
         {
             if (warning.is_string() && !warning.get<std::string>().empty())
             {
-                PostNotification({Notification::Kind::Info, "Export warning", warning.get<std::string>()});
+                PostNotification({Notification::Kind::Info, Tr("common.exportWarning"), warning.get<std::string>()});
             }
         }
     });
 
     On("presetExportFailed", [this](const nlohmann::json& m) {
-        PostNotification({Notification::Kind::Error, "Preset export failed", m.value("message", std::string{})});
+        PostNotification(
+            {Notification::Kind::Error, Tr("presets.presetExportFailed"), m.value("message", std::string{})});
     });
 
     On("presetArchivesInstallFailed", [this](const nlohmann::json& m) {
@@ -499,12 +501,12 @@ void UiClient::RegisterLibraryHandlers()
     });
 
     On("resourceImportFailed", [this](const nlohmann::json& m) {
-        PostNotification({Notification::Kind::Error, "Import failed", m.value("message", "")});
+        PostNotification({Notification::Kind::Error, Tr("common.importFailed"), m.value("message", "")});
     });
 
     // exportLibraryArchive's answer, and what it could not carry, as the web UI shows them.
     On("libraryExportSaved", [this](const nlohmann::json& m) {
-        PostNotification({Notification::Kind::Info, "Library exported", m.value("path", "")});
+        PostNotification({Notification::Kind::Info, Tr("library.libraryExported"), m.value("path", "")});
 
         if (const auto warnings = m.find("warnings"); warnings != m.end() && warnings->is_array())
         {
@@ -512,14 +514,15 @@ void UiClient::RegisterLibraryHandlers()
             {
                 if (warning.is_string() && !warning.get<std::string>().empty())
                 {
-                    PostNotification({Notification::Kind::Error, "Export warning", warning.get<std::string>()});
+                    PostNotification(
+                        {Notification::Kind::Error, Tr("common.exportWarning"), warning.get<std::string>()});
                 }
             }
         }
     });
 
     On("libraryExportFailed", [this](const nlohmann::json& m) {
-        PostNotification({Notification::Kind::Error, "Library export failed", m.value("message", "")});
+        PostNotification({Notification::Kind::Error, Tr("library.libraryExportFailed"), m.value("message", "")});
     });
 
     // What a delete, a bulk delete or "Remove unused" did: kept for the page that asked, which
@@ -551,9 +554,9 @@ void UiClient::RegisterLibraryHandlers()
         {
             const auto preset = m.value("presetName", std::string());
             const auto blend = m.value("blendName", std::string());
-            usage.detail = !preset.empty()  ? "Used by preset " + preset
-                           : !blend.empty() ? "Used by blend " + blend
-                                            : "In use";
+            usage.detail = !preset.empty()  ? Tr("library.usedByPreset2", {{"preset", preset}})
+                           : !blend.empty() ? Tr("library.usedByBlend", {{"blend", blend}})
+                                            : Tr("common.inUse2");
         }
 
         MutableState().resourceUsage[m.value("resourceType", std::string()) + ":" + m.value("id", std::string())] =
@@ -567,7 +570,7 @@ void UiClient::RegisterLibraryHandlers()
             m.value("resourceId", std::string()), m.value("filePath", std::string()), m.value("message", std::string()),
             m.value("errorCode", std::string())};
         Notify(Topic::ActivePreset);
-        PostNotification({Notification::Kind::Error, "Plugin failed to load", m.value("message", "")});
+        PostNotification({Notification::Kind::Error, Tr("library.pluginFailedToLoad"), m.value("message", "")});
     });
 
     // A plugin loaded, or the file dialog for one was cancelled: the node is no longer loading.

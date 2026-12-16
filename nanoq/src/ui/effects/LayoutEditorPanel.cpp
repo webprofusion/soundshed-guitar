@@ -8,6 +8,7 @@
 
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/EffectLayouts.h"
 #include "uiclient/ExposedResources.h"
 
@@ -211,14 +212,16 @@ void Shell::OpenLayoutAddMenu(el::rect anchor)
         const auto slots = layout_edit::ResourceCandidates(type, node != nullptr ? NodeExposedResources(mState, *node)
                                                                                  : std::vector<ExposedResourceInfo>{});
         int remaining = 0;
-        heading("Controls");
+        heading(Tr("common.controls"));
 
         for (const auto& slot : slots)
         {
             if (unused(slot.controlKey))
             {
                 ++remaining;
-                add(slot.displayName, [this, key = slot.controlKey] { AddLayoutControls(false, key); }, "Slot");
+                add(
+                    slot.displayName, [this, key = slot.controlKey] { AddLayoutControls(false, key); },
+                    Tr("common.slot"));
             }
         }
 
@@ -230,22 +233,23 @@ void Shell::OpenLayoutAddMenu(el::rect anchor)
                 add(
                     param.name.empty() ? param.key : param.name,
                     [this, key = param.key] { AddLayoutControls(false, key); },
-                    param.unit == "toggle" ? "Switch" : (param.advanced ? "Advanced" : "Knob"));
+                    param.unit == "toggle" ? Tr("layouts.switch")
+                                           : (param.advanced ? Tr("common.advanced") : Tr("common.knob")));
             }
         }
 
         if (remaining == 0)
         {
-            add("Every control is placed", {}, {}, true);
+            add(Tr("layouts.everyControlIsPlaced"), {}, {}, true);
         }
         else if (remaining > 1)
         {
-            add("All remaining controls (" + std::to_string(remaining) + ")", [this] { AddLayoutControls(true); });
+            add(Tr("layouts.allRemainingControls", {{"remaining", remaining}}), [this] { AddLayoutControls(true); });
         }
     }
 
-    heading("Decoration");
-    add("Text", [this] {
+    heading(Tr("layouts.decoration"));
+    add(Tr("layouts.text"), [this] {
         const auto st = mLayoutEditor;
 
         if (!st)
@@ -271,7 +275,7 @@ void Shell::OpenLayoutAddMenu(el::rect anchor)
         SelectLayoutElement(added);
     });
     add(
-        "Rectangle",
+        Tr("layouts.rectangle2"),
         [this] {
             const auto st = mLayoutEditor;
 
@@ -291,11 +295,11 @@ void Shell::OpenLayoutAddMenu(el::rect anchor)
                 true);
             SelectLayoutElement(added);
         },
-        "Panel, light or footswitch");
+        Tr("layouts.panelLightOrFootswitch"));
 
     const auto free = layout_edit::NextFreeBackgroundLayer(st->draft);
     add(
-        "Colour background",
+        Tr("layouts.colourBackground"),
         [this] {
             Ref added;
             EditLayoutDraft(
@@ -307,9 +311,9 @@ void Shell::OpenLayoutAddMenu(el::rect anchor)
                 true);
             SelectLayoutElement(added);
         },
-        free ? std::string() : "Both layers used", !free);
+        free ? std::string() : Tr("layouts.bothLayersUsed"), !free);
     add(
-        "Gradient background",
+        Tr("layouts.gradientBackground"),
         [this] {
             Ref added;
             EditLayoutDraft(
@@ -328,12 +332,12 @@ void Shell::OpenLayoutAddMenu(el::rect anchor)
                 true);
             SelectLayoutElement(added);
         },
-        free ? std::string() : "Both layers used", !free);
+        free ? std::string() : Tr("layouts.bothLayersUsed"), !free);
     add(
-        "Image background\xE2\x80\xA6",
+        Tr("layouts.imageBackground"),
         [this, layer = free.value_or(0)] {
             OpenLayoutImagePicker(
-                "Choose background image", "background", {},
+                Tr("layouts.chooseBackgroundImage"), "background", {},
                 [this, layer](const std::string& imageId) {
                     if (imageId.empty())
                     {
@@ -346,7 +350,7 @@ void Shell::OpenLayoutAddMenu(el::rect anchor)
                 },
                 false);
         },
-        free ? std::string() : "Both layers used", !free);
+        free ? std::string() : Tr("layouts.bothLayersUsed"), !free);
 
     OpenDropdown(anchor, std::move(items), 230.0f);
 }
@@ -492,8 +496,8 @@ Ptr Shell::BuildLayoutEditorPanel()
                                                     static_cast<std::uint8_t>(std::clamp(parsed->a, 0.0, 1.0) * 255.0)))
                 : std::nullopt;
         auto swatch = std::make_shared<ColourSwatch>(mTheme, ink);
-        swatch->AccessName(label + ": swatches");
-        swatch->Tooltip("Pick a colour");
+        swatch->AccessName(Tr("layouts.swatches", {{"label", label}}));
+        swatch->Tooltip(Tr("layouts.pickAColour"));
         swatch->onClick = [this, apply, weak = std::weak_ptr<ColourSwatch>(swatch)] {
             const auto self = weak.lock();
 
@@ -538,14 +542,14 @@ Ptr Shell::BuildLayoutEditorPanel()
         rows.push_back(VGap(6));
     };
     const auto alignBar = [&]() {
-        heading("Align to canvas");
+        heading(Tr("layouts.alignToCanvas"));
         const std::pair<const char*, std::pair<const char*, layout_edit::AlignEdge>> buttons[] = {
-            {"L", {"Align left", layout_edit::AlignEdge::Left}},
-            {"C", {"Align centre horizontally", layout_edit::AlignEdge::Center}},
-            {"R", {"Align right", layout_edit::AlignEdge::Right}},
-            {"T", {"Align top", layout_edit::AlignEdge::Top}},
-            {"M", {"Align middle vertically", layout_edit::AlignEdge::Middle}},
-            {"B", {"Align bottom", layout_edit::AlignEdge::Bottom}},
+            {"L", {Tr("layouts.alignLeft"), layout_edit::AlignEdge::Left}},
+            {"C", {Tr("layouts.alignCentreHorizontally"), layout_edit::AlignEdge::Center}},
+            {"R", {Tr("layouts.alignRight"), layout_edit::AlignEdge::Right}},
+            {"T", {Tr("layouts.alignTop"), layout_edit::AlignEdge::Top}},
+            {"M", {Tr("layouts.alignMiddleVertically"), layout_edit::AlignEdge::Middle}},
+            {"B", {Tr("layouts.alignBottom"), layout_edit::AlignEdge::Bottom}},
         };
         std::vector<Ptr> cols;
         const float btnW = std::max(32.0f, (inner - 20.0f) / 6.0f);
@@ -572,8 +576,8 @@ Ptr Shell::BuildLayoutEditorPanel()
 
     // ── Add ──
     auto addButton = std::make_shared<IconButton>(mTheme, mIcons, "ui-plus", IconButton::Look::Primary);
-    addButton->Size(inner, 30).IconSize(13).Label("Add", 12.0f).Caret(true);
-    addButton->AccessName("Add to the layout");
+    addButton->Size(inner, 30).IconSize(13).Label(Tr("common.add"), 12.0f).Caret(true);
+    addButton->AccessName(Tr("layouts.addToTheLayout"));
     addButton->onClick = [this, weak = std::weak_ptr<IconButton>(addButton)] {
         if (const auto self = weak.lock())
         {
@@ -584,10 +588,10 @@ Ptr Shell::BuildLayoutEditorPanel()
     rows.push_back(FixedHeight(30, addButton));
 
     // ── Layers, bottom first as they stack; the canvas itself first of all ──
-    heading("Layers");
+    heading(Tr("common.layers"));
     std::vector<Ptr> layerRows;
-    auto canvasRow =
-        std::make_shared<ListRow>(mTheme, "Canvas", "", sel.Empty(), false, [this] { SelectLayoutElement({}); });
+    auto canvasRow = std::make_shared<ListRow>(mTheme, Tr("layouts.canvas"), "", sel.Empty(), false,
+                                               [this] { SelectLayoutElement({}); });
     layerRows.push_back(FixedHeight(26, canvasRow));
 
     for (const auto& ref : layout_edit::Elements(d))
@@ -606,16 +610,16 @@ Ptr Shell::BuildLayoutEditorPanel()
 
     if (sel.Empty() || element == nullptr)
     {
-        heading("Canvas", 16);
+        heading(Tr("layouts.canvas"), 16);
         text(
-            "Name", StringAt(d, "name"), "name",
+            Tr("common.name"), StringAt(d, "name"), "name",
             [](json& draft, const std::string& v) {
                 draft["name"] = v;
                 return true;
             },
             st->effectName);
         const auto& dims = d.contains("dimensions") ? d["dimensions"] : json::object();
-        number("Width", NumberAt(dims, "width", 400), "width", [](json& draft, std::optional<double> v) {
+        number(Tr("layouts.width"), NumberAt(dims, "width", 400), "width", [](json& draft, std::optional<double> v) {
             if (!v)
             {
                 return false;
@@ -624,7 +628,7 @@ Ptr Shell::BuildLayoutEditorPanel()
             draft["dimensions"]["width"] = std::round(std::clamp(*v, layout_edit::kMinWidth, layout_edit::kMaxWidth));
             return true;
         });
-        number("Height", NumberAt(dims, "height", 280), "height", [](json& draft, std::optional<double> v) {
+        number(Tr("layouts.height"), NumberAt(dims, "height", 280), "height", [](json& draft, std::optional<double> v) {
             if (!v)
             {
                 return false;
@@ -634,7 +638,7 @@ Ptr Shell::BuildLayoutEditorPanel()
                 std::round(std::clamp(*v, layout_edit::kMinHeight, layout_edit::kMaxHeight));
             return true;
         });
-        number("Grid", layout_edit::GridSize(d), "grid", [](json& draft, std::optional<double> v) {
+        number(Tr("layouts.grid"), layout_edit::GridSize(d), "grid", [](json& draft, std::optional<double> v) {
             if (!v || *v < 1.0 || *v > 64.0)
             {
                 return false;
@@ -643,7 +647,8 @@ Ptr Shell::BuildLayoutEditorPanel()
             draft["gridSize"] = static_cast<int>(std::round(*v));
             return true;
         });
-        choice("Controls", {{"custom", "Placed on the layout"}, {"backdrop", "Standard, on a backdrop"}},
+        choice(Tr("common.controls"),
+               {{"custom", Tr("layouts.placedOnTheLayout")}, {"backdrop", Tr("layouts.standardOnABackdrop")}},
                d.value("useDefaultControls", false) ? "backdrop" : "custom", [](json& draft, const std::string& v) {
                    draft["useDefaultControls"] = v == "backdrop";
                    return true;
@@ -655,7 +660,10 @@ Ptr Shell::BuildLayoutEditorPanel()
                 draft.erase("scaling");
             }
         };
-        choice("Size", {{"fit-width", "Fill the width"}, {"fit", "Fit the space"}, {"fixed", "Fixed size"}},
+        choice(Tr("common.size"),
+               {{"fit-width", Tr("layouts.fillTheWidth")},
+                {"fit", Tr("layouts.fitTheSpace")},
+                {"fixed", Tr("layouts.fixedSize")}},
                StringAt(scaling, "mode", "fit-width"), [pruneScaling](json& draft, const std::string& v) {
                    if (v == "fit-width")
                    {
@@ -673,7 +681,7 @@ Ptr Shell::BuildLayoutEditorPanel()
                    return true;
                });
         number(
-            "Max scale",
+            Tr("layouts.maxScale"),
             scaling.contains("maxScale") && scaling["maxScale"].is_number()
                 ? std::optional<double>(scaling["maxScale"].get<double>())
                 : std::nullopt,
@@ -693,7 +701,7 @@ Ptr Shell::BuildLayoutEditorPanel()
             },
             "1");
         number(
-            "Min scale",
+            Tr("layouts.minScale"),
             scaling.contains("minScale") && scaling["minScale"].is_number()
                 ? std::optional<double>(scaling["minScale"].get<double>())
                 : std::nullopt,
@@ -712,8 +720,8 @@ Ptr Shell::BuildLayoutEditorPanel()
                 return true;
             },
             "0");
-        choice("Align", {{"center", "Centre"}, {"start", "Left"}}, StringAt(scaling, "align", "center"),
-               [pruneScaling](json& draft, const std::string& v) {
+        choice(Tr("layouts.align"), {{"center", Tr("layouts.centre")}, {"start", Tr("common.left")}},
+               StringAt(scaling, "align", "center"), [pruneScaling](json& draft, const std::string& v) {
                    if (v == "center")
                    {
                        if (draft.contains("scaling") && draft["scaling"].is_object())
@@ -729,7 +737,11 @@ Ptr Shell::BuildLayoutEditorPanel()
 
                    return true;
                });
-        choice("Theme", {{"", "The app's"}, {"dark", "Dark"}, {"light", "Light"}, {"classic", "Classic"}},
+        choice(Tr("common.theme"),
+               {{"", Tr("layouts.theApps")},
+                {"dark", Tr("layouts.dark")},
+                {"light", Tr("layouts.light")},
+                {"classic", Tr("layouts.classic")}},
                StringAt(d, "containerTheme"), [](json& draft, const std::string& v) {
                    if (v.empty())
                    {
@@ -742,17 +754,17 @@ Ptr Shell::BuildLayoutEditorPanel()
 
                    return true;
                });
-        heading("Preview");
-        action("Preview at panel size\xE2\x80\xA6", [this] { OpenLayoutSizePreview(); });
+        heading(Tr("common.preview"));
+        action(Tr("layouts.previewAtPanelSize"), [this] { OpenLayoutSizePreview(); });
 
         if (d.value("useDefaultControls", false))
         {
-            heading("Standard controls");
-            note("Drawn by the effect page on this backdrop; pick their block on the canvas to move or size it.");
+            heading(Tr("common.standardControls"));
+            note(Tr("layouts.drawnByTheEffectPage"));
         }
         else
         {
-            heading("Control text");
+            heading(Tr("layouts.controlText"));
             const auto optionalNumber = [&](const std::string& label, const char* field, double minV, double maxV,
                                             const std::string& hint) {
                 number(
@@ -774,10 +786,10 @@ Ptr Shell::BuildLayoutEditorPanel()
                     },
                     hint);
             };
-            optionalNumber("Label size", "controlLabelFontSize", 6.0, 96.0, "10");
-            optionalNumber("Value size", "controlValueFontSize", 6.0, 96.0, "9");
+            optionalNumber(Tr("layouts.labelSize"), "controlLabelFontSize", 6.0, 96.0, "10");
+            optionalNumber(Tr("layouts.valueSize"), "controlValueFontSize", 6.0, 96.0, "9");
             text(
-                "Font", StringAt(d, "controlFontFamily"), "controlFontFamily",
+                Tr("layouts.font"), StringAt(d, "controlFontFamily"), "controlFontFamily",
                 [](json& draft, const std::string& v) {
                     if (v.empty())
                     {
@@ -790,8 +802,8 @@ Ptr Shell::BuildLayoutEditorPanel()
 
                     return true;
                 },
-                "Theme font");
-            optionalNumber("Label width", "controlLabelMaxWidth", 16.0, 2048.0, "80");
+                Tr("layouts.themeFont"));
+            optionalNumber(Tr("layouts.labelWidth"), "controlLabelMaxWidth", 16.0, 2048.0, "80");
             const auto optionalColour = [&](const std::string& label, const char* field) {
                 colour(label, StringAt(d, field), field, [field](json& draft, const std::string& v) {
                     if (v.empty())
@@ -806,8 +818,8 @@ Ptr Shell::BuildLayoutEditorPanel()
                     return true;
                 });
             };
-            optionalColour("Label colour", "controlLabelColor");
-            optionalColour("Value colour", "controlValueColor");
+            optionalColour(Tr("layouts.labelColour"), "controlLabelColor");
+            optionalColour(Tr("layouts.valueColour"), "controlValueColor");
         }
 
         BuildLayoutCanvasMediaSections(rows);
@@ -821,20 +833,20 @@ Ptr Shell::BuildLayoutEditorPanel()
                 list += (list.empty() ? "" : ", ") + n;
             }
 
-            heading("Compatibility");
-            note("Uses features older versions of Soundshed cannot draw (" + list +
-                 "); they show the standard controls instead.");
+            heading(Tr("layouts.compatibility"));
+            note(Tr("layouts.usesFeaturesOlderVersionsOf", {{"list", list}}));
         }
     }
     else if (sel.kind == Kind::Background)
     {
         const auto& bg = *element;
         const int layer = sel.layer;
-        heading("Background layer " + std::to_string(layer + 1), 16);
+        heading(Tr("layouts.backgroundLayer", {{"layerIndex", layer + 1}}), 16);
         const auto bgType = StringAt(bg, "type", "color");
         choice(
-            "Fill", {{"color", "Colour"}, {"gradient", "Gradient"}, {"image", "Image"}}, bgType,
-            [this, layer](json& draft, const std::string& v) {
+            Tr("layouts.fill"),
+            {{"color", Tr("layouts.colour")}, {"gradient", Tr("common.gradient")}, {"image", Tr("common.image")}},
+            bgType, [this, layer](json& draft, const std::string& v) {
                 auto* target = layout_edit::Find(draft, Ref::Background(layer));
 
                 if (target == nullptr || StringAt(*target, "type") == v)
@@ -845,7 +857,7 @@ Ptr Shell::BuildLayoutEditorPanel()
                 if (v == "image")
                 {
                     OpenLayoutImagePicker(
-                        "Choose background image", "background", {},
+                        Tr("layouts.chooseBackgroundImage"), "background", {},
                         [this, layer](const std::string& imageId) {
                             if (imageId.empty())
                             {
@@ -870,7 +882,7 @@ Ptr Shell::BuildLayoutEditorPanel()
         if (bgType == "image")
         {
             rows.push_back(BuildLayoutImagePickerRow(
-                "Image", "background", StringAt(bg, "value"),
+                Tr("common.image"), "background", StringAt(bg, "value"),
                 [this, layer](const std::string& picked) {
                     if (picked.empty())
                     {
@@ -888,12 +900,12 @@ Ptr Shell::BuildLayoutEditorPanel()
                 false));
             rows.push_back(VGap(4));
             const std::string bgSize = StringAt(bg, "size", "contain");
-            choice("Image fit",
-                   {{"cover", "Cover"},
-                    {"contain", "Contain"},
-                    {"stretch", "Stretch"},
-                    {"tile", "Tile"},
-                    {"custom", "Custom"}},
+            choice(Tr("layouts.imageFit"),
+                   {{"cover", Tr("layouts.cover")},
+                    {"contain", Tr("layouts.contain")},
+                    {"stretch", Tr("layouts.stretch")},
+                    {"tile", Tr("layouts.tile")},
+                    {"custom", Tr("common.custom")}},
                    bgSize, [layer](json& draft, const std::string& v) {
                        auto* target = layout_edit::Find(draft, Ref::Background(layer));
                        return target != nullptr && ((*target)["size"] = v, true);
@@ -902,7 +914,7 @@ Ptr Shell::BuildLayoutEditorPanel()
             if (bgSize == "custom")
             {
                 number(
-                    "Scale %", NumberAt(bg, "scale", 1.0) * 100.0, fieldKey + "scale",
+                    Tr("layouts.scale"), NumberAt(bg, "scale", 1.0) * 100.0, fieldKey + "scale",
                     [layer](json& draft, std::optional<double> v) {
                         auto* target = layout_edit::Find(draft, Ref::Background(layer));
                         return v && target != nullptr &&
@@ -910,14 +922,14 @@ Ptr Shell::BuildLayoutEditorPanel()
                     },
                     "100");
                 number(
-                    "Offset X", NumberAt(bg, "offsetX", 0.0), fieldKey + "offX",
+                    Tr("layouts.offsetX"), NumberAt(bg, "offsetX", 0.0), fieldKey + "offX",
                     [layer](json& draft, std::optional<double> v) {
                         auto* target = layout_edit::Find(draft, Ref::Background(layer));
                         return v && target != nullptr && ((*target)["offsetX"] = std::round(*v), true);
                     },
                     "0");
                 number(
-                    "Offset Y", NumberAt(bg, "offsetY", 0.0), fieldKey + "offY",
+                    Tr("layouts.offsetY"), NumberAt(bg, "offsetY", 0.0), fieldKey + "offY",
                     [layer](json& draft, std::optional<double> v) {
                         auto* target = layout_edit::Find(draft, Ref::Background(layer));
                         return v && target != nullptr && ((*target)["offsetY"] = std::round(*v), true);
@@ -928,7 +940,7 @@ Ptr Shell::BuildLayoutEditorPanel()
         else if (bgType == "gradient")
         {
             text(
-                "Gradient", StringAt(bg, "value"), fieldKey + "value",
+                Tr("common.gradient"), StringAt(bg, "value"), fieldKey + "value",
                 [layer](json& draft, const std::string& v) {
                     auto* target = layout_edit::Find(draft, Ref::Background(layer));
                     return target != nullptr && ((*target)["value"] = v, true);
@@ -937,19 +949,20 @@ Ptr Shell::BuildLayoutEditorPanel()
         }
         else
         {
-            colour("Colour", StringAt(bg, "value"), fieldKey + "value", [layer](json& draft, const std::string& v) {
-                auto* target = layout_edit::Find(draft, Ref::Background(layer));
-                return target != nullptr && ((*target)["value"] = v, true);
-            });
+            colour(Tr("layouts.colour"), StringAt(bg, "value"), fieldKey + "value",
+                   [layer](json& draft, const std::string& v) {
+                       auto* target = layout_edit::Find(draft, Ref::Background(layer));
+                       return target != nullptr && ((*target)["value"] = v, true);
+                   });
         }
 
-        number("Opacity %", NumberAt(bg, "opacity", 1.0) * 100.0, fieldKey + "opacity",
+        number(Tr("layouts.opacity2"), NumberAt(bg, "opacity", 1.0) * 100.0, fieldKey + "opacity",
                [layer](json& draft, std::optional<double> v) {
                    auto* target = layout_edit::Find(draft, Ref::Background(layer));
                    return v && target != nullptr && ((*target)["opacity"] = std::clamp(*v, 0.0, 100.0) / 100.0, true);
                });
         rows.push_back(VGap(6));
-        action("Delete layer", [this] { DeleteLayoutElement(); }, true);
+        action(Tr("layouts.deleteLayer"), [this] { DeleteLayoutElement(); }, true);
     }
     else if (sel.kind == Kind::Control)
     {
@@ -962,7 +975,7 @@ Ptr Shell::BuildLayoutEditorPanel()
 
         if (!slot && param == nullptr)
         {
-            note("This effect has no such parameter any more; the control is left out where the layout is shown.");
+            note(Tr("layouts.thisEffectHasNoSuch"));
         }
 
         const auto edit = [key](std::function<bool(json&)> change) {
@@ -983,21 +996,22 @@ Ptr Shell::BuildLayoutEditorPanel()
 
         if (slot)
         {
-            number("Width", layout_edit::SizeOf(d, sel).value_or(LayoutSize{180, 36}).width, fieldKey + "w",
+            number(Tr("layouts.width"), layout_edit::SizeOf(d, sel).value_or(LayoutSize{180, 36}).width, fieldKey + "w",
                    [key](json& draft, std::optional<double> v) {
                        return v && layout_edit::SetSize(draft, Ref::Control(key), *v, 36.0);
                    });
         }
         else
         {
-            choice("Type", {{"knob", "Knob"}, {"toggle", "Switch"}, {"slider", "Slider"}}, StringAt(c, "type", "knob"),
-                   [edit](json& draft, const std::string& v) {
+            choice(Tr("layouts.type"),
+                   {{"knob", Tr("common.knob")}, {"toggle", Tr("layouts.switch")}, {"slider", Tr("common.slider")}},
+                   StringAt(c, "type", "knob"), [edit](json& draft, const std::string& v) {
                        return edit([&v](json& t) { return (t["type"] = v, true); })(draft);
                    });
         }
 
         text(
-            "Label", StringAt(c, "labelOverride"), fieldKey + "label",
+            Tr("common.label"), StringAt(c, "labelOverride"), fieldKey + "label",
             [edit](json& draft, const std::string& v) {
                 return edit([&v](json& t) {
                     if (v.empty())
@@ -1018,7 +1032,7 @@ Ptr Shell::BuildLayoutEditorPanel()
 
         if (!slot)
         {
-            toggle("Hide label", style.value("hideLabel", false), [edit](json& draft, bool on) {
+            toggle(Tr("layouts.hideLabel"), style.value("hideLabel", false), [edit](json& draft, bool on) {
                 return edit([on](json& t) {
                     auto& s = StyleOf(t);
 
@@ -1034,26 +1048,30 @@ Ptr Shell::BuildLayoutEditorPanel()
                     return true;
                 })(draft);
             });
-            choice("Label at",
-                   {{"top", "Top"}, {"bottom", "Bottom"}, {"left", "Left"}, {"right", "Right"}, {"none", "Hidden"}},
+            choice(Tr("layouts.labelAt"),
+                   {{"top", Tr("layouts.top")},
+                    {"bottom", Tr("layouts.bottom")},
+                    {"left", Tr("common.left")},
+                    {"right", Tr("common.right")},
+                    {"none", Tr("layouts.hidden")}},
                    StringAt(style, "labelPosition", "top"), [edit](json& draft, const std::string& v) {
                        return edit([&v](json& t) {
                            StyleOf(t)["labelPosition"] = v;
                            return true;
                        })(draft);
                    });
-            toggle("Show value", style.value("showValue", true), [edit](json& draft, bool on) {
+            toggle(Tr("layouts.showValue"), style.value("showValue", true), [edit](json& draft, bool on) {
                 return edit([on](json& t) { return (StyleOf(t)["showValue"] = on, true); })(draft);
             });
 
             if (StringAt(c, "type", "knob") == "knob")
             {
-                choice("Knob style",
-                       {{"default", "Standard"},
-                        {"pedal", "Pedal"},
-                        {"amp", "Amp"},
-                        {"minimal", "Minimal"},
-                        {"custom", "Custom face"}},
+                choice(Tr("layouts.knobStyle"),
+                       {{"default", Tr("common.standard")},
+                        {"pedal", Tr("common.pedal")},
+                        {"amp", Tr("common.amp")},
+                        {"minimal", Tr("layouts.minimal")},
+                        {"custom", Tr("layouts.customFace")}},
                        StringAt(style, "knobStyle", "default"), [edit](json& draft, const std::string& v) {
                            return edit([&v](json& t) { return (StyleOf(t)["knobStyle"] = v, true); })(draft);
                        });
@@ -1084,8 +1102,8 @@ Ptr Shell::BuildLayoutEditorPanel()
                     },
                     hint);
             };
-            styleNumber("Label size", "labelFontSize", "Default");
-            styleNumber("Value size", "valueFontSize", "Default");
+            styleNumber(Tr("layouts.labelSize"), "labelFontSize", Tr("common.default"));
+            styleNumber(Tr("layouts.valueSize"), "valueFontSize", Tr("common.default"));
 
             const auto styleColour = [&](const std::string& label, const char* field) {
                 colour(label, StringAt(style, field), fieldKey + field,
@@ -1106,15 +1124,15 @@ Ptr Shell::BuildLayoutEditorPanel()
                            })(draft);
                        });
             };
-            styleColour("Label colour", "labelColor");
-            styleColour("Value colour", "valueColor");
+            styleColour(Tr("layouts.labelColour"), "labelColor");
+            styleColour(Tr("layouts.valueColour"), "valueColor");
         }
 
         alignBar();
         BuildLayoutControlMediaSections(c, rows);
 
         rows.push_back(VGap(6));
-        action("Delete control", [this] { DeleteLayoutElement(); }, true);
+        action(Tr("layouts.deleteControl"), [this] { DeleteLayoutElement(); }, true);
     }
     else if (sel.kind == Kind::Label)
     {
@@ -1126,8 +1144,8 @@ Ptr Shell::BuildLayoutEditorPanel()
                 return target != nullptr && change(*target);
             };
         };
-        heading("Text", 16);
-        text("Text", StringAt(l, "text"), fieldKey + "text", [edit](json& draft, const std::string& v) {
+        heading(Tr("layouts.text"), 16);
+        text(Tr("layouts.text"), StringAt(l, "text"), fieldKey + "text", [edit](json& draft, const std::string& v) {
             return edit([&v](json& t) { return (t["text"] = v, true); })(draft);
         });
         const auto& at = l.contains("position") ? l["position"] : json::object();
@@ -1139,25 +1157,29 @@ Ptr Shell::BuildLayoutEditorPanel()
             const auto p = layout_edit::PositionOf(draft, Ref::Label(id));
             return v && p && layout_edit::SetPosition(draft, Ref::Label(id), p->x, *v);
         });
-        number("Size", NumberAt(l, "fontSize", 14), fieldKey + "size", [edit](json& draft, std::optional<double> v) {
-            return v && edit([v](json& t) { return (t["fontSize"] = std::clamp(*v, 4.0, 200.0), true); })(draft);
-        });
+        number(Tr("common.size"), NumberAt(l, "fontSize", 14), fieldKey + "size",
+               [edit](json& draft, std::optional<double> v) {
+                   return v && edit([v](json& t) { return (t["fontSize"] = std::clamp(*v, 4.0, 200.0), true); })(draft);
+               });
         const auto weight = l.contains("fontWeight") && l["fontWeight"].is_string() ? l["fontWeight"].get<std::string>()
                             : NumberAt(l, "fontWeight", 400) >= 600                 ? std::string("bold")
                                                                                     : std::string("normal");
-        choice("Weight", {{"normal", "Regular"}, {"600", "Semibold"}, {"bold", "Bold"}}, weight,
-               [edit](json& draft, const std::string& v) {
+        choice(Tr("layouts.weight"),
+               {{"normal", Tr("layouts.regular")}, {"600", Tr("layouts.semibold")}, {"bold", Tr("layouts.bold")}},
+               weight, [edit](json& draft, const std::string& v) {
                    return edit([&v](json& t) { return (t["fontWeight"] = v, true); })(draft);
                });
-        choice("Align", {{"left", "Left"}, {"center", "Centre"}, {"right", "Right"}}, StringAt(l, "textAlign", "left"),
-               [edit](json& draft, const std::string& v) {
+        choice(Tr("layouts.align"),
+               {{"left", Tr("common.left")}, {"center", Tr("layouts.centre")}, {"right", Tr("common.right")}},
+               StringAt(l, "textAlign", "left"), [edit](json& draft, const std::string& v) {
                    return edit([&v](json& t) { return (t["textAlign"] = v, true); })(draft);
                });
-        colour("Colour", StringAt(l, "color"), fieldKey + "color", [edit](json& draft, const std::string& v) {
-            return edit([&v](json& t) { return (t["color"] = v, true); })(draft);
-        });
+        colour(Tr("layouts.colour"), StringAt(l, "color"), fieldKey + "color",
+               [edit](json& draft, const std::string& v) {
+                   return edit([&v](json& t) { return (t["color"] = v, true); })(draft);
+               });
         text(
-            "Font", StringAt(l, "fontFamily"), fieldKey + "font",
+            Tr("layouts.font"), StringAt(l, "fontFamily"), fieldKey + "font",
             [edit](json& draft, const std::string& v) {
                 return edit([&v](json& t) {
                     if (v.empty())
@@ -1172,11 +1194,11 @@ Ptr Shell::BuildLayoutEditorPanel()
                     return true;
                 })(draft);
             },
-            "The app's (Inter, Oswald, serif\xE2\x80\xA6)");
+            Tr("layouts.theAppsInterOswaldSerif"));
         alignBar();
         rows.push_back(VGap(6));
-        action("Duplicate", [this] { DuplicateLayoutElement(); });
-        action("Delete text", [this] { DeleteLayoutElement(); }, true);
+        action(Tr("common.duplicate"), [this] { DuplicateLayoutElement(); });
+        action(Tr("layouts.deleteText"), [this] { DeleteLayoutElement(); }, true);
     }
     else if (sel.kind == Kind::Overlay)
     {
@@ -1189,12 +1211,15 @@ Ptr Shell::BuildLayoutEditorPanel()
             };
         };
         const auto& style = o.contains("style") && o["style"].is_object() ? o["style"] : json::object();
-        heading("Rectangle", 16);
-        choice("Visible", {{"always", "Always"}, {"enabled", "When enabled"}, {"bypassed", "When bypassed"}},
+        heading(Tr("layouts.rectangle2"), 16);
+        choice(Tr("layouts.visible"),
+               {{"always", Tr("layouts.always")},
+                {"enabled", Tr("layouts.whenEnabled")},
+                {"bypassed", Tr("layouts.whenBypassed")}},
                StringAt(style, "visibilityMode", "always"), [edit](json& draft, const std::string& v) {
                    return edit([&v](json& t) { return (StyleOf(t)["visibilityMode"] = v, true); })(draft);
                });
-        toggle("Toggle bypass", style.value("toggleBypassOnClick", false), [edit](json& draft, bool on) {
+        toggle(Tr("layouts.toggleBypass"), style.value("toggleBypassOnClick", false), [edit](json& draft, bool on) {
             return edit([on](json& t) { return (StyleOf(t)["toggleBypassOnClick"] = on, true); })(draft);
         });
         const auto& at = o.contains("position") ? o["position"] : json::object();
@@ -1207,35 +1232,35 @@ Ptr Shell::BuildLayoutEditorPanel()
             const auto p = layout_edit::PositionOf(draft, Ref::Overlay(id));
             return v && p && layout_edit::SetPosition(draft, Ref::Overlay(id), p->x, *v);
         });
-        number("Width", size.width, fieldKey + "w", [id](json& draft, std::optional<double> v) {
+        number(Tr("layouts.width"), size.width, fieldKey + "w", [id](json& draft, std::optional<double> v) {
             const auto s = layout_edit::SizeOf(draft, Ref::Overlay(id));
             return v && s && layout_edit::SetSize(draft, Ref::Overlay(id), *v, s->height);
         });
-        number("Height", size.height, fieldKey + "h", [id](json& draft, std::optional<double> v) {
+        number(Tr("layouts.height"), size.height, fieldKey + "h", [id](json& draft, std::optional<double> v) {
             const auto s = layout_edit::SizeOf(draft, Ref::Overlay(id));
             return v && s && layout_edit::SetSize(draft, Ref::Overlay(id), s->width, *v);
         });
-        colour("Fill", StringAt(style, "backgroundColor", "#000000"), fieldKey + "fill",
+        colour(Tr("layouts.fill"), StringAt(style, "backgroundColor", "#000000"), fieldKey + "fill",
                [edit](json& draft, const std::string& v) {
                    return edit([&v](json& t) { return (StyleOf(t)["backgroundColor"] = v, true); })(draft);
                });
-        number("Fill opacity %", NumberAt(style, "backgroundOpacity", 0.25) * 100.0, fieldKey + "fillOpacity",
+        number(Tr("layouts.fillOpacity2"), NumberAt(style, "backgroundOpacity", 0.25) * 100.0, fieldKey + "fillOpacity",
                [edit](json& draft, std::optional<double> v) {
                    return v && edit([v](json& t) {
                               return (StyleOf(t)["backgroundOpacity"] = std::clamp(*v, 0.0, 100.0) / 100.0, true);
                           })(draft);
                });
-        colour("Border", StringAt(style, "borderColor", "#ffffff"), fieldKey + "border",
+        colour(Tr("layouts.border"), StringAt(style, "borderColor", "#ffffff"), fieldKey + "border",
                [edit](json& draft, const std::string& v) {
                    return edit([&v](json& t) { return (StyleOf(t)["borderColor"] = v, true); })(draft);
                });
-        number("Border width", NumberAt(style, "borderWidth", 1), fieldKey + "borderWidth",
+        number(Tr("layouts.borderWidth"), NumberAt(style, "borderWidth", 1), fieldKey + "borderWidth",
                [edit](json& draft, std::optional<double> v) {
                    return v && edit([v](json& t) {
                               return (StyleOf(t)["borderWidth"] = std::clamp(*v, 0.0, 40.0), true);
                           })(draft);
                });
-        number("Corner radius", NumberAt(style, "borderRadius", 0), fieldKey + "radius",
+        number(Tr("layouts.cornerRadius"), NumberAt(style, "borderRadius", 0), fieldKey + "radius",
                [edit](json& draft, std::optional<double> v) {
                    return v && edit([v](json& t) {
                               return (StyleOf(t)["borderRadius"] = std::clamp(*v, 0.0, 500.0), true);
@@ -1243,38 +1268,41 @@ Ptr Shell::BuildLayoutEditorPanel()
                });
 
         alignBar();
-        heading("Image");
+        heading(Tr("common.image"));
         const std::string curImg = StringAt(style, "imageId");
-        rows.push_back(
-            BuildLayoutImagePickerRow("Image", "background", curImg, [this, edit](const std::string& picked) {
-                EditLayoutDraft({}, edit([&picked](json& t) {
-                                    auto& s = StyleOf(t);
+        rows.push_back(BuildLayoutImagePickerRow(Tr("common.image"), "background", curImg,
+                                                 [this, edit](const std::string& picked) {
+                                                     EditLayoutDraft({}, edit([&picked](json& t) {
+                                                                         auto& s = StyleOf(t);
 
-                                    if (picked.empty())
-                                    {
-                                        s.erase("imageId");
-                                        s.erase("imageFit");
-                                    }
-                                    else
-                                    {
-                                        if (StringAt(s, "imageId").empty())
-                                        {
-                                            s["backgroundOpacity"] = 0.0;
-                                            s["borderWidth"] = 0.0;
-                                        }
+                                                                         if (picked.empty())
+                                                                         {
+                                                                             s.erase("imageId");
+                                                                             s.erase("imageFit");
+                                                                         }
+                                                                         else
+                                                                         {
+                                                                             if (StringAt(s, "imageId").empty())
+                                                                             {
+                                                                                 s["backgroundOpacity"] = 0.0;
+                                                                                 s["borderWidth"] = 0.0;
+                                                                             }
 
-                                        s["imageId"] = picked;
-                                    }
+                                                                             s["imageId"] = picked;
+                                                                         }
 
-                                    return true;
-                                }),
-                                true);
-            }));
+                                                                         return true;
+                                                                     }),
+                                                                     true);
+                                                 }));
         rows.push_back(VGap(4));
 
         if (!curImg.empty())
         {
-            choice("Image fit", {{"contain", "Contain"}, {"cover", "Cover"}, {"stretch", "Stretch"}},
+            choice(Tr("layouts.imageFit"),
+                   {{"contain", Tr("layouts.contain")},
+                    {"cover", Tr("layouts.cover")},
+                    {"stretch", Tr("layouts.stretch")}},
                    StringAt(style, "imageFit", "contain"), [edit](json& draft, const std::string& v) {
                        return edit([&v](json& t) {
                            auto& s = StyleOf(t);
@@ -1294,14 +1322,13 @@ Ptr Shell::BuildLayoutEditorPanel()
         }
 
         rows.push_back(VGap(6));
-        action("Duplicate", [this] { DuplicateLayoutElement(); });
-        action("Delete rectangle", [this] { DeleteLayoutElement(); }, true);
+        action(Tr("common.duplicate"), [this] { DuplicateLayoutElement(); });
+        action(Tr("layouts.deleteRectangle"), [this] { DeleteLayoutElement(); }, true);
     }
     else if (sel.kind == Kind::DefaultControls)
     {
-        heading("Standard controls", 16);
-        note("The effect's own controls, drawn on the backdrop by the effect page. Drag them on the canvas; the corner "
-             "handles give them an area to wrap and shrink into.");
+        heading(Tr("common.standardControls"), 16);
+        note(Tr("layouts.theEffectsOwnControlsDrawn"));
         const auto& at = d.contains("defaultControlsOffset") ? d["defaultControlsOffset"] : json::object();
         const double ox = NumberAt(at, "x", 0);
         const double oy = NumberAt(at, "y", 0);
@@ -1315,7 +1342,7 @@ Ptr Shell::BuildLayoutEditorPanel()
         });
         const auto curArea = layout_edit::SizeOf(d, sel);
         number(
-            "Area width", curArea ? std::optional<double>(curArea->width) : std::nullopt, "dc:aw",
+            Tr("layouts.areaWidth"), curArea ? std::optional<double>(curArea->width) : std::nullopt, "dc:aw",
             [](json& draft, std::optional<double> v) {
                 if (!v)
                 {
@@ -1328,9 +1355,9 @@ Ptr Shell::BuildLayoutEditorPanel()
                 return layout_edit::SetSize(draft, Ref::Controls(), *v,
                                             existing ? existing->height : std::max(1.0, ch - py));
             },
-            "Canvas");
+            Tr("layouts.canvas"));
         number(
-            "Area height", curArea ? std::optional<double>(curArea->height) : std::nullopt, "dc:ah",
+            Tr("layouts.areaHeight"), curArea ? std::optional<double>(curArea->height) : std::nullopt, "dc:ah",
             [](json& draft, std::optional<double> v) {
                 if (!v)
                 {
@@ -1343,8 +1370,8 @@ Ptr Shell::BuildLayoutEditorPanel()
                 return layout_edit::SetSize(draft, Ref::Controls(), existing ? existing->width : std::max(1.0, cw - px),
                                             *v);
             },
-            "Any");
-        action("Fit area to canvas", [this] {
+            Tr("common.any"));
+        action(Tr("layouts.fitAreaToCanvas"), [this] {
             EditLayoutDraft(
                 {},
                 [](json& draft) {
@@ -1359,29 +1386,31 @@ Ptr Shell::BuildLayoutEditorPanel()
                 true);
         });
         const auto& scale = d.contains("defaultControlsScale") ? d["defaultControlsScale"] : json::object();
-        number("Scale X %", NumberAt(scale, "x", 1.0) * 100.0, "dc:sx", [](json& draft, std::optional<double> v) {
-            if (!v || *v < 10.0)
-            {
-                return false;
-            }
+        number(Tr("layouts.scaleX2"), NumberAt(scale, "x", 1.0) * 100.0, "dc:sx",
+               [](json& draft, std::optional<double> v) {
+                   if (!v || *v < 10.0)
+                   {
+                       return false;
+                   }
 
-            const double curY =
-                draft.contains("defaultControlsScale") ? NumberAt(draft["defaultControlsScale"], "y", 1.0) : 1.0;
-            draft["defaultControlsScale"] = {{"x", std::clamp(*v, 10.0, 300.0) / 100.0}, {"y", curY}};
-            return true;
-        });
-        number("Scale Y %", NumberAt(scale, "y", 1.0) * 100.0, "dc:sy", [](json& draft, std::optional<double> v) {
-            if (!v || *v < 10.0)
-            {
-                return false;
-            }
+                   const double curY =
+                       draft.contains("defaultControlsScale") ? NumberAt(draft["defaultControlsScale"], "y", 1.0) : 1.0;
+                   draft["defaultControlsScale"] = {{"x", std::clamp(*v, 10.0, 300.0) / 100.0}, {"y", curY}};
+                   return true;
+               });
+        number(Tr("layouts.scaleY2"), NumberAt(scale, "y", 1.0) * 100.0, "dc:sy",
+               [](json& draft, std::optional<double> v) {
+                   if (!v || *v < 10.0)
+                   {
+                       return false;
+                   }
 
-            const double curX =
-                draft.contains("defaultControlsScale") ? NumberAt(draft["defaultControlsScale"], "x", 1.0) : 1.0;
-            draft["defaultControlsScale"] = {{"x", curX}, {"y", std::clamp(*v, 10.0, 300.0) / 100.0}};
-            return true;
-        });
-        action("Reset scale to 1:1", [this] {
+                   const double curX =
+                       draft.contains("defaultControlsScale") ? NumberAt(draft["defaultControlsScale"], "x", 1.0) : 1.0;
+                   draft["defaultControlsScale"] = {{"x", curX}, {"y", std::clamp(*v, 10.0, 300.0) / 100.0}};
+                   return true;
+               });
+        action(Tr("layouts.resetTo11"), [this] {
             EditLayoutDraft(
                 {},
                 [](json& draft) {
@@ -1390,7 +1419,7 @@ Ptr Shell::BuildLayoutEditorPanel()
                 },
                 true);
         });
-        toggle("Main tab only", d.value("defaultControlsMainOnly", false), [](json& draft, bool on) {
+        toggle(Tr("layouts.mainTabOnly"), d.value("defaultControlsMainOnly", false), [](json& draft, bool on) {
             if (on)
             {
                 draft["defaultControlsMainOnly"] = true;
@@ -1402,7 +1431,7 @@ Ptr Shell::BuildLayoutEditorPanel()
 
             return true;
         });
-        toggle("Group panels", d.value("defaultControlsPanels", true), [](json& draft, bool on) {
+        toggle(Tr("layouts.groupPanels"), d.value("defaultControlsPanels", true), [](json& draft, bool on) {
             if (on)
             {
                 draft.erase("defaultControlsPanels");
@@ -1418,7 +1447,7 @@ Ptr Shell::BuildLayoutEditorPanel()
         if (curArea)
         {
             rows.push_back(VGap(6));
-            action("Clear area", [this] {
+            action(Tr("layouts.clearArea"), [this] {
                 EditLayoutDraft({}, [](json& draft) { return draft.erase("defaultControlsArea") > 0; }, true);
             });
         }

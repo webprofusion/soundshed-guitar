@@ -11,6 +11,7 @@ import { escapeHtml } from "./utils.js";
 import { SHARED_RENDER_SAMPLE_RATES } from "./generated/uiShared.js";
 import { uiIcon } from "./uiIcon.js";
 import { AppSetting } from "./generated/appConfig.js";
+import { tr, trHtml } from "./i18n.js";
 
 // Track whether demo audio is currently playing
 let demoAudioPlaying = false;
@@ -353,13 +354,13 @@ function renderFooterDemoAudioControls(): string {
 
   return `
     <div class="footer-demo-controls">
-      <select id="footer-demo-audio-select" class="footer-demo-select themed-select" title="Select demo audio">
+      <select id="footer-demo-audio-select" class="footer-demo-select themed-select" title="${trHtml("presets.selectDemoAudio")}">
         ${options}
       </select>
-      <button id="footer-play-demo-audio" class="footer-btn footer-icon-btn footer-play-btn" title="Play demo audio">
+      <button id="footer-play-demo-audio" class="footer-btn footer-icon-btn footer-play-btn" title="${trHtml("audio.playDemoAudio")}">
         ${getPlaySvg()}
       </button>
-      <button id="footer-demo-audio-repeat" class="footer-btn footer-icon-btn footer-repeat-btn" title="Repeat demo audio" aria-pressed="false">
+      <button id="footer-demo-audio-repeat" class="footer-btn footer-icon-btn footer-repeat-btn" title="${trHtml("common.repeatDemoAudio")}" aria-pressed="false">
         ${uiIcon("ui-repeat")}
       </button>
       <div class="footer-demo-actions-wrap demo-actions-wrap">
@@ -367,8 +368,8 @@ function renderFooterDemoAudioControls(): string {
           id="footer-demo-audio-actions-button"
           class="footer-btn footer-icon-btn footer-demo-actions-button"
           type="button"
-          title="Demo audio actions"
-          aria-label="Demo audio actions"
+          title="${trHtml("audio.demoAudioActions")}"
+          aria-label="${trHtml("audio.demoAudioActions")}"
           aria-haspopup="menu"
           aria-expanded="false"
           aria-controls="footer-demo-audio-actions-menu"
@@ -376,9 +377,9 @@ function renderFooterDemoAudioControls(): string {
           ${uiIcon("ui-more", { className: "footer-more-icon" })}
         </button>
         <div class="demo-audio-actions-menu footer-demo-audio-actions-menu" id="footer-demo-audio-actions-menu" role="menu" aria-hidden="true">
-          <label class="demo-render-rate-control" title="Render sample rate">
-            <span>Rate</span>
-            <select id="footer-demo-render-sample-rate" class="demo-render-rate-select themed-select" aria-label="Render sample rate">
+          <label class="demo-render-rate-control" title="${trHtml("audio.renderSampleRate")}">
+            <span>${trHtml("common.rate")}</span>
+            <select id="footer-demo-render-sample-rate" class="demo-render-rate-select themed-select" aria-label="${trHtml("audio.renderSampleRate")}">
               ${sampleRateOptions}
             </select>
           </label>
@@ -387,9 +388,9 @@ function renderFooterDemoAudioControls(): string {
             class="demo-audio-action-item"
             type="button"
             role="menuitem"
-            title="Render the selected demo audio with the current preset"
+            title="${trHtml("audio.renderTheSelectedDemoAudio")}"
           >
-            Render WAV
+            ${trHtml("common.renderWav")}
           </button>
         </div>
       </div>
@@ -397,8 +398,8 @@ function renderFooterDemoAudioControls(): string {
         id="footer-capture-debug-state-btn"
         class="footer-btn footer-icon-btn footer-debug-capture-btn"
         type="button"
-        title="Capture the current UI and backend debug state"
-        aria-label="Capture debug state"
+        title="${trHtml("audio.captureTheCurrentUiAnd")}"
+        aria-label="${trHtml("audio.captureDebugState")}"
         ${debugCaptureHidden}
       >
         ${uiIcon("ui-camera")}
@@ -462,7 +463,7 @@ function bindFooterDemoAudioControls(): void {
     captureButton.dataset.bound = "true";
     captureButton.addEventListener("click", () => {
       requestCaptureDebugSnapshot("footer-button");
-      showNotification("Capturing debug state", "Snapshot will be written to the app logs folder.");
+      showNotification(tr("audio.capturingDebugState"), tr("audio.snapshotWillBeWrittenTo"));
     });
   }
 }
@@ -478,7 +479,7 @@ export function renderDemoAudioControls(): string {
     <div class="signal-chain-section">
       <h3 class="section-title">
         <span class="section-icon">🎵</span>
-        Demo Audio
+        ${trHtml("common.demoAudio2")}
       </h3>
       <div class="demo-controls">
         <select id="demo-audio-select" class="themed-select">
@@ -486,15 +487,15 @@ export function renderDemoAudioControls(): string {
         </select>
         <button id="play-demo-audio" class="btn btn-primary">
           ${getPlaySvg()}
-          Play
+          ${trHtml("common.play")}
         </button>
         <div class="demo-actions-wrap">
           <button
             id="demo-audio-actions-button"
             class="demo-actions-button"
             type="button"
-            title="Demo audio actions"
-            aria-label="Demo audio actions"
+            title="${trHtml("audio.demoAudioActions")}"
+            aria-label="${trHtml("audio.demoAudioActions")}"
             aria-haspopup="menu"
             aria-expanded="false"
             aria-controls="demo-audio-actions-menu"
@@ -502,9 +503,9 @@ export function renderDemoAudioControls(): string {
             <span aria-hidden="true">...</span>
           </button>
           <div class="demo-audio-actions-menu" id="demo-audio-actions-menu" role="menu" aria-hidden="true">
-            <label class="demo-render-rate-control" title="Render sample rate">
-              <span>Rate</span>
-              <select id="demo-render-sample-rate" class="demo-render-rate-select themed-select" aria-label="Render sample rate">
+            <label class="demo-render-rate-control" title="${trHtml("audio.renderSampleRate")}">
+              <span>${trHtml("common.rate")}</span>
+              <select id="demo-render-sample-rate" class="demo-render-rate-select themed-select" aria-label="${trHtml("audio.renderSampleRate")}">
                 ${sampleRateOptions}
               </select>
             </label>
@@ -513,14 +514,14 @@ export function renderDemoAudioControls(): string {
               class="demo-audio-action-item"
               type="button"
               role="menuitem"
-              title="Render the selected demo audio with the current preset"
+              title="${trHtml("audio.renderTheSelectedDemoAudio")}"
             >
-              Render WAV
+              ${trHtml("common.renderWav")}
             </button>
           </div>
         </div>
         <div class="toggle-control demo-repeat-control">
-          <span class="toggle-label">REPEAT</span>
+          <span class="toggle-label">${trHtml("audio.repeat")}</span>
           <label class="toggle-switch">
             <input type="checkbox" id="demo-audio-repeat-checkbox" />
             <span class="toggle-slider"></span>
@@ -549,7 +550,7 @@ export function bindDemoAudioControls(): void {
 export async function renderSelectedDemoAudio(): Promise<void> {
   const sample = getSelectedDemoAudio();
   if (!sample) {
-    showNotification("No demo audio available");
+    showNotification(tr("audio.noDemoAudioAvailable"));
     return;
   }
 
@@ -565,7 +566,7 @@ export async function renderSelectedDemoAudio(): Promise<void> {
       suggestedName,
       ...renderRatePayload,
     });
-    showNotification("Choose export location", sample.title.replace(/^★\s*/, ""));
+    showNotification(tr("audio.chooseExportLocation"), sample.title.replace(/^★\s*/, ""));
     appendLog(`render demo audio requested → ${sample.takeId} @ ${renderRateLabel}`);
     return;
   }
@@ -577,14 +578,14 @@ export async function renderSelectedDemoAudio(): Promise<void> {
     suggestedName,
     ...renderRatePayload,
   });
-  showNotification("Choose export location", sample.title);
+  showNotification(tr("audio.chooseExportLocation"), sample.title);
   appendLog(`render demo audio requested → ${sample.title} @ ${renderRateLabel}`);
 }
 
 export async function previewSelectedDemoAudio(): Promise<void> {
   const sample = getSelectedDemoAudio();
   if (!sample) {
-    showNotification("No demo audio available");
+    showNotification(tr("audio.noDemoAudioAvailable"));
     return;
   }
 
@@ -595,7 +596,7 @@ export async function previewSelectedDemoAudio(): Promise<void> {
       takeId: sample.takeId,
       enableGuidance: false,
     });
-    showNotification("Starting riff preview", sample.title);
+    showNotification(tr("audio.startingRiffPreview"), sample.title);
     appendLog(`riff preview sent → ${sample.takeId}`);
     return;
   }
@@ -608,7 +609,7 @@ export async function previewSelectedDemoAudio(): Promise<void> {
     repeat: uiState.demoAudioRepeat,
   });
 
-  showNotification("Starting demo preview", sample.title);
+  showNotification(tr("audio.startingDemoPreview"), sample.title);
   appendLog(`preview sent → ${sample.title}`);
 }
 
@@ -721,7 +722,7 @@ export function isDemoAudioPlaying(): boolean {
  * Update all play button icons to show play or stop state.
  */
 function updatePlayButtonIcons(playing: boolean): void {
-  const playTitle = playing ? "Stop demo audio" : "Play demo audio";
+  const playTitle = playing ? tr("common.stopDemoAudio") : tr("audio.playDemoAudio");
   
   // Update footer play button
   const footerBtn = document.getElementById("footer-play-demo-audio");
@@ -738,7 +739,7 @@ function updatePlayButtonIcons(playing: boolean): void {
   // Update main play button
   const mainBtn = document.getElementById("play-demo-audio");
   if (mainBtn) {
-    mainBtn.innerHTML = `${playing ? getStopSvg() : getPlaySvg()} ${playing ? "Stop" : "Play"}`;
+    mainBtn.innerHTML = `${playing ? getStopSvg() : getPlaySvg()} ${playing ? tr("common.stop") : tr("common.play")}`;
     mainBtn.title = playTitle;
     mainBtn.classList.toggle("is-playing", playing);
   }

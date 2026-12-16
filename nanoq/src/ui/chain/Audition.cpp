@@ -9,6 +9,7 @@
 
 #include "ui/library/ModelsIrsPage.h"
 
+#include "ui/UiText.h"
 #include "uiclient/NodeLabels.h"
 #include "util/PathEncoding.h"
 
@@ -89,8 +90,9 @@ void Shell::AuditionResource(const ResourceChainDrag& item, AuditionSteps steps,
 
     if (!target)
     {
-        const std::string needed = item.resourceType == "ir" ? "IR Cabinet or IR Reverb" : "NAM Amp or NAM Pedal";
-        ShowToast("No compatible node", "Add a " + needed + " node to the signal chain first.", false);
+        const std::string needed =
+            item.resourceType == "ir" ? Tr("effects.irCabinetOrIrReverb") : Tr("effects.namAmpOrNamPedal");
+        ShowToast(Tr("effects.noCompatibleNode"), Tr("effects.addANodeToThe", {{"needed", needed}}), false);
         return;
     }
 
@@ -238,7 +240,7 @@ void Shell::KeepAudition()
         Mark(kChain | kPage);
     }
 
-    ShowToast("Kept", item.name + " \xE2\x86\x92 " + kept.nodeLabel, false);
+    ShowToast(Tr("common.kept"), item.name + " \xE2\x86\x92 " + kept.nodeLabel, false);
 }
 
 void Shell::RevertAudition()
@@ -268,9 +270,10 @@ void Shell::RevertAudition()
 
     NoteChainEdit();
     Mark(kChain | kPage);
-    ShowToast("Reverted",
-              reverted.originalName.empty() ? reverted.nodeLabel + " is empty again"
-                                            : reverted.nodeLabel + " is back on " + reverted.originalName,
+    ShowToast(Tr("common.reverted"),
+              reverted.originalName.empty()
+                  ? Tr("library.isEmptyAgain", {{"nodeLabel", reverted.nodeLabel}})
+                  : Tr("library.isBackOn", {{"nodeLabel", reverted.nodeLabel}, {"name", reverted.originalName}}),
               false);
 }
 
@@ -408,7 +411,7 @@ void Shell::ShowAuditionBar()
     const bool placed = steps && at != keys.end();
     const auto index = placed ? static_cast<std::size_t>(at - keys.begin()) : 0;
 
-    const std::string labelText = "AUDITIONING ON " + UpperAscii(session.nodeLabel);
+    const std::string labelText = Tr("effects.auditioningOn", {{"nodeLabel", UpperAscii(session.nodeLabel)}});
     auto label = std::make_shared<Text>(mTheme, labelText, 9.5f, Weight::SemiBold);
     label->Colour(mTheme.Accent()).Tracking(0.06f);
     auto name = std::make_shared<Text>(mTheme, current.name, 13.0f, Weight::SemiBold);
@@ -424,7 +427,7 @@ void Shell::ShowAuditionBar()
 
     if (placed)
     {
-        const std::string where = std::to_string(index + 1) + " of " + std::to_string(keys.size());
+        const std::string where = Tr("common.of", {{"count", index + 1}, {"total", keys.size()}});
         auto position = std::make_shared<Text>(mTheme, where, 11.0f);
         position->Colour(mTheme.TextSecondary()).Fixed(true);
         add(MeasureTextWidth(where, Font(Weight::Regular).size(11.0f)) + 2.0f, position);
@@ -440,21 +443,21 @@ void Shell::ShowAuditionBar()
             button->onClick = [this, direction] { StepAudition(direction); };
             return button;
         };
-        add(30, stepButton("\xE2\x80\xB9", "Previous in the list (Up arrow)", placed && index > 0, -1));
-        add(30, stepButton("\xE2\x80\xBA", "Next in the list (Down arrow)", placed && index + 1 < keys.size(), 1));
+        add(30, stepButton("\xE2\x80\xB9", Tr("library.previousInTheListUp"), placed && index > 0, -1));
+        add(30, stepButton("\xE2\x80\xBA", Tr("library.nextInTheListDown"), placed && index + 1 < keys.size(), 1));
     }
 
     auto revert = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    revert->Size(68, 30).Label("Revert", 12.0f);
-    revert->Tooltip(session.originalName.empty() ? std::string("Empty the slot again (Esc)")
-                                                 : "Put " + session.originalName + " back (Esc)");
+    revert->Size(68, 30).Label(Tr("common.revert"), 12.0f);
+    revert->Tooltip(session.originalName.empty() ? std::string(Tr("library.emptyTheSlotAgainEsc"))
+                                                 : Tr("library.putBackEsc", {{"name", session.originalName}}));
     revert->onClick = [this] { RevertAudition(); };
     add(68, revert);
 
     const bool unimported = current.kind == ResourceChainDrag::Kind::FolderFile && current.resourceId.empty();
-    auto keep = std::make_shared<Button>(mTheme, "Keep", [this] { KeepAudition(); }, Button::Style::Primary);
+    auto keep = std::make_shared<Button>(mTheme, Tr("common.keep"), [this] { KeepAudition(); }, Button::Style::Primary);
     keep->MinWidth(64).TextSize(12.0f);
-    keep->Tooltip(unimported ? "Keep this one and add it to your library (Enter)" : "Keep this one (Enter)");
+    keep->Tooltip(unimported ? Tr("library.keepThisOneAndAdd") : Tr("library.keepThisOneEnter"));
     add(64, FixedHeight(30, keep));
 
     // As wide as it reads, up to the window's width less a margin (and 760 at most); the name is

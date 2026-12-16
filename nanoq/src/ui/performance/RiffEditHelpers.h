@@ -1,6 +1,7 @@
 #pragma once
 // Pure data & suggestion helpers for Nano Q's Edit Riff dialog (RiffEditDialog.cpp).
 
+#include "ui/UiText.h"
 #include "uiclient/ClientState.h"
 #include "uiclient/Riffs.h"
 
@@ -165,7 +166,7 @@ inline std::string ResolvePresetDisplayName(const guitarfx::uiclient::ClientStat
 {
     if (presetId.empty())
     {
-        return "None (use active preset)";
+        return Tr("riffs.noneUseActivePreset");
     }
 
     if (presetId == state.activePresetId && state.activePreset && !state.activePreset->name.empty())

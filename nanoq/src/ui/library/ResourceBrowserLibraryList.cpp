@@ -3,6 +3,7 @@
 
 #include "ui/library/ResourceBrowserLibrary.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ResourceIndex.h"
 
@@ -204,14 +205,13 @@ Ptr PickerLibraryPane::BuildAllList()
     {
         if (loadingIndex)
         {
-            return message("Loading\xE2\x80\xA6", s.mTheme.TextMuted());
+            return message(Tr("common.loading"), s.mTheme.TextMuted());
         }
 
         return message(AnythingFiltered()
-                           ? std::string("No ") + (mResourceType == "ir" ? "IRs" : "models") +
-                                 " match the current filters."
-                           : "Nothing in your library yet. Add a folder on the left, or click File\xE2\x80\xA6 to add "
-                             "one file.",
+                           ? Tr("library.noMatchTheCurrentFilters",
+                                {{"resourceType", (mResourceType == "ir" ? Tr("common.irs") : "models")}})
+                           : Tr("library.nothingInYourLibraryYet"),
                        s.mTheme.TextMuted());
     }
 
@@ -399,7 +399,7 @@ Ptr PickerLibraryPane::BuildAllList()
                             auto more = std::make_shared<Button>(
                                 s.mTheme,
                                 mPages.loading
-                                    ? std::string("Loading\xE2\x80\xA6")
+                                    ? std::string(Tr("common.loading"))
                                     : mi::ShowMoreLabel(mPages.files.size(), static_cast<std::size_t>(mPages.total)),
                                 [this] {
                                     if (const auto reqId = mPages.More(); !reqId.empty())
@@ -597,7 +597,8 @@ Ptr PickerLibraryPane::BuildLibraryList()
             {
                 const auto secIt = mOpenPackSections.find(key);
                 const std::string section = secIt != mOpenPackSections.end() ? secIt->second : "models";
-                auto sections = std::make_shared<Segmented>(s.mTheme, std::vector<std::string>{"Models", "Details"});
+                auto sections = std::make_shared<Segmented>(
+                    s.mTheme, std::vector<std::string>{Tr("common.models"), Tr("common.details")});
                 sections->Select(section == "details" ? 1 : 0);
                 sections->onSelect = [this, key](int index) {
                     mOpenPackSections[key] = index == 1 ? "details" : "models";
@@ -651,9 +652,9 @@ Ptr PickerLibraryPane::BuildLibraryList()
     {
         auto none = std::make_shared<Text>(
             s.mTheme,
-            !AnythingFiltered()
-                ? "Nothing in your library yet. Add a folder on the left, or click File\xE2\x80\xA6 to add one file."
-                : std::string("No ") + (mResourceType == "ir" ? "IRs" : "models") + " match the current filters.",
+            !AnythingFiltered() ? Tr("library.nothingInYourLibraryYet")
+                                : Tr("library.noMatchTheCurrentFilters",
+                                     {{"resourceType", (mResourceType == "ir" ? Tr("common.irs") : "models")}}),
             12.0f);
         none->Colour(s.mTheme.TextMuted()).Alignment(Text::Align::Centre);
         rows.push_back(FixedHeight(60, none));
@@ -677,7 +678,7 @@ Ptr PickerLibraryPane::BuildFoldersList()
     {
         if (!Root())
         {
-            return message("Add a folder of models or IRs on the left to browse it here.", s.mTheme.TextMuted());
+            return message(Tr("library.addAFolderOfModels"), s.mTheme.TextMuted());
         }
 
         if (!mFilesError.empty())
@@ -687,12 +688,12 @@ Ptr PickerLibraryPane::BuildFoldersList()
 
         if (mFilesPath.empty())
         {
-            return message("Loading\xE2\x80\xA6", s.mTheme.TextMuted());
+            return message(Tr("common.loading"), s.mTheme.TextMuted());
         }
     }
     else if (mPages.loading && mPages.files.empty())
     {
-        return message("Loading\xE2\x80\xA6", s.mTheme.TextMuted());
+        return message(Tr("common.loading"), s.mTheme.TextMuted());
     }
 
     std::vector<VirtualRow> rows;
@@ -827,7 +828,7 @@ Ptr PickerLibraryPane::BuildFoldersList()
             rows.push_back({40.0f, [this]() -> Ptr {
                                 auto more = std::make_shared<Button>(
                                     s.mTheme,
-                                    mPages.loading ? std::string("Loading\xE2\x80\xA6")
+                                    mPages.loading ? std::string(Tr("common.loading"))
                                                    : mi::ShowMoreLabel(mPages.files.size(),
                                                                        static_cast<std::size_t>(mPages.total)),
                                     [this] {
@@ -945,8 +946,8 @@ Ptr PickerLibraryPane::BuildFoldersList()
     {
         const bool hasRoots = !mi::SavedFolders(s.mState.appSettings).empty();
         return message(AnythingFiltered()
-                           ? "Nothing matches. Clear the search or the filters above."
-                           : (hasRoots ? "No models or IRs here." : "Add a folder on the left to browse it here."),
+                           ? Tr("library.nothingMatchesClearTheSearch")
+                           : (hasRoots ? Tr("library.noModelsOrIrsHere") : Tr("library.addAFolderOnTheLeft")),
                        s.mTheme.TextMuted());
     }
 

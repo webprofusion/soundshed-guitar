@@ -7,6 +7,7 @@
 #include "dsp/EffectGuids.h"
 #include "dsp/FiniteCheck.h"
 #include "dsp/ParamTaper.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -102,7 +103,8 @@ std::string FormatFlyoutParamValue(const EffectParamInfo& param, double value)
     if (IsSwitchParam(param))
     {
         const bool on = value >= 0.5;
-        return param.labels.size() == 2 ? param.labels[on ? 1 : 0] : std::string(on ? "On" : "Off");
+        return param.labels.size() == 2 ? param.labels[on ? 1 : 0]
+                                        : std::string(on ? Tr("common.on2") : Tr("common.off"));
     }
 
     if (!param.labels.empty())
@@ -156,7 +158,7 @@ std::string FormatParamValue(const EffectParamInfo& param, double value)
 {
     if (IsToggleParam(param))
     {
-        return value >= 0.5 ? "On" : "Off";
+        return value >= 0.5 ? Tr("common.on2") : Tr("common.off");
     }
 
     if (IsEnumParam(param))

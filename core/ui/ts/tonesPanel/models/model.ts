@@ -10,6 +10,7 @@ import { compareNames } from "../../resourceBrowser/nameOrder.js";
 import { kindName, type ResourceRow } from "../../resourceBrowser/resourceRow.js";
 import type { FolderListingFile, LocalIndexCategoryCount, LocalIndexResultsPayload } from "../../resourceBrowser/types.js";
 import type { LibraryFilterState } from "../savedFilters.js";
+import { tr } from "../../i18n.js";
 
 // ── Sources (the rail) ─────────────────────────────────────────────────────────
 
@@ -121,22 +122,22 @@ const LIBRARY_STATUSES: readonly ModelsStatus[] = ["all", "used", "unused", "mis
 const FOLDER_STATUSES: readonly ModelsStatus[] = ["all", "in-library", "not-in-library", "not-found", "offline"];
 
 export const SORT_LABELS: Record<ModelsSort, string> = {
-  name: "Name (A–Z)",
-  recent: "Newest first",
-  size: "Largest first",
+  name: tr("common.nameAZ"),
+  recent: tr("library.newestFirst"),
+  size: tr("library.largestFirst"),
   creator: "Creator",
-  used: "In use first",
+  used: tr("library.inUseFirst"),
 };
 
 export const STATUS_LABELS: Record<ModelsStatus, string> = {
   all: "Any",
-  used: "In use",
-  unused: "Unused",
-  missing: "File not found",
-  "in-library": "In library",
-  "not-in-library": "Not in library",
-  "not-found": "Not found",
-  offline: "Drive not connected",
+  used: tr("common.inUse2"),
+  unused: tr("common.unused"),
+  missing: tr("library.fileNotFound"),
+  "in-library": tr("common.inLibrary"),
+  "not-in-library": tr("library.notInLibrary"),
+  "not-found": tr("library.notFound"),
+  offline: tr("library.driveNotConnected"),
 };
 
 export const SOURCE_LABELS: Record<string, string> = { "built-in": "Built-in", local: "Local", tone3000: "Tone3000", imported: "Imported" };
@@ -224,7 +225,7 @@ export function filterChips(filter: ModelsFilter): FilterChip[] {
   if (filter.status !== "all") chips.push({ id: "status", label: STATUS_LABELS[filter.status] });
   if (filter.architecture !== "all") chips.push({ id: "architecture", label: filter.architecture });
   if (filter.source !== "all") chips.push({ id: "source", label: SOURCE_LABELS[filter.source] ?? filter.source });
-  if (filter.copiesOf) chips.push({ id: "copies", label: `Copies of ${filter.copiesOf.name}` });
+  if (filter.copiesOf) chips.push({ id: "copies", label: tr("library.copiesOf", { name: filter.copiesOf.name }) });
   return chips;
 }
 
@@ -315,16 +316,16 @@ export function buildKindOptionsFromCounts(
 
   if (filterType) {
     return [
-      { type: filterType, category: "all", label: "All Categories", count: byType[filterType], indent: false },
+      { type: filterType, category: "all", label: tr("library.allCategories"), count: byType[filterType], indent: false },
       ...(withCategories ? categoriesForType(filterType, false) : []),
     ];
   }
 
   const options: KindOption[] = [
-    { type: "all", category: "all", label: "All kinds", count: byType.nam + byType.ir, indent: false },
+    { type: "all", category: "all", label: tr("common.allKinds"), count: byType.nam + byType.ir, indent: false },
   ];
   for (const type of ["nam", "ir"] as const) {
-    options.push({ type, category: "all", label: type === "nam" ? "Models" : "IRs", count: byType[type], indent: false });
+    options.push({ type, category: "all", label: type === "nam" ? tr("common.models") : tr("common.irs"), count: byType[type], indent: false });
     if (withCategories) options.push(...categoriesForType(type, true));
   }
   return options;
@@ -343,7 +344,7 @@ export function buildKindOptions(rows: Array<Pick<ResourceRow, "resourceType" | 
 
 export function kindLabelFor(filter: Pick<ModelsFilter, "type" | "category">): string {
   if (filter.category !== "all") return kindName(filter.category);
-  return filter.type === "nam" ? "Models" : filter.type === "ir" ? "IRs" : "All kinds";
+  return filter.type === "nam" ? tr("common.models") : filter.type === "ir" ? tr("common.irs") : tr("common.allKinds");
 }
 
 export function kindMenuItems(options: KindOption[], filter: Pick<ModelsFilter, "type" | "category">): PopupMenuItem[] {
@@ -399,7 +400,7 @@ export function filterLibraryRows(rows: ResourceRow[], filter: ModelsFilter, con
     if (filter.category !== "all" && !sameCategory(row.category, filter.category)) return false;
     if (filter.favouritesOnly && !row.favourite) return false;
     if (filter.architecture !== "all" && row.architecture !== filter.architecture) return false;
-    if (filter.source !== "all" && row.source.toLowerCase() !== filter.source) return false;
+    if (filter.source !== "all" && row.source !== filter.source) return false;
     if (filter.status === "used" && !context.usedKeys.has(rowUsageKey(row))) return false;
     if (filter.status === "unused" && context.usedKeys.has(rowUsageKey(row))) return false;
     if ((filter.status === "missing" || filter.status === "not-found") && row.status !== "notFound") return false;
@@ -647,7 +648,7 @@ export function applyIndexReply(listing: IndexListing, reply: LocalIndexResultsP
 /** "728", or "12 of 728" when a filter narrows the list. */
 export function countLabel(shown: number, total: number): string {
   const format = (value: number): string => value.toLocaleString("en-GB");
-  return shown < total ? `${format(shown)} of ${format(total)}` : format(shown);
+  return shown < total ? tr("common.of", { count: format(shown), total: format(total) }) : format(shown);
 }
 
 // ── Selection ──────────────────────────────────────────────────────────────────
@@ -683,9 +684,9 @@ export function cleanupResultText(result: { removed?: unknown; skipped?: unknown
   const removed = count(result.removed);
   const inUse = count(result.skippedUsed);
   const other = count(result.skipped);
-  if (!removed && !inUse && !other) return "Nothing to remove.";
-  let text = `Removed ${removed}.`;
-  if (inUse) text += ` Skipped ${inUse} that ${inUse === 1 ? "is" : "are"} in use.`;
-  if (other) text += ` Skipped ${other} ${other === 1 ? "other" : "others"}.`;
+  if (!removed && !inUse && !other) return tr("library.nothingToRemove");
+  let text = tr("library.removed2", { removed });
+  if (inUse) text += tr("library.skippedThatAreInUse", { count: inUse });
+  if (other) text += tr("library.skippedOthers", { count: other });
   return text;
 }

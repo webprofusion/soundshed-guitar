@@ -1,6 +1,7 @@
 import type { BlendDefinition, BlendLibrary, BlendMode, BlendModelMapping, ResourceLibrary } from "./types.js";
 import type { ParameterDef } from "./presetV2.js";
 import { SHARED_BLEND_PARAM_SPECS } from "./generated/uiShared.js";
+import { tr } from "./i18n.js";
 
 /**
  * Blend definitions as the UI reads them. Lives here rather than in either editor because
@@ -430,5 +431,5 @@ export function describeBlendMix(
 
   const secondaryName = nameOf(mappings[mix.secondary].id);
   const p1 = Math.round(mix.primaryWeight * 100);
-  return { name: primaryName, details: `Mix: ${primaryName} ${p1}% / ${secondaryName} ${100 - p1}%` };
+  return { name: primaryName, details: tr("common.mix2", { primaryName, value: p1, secondaryName, value2: 100 - p1 }) };
 }

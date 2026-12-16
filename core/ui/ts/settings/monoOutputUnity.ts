@@ -12,6 +12,7 @@ import { updateAppSetting } from "../appSettingsStore.js";
 import { uiState } from "../state.js";
 import { DSP_MONO_OUTPUT_UNITY_SETTING } from "./keys.js";
 import { getSettingValue } from "./values.js";
+import { tr } from "../i18n.js";
 
 /** What this instance runs, from the engine's full state; null until it has said. */
 let instanceValue: boolean | null = null;
@@ -59,6 +60,6 @@ export function refreshMonoOutputUnityToggle(): void {
   note.hidden = false;
   note.textContent =
     instanceValue === setting
-      ? `This instance: ${instanceValue ? "on" : "off"}.`
-      : `This instance keeps its own value (${instanceValue ? "on" : "off"}); the setting applies to instances added from now on.`;
+      ? tr("settings.thisInstance", { instanceValue: instanceValue ? "on" : "off" })
+      : tr("settings.thisInstanceKeepsItsOwnValue", { instanceValue: instanceValue ? "on" : "off" });
 }

@@ -4,6 +4,7 @@
 #include "uiclient/NameOrder.h"
 
 #include "uiclient/ResourceIndex.h"
+#include "uiclient/Strings.h"
 #include "uiclient/UiCommands.h"
 
 #include <algorithm>
@@ -100,17 +101,17 @@ std::string Origin(const LibraryResource& resource)
 
     if (provider == "tone3000")
     {
-        return "Tone3000";
+        return "tone3000";
     }
 
     if (provider == "built-in" || provider == "builtin" || provider == "factory")
     {
-        return "Built-in";
+        return "built-in";
     }
 
     if (provider == "local" || Lower(Trim(Meta(resource, "origin"))) == "folder-browser")
     {
-        return "Local";
+        return "local";
     }
 
     static const std::set<std::string> imported{"presetarchive",  "blendarchive",  "factory-archives",
@@ -119,12 +120,12 @@ std::string Origin(const LibraryResource& resource)
 
     if (!provider.empty() && imported.contains(provider))
     {
-        return "Imported";
+        return "imported";
     }
 
     if (resource.filePath.empty())
     {
-        return "Unknown";
+        return "unknown";
     }
 
     std::string path = Lower(resource.filePath);
@@ -133,38 +134,47 @@ std::string Origin(const LibraryResource& resource)
 
     if (has("/content/tone3000/"))
     {
-        return "Tone3000";
+        return "tone3000";
     }
 
     if (has("/content/presetarchive/") || has("/content/blendarchive/") || has("/content/factory-archives/") ||
         has("/content/remote/") || has("/imports/"))
     {
-        return "Imported";
+        return "imported";
     }
 
     if (resource.inAppData)
     {
-        return "Imported";
+        return "imported";
     }
 
     if (has("/assets/") || has("/factory/") || has("/bundled/"))
     {
-        return "Built-in";
+        return "built-in";
     }
 
-    return "Local";
+    return "local";
+}
+
+std::string OriginLabel(const std::string& origin)
+{
+    return origin == "tone3000"   ? "Tone3000"
+           : origin == "built-in" ? Tr("library.builtIn")
+           : origin == "imported" ? Tr("common.imported2")
+           : origin == "local"    ? Tr("library.local")
+                                  : Tr("common.unknown");
 }
 
 std::string TypeLabel(const std::string& type)
 {
     if (type == "nam")
     {
-        return "Model";
+        return Tr("common.model");
     }
 
     if (type == "ir")
     {
-        return "IR";
+        return Tr("common.ir");
     }
 
     std::string upper = type;
@@ -340,7 +350,7 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
             continue;
         }
 
-        if (filter.source != "all" && Lower(Origin(r)) != filter.source)
+        if (filter.source != "all" && Origin(r) != filter.source)
         {
             continue;
         }
@@ -552,7 +562,7 @@ std::vector<ToneGroup> GroupByTone(const std::vector<Item>& items)
 
         it->second.types.insert(TypeLabel(item.type));
         it->second.categories.insert(Category(r));
-        it->second.origins.insert(Origin(r));
+        it->second.origins.insert(OriginLabel(Origin(r)));
         it->second.group.items.push_back(item);
     }
 
@@ -561,9 +571,9 @@ std::vector<ToneGroup> GroupByTone(const std::vector<Item>& items)
     for (const auto& key : order)
     {
         auto& b = groups[key];
-        b.group.typeLabel = OneOr(b.types, "Mixed");
-        b.group.categoryLabel = OneOr(b.categories, "Multiple");
-        b.group.originLabel = OneOr(b.origins, "Mixed");
+        b.group.typeLabel = OneOr(b.types, Tr("library.mixed"));
+        b.group.categoryLabel = OneOr(b.categories, Tr("library.multiple"));
+        b.group.originLabel = OneOr(b.origins, Tr("library.mixed"));
         out.push_back(std::move(b.group));
     }
 
@@ -636,7 +646,8 @@ std::string PackTitleFromNames(const std::vector<std::string>& names)
         }
     }
 
-    return names.size() > 1 ? names.front() + " + " + std::to_string(names.size() - 1) + " more" : names.front();
+    return names.size() > 1 ? Tr("common.more", {{"value", names.front()}, {"count", names.size() - 1}})
+                            : names.front();
 }
 
 std::vector<PackEntry> GroupByPack(const ClientState& state, const std::vector<Item>& items,
@@ -772,11 +783,11 @@ std::vector<PackEntry> GroupByPack(const ClientState& state, const std::vector<I
 std::string RowMeta(const Item& item)
 {
     const auto& r = *item.resource;
-    std::string meta = TypeLabel(item.type) + " \xC2\xB7 " + Category(r) + " \xC2\xB7 " + Origin(r);
+    std::string meta = TypeLabel(item.type) + " \xC2\xB7 " + Category(r) + " \xC2\xB7 " + OriginLabel(Origin(r));
 
     if (const auto creator = ResourceCreator(r); !creator.empty())
     {
-        meta += " \xC2\xB7 by " + creator;
+        meta += Tr("common.by2", {{"author", creator}});
     }
 
     for (const auto& tag : ResourceTags(r))
@@ -789,12 +800,14 @@ std::string RowMeta(const Item& item)
 
 std::string GroupMeta(const ToneGroup& group)
 {
-    std::string meta = group.typeLabel + " \xC2\xB7 " + group.categoryLabel + " \xC2\xB7 " + group.originLabel +
-                       " \xC2\xB7 " + std::to_string(group.items.size()) + " models";
+    std::string meta = Tr("library.models", {{"typeLabel", group.typeLabel},
+                                             {"categoryLabel", group.categoryLabel},
+                                             {"originLabel", group.originLabel},
+                                             {"count", group.items.size()}});
 
     if (!group.author.empty())
     {
-        meta += " \xC2\xB7 by " + group.author;
+        meta += Tr("common.by2", {{"author", group.author}});
     }
 
     return meta;
@@ -802,23 +815,23 @@ std::string GroupMeta(const ToneGroup& group)
 
 std::string Summary(std::size_t shown, std::size_t total, bool grouped)
 {
-    return "Showing " + std::to_string(shown) + " of " + std::to_string(total) + " resources" +
-           (grouped ? " (grouped)" : "");
+    return Tr("library.showingOfResources2",
+              {{"shown", shown}, {"total", total}, {"grouped", (grouped ? " (grouped)" : "")}});
 }
 
 std::string PathActionLabel(const Item& item)
 {
-    if (Origin(*item.resource) != "Local")
+    if (Origin(*item.resource) != "local")
     {
         return {};
     }
 
-    return item.resource->fileMissing ? "Set Path" : "Change Path";
+    return item.resource->fileMissing ? Tr("common.setPath") : Tr("library.changePath2");
 }
 
 bool CanEdit(const Item& item)
 {
-    return Origin(*item.resource) != "Built-in";
+    return Origin(*item.resource) != "built-in";
 }
 
 std::vector<Item> CleanupCandidates(const ClientState& state, const std::string& scope)
@@ -845,7 +858,7 @@ std::vector<Item> CleanupCandidates(const ClientState& state, const std::string&
         // identified on Tone3000 is not stored in app data); fall back to origin otherwise.
         const auto origin = Origin(r);
         const bool storedByApp =
-            r.inAppDataKnown ? r.inAppData : (r.inAppData || origin == "Tone3000" || origin == "Imported");
+            r.inAppDataKnown ? r.inAppData : (r.inAppData || origin == "tone3000" || origin == "imported");
 
         if (storedByApp)
         {
@@ -1545,18 +1558,19 @@ std::string DescribeFilter(const Filter& filter)
     };
 
     add(filter.favoritesOnly ? "\xE2\x98\x85" : "");
-    add(filter.type != "all" ? labelled(filter.type, {{"nam", "Models"}, {"ir", "IRs"}}) : "");
+    add(filter.type != "all" ? labelled(filter.type, {{"nam", Tr("common.models")}, {"ir", Tr("common.irs")}}) : "");
     add(filter.category != "all" ? filter.category : "");
     add(filter.architecture != "all" ? filter.architecture : "");
     add(filter.creator != "all" ? "by " + filter.creator : "");
-    add(filter.source != "all"
-            ? labelled(
-                  filter.source,
-                  {{"built-in", "Built-in"}, {"local", "Local"}, {"tone3000", "Tone3000"}, {"imported", "Imported"}})
-            : "");
-    add(filter.usage != "all"
-            ? labelled(filter.usage, {{"used", "In use"}, {"unused", "Unused"}, {"missing", "File not found"}})
-            : "");
+    add(filter.source != "all" ? labelled(filter.source, {{"built-in", Tr("library.builtIn")},
+                                                          {"local", Tr("library.local")},
+                                                          {"tone3000", "Tone3000"},
+                                                          {"imported", Tr("common.imported2")}})
+                               : "");
+    add(filter.usage != "all" ? labelled(filter.usage, {{"used", Tr("common.inUse2")},
+                                                        {"unused", Tr("common.unused")},
+                                                        {"missing", Tr("library.fileNotFound")}})
+                              : "");
 
     for (const auto& tag : filter.tags)
     {
@@ -1575,6 +1589,6 @@ std::string DescribeFilter(const Filter& filter)
         out += (out.empty() ? "" : " ") + part;
     }
 
-    return out.empty() ? std::string("Everything") : out;
+    return out.empty() ? std::string(Tr("common.everything")) : out;
 }
 } // namespace guitarfx::uiclient::library_manager

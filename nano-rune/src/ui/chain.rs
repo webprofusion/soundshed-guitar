@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::{tr, tr_args, tr_upper};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu};
 use crate::chain_layout::{ChainBranch, ChainItem, build_chain_layout};
@@ -106,7 +107,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
             })
             .child(icon_el(&s.assets, "ui-chevron-right", 10.0, theme.text_muted()))
             .child(
-                text("SIGNAL CHAIN")
+                text(tr("common.signalChainCaps"))
                     .font(theme.ui_font(9.5, 700.0).tracking(0.9))
                     .color(theme.text_muted()),
             );
@@ -157,7 +158,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
             .hover_fill(theme.accent())
             .hover_border(theme.accent())
             .cursor(Cursor::Pointer)
-            .help("Add effect or scene")
+            .help(tr("effects.addEffectOrScene"))
             .on_press(move |s: &mut AppState| {
                 if in_comp_fab {
                     s.close_all_popovers();
@@ -175,8 +176,8 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
                     .copied()
                     .unwrap_or([s.viewport[0] - 54.0, s.viewport[1] * 0.35, 34.0, 34.0]);
                 let items = vec![
-                    DropdownItem::new("Add FX…", false),
-                    DropdownItem::new("Add Scene", false),
+                    DropdownItem::new(tr("common.addFx"), false),
+                    DropdownItem::new(tr("common.addScene"), false),
                 ];
                 let highlighted = DropdownMenu::initial_highlight(&items);
                 s.dropdown = Some(DropdownMenu {
@@ -338,7 +339,7 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
                 chip = chip
                     .child(
                         text_input(&s.scene_rename_edit, theme.ui_font(11.0, 600.0))
-                            .label("Scene name")
+                            .label(tr("effects.sceneName"))
                             .color(theme.text())
                             .w(88.0)
                             .autofocus()
@@ -395,12 +396,12 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
                         .radius(7.0)
                         .hover_fill(set_alpha(theme.text(), 0.14))
                         .cursor(Cursor::Pointer)
-                        .help("Delete scene")
+                        .help(tr("effects.deleteScene"))
                         .on_press(move |s: &mut AppState| {
                             s.ask_confirm(
-                                "Delete Scene?",
-                                format!("Delete scene \"{sc_title_del}\" from this preset?"),
-                                "Delete Scene",
+                                tr("effects.deleteScene2"),
+                                tr_args("effects.removeTheSceneFromThis", &[("title", &sc_title_del)]),
+                                tr("effects.deleteScene"),
                                 crate::app_state::ConfirmAction::DeleteScene(sid_remove.clone()),
                             );
                         })
@@ -412,7 +413,7 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
                 chip = crate::ui::widgets::with_midi_learn(
                     chip,
                     format!("scene.select{}", idx + 1),
-                    format!("Scene {} ({})", idx + 1, sc.title),
+                    tr_args("effects.scene", &[("idx", &(idx + 1)), ("title", &sc.title)]),
                 );
             }
 
@@ -464,7 +465,7 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
         .fill(if s.chain_wrap { theme.accent_tint() } else { Color::TRANSPARENT })
         .hover_fill(set_alpha(theme.text(), 0.08))
         .cursor(Cursor::Pointer)
-        .help(if s.chain_wrap { "Wrapped multi-row chain (click for single horizontal row)" } else { "Single-row chain (click to wrap rows)" })
+        .help(if s.chain_wrap { tr("effects.wrappedMultiRowChainClick") } else { tr("effects.singleRowChainClickTo") })
         .on_press(|s: &mut AppState| s.chain_wrap = !s.chain_wrap)
         .child(icon_el(
             &s.assets,
@@ -497,21 +498,17 @@ fn build_composite_edit_banner(s: &AppState, theme: &Theme) -> El {
         .border(1.0, set_alpha(theme.accent(), 0.5))
         .child(icon_el(&s.assets, "ui-effect", 13.0, theme.accent()))
         .child(
-            text(format!(
-                "Editing Composite: {}{}",
-                ce.name,
-                if ce.dirty { " *" } else { "" }
-            ))
+            text(tr_args("effects.editingComposite", &[("name", &ce.name), ("dirty", &(if ce.dirty { " *" } else { "" }))]))
             .font(theme.ui_font(11.5, 700.0))
             .color(theme.text())
             .truncate(),
         )
         .child(spacer())
-        .child(skinned_button("comp-edit/props", theme, &s.assets, ButtonLook::Edged, None, Some("Properties…"), None, 24.0, 10.0, false, |s| {
+        .child(skinned_button("comp-edit/props", theme, &s.assets, ButtonLook::Edged, None, Some(tr("effects.properties")), None, 24.0, 10.0, false, |s| {
             let cid = s.client.ext.composite_edit.composite_id.clone();
             crate::ui::designers::open_composite_editor_for_active(s, &cid);
         }))
-        .child(skinned_button("comp-edit/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save"), None, 24.0, 10.0, false, |s| {
+        .child(skinned_button("comp-edit/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(tr("common.save")), None, 24.0, 10.0, false, |s| {
             let cid = s.client.ext.composite_edit.composite_id.clone();
             let name = s.client.ext.composite_edit.name.trim().to_string();
             if !cid.is_empty() && !name.is_empty() {
@@ -531,7 +528,7 @@ fn build_composite_edit_banner(s: &AppState, theme: &Theme) -> El {
                 crate::ui::designers::open_composite_editor_for_active(s, &cid);
             }
         }))
-        .child(skinned_button("comp-edit/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Exit Edit"), None, 24.0, 10.0, false, |s| {
+        .child(skinned_button("comp-edit/cancel", theme, &s.assets, ButtonLook::Edged, None, Some(tr("effects.exitEdit")), None, 24.0, 10.0, false, |s| {
             s.proto.cancel_composite_edit();
             s.client.ext.composite_edit.active = false;
         }))
@@ -782,7 +779,7 @@ fn build_connector(
         .hover_fill(theme.accent())
         .hover_border(theme.accent())
         .cursor(Cursor::Pointer)
-        .help("Click to insert effect · Right-click to split parallel")
+        .help(tr("effects.clickToInsertEffectRight"))
         .on_press(move |s: &mut AppState| {
             s.close_all_popovers();
             s.effect_picker = Some(PickerTarget::InsertOnEdge(edge_clone.clone()));
@@ -1006,9 +1003,9 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
     let missing = s.client.missing_node_resources.contains(node_id);
 
     let title = if is_input {
-        "INPUT".to_string()
+        tr_upper("common.input").to_string()
     } else if is_output {
-        "OUTPUT".to_string()
+        tr_upper("common.output").to_string()
     } else if let Some(n) = node {
         s.client.node_display_name(n).to_uppercase()
     } else {
@@ -1317,7 +1314,7 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
                 .absolute(6.0, card_h - 17.0)
                 .fill(set_alpha(theme.error(), 0.25))
                 .border(1.0, theme.error())
-                .help("Missing model or IR file — click node to reload or replace")
+                .help(tr("effects.missingModelOrIrFile"))
                 .child(text("⚠").font(theme.ui_font(8.5, 700.0)).color(theme.error())),
         );
     } else if !enabled && !is_boundary {
@@ -1328,7 +1325,7 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
                 .absolute(6.0, card_h - 17.0)
                 .fill(set_alpha(theme.bg(), 0.85))
                 .border(1.0, set_alpha(theme.text_muted(), 0.45))
-                .child(text("OFF").font(theme.ui_font(7.5, 700.0)).color(theme.text_muted())),
+                .child(text(tr("common.offCaps")).font(theme.ui_font(7.5, 700.0)).color(theme.text_muted())),
         );
     }
 
@@ -1350,9 +1347,9 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
         if !node_is_splitter {
             let nid_rm = node_id.to_string();
             let rm_help = if paired_split.is_some() {
-                "Collapse parallel split"
+                tr("effects.collapseParallelSplit")
             } else {
-                "Remove effect (Delete)"
+                tr("effects.removeEffectDelete")
             };
             let remove_btn = el()
                 .key(format!("node/{node_id}/rm"))
@@ -1392,7 +1389,7 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
             .border(1.0, if enabled { theme.success() } else { theme.error() })
             .group_opacity(rest_op, 1.0)
             .cursor(Cursor::Pointer)
-            .help(if enabled { "Bypass effect (Space)" } else { "Enable effect (Space)" })
+            .help(if enabled { tr("effects.bypassEffectSpace") } else { tr("effects.enableEffectSpace") })
             .on_press(move |s: &mut AppState| {
                 s.proto.set_node_bypassed(&mut s.client, &nid_bp, enabled);
             })
@@ -1582,7 +1579,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .child(item(
             "ctx/bypass",
             "ui-power",
-            if enabled { "Bypass Effect" } else { "Enable Effect" },
+            if enabled { tr("effects.bypassEffect") } else { tr("effects.enableEffect") },
             false,
             Box::new(move |s| s.proto.set_node_bypassed(&mut s.client, &nid1, enabled)),
         ));
@@ -1600,7 +1597,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 menu = menu.child(item(
                     "ctx/move-left",
                     "ui-prev",
-                    "Move Earlier",
+                    tr("common.moveEarlier"),
                     false,
                     Box::new(move |s| {
                         if let Some(edge) = &incoming_edge {
@@ -1621,7 +1618,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 menu = menu.child(item(
                     "ctx/move-right",
                     "ui-next",
-                    "Move Later",
+                    tr("common.moveLater"),
                     false,
                     Box::new(move |s| {
                         if let Some(edge) = &outgoing_edge {
@@ -1643,7 +1640,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
             menu = menu.child(item(
                 "ctx/split-after",
                 "ui-plus",
-                "Split Parallel After",
+                tr("effects.splitParallelAfter"),
                 false,
                 Box::new(move |s| s.proto.split_edge(&out_edge)),
             ));
@@ -1652,7 +1649,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
             .child(item(
                 "ctx/rename",
                 "ui-pencil",
-                "Rename Effect…",
+                tr("effects.renameEffect2"),
                 false,
                 Box::new(move |s| {
                     s.select_node(nid_ren.clone());
@@ -1663,7 +1660,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
             .child(item(
                 "ctx/replace",
                 "ui-swap",
-                "Replace Effect…",
+                tr("effects.replaceEffect"),
                 false,
                 Box::new(move |s| {
                     s.effect_picker = Some(PickerTarget::ReplaceNode(nid2.clone()));
@@ -1673,7 +1670,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
             .child(item(
                 "ctx/remove",
                 "ui-trash",
-                "Remove Effect",
+                tr("common.removeEffect"),
                 true,
                 Box::new(move |s| s.proto.remove_node(&mut s.client, &nid3)),
             ));
@@ -1689,7 +1686,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(item(
                     "ctx/collapse",
                     "ui-trash",
-                    "Collapse Parallel Split",
+                    tr("effects.collapseParallelSplit"),
                     true,
                     Box::new(move |s| s.proto.collapse_split(&split_id, &mix_id)),
                 ));
@@ -1826,9 +1823,9 @@ fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
             if eff.resource_type.eq_ignore_ascii_case("nam") {
                 Some("NAM")
             } else if eff.resource_type.eq_ignore_ascii_case("ir") {
-                Some("IR")
+                Some(tr("common.ir"))
             } else {
-                Some("FILE")
+                Some(tr_upper("common.file2"))
             }
         } else {
             None
@@ -1868,13 +1865,13 @@ fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
                 blend_id: blend.id.clone(),
                 custom_effect_id: String::new(),
                 name: if blend.name.is_empty() {
-                    "Custom Blend".to_string()
+                    tr("common.customBlend").to_string()
                 } else {
                     blend.name.clone()
                 },
-                subtitle: "NAM BLEND".to_string(),
+                subtitle: tr("common.namBlend").to_string(),
                 category: cat,
-                description: format!("NAM Blend {}", blend.category),
+                description: tr_args("common.namBlend2", &[("category", &blend.category)]),
                 badge: Some("NAM"),
                 icon_name: "fx-amp".to_string(),
                 accent,
@@ -1901,13 +1898,13 @@ fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
                 blend_id: String::new(),
                 custom_effect_id: ce.id.clone(),
                 name: if ce.name.is_empty() {
-                    "Custom Effect".to_string()
+                    tr("common.customEffect").to_string()
                 } else {
                     ce.name.clone()
                 },
-                subtitle: "CUSTOM WASM".to_string(),
+                subtitle: tr("effects.customWasm").to_string(),
                 category: cat,
-                description: format!("{} custom wasm", ce.description),
+                description: tr_args("effects.customWasm2", &[("description", &ce.description)]),
                 badge: None,
                 icon_name: "ui-effect".to_string(),
                 accent,
@@ -1945,7 +1942,7 @@ fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
             blend_id: String::new(),
             custom_effect_id: String::new(),
             name: comp.name.clone(),
-            subtitle: "COMPOSITE".to_string(),
+            subtitle: tr_upper("common.composite3").to_string(),
             category: "composite".to_string(),
             description: format!("{} composite", comp.description),
             badge: None,
@@ -2033,7 +2030,7 @@ fn apply_fx_picker_entry(s: &mut AppState, target: &PickerTarget, entry: &FxPick
                     s.proto.replace_node_with(&mut s.client, nid, GUID_AMP_NAM_BLEND, &opts)
                 }
             }
-            s.client.set_toast(format!("Added NAM Blend '{name}'"));
+            s.client.set_toast(tr_args("effects.addedNamBlend", &[("name", &name)]));
         }
         FxPickerKind::CustomWasm { id, name, category, mod_type, mod_id, default_params } => {
             let mut opts = serde_json::json!({
@@ -2056,7 +2053,7 @@ fn apply_fx_picker_entry(s: &mut AppState, target: &PickerTarget, entry: &FxPick
                     s.proto.replace_node_with(&mut s.client, nid, GUID_WASM_HOST, &opts)
                 }
             }
-            s.client.set_toast(format!("Added custom effect '{name}'"));
+            s.client.set_toast(tr_args("effects.addedCustomEffect", &[("name", &name)]));
         }
         FxPickerKind::Composite { name, ctype } => {
             match target {
@@ -2068,7 +2065,7 @@ fn apply_fx_picker_entry(s: &mut AppState, target: &PickerTarget, entry: &FxPick
                     s.proto.replace_node(&mut s.client, nid, ctype)
                 }
             }
-            s.client.set_toast(format!("Added composite '{name}'"));
+            s.client.set_toast(tr_args("effects.addedComposite", &[("name", &name)]));
         }
     }
     s.effect_picker = None;
@@ -2094,9 +2091,9 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
         return el();
     };
     let heading = match &target {
-        PickerTarget::AppendEnd => "FX Library — Add Effect",
-        PickerTarget::InsertOnEdge(_) => "FX Library — Insert Effect",
-        PickerTarget::ReplaceNode(_) => "FX Library — Replace Effect",
+        PickerTarget::AppendEnd => tr("effects.fxLibraryAddEffect"),
+        PickerTarget::InsertOnEdge(_) => tr("effects.fxLibraryInsertEffect"),
+        PickerTarget::ReplaceNode(_) => tr("effects.fxLibraryReplaceEffect"),
     };
 
     let query = s.picker_search.text.trim().to_lowercase();
@@ -2206,12 +2203,12 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     cat_list = cat_list
-        .child(make_mark_row("favorites", "Favourites", "ui-star-filled", fav_count, theme.warning()))
-        .child(make_mark_row("recent", "Recent", "ui-clock", rec_count, theme.modal_text_secondary()))
+        .child(make_mark_row("favorites", tr("common.favourites"), "ui-star-filled", fav_count, theme.warning()))
+        .child(make_mark_row("recent", tr("common.recent"), "ui-clock", rec_count, theme.modal_text_secondary()))
         .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
         .child(make_cat_row(
             "all".to_string(),
-            "All Effects".to_string(),
+            tr("effects.allEffects").to_string(),
             total_allowed,
             theme.accent(),
         ));
@@ -2335,7 +2332,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     .radius(4.0)
                     .fill(set_alpha(theme.accent(), 0.22))
                     .child(
-                        text("Current")
+                        text(tr("common.current"))
                             .font(theme.ui_font(8.0, 700.0))
                             .color(theme.accent()),
                     ),
@@ -2360,13 +2357,13 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let mut grid = col().w_full().gap(8.0);
     if cards.is_empty() {
         let empty_msg = if !query.is_empty() {
-            "No effects match your search."
+            tr("effects.noEffectsMatchYourSearch")
         } else if s.picker_category == "favorites" {
-            "Star an effect to keep it here."
+            tr("effects.starAnEffectToKeep")
         } else if s.picker_category == "recent" {
-            "Effects you add to the chain show up here."
+            tr("effects.effectsYouAddToThe")
         } else {
-            "No effects in this category."
+            tr("effects.noEffectsInThisCategory")
         };
         grid = grid.child(
             el().w_full().py(40.0).center().child(
@@ -2408,8 +2405,8 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .child(icon_el(&s.assets, "ui-search", 12.0, theme.modal_text_muted()))
         .child(
             text_input(&s.picker_search, theme.ui_font(11.5, 400.0))
-                .label("Search effects")
-                .placeholder("Search effects...", theme.modal_text_muted())
+                .label(tr("effects.searchEffects"))
+                .placeholder(tr("common.searchEffects"), theme.modal_text_muted())
                 .color(theme.modal_text())
                 .grow(1.0)
                 .min_w(0.0)
@@ -2521,7 +2518,7 @@ fn build_multi_rig_tabs(s: &AppState, theme: &Theme) -> Option<El> {
             .child(text(name).font(theme.ui_font(10.5, 600.0)).color(if active { theme.accent() } else { theme.text() }).truncate().max_w(130.0));
         if let Some(slot) = slot {
             if slot.input_source == "input1" || slot.input_source == "input2" {
-                let badge = if slot.input_source == "input1" { "In 1" } else { "In 2" };
+                let badge = if slot.input_source == "input1" { tr("common.in1") } else { tr("common.in2") };
                 tab = tab.child(text(badge).font(theme.ui_font(8.5, 700.0)).color(theme.accent()));
             }
         }
@@ -2547,7 +2544,7 @@ fn build_multi_rig_tabs(s: &AppState, theme: &Theme) -> Option<El> {
         &s.assets,
         if s.chain_mixer_view { ButtonLook::Active } else { ButtonLook::Edged },
         None,
-        Some("Mix"),
+        Some(tr("common.mix")),
         None,
         22.0,
         10.5,
@@ -2619,7 +2616,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             30.0,
                             slot.mix.clamp(0.0, 1.0) as f32,
                             1.0,
-                            "MIX",
+                            tr_upper("common.mix"),
                             &format!("{:.0}%", slot.mix.clamp(0.0, 1.0) * 100.0),
                             format!("{:.0}", slot.mix.clamp(0.0, 1.0) * 100.0),
                             None,
@@ -2644,7 +2641,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             30.0,
                             ((slot.pan + 1.0) * 0.5).clamp(0.0, 1.0) as f32,
                             0.5,
-                            "PAN",
+                            tr_upper("common.pan"),
                             &{
                                 let pct = (slot.pan * 100.0).round() as i32;
                                 if pct == 0 { "C".to_string() } else if pct < 0 { format!("L{}", -pct) } else { format!("R{pct}") }
@@ -2680,8 +2677,8 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             s.proto.send("setPresetSolo", json!({ "presetId": pid4, "solo": next }));
                         }))
                         .child({
-                            let in_opts = [("all", "All"), ("input1", "In 1"), ("input2", "In 2")];
-                            let cur_lbl = in_opts.iter().find(|(v, _)| *v == cur_in.as_str()).map(|(_, l)| *l).unwrap_or("All");
+                            let in_opts = [("all", tr("common.all")), ("input1", tr("common.in1")), ("input2", tr("common.in2"))];
+                            let cur_lbl = in_opts.iter().find(|(v, _)| *v == cur_in.as_str()).map(|(_, l)| *l).unwrap_or(tr("common.all"));
                             dropdown(
                                 &format!("mr/in/{pid}"),
                                 s,
@@ -2711,7 +2708,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
             .radius(8.0)
             .fill(theme.elevated())
             .border(1.0, theme.accent())
-            .child(text("MASTER").font(theme.ui_font(10.0, 700.0).tracking(0.8)).color(theme.accent()))
+            .child(text(tr_upper("common.master")).font(theme.ui_font(10.0, 700.0).tracking(0.8)).color(theme.accent()))
             .child(rotary_knob_editable(
                 s,
                 "mr/master",
@@ -2719,7 +2716,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                 34.0,
                 ((s.client.ext.mixer.mix_gain_db + 24.0) / 36.0).clamp(0.0, 1.0) as f32,
                 24.0 / 36.0,
-                "OUT",
+                tr("common.out"),
                 &format!("{:+.1}dB", s.client.ext.mixer.mix_gain_db),
                 format!("{:.1}", s.client.ext.mixer.mix_gain_db),
                 None,
@@ -2734,7 +2731,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                     s.proto.send("setMixGain", json!({ "gainDb": db }));
                 },
             ))
-            .child(skinned_button("mr/save-mix", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Mix"), None, 22.0, 9.5, false, |s| {
+            .child(skinned_button("mr/save-mix", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(tr("common.saveMix")), None, 22.0, 9.5, false, |s| {
                 let cur_id = s.client.ext.mixer.active_composite_preset_id.clone();
                 if !cur_id.is_empty() {
                     if let Some((_, cname)) = s.client.ext.mixer.composite_presets.iter().find(|(id, _)| id == &cur_id) {
@@ -2759,9 +2756,9 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                     .unwrap_or_else(|| "this Multi-Rig mix".to_string());
                 skinned_button("mr/del-mix", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), None, Some(22.0), 22.0, 10.0, false, move |s| {
                     s.ask_confirm(
-                        "Delete Multi-Rig Mix?",
-                        format!("Delete '{del_name}' from Multi-Rig mixes?"),
-                        "Delete",
+                        tr("effects.deleteMultiRigMix"),
+                        tr_args("effects.deleteFromMultiRigMixes", &[("delName", &del_name)]),
+                        tr("common.delete"),
                         crate::app_state::ConfirmAction::DeleteMultiRigPreset(del_id.clone()),
                     );
                 })

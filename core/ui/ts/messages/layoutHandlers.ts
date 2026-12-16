@@ -14,6 +14,7 @@ import { renderActivePreset } from "../presets.js";
 import { refreshSelectedNodeParams } from "../signalPath.js";
 import { uiState } from "../state.js";
 import type { IncomingPayload } from "./types.js";
+import { tr } from "../i18n.js";
 
 export function onLayoutLibraryLoaded(payload: IncomingPayload): void {
   const libraryPayload = payload as { layoutLibrary?: LayoutLibrary };
@@ -38,7 +39,7 @@ export function onLayoutLibraryLoaded(payload: IncomingPayload): void {
 
 export function onLayoutSaved(payload: IncomingPayload): void {
   const savePayload = payload as { effectType?: string; blendId?: string; layoutId?: string; lookupKey?: string };
-  const displayKey = savePayload.blendId ? `${savePayload.effectType} (blend: ${savePayload.blendId})` : savePayload.effectType;
+  const displayKey = savePayload.blendId ? tr("layouts.blend", { effectType: savePayload.effectType, blendId: savePayload.blendId }) : savePayload.effectType;
   appendLog(`Layout saved for ${displayKey ?? "effect"}${savePayload.layoutId ? ` (${savePayload.layoutId})` : ""}`);
   // The designer says "Layout saved" and closes once its own save is confirmed.
   layoutDesigner.handleSaveResult({ layoutId: savePayload.layoutId, ok: true });
@@ -49,7 +50,7 @@ export function onLayoutSaveFailed(payload: IncomingPayload): void {
   const failPayload = payload as { layoutId?: string; message?: string };
   appendLog(`Layout save failed${failPayload.layoutId ? ` (${failPayload.layoutId})` : ""}: ${failPayload.message ?? "unknown error"}`);
   if (!layoutDesigner.handleSaveResult({ layoutId: failPayload.layoutId, ok: false, message: failPayload.message })) {
-    showNotification(`Layout not saved: ${failPayload.message ?? "the engine could not write it"}`);
+    showNotification(tr("layouts.layoutNotSaved", { message: failPayload.message ?? "the engine could not write it" }));
   }
 }
 
@@ -146,13 +147,13 @@ export function onLayoutImageRenditionSaved(payload: IncomingPayload): void {
 export function onLayoutExportSaved(payload: IncomingPayload): void {
   const exportPayload = payload as { path?: string };
   if (exportPayload.path) {
-    showNotification(`Layout exported to ${exportPayload.path}`);
+    showNotification(tr("layouts.layoutExportedTo", { path: exportPayload.path }));
     appendLog(`Layout exported: ${exportPayload.path}`);
   }
 }
 
 export function onLayoutExportFailed(payload: IncomingPayload): void {
   const failPayload = payload as { message?: string };
-  showNotification(failPayload.message ?? "Layout export failed");
+  showNotification(failPayload.message ?? tr("layouts.layoutExportFailed"));
   appendLog(`Layout export failed: ${failPayload.message ?? "unknown error"}`);
 }

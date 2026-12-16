@@ -8,6 +8,7 @@
 
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/ParamFormat.h"
 
 #include <algorithm>
@@ -409,7 +410,7 @@ void Shell::OpenEnumChooser(const EffectParamInfo& info, el::rect anchor, double
                     count += Matches(info, i, all ? std::string() : name, s->query) ? 1 : 0;
                 }
 
-                auto t = std::make_shared<GroupTile>(mTheme, mIcons, all ? "All" : name, icon, count,
+                auto t = std::make_shared<GroupTile>(mTheme, mIcons, all ? Tr("common.all") : name, icon, count,
                                                      all ? s->group.empty() : s->group == name, all);
                 t->onClick = [s, value = all ? std::string() : name] {
                     s->group = value;
@@ -501,7 +502,7 @@ void Shell::OpenEnumChooser(const EffectParamInfo& info, el::rect anchor, double
 
         if (list.empty())
         {
-            auto none = std::make_shared<Text>(mTheme, "Nothing matches", 12.0f);
+            auto none = std::make_shared<Text>(mTheme, Tr("common.nothingMatches"), 12.0f);
             none->Colour(mTheme.TextMuted()).Alignment(Text::Align::Centre);
             list.push_back(FixedHeight(40, none));
         }
@@ -518,7 +519,7 @@ void Shell::OpenEnumChooser(const EffectParamInfo& info, el::rect anchor, double
     title->AccessHeading(2); // a section title, to a screen reader
     title->Colour(mTheme.TextSecondary()).Tracking(0.06f).Fixed(true);
     auto [searchElement, searchBox] =
-        el::input_box("Search " + std::to_string(info.labels.size()) + " choices", Font(Weight::Regular), 1.0f);
+        el::input_box(Tr("effects.searchChoices", {{"count", info.labels.size()}}), Font(Weight::Regular), 1.0f);
     searchBox->on_text = [weak = std::weak_ptr<PickerState>(state)](std::string_view text) {
         if (const auto live = weak.lock(); live && live->fill)
         {

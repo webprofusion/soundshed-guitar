@@ -13,6 +13,7 @@
  */
 
 import { sendAudioDeviceRequest } from "../bridge.js";
+import { tr } from "../i18n.js";
 
 export interface AudioDeviceChannelGroup {
   name: string;
@@ -160,7 +161,7 @@ export function normalizeAudioDeviceState(raw: unknown): AudioDeviceState | null
 export function deviceOptions(devices: string[], selected: string, noneLabel: string): SelectOption[] {
   const options = devices.map((name) => ({ value: name, label: name }));
   if (selected !== "" && !devices.includes(selected)) {
-    options.unshift({ value: selected, label: `${selected} (disconnected)` });
+    options.unshift({ value: selected, label: tr("settings.disconnected", { selected }) });
   }
   options.push({ value: "", label: noneLabel });
   return options;
@@ -168,7 +169,7 @@ export function deviceOptions(devices: string[], selected: string, noneLabel: st
 
 /** "None", then each channel group by index. */
 export function channelOptions(groups: AudioDeviceChannelGroup[]): SelectOption[] {
-  return [{ value: "-1", label: "None" }, ...groups.map((group, index) => ({ value: String(index), label: group.name }))];
+  return [{ value: "-1", label: tr("common.none") }, ...groups.map((group, index) => ({ value: String(index), label: group.name }))];
 }
 
 export function activeChannelGroup(groups: AudioDeviceChannelGroup[]): number {
@@ -180,13 +181,13 @@ function withCurrent(values: number[], currentValue: number): number[] {
 }
 
 export function sampleRateOptions(state: AudioDeviceState): SelectOption[] {
-  return withCurrent(state.sampleRates, state.sampleRate).map((rate) => ({ value: String(rate), label: `${rate} Hz` }));
+  return withCurrent(state.sampleRates, state.sampleRate).map((rate) => ({ value: String(rate), label: tr("common.hz", { value: rate }) }));
 }
 
 export function bufferSizeOptions(state: AudioDeviceState): SelectOption[] {
   return withCurrent(state.bufferSizes, state.bufferSize).map((size) => ({
     value: String(size),
-    label: state.sampleRate > 0 ? `${size} samples (${formatMs(size, state.sampleRate)} ms)` : `${size} samples`,
+    label: state.sampleRate > 0 ? tr("common.samplesMs", { latencySamples: size, latencyMs: formatMs(size, state.sampleRate) }) : `${size} samples`,
   }));
 }
 
@@ -206,42 +207,42 @@ export interface AudioDeviceAlert {
 export function audioDeviceAlert(state: AudioDeviceState, error: string): AudioDeviceAlert | null {
   if (state.inputPermission === "denied") {
     return {
-      text: "Microphone access is off, so the amp can't hear your instrument.",
-      action: { label: "Allow Access", request: "requestInputPermission" },
+      text: tr("settings.microphoneAccessIsOffSo"),
+      action: { label: tr("common.allowAccess"), request: "requestInputPermission" },
     };
   }
   if (error) {
-    return { text: error, action: { label: "Reset Device", request: "resetDevice" } };
+    return { text: error, action: { label: tr("common.resetDevice"), request: "resetDevice" } };
   }
   if (state.inputDevice === "" && state.outputDevice === "") {
-    return { text: "No audio device is selected." };
+    return { text: tr("settings.noAudioDeviceIsSelected") };
   }
   if (!state.deviceOpen) {
     return {
-      text: "The audio device couldn't be opened. Plug it back in and retry, or choose another device.",
-      action: { label: "Retry", request: "resetDevice" },
+      text: tr("settings.theAudioDeviceCouldntBe"),
+      action: { label: tr("common.retry"), request: "resetDevice" },
     };
   }
   if (state.outputDevice === "" || !state.outputChannels.some((group) => group.active)) {
-    return { text: "No output is selected, so nothing will be heard." };
+    return { text: tr("settings.noOutputIsSelectedSo") };
   }
   if (state.inputDevice === "" || !state.inputChannels.some((group) => group.active)) {
-    return { text: "No input is selected, so the amp hears nothing." };
+    return { text: tr("settings.noInputIsSelectedSo") };
   }
   return null;
 }
 
 export function muteHint(state: AudioDeviceState): string {
   if (state.inputMuted && state.feedbackRisk) {
-    return "Muted because the built-in microphone can hear the speakers. Plug in headphones or an interface, then turn this off.";
+    return tr("settings.mutedBecauseTheBuiltIn");
   }
   if (state.inputMuted) {
-    return "The amp hears nothing while the input is muted.";
+    return tr("settings.theAmpHearsNothingWhile");
   }
   if (state.feedbackRisk) {
-    return "The built-in microphone can hear the speakers, which can howl. Use headphones, or mute the input.";
+    return tr("settings.theBuiltInMicrophoneCan");
   }
-  return "Silences the input, to stop feedback when a microphone can hear the speakers.";
+  return tr("settings.silencesTheInputToStop");
 }
 
 /** Why the sample rate cannot be changed, when the device offers only one. */
@@ -250,9 +251,9 @@ export function sampleRateHint(state: AudioDeviceState): string {
     return "";
   }
   if (state.deviceType === "Windows Audio") {
-    return "Windows fixes the rate in shared mode. Choose Windows Audio (Exclusive Mode) as the driver for other rates.";
+    return tr("settings.windowsFixesTheRateIn");
   }
-  return "The audio driver sets the sample rate.";
+  return tr("settings.theAudioDriverSetsThe");
 }
 
 /** Why the buffer size cannot be changed, when the device offers only one. */
@@ -261,8 +262,8 @@ export function bufferSizeHint(state: AudioDeviceState): string {
     return "";
   }
   return state.hasControlPanel
-    ? "This driver sets its own buffer size. Change it in the driver's Control Panel below."
-    : "The audio driver sets the buffer size.";
+    ? tr("settings.thisDriverSetsItsOwn")
+    : tr("settings.theAudioDriverSetsTheBuffer");
 }
 
 export function latencySummary(state: AudioDeviceState): string {
@@ -272,7 +273,7 @@ export function latencySummary(state: AudioDeviceState): string {
   const total = formatMs(state.inputLatency + state.outputLatency, state.sampleRate);
   const input = formatMs(state.inputLatency, state.sampleRate);
   const output = formatMs(state.outputLatency, state.sampleRate);
-  return `Latency reported by the driver: ${total} ms (${input} ms in, ${output} ms out).`;
+  return tr("settings.latencyReportedByTheDriver", { total, input, output });
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────────
@@ -308,7 +309,7 @@ function showHint(id: string, text: string): void {
 }
 
 function renderAlert(state: AudioDeviceState | null): void {
-  const alert = state ? audioDeviceAlert(state, lastError) : { text: "Looking for audio devices…" };
+  const alert = state ? audioDeviceAlert(state, lastError) : { text: tr("settings.lookingForAudioDevices") };
   const container = el("audio-device-alert");
   const text = el("audio-device-alert-text");
   const button = el<HTMLButtonElement>("audio-device-alert-action");
@@ -352,7 +353,7 @@ function renderMidi(state: AudioDeviceState): void {
         // "which MIDI inputs?" is None, rather than the section looking unfinished.
         const empty = document.createElement("div");
         empty.className = "audio-device-midi-empty";
-        empty.textContent = "None";
+        empty.textContent = tr("common.none");
         list.append(empty);
       }
       list.dataset.ports = signature;
@@ -367,7 +368,7 @@ function renderMidi(state: AudioDeviceState): void {
 
   showRow("audio-device-midi-output-row", state.showMidiOutput);
   showRow("audio-device-midi-output-hint", state.showMidiOutput);
-  const outputs = [...state.midiOutputs.map((port) => ({ value: port.identifier, label: port.name })), { value: "", label: "None" }];
+  const outputs = [...state.midiOutputs.map((port) => ({ value: port.identifier, label: port.name })), { value: "", label: tr("common.none") }];
   if (state.midiOutput !== "" && !state.midiOutputs.some((port) => port.identifier === state.midiOutput)) {
     outputs.unshift({ value: state.midiOutput, label: "(disconnected)" });
   }
@@ -402,14 +403,14 @@ function render(): void {
 
   // One picker for drivers that open both sides as one device, named for that.
   showRow("audio-device-input-row", state.separateIO);
-  fillSelect(el<HTMLSelectElement>("audio-device-input"), deviceOptions(state.inputDevices, state.inputDevice, "No input"), state.inputDevice);
+  fillSelect(el<HTMLSelectElement>("audio-device-input"), deviceOptions(state.inputDevices, state.inputDevice, tr("settings.noInput")), state.inputDevice);
   const outputLabel = el("audio-device-output-label");
   if (outputLabel) {
-    outputLabel.textContent = state.separateIO ? "Output Device" : "Device";
+    outputLabel.textContent = state.separateIO ? tr("common.outputDevice") : tr("settings.device");
   }
   fillSelect(
     el<HTMLSelectElement>("audio-device-output"),
-    deviceOptions(state.outputDevices, state.outputDevice, state.separateIO ? "No output" : "No device"),
+    deviceOptions(state.outputDevices, state.outputDevice, state.separateIO ? tr("settings.noOutput") : tr("settings.noDevice")),
     state.outputDevice,
   );
   const testButton = el<HTMLButtonElement>("audio-device-test");
@@ -473,7 +474,7 @@ export function showAudioDeviceLevels(inputDb: number, xruns: number): void {
   }
   el("audio-device-input-meter")?.setAttribute("aria-valuenow", clamped.toFixed(0));
 
-  const nextDropoutText = Number.isFinite(xruns) && xruns > 0 ? `Dropouts since the device opened: ${xruns}.` : "";
+  const nextDropoutText = Number.isFinite(xruns) && xruns > 0 ? tr("settings.dropoutsSinceTheDeviceOpened", { xruns }) : "";
   if (nextDropoutText !== dropoutText) {
     dropoutText = nextDropoutText;
     renderLatency();

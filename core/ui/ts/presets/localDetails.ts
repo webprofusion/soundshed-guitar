@@ -20,6 +20,7 @@ import { getPresetRating, isPresetFavorite, toggleFavoritePreset } from "./favor
 import { requestPresetFromBackend } from "./fetch.js";
 import { getPresetFolderPath } from "./folders.js";
 import { applyPresetFromLibrary } from "./load.js";
+import { tr } from "../i18n.js";
 
 function isFactoryPreset(preset: Preset): boolean {
   return Boolean((preset as { isFactory?: boolean; source?: string }).isFactory
@@ -45,27 +46,27 @@ export function openLocalPresetDetails(presetId: string): void {
   const origin = preset.toneSharingOrigin;
 
   const badges: PresetDetailsBadge[] = [
-    { label: factory ? "Factory Preset" : "Local Preset" },
+    { label: factory ? tr("presets.factoryPreset") : tr("presets.localPreset") },
   ];
   if (preset.category?.trim()) {
     badges.push({ label: preset.category.trim(), variant: "category" });
   }
   if (preset.composite) {
-    badges.push({ label: "Composite" });
+    badges.push({ label: tr("common.composite3") });
   }
 
   const metaItems: PresetDetailsMetaItem[] = [];
   if (folderPath) {
-    metaItems.push({ label: "Folder", value: folderPath });
+    metaItems.push({ label: tr("common.folder"), value: folderPath });
   }
   if (rating !== null) {
-    metaItems.push({ label: "Rating", value: `${"★".repeat(rating)}${"☆".repeat(5 - rating)} (${rating}/5)` });
+    metaItems.push({ label: tr("common.rating"), value: `${"★".repeat(rating)}${"☆".repeat(5 - rating)} (${rating}/5)` });
   }
   if (favorite) {
-    metaItems.push({ label: "Favourite", value: "Yes" });
+    metaItems.push({ label: tr("common.favourite"), value: "Yes" });
   }
   if (origin?.source === "toneSharingApi") {
-    metaItems.push({ label: "Source", value: "Tone Sharing" });
+    metaItems.push({ label: tr("common.source"), value: tr("common.toneSharing") });
   }
 
   const creator: PresetDetailsCreator | null = origin?.creatorHandle
@@ -76,7 +77,7 @@ export function openLocalPresetDetails(presetId: string): void {
 
   openPresetDetailsView({
     accentKey: preset.id,
-    title: preset.name?.trim() || "Untitled Preset",
+    title: preset.name?.trim() || tr("common.untitledPreset"),
     badges,
     description: preset.description,
     tags: preset.tags ?? [],
@@ -104,7 +105,7 @@ export function openLocalPresetDetails(presetId: string): void {
         justLoaded = true;
         const loadBtn = document.querySelector<HTMLButtonElement>('#preset-details-footer-actions [data-details-action="load"]');
         if (loadBtn) {
-          loadBtn.textContent = "Loaded";
+          loadBtn.textContent = tr("common.loaded");
           loadBtn.disabled = true;
         }
       }
@@ -124,13 +125,13 @@ export function openLocalPresetDetails(presetId: string): void {
       },
       {
         id: "load",
-        label: isActive ? "Loaded" : "Load Preset",
+        label: isActive ? tr("common.loaded") : tr("common.loadPreset"),
         primary: true,
         disabled: isActive,
         onClick: async (button) => {
           const selectedSceneId = getActiveDetailsSceneId();
           button.disabled = true;
-          button.textContent = "Loading…";
+          button.textContent = tr("common.loading");
           await applyPresetFromLibrary(preset.id);
           if (selectedSceneId) {
             selectScene(selectedSceneId);

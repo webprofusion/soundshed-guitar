@@ -4,6 +4,7 @@
 // (core/src/music/ScaleGuideView.h). Nano Q keeps no music theory: every dot, shape, finger and barre is the engine's.
 
 #include "ui/Drawn.h"
+#include "ui/UiText.h"
 #include "ui/widgets/DragScroll.h"
 #include "ui/widgets/Pressable.h"
 #include "ui/widgets/Theme.h"
@@ -457,7 +458,7 @@ class LevelSlider final : public el::element, public Drawn, public Focusable
 
     [[nodiscard]] std::string TooltipText() const override
     {
-        return "How loud Play's guitar is going into the preset, like its volume knob";
+        return Tr("jam.howLoudPlaysGuitarIs");
     }
 
   private:

@@ -4,6 +4,8 @@
  * top of the page as a drop strip, and goes away again when the drag ends.
  */
 
+import { tr } from "../i18n.js";
+
 const STRIP_CLASS = "resource-drop-strip";
 
 /**
@@ -30,7 +32,7 @@ export function setResourceDropStripHint(resourceType: "nam" | "ir", compatibleN
   if (!bar?.classList.contains(STRIP_CLASS)) return;
   const needed = resourceType === "ir" ? "an IR Cabinet or IR Reverb" : "a NAM Amp or NAM Pedal";
   bar.dataset.dropHint = compatibleNodes > 0
-    ? `Drop on a highlighted node to load this ${resourceType === "ir" ? "IR" : "model"}`
-    : `Nothing here takes ${resourceType === "ir" ? "an IR" : "a model"}: add ${needed} first`;
+    ? tr("library.dropOnAHighlightedNode", { resourceType: resourceType === "ir" ? tr("common.ir") : "model" })
+    : tr("library.nothingHereTakesAddFirst", { resourceType: resourceType === "ir" ? "an IR" : "a model", needed });
   bar.classList.toggle("has-no-drop-target", compatibleNodes === 0);
 }

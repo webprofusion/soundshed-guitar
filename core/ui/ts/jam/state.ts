@@ -14,6 +14,7 @@ import type { AppSettingValue, JamPlayerState, JamState, JamVideoSummary } from 
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { getUiZoom } from "../pointerDrag.js";
 import { AppSetting } from "../generated/appConfig.js";
+import { tr } from "../i18n.js";
 
 export const API_KEY_SETTING = AppSetting.jamYoutubeApiKey;
 export const FAVORITES_SETTING = AppSetting.jamFavorites;
@@ -96,7 +97,7 @@ export function normalizeSearchQuery(rawQuery: string): string {
   if (/\bbacking\s+track\b/i.test(trimmed)) {
     return trimmed;
   }
-  return `${trimmed} backing track`;
+  return tr("common.backingTrack2", { trimmed });
 }
 
 const HTML_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'" };

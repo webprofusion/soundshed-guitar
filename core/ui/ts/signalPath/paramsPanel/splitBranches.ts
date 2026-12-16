@@ -12,6 +12,7 @@ import type { GraphNode, Preset } from "../../types.js";
 import { escapeHtml } from "../../utils.js";
 import { sendSetSplitBranchCount } from "../commands.js";
 import { nodeParamsPanelElement } from "../state.js";
+import { tr, trHtml } from "../../i18n.js";
 
 export const MIN_SPLIT_BRANCHES = 2;
 /** One branch per mixer input (MixerEffect::kMaxInputs). */
@@ -40,9 +41,9 @@ export function getSplitBranchState(node: GraphNode, preset: Preset): SplitBranc
  * branch that has any, back in the main path; with more than one in use the engine refuses.
  */
 export function collapseSplitTitle(usedBranches: number): string {
-  if (usedBranches === 0) return "Remove split";
-  if (usedBranches === 1) return "Remove split: its effects move back into the main signal path";
-  return "Remove split: first take the effects off all but one branch";
+  if (usedBranches === 0) return tr("effects.removeSplit");
+  if (usedBranches === 1) return tr("effects.removeSplitItsEffectsMove");
+  return tr("effects.removeSplitFirstTakeThe");
 }
 
 /** The split notes a split of `branches` branches has no branch for: Split Note 2 needs three, 3 four. */
@@ -60,20 +61,20 @@ export function isSplitterParamInUse(key: string, branches: number): boolean {
 export function describeSplitRouting(node: GraphNode, branches: number): string {
   const count = Math.min(Math.max(branches, 1), MAX_SPLIT_BRANCHES);
   const rest = (what: string): string =>
-    count <= 2 ? "" : count === 3 ? `; branch 3 gets ${what}` : `; branches 3 and 4 get ${what}`;
+    count <= 2 ? "" : count === 3 ? tr("effects.branch3Gets", { what }) : tr("effects.branches3And4Get", { what });
   switch (Math.round(node.params?.mode ?? 0)) {
     case 1:
-      return `Position moves the signal from branch 1 to branch ${count}`;
+      return tr("effects.positionMovesTheSignalFrom", { count });
     case 2:
-      return "Only the chosen branch plays; the others ring out";
+      return tr("effects.onlyTheChosenBranchPlays");
     case 3:
-      return `Soft playing to branch 1, hard to branch 2${rest("everything")}`;
+      return tr("effects.softPlayingToBranch1", { rest: rest("everything") });
     case 4:
       return count === 2
-        ? "Notes below the split note to branch 1, the rest to branch 2"
-        : `Notes to branches 1 to ${count} by range, at the split notes`;
+        ? tr("effects.notesBelowTheSplitNote")
+        : tr("effects.notesToBranches1To", { count });
     case 5:
-      return `Left to branch 1, right to branch 2${rest("both")}`;
+      return tr("effects.leftToBranch1Right", { rest: rest("both") });
     default:
       return "";
   }
@@ -90,18 +91,18 @@ export function buildSplitBranchControlsHtml(node: GraphNode, preset: Preset): s
     const selected = count === state.count;
     const blocked = count < state.minCount;
     const title = blocked
-      ? "Take the effects off a branch first: only empty branches are removed"
-      : `${count} parallel branches`;
+      ? tr("effects.takeTheEffectsOffA")
+      : tr("effects.parallelBranches", { count });
     options.push(
       `<button type="button" class="split-branch-option${selected ? " is-selected" : ""}" data-branch-count="${count}" aria-pressed="${selected}"${blocked ? " disabled" : ""} title="${escapeHtml(title)}">${count}</button>`,
     );
   }
   return `
     <div class="mixer-inputs-section split-branches-section" data-node-id="${escapeHtml(node.id)}">
-      <div class="mixer-inputs-header">Branches</div>
-      <div class="split-branch-options" role="group" aria-label="Parallel branches">${options.join("")}</div>
+      <div class="mixer-inputs-header">${trHtml("effects.branches2")}</div>
+      <div class="split-branch-options" role="group" aria-label="${trHtml("effects.parallelBranches2")}">${options.join("")}</div>
       <div class="split-branch-hint split-branch-routing" data-split-branches="${state.count}"${routing ? "" : " hidden"}>${escapeHtml(routing)}</div>
-      <div class="split-branch-hint">New branches start empty. Only an empty branch can be removed.</div>
+      <div class="split-branch-hint">${trHtml("effects.newBranchesStartEmptyOnly")}</div>
     </div>
   `;
 }

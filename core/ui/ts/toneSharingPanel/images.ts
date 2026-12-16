@@ -9,6 +9,7 @@
 import { toneSharingFetch } from "./api.js";
 import { toneSharingState } from "./state.js";
 import type { ResizedImageResult, ToneSharingPack } from "./types.js";
+import { tr } from "../i18n.js";
 
 export const packThumbnailObjectUrls = new Map<string, string>();
 
@@ -25,7 +26,7 @@ export async function resizeImageToMaxWidth(source: Blob, maxWidth: number): Pro
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("Failed to load image"));
+      img.onerror = () => reject(new Error(tr("toneSharing.failedToLoadImage")));
       img.src = sourceUrl;
     });
 
@@ -37,7 +38,7 @@ export async function resizeImageToMaxWidth(source: Blob, maxWidth: number): Pro
     canvas.height = targetHeight;
     const context = canvas.getContext("2d");
     if (!context) {
-      throw new Error("Canvas context unavailable");
+      throw new Error(tr("toneSharing.canvasContextUnavailable"));
     }
 
     context.drawImage(image, 0, 0, targetWidth, targetHeight);
@@ -50,7 +51,7 @@ export async function resizeImageToMaxWidth(source: Blob, maxWidth: number): Pro
       canvas.toBlob(
         (value) => {
           if (!value) {
-            reject(new Error("Failed to encode resized image"));
+            reject(new Error(tr("toneSharing.failedToEncodeResizedImage")));
             return;
           }
           resolve(value);
@@ -94,7 +95,7 @@ export async function resolvePackThumbnailUrl(pack: ToneSharingPack): Promise<st
   // A pack's thumbnailUrl may be absolute and point anywhere; the session goes only to the API.
   const response = await toneSharingFetch(thumbnailPath);
   if (!response.ok) {
-    throw new Error(`Thumbnail load failed (${response.status})`);
+    throw new Error(tr("toneSharing.thumbnailLoadFailed", { status: response.status }));
   }
 
   const blob = await response.blob();

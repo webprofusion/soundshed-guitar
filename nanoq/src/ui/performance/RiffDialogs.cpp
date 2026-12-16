@@ -14,6 +14,7 @@
 #include "ui/performance/RiffEditHelpers.h"
 #include "ui/performance/Waveform.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/Looper.h"
 #include "uiclient/Riffs.h"
@@ -84,7 +85,7 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     auto tempo = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
     tempo->Alignment(HAlign::Centre);
     auto slower = small("-"), faster = small("+");
-    auto fromMetronome = small("Metronome");
+    auto fromMetronome = small(Tr("common.metronome"));
     fromMetronome->MinWidth(90);
     std::vector<std::shared_ptr<Button>> countIn;
 
@@ -93,9 +94,10 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         countIn.push_back(small(text));
     }
 
-    auto click = std::make_shared<CheckBox>(mTheme, "Click");
+    auto click = std::make_shared<CheckBox>(mTheme, Tr("common.click"));
 
-    auto record = std::make_shared<Button>(mTheme, "Record", std::function<void()>{}, Button::Style::Primary);
+    auto record =
+        std::make_shared<Button>(mTheme, Tr("common.record"), std::function<void()>{}, Button::Style::Primary);
     record->MinWidth(110);
     auto status = std::make_shared<Text>(mTheme, "", 11.0f);
     auto wave = std::make_shared<Waveform>(mTheme, 96.0f);
@@ -106,22 +108,24 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     endText->Alignment(HAlign::Right);
     startText->Colour(mTheme.TextSecondary());
     endText->Colour(mTheme.TextSecondary());
-    auto preview = std::make_shared<Button>(mTheme, "Play", std::function<void()>{}, Button::Style::Plain);
+    auto preview = std::make_shared<Button>(mTheme, Tr("common.play"), std::function<void()>{}, Button::Style::Plain);
     preview->MinWidth(80);
-    auto repeatButton = std::make_shared<CheckBox>(mTheme, "Repeat");
-    auto crop = std::make_shared<Button>(mTheme, "Crop to Markers", std::function<void()>{}, Button::Style::Plain);
+    auto repeatButton = std::make_shared<CheckBox>(mTheme, Tr("common.repeat"));
+    auto crop =
+        std::make_shared<Button>(mTheme, Tr("riffs.cropToMarkers"), std::function<void()>{}, Button::Style::Plain);
     crop->MinWidth(130);
 
     // ── Save ──
-    auto [titleElement, titleBox] = el::input_box("Title", Font(Weight::Regular), 1.0f);
-    auto [tagsElement, tagsBox] = el::input_box("Tags", Font(Weight::Regular), 1.0f);
+    auto [titleElement, titleBox] = el::input_box(Tr("common.title"), Font(Weight::Regular), 1.0f);
+    auto [tagsElement, tagsBox] = el::input_box(Tr("common.tags"), Font(Weight::Regular), 1.0f);
     std::shared_ptr<el::basic_input_box> title = titleBox, tags = tagsBox;
-    auto favourite = std::make_shared<CheckBox>(mTheme, "Favourite");
+    auto favourite = std::make_shared<CheckBox>(mTheme, Tr("common.favourite"));
     auto favouriteOn = std::make_shared<bool>(editing != nullptr && editing->favorite);
     const std::string activePresetLabel =
         mState.activePreset && !mState.activePreset->name.empty() ? mState.activePreset->name : mState.activePresetId;
     auto storePreset = std::make_shared<CheckBox>(
-        mTheme, activePresetLabel.empty() ? "Store Preset (none active)" : "Store Preset: " + activePresetLabel);
+        mTheme, activePresetLabel.empty() ? Tr("riffs.storePresetNoneActive")
+                                          : Tr("riffs.storePreset", {{"activePresetLabel", activePresetLabel}}));
     auto storePresetOn = std::make_shared<bool>(!mState.activePresetId.empty());
 
     if (editing != nullptr)
@@ -140,10 +144,10 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         }
     }
 
-    auto save = std::make_shared<Button>(mTheme, editing != nullptr ? "Save Take" : "Save Riff",
+    auto save = std::make_shared<Button>(mTheme, editing != nullptr ? Tr("riffs.saveTake") : Tr("common.saveRiff"),
                                          std::function<void()>{}, Button::Style::Primary);
     save->MinWidth(110);
-    auto close = std::make_shared<Button>(mTheme, "Close", [this] { CloseOverlay(); }, Button::Style::Plain);
+    auto close = std::make_shared<Button>(mTheme, Tr("common.close"), [this] { CloseOverlay(); }, Button::Style::Plain);
     close->MinWidth(88);
 
     const auto sampleRate = [this] { return mState.telemetry.sampleRate; };
@@ -183,10 +187,10 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
 
         const bool complete = c.phase == RiffCapture::Phase::Complete;
         const bool taking = c.phase == RiffCapture::Phase::Armed || c.phase == RiffCapture::Phase::Recording;
-        record->Set(c.phase == RiffCapture::Phase::Armed       ? "Cancel"
-                    : c.phase == RiffCapture::Phase::Recording ? "Stop"
-                    : complete                                 ? "Record Again"
-                                                               : "Record");
+        record->Set(c.phase == RiffCapture::Phase::Armed       ? Tr("common.cancel")
+                    : c.phase == RiffCapture::Phase::Recording ? Tr("common.stop")
+                    : complete                                 ? Tr("riffs.recordAgain")
+                                                               : Tr("common.record"));
         status->Set(guitarfx::uiclient::RiffCaptureStatus(c, sampleRate()));
         status->Colour(c.phase == RiffCapture::Phase::Recording ? mTheme.Error() : mTheme.Text());
 
@@ -218,14 +222,17 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
             wave->Range(marks->first, marks->second);
         }
 
-        wave->Empty(c.phase == RiffCapture::Phase::Armed ? "Waiting for signal..." : "Press Record and play");
+        wave->Empty(c.phase == RiffCapture::Phase::Armed ? Tr("riffs.waitingForSignal")
+                                                         : Tr("riffs.pressRecordAndPlay"));
 
         const double seconds = guitarfx::uiclient::RiffCaptureSeconds(c, sampleRate());
-        startText->Set(complete ? "Start " + guitarfx::uiclient::FormatRiffSeconds(seconds * marks->first)
-                                : std::string());
-        endText->Set(complete ? "End " + guitarfx::uiclient::FormatRiffSeconds(seconds * marks->second)
-                              : std::string());
-        preview->Set(previewing() ? "Stop" : "Play").Enabled(complete && c.hasAudio && !taking);
+        startText->Set(
+            complete ? Tr("riffs.start", {{"marks", guitarfx::uiclient::FormatRiffSeconds(seconds * marks->first)}})
+                     : std::string());
+        endText->Set(complete
+                         ? Tr("riffs.end", {{"marks", guitarfx::uiclient::FormatRiffSeconds(seconds * marks->second)}})
+                         : std::string());
+        preview->Set(previewing() ? Tr("common.stop") : Tr("common.play")).Enabled(complete && c.hasAudio && !taking);
         repeatButton->Set(*repeat);
         crop->Enabled(complete && c.hasAudio && (marks->first > 0.0f || marks->second < 1.0f));
         favourite->Set(*favouriteOn);
@@ -375,12 +382,10 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     title->on_escape = [this] { CloseOverlay(); };
     tags->on_escape = [this] { CloseOverlay(); };
 
-    auto hint = std::make_shared<Text>(
-        mTheme, "Counts in, then records from the first note you play. Crop to Markers keeps only the marked part.",
-        10.5f);
+    auto hint = std::make_shared<Text>(mTheme, Tr("riffs.countsInThenRecordsFrom"), 10.5f);
     hint->Colour(mTheme.TextSecondary());
 
-    std::vector<Ptr> countRow{FixedWidth(80, label("COUNT-IN"))};
+    std::vector<Ptr> countRow{FixedWidth(80, label(TrUpper("common.countIn")))};
 
     for (const auto& b : countIn)
     {
@@ -393,15 +398,15 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     countRow.push_back(Stretch());
 
     ShowDialog(
-        {.title = editing != nullptr ? "Edit Riff Take" : "New Riff",
+        {.title = editing != nullptr ? Tr("riffs.editRiffTake") : Tr("common.newRiff"),
          .body =
              Col({FixedHeight(18, hint), VGap(10),
-                  FixedHeight(34, Row({FixedWidth(80, label("TEMPO")), slower, HGap(4), FixedWidth(80, tempo), HGap(4),
-                                       faster, HGap(8), fromMetronome, Stretch()})),
+                  FixedHeight(34, Row({FixedWidth(80, label(TrUpper("common.tempo"))), slower, HGap(4),
+                                       FixedWidth(80, tempo), HGap(4), faster, HGap(8), fromMetronome, Stretch()})),
                   VGap(4), FixedHeight(34, Row(countRow)), VGap(10), FixedHeight(36, Row({record, HGap(12), status})),
                   VGap(8), wave, VGap(4), FixedHeight(18, Row({startText, Stretch(), endText})), VGap(6),
                   FixedHeight(34, Row({preview, HGap(6), Middle(repeatButton), HGap(6), crop, Stretch()})), VGap(12),
-                  FixedHeight(18, label("SAVE")),
+                  FixedHeight(18, label(TrUpper("common.save"))),
                   FixedHeight(40, Row({PadXY(0, 2, el::share(std::move(titleElement))), HGap(8), Middle(favourite)})),
                   FixedHeight(40, PadXY(0, 2, el::share(std::move(tagsElement)))), VGap(2),
                   FixedHeight(26, Row({Middle(storePreset), Stretch()}))}),
@@ -547,8 +552,8 @@ Ptr Shell::BuildRiffRows()
 
     if (riffs.riffs.empty())
     {
-        const std::string title = riffs.known ? "No riffs yet" : "Loading riffs...";
-        const std::string subtitle = riffs.known ? "Click New Riff to record, or Import a WAV, AIFF, or MP3 file." : "";
+        const std::string title = riffs.known ? Tr("riffs.noRiffsYet") : Tr("riffs.loadingRiffs");
+        const std::string subtitle = riffs.known ? Tr("riffs.clickNewRiffToRecord") : "";
         return EmptyState(title, subtitle, PageRoom());
     }
 
@@ -570,7 +575,7 @@ Ptr Shell::BuildRiffRows()
         auto play = std::make_shared<IconButton>(mTheme, mIcons, playing ? "ui-stop" : "ui-play",
                                                  playing ? IconButton::Look::Accent : IconButton::Look::Soft);
         play->Size(34, 34).IconSize(14).Lit(playing).Disabled(takeId.empty());
-        play->AccessName(playing ? "Stop preview" : "Preview riff");
+        play->AccessName(playing ? Tr("common.stopPreview") : Tr("common.previewRiff"));
         play->onClick = [this, takeId, playing] {
             if (playing)
             {
@@ -587,16 +592,18 @@ Ptr Shell::BuildRiffRows()
         auto name = std::make_shared<Text>(mTheme, riff.title, 13.0f, Weight::SemiBold);
         name->Colour(mTheme.Ink());
 
-        std::string metaLine = take != nullptr ? guitarfx::uiclient::RiffTakeSummary(*take) : std::string("No takes");
+        std::string metaLine =
+            take != nullptr ? guitarfx::uiclient::RiffTakeSummary(*take) : std::string(Tr("riffs.noTakes"));
 
         if (riff.takes.size() > 1)
         {
-            metaLine += " \xC2\xB7 " + std::to_string(riff.takes.size()) + " takes";
+            metaLine += Tr("common.takes", {{"count", riff.takes.size()}});
         }
 
         if (riff.used)
         {
-            metaLine += riff.usedSongTitle.empty() ? " \xC2\xB7 Used" : " \xC2\xB7 Used (" + riff.usedSongTitle + ")";
+            metaLine += riff.usedSongTitle.empty() ? Tr("riffs.used3")
+                                                   : Tr("riffs.used4", {{"usedSongTitle", riff.usedSongTitle}});
         }
 
         if (take != nullptr && !take->presetName.empty())
@@ -642,17 +649,17 @@ Ptr Shell::BuildRiffRows()
             return b;
         };
 
-        auto star = toolBtn(riff.favorite ? "ui-star-filled" : "ui-star",
-                            riff.favorite ? "Remove from favourites (also removes from Demo Audio selector)"
-                                          : "Add to favourites (also makes it available in the Demo Audio selector)",
-                            [this, id = riff.id, on = riff.favorite] { mSession.Commands().SetRiffFavorite(id, !on); });
+        auto star =
+            toolBtn(riff.favorite ? "ui-star-filled" : "ui-star",
+                    riff.favorite ? Tr("riffs.removeFromFavouritesAlsoRemoves") : Tr("riffs.addToFavouritesAlsoMakes"),
+                    [this, id = riff.id, on = riff.favorite] { mSession.Commands().SetRiffFavorite(id, !on); });
 
         if (riff.favorite)
         {
             star->Ink(el::rgba(245, 190, 60, 255));
         }
 
-        auto used = toolBtn("ui-check-circle", riff.used ? "Mark as unused" : "Mark as used",
+        auto used = toolBtn("ui-check-circle", riff.used ? Tr("riffs.markAsUnused") : Tr("common.markAsUsed"),
                             [this, id = riff.id, on = riff.used] { mSession.Commands().MarkRiffUsed(id, !on); });
 
         if (riff.used)
@@ -660,18 +667,19 @@ Ptr Shell::BuildRiffRows()
             used->Lit(true);
         }
 
-        auto edit = toolBtn("ui-edit", "Edit riff", [this, id = riff.id, takeId] { OpenRiffEdit(id, takeId); });
+        auto edit =
+            toolBtn("ui-edit", Tr("riffs.editRiff"), [this, id = riff.id, takeId] { OpenRiffEdit(id, takeId); });
 
-        auto remove = toolBtn("ui-trash", "Delete riff", [this, id = riff.id, titleText = riff.title] {
-            OpenConfirm("Delete riff", "Delete \"" + titleText + "\" and all of its takes? This cannot be undone.",
-                        "Delete", [this, id] { mSession.Commands().DeleteRiff(id); });
+        auto remove = toolBtn("ui-trash", Tr("common.deleteRiff"), [this, id = riff.id, titleText = riff.title] {
+            OpenConfirm(Tr("common.deleteRiff"), Tr("riffs.deleteAndAllOfIts", {{"titleText", titleText}}),
+                        Tr("common.delete"), [this, id] { mSession.Commands().DeleteRiff(id); });
         });
 
         std::vector<Ptr> actions{Middle(star), HGap(2), Middle(used)};
 
         if (looperOn)
         {
-            auto loop = toolBtn("ui-loop", "Add to Looper",
+            auto loop = toolBtn("ui-loop", Tr("riffs.addToLooper"),
                                 [this, takeId] { mSession.Commands().AddRiffAsLooperLayer(takeId); });
             loop->Disabled(takeId.empty());
             actions.push_back(HGap(2));
@@ -692,7 +700,7 @@ Ptr Shell::BuildRiffRows()
 
     if (shown == 0)
     {
-        return EmptyState("No matching riffs", "Try clearing your search, tags, or switching the filter.", PageRoom());
+        return EmptyState(Tr("riffs.noMatchingRiffs"), Tr("riffs.tryClearingYourSearchTags"), PageRoom());
     }
 
     return Col(std::move(rows));

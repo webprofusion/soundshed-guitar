@@ -2,69 +2,65 @@
 <div id="midi-modal" class="modal midi-modal" style="display: none;" tabindex="-1">
   <div class="modal-content midi-modal-content">
     <div class="modal-header">
-      <h3>MIDI & Automation</h3>
-      <button class="modal-close" id="midi-close-btn" title="Close">×</button>
+      <h3>{{common.midiAutomation}}</h3>
+      <button class="modal-close" id="midi-close-btn" title="{{common.close}}">×</button>
     </div>
     <div class="modal-body midi-modal-body">
       <div class="midi-tab-bar">
-        <button class="midi-tab-btn tab-btn tab-btn-underline active" data-midi-tab="mappings">Mappings</button>
-        <button class="midi-tab-btn tab-btn tab-btn-underline" data-midi-tab="keyboard">Keyboard</button>
-        <button class="midi-tab-btn tab-btn tab-btn-underline" data-midi-tab="log">MIDI Log</button>
+        <button class="midi-tab-btn tab-btn tab-btn-underline active" data-midi-tab="mappings">{{midi.mappings}}</button>
+        <button class="midi-tab-btn tab-btn tab-btn-underline" data-midi-tab="keyboard">{{midi.keyboard}}</button>
+        <button class="midi-tab-btn tab-btn tab-btn-underline" data-midi-tab="log">{{midi.midiLog}}</button>
       </div>
 
       <!-- Mappings Tab -->
       <div class="midi-tab-panel active" id="midi-tab-mappings">
         <label
           class="midi-option-toggle"
-          title="Sent as SysEx whenever the preset changes. Controllers without a display for it ignore the message."
+          title="{{midi.sentAsSysexWheneverThe}}"
         >
           <input type="checkbox" id="midi-controller-display-preset-name" />
-          <span>Show the preset name on the MIDI controller's display</span>
+          <span>{{midi.showThePresetNameOn}}</span>
         </label>
         <label
           class="midi-option-toggle"
-          title="A setlist sends its bank number as Bank Select; a slot then sends a Program Change for its position (slot 1 is program 0). Changes made from the MIDI device or the DAW are not sent back."
+          title="{{midi.aSetlistSendsItsBank}}"
         >
           <input type="checkbox" id="midi-setlist-out-enabled" />
-          <span>Send a program change to the MIDI device when a bank or setlist slot is picked here</span>
+          <span>{{midi.sendAProgramChangeTo}}</span>
         </label>
         <div class="midi-option-fields">
           <label class="midi-option-field">
-            <span>Channel</span>
+            <span>{{midi.channel}}</span>
             <select id="midi-setlist-out-channel"></select>
           </label>
           <label
             class="midi-option-field"
-            title="How the setlist's bank number is sent. CC0 + CC32 is the MIDI standard; some devices read only one of them."
+            title="{{midi.howTheSetlistsBankNumber}}"
           >
-            <span>Bank select</span>
+            <span>{{midi.bankSelect}}</span>
             <select id="midi-setlist-out-bank-select">
-              <option value="msbLsb">CC0 + CC32</option>
-              <option value="msb">CC0 only</option>
-              <option value="lsb">CC32 only</option>
-              <option value="none">Don't send</option>
+              <option value="msbLsb">{{midi.cc0Cc32}}</option>
+              <option value="msb">{{midi.cc0Only}}</option>
+              <option value="lsb">{{midi.cc32Only}}</option>
+              <option value="none">{{midi.dontSend}}</option>
             </select>
           </label>
         </div>
         <p class="midi-help">
-          Map automation slots to MIDI control messages, keyboard keys, or DAW parameters.
-          Default slots are always available; custom slots can target any effect parameter.
+          {{midi.mapAutomationSlotsToMidi}}
         </p>
         <div id="automation-slots-list" class="automation-slots-list">
-          <p>Loading automation…</p>
+          <p>{{midi.loadingAutomation}}</p>
         </div>
       </div>
 
       <!-- Keyboard Tab -->
       <div class="midi-tab-panel" id="midi-tab-keyboard">
         <p class="midi-help">
-          Map computer keyboard keys to automation slots. Click "Learn" then press a key.
-          Trigger mode fires on key press; SetValue sets a specific level.
-          Mapped keys work whether or not this panel is open. The spacebar cannot be
-          mapped — it is left for your DAW's transport.
+          {{midi.mapComputerKeyboardKeysTo}}
         </p>
         <div id="keyboard-slots-list" class="automation-slots-list">
-          <p>Loading automation…</p>
+          <p>{{midi.loadingAutomation}}</p>
         </div>
       </div>
 
@@ -73,12 +69,12 @@
         <div class="midi-log-controls">
           <label class="midi-log-toggle">
             <input type="checkbox" id="midi-log-enabled" />
-            <span>Enable MIDI logging</span>
+            <span>{{midi.enableMidiLogging}}</span>
           </label>
-          <button class="btn btn-secondary btn-small" id="midi-log-clear">Clear</button>
+          <button class="btn btn-secondary btn-small" id="midi-log-clear">{{common.clear}}</button>
         </div>
         <div id="midi-log-output" class="midi-log-output">
-          <p class="midi-log-empty">MIDI logging is disabled. Enable it to see incoming MIDI events.</p>
+          <p class="midi-log-empty">{{midi.midiLoggingIsDisabledEnable}}</p>
         </div>
       </div>
     </div>

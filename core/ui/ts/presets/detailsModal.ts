@@ -27,6 +27,7 @@ import { uiState } from "../state.js";
 import type { GraphNode, Preset, PresetScene, SignalGraph } from "../types.js";
 import { escapeHtml, idAccentColor } from "../utils.js";
 import { uiIcon } from "../uiIcon.js";
+import { tr, trHtml } from "../i18n.js";
 
 export type PresetDetailsBadge = {
   label: string;
@@ -148,13 +149,13 @@ function extractPresetScenes(preset: Preset): PresetScene[] {
     if (valid.length > 0) {
       return valid.map((scene, index) => ({
         id: scene.id || `scene-${index + 1}`,
-        title: scene.title?.trim() || `Scene ${index + 1}`,
+        title: scene.title?.trim() || tr("common.scene", { index: index + 1 }),
         graph: scene.graph,
       }));
     }
   }
   if (preset.graph) {
-    return [{ id: "scene-1", title: "Scene 1", graph: preset.graph }];
+    return [{ id: "scene-1", title: tr("presets.scene1"), graph: preset.graph }];
   }
   return [];
 }
@@ -201,7 +202,7 @@ function renderCreator(creator: PresetDetailsCreator | null | undefined): void {
   }
 
   const avatarMarkup = avatarUrl
-    ? `<img class="preset-details-creator-avatar" src="${escapeHtml(avatarUrl)}" alt="Creator avatar" loading="lazy" />`
+    ? `<img class="preset-details-creator-avatar" src="${escapeHtml(avatarUrl)}" alt="${trHtml("common.creatorAvatar")}" loading="lazy" />`
     : "";
   const primaryName = displayName || handle || "Creator";
   const secondaryHandle = displayName && handle && displayName !== handle ? handle : "";
@@ -290,13 +291,13 @@ function resourceKindLabel(resourceType: string | undefined): string {
     case "nam":
       return "NAM";
     case "ir":
-      return "IR";
+      return tr("common.ir");
     case "wasm":
-      return "WASM";
+      return tr("presets.wasm");
     case "plugin":
-      return "Plugin";
+      return tr("common.plugin");
     default:
-      return resourceType ? resourceType.toUpperCase() : "Resource";
+      return resourceType ? resourceType.toUpperCase() : tr("common.resource");
   }
 }
 
@@ -321,9 +322,9 @@ function collectResourceSummary(
         const name = localBlend?.name || options.resolveBlendName?.(blendId) || blendId;
         seen.set(key, {
           key,
-          kind: "Blend",
+          kind: tr("common.blend"),
           name,
-          status: localBlend ? undefined : (options.showMissingBadges ? "Missing" : "Included"),
+          status: localBlend ? undefined : (options.showMissingBadges ? tr("common.missing") : tr("presets.included")),
           missing: options.showMissingBadges && !localBlend,
         });
       }
@@ -357,13 +358,13 @@ function collectResourceSummary(
       let missing = false;
       if (options.showMissingBadges) {
         if (ref.id && (!libraryEntry || libraryEntry.fileMissing)) {
-          status = "Missing";
+          status = tr("common.missing");
           missing = true;
         }
       } else if (options.remoteResourceNames?.has(id)) {
-        status = libraryEntry && !libraryEntry.fileMissing ? "In Library" : "Tone3000";
+        status = libraryEntry && !libraryEntry.fileMissing ? tr("presets.inLibrary") : "Tone3000";
       } else if (options.bundledResourceIds?.has(id)) {
-        status = "Bundled";
+        status = tr("presets.bundled");
       }
 
       seen.set(key, {
@@ -430,16 +431,16 @@ function renderCompactDemoAudio(
 
   const playing = isDemoAudioPlaying();
   const repeat = Boolean(uiState.demoAudioRepeat);
-  const playTitle = playing ? "Stop demo audio" : "Play demo audio through this preset";
+  const playTitle = playing ? tr("common.stopDemoAudio") : tr("presets.playDemoAudioThroughThis");
 
   container.innerHTML = [
-    `<div class="preset-details-demo-controls" aria-label="Demo audio">`,
-    `<span class="preset-details-demo-label">Demo Audio</span>`,
-    `<select id="preset-details-demo-select" class="preset-details-demo-select themed-select" aria-label="Select demo audio" title="Select demo audio">`,
+    `<div class="preset-details-demo-controls" aria-label="${trHtml("common.demoAudio")}">`,
+    `<span class="preset-details-demo-label">${trHtml("common.demoAudio2")}</span>`,
+    `<select id="preset-details-demo-select" class="preset-details-demo-select themed-select" aria-label="${trHtml("presets.selectDemoAudio")}" title="${trHtml("presets.selectDemoAudio")}">`,
     renderDemoAudioOptionsHtml(),
     `</select>`,
     `<button id="preset-details-demo-play" class="preset-details-demo-btn${playing ? " is-playing" : ""}" type="button" title="${escapeHtml(playTitle)}" aria-label="${escapeHtml(playTitle)}">${playing ? getStopSvg() : getPlaySvg()}</button>`,
-    `<button id="preset-details-demo-repeat" class="preset-details-demo-btn${repeat ? " is-active" : ""}" type="button" title="Repeat demo audio" aria-label="Repeat demo audio" aria-pressed="${repeat ? "true" : "false"}">${REPEAT_ICON_SVG}</button>`,
+    `<button id="preset-details-demo-repeat" class="preset-details-demo-btn${repeat ? " is-active" : ""}" type="button" title="${trHtml("common.repeatDemoAudio")}" aria-label="${trHtml("common.repeatDemoAudio")}" aria-pressed="${repeat ? "true" : "false"}">${REPEAT_ICON_SVG}</button>`,
     `</div>`,
   ].join("");
 
@@ -467,7 +468,7 @@ function renderCompactDemoAudio(
       playBtn.disabled = false;
       playBtn.classList.remove("is-busy");
       const nowPlaying = isDemoAudioPlaying();
-      const nextTitle = nowPlaying ? "Stop demo audio" : "Play demo audio through this preset";
+      const nextTitle = nowPlaying ? tr("common.stopDemoAudio") : tr("presets.playDemoAudioThroughThis");
       playBtn.innerHTML = nowPlaying ? getStopSvg() : getPlaySvg();
       playBtn.title = nextTitle;
       playBtn.setAttribute("aria-label", nextTitle);
@@ -566,7 +567,7 @@ function renderFooterActions(
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "secondary";
-  closeBtn.textContent = "Close";
+  closeBtn.textContent = tr("common.close");
   closeBtn.addEventListener("click", () => closePresetDetailsModal());
   actionsEl.appendChild(closeBtn);
 }
@@ -574,20 +575,20 @@ function renderFooterActions(
 function appendPresetDerivedMeta(baseMeta: PresetDetailsMetaItem[], preset: Preset, scenes: PresetScene[]): PresetDetailsMetaItem[] {
   const result = [...baseMeta];
   const effectCount = countGraphEffects(scenes[0]?.graph ?? preset.graph);
-  result.push({ label: "Effects", value: `${effectCount}` });
+  result.push({ label: tr("common.effects"), value: `${effectCount}` });
   if (scenes.length > 1) {
-    result.push({ label: "Scenes", value: `${scenes.length}` });
+    result.push({ label: tr("common.scenes"), value: `${scenes.length}` });
   }
   if (typeof preset.designedPeakInputDbfs === "number" && Number.isFinite(preset.designedPeakInputDbfs)) {
-    result.push({ label: "Input Target", value: `${preset.designedPeakInputDbfs.toFixed(1)} dBFS` });
+    result.push({ label: tr("presets.inputTarget"), value: `${preset.designedPeakInputDbfs.toFixed(1)} dBFS` });
   }
   if (preset.globals) {
     const { inputTrim, outputTrim } = preset.globals;
     if (typeof inputTrim === "number" && Math.abs(inputTrim) >= 0.05) {
-      result.push({ label: "Input Trim", value: `${inputTrim > 0 ? "+" : ""}${inputTrim.toFixed(1)} dB` });
+      result.push({ label: tr("presets.inputTrim"), value: `${inputTrim > 0 ? "+" : ""}${inputTrim.toFixed(1)} dB` });
     }
     if (typeof outputTrim === "number" && Math.abs(outputTrim) >= 0.05) {
-      result.push({ label: "Output Trim", value: `${outputTrim > 0 ? "+" : ""}${outputTrim.toFixed(1)} dB` });
+      result.push({ label: tr("presets.outputTrim"), value: `${outputTrim > 0 ? "+" : ""}${outputTrim.toFixed(1)} dB` });
     }
   }
   return result;
@@ -611,7 +612,7 @@ export function openPresetDetailsView(view: PresetDetailsView): void {
 
   const titleEl = byId("preset-details-title");
   if (titleEl) {
-    titleEl.textContent = view.title.trim() || "Untitled Preset";
+    titleEl.textContent = view.title.trim() || tr("common.untitledPreset");
   }
 
   renderBadges(view.badges ?? []);
@@ -634,7 +635,7 @@ export function openPresetDetailsView(view: PresetDetailsView): void {
   const noteEl = byId("preset-details-moderation-note");
   if (noteEl) {
     const note = view.moderationNote?.trim() ?? "";
-    noteEl.textContent = note ? `Moderator note: ${note}` : "";
+    noteEl.textContent = note ? tr("presets.moderatorNote", { note }) : "";
     noteEl.hidden = !note;
   }
 
@@ -706,13 +707,13 @@ export function openPresetDetailsView(view: PresetDetailsView): void {
   const nodesEl = byId("preset-details-chain-nodes");
   if (!view.loadPreset) {
     if (nodesEl) {
-      nodesEl.innerHTML = `<div class="preset-details-chain-status">Signal chain data unavailable.</div>`;
+      nodesEl.innerHTML = `<div class="preset-details-chain-status">${trHtml("presets.signalChainDataUnavailable")}</div>`;
     }
     return;
   }
 
   if (nodesEl) {
-    nodesEl.innerHTML = `<div class="preset-details-chain-status"><span class="tone-sharing-btn-busy-spinner" aria-hidden="true"></span>Loading signal chain…</div>`;
+    nodesEl.innerHTML = `<div class="preset-details-chain-status"><span class="tone-sharing-btn-busy-spinner" aria-hidden="true"></span>${trHtml("presets.loadingSignalChain")}</div>`;
   }
 
   void view.loadPreset()
@@ -728,7 +729,7 @@ export function openPresetDetailsView(view: PresetDetailsView): void {
       }
       if (nodesEl) {
         const message = error instanceof Error ? error.message : String(error);
-        nodesEl.innerHTML = `<div class="preset-details-chain-status preset-details-chain-status--error">Could not load signal chain: ${escapeHtml(message)}</div>`;
+        nodesEl.innerHTML = `<div class="preset-details-chain-status preset-details-chain-status--error">${trHtml("presets.couldNotLoadSignalChain", { message: escapeHtml(message) })}</div>`;
       }
     });
 }

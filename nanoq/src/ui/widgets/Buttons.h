@@ -3,6 +3,7 @@
 // The buttons and switches pages share: square icon buttons, on/off switches, underlined tabs, a
 // drop-down's field and a parameter's toggle. Measurements are the web UI's at its compact density.
 
+#include "ui/UiText.h"
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/Pressable.h"
@@ -75,49 +76,49 @@ class IconButton final : public Pressable
     [[nodiscard]] static std::string IconMeaning(const std::string& icon)
     {
         static const std::pair<const char*, const char*> kMeanings[] = {
-            {"ui-prev", "Previous"},
-            {"ui-next", "Next"},
-            {"ui-play", "Play"},
-            {"ui-stop", "Stop"},
-            {"ui-loop", "Loop"},
-            {"ui-record", "Record"},
-            {"ui-refresh", "Refresh"},
-            {"ui-check-circle", "Mark as used"},
-            {"ui-star", "Favourite"},
-            {"ui-star-filled", "Remove favourite"},
-            {"ui-save", "Save"},
-            {"ui-save-as", "Save As"},
-            {"ui-new", "New preset"},
-            {"ui-random", "Random preset"},
-            {"ui-swap", "Copy the chain to the other slot"},
-            {"ui-more", "More"},
-            {"ui-gear", "Settings"},
-            {"ui-folder", "Folder"},
-            {"ui-trash", "Delete"},
-            {"ui-share", "Share"},
-            {"ui-edit", "Edit"},
-            {"ui-pencil", "Rename"},
-            {"ui-download", "Download"},
-            {"ui-upload", "Upload"},
-            {"ui-arrow-up", "Up"},
-            {"ui-speaker", "Mute"},
-            {"ui-mute", "Unmute"},
-            {"ui-tuner", "Tuner"},
-            {"ui-midi", "MIDI and automation"},
-            {"ui-pads", "Setlists"},
-            {"ui-metronome", "Metronome"},
-            {"ui-jam", "Jam"},
-            {"ui-jump-back", "Back to start"},
-            {"ui-wrap", "Wrap"},
-            {"ui-box", "Composite"},
-            {"ui-group", "Group models by pack"},
-            {"ui-caret", "Open"},
-            {"ui-undo", "Undo"},
-            {"ui-redo", "Redo"},
-            {"ui-copy", "Copy"},
-            {"ui-close", "Close"},
-            {"sliders", "Controls"},
-            {"meter", "DSP status"},
+            {"ui-prev", Tr("common.previous")},
+            {"ui-next", Tr("common.next")},
+            {"ui-play", Tr("common.play")},
+            {"ui-stop", Tr("common.stop")},
+            {"ui-loop", Tr("common.loop")},
+            {"ui-record", Tr("common.record")},
+            {"ui-refresh", Tr("common.refresh")},
+            {"ui-check-circle", Tr("common.markAsUsed")},
+            {"ui-star", Tr("common.favourite")},
+            {"ui-star-filled", Tr("common.removeFavourite")},
+            {"ui-save", Tr("common.save")},
+            {"ui-save-as", Tr("common.saveAs")},
+            {"ui-new", Tr("common.newPreset")},
+            {"ui-random", Tr("app.randomPreset")},
+            {"ui-swap", Tr("app.copyTheChainToThe")},
+            {"ui-more", Tr("common.more3")},
+            {"ui-gear", Tr("common.settings")},
+            {"ui-folder", Tr("common.folder")},
+            {"ui-trash", Tr("common.delete")},
+            {"ui-share", Tr("common.share")},
+            {"ui-edit", Tr("common.edit")},
+            {"ui-pencil", Tr("common.rename")},
+            {"ui-download", Tr("common.download")},
+            {"ui-upload", Tr("app.upload")},
+            {"ui-arrow-up", Tr("common.up")},
+            {"ui-speaker", Tr("common.mute")},
+            {"ui-mute", Tr("app.unmute")},
+            {"ui-tuner", Tr("common.tuner")},
+            {"ui-midi", Tr("app.midiAndAutomation")},
+            {"ui-pads", Tr("app.setlists")},
+            {"ui-metronome", Tr("common.metronome")},
+            {"ui-jam", Tr("app.jam")},
+            {"ui-jump-back", Tr("app.backToStart")},
+            {"ui-wrap", Tr("app.wrap")},
+            {"ui-box", Tr("common.composite3")},
+            {"ui-group", Tr("app.groupModelsByPack")},
+            {"ui-caret", Tr("common.open")},
+            {"ui-undo", Tr("common.undo")},
+            {"ui-redo", Tr("common.redo")},
+            {"ui-copy", Tr("common.copy2")},
+            {"ui-close", Tr("common.close")},
+            {"sliders", Tr("common.controls")},
+            {"meter", Tr("app.dspStatus")},
         };
 
         for (const auto& [name, meaning] : kMeanings)
@@ -721,7 +722,7 @@ class PowerSwitch final : public Pressable
     {
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::Toggle;
-        info.name = NameOr("Effect on");
+        info.name = NameOr(Tr("app.effectOn"));
         info.toggled = mOn ? 1 : 0;
         return info;
     }
@@ -770,7 +771,8 @@ class PowerSwitch final : public Pressable
         const auto font = Font(Weight::SemiBold).size(7.5f);
         const el::rect label = lit ? el::rect{b.left + 3.0f, b.top, thumb.x - thumbR, b.bottom}
                                    : el::rect{thumb.x + thumbR, b.top, b.right - 3.0f, b.bottom};
-        FillText(cnv, lit ? "ON" : "OFF", font, el::rgba(255, 255, 255, lit ? 240 : 170), label, HAlign::Centre);
+        FillText(cnv, lit ? Tr("common.on") : Tr("common.offCaps"), font, el::rgba(255, 255, 255, lit ? 240 : 170),
+                 label, HAlign::Centre);
     }
 
   private:
@@ -923,7 +925,7 @@ class SelectField final : public Pressable
     {
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::ComboBox;
-        info.name = NameOr("Choose");
+        info.name = NameOr(Tr("app.choose"));
         info.value = mText;
         info.expanded = 0;
         return info;
@@ -1025,7 +1027,7 @@ class EmptySlotField final : public Pressable
         const auto font = Font(mOptional ? Weight::Medium : Weight::SemiBold).size(12.0f);
         const float promptWidth = MeasureTextWidth(mPrompt, font);
         const auto actionFont = Font(Weight::SemiBold).size(11.0f);
-        const float actionWidth = MeasureTextWidth("Browse", actionFont) + 24.0f;
+        const float actionWidth = MeasureTextWidth(Tr("common.browse"), actionFont) + 24.0f;
 
         // Browse, a button-shape at the right (.resource-picker-label-action), where the prompt
         // still reads whole beside it: the whole zone opens the library anyway.
@@ -1034,7 +1036,7 @@ class EmptySlotField final : public Pressable
             const el::rect action{right - actionWidth, b.top + 3.0f, right, b.bottom - 3.0f};
             cnv.fill_style(accent);
             cnv.fill_round_rect(action, 4.0f);
-            FillText(cnv, "Browse", actionFont, mTheme.OnAccent(), action, HAlign::Centre);
+            FillText(cnv, Tr("common.browse"), actionFont, mTheme.OnAccent(), action, HAlign::Centre);
             right = action.left - 10.0f;
         }
 
@@ -1089,11 +1091,11 @@ class PeakRail final : public Pressable
     {
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::Button;
-        info.name = NameOr("Toggle DSP status");
+        info.name = NameOr(Tr("effects.toggleDspStatus"));
 
         if (mReading.inactive)
         {
-            info.value = "No diagnostics data for this node";
+            info.value = Tr("effects.noDiagnosticsDataForThis");
         }
         else
         {
@@ -1190,8 +1192,8 @@ class ParamToggle final : public Pressable
         const el::rect track{cx - w * 0.5f, top, cx + w * 0.5f, top + h};
         DrawSwitch(cnv, track, skin, mMotion.Position(mOn, DrawnArea()), mHover);
         const float valueTop = track.bottom + kGap;
-        DrawControlText(cnv, mOn ? "On" : "Off", skin.value, el::rect{b.left, valueTop, b.right, valueTop + kValue},
-                        HAlign::Centre, skin.value.size);
+        DrawControlText(cnv, mOn ? Tr("common.on2") : Tr("common.off"), skin.value,
+                        el::rect{b.left, valueTop, b.right, valueTop + kValue}, HAlign::Centre, skin.value.size);
     }
 
   private:

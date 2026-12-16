@@ -3,6 +3,7 @@
 //! the same shape the WebView's `practiceTool/projects.ts` reads and writes, so a project saved
 //! in either UI recalls in the other.
 
+use crate::i18n::{tr, tr_args};
 use crate::app_config;
 use crate::app_state::AppState;
 use crate::model_ext::{PracticeLoopItem, PracticeLoopSettings, PracticeToolState, new_practice_loop_id};
@@ -103,17 +104,17 @@ impl AppState {
         let pt = &self.client.ext.practice;
         let name = self.pt_project_name.text.trim().to_string();
         if pt.file_path.is_empty() {
-            self.client.set_toast("Load a track first");
+            self.client.set_toast(tr("practice.loadATrackFirst"));
             return;
         }
         if name.is_empty() {
-            self.client.set_toast("Name the project first");
+            self.client.set_toast(tr("practice.nameTheProjectFirst"));
             return;
         }
         let mut projects = stored(self);
         let existing = projects.iter().position(|p| str_of(p, "name").eq_ignore_ascii_case(&name));
         if existing.is_none() && projects.len() >= MAX_PROJECTS {
-            self.client.set_toast(format!("Project limit reached ({MAX_PROJECTS})"));
+            self.client.set_toast(tr_args("practice.projectLimitReached", &[("max", &MAX_PROJECTS)]));
             return;
         }
         let id = existing
@@ -169,7 +170,7 @@ impl AppState {
         self.proto.set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
         self.proto.set_app_setting(&mut self.client, LAST_PROJECT_KEY, json!(id));
         self.pt_project_sel = id;
-        self.client.set_toast(format!("Saved project '{name}'"));
+        self.client.set_toast(tr_args("practice.savedProject", &[("name", &name)]));
     }
 
     pub fn delete_practice_project(&mut self, id: &str) {
@@ -227,7 +228,7 @@ impl AppState {
             .and_then(|v| v.as_array_mut());
         if let Some(links) = arr {
             if links.len() >= 30 {
-                self.client.set_toast("Link limit reached (30)");
+                self.client.set_toast(tr("practice.linkLimitReached30"));
                 return;
             }
             links.push(json!({ "id": id, "title": title, "url": url }));
@@ -285,7 +286,7 @@ impl AppState {
                 let id = lv.get("id").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string).unwrap_or_else(|| new_practice_loop_id(&pt.saved_loops));
                 pt.saved_loops.push(PracticeLoopItem {
                     id,
-                    name: lv.get("name").and_then(|x| x.as_str()).unwrap_or("Loop").to_string(),
+                    name: lv.get("name").and_then(|x| x.as_str()).unwrap_or(tr("common.loop")).to_string(),
                     start_sec: start,
                     end_sec: end,
                     settings: lv.get("settings").and_then(PracticeLoopSettings::from_json),

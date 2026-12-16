@@ -8,6 +8,7 @@
 
 #include "dsp/EffectGuids.h"
 
+#include "ui/UiText.h"
 #include "uiclient/InputMode.h"
 #include "uiclient/ParamFormat.h"
 
@@ -119,10 +120,11 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
         };
 
         // The input and output levels take a MIDI mapping, as the web UI's control-bar knobs do.
-        if (std::string_view(label) == "IN" || std::string_view(label) == "OUT")
+        if (info.key == "inputGain" || info.key == "outputGain")
         {
-            knob->onMenu = [this, which = std::string(std::string_view(label) == "IN" ? "input" : "output")](
-                               el::point at) { OpenGlobalKnobMidiMenu(which, at); };
+            knob->onMenu = [this, which = std::string(info.key == "inputGain" ? "input" : "output")](el::point at) {
+                OpenGlobalKnobMidiMenu(which, at);
+            };
         }
 
         mLive.Bind(knob, read, [info, format](ParamKnob& k, double v) {
@@ -142,7 +144,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
         if (readOn)
         {
             auto toggle = std::make_shared<MiniSwitch>(mTheme, readOn());
-            toggle->AccessName(std::string(label) + " on");
+            toggle->AccessName(Tr("common.on3", {{"label", std::string(label)}}));
             toggle->onClick = [readOn, writeOn] { writeOn(!readOn()); };
             mLive.Bind(toggle, readOn, &MiniSwitch::Set);
             // The stage's knob greys while it is off, as the web's.
@@ -260,12 +262,12 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
         const auto& c = chain();
         const auto& caps = mState.inputCapabilities;
         const auto shown = im::Displayed(currentMode(), caps);
-        MenuItem title{"Input mode", false, true, {}};
+        MenuItem title{Tr("common.inputMode"), false, true, {}};
 
         // Said only when it is not what the ticked mode would run: Stereo on a one-input device.
         if (im::FallsBack(shown, caps))
         {
-            title.detail = "Running " + Lower(im::EffectiveName(caps));
+            title.detail = Tr("common.running", {{"effectiveMode", Lower(im::EffectiveName(caps))}});
         }
 
         std::vector<MenuItem> items{std::move(title)};
@@ -310,14 +312,14 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
     });
 
     auto in = knobCell(
-        "IN", 67.0f, Param("inputGain", "In", "dB", -12.0, 12.0, 0.0), [chain] { return chain().inputGain; },
-        [&commands](double v) { commands.SetGlobalChainParam("input.gain", v); }, Decibels, {}, {}, mode, nullptr,
-        BuildPickupMatchIndicator());
+        Tr("common.in"), 67.0f, Param("inputGain", Tr("effects.in"), "dB", -12.0, 12.0, 0.0),
+        [chain] { return chain().inputGain; }, [&commands](double v) { commands.SetGlobalChainParam("input.gain", v); },
+        Decibels, {}, {}, mode, nullptr, BuildPickupMatchIndicator());
 
     // ── GATE ──
     // ── GATE: Threshold and on/off here; everything else, and Learn, behind Settings ──
     auto gateSettings = pill("ui-chevron-down", 9.0f);
-    gateSettings->AccessName("Noise gate settings");
+    gateSettings->AccessName(Tr("audio.noiseGateSettings"));
 
     // .gate-settings-trigger: 16 x 14 beside the value.
     if (!touch)
@@ -327,7 +329,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
 
     gateSettings->onClick = [this, g = gateSettings.get()] { OpenGlobalGate(g->Bounds()); };
     auto gate = knobCell(
-        "GATE", 57.0f, Param("threshold", "Gate", "dB", -90.0, 0.0, -60.0, 1.0),
+        Tr("common.gate"), 57.0f, Param("threshold", Tr("common.gate2"), "dB", -90.0, 0.0, -60.0, 1.0),
         [chain] { return NodeParam(chain().preChainGraph, "global_gate", "threshold", -60.0); },
         [&commands](double v) { commands.SetGlobalChainParam("gate.threshold", v); },
         [](double v) { return std::to_string(static_cast<int>(std::lround(v))) + " dB"; },
@@ -336,7 +338,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
 
     // ── TRANSPOSE: as the web UI's knob, the transpose runs only while it transposes ──
     auto transpose = knobCell(
-        "TRANSPOSE", 62.0f, Param("semitones", "Transpose", " st", -12.0, 12.0, 0.0, 1.0),
+        Tr("common.transpose"), 62.0f, Param("semitones", Tr("common.transpose2"), " st", -12.0, 12.0, 0.0, 1.0),
         [chain] {
             return NodeEnabled(chain().preChainGraph, "global_transpose")
                        ? NodeParam(chain().preChainGraph, "global_transpose", "semitones", 0.0)
@@ -355,25 +357,25 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
     // ── EQ: its switch, and a button that opens its four bands ──
     // .eq-icon-btn: 48 x 48 with the web UI's bars, glowing in the accent while the EQ is on.
     auto eqButton = std::make_shared<IconButton>(mTheme, mIcons, "ui-eq-bars", IconButton::Look::Well);
-    eqButton->Size(48, 48).IconSize(18).AccessName("Global EQ");
+    eqButton->Size(48, 48).IconSize(18).AccessName(Tr("common.globalEq"));
     eqButton->onClick = [this] { OpenGlobalEq(); };
     // Lit in the accent while the Global EQ is on, as the web UI's .eq-icon-btn.
     mLive.Bind(
         eqButton, [chain] { return NodeEnabled(chain().postChainGraph, "global_eq"); },
         [](IconButton& b, bool on) { b.Lit(on); });
     auto eqOn = std::make_shared<MiniSwitch>(mTheme, NodeEnabled(chain().postChainGraph, "global_eq"));
-    eqOn->AccessName("EQ on");
+    eqOn->AccessName(Tr("effects.eqOn"));
     eqOn->onClick = [this, chain] {
         mSession.Commands().SetGlobalChainToggle("eq.enabled", !NodeEnabled(chain().postChainGraph, "global_eq"));
     };
     mLive.Bind(eqOn, [chain] { return NodeEnabled(chain().postChainGraph, "global_eq"); }, &MiniSwitch::Set);
-    auto eqTitle = std::make_shared<Text>(mTheme, "EQ", titleSize, Weight::SemiBold);
+    auto eqTitle = std::make_shared<Text>(mTheme, Tr("common.eq"), titleSize, Weight::SemiBold);
     eqTitle->Colour(titleInk).Tracking(kToggleTitleTracking).Fixed(true);
     Ptr eqHead;
 
     if (touch)
     {
-        eqOn->Title("EQ", titleSize, titleInk);
+        eqOn->Title(Tr("common.eq"), titleSize, titleInk);
         eqHead = Row({eqOn});
     }
     else
@@ -390,7 +392,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
 
     // ── DOUBLER ──
     auto doubler = knobCell(
-        "DOUBLER", 68.0f, Param("time", "Doubler", "ms", 0.5, 50.0, 6.0),
+        Tr("common.doubler"), 68.0f, Param("time", Tr("common.doubler2"), "ms", 0.5, 50.0, 6.0),
         [chain] { return NodeParam(chain().postChainGraph, "global_doubler", "time", 6.0); },
         [&commands](double v) { commands.SetGlobalChainParam("doubler.delay", v); },
         [](double v) {
@@ -403,26 +405,27 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
 
     // ── OUT; its mute and the output's status chevron sit under its meter (.output-vu-meter) ──
     auto outStatus = pill("ui-chevron-down", 9.0f);
-    outStatus->AccessName("Output DSP status");
+    outStatus->AccessName(Tr("audio.outputDspStatus"));
     outStatus->onClick = [this, o = outStatus.get()] { OpenOutputStatus(o->Bounds()); };
     auto out = knobCell(
-        "OUT", 46.0f, Param("outputGain", "Out", "dB", -12.0, 12.0, 0.0), [chain] { return chain().outputGain; },
+        Tr("common.out"), 46.0f, Param("outputGain", Tr("common.out2"), "dB", -12.0, 12.0, 0.0),
+        [chain] { return chain().outputGain; },
         [&commands](double v) { commands.SetGlobalChainParam("output.gain", v); }, Decibels);
 
     // The meters, from the telemetry feed (20 Hz): only a bar that moved is redrawn.
     auto inMeter = std::make_shared<MeterBar>(mTheme);
-    inMeter->Vertical(true).Name("Input level");
+    inMeter->Vertical(true).Name(Tr("common.inputLevel2"));
     mLive.Feed(inMeter, [this](MeterBar& m) {
         return m.Set(mState.telemetry.input.peakDb, mState.telemetry.input.clipped, mState.telemetry.input.rmsDb);
     });
     auto outMeter = std::make_shared<MeterBar>(mTheme);
-    outMeter->Vertical(true).Name("Output level");
+    outMeter->Vertical(true).Name(Tr("effects.outputLevel"));
     mLive.Feed(outMeter, [this](MeterBar& m) {
         return m.Set(mState.telemetry.output.peakDb, mState.telemetry.output.clipped, mState.telemetry.output.rmsDb);
     });
     // .output-quick-mute-btn: coral while muted, with the wave struck through.
     auto mute = pill(mState.outputMuted ? "ui-out-muted" : "ui-out-speaker", 11.0f);
-    mute->LitColour(el::rgba(240, 138, 101, 255)).AccessName("Mute output");
+    mute->LitColour(el::rgba(240, 138, 101, 255)).AccessName(Tr("common.muteOutput"));
     mute->onClick = [this] { mSession.Commands().SetOutputMuted(!mState.outputMuted); };
     mLive.Bind(
         mute, [this] { return mState.outputMuted; },
@@ -617,18 +620,20 @@ void Shell::ShowOtherInputHint(int activeChannel, int selectedChannel)
     mOtherInputHintActivePair = std::to_string(selectedChannel) + "->" + std::to_string(activeChannel);
 
     auto icon = std::make_shared<InputHintIcon>(mTheme, mIcons, iconName);
-    auto title = std::make_shared<Text>(mTheme, "Signal on Input " + activeNum, 12.0f, Weight::SemiBold);
+    auto title = std::make_shared<Text>(mTheme, Tr("common.signalOnInput", {{"activeInputNum", activeNum}}), 12.0f,
+                                        Weight::SemiBold);
     title->Colour(mTheme.Ink());
-    auto subtitle = std::make_shared<Text>(mTheme, "Input " + selectedNum + " is currently selected.", 10.5f);
+    auto subtitle =
+        std::make_shared<Text>(mTheme, Tr("common.inputIsCurrentlySelected", {{"inputNum", selectedNum}}), 10.5f);
     subtitle->Colour(mTheme.TextMuted());
 
     auto closeBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-close");
-    closeBtn->Size(22, 22).IconSize(11).Tooltip("Dismiss");
-    closeBtn->AccessName("Dismiss input switch suggestion");
+    closeBtn->Size(22, 22).IconSize(11).Tooltip(Tr("common.dismiss"));
+    closeBtn->AccessName(Tr("audio.dismissInputSwitchSuggestion"));
     closeBtn->onClick = [this] { DismissOtherInputHint(true); };
 
     auto switchBtn = std::make_shared<Button>(
-        mTheme, "Switch to Input " + activeNum,
+        mTheme, Tr("common.switchToInput", {{"activeInputNum", activeNum}}),
         [this, activeChannel] {
             DismissOtherInputHint(false);
             mSession.Commands().SetInputMode(true, activeChannel, false);
@@ -669,7 +674,7 @@ void Shell::ShowOtherInputHint(int activeChannel, int selectedChannel)
     float y = above ? anchor.top - height - 6.0f : anchor.bottom + 6.0f;
     y = std::clamp(y, 8.0f, std::max(8.0f, view.y - height - 8.0f));
 
-    AccessBridge::Announce("Signal detected on Input " + activeNum + ". Switch to Input " + activeNum + "?", false);
+    AccessBridge::Announce(Tr("effects.signalDetectedOnInputSwitch", {{"activeNum", activeNum}}), false);
 
     mOtherInputHint = el::share(el::align_top(
         el::align_left(el::margin({x, y, 0.0f, 0.0f}, el::hold_any(FixedWidth(width, FixedHeight(height, card)))))));

@@ -9,6 +9,7 @@
 #include "ui/performance/PadWidgets.h"
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/PresetBrowse.h"
 
@@ -52,11 +53,11 @@ Ptr Shell::BuildPadModeSwitch()
         return FixedWidth(62, button);
     };
 
-    std::vector<Ptr> modes{mode("Setlist", "setlist", !effects)};
+    std::vector<Ptr> modes{mode(Tr("common.setlist"), "setlist", !effects)};
 
     if (feature)
     {
-        modes.push_back(mode("Effects", "effects", effects));
+        modes.push_back(mode(Tr("common.effects"), "effects", effects));
     }
 
     const float width = 4.0f + 62.0f * static_cast<float>(modes.size());
@@ -78,9 +79,10 @@ Ptr Shell::BuildEffectPadsBody(int columns, bool short_)
     SettleEffectPadDraft(mState, mPadsDraft);
 
     // ── The Active preset card (.performance-effect-context), dressed as the bank's ──
-    auto context = std::make_shared<BankCurrent>(
-        mTheme, "Active preset", havePreset ? mState.activePreset->name : std::string("No preset loaded"),
-        "Tap assigned pads to toggle bypass. Use assignment controls for the selected pad.", false);
+    auto context = std::make_shared<BankCurrent>(mTheme, Tr("setlist.activePreset"),
+                                                 havePreset ? mState.activePreset->name
+                                                            : std::string(Tr("setlist.noPresetLoaded")),
+                                                 Tr("setlist.tapAssignedPadsToToggle"), false);
 
     // ── The pads: number, the node's name, and On, Off, Missing or Tap to assign ──
     const float gap = 11.0f;
@@ -127,11 +129,8 @@ Ptr Shell::BuildEffectPadsBody(int columns, bool short_)
 
     if (!havePreset || nodes.empty())
     {
-        auto note =
-            std::make_shared<Text>(mTheme,
-                                   !havePreset ? "Load a preset to assign effects to pads."
-                                               : "Add a toggleable effect to the active chain before assigning pads.",
-                                   12.0f);
+        auto note = std::make_shared<Text>(
+            mTheme, !havePreset ? Tr("setlist.loadAPresetToAssign") : Tr("setlist.addAToggleableEffectToThe"), 12.0f);
         note->Colour(mTheme.TextSecondary()).Alignment(HAlign::Centre);
         panel = card(PadXY(14, 0, Middle(note)));
     }
@@ -156,19 +155,20 @@ Ptr Shell::BuildEffectPadsBody(int columns, bool short_)
             return p;
         };
 
-        const auto pad = picker("Pad", "Pad " + std::to_string(mPadsDraft.padIndex + 1), [this, padCount] {
-            std::vector<MenuItem> items;
+        const auto pad =
+            picker(Tr("setlist.pad2"), Tr("common.pad", {{"index", mPadsDraft.padIndex + 1}}), [this, padCount] {
+                std::vector<MenuItem> items;
 
-            for (int i = 0; i < padCount; ++i)
-            {
-                items.push_back({"Pad " + std::to_string(i + 1), i == mPadsDraft.padIndex, false, [this, i] {
-                                     mPadsDraft.padIndex = i;
-                                     Mark(kPage);
-                                 }});
-            }
+                for (int i = 0; i < padCount; ++i)
+                {
+                    items.push_back({Tr("common.pad", {{"index", i + 1}}), i == mPadsDraft.padIndex, false, [this, i] {
+                                         mPadsDraft.padIndex = i;
+                                         Mark(kPage);
+                                     }});
+                }
 
-            return items;
-        });
+                return items;
+            });
 
         const auto types = PadEffectTypeOptions(mState);
         std::string typeShown;
@@ -178,7 +178,7 @@ Ptr Shell::BuildEffectPadsBody(int columns, bool short_)
             typeShown = type == mPadsDraft.effectType ? label : typeShown;
         }
 
-        const auto type = picker("Effect type", typeShown, [this, types] {
+        const auto type = picker(Tr("setlist.effectType"), typeShown, [this, types] {
             std::vector<MenuItem> items;
 
             for (const auto& [id, label] : types)
@@ -206,7 +206,7 @@ Ptr Shell::BuildEffectPadsBody(int columns, bool short_)
             }
         }
 
-        const auto node = picker("Node", nodeShown, [this, choices] {
+        const auto node = picker(Tr("common.node"), nodeShown, [this, choices] {
             std::vector<MenuItem> items;
 
             for (const auto& [id, label] : choices)
@@ -220,8 +220,10 @@ Ptr Shell::BuildEffectPadsBody(int columns, bool short_)
             return items;
         });
 
-        auto assign = std::make_shared<Button>(mTheme, "Assign", [this] { AssignEffectPad(); }, Button::Style::Primary);
-        auto clear = std::make_shared<Button>(mTheme, "Clear Pad", [this] { ClearEffectPad(); }, Button::Style::Plain);
+        auto assign = std::make_shared<Button>(
+            mTheme, Tr("setlist.assign"), [this] { AssignEffectPad(); }, Button::Style::Primary);
+        auto clear = std::make_shared<Button>(
+            mTheme, Tr("setlist.clearPad"), [this] { ClearEffectPad(); }, Button::Style::Plain);
         assign->TextSize(12.0f).MinWidth(72);
         clear->TextSize(12.0f).MinWidth(84);
         auto actions = FixedHeight(32, Row({Stretch(), assign, HGap(8), clear}));
@@ -231,19 +233,20 @@ Ptr Shell::BuildEffectPadsBody(int columns, bool short_)
         {
             panelHeight = 136.0f;
             panel = card(Pad(14, 12, 14, 12,
-                             Col({FixedHeight(52, Row({Stretch(field("PAD", pad), 0.45), HGap(11),
-                                                       Stretch(field("EFFECT TYPE", type), 0.9)})),
+                             Col({FixedHeight(52, Row({Stretch(field(TrUpper("setlist.pad2"), pad), 0.45), HGap(11),
+                                                       Stretch(field(TrUpper("setlist.effectType"), type), 0.9)})),
                                   VGap(8),
-                                  FixedHeight(52, Row({Stretch(field("NODE", node), 1.15), HGap(11),
+                                  FixedHeight(52, Row({Stretch(field(TrUpper("common.node"), node), 1.15), HGap(11),
                                                        Stretch(bottom(actions), 0.9)}))})));
         }
         else
         {
             panelHeight = 78.0f;
-            panel = card(
-                Pad(14, 12, 14, 12,
-                    Row({Stretch(field("PAD", pad), 0.45), HGap(11), Stretch(field("EFFECT TYPE", type), 0.9), HGap(11),
-                         Stretch(field("NODE", node), 1.15), HGap(11), FixedWidth(172, bottom(actions))})));
+            panel = card(Pad(
+                14, 12, 14, 12,
+                Row({Stretch(field(TrUpper("setlist.pad2"), pad), 0.45), HGap(11),
+                     Stretch(field(TrUpper("setlist.effectType"), type), 0.9), HGap(11),
+                     Stretch(field(TrUpper("common.node"), node), 1.15), HGap(11), FixedWidth(172, bottom(actions))})));
         }
     }
 
@@ -259,17 +262,17 @@ void Shell::PressEffectPad(int padIndex)
     switch (TapEffectPad(mState, PadAssignments(mState), padIndex, &node))
     {
     case EffectPadTap::NoPreset:
-        ShowToast("No active preset", "Load a preset before using effect pads.", false);
+        ShowToast(Tr("common.noActivePreset"), Tr("setlist.loadAPresetBeforeUsing"), false);
         return;
 
     case EffectPadTap::Unassigned:
         mPadsDraft.padIndex = padIndex;
-        ShowToast("Pad is unassigned", "Choose an effect below and press Assign.", false);
+        ShowToast(Tr("setlist.padIsUnassigned"), Tr("setlist.chooseAnEffectBelowAnd"), false);
         Mark(kPage);
         return;
 
     case EffectPadTap::Missing:
-        ShowToast("Assigned effect missing", "Reassign this pad to a node in the current chain.", false);
+        ShowToast(Tr("setlist.assignedEffectMissing"), Tr("setlist.reassignThisPadToA"), false);
         Mark(kPage);
         return;
 
@@ -285,7 +288,7 @@ void Shell::AssignEffectPad()
 {
     if (!mState.activePreset || mState.activePreset->id.empty())
     {
-        ShowToast("No active preset", "Load a preset before assigning effect pads.", false);
+        ShowToast(Tr("common.noActivePreset"), Tr("setlist.loadAPresetBeforeAssigning"), false);
         return;
     }
 
@@ -293,14 +296,15 @@ void Shell::AssignEffectPad()
 
     if (!assignment)
     {
-        ShowToast("No assignable effects", "Add a toggleable effect to the signal chain first.", false);
+        ShowToast(Tr("setlist.noAssignableEffects"), Tr("setlist.addAToggleableEffectTo"), false);
         return;
     }
 
     const auto next =
         WithPadAssignment(PadAssignments(mState), mState.activePreset->id, mPadsDraft.padIndex, assignment);
     mSession.Commands().SetSetting(kPerformancePadAssignmentsSetting, PadAssignmentsJson(next));
-    ShowToast("Pad assigned", "Pad " + std::to_string(mPadsDraft.padIndex + 1) + ": " + assignment->label, false);
+    ShowToast(Tr("setlist.padAssigned"),
+              Tr("setlist.pad", {{"draftPadIndex", mPadsDraft.padIndex + 1}, {"label", assignment->label}}), false);
     Mark(kPage);
 }
 

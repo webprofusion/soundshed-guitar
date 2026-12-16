@@ -16,6 +16,7 @@ import { apiFetch } from "../toneSharingPanel/api.js";
 import { buildPackImageVariants } from "../toneSharingPanel/images.js";
 import { uploadPresetArchives, uploadToneSharingAsset } from "../toneSharingPanel/itemUpload.js";
 import type { Preset } from "../types.js";
+import { tr } from "../i18n.js";
 
 export interface ToneBuilderPublishResult {
   itemIds: string[];
@@ -37,7 +38,7 @@ export async function publishToneBuilderPresets(
 ): Promise<ToneBuilderPublishResult> {
   const built: Array<{ key: string; payloadAssetId: string; privatePayloadAssetId: string }> = [];
   for (const [index, { key, preset }] of presets.entries()) {
-    onProgress(`Publishing ${index + 1} of ${presets.length}: ${preset.name}`);
+    onProgress(tr("toneSharing.publishingOf", { index: index + 1, count: presets.length, name: preset.name }));
     built.push({ key, ...(await uploadPresetArchives(preset)) });
   }
 
@@ -51,7 +52,7 @@ export async function publishToneBuilderPresets(
     }
   }
 
-  onProgress("Publishing on Tone Sharing");
+  onProgress(tr("toneSharing.publishingOnToneSharing"));
   const result = await apiFetch<{ published: { itemIds: string[]; packId: string | null }; alreadyPublished: boolean }>(
     `/tone-builder/jobs/${encodeURIComponent(jobId)}/publish`,
     {

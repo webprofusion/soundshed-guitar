@@ -27,6 +27,7 @@ import { escapeHtml, idAccentColor } from "../utils.js";
 import { collectPresetTags, describePresetCount, flattenPresetFolders, isLocalPresetSort, sortLocalPresets } from "./localPresetsModel.js";
 import type { LocalPresetSort } from "./localPresetsModel.js";
 import { initSetlistBuilder, refreshSetlistBuilder } from "./setlistBuilder.js";
+import { tr, trHtml } from "../i18n.js";
 
 const NO_TAGS: ReadonlySet<string> = new Set<string>();
 
@@ -69,7 +70,7 @@ function renderFolders(activeFolderId: string): void {
   const rows = [
     { id: PRESET_FOLDER_RECENTS_ID, name: "Recents", depth: 0 },
     { id: PRESET_FOLDER_FAVORITES_ID, name: "Favourites", depth: 0 },
-    { id: PRESET_FOLDER_ALL_ID, name: "All Presets", depth: 0 },
+    { id: PRESET_FOLDER_ALL_ID, name: tr("common.allPresets"), depth: 0 },
     ...flattenPresetFolders(sortPresetFoldersAlphabetically(uiState.presetFolders ?? [])),
   ];
 
@@ -105,7 +106,7 @@ function renderTagOptions(tags: string[]): void {
     tag = "";
   }
   select.innerHTML = [
-    `<option value="">All tags</option>`,
+    `<option value="">${trHtml("common.allTags")}</option>`,
     ...tags.map((entry) => `<option value="${escapeHtml(entry)}">${escapeHtml(entry)}</option>`),
   ].join("");
   select.value = tag;
@@ -115,7 +116,7 @@ function renderTagOptions(tags: string[]): void {
 
 function renderCard(preset: Preset): string {
   const id = escapeHtml(preset.id);
-  const name = preset.name?.trim() || "Untitled preset";
+  const name = preset.name?.trim() || tr("common.untitledPreset2");
   const isActive = preset.id === uiState.activePresetId;
   const isLoading = preset.id === uiState.presetLoadingId;
   const favorite = isPresetFavorite(preset.id);
@@ -127,26 +128,26 @@ function renderCard(preset: Preset): string {
   const stars = Array.from({ length: 5 }, (_, index) => {
     const value = index + 1;
     const lit = rating !== null && value <= rating;
-    return `<button class="preset-rating-star${lit ? " active" : ""}" type="button" data-rating="${value}" aria-label="Rate ${value} of 5" aria-pressed="${lit ? "true" : "false"}">★</button>`;
+    return `<button class="preset-rating-star${lit ? " active" : ""}" type="button" data-rating="${value}" aria-label="${trHtml("presets.rateOf5", { value })}" aria-pressed="${lit ? "true" : "false"}">★</button>`;
   }).join("");
 
-  const loadLabel = isLoading ? "Loading…" : isActive ? "Loaded" : "Load";
+  const loadLabel = isLoading ? tr("common.loading") : isActive ? tr("common.loaded") : tr("common.load");
 
   return `
     <article class="tones-local-card${isActive ? " active" : ""}${isLoading ? " loading" : ""}" data-preset-id="${id}">
       <div class="tones-local-card-body">
         <div class="tones-local-card-header">
           <h3 class="tones-local-card-title">${escapeHtml(name)}</h3>
-          <button class="tones-local-card-fav${favorite ? " active" : ""}" type="button" data-action="favorite" aria-pressed="${favorite ? "true" : "false"}" title="${favorite ? "Remove from favourites" : "Add to favourites"}" aria-label="${favorite ? "Remove from favourites" : "Add to favourites"}">${favorite ? "♥" : "♡"}</button>
+          <button class="tones-local-card-fav${favorite ? " active" : ""}" type="button" data-action="favorite" aria-pressed="${favorite ? "true" : "false"}" title="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}" aria-label="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}">${favorite ? "♥" : "♡"}</button>
         </div>
         ${description ? `<p class="tones-local-card-description">${escapeHtml(description)}</p>` : ""}
         ${folderPath ? `<div class="tones-local-card-folder" title="${escapeHtml(folderPath)}">${escapeHtml(folderPath)}</div>` : ""}
         ${tags.length ? `<div class="tones-local-card-tags">${tags.map((entry) => `<span class="preset-item-tag">${escapeHtml(entry)}</span>`).join("")}</div>` : ""}
       </div>
       <div class="tones-local-card-footer">
-        <div class="preset-rating-stars" role="group" aria-label="Rating">${stars}</div>
+        <div class="preset-rating-stars" role="group" aria-label="${trHtml("common.rating")}">${stars}</div>
         <div class="tones-local-card-actions">
-          <button class="tones-local-card-details" type="button" data-action="details" aria-label="View preset details">Details</button>
+          <button class="tones-local-card-details" type="button" data-action="details" aria-label="${trHtml("common.viewPresetDetails")}">${trHtml("common.details")}</button>
           <button class="tones-local-card-load" type="button" data-action="load"${isLoading ? " disabled" : ""}>${loadLabel}</button>
         </div>
       </div>
@@ -156,21 +157,21 @@ function renderCard(preset: Preset): string {
 
 function renderEmpty(inFolder: number): string {
   if (inFolder > 0) {
-    return `<div class="tones-local-empty">No presets match this search.</div>`;
+    return `<div class="tones-local-empty">${trHtml("common.noPresetsMatchThisSearch")}</div>`;
   }
   if (folderId !== PRESET_FOLDER_ALL_ID) {
     const label = folderId === PRESET_FOLDER_FAVORITES_ID
-      ? "No favourites yet. Use the heart on a preset to keep it here."
+      ? tr("common.noFavouritesYetUseThe")
       : folderId === PRESET_FOLDER_RECENTS_ID
-        ? "Presets you load will show up here."
-        : "This folder is empty.";
+        ? tr("common.presetsYouLoadWillShow")
+        : tr("common.thisFolderIsEmpty");
     return `<div class="tones-local-empty">${label}</div>`;
   }
   // The tab strip (tabs.ts) answers data-tones-open-tab, so this module need not import it.
   const browse = isFeatureEnabled(Features.ToneSharing)
-    ? `<button type="button" class="btn btn-secondary" data-tones-open-tab="community">Browse Community Presets</button>`
+    ? `<button type="button" class="btn btn-secondary" data-tones-open-tab="community">${trHtml("common.browseCommunityPresets")}</button>`
     : "";
-  return `<div class="tones-local-empty"><p>No presets on this machine yet.</p>${browse}</div>`;
+  return `<div class="tones-local-empty"><p>${trHtml("common.noPresetsOnThisMachine")}</p>${browse}</div>`;
 }
 
 function syncSourceFilterButtons(): void {

@@ -1,7 +1,7 @@
           <div class="equipment-tab-panel" id="equipment-tab-audio-midi" hidden>
 
             <div class="settings-section">
-              <h3>Audio Device</h3>
+              <h3>{{common.audioDevice}}</h3>
               <!-- Standalone only: filled in by ts/settings/audioDevice.ts from the engine's
                    audioDeviceState snapshots. In a DAW the host owns the devices. -->
               <div class="audio-device-settings" id="audio-device-settings" hidden>
@@ -10,42 +10,42 @@
                   <button type="button" class="secondary" id="audio-device-alert-action" hidden></button>
                 </div>
                 <div class="settings-row settings-row-two" id="audio-device-type-row">
-                  <label for="audio-device-type">Audio Driver</label>
+                  <label for="audio-device-type">{{common.audioDriver}}</label>
                   <select id="audio-device-type"></select>
                 </div>
                 <div class="settings-row settings-row-two" id="audio-device-input-row">
-                  <label for="audio-device-input">Input Device</label>
+                  <label for="audio-device-input">{{common.inputDevice}}</label>
                   <select id="audio-device-input"></select>
                 </div>
                 <div class="settings-row" id="audio-device-output-row">
-                  <label for="audio-device-output" id="audio-device-output-label">Output Device</label>
+                  <label for="audio-device-output" id="audio-device-output-label">{{common.outputDevice}}</label>
                   <select id="audio-device-output"></select>
-                  <button type="button" class="secondary" id="audio-device-test">Test</button>
+                  <button type="button" class="secondary" id="audio-device-test">{{common.test}}</button>
                 </div>
                 <div class="settings-row" id="audio-device-input-channels-row">
-                  <label for="audio-device-input-channels">Input Channels</label>
+                  <label for="audio-device-input-channels">{{common.inputChannels}}</label>
                   <select id="audio-device-input-channels"></select>
-                  <div class="audio-device-meter" id="audio-device-input-meter" role="meter" aria-label="Input level" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60">
+                  <div class="audio-device-meter" id="audio-device-input-meter" role="meter" aria-label="{{common.inputLevel2}}" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60">
                     <div class="audio-device-meter-fill" id="audio-device-input-meter-fill"></div>
                   </div>
                 </div>
                 <div class="settings-row settings-row-two" id="audio-device-output-channels-row">
-                  <label for="audio-device-output-channels">Output Channels</label>
+                  <label for="audio-device-output-channels">{{common.outputChannels}}</label>
                   <select id="audio-device-output-channels"></select>
                 </div>
                 <div class="settings-row settings-row-two" id="audio-device-sample-rate-row">
-                  <label for="audio-device-sample-rate">Sample Rate</label>
+                  <label for="audio-device-sample-rate">{{common.sampleRate}}</label>
                   <select id="audio-device-sample-rate"></select>
                 </div>
                 <div class="settings-hint" id="audio-device-sample-rate-hint" hidden></div>
                 <div class="settings-row settings-row-two" id="audio-device-buffer-size-row">
-                  <label for="audio-device-buffer-size">Buffer Size</label>
+                  <label for="audio-device-buffer-size">{{common.bufferSize}}</label>
                   <select id="audio-device-buffer-size"></select>
                 </div>
                 <div class="settings-hint" id="audio-device-buffer-size-hint" hidden></div>
                 <div class="settings-hint" id="audio-device-latency"></div>
                 <div class="settings-row" id="audio-device-mute-row">
-                  <label for="audio-device-mute-input">Mute Input</label>
+                  <label for="audio-device-mute-input">{{common.muteInput}}</label>
                   <label class="toggle-switch">
                     <input type="checkbox" id="audio-device-mute-input" />
                     <span class="toggle-slider"></span>
@@ -53,44 +53,44 @@
                 </div>
                 <div class="settings-hint" id="audio-device-mute-hint"></div>
                 <div class="settings-row settings-row-two" id="audio-device-driver-row">
-                  <label>Driver</label>
+                  <label>{{common.driver}}</label>
                   <div class="audio-device-buttons">
-                    <button type="button" class="secondary" id="audio-device-control-panel">Control Panel</button>
-                    <button type="button" class="secondary" id="audio-device-reset">Reset Device</button>
+                    <button type="button" class="secondary" id="audio-device-control-panel">{{common.controlPanel}}</button>
+                    <button type="button" class="secondary" id="audio-device-reset">{{common.resetDevice}}</button>
                   </div>
                 </div>
               </div>
               <div class="settings-row">
-                <label for="run-signal-test">Signal Path Test</label>
-                <button id="run-signal-test" type="button">Run Signal Path Test</button>
+                <label for="run-signal-test">{{common.signalPathTest}}</label>
+                <button id="run-signal-test" type="button">{{settings.runSignalPathTest}}</button>
               </div>
             </div>
 
             <div class="settings-section" id="midi-device-settings" hidden>
-              <h3>MIDI Devices</h3>
+              <h3>{{common.midiDevices}}</h3>
               <!-- The list is one full-width row per port, so its heading sits above it rather
                    than in the 120px label column the other rows use. It stays put when there
                    are no ports, so "MIDI Inputs — None" reads as an answer, not an omission. -->
-              <div class="audio-device-midi-label">MIDI Inputs</div>
+              <div class="audio-device-midi-label">{{common.midiInputs}}</div>
               <div class="audio-device-midi-inputs" id="audio-device-midi-inputs"></div>
-              <div class="settings-hint" id="audio-device-midi-inputs-hint">Enabled inputs drive MIDI learn, automation and setlist switching.</div>
+              <div class="settings-hint" id="audio-device-midi-inputs-hint">{{midi.enabledInputsDriveMidiLearn}}</div>
               <div class="settings-row settings-row-two" id="audio-device-midi-output-row">
-                <label for="audio-device-midi-output">MIDI Output</label>
+                <label for="audio-device-midi-output">{{common.midiOutput}}</label>
                 <select id="audio-device-midi-output"></select>
               </div>
-              <div class="settings-hint" id="audio-device-midi-output-hint">Where the preset name goes for a controller's display.</div>
+              <div class="settings-hint" id="audio-device-midi-output-hint">{{midi.whereThePresetNameGoes}}</div>
             </div>
 
             <div class="settings-section">
-              <h3>Signal Path</h3>
+              <h3>{{common.signalPath}}</h3>
               <div class="settings-row">
-                <label for="channel-mode-control-toggle">Show Effect Channels Choice</label>
+                <label for="channel-mode-control-toggle">{{midi.showEffectChannelsChoice}}</label>
                 <label class="toggle-switch">
                   <input type="checkbox" id="channel-mode-control-toggle" />
                   <span class="toggle-slider"></span>
                 </label>
               </div>
-              <div class="settings-hint">Adds a Channels choice to each effect's header: Follow takes the stereo or mono signal it is given, Mono folds a stereo input to one channel and runs the effect mono, at half the CPU.</div>
+              <div class="settings-hint">{{midi.addsAChannelsChoiceTo}}</div>
             </div>
 
           </div>

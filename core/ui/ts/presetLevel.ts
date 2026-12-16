@@ -14,6 +14,7 @@
  */
 
 import { sendMeasurePresetLevel } from "./bridge.js";
+import { tr } from "./i18n.js";
 
 /** Long enough for the whole 110 s demo DI through a heavy chain on a slow machine. */
 export const PRESET_LEVEL_TIMEOUT_MS = 180000;
@@ -106,7 +107,7 @@ export function requestPresetLevel(preset: PresetLevelSubject, options: PresetLe
   return new Promise<PresetLevel>((resolve, reject) => {
     const timer = setTimeout(() => {
       if (pending.delete(requestId)) {
-        reject(new PresetLevelError("The engine did not answer the level measurement in time", requestId));
+        reject(new PresetLevelError(tr("presets.theEngineDidNotAnswer"), requestId));
       }
     }, options.timeoutMs ?? PRESET_LEVEL_TIMEOUT_MS);
     pending.set(requestId, { resolve, reject, timer });
@@ -178,5 +179,5 @@ export function applyPresetLevelMeasureFailed(payload: Record<string, unknown>):
           filePath: text(item.filePath),
         }))
     : [];
-  entry.reject(new PresetLevelError(text(payload.message) || "The level measurement failed", text(payload.requestId), missing));
+  entry.reject(new PresetLevelError(text(payload.message) || tr("presets.theLevelMeasurementFailed"), text(payload.requestId), missing));
 }

@@ -6,6 +6,7 @@
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "uiclient/Tone3000.h"
 
 #include <algorithm>
@@ -16,7 +17,7 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
 {
     const float width = std::min(480.0f, std::max(240.0f, ViewSize().x - 48.0f)); // as Dialogs.cpp's DialogWidth
     const float textWidth = width - 40.0f;
-    auto [boxElement, box] = el::input_box("Enter your Tone3000 API key", Font(Weight::Regular), 1.0f);
+    auto [boxElement, box] = el::input_box(Tr("tone3000.enterYourTone3000ApiKey"), Font(Weight::Regular), 1.0f);
     // Shown as bullets, as the web's password field (patches/elements-text-box-mask.patch).
     box->masked(true);
     auto status = std::make_shared<Text>(mTheme, "", 12.0f);
@@ -43,7 +44,7 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
         {
             if (key.empty())
             {
-                status->Set("Tone3000 API key required");
+                status->Set(Tr("tone3000.tone3000ApiKeyRequired"));
                 status->Colour(mTheme.Error());
                 mSession.Repaint(*status);
             }
@@ -52,7 +53,7 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
         }
 
         *busy = true;
-        status->Set("Verifying Tone3000 API key...");
+        status->Set(Tr("tone3000.verifyingTone3000ApiKey"));
         status->Colour(mTheme.ModalTextSecondary());
         mSession.Repaint(*status);
         mSession.Tones().VerifyTone3000Key(key, [this, alive = std::weak_ptr<bool>(mAlive), key, status, busy, settled,
@@ -66,7 +67,7 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
 
             if (!ok)
             {
-                status->Set(error.empty() ? std::string("Tone3000 API key is invalid") : error);
+                status->Set(error.empty() ? std::string(Tr("tone3000.tone3000ApiKeyIsInvalid")) : error);
                 status->Colour(mTheme.Error());
                 mSession.Repaint(*status);
                 return;
@@ -75,7 +76,7 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
             mSession.Commands().SetSetting(guitarfx::uiclient::tone3000::kApiKeySetting, key);
             *settled = true;
             CloseOverlay();
-            ShowToast("Tone3000 API key saved", {}, false);
+            ShowToast(Tr("tone3000.tone3000ApiKeySaved"), {}, false);
 
             if (required && proceed)
             {
@@ -103,14 +104,13 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
 
     if (required)
     {
-        paragraph("This shared preset includes Tone3000 resources.");
+        paragraph(Tr("tone3000.thisSharedPresetIncludesTone3000"));
     }
 
-    paragraph("You need your own Tone3000 API key while the Soundshed API is off. Get one from tone3000.com, under "
-              "your account Settings (Legacy API Key), then paste it below.");
+    paragraph(Tr("tone3000.youNeedYourOwnTone3000Api"));
 
     {
-        auto label = std::make_shared<Text>(mTheme, "TONE3000 API KEY", 11.0f, Weight::SemiBold);
+        auto label = std::make_shared<Text>(mTheme, TrUpper("tone3000.tone3000ApiKey"), 11.0f, Weight::SemiBold);
         label->Colour(mTheme.ModalTextSecondary());
         body.push_back(FixedHeight(20, Middle(label)));
         body.push_back(FixedHeight(40, el::share(std::move(boxElement))));
@@ -123,14 +123,14 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
     if (required)
     {
         actions.push_back(DialogButton(
-            "Cancel Import",
+            Tr("tone3000.cancelImport"),
             [this, cancelOnce] {
                 cancelOnce();
                 DismissOverlay();
             },
             false));
         actions.push_back(DialogButton(
-            "Open Settings",
+            Tr("tone3000.openSettings"),
             [this, cancelOnce] {
                 cancelOnce();
                 CloseOverlay();
@@ -138,16 +138,16 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
                 ShowPage(Page::Settings);
             },
             false));
-        actions.push_back(DialogButton("Save Key and Continue", save, true));
+        actions.push_back(DialogButton(Tr("tone3000.saveKeyAndContinue"), save, true));
     }
     else
     {
-        actions.push_back(DialogButton("Cancel", [this] { DismissOverlay(); }, false));
-        actions.push_back(DialogButton("Save", save, true));
+        actions.push_back(DialogButton(Tr("common.cancel"), [this] { DismissOverlay(); }, false));
+        actions.push_back(DialogButton(Tr("common.save"), save, true));
     }
 
     mNextOverlayInterrupts = true;
-    ShowDialog({.title = required ? "Tone3000 API Key Required" : "Tone3000 API Key",
+    ShowDialog({.title = required ? Tr("tone3000.tone3000ApiKeyRequired") : Tr("tone3000.tone3000ApiKey"),
                 .body = Col(body),
                 .actions = std::move(actions),
                 .width = width,

@@ -6,6 +6,7 @@
 
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/Looper.h"
+#include "uiclient/Strings.h"
 #include "uiclient/UiClient.h"
 #include "uiclient/UiCommands.h"
 
@@ -235,8 +236,8 @@ void UiClient::RegisterLooperHandlers()
     });
 
     On("looperProjectSaved", [this](const nlohmann::json& m) {
-        PostNotification(
-            {Notification::Kind::Info, "Saved \"" + m.value("title", std::string{}) + "\" in the riff library", ""});
+        PostNotification({Notification::Kind::Info,
+                          Tr("looper.savedInTheRiffLibrary", {{"title", m.value("title", std::string{})}}), ""});
     });
 }
 

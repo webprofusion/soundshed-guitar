@@ -14,6 +14,7 @@
 
 #include "ui/library/Tone3000Parts.h"
 
+#include "ui/UiText.h"
 #include "uiclient/TonesBrowse.h"
 
 #include <algorithm>
@@ -39,7 +40,7 @@ const char* const kDot = " \xC2\xB7 ";     // " · "
 
 std::string TitleOf(const t3::Tone& tone)
 {
-    return tone.title.empty() ? std::string("Untitled tone") : tone.title;
+    return tone.title.empty() ? std::string(Tr("common.untitledTone2")) : tone.title;
 }
 
 /// The ids of the tone's models already in the library.
@@ -394,7 +395,7 @@ class ModelRow final : public Pressable
         info.role = AccessRole::CheckBox;
         info.name = NameOr(mName);
         info.toggled = mChecked ? 1 : 0;
-        info.help = mOwned ? "Already in your library" : "";
+        info.help = mOwned ? Tr("tone3000.alreadyInYourLibrary") : "";
         return info;
     }
 
@@ -629,12 +630,12 @@ void Shell::ImportTone3000PageSelection()
 
     if (chosen.empty())
     {
-        ShowToast("Nothing to import", "Select at least one model.", false);
+        ShowToast(Tr("tone3000.nothingToImport"), Tr("tone3000.selectAtLeastOneModel"), false);
         return;
     }
 
     page->importing = true;
-    page->progress = "Preparing\xE2\x80\xA6";
+    page->progress = Tr("common.preparing");
     ++mT3->version;
     Mark(kPage);
 
@@ -666,21 +667,20 @@ void Shell::ImportTone3000PageSelection()
 
                 if (p)
                 {
-                    p->progress =
-                        "Importing " + std::to_string(*done) + " of " + std::to_string(total) + "\xE2\x80\xA6";
+                    p->progress = Tr("common.importingOf2", {{"done", *done}, {"total", total}});
 
                     if (last)
                     {
                         p->importing = false;
                         p->progress = !failures->empty() ? std::string()
-                                      : total == 1       ? std::string("Imported 1 model.")
-                                                         : "Imported " + std::to_string(total) + " models.";
+                                      : total == 1       ? std::string(Tr("tone3000.imported1Model"))
+                                                         : Tr("common.importedModels", {{"count", total}});
                     }
                 }
 
                 if (last && !failures->empty())
                 {
-                    ShowToast("Import failed", failures->front(), true);
+                    ShowToast(Tr("common.importFailed"), failures->front(), true);
                 }
 
                 if (const auto browse = state.lock())
@@ -726,7 +726,7 @@ void Shell::LoadTone3000PageRow(bool similar)
     }
     else if (service.Tone3000NeedsKey())
     {
-        row.message = "Add a Tone3000 API key in Settings to see more.";
+        row.message = Tr("tone3000.addATone3000ApiKeyInSettings");
         row.loaded = true;
     }
     else
@@ -757,7 +757,7 @@ void Shell::LoadTone3000PageRow(bool similar)
                 }
                 else
                 {
-                    r.message = "Could not load these (" + error + ").";
+                    r.message = Tr("tone3000.couldNotLoadThese", {{"message", error}});
                 }
             }
 
@@ -823,7 +823,8 @@ Ptr Shell::BuildTone3000TonePage(float width)
                              Tone3000Initials(tone.title), narrow ? 32.0f : 44.0f);
         });
         auto eyebrow = std::make_shared<t3k::Painted>(0.0f, 14.0f, [this, tone](const el::context& ctx) {
-            const auto text = Upper(DescribeTone3000Gear(tone.gear) + kDot + (IsTone3000IrTone(tone) ? "IR" : "NAM"));
+            const auto text =
+                Upper(DescribeTone3000Gear(tone.gear) + kDot + (IsTone3000IrTone(tone) ? Tr("common.ir") : "NAM"));
             FillTrackedText(ctx.canvas, text, Font(Weight::Title).size(10.0f), mTheme.Accent(), ctx.bounds,
                             HAlign::Left, 0.14f);
         });
@@ -877,7 +878,7 @@ Ptr Shell::BuildTone3000TonePage(float width)
 
         if (const int rank = Tone3000HotListRank(tone.id); rank > 0)
         {
-            addFact("#" + std::to_string(rank) + " on the hot list",
+            addFact(Tr("tone3000.onTheHotList", {{"rank", rank}}),
                     {mTheme.Accent().opacity(0.3f), mTheme.Accent(), ink, mTheme.Accent(), 11.0f, Weight::Title});
         }
 
@@ -885,15 +886,16 @@ Ptr Shell::BuildTone3000TonePage(float width)
 
         if (const auto published = DescribeTone3000Published(tone); !published.empty())
         {
-            addFact("Published " + published, plain);
+            addFact(Tr("common.published", {{"published", published}}), plain);
         }
 
         const auto status = Tone3000ToneImportStatus(mState, tone);
 
         if (status.kind != Tone3000ImportStatus::Kind::None)
         {
-            addFact(status.kind == Tone3000ImportStatus::Kind::Imported ? std::string(kTick) + " In your library"
-                                                                        : std::string("Partly in your library"),
+            addFact(status.kind == Tone3000ImportStatus::Kind::Imported
+                        ? Tr("library.inYourLibrary2", {{"kTick", std::string(kTick)}})
+                        : std::string(Tr("tone3000.partlyInYourLibrary")),
                     {mTheme.Success().opacity(0.24f), mTheme.Success().opacity(0.65f), ink, mTheme.Success(), 11.0f,
                      Weight::Title});
         }
@@ -924,10 +926,10 @@ Ptr Shell::BuildTone3000TonePage(float width)
         // and how the import is going.
         const auto count = p.selected.size();
         const bool ready = p.models && !p.models->empty() && !p.importing;
-        const auto importLabel = p.importing  ? std::string("Importing\xE2\x80\xA6")
-                                 : !p.models  ? std::string("Import")
-                                 : count == 1 ? std::string("Import 1 model")
-                                              : "Import " + std::to_string(count) + " models";
+        const auto importLabel = p.importing  ? std::string(Tr("common.importing4"))
+                                 : !p.models  ? std::string(Tr("common.import2"))
+                                 : count == 1 ? std::string(Tr("library.import1Model"))
+                                              : Tr("library.importModels", {{"count", count}});
         auto import = std::make_shared<t3k::PillButton>(mTheme, importLabel, t3k::PillLook::Solid, true);
         import->Disabled(!ready || count == 0);
         import->onClick = [this] { ImportTone3000PageSelection(); };
@@ -940,7 +942,8 @@ Ptr Shell::BuildTone3000TonePage(float width)
             auto fav = std::make_shared<t3k::PillButton>(
                 mTheme, favorited ? "\xE2\x99\xA5 Favourited" : "\xE2\x99\xA1 Favourite", t3k::PillLook::Glass, true);
             fav->Disabled(pending);
-            const std::string tip = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+            const std::string tip =
+                favorited ? Tr("tone3000.removeFromTone3000Favourites") : Tr("tone3000.addToTone3000Favourites");
             fav->Tooltip(tip);
             fav->AccessName(tip + ": " + tone.title);
             fav->onClick = [this, weakPage = std::weak_ptr(b.pages.back()), tone, wasFav = favorited] {
@@ -964,8 +967,8 @@ Ptr Shell::BuildTone3000TonePage(float width)
 
         if (tone.url.rfind("https://", 0) == 0 || tone.url.rfind("http://", 0) == 0)
         {
-            auto site = std::make_shared<t3k::PillButton>(mTheme, "Tone3000 \xE2\x86\x97", t3k::PillLook::Glass, true);
-            site->Tooltip("Open this tone on tone3000.com");
+            auto site = std::make_shared<t3k::PillButton>(mTheme, Tr("library.tone30002"), t3k::PillLook::Glass, true);
+            site->Tooltip(Tr("tone3000.openThisToneOnTone3000"));
             site->onClick = [openUrl, url = tone.url] { openUrl(url); };
             actions.emplace_back(site->Width(), site);
         }
@@ -1041,12 +1044,13 @@ Ptr Shell::BuildTone3000TonePage(float width)
         const float modelsWidth = twoColumns ? std::max(280.0f, (width - 16.0f) / 2.4f) : width;
         const float aboutWidth = twoColumns ? width - 16.0f - modelsWidth : width;
         const float aboutInner = aboutWidth - 36.0f;
-        std::vector<Ptr> about{Line(mTheme, "About this tone", 15.0f, Weight::Title, mTheme.Text(), 19.0f), VGap(10)};
+        std::vector<Ptr> about{Line(mTheme, Tr("tone3000.aboutThisTone"), 15.0f, Weight::Title, mTheme.Text(), 19.0f),
+                               VGap(10)};
         const auto paragraphs = Tone3000DescriptionParagraphs(tone.description);
 
         if (paragraphs.empty())
         {
-            about.push_back(t3k::Muted(mTheme, "The creator has not written a description.", aboutInner));
+            about.push_back(t3k::Muted(mTheme, Tr("tone3000.theCreatorHasNotWritten"), aboutInner));
         }
         else
         {
@@ -1056,8 +1060,8 @@ Ptr Shell::BuildTone3000TonePage(float width)
 
             if (description->Clamped())
             {
-                auto more = std::make_shared<t3k::TextLink>(mTheme, p.descriptionOpen ? "Show less" : "Show more",
-                                                            12.0f, mTheme.Accent());
+                auto more = std::make_shared<t3k::TextLink>(
+                    mTheme, p.descriptionOpen ? Tr("common.showLess") : Tr("common.showMore"), 12.0f, mTheme.Accent());
                 more->onClick = [this, weakPage = std::weak_ptr(page)] {
                     if (const auto pg = weakPage.lock(); pg && mT3)
                     {
@@ -1072,8 +1076,8 @@ Ptr Shell::BuildTone3000TonePage(float width)
         }
 
         // Captured gear and tags, each a search kept to the tone's gear.
-        for (const auto& [heading, values] :
-             {std::pair{std::string("Captured gear"), tone.makes}, std::pair{std::string("Tags"), tone.tags}})
+        for (const auto& [heading, values] : {std::pair{std::string(Tr("common.capturedGear")), tone.makes},
+                                              std::pair{std::string(Tr("common.tags")), tone.tags}})
         {
             std::vector<std::pair<float, Ptr>> chips;
 
@@ -1087,7 +1091,7 @@ Ptr Shell::BuildTone3000TonePage(float width)
                 auto chip =
                     std::make_shared<t3k::Chip>(value, t3k::Chip::Look{mTheme.Input(), mTheme.Border(), mTheme.Text(),
                                                                        mTheme.Accent(), 11.0f, Weight::Regular});
-                chip->Tooltip("Search for " + value);
+                chip->Tooltip(Tr("common.searchFor", {{"value", value}}));
                 chip->onClick = [this, value, gear = tone.gear] { SearchTone3000For(value, gear); };
                 chips.emplace_back(chip->Width(), chip);
             }
@@ -1108,15 +1112,15 @@ Ptr Shell::BuildTone3000TonePage(float width)
         const bool ir = IsTone3000IrTone(tone);
         const float modelsInner = modelsWidth - 36.0f;
         const std::size_t total = p.models ? p.models->size() : 0;
-        std::vector<Ptr> headRow{
-            Middle(Line(mTheme, ir ? "IRs" : "Models", 15.0f, Weight::Title, mTheme.Text(), 19.0f, true))};
+        std::vector<Ptr> headRow{Middle(Line(mTheme, ir ? Tr("common.irs") : Tr("common.models"), 15.0f, Weight::Title,
+                                             mTheme.Text(), 19.0f, true))};
 
         if (total > 0)
         {
             headRow.push_back(HGap(6));
             headRow.push_back(
-                Middle(Line(mTheme, std::to_string(p.selected.size()) + " of " + std::to_string(total) + " selected",
-                            11.0f, Weight::Medium, mTheme.TextMuted(), 14.0f)));
+                Middle(Line(mTheme, Tr("common.ofSelected", {{"count", p.selected.size()}, {"total", total}}), 11.0f,
+                            Weight::Medium, mTheme.TextMuted(), 14.0f)));
         }
         else
         {
@@ -1127,7 +1131,8 @@ Ptr Shell::BuildTone3000TonePage(float width)
         {
             for (const bool all : {true, false})
             {
-                auto link = std::make_shared<t3k::TextLink>(mTheme, all ? "All" : "None", 12.0f, mTheme.Accent());
+                auto link = std::make_shared<t3k::TextLink>(mTheme, all ? Tr("common.all") : Tr("common.none"), 12.0f,
+                                                            mTheme.Accent());
                 link->Disabled(p.importing);
                 link->onClick = [this, weakPage = std::weak_ptr(page), all] {
                     const auto pg = weakPage.lock();
@@ -1159,15 +1164,16 @@ Ptr Shell::BuildTone3000TonePage(float width)
 
         if (!p.modelsError.empty())
         {
-            models.push_back(t3k::Muted(mTheme, "Models could not be loaded: " + p.modelsError, modelsInner));
+            models.push_back(t3k::Muted(mTheme, Tr("tone3000.modelsCouldNotBeLoaded", {{"modelsError", p.modelsError}}),
+                                        modelsInner));
         }
         else if (!p.models)
         {
-            models.push_back(t3k::Muted(mTheme, "Loading models\xE2\x80\xA6", modelsInner));
+            models.push_back(t3k::Muted(mTheme, Tr("common.loadingModels2"), modelsInner));
         }
         else if (p.models->empty())
         {
-            models.push_back(t3k::Muted(mTheme, "This tone has no models to import.", modelsInner));
+            models.push_back(t3k::Muted(mTheme, Tr("tone3000.thisToneHasNoModels"), modelsInner));
         }
         else
         {
@@ -1217,8 +1223,9 @@ Ptr Shell::BuildTone3000TonePage(float width)
 
                 if (!ir && model.architecture == "2")
                 {
-                    auto similar = std::make_shared<t3k::TextLink>(mTheme, "Find similar", 11.0f, mTheme.Accent());
-                    similar->Tooltip("Find similar A2 captures using Tone2Vec");
+                    auto similar =
+                        std::make_shared<t3k::TextLink>(mTheme, Tr("common.findSimilar"), 11.0f, mTheme.Accent());
+                    similar->Tooltip(Tr("tone3000.findSimilarA2CapturesUsing"));
                     similar->onClick = [this, tone = p.tone, model] { FindSimilarTone3000Model(tone, model); };
                     rows.push_back(
                         FixedHeight(kModelRow, Row({drag, HGap(8), FixedWidth(similar->Width(), Middle(similar))})));
@@ -1281,11 +1288,12 @@ Ptr Shell::BuildTone3000TonePage(float width)
         }
 
         std::vector<Ptr> head;
-        auto seeAll = std::make_shared<t3k::TextLink>(mTheme, "See all \xE2\x86\x92", 12.0f, mTheme.Accent());
+        auto seeAll = std::make_shared<t3k::TextLink>(mTheme, Tr("common.seeAll"), 12.0f, mTheme.Accent());
 
         if (similar)
         {
-            head.push_back(Middle(Line(mTheme, "Similar tones", 15.0f, Weight::Title, mTheme.Text(), 19.0f, true)));
+            head.push_back(
+                Middle(Line(mTheme, Tr("common.similarTones"), 15.0f, Weight::Title, mTheme.Text(), 19.0f, true)));
             head.push_back(HGap(8));
             head.push_back(Middle(Line(mTheme, pick->label, 12.0f, Weight::Regular, mTheme.TextMuted(), 16.0f)));
             seeAll->onClick = [this, query = pick->query, gear = tone.gear] { SearchTone3000For(query, gear); };
@@ -1298,7 +1306,8 @@ Ptr Shell::BuildTone3000TonePage(float width)
                     t3k::DrawAvatar(ctx.canvas, mTheme, ctx.bounds, RemoteImage(tone.creatorAvatarUrl), label);
                 }))));
             head.push_back(HGap(8));
-            head.push_back(Middle(Line(mTheme, "More from " + label, 15.0f, Weight::Title, mTheme.Text(), 19.0f)));
+            head.push_back(Middle(
+                Line(mTheme, Tr("common.moreFrom", {{"label", label}}), 15.0f, Weight::Title, mTheme.Text(), 19.0f)));
             seeAll->onClick = [this, username = Tone3000CreatorUsername(tone), label] {
                 BrowseTone3000Creator(username, label);
             };
@@ -1321,7 +1330,7 @@ Ptr Shell::BuildTone3000TonePage(float width)
                 0.0f, 60.0f,
                 [this, similar, weakPage = std::weak_ptr(page),
                  posted = std::make_shared<bool>(false)](const el::context& ctx) {
-                    FillText(ctx.canvas, "Loading\xE2\x80\xA6", Font(Weight::Regular).size(12.0f), mTheme.TextMuted(),
+                    FillText(ctx.canvas, Tr("common.loading"), Font(Weight::Regular).size(12.0f), mTheme.TextMuted(),
                              el::rect{ctx.bounds.left, ctx.bounds.top, ctx.bounds.right, ctx.bounds.top + 16.0f},
                              HAlign::Left);
 
@@ -1346,7 +1355,8 @@ Ptr Shell::BuildTone3000TonePage(float width)
         }
         else if (row.tones.empty())
         {
-            column.push_back(muted(similar ? "Nothing similar found." : "Nothing else from this creator yet."));
+            column.push_back(
+                muted(similar ? Tr("tone3000.nothingSimilarFound") : Tr("tone3000.nothingElseFromThisCreator")));
         }
         else
         {

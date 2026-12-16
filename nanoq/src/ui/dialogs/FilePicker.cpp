@@ -11,6 +11,7 @@
 #include "ui/shell/Shell.h"
 
 #include "FileBrowsing.h"
+#include "ui/UiText.h"
 #include "util/PathEncoding.h"
 
 #include <algorithm>
@@ -377,7 +378,7 @@ void Shell::OpenFilePicker(FileDialogRequest request)
     auto title = std::make_shared<Text>(mTheme, picker->request.title, 17.0f, Weight::SemiBold);
     title->Colour(mTheme.ModalText());
     auto cancel = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    cancel->Size(100, kButtonHeight).Label("Cancel", 14.0f);
+    cancel->Size(100, kButtonHeight).Label(Tr("common.cancel"), 14.0f);
     cancel->onClick = [this] { CloseFilePicker({}); };
 
     picker->up = std::make_shared<IconButton>(mTheme, mIcons, "ui-arrow-up", IconButton::Look::Boxed);
@@ -430,13 +431,14 @@ void Shell::OpenFilePicker(FileDialogRequest request)
     if (save || folderOnly)
     {
         picker->confirm = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
-        picker->confirm->Size(save ? 110.0f : 170.0f, kButtonHeight).Label(save ? "Save" : "Use this folder", 14.0f);
+        picker->confirm->Size(save ? 110.0f : 170.0f, kButtonHeight)
+            .Label(save ? Tr("common.save") : Tr("app.useThisFolder"), 14.0f);
         picker->confirm->onClick = [this] { FilePickerConfirm(); };
         std::vector<Ptr> footer;
 
         if (save)
         {
-            auto [element, box] = el::input_box("File name", Font(Weight::Regular), 1.0f);
+            auto [element, box] = el::input_box(Tr("app.fileName"), Font(Weight::Regular), 1.0f);
             picker->nameBox = box;
             box->set_text(std::string_view(picker->request.defaultName));
             picker->name = picker->request.defaultName;
@@ -524,7 +526,7 @@ void Shell::FilePickerGoTo(std::filesystem::path folder)
     const int id = ++picker->loading;
     picker->where->Set(guitarfx::util::PathToUtf8(folder));
     picker->up->Disabled(folder == folder.parent_path());
-    picker->list->Set({}, "Reading...");
+    picker->list->Set({}, Tr("app.reading"));
     mSession.View().refresh();
 
     std::thread([post = mSession.Poster(), weak = std::weak_ptr<FilePickerState>(picker), this, folder, id,
@@ -544,18 +546,17 @@ void Shell::FilePickerGoTo(std::filesystem::path folder)
 
             if (!listing.error.empty())
             {
-                message = "Could not read this folder: " + listing.error;
+                message = Tr("app.couldNotReadThisFolder", {{"error", listing.error}});
             }
             else if (picker->request.type == guitarfx::BrowseFileType::Folder || picker->request.save)
             {
-                message = "No folders here";
+                message = Tr("app.noFoldersHere");
             }
             else
             {
                 const bool noDisk = std::none_of(picker->places.begin(), picker->places.end(),
                                                  [](const FilePlace& place) { return place.removable; });
-                message = noDisk ? "Nothing to open here. A USB stick shows up above when it is plugged in."
-                                 : "Nothing to open here";
+                message = noDisk ? Tr("app.nothingToOpenHereA") : Tr("app.nothingToOpenHere");
             }
 
             picker->list->Set(std::move(listing.entries), std::move(message));
@@ -583,7 +584,7 @@ void Shell::FilePickerConfirm()
 
         if (name.empty() || name.find('/') != std::string::npos)
         {
-            picker->status->Set("Needs a file name");
+            picker->status->Set(Tr("app.needsAFileName"));
             mSession.View().refresh();
             return;
         }
@@ -594,8 +595,8 @@ void Shell::FilePickerConfirm()
         if (!picker->replacing && std::filesystem::exists(result.path, ec))
         {
             picker->replacing = true;
-            picker->confirm->Label("Replace", 14.0f);
-            picker->status->Set("That file is already here");
+            picker->confirm->Label(Tr("common.replace2"), 14.0f);
+            picker->status->Set(Tr("app.thatFileIsAlreadyHere"));
             mSession.View().refresh();
             return;
         }

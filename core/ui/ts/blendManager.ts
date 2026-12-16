@@ -8,6 +8,7 @@ import { escapeHtml } from "./utils.js";
 import { collectBlendModelIds } from "./blendUtils.js";
 import { findBlendUsage, formatBlendUsageReason, isBlendInUse } from "./blendUsage.js";
 import { exportBlendArchive, importBlendArchive } from "./blendArchive.js";
+import { tr, trHtml } from "./i18n.js";
 
 const blendList = document.getElementById("blend-list");
 const blendSearchInput = document.getElementById("blend-search-input") as HTMLInputElement | null;
@@ -33,7 +34,7 @@ export function initBlendManager(): void {
 
   // A new blend is saved only by the editor's Save.
   document.getElementById("blend-new-btn")?.addEventListener("click", () => {
-    openBlendEditorWithDefinition({ id: newBlendId(), name: "New Blend", category: "amp", models: [], modelMappings: [], blendMode: "interpolate" });
+    openBlendEditorWithDefinition({ id: newBlendId(), name: tr("blends.newBlend"), category: "amp", models: [], modelMappings: [], blendMode: "interpolate" });
   });
   document.getElementById("blend-import-btn")?.addEventListener("click", () => blendImportInput?.click());
   blendImportInput?.addEventListener("change", () => {
@@ -41,7 +42,7 @@ export function initBlendManager(): void {
     blendImportInput.value = "";
     if (file) {
       void importBlendArchive(file, uiState.resourceLibrary).then((name) => {
-        showNotification(name ? "Blend imported" : "Import failed", name ?? "The file is not a blend archive.");
+        showNotification(name ? tr("blends.blendImported") : tr("common.importFailed"), name ?? tr("blends.theFileIsNotA"));
       });
     }
   });
@@ -76,7 +77,7 @@ export function renderBlendList(): void {
   if (!filtered.length) {
     blendList.innerHTML = `
       <div class="composite-empty">
-        ${searchFilter ? "No blends match your search." : "No blends defined yet."}
+        ${searchFilter ? trHtml("blends.noBlendsMatchYourSearch") : trHtml("blends.noBlendsDefinedYet")}
       </div>`;
     return;
   }
@@ -91,21 +92,21 @@ export function renderBlendList(): void {
       const usage = findBlendUsage(blend.id);
       const inUse = isBlendInUse(usage);
       const inUseReason = inUse ? formatBlendUsageReason(usage) : "";
-      const deleteTitle = inUseReason || "Delete";
+      const deleteTitle = inUseReason || tr("common.delete");
       const deleteDisabledAttr = inUse ? " disabled" : "";
       const deleteButton = blend.factory
         ? ""
-        : `<button class="blend-delete-btn advanced-action-btn danger" data-blend-id="${escapeHtml(blend.id)}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>Delete</button>`;
+        : `<button class="blend-delete-btn advanced-action-btn danger" data-blend-id="${escapeHtml(blend.id)}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>${trHtml("common.delete")}</button>`;
       return `
         <div class="composite-list-item" data-blend-id="${escapeHtml(blend.id)}">
           <div class="composite-list-info">
             <span class="composite-list-name">${escapeHtml(blend.name || blend.id)}</span>
-            <span class="composite-list-meta">${blend.factory ? "Factory · " : ""}${inUse ? "In use · " : ""}${escapeHtml(blend.category || "amp")} · ${modelCount} models · ${paramCount} params · ${escapeHtml(mode)}</span>
+            <span class="composite-list-meta">${trHtml("blends.modelsParams", { factory: blend.factory ? trHtml("common.factory2") : "", inUse: inUse ? trHtml("common.inUse") : "", category: escapeHtml(blend.category || "amp"), modelCount, paramCount, mode: escapeHtml(mode) })}</span>
             ${blend.toneGroupTitle ? `<span class="composite-list-desc">${escapeHtml(blend.toneGroupTitle)}</span>` : ""}
           </div>
           <div class="composite-list-actions">
-            <button class="blend-edit-btn advanced-action-btn" data-blend-id="${escapeHtml(blend.id)}" title="Edit">Edit</button>
-            <button class="blend-export-btn advanced-action-btn" data-blend-id="${escapeHtml(blend.id)}" title="Export as .namz with its models">Export</button>
+            <button class="blend-edit-btn advanced-action-btn" data-blend-id="${escapeHtml(blend.id)}" title="${trHtml("common.edit")}">${trHtml("common.edit")}</button>
+            <button class="blend-export-btn advanced-action-btn" data-blend-id="${escapeHtml(blend.id)}" title="${trHtml("blends.exportAsNamzWithIts")}">${trHtml("common.export")}</button>
             ${deleteButton}
           </div>
         </div>
@@ -119,7 +120,7 @@ export function renderBlendList(): void {
       if (!blendId) return;
       const blend = (uiState.blendLibrary ?? []).find((entry) => entry.id === blendId);
       if (!blend) {
-        showNotification("Blend not found");
+        showNotification(tr("blends.blendNotFound"));
         return;
       }
       const clone = JSON.parse(JSON.stringify(blend)) as BlendDefinition;
@@ -150,19 +151,19 @@ export function renderBlendList(): void {
 async function confirmDeleteBlend(blendId: string): Promise<void> {
   const blend = (uiState.blendLibrary ?? []).find((entry) => entry.id === blendId);
   if (!blend) {
-    showNotification("Blend not found");
+    showNotification(tr("blends.blendNotFound"));
     return;
   }
 
   const reason = formatBlendUsageReason(findBlendUsage(blendId));
   if (reason) {
-    showNotification("Delete blocked", reason);
+    showNotification(tr("common.deleteBlocked"), reason);
     return;
   }
 
   const confirmed = await showConfirm(
-    `Delete blend "${blend.name || blend.id}"? This cannot be undone.`,
-    "Delete blend",
+    tr("blends.deleteBlendThisCannotBe", { original: blend.name || blend.id }),
+    tr("common.deleteBlend"),
   );
   if (!confirmed) {
     return;

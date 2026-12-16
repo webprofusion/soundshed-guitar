@@ -8,6 +8,7 @@
 #include "ui/Drawn.h"
 #include "ui/input/Focus.h"
 #include "ui/widgets/Widgets.h"
+#include "ui/UiText.h"
 
 #include <algorithm>
 #include <functional>
@@ -38,7 +39,7 @@ class TempoArrow final : public Pressable
     [[nodiscard]] AccessInfo Describe() const override
     {
         AccessInfo info = Pressable::Describe();
-        info.name = NameOr(mUp ? "Tempo up" : "Tempo down");
+        info.name = NameOr(mUp ? Tr("metronome.tempoUp") : Tr("metronome.tempoDown"));
         return info;
     }
 
@@ -176,7 +177,7 @@ class TempoReadout final : public el::element, public Drawn, public Focusable
     {
         AccessInfo info;
         info.role = mEdit.Active() ? AccessRole::Edit : AccessRole::Slider;
-        info.name = NameOr("Tempo, BPM");
+        info.name = NameOr(Tr("metronome.tempoBpm"));
         info.value = mEdit.Active() ? mEdit.Value() : mText;
         info.enabled = mEnabled;
         return info;

@@ -6,6 +6,7 @@
 // Also the two small controls dialogs use for a yes or no: the checkbox and the switch.
 // Shell::ShowDialog puts the pieces together.
 
+#include "ui/UiText.h"
 #include "ui/widgets/Buttons.h"
 #include "ui/widgets/ControlSkin.h"
 
@@ -89,7 +90,7 @@ class CloseCross final : public Pressable
     [[nodiscard]] AccessInfo Describe() const override
     {
         AccessInfo info = Pressable::Describe();
-        info.name = NameOr("Close");
+        info.name = NameOr(Tr("common.close"));
         return info;
     }
 

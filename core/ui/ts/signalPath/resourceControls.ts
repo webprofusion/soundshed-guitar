@@ -15,6 +15,7 @@ import { buildUnsupportedPluginWarningMarkup, clearHostedPluginLoadPending, clea
 import { getNodeResourceAtIndex } from "./nodeResources.js";
 import { getLibraryResourceName, handleNamIrFileDrop, inferResourceTypeFromFile } from "./nodeTypes.js";
 import { resolveResourceBrowserLibraryCategoryHint, resolveResourceBrowserTone3000CategoryFilter, resolveResourceContextKey, resolveResourceNavigationCategoryHint } from "./resourceContext.js";
+import { tr } from "../i18n.js";
 /// Resource loads round-trip through the backend, and the params panel re-renders
 /// from whatever the graph says at that moment. Without this, holding down
 /// next/prev repeatedly recomputes "the one after the old resource" and appears
@@ -393,8 +394,8 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
           if (selectedPluginResourceId) {
             const selectedPluginName = getLibraryResourceName("plugin", selectedPluginResourceId) || selectedPluginResourceId;
             const confirmed = await showConfirm(
-              `Remove "${selectedPluginName}" from your plugin library? The plugin file on disk will not be deleted.`,
-              "Remove Plugin",
+              tr("effects.removeFromYourPluginLibrary", { resourceName: selectedPluginName }),
+              tr("common.removePlugin"),
             );
             if (!confirmed) {
               return;

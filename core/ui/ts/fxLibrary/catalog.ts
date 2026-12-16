@@ -12,6 +12,7 @@ import { BLEND_CATEGORIES, CATEGORIES, CATEGORY_ORDER, DEFAULT_BLEND_CATEGORY } 
 import { getCompositeEffectEntries, getCompositeLibrary } from "../compositeEffects.js";
 import { getActivePresetForRender } from "../state.js";
 import { getCustomEffectLibrary } from "../customEffects.js";
+import { tr } from "../i18n.js";
 
 /** Which library entry: its effect type, and the blend or custom effect it carries. */
 export type FxItemIdentity = { effectType: string; blendId?: string; customEffectId?: string };
@@ -106,7 +107,7 @@ function getBlendFxItems(): BlendFxItem[] {
     const mappedCategory = BLEND_CATEGORIES[blend.category] ?? DEFAULT_BLEND_CATEGORY;
     return {
       type: EffectGuids.kAmpNamBlend,
-      displayName: blend.name || "Custom Blend",
+      displayName: blend.name || tr("common.customBlend"),
       category: mappedCategory,
       requiresResource: true,
       resourceType: "nam",
@@ -131,7 +132,7 @@ function getCustomEffectFxItems(): CustomEffectFxItem[] {
   const wasmInfo = EffectTypeRegistry.get(EffectGuids.kWasmHost);
   return getCustomEffectLibrary().map((entry) => ({
     type: EffectGuids.kWasmHost,
-    displayName: entry.name || "Custom Effect",
+    displayName: entry.name || tr("common.customEffect"),
     category: entry.category || "utility",
     description: entry.description ?? "",
     thumbnailDataUrl: entry.thumbnailDataUrl,

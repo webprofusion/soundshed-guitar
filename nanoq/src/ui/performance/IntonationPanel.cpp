@@ -2,6 +2,7 @@
 
 #include "ui/performance/IntonationPanel.h"
 
+#include "ui/UiText.h"
 #include "ui/widgets/TextDraw.h"
 
 namespace nanoq::ui
@@ -33,22 +34,19 @@ std::string IntonationPanel::Hint() const
     {
         if (!v.candidate)
         {
-            return "Tune an open string, pick it gently and let it ring, then set it as the reference.";
+            return Tr("tuner.tuneAnOpenStringPick");
         }
 
-        return "Heard " + v.candidate->name + " (" + intonation::FormatCents(v.candidate->cents) +
-               "). Set it as the open string, or retune and play it again.";
+        return Tr("tuner.heardSetItAsThe",
+                  {{"name", v.candidate->name}, {"cents", intonation::FormatCents(v.candidate->cents)}});
     }
 
     if (v.offString)
     {
-        return "That note isn't on the " + v.string.name + " string (below it, or past fret " +
-               std::to_string(intonation::kMaxFret) + "). Play this string, or start a new one.";
+        return Tr("tuner.thatNoteIsntOnThe", {{"name", v.string.name}, {"kIntonationMaxFret", intonation::kMaxFret}});
     }
 
-    return "Play the " + v.string.name +
-           " string at any fret, picking gently and letting it ring; the 12th is the usual check. The fret is "
-           "found from the pitch.";
+    return Tr("tuner.playTheStringAtAny", {{"name", v.string.name}});
 }
 
 void IntonationPanel::draw(const el::context& ctx)
@@ -111,7 +109,7 @@ void IntonationPanel::DrawStatus(const el::context& ctx)
 
         if (m)
         {
-            const std::string fret = m->fret == 0 ? "Open" : "Fret " + std::to_string(m->fret);
+            const std::string fret = m->fret == 0 ? Tr("common.open") : Tr("common.fret", {{"fretFrom", m->fret}});
             FillText(cnv, fret, big, mTheme.ModalText(), text, HAlign::Left);
             const float fretWidth = el::measure_text(cnv, fret, big).x;
             FillText(cnv, intonation::FormatCents(m->cents), Font(Weight::Regular).size(16.0f), mTheme.ModalText(),
@@ -121,8 +119,8 @@ void IntonationPanel::DrawStatus(const el::context& ctx)
         }
         else
         {
-            FillText(cnv, "Fret \xE2\x80\x93", big, mTheme.ModalText(), text, HAlign::Left);
-            FillText(cnv, "Waiting for a steady note", body, mTheme.ModalTextMuted(), text, HAlign::Right);
+            FillText(cnv, Tr("common.fret2"), big, mTheme.ModalText(), text, HAlign::Left);
+            FillText(cnv, Tr("tuner.waitingForASteadyNote"), body, mTheme.ModalTextMuted(), text, HAlign::Right);
         }
 
         y = card.bottom + 8.0f;
@@ -177,7 +175,7 @@ void IntonationPanel::DrawStrings(const el::context& ctx)
 
         if (s.frets.empty())
         {
-            FillText(cnv, "No frets checked yet", chipFont, mTheme.ModalTextMuted(),
+            FillText(cnv, Tr("tuner.noFretsCheckedYet"), chipFont, mTheme.ModalTextMuted(),
                      el::rect{x, row.top, right, row.bottom}, HAlign::Left);
         }
 

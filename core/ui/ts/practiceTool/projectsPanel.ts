@@ -31,6 +31,7 @@ import {
   writeLastPracticeToolProjectId,
 } from "./projects.js";
 import { applyPracticeToolProjectTab, capturePracticeToolProjectTab } from "./tab.js";
+import { tr, trHtml } from "../i18n.js";
 
 // Which saved project the bar is pointing at.
 let selectedProjectId: string | null = null;
@@ -59,30 +60,30 @@ function buildHintText(projects: readonly PracticeToolProject[]): string {
   const selected = selectedProjectId ? projects.find((project) => project.id === selectedProjectId) ?? null : null;
 
   if (selected) {
-    const parts = [`${selected.fileTitle} · ${selected.loops.length} loop${selected.loops.length === 1 ? "" : "s"}`];
+    const parts = [tr("practice.loops", { fileTitle: selected.fileTitle, count: selected.loops.length })];
     if (selected.tab) {
-      parts.push(`tab "${selected.tab.fileName}"`);
+      parts.push(tr("practice.tab", { fileName: selected.tab.fileName }));
     }
     if (selected.youtube && !selected.filePath) {
-      parts[0] = `YouTube: ${selected.youtube.title || selected.youtube.videoId}`;
+      parts[0] = tr("practice.youtube", { videoId: selected.youtube.title || selected.youtube.videoId });
     }
     if (selected.presetName) {
-      parts.push(`preset "${selected.presetName}"`);
+      parts.push(tr("practice.preset", { presetName: selected.presetName }));
     } else if (selected.presetId) {
       parts.push("a saved preset");
     }
     if (selected.filePath && getProjectTrackAvailability(selected) === "unavailable") {
-      return `${parts.join(" · ")} — this track was dragged in, so its file can't be reopened automatically. Open it again, then pick this project again.`;
+      return tr("practice.thisTrackWasDraggedIn", { parts: parts.join(" · ") });
     }
     return parts.join(" · ");
   }
 
   if (!projects.length) {
     return player?.filePath
-      ? "Save the loaded track, its loops and the Volume/Balance/Speed/Pitch settings as a project you can recall later."
-      : "Load a track to save it, its loops and its settings as a project.";
+      ? tr("practice.saveTheLoadedTrackIts")
+      : tr("practice.loadATrackToSave");
   }
-  return "Pick a saved project to load it, or save the current one under the name shown.";
+  return tr("practice.pickASavedProjectTo");
 }
 
 /**
@@ -121,7 +122,7 @@ export function renderPracticeToolProjects(): void {
   const signature = projects.map((project) => `${project.id}:${describeProjectOption(project)}`).join("|");
   if (select.dataset.signature !== signature) {
     select.dataset.signature = signature;
-    select.innerHTML = `<option value="">${projects.length ? "Saved projects…" : "No saved projects"}</option>`
+    select.innerHTML = `<option value="">${projects.length ? trHtml("practice.savedProjects") : trHtml("jam.noSavedProjects")}</option>`
       + projects
         .map((project) => `<option value="${escapeHtml(project.id)}">${escapeHtml(describeProjectOption(project))}</option>`)
         .join("");
@@ -162,11 +163,11 @@ async function saveCurrentProject(): Promise<void> {
 
   const tabView = capturePracticeToolProjectTab();
   if (!player?.filePath && !tabView.youtube) {
-    showNotification("Nothing to save", "Load a backing track or a YouTube video first");
+    showNotification(tr("practice.nothingToSave"), tr("practice.loadABackingTrackOr"));
     return;
   }
   if (!name) {
-    showNotification("Name the project", "Type a name before saving");
+    showNotification(tr("practice.nameTheProject"), tr("practice.typeANameBeforeSaving"));
     nameInput?.focus();
     return;
   }
@@ -174,18 +175,18 @@ async function saveCurrentProject(): Promise<void> {
   // Saving over the same name is the natural way to update a project, so it
   // asks rather than quietly accumulating duplicates that only differ by id.
   const existing = findPracticeToolProjectByName(name);
-  if (existing && !(await showConfirm(`Overwrite the saved project "${existing.name}"?`, "Overwrite project"))) {
+  if (existing && !(await showConfirm(tr("practice.overwriteTheSavedProject", { name: existing.name }), tr("practice.overwriteProject")))) {
     return;
   }
 
   const includePreset = getIncludePresetToggle()?.checked ?? false;
   const project = capturePracticeToolProject(name, { includePreset, projectId: existing?.id, tab: tabView });
   if (!project) {
-    showNotification("Unable to save project", "The Practice Tool has no track loaded");
+    showNotification(tr("practice.unableToSaveProject"), tr("practice.thePracticeToolHasNo"));
     return;
   }
   if (!storePracticeToolProject(project)) {
-    showNotification("Too many saved projects", "Delete one before saving another");
+    showNotification(tr("practice.tooManySavedProjects"), tr("practice.deleteOneBeforeSavingAnother"));
     return;
   }
 
@@ -193,7 +194,7 @@ async function saveCurrentProject(): Promise<void> {
   writeLastPracticeToolProjectId(project.id);
   renderPracticeToolProjects();
   appendLog(`practice tool project saved → ${project.name} (${project.loops.length} loops${project.presetId ? ", with preset" : ""})`);
-  showNotification(existing ? `Project "${project.name}" updated` : `Project "${project.name}" saved`);
+  showNotification(existing ? tr("practice.projectUpdated", { name: project.name }) : tr("practice.projectSaved", { name: project.name }));
 }
 
 function loadSelectedProject(): void {
@@ -210,8 +211,8 @@ function loadSelectedProject(): void {
   const availability = project.filePath ? getProjectTrackAvailability(project) : "loaded";
   if (availability === "unavailable") {
     showNotification(
-      "Track file unavailable",
-      `"${project.fileTitle}" was dragged in, so only its name was recorded — open the file again, then pick this project again`
+      tr("practice.trackFileUnavailable"),
+      tr("practice.wasDraggedInSoOnly", { fileTitle: project.fileTitle })
     );
     return;
   }
@@ -248,8 +249,8 @@ async function deleteSelectedProject(): Promise<void> {
     renderPracticeToolProjects();
     return;
   }
-  const linkNote = project.links?.length ? ` Its ${project.links.length} saved link${project.links.length === 1 ? " goes" : "s go"} with it.` : "";
-  if (!(await showConfirm(`Delete the saved project "${project.name}"? The track file and its loops are not affected.${linkNote}`, "Delete project"))) {
+  const linkNote = project.links?.length ? tr("practice.itsSavedLinksGoWith", { count: project.links.length }) : "";
+  if (!(await showConfirm(tr("practice.deleteTheSavedProjectThe", { name: project.name, linkNote }), tr("practice.deleteProject")))) {
     return;
   }
   if (readLastPracticeToolProjectId() === project.id) {

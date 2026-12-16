@@ -31,6 +31,7 @@ import type { ListEntry } from "./list.js";
 import { kindName, rangeKeys, toggleTag } from "./model.js";
 import type { ModelsPageHost } from "./pageState.js";
 import { Links } from "../../generated/appConfig.js";
+import { tr } from "../../i18n.js";
 
 const NEAR_END_PX = 900;
 
@@ -50,7 +51,7 @@ function usageForRow(row: ResourceRow): { names: string[]; items: ResourceUseIte
   }
   if (!row.inUse) return undefined;
   const activeId = uiState.activePresetId ?? "";
-  const activeName = uiState.activePresetDraft?.name?.trim() || "Active signal chain";
+  const activeName = uiState.activePresetDraft?.name?.trim() || tr("library.activeSignalChain");
   const item: ResourceUseItem = activeId
     ? { kind: "preset", id: activeId, name: activeName }
     : { kind: "globalChain", id: "", name: activeName };
@@ -116,7 +117,7 @@ function openTone(row: ResourceRow): void {
     requestTonesTab("tone3000");
     openTone3000TonePage(tone ?? {
       id: Number(details?.toneId) || 0,
-      title: details?.toneTitle || details?.groupName || `Tone #${details?.toneId}`,
+      title: details?.toneTitle || details?.groupName || tr("library.tone2", { toneId: details?.toneId }),
       url: details?.toneUrl || `${Links.tone3000Tones}${encodeURIComponent(details?.toneId ?? "")}`,
     } as Parameters<typeof openTone3000TonePage>[0]);
   });
@@ -204,7 +205,7 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
   const openRowMenu = async (row: ResourceRow, anchor: HTMLElement | null, point?: { x: number; y: number }): Promise<void> => {
     const items = resourceRowMenu(row);
     if (!items.length) return;
-    const choice = await openPopupMenu({ label: `Actions for ${row.name}`, anchor, point, alignEnd: true, items });
+    const choice = await openPopupMenu({ label: tr("library.actionsFor", { name: row.name }), anchor, point, alignEnd: true, items });
     if (choice) await runMenu(row, choice as ResourceRowMenuAction);
   };
   const openPackMenu = async (packKey: string, anchor: HTMLElement | null, point?: { x: number; y: number }): Promise<void> => {
@@ -213,11 +214,11 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
     const models = pack.rows.filter((row) => row.resourceType === "nam").map((row) => row.libraryId);
     const unused = pack.rows.filter((row) => !row.inUse && !row.builtIn);
     const items = [
-      ...(isFeatureEnabled(Features.BlendTools) && models.length >= 2 ? [{ id: "blend", label: "Create blend…" }] : []),
-      ...(unused.length ? [{ id: "delete", label: `Delete unused (${unused.length})…`, danger: true }] : []),
+      ...(isFeatureEnabled(Features.BlendTools) && models.length >= 2 ? [{ id: "blend", label: tr("library.createBlend") }] : []),
+      ...(unused.length ? [{ id: "delete", label: tr("library.deleteUnused", { count: unused.length }), danger: true }] : []),
     ];
-    if (!items.length) items.push({ id: "", label: "Nothing to do for this pack", note: true } as never);
-    const choice = await openPopupMenu({ label: `Actions for ${pack.title}`, anchor, point, alignEnd: true, items });
+    if (!items.length) items.push({ id: "", label: tr("library.nothingToDoForThis"), note: true } as never);
+    const choice = await openPopupMenu({ label: tr("library.actionsFor", { name: pack.title }), anchor, point, alignEnd: true, items });
     if (choice === "blend") openBlendForResources(pack.title, pack.packKey, models);
     else if (choice === "delete") await deleteRows(unused);
   };

@@ -6,6 +6,7 @@
 import { escapeHtml } from "../utils.js";
 import type { ToneActionIcon } from "./types.js";
 import { uiIcon } from "../uiIcon.js";
+import { tr, trHtml } from "../i18n.js";
 
 export function toneActionIconMarkup(icon: ToneActionIcon): string {
   switch (icon) {
@@ -38,7 +39,7 @@ export function featureToggleButton(kind: "action" | "pack-action", featured: bo
     kind,
     value: "feature",
     icon: "feature",
-    label: featured ? "Featured (click to unfeature)" : "Feature on the home page",
+    label: featured ? tr("toneSharing.featuredClickToUnfeature") : tr("toneSharing.featureOnTheHomePage"),
     active: featured,
     attrs: { "data-featured": featured ? "true" : "false" },
   });
@@ -48,12 +49,12 @@ export function featureToggleButton(kind: "action" | "pack-action", featured: bo
 export function syncFeatureToggleButton(button: HTMLButtonElement, featured: boolean): void {
   button.classList.toggle("is-active", featured);
   button.dataset.featured = featured ? "true" : "false";
-  const label = featured ? "Featured (click to unfeature)" : "Feature on the home page";
+  const label = featured ? tr("toneSharing.featuredClickToUnfeature") : tr("toneSharing.featureOnTheHomePage");
   button.setAttribute("title", label);
   button.setAttribute("aria-label", label);
   const text = button.querySelector<HTMLElement>(".tone-sharing-admin-menu-label");
   if (text) {
-    text.textContent = featured ? "Unfeature" : "Feature";
+    text.textContent = featured ? tr("toneSharing.unfeature") : tr("toneSharing.feature");
   }
 }
 
@@ -66,19 +67,19 @@ export function renderAdminActionMenu(options: {
 }): string {
   const items: string[] = [];
   if (options.canFeature) {
-    const label = options.featured ? "Featured (click to unfeature)" : "Feature on the home page";
+    const label = options.featured ? tr("toneSharing.featuredClickToUnfeature") : tr("toneSharing.featureOnTheHomePage");
     items.push(
-      `<button class="tone-sharing-admin-menu-item${options.featured ? " is-active" : ""}" type="button" role="menuitem" data-action="feature" data-featured="${options.featured ? "true" : "false"}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${toneActionIconMarkup("feature")}<span class="tone-sharing-admin-menu-label">${options.featured ? "Unfeature" : "Feature"}</span></button>`,
+      `<button class="tone-sharing-admin-menu-item${options.featured ? " is-active" : ""}" type="button" role="menuitem" data-action="feature" data-featured="${options.featured ? "true" : "false"}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${toneActionIconMarkup("feature")}<span class="tone-sharing-admin-menu-label">${options.featured ? trHtml("toneSharing.unfeature") : trHtml("toneSharing.feature")}</span></button>`,
     );
   }
   if (options.canEdit) {
     items.push(
-      `<button class="tone-sharing-admin-menu-item" type="button" role="menuitem" data-action="admin-edit" aria-label="Edit (admin)" title="Edit (admin)">${toneActionIconMarkup("edit")}<span class="tone-sharing-admin-menu-label">Edit</span></button>`,
+      `<button class="tone-sharing-admin-menu-item" type="button" role="menuitem" data-action="admin-edit" aria-label="${trHtml("toneSharing.editAdmin")}" title="${trHtml("toneSharing.editAdmin")}">${toneActionIconMarkup("edit")}<span class="tone-sharing-admin-menu-label">${trHtml("common.edit")}</span></button>`,
     );
   }
   if (options.canDelete) {
     items.push(
-      `<button class="tone-sharing-admin-menu-item tone-sharing-admin-menu-item--danger" type="button" role="menuitem" data-action="admin-delete" aria-label="Delete (admin)" title="Delete (admin)">${toneActionIconMarkup("delete")}<span class="tone-sharing-admin-menu-label">Delete</span></button>`,
+      `<button class="tone-sharing-admin-menu-item tone-sharing-admin-menu-item--danger" type="button" role="menuitem" data-action="admin-delete" aria-label="${trHtml("toneSharing.deleteAdmin")}" title="${trHtml("toneSharing.deleteAdmin")}">${toneActionIconMarkup("delete")}<span class="tone-sharing-admin-menu-label">${trHtml("common.delete")}</span></button>`,
     );
   }
   if (!items.length) {
@@ -86,7 +87,7 @@ export function renderAdminActionMenu(options: {
   }
   return `
     <div class="tone-sharing-admin-menu">
-      <button class="btn btn-secondary tone-sharing-card-btn tone-sharing-card-btn--icon tone-sharing-admin-menu-trigger" type="button" data-admin-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="Admin actions" title="Admin actions">${toneActionIconMarkup("more")}</button>
+      <button class="btn btn-secondary tone-sharing-card-btn tone-sharing-card-btn--icon tone-sharing-admin-menu-trigger" type="button" data-admin-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="${trHtml("toneSharing.adminActions")}" title="${trHtml("toneSharing.adminActions")}">${toneActionIconMarkup("more")}</button>
       <div class="tone-sharing-admin-menu-list" role="menu" hidden>${items.join("")}</div>
     </div>
   `;
@@ -168,7 +169,7 @@ export function syncPackPreviewButtons(presetsEl: HTMLElement, activeItemId: str
   presetsEl.querySelectorAll<HTMLButtonElement>("[data-pack-action='preview']").forEach((btn) => {
     const isThis = btn.dataset.itemId === activeItemId;
     btn.innerHTML = toneActionIconMarkup("preview");
-    const label = isThis ? "Previewing preset" : "Preview preset";
+    const label = isThis ? tr("common.previewingPreset") : tr("common.previewPreset");
     btn.setAttribute("title", label);
     btn.setAttribute("aria-label", label);
     btn.classList.toggle("is-active", isThis);
@@ -186,7 +187,7 @@ export function syncFeedPreviewButton(card: HTMLElement, isPreviewing: boolean):
     return;
   }
   btn.innerHTML = toneActionIconMarkup("preview");
-  const label = isPreviewing ? "Previewing preset" : "Preview preset";
+  const label = isPreviewing ? tr("common.previewingPreset") : tr("common.previewPreset");
   btn.setAttribute("title", label);
   btn.setAttribute("aria-label", label);
   btn.classList.toggle("is-active", isPreviewing);

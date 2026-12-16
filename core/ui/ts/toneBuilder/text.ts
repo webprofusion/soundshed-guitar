@@ -8,6 +8,7 @@
  */
 
 import type { ProposalCredit, ProposalNode, ProposalPreset, ProposalSplit, ToneProposal } from "./jobTypes.js";
+import { tr } from "../i18n.js";
 
 const MAX_SOURCES = 3;
 
@@ -27,7 +28,7 @@ export function sourcesLine(proposal: ToneProposal): string {
     if (!title) return host;
     return host && !title.toLowerCase().includes(host) ? `${title} (${host})` : title;
   }).filter(Boolean);
-  return sources.length ? `Sources: ${sources.join("; ")}.` : "";
+  return sources.length ? tr("toneBuilder.sources", { sources: sources.join("; ") }) : "";
 }
 
 function isSplit(item: ProposalNode | ProposalSplit): item is ProposalSplit {
@@ -52,7 +53,7 @@ export function capturesLine(credits: ProposalCredit[], preset: ProposalPreset |
   const refs = refsIn(preset);
   const used = credits.filter((credit) => refs.has(credit.ref));
   return used.length
-    ? `Captures: ${used.map((credit) => `${credit.title.trim()}${credit.creator ? ` by ${credit.creator}` : ""}`).join("; ")}.`
+    ? tr("toneBuilder.captures2", { creator: used.map((credit) => `${credit.title.trim()}${credit.creator ? ` by ${credit.creator}` : ""}`).join("; ") })
     : "";
 }
 

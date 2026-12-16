@@ -3,28 +3,28 @@
           <div class="tones-tab-panel" id="tones-tab-tone3000" role="tabpanel" aria-labelledby="tones-tab-btn-tone3000">
             <div class="tones-tone3000">
               <div class="tones-tone3000-brand">
-                <span class="tones-tone3000-brand-label">Powered by</span>
-                <a class="tones-tone3000-brand-link" href="https://www.tone3000.com" target="_blank" rel="noopener noreferrer" title="Visit TONE3000">
-                  <img src="/images/icons/tone3000-logo.svg" alt="TONE3000" class="tones-tone3000-brand-logo" />
+                <span class="tones-tone3000-brand-label">{{common.poweredBy}}</span>
+                <a class="tones-tone3000-brand-link" href="https://www.tone3000.com" target="_blank" rel="noopener noreferrer" title="{{common.visitTone3000}}">
+                  <img src="/images/icons/tone3000-logo.svg" alt="{{common.tone3000Caps}}" class="tones-tone3000-brand-logo" />
                 </a>
-                <p class="tones-tone3000-hint">Browse community NAM models and IRs. For fastest auditioning, use the resource selector directly on Neural FX and Neural Amp nodes in your signal chain.</p>
+                <p class="tones-tone3000-hint">{{tone3000.browseCommunityNamModelsAnd}}</p>
               </div>
               <div class="tones-tone3000-controls">
                 <div class="tone3000-mode-tabs">
-                  <button id="tone3000-mode-discover-tab" class="tone3000-mode-tab active" type="button" aria-pressed="true">Discover</button>
-                  <button id="tone3000-mode-search-tab" class="tone3000-mode-tab" type="button" aria-pressed="false">Search</button>
-                  <button id="tone3000-mode-audio-tab" class="tone3000-mode-tab" type="button" aria-pressed="false" title="Match a guitar audio snippet against Tone3000 A2 captures">By Audio</button>
-                  <button id="tone3000-mode-favorites-tab" class="tone3000-mode-tab" type="button" aria-pressed="false" title="Sign in with Tone3000 to view your favourites">Favourites</button>
+                  <button id="tone3000-mode-discover-tab" class="tone3000-mode-tab active" type="button" aria-pressed="true">{{tone3000.discover}}</button>
+                  <button id="tone3000-mode-search-tab" class="tone3000-mode-tab" type="button" aria-pressed="false">{{common.search}}</button>
+                  <button id="tone3000-mode-audio-tab" class="tone3000-mode-tab" type="button" aria-pressed="false" title="{{library.matchAGuitarAudioSnippet}}">{{common.byAudio}}</button>
+                  <button id="tone3000-mode-favorites-tab" class="tone3000-mode-tab" type="button" aria-pressed="false" title="{{common.signInWithTone3000To}}">{{common.favourites}}</button>
                 </div>
                 <div class="tone3000-search" id="tone3000-search-controls">
-                  <input type="text" id="tone3000-search-input" placeholder="Search tones…" />
+                  <input type="text" id="tone3000-search-input" placeholder="{{tone3000.searchTones}}" />
                   <select id="tone3000-sort-select" class="themed-select">
-                    <option value="popular">Most Popular</option>
-                    <option value="recent">Most Recent</option>
-                    <option value="trending">Trending</option>
-                    <option value="name">Name A-Z</option>
+                    <option value="popular">{{common.mostPopular}}</option>
+                    <option value="recent">{{common.mostRecent}}</option>
+                    <option value="trending">{{common.trending}}</option>
+                    <option value="name">{{common.nameAZ2}}</option>
                   </select>
-                  <button id="tone3000-search-button">Search</button>
+                  <button id="tone3000-search-button">{{common.search}}</button>
                 </div>
                 <!-- "Tones by <creator> ×" while Search is limited to a creator picked in Discover. -->
                 <span class="tone3000-creator-chip" id="tone3000-creator-chip" hidden></span>
@@ -45,10 +45,10 @@
               <div class="tone3000-pagination" id="tone3000-pagination">
                 <!-- Results are reused for an hour (tone3000BrowserCache.ts); Refresh and Search fetch them again. -->
                 <span class="tone3000-results-age" id="tone3000-results-age" aria-live="polite"></span>
-                <button class="tone3000-page-btn tone3000-refresh-btn" id="tone3000-refresh-btn" type="button" title="Fetch these results from Tone3000 again">Refresh</button>
-                <button class="tone3000-page-btn" id="tone3000-prev-btn" type="button">Previous</button>
-                <span class="tone3000-page-label" id="tone3000-page-label">Page 1</span>
-                <button class="tone3000-page-btn" id="tone3000-next-btn" type="button">Next</button>
+                <button class="tone3000-page-btn tone3000-refresh-btn" id="tone3000-refresh-btn" type="button" title="{{tone3000.fetchTheseResultsFromTone3000}}">{{common.refresh}}</button>
+                <button class="tone3000-page-btn" id="tone3000-prev-btn" type="button">{{common.previous}}</button>
+                <span class="tone3000-page-label" id="tone3000-page-label">{{common.page1}}</span>
+                <button class="tone3000-page-btn" id="tone3000-next-btn" type="button">{{common.next}}</button>
               </div>
             </div>
           </div>

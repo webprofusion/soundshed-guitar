@@ -2,21 +2,21 @@
         <div class="panel-content tone-sharing-panel jam-panel">
           <div class="tone-sharing-shell">
             <aside class="tone-sharing-sidebar">
-              <div class="tone-sharing-browse-nav" role="navigation" aria-label="Jam sections">
-                <button id="jam-backing-tab-search" class="tone-sharing-nav-btn tab-btn tab-btn-vertical active" type="button">Search</button>
-                <button id="jam-backing-tab-favorites" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">Favourites</button>
-                <button id="jam-section-scales" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">Scales</button>
-                <button id="jam-section-riffs" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">Riff Library</button>
-                <button id="jam-section-practice-tool" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">Practice Tool</button>
+              <div class="tone-sharing-browse-nav" role="navigation" aria-label="{{jam.jamSections}}">
+                <button id="jam-backing-tab-search" class="tone-sharing-nav-btn tab-btn tab-btn-vertical active" type="button">{{common.search}}</button>
+                <button id="jam-backing-tab-favorites" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">{{common.favourites}}</button>
+                <button id="jam-section-scales" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">{{common.scales}}</button>
+                <button id="jam-section-riffs" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">{{jam.riffLibrary}}</button>
+                <button id="jam-section-practice-tool" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">{{common.practiceTool}}</button>
               </div>
-              <p class="tone-sharing-share-hint">Find a backing track, pin favourites, and keep a floating YouTube player open while using the rest of the app.</p>
+              <p class="tone-sharing-share-hint">{{jam.findABackingTrackPin}}</p>
             </aside>
             <div class="tone-sharing-main">
               <div class="jam-section-panel active" id="jam-section-panel-backing-tracks">
                 <div class="jam-tab-panel active" id="jam-backing-tab-panel-search">
                   <div class="jam-search-row">
-                    <input type="text" id="jam-search-input" placeholder="Search by artist, song, key, or style…" />
-                    <button id="jam-search-button" type="button">Search</button>
+                    <input type="text" id="jam-search-input" placeholder="{{jam.searchByArtistSongKey}}" />
+                    <button id="jam-search-button" type="button">{{common.search}}</button>
                   </div>
                   <div class="jam-results" id="jam-results"></div>
                 </div>
@@ -30,30 +30,30 @@
                 <div class="scale-guide" id="scale-guide">
                   <!-- Row 1: what kind of thing, and the actions on it. The instrument (tuning,
                        capo, hand) is set once, so it folds into the button at the end. -->
-                  <div class="sg-tabs" role="group" aria-label="Scales, chords or arpeggios">
-                    <button type="button" class="sg-tab" data-sg-mode="scale">Scales</button>
-                    <button type="button" class="sg-tab" data-sg-mode="chord">Chords</button>
-                    <button type="button" class="sg-tab" data-sg-mode="arpeggio">Arpeggios</button>
+                  <div class="sg-tabs" role="group" aria-label="{{jam.scalesChordsOrArpeggios}}">
+                    <button type="button" class="sg-tab" data-sg-mode="scale">{{common.scales}}</button>
+                    <button type="button" class="sg-tab" data-sg-mode="chord">{{common.chords}}</button>
+                    <button type="button" class="sg-tab" data-sg-mode="arpeggio">{{common.arpeggios}}</button>
                     <span class="sg-live" id="sg-live" hidden></span>
                     <span class="sg-actions">
-                      <button type="button" class="sg-listen sg-play" id="sg-play" data-sg-play aria-pressed="false" disabled title="Pick a position to hear it">Play</button>
-                      <input type="range" class="sg-volume" id="sg-volume" min="0" max="100" step="5" value="100" aria-label="Play volume" title="How loud Play's guitar is going into the preset, like its volume knob" />
+                      <button type="button" class="sg-listen sg-play" id="sg-play" data-sg-play aria-pressed="false" disabled title="{{scaleGuide.pickAPositionToHear}}">{{common.play}}</button>
+                      <input type="range" class="sg-volume" id="sg-volume" min="0" max="100" step="5" value="100" aria-label="{{common.playVolume}}" title="{{jam.howLoudPlaysGuitarIs}}" />
                       <details class="sg-setup" id="sg-setup">
-                        <summary class="sg-setup-button" title="Instrument: tuning, capo and hand">
+                        <summary class="sg-setup-button" title="{{jam.instrumentTuningCapoAndHand}}">
                           <ssg-icon name="ui-instrument" class="sg-setup-icon"></ssg-icon>
                           <span id="sg-title"></span>
                         </summary>
                         <div class="sg-setup-panel">
                           <span class="sg-field">
-                            <label class="sg-label" for="sg-tuning">Tuning</label>
+                            <label class="sg-label" for="sg-tuning">{{jam.tuning}}</label>
                             <select class="sg-select" id="sg-tuning"></select>
                           </span>
                           <span class="sg-field">
-                            <label class="sg-label" for="sg-capo">Capo</label>
+                            <label class="sg-label" for="sg-capo">{{common.capo}}</label>
                             <select class="sg-select" id="sg-capo"></select>
                           </span>
-                          <label class="sg-check"><input type="checkbox" id="sg-left-handed" /> Left-handed</label>
-                          <label class="sg-check" title="Listen marks a note everywhere it is on the neck. Off, it marks only the places in the chosen position, and nothing while Play is sounding."><input type="checkbox" id="sg-listen-everywhere" /> Listen marks the whole neck</label>
+                          <label class="sg-check"><input type="checkbox" id="sg-left-handed" /> {{common.leftHanded}}</label>
+                          <label class="sg-check" title="{{jam.listenMarksANoteEverywhere}}"><input type="checkbox" id="sg-listen-everywhere" /> {{jam.listenMarksTheWholeNeck}}</label>
                         </div>
                       </details>
                     </span>
@@ -62,88 +62,88 @@
                     <!-- Row 2: what is showing, and for a progression where you are in it. -->
                     <div class="sg-bar">
                       <span class="sg-inline sg-field-key">
-                        <label class="sg-label" for="sg-key" id="sg-key-label">Key</label>
+                        <label class="sg-label" for="sg-key" id="sg-key-label">{{common.key}}</label>
                         <select class="sg-select sg-select-accent" id="sg-key"></select>
                       </span>
                       <span class="sg-inline sg-field-wide" id="sg-scale-field">
-                        <label class="sg-label" for="sg-scale">Scale</label>
+                        <label class="sg-label" for="sg-scale">{{common.scale}}</label>
                         <select class="sg-select" id="sg-scale"></select>
                       </span>
                       <span class="sg-inline sg-field-wide" id="sg-progression-field" hidden>
-                        <label class="sg-label" for="sg-progression">Play</label>
+                        <label class="sg-label" for="sg-progression">{{common.play}}</label>
                         <select class="sg-select" id="sg-progression"></select>
-                        <button type="button" class="sg-button" id="sg-progression-edit" hidden>Edit</button>
+                        <button type="button" class="sg-button" id="sg-progression-edit" hidden>{{common.edit}}</button>
                       </span>
                       <span class="sg-inline sg-field-wide" id="sg-chord-field" hidden>
-                        <label class="sg-label" for="sg-chord">Chord</label>
+                        <label class="sg-label" for="sg-chord">{{common.chord}}</label>
                         <select class="sg-select" id="sg-chord"></select>
                       </span>
                       <span class="sg-inline sg-inline-group" id="sg-arp-row" hidden>
                         <span class="sg-inline">
-                          <span class="sg-label" id="sg-arp-style-label">Style</span>
+                          <span class="sg-label" id="sg-arp-style-label">{{common.style}}</span>
                           <span class="sg-segmented" role="group" aria-labelledby="sg-arp-style-label">
-                            <button type="button" class="sg-segment" data-sg-arp-style="sweep" title="One pick stroke across the strings, a note or two on each">Sweep</button>
-                            <button type="button" class="sg-segment" data-sg-arp-style="two" title="Two notes on every string, climbing the neck">2 per string</button>
-                            <button type="button" class="sg-segment" data-sg-arp-style="box" title="Every chord tone in one hand position">Box</button>
+                            <button type="button" class="sg-segment" data-sg-arp-style="sweep" title="{{jam.onePickStrokeAcrossThe}}">{{common.sweep}}</button>
+                            <button type="button" class="sg-segment" data-sg-arp-style="two" title="{{jam.twoNotesOnEveryString}}">{{jam.2PerString}}</button>
+                            <button type="button" class="sg-segment" data-sg-arp-style="box" title="{{jam.everyChordToneInOne}}">{{common.box}}</button>
                           </span>
                         </span>
                         <span class="sg-inline" id="sg-arp-strings-field">
-                          <span class="sg-label" id="sg-arp-strings-label">Strings</span>
+                          <span class="sg-label" id="sg-arp-strings-label">{{common.strings}}</span>
                           <span class="sg-segmented" id="sg-arp-strings" role="group" aria-labelledby="sg-arp-strings-label"></span>
                         </span>
                       </span>
                       <span class="sg-inline sg-inline-group sg-controls-steps" id="sg-steps-row" hidden>
-                        <span class="sg-steps" id="sg-steps" role="group" aria-label="Chords of the progression"></span>
+                        <span class="sg-steps" id="sg-steps" role="group" aria-label="{{jam.chordsOfTheProgression}}"></span>
                         <span class="sg-step-buttons">
-                          <button type="button" class="sg-button sg-button-icon" data-sg-step="prev" title="Back one chord (←)" aria-label="Back one chord">◀</button>
-                          <button type="button" class="sg-button sg-button-icon" data-sg-step="next" title="Forward one chord (→)" aria-label="Forward one chord">▶</button>
-                          <button type="button" class="sg-button sg-button-icon" data-sg-step="first" title="Restart from the top" aria-label="Restart from the top">↺</button>
+                          <button type="button" class="sg-button sg-button-icon" data-sg-step="prev" title="{{jam.backOneChord}}" aria-label="{{jam.backOneChord2}}">◀</button>
+                          <button type="button" class="sg-button sg-button-icon" data-sg-step="next" title="{{jam.forwardOneChord}}" aria-label="{{jam.forwardOneChord2}}">▶</button>
+                          <button type="button" class="sg-button sg-button-icon" data-sg-step="first" title="{{jam.restartFromTheTop}}" aria-label="{{jam.restartFromTheTop}}">↺</button>
                         </span>
                         <span class="sg-round" id="sg-round" hidden></span>
                       </span>
                     </div>
                     <div class="sg-card sg-editor" id="sg-editor" hidden>
                       <span class="sg-field">
-                        <label class="sg-label" for="sg-editor-name">Name</label>
-                        <input class="sg-input" id="sg-editor-name" maxlength="40" spellcheck="false" placeholder="My progression" />
+                        <label class="sg-label" for="sg-editor-name">{{common.name}}</label>
+                        <input class="sg-input" id="sg-editor-name" maxlength="40" spellcheck="false" placeholder="{{common.myProgression}}" />
                       </span>
                       <span class="sg-field sg-editor-chords-field">
-                        <span class="sg-label">Chords</span>
+                        <span class="sg-label">{{common.chords}}</span>
                         <span class="sg-editor-chords" id="sg-editor-chords"></span>
                       </span>
                       <span class="sg-field">
-                        <label class="sg-label" for="sg-editor-degree">Add a chord</label>
+                        <label class="sg-label" for="sg-editor-degree">{{jam.addAChord}}</label>
                         <span class="sg-field-row">
-                          <select class="sg-select" id="sg-editor-degree" aria-label="Degree"></select>
-                          <select class="sg-select" id="sg-editor-quality" aria-label="Quality"></select>
-                          <button type="button" class="sg-button" id="sg-editor-add">Add</button>
+                          <select class="sg-select" id="sg-editor-degree" aria-label="{{common.degree}}"></select>
+                          <select class="sg-select" id="sg-editor-quality" aria-label="{{common.quality}}"></select>
+                          <button type="button" class="sg-button" id="sg-editor-add">{{common.add}}</button>
                         </span>
                       </span>
                       <span class="sg-editor-actions">
-                        <button type="button" class="sg-button sg-button-primary" id="sg-editor-save">Save</button>
-                        <button type="button" class="sg-button" id="sg-editor-cancel">Cancel</button>
-                        <button type="button" class="sg-button sg-button-danger" id="sg-editor-delete" hidden>Delete</button>
+                        <button type="button" class="sg-button sg-button-primary" id="sg-editor-save">{{common.save}}</button>
+                        <button type="button" class="sg-button" id="sg-editor-cancel">{{common.cancel}}</button>
+                        <button type="button" class="sg-button sg-button-danger" id="sg-editor-delete" hidden>{{common.delete}}</button>
                       </span>
                     </div>
                     <!-- Row 3, on the neck: which part of it shows, and what the dots say. -->
                     <div class="sg-bar sg-bar-neck">
                       <span class="sg-inline">
-                        <span class="sg-label" id="sg-position-label">Position</span>
+                        <span class="sg-label" id="sg-position-label">{{common.position}}</span>
                         <span class="sg-segmented" id="sg-positions" role="group" aria-labelledby="sg-position-label"></span>
                       </span>
                       <span class="sg-inline sg-bar-end">
-                        <span class="sg-label" id="sg-labels-label">Dots</span>
+                        <span class="sg-label" id="sg-labels-label">{{common.dots}}</span>
                         <span class="sg-segmented" role="group" aria-labelledby="sg-labels-label">
-                          <button type="button" class="sg-segment" data-sg-labels="name">Notes</button>
-                          <button type="button" class="sg-segment" data-sg-labels="interval">Intervals</button>
-                          <button type="button" class="sg-segment" data-sg-labels="degree">Degrees</button>
-                          <button type="button" class="sg-segment" data-sg-labels="order" data-sg-labels-arp hidden title="The order the run plays its notes">Order</button>
-                          <button type="button" class="sg-segment" data-sg-labels="finger" data-sg-labels-arp hidden title="Which finger plays each note">Fingers</button>
+                          <button type="button" class="sg-segment" data-sg-labels="name">{{common.notes}}</button>
+                          <button type="button" class="sg-segment" data-sg-labels="interval">{{common.intervals}}</button>
+                          <button type="button" class="sg-segment" data-sg-labels="degree">{{common.degrees}}</button>
+                          <button type="button" class="sg-segment" data-sg-labels="order" data-sg-labels-arp hidden title="{{jam.theOrderTheRunPlays}}">{{common.order}}</button>
+                          <button type="button" class="sg-segment" data-sg-labels="finger" data-sg-labels-arp hidden title="{{jam.whichFingerPlaysEachNote}}">{{common.fingers}}</button>
                         </span>
                       </span>
                     </div>
                   </div>
-                  <div class="sg-neck" id="sg-neck"><p class="sg-note">Loading the neck…</p></div>
+                  <div class="sg-neck" id="sg-neck"><p class="sg-note">{{jam.loadingTheNeck}}</p></div>
                   <div class="sg-card sg-arp-tab" id="sg-arp-tab" hidden></div>
                   <div class="sg-chord-row" id="sg-chord-row" hidden>
                     <div class="sg-boxes" id="sg-boxes" hidden></div>
@@ -153,31 +153,31 @@
                     <div class="sg-summary-main" id="sg-summary-main">
                       <span class="sg-root-badge" id="sg-root-badge" aria-hidden="true"></span>
                       <span class="sg-summary-text">
-                        <span class="sg-label" id="sg-summary-label">Scale</span>
+                        <span class="sg-label" id="sg-summary-label">{{common.scale}}</span>
                         <span class="sg-summary-name" id="sg-summary-name"></span>
                         <span class="sg-summary-notes" id="sg-tones"></span>
                       </span>
                     </div>
                     <div class="sg-summary-section">
-                      <span class="sg-label" id="sg-info-label">Chords</span>
+                      <span class="sg-label" id="sg-info-label">{{common.chords}}</span>
                       <div class="sg-info" id="sg-info"></div>
                       <!-- The chord wheel (ts/scaleGuide/chordWheel.ts): what LISTEN hears, note by note,
                            and the ring a strum must fill to land. -->
                       <div class="sg-ear" id="sg-ear" hidden>
-                        <svg class="sg-wheel" id="sg-wheel" viewBox="-52 -52 104 104" role="img" aria-label="Chord wheel: the notes heard, the chord's own labelled. Fill the centre to the dashed ring and the chord lands."></svg>
-                        <p class="sg-ear-hint">Fill the ring with the chord's notes. It tightens as chords land and eases off when they don't.</p>
+                        <svg class="sg-wheel" id="sg-wheel" viewBox="-52 -52 104 104" role="img" aria-label="{{jam.chordWheelTheNotesHeard}}"></svg>
+                        <p class="sg-ear-hint">{{jam.fillTheRingWithThe}}</p>
                       </div>
                     </div>
                     <!-- What LISTEN hears whatever is showing (ts/scaleGuide/heardView.ts): the chord in
                          Chords, the likely key everywhere. Hidden until something is heard. -->
                     <div class="sg-summary-section sg-heard" id="sg-heard" hidden>
-                      <span class="sg-label">Heard</span>
+                      <span class="sg-label">{{common.heard}}</span>
                       <div class="sg-heard-body" id="sg-heard-body" aria-live="polite"></div>
                     </div>
                     <div class="sg-summary-section sg-reference">
                       <ssg-icon name="ui-fretboard" class="sg-reference-icon"></ssg-icon>
                       <span>
-                        <span class="sg-label">Quick reference</span>
+                        <span class="sg-label">{{common.quickReference}}</span>
                         <span class="sg-reference-text" id="sg-reference"></span>
                       </span>
                     </div>
@@ -188,46 +188,46 @@
                 <div class="jam-riff-panel">
                   <div class="riff-library-header">
                     <div class="riff-library-title-group">
-                      <h3>Riff Library</h3>
+                      <h3>{{jam.riffLibrary}}</h3>
                       <span class="riff-library-count" id="riff-library-count"></span>
                     </div>
                     <div class="riff-library-header-actions">
                       <button id="riff-open-capture-modal" type="button" class="riff-header-btn riff-header-btn-primary">
                         <ssg-icon name="ui-record" width="14" height="14"></ssg-icon>
-                        <span>New Riff</span>
+                        <span>{{common.newRiff}}</span>
                       </button>
-                      <button id="riff-import-file-btn" type="button" class="riff-header-btn" title="Import WAV, AIFF, or MP3 into a new riff take">
+                      <button id="riff-import-file-btn" type="button" class="riff-header-btn" title="{{jam.importWavAiffOrMp3}}">
                         <ssg-icon name="ui-folder" width="14" height="14"></ssg-icon>
-                        <span>Import</span>
+                        <span>{{common.import2}}</span>
                       </button>
                       <input type="file" id="riff-import-file-input" accept=".wav,.aif,.aiff,.mp3,audio/wav,audio/aiff,audio/mpeg" hidden />
-                      <button id="riff-library-refresh-btn" type="button" class="riff-header-btn riff-header-btn-icon" title="Refresh library" aria-label="Refresh library">
+                      <button id="riff-library-refresh-btn" type="button" class="riff-header-btn riff-header-btn-icon" title="{{jam.refreshLibrary}}" aria-label="{{jam.refreshLibrary}}">
                         <ssg-icon name="ui-refresh" width="14" height="14"></ssg-icon>
                       </button>
                     </div>
                   </div>
 
                   <div class="riff-library-toolbar">
-                    <input type="text" id="riff-library-search" class="riff-library-search" placeholder="Search riffs, tags, notes…" aria-label="Search riffs" />
-                    <button class="btn btn-secondary models-menu-btn riff-tags-btn" id="riff-library-tags-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Filter by tag">
-                      <span class="models-menu-btn-label">Tags</span>
+                    <input type="text" id="riff-library-search" class="riff-library-search" placeholder="{{jam.searchRiffsTagsNotes}}" aria-label="{{jam.searchRiffs}}" />
+                    <button class="btn btn-secondary models-menu-btn riff-tags-btn" id="riff-library-tags-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="{{library.filterByTag}}">
+                      <span class="models-menu-btn-label">{{common.tags}}</span>
                       <span class="models-count-badge" id="riff-library-tags-count" hidden></span>
                     </button>
-                    <div class="riff-filter-group" id="riff-filter-group" role="group" aria-label="Filter riffs">
-                      <button type="button" class="riff-filter-pill active" data-riff-filter="all" aria-pressed="true">All</button>
-                      <button type="button" class="riff-filter-pill" data-riff-filter="favorites" aria-pressed="false">Favourites</button>
-                      <button type="button" class="riff-filter-pill" data-riff-filter="unused" aria-pressed="false">Unused</button>
+                    <div class="riff-filter-group" id="riff-filter-group" role="group" aria-label="{{jam.filterRiffs}}">
+                      <button type="button" class="riff-filter-pill active" data-riff-filter="all" aria-pressed="true">{{common.all}}</button>
+                      <button type="button" class="riff-filter-pill" data-riff-filter="favorites" aria-pressed="false">{{common.favourites}}</button>
+                      <button type="button" class="riff-filter-pill" data-riff-filter="unused" aria-pressed="false">{{common.unused}}</button>
                     </div>
-                    <label class="riff-use-preset-toggle" title="Switch to the riff's saved preset when playing from the Riff Library">
+                    <label class="riff-use-preset-toggle" title="{{jam.switchToTheRiffsSaved}}">
                       <input type="checkbox" id="riff-library-use-preset" />
-                      <span>Use Riff Preset</span>
+                      <span>{{jam.useRiffPreset}}</span>
                     </label>
                   </div>
 
                   <div class="models-chips riff-library-chips" id="riff-library-chips" hidden></div>
 
                   <p class="riff-library-hint">
-                    Tip: Star (favourite) a riff to make it available in the Demo Audio selector when previewing presets.
+                    {{jam.tipStarFavouriteARiff}}
                   </p>
 
                   <div class="riff-library-list" id="riff-library-list">
@@ -240,19 +240,19 @@
                   <div class="settings-section practice-tool-header">
                     <div class="practice-tool-titlebar">
                       <div class="practice-tool-project-recall">
-                        <h3>Practice Tool</h3>
-                        <select id="practice-tool-project-select" class="practice-tool-project-select" aria-label="Saved projects">
-                          <option value="">No saved projects</option>
+                        <h3>{{common.practiceTool}}</h3>
+                        <select id="practice-tool-project-select" class="practice-tool-project-select" aria-label="{{common.savedProjects}}">
+                          <option value="">{{jam.noSavedProjects}}</option>
                         </select>
-                        <button id="practice-tool-project-delete" type="button" class="secondary" title="Delete the selected project" disabled>Delete</button>
+                        <button id="practice-tool-project-delete" type="button" class="secondary" title="{{jam.deleteTheSelectedProject}}" disabled>{{common.delete}}</button>
                       </div>
                       <div class="practice-tool-project-save-group">
-                        <input type="text" id="practice-tool-project-name" class="practice-tool-project-name" placeholder="Project name" aria-label="Project name" />
-                        <label class="practice-tool-project-preset-toggle" title="Also save the currently selected preset, and reload it with the project">
+                        <input type="text" id="practice-tool-project-name" class="practice-tool-project-name" placeholder="{{common.projectName}}" aria-label="{{common.projectName}}" />
+                        <label class="practice-tool-project-preset-toggle" title="{{jam.alsoSaveTheCurrentlySelected}}">
                           <input type="checkbox" id="practice-tool-project-include-preset" />
-                          <span>Preset</span>
+                          <span>{{common.preset}}</span>
                         </label>
-                        <button id="practice-tool-project-save" type="button" class="secondary" disabled>Save</button>
+                        <button id="practice-tool-project-save" type="button" class="secondary" disabled>{{common.save}}</button>
                       </div>
                     </div>
                     <div class="settings-hint practice-tool-project-hint" id="practice-tool-project-hint"></div>
@@ -263,65 +263,65 @@
                   <div class="settings-section practice-tool-stage">
                     <div class="practice-tool-waveform-wrap" id="practice-tool-waveform-wrap">
                       <canvas id="practice-tool-waveform" class="practice-tool-waveform waveform-range" tabindex="0"></canvas>
-                      <div class="practice-tool-file-info" id="practice-tool-file-info">No file loaded</div>
-                      <button id="practice-tool-browse-btn" class="practice-tool-browse-btn" type="button">Browse File…</button>
-                      <button id="practice-tool-add-loop-btn" class="practice-tool-add-loop-btn" type="button" hidden>+ Add Loop</button>
+                      <div class="practice-tool-file-info" id="practice-tool-file-info">{{jam.noFileLoaded}}</div>
+                      <button id="practice-tool-browse-btn" class="practice-tool-browse-btn" type="button">{{common.browseFile}}</button>
+                      <button id="practice-tool-add-loop-btn" class="practice-tool-add-loop-btn" type="button" hidden>{{common.addLoop}}</button>
                     </div>
                     <datalist id="practice-tool-loop-name-templates"></datalist>
 
                     <div class="practice-tool-transport-bar">
                       <div class="practice-tool-transport-cluster">
-                        <button id="practice-tool-play-pause" type="button" class="practice-tool-play-hero" aria-label="Play" title="Play / Pause (Space)" disabled>▶</button>
-                        <button id="practice-tool-stop" type="button" class="practice-tool-transport-btn" aria-label="Stop" title="Stop" disabled>■</button>
-                        <button id="practice-tool-jump-back" type="button" class="practice-tool-transport-btn" title="Jump back to loop start or last click (R)" aria-label="Jump back" disabled>⏮</button>
-                        <span class="practice-tool-clock" id="practice-tool-clock" aria-label="Playback time">0:00 <span class="practice-tool-clock-sep">/</span> 0:00</span>
+                        <button id="practice-tool-play-pause" type="button" class="practice-tool-play-hero" aria-label="{{common.play}}" title="{{jam.playPauseSpace}}" disabled>▶</button>
+                        <button id="practice-tool-stop" type="button" class="practice-tool-transport-btn" aria-label="{{common.stop}}" title="{{common.stop}}" disabled>■</button>
+                        <button id="practice-tool-jump-back" type="button" class="practice-tool-transport-btn" title="{{jam.jumpBackToLoopStart}}" aria-label="{{common.jumpBack}}" disabled>⏮</button>
+                        <span class="practice-tool-clock" id="practice-tool-clock" aria-label="{{jam.playbackTime}}">0:00 <span class="practice-tool-clock-sep">/</span> 0:00</span>
                         <span class="practice-tool-loop-pill" id="practice-tool-loop-pill" hidden>
                           <span class="practice-tool-loop-status" id="practice-tool-loop-status"></span>
-                          <button id="practice-tool-loop-clear" type="button" class="practice-tool-loop-clear-btn" title="Stop looping this section (Esc)" aria-label="Exit active loop">✕</button>
+                          <button id="practice-tool-loop-clear" type="button" class="practice-tool-loop-clear-btn" title="{{jam.stopLoopingThisSectionEsc}}" aria-label="{{jam.exitActiveLoop}}">✕</button>
                         </span>
                       </div>
 
                       <div class="practice-tool-quick-controls">
                         <div class="practice-tool-speed-group">
-                          <div class="practice-tool-compact-fader" title="Independent playback speed — double-click slider to reset ([ / ] to step)">
-                            <label for="practice-tool-speed">Speed</label>
+                          <div class="practice-tool-compact-fader" title="{{jam.independentPlaybackSpeedDoubleClick}}">
+                            <label for="practice-tool-speed">{{jam.speed}}</label>
                             <input type="range" id="practice-tool-speed" class="practice-tool-fader-slider" min="0" max="1000" step="1" value="500" />
-                            <input type="text" id="practice-tool-speed-value" class="practice-tool-slider-value" value="100%" inputmode="decimal" aria-label="Speed value" />
+                            <input type="text" id="practice-tool-speed-value" class="practice-tool-slider-value" value="100%" inputmode="decimal" aria-label="{{jam.speedValue}}" />
                           </div>
-                          <div class="practice-tool-speed-presets" role="group" aria-label="Quick speed presets">
-                            <button type="button" class="practice-tool-speed-chip" data-speed-preset="0.5" title="Set speed to 50%">50%</button>
-                            <button type="button" class="practice-tool-speed-chip" data-speed-preset="0.75" title="Set speed to 75%">75%</button>
-                            <button type="button" class="practice-tool-speed-chip" data-speed-preset="0.85" title="Set speed to 85%">85%</button>
-                            <button type="button" class="practice-tool-speed-chip is-active" data-speed-preset="1" title="Reset speed to 100%">100%</button>
+                          <div class="practice-tool-speed-presets" role="group" aria-label="{{jam.quickSpeedPresets}}">
+                            <button type="button" class="practice-tool-speed-chip" data-speed-preset="0.5" title="{{jam.setSpeedTo50}}">50%</button>
+                            <button type="button" class="practice-tool-speed-chip" data-speed-preset="0.75" title="{{jam.setSpeedTo75}}">75%</button>
+                            <button type="button" class="practice-tool-speed-chip" data-speed-preset="0.85" title="{{jam.setSpeedTo85}}">85%</button>
+                            <button type="button" class="practice-tool-speed-chip is-active" data-speed-preset="1" title="{{jam.resetSpeedTo100}}">100%</button>
                           </div>
                         </div>
-                        <div class="practice-tool-compact-fader" title="Independent pitch shift — double-click slider to reset">
-                          <label for="practice-tool-pitch">Pitch</label>
+                        <div class="practice-tool-compact-fader" title="{{jam.independentPitchShiftDoubleClick}}">
+                          <label for="practice-tool-pitch">{{jam.pitch}}</label>
                           <input type="range" id="practice-tool-pitch" class="practice-tool-fader-slider" min="0" max="1000" step="1" value="500" />
-                          <input type="text" id="practice-tool-pitch-value" class="practice-tool-slider-value" value="0.0 st" inputmode="decimal" aria-label="Pitch value" />
+                          <input type="text" id="practice-tool-pitch-value" class="practice-tool-slider-value" value="0.0 st" inputmode="decimal" aria-label="{{jam.pitchValue}}" />
                         </div>
                         <div class="practice-tool-mix-anchor">
-                          <button id="practice-tool-mix-btn" type="button" class="practice-tool-mix-btn" aria-expanded="false" aria-controls="practice-tool-mix-popover" title="Backing track Volume, Balance and EQ">
+                          <button id="practice-tool-mix-btn" type="button" class="practice-tool-mix-btn" aria-expanded="false" aria-controls="practice-tool-mix-popover" title="{{jam.backingTrackVolumeBalanceAnd}}">
                             <ssg-icon name="ui-faders" class="practice-tool-btn-icon"></ssg-icon>
-                            <span>Mix</span>
+                            <span>{{common.mix}}</span>
                             <span class="practice-tool-mix-dot" id="practice-tool-mix-dot" hidden aria-hidden="true"></span>
                           </button>
-                          <div class="practice-tool-mix-popover" id="practice-tool-mix-popover" role="dialog" aria-label="Track mix and EQ" hidden>
+                          <div class="practice-tool-mix-popover" id="practice-tool-mix-popover" role="dialog" aria-label="{{jam.trackMixAndEq}}" hidden>
                             <div class="practice-tool-mix-popover-header">
-                              <span>Track Mix</span>
-                              <button id="practice-tool-eq-btn" type="button" class="practice-tool-eq-btn" title="Backing track EQ">EQ…</button>
+                              <span>{{jam.trackMix}}</span>
+                              <button id="practice-tool-eq-btn" type="button" class="practice-tool-eq-btn" title="{{jam.backingTrackEq}}">{{jam.eq}}</button>
                             </div>
                             <div class="practice-tool-slider-row">
-                              <label for="practice-tool-volume">Volume</label>
+                              <label for="practice-tool-volume">{{common.volume}}</label>
                               <input type="range" id="practice-tool-volume" class="practice-tool-fader-slider" min="0" max="1000" step="1" value="500" />
                               <input type="text" id="practice-tool-volume-value" class="practice-tool-slider-value" value="100%" inputmode="decimal" />
                             </div>
                             <div class="practice-tool-slider-row">
-                              <label for="practice-tool-balance">Balance</label>
+                              <label for="practice-tool-balance">{{common.balance}}</label>
                               <input type="range" id="practice-tool-balance" class="practice-tool-fader-slider" min="0" max="1000" step="1" value="500" />
                               <input type="text" id="practice-tool-balance-value" class="practice-tool-slider-value" value="C" />
                             </div>
-                            <div class="settings-hint practice-tool-mix-hint">Double-click any slider to reset.</div>
+                            <div class="settings-hint practice-tool-mix-hint">{{jam.doubleClickAnySliderTo}}</div>
                           </div>
                         </div>
                       </div>
@@ -330,25 +330,25 @@
 
                   <!-- Supporting workspace tabs: Loops (default) | Tablature | Stems & Beat | Links -->
                   <div class="settings-section practice-tool-workspace">
-                    <div class="practice-tool-subtabs" role="tablist" aria-label="Practice Tool sections">
+                    <div class="practice-tool-subtabs" role="tablist" aria-label="{{jam.practiceToolSections}}">
                       <button id="practice-tool-subtab-loops" type="button" class="practice-tool-subtab is-active" role="tab" aria-selected="true" aria-controls="practice-tool-tabpanel-loops" data-practice-tab="loops">
                         <ssg-icon name="ui-loop-region" class="practice-tool-btn-icon"></ssg-icon>
-                        <span>Loops</span>
+                        <span>{{common.loops}}</span>
                         <span class="practice-tool-subtab-badge" id="practice-tool-tab-badge-loops" hidden></span>
                       </button>
                       <button id="practice-tool-subtab-tab" type="button" class="practice-tool-subtab" role="tab" aria-selected="false" aria-controls="practice-tool-tabpanel-tab" data-practice-tab="tab">
                         <ssg-icon name="ui-tab-staff" class="practice-tool-btn-icon"></ssg-icon>
-                        <span>Tablature</span>
+                        <span>{{common.tablature}}</span>
                         <span class="practice-tool-subtab-dot" id="practice-tool-tab-badge-tab" hidden aria-hidden="true"></span>
                       </button>
                       <button id="practice-tool-subtab-stems" type="button" class="practice-tool-subtab" role="tab" aria-selected="false" aria-controls="practice-tool-tabpanel-stems" data-practice-tab="stems" hidden>
                         <ssg-icon name="ui-stems" class="practice-tool-btn-icon"></ssg-icon>
-                        <span>Stems &amp; Beat</span>
+                        <span>{{common.stemsBeat}}</span>
                         <span class="practice-tool-subtab-dot" id="practice-tool-tab-badge-stems" hidden aria-hidden="true"></span>
                       </button>
                       <button id="practice-tool-subtab-links" type="button" class="practice-tool-subtab" role="tab" aria-selected="false" aria-controls="practice-tool-tabpanel-links" data-practice-tab="links">
                         <ssg-icon name="ui-link" class="practice-tool-btn-icon"></ssg-icon>
-                        <span>Links</span>
+                        <span>{{common.links}}</span>
                         <span class="practice-tool-subtab-badge" id="practice-tool-tab-badge-links" hidden></span>
                       </button>
                     </div>
@@ -356,8 +356,8 @@
                     <!-- Tab 1: Loops (primary) -->
                     <div class="practice-tool-tabpanel" id="practice-tool-tabpanel-loops" role="tabpanel" aria-labelledby="practice-tool-subtab-loops">
                       <div class="practice-tool-loop-list-header">
-                        <span class="settings-hint practice-tool-loop-hint">Drag on the waveform to mark a loop, or click a row to focus it.</span>
-                        <button id="practice-tool-new-loop-btn" type="button" class="secondary">+ New Loop</button>
+                        <span class="settings-hint practice-tool-loop-hint">{{jam.dragOnTheWaveformTo}}</span>
+                        <button id="practice-tool-new-loop-btn" type="button" class="secondary">{{common.newLoop}}</button>
                       </div>
                       <div class="results equipment-library-results practice-tool-loop-list" id="practice-tool-loop-list">
                         <!-- Loop entries rendered by JS -->
@@ -368,33 +368,33 @@
                     <div class="practice-tool-tabpanel" id="practice-tool-tabpanel-tab" role="tabpanel" aria-labelledby="practice-tool-subtab-tab" hidden>
                       <div class="practice-tool-tab-section" id="practice-tool-tab-section">
                         <div class="practice-tool-tab-toolbar">
-                          <button id="practice-tool-tab-open" type="button" class="secondary" title="Open a Guitar Pro, MusicXML, Capella or alphaTex file">Open Tab…</button>
-                          <select id="practice-tool-tab-track" class="practice-tool-tab-select" aria-label="Track shown" hidden></select>
-                          <select id="practice-tool-tab-staves" class="practice-tool-tab-select" aria-label="Notation shown" hidden>
-                            <option value="tab">Tab</option>
-                            <option value="scoretab">Notation + Tab</option>
-                            <option value="score">Notation</option>
+                          <button id="practice-tool-tab-open" type="button" class="secondary" title="{{jam.openAGuitarProMusicxml}}">{{common.openTab}}</button>
+                          <select id="practice-tool-tab-track" class="practice-tool-tab-select" aria-label="{{jam.trackShown}}" hidden></select>
+                          <select id="practice-tool-tab-staves" class="practice-tool-tab-select" aria-label="{{jam.notationShown}}" hidden>
+                            <option value="tab">{{common.tab}}</option>
+                            <option value="scoretab">{{common.notationTab}}</option>
+                            <option value="score">{{common.notation}}</option>
                           </select>
                           <span class="practice-tool-tab-divider" aria-hidden="true"></span>
-                          <label class="practice-tool-tab-label" for="practice-tool-tab-reference">Sync to</label>
+                          <label class="practice-tool-tab-label" for="practice-tool-tab-reference">{{jam.syncTo}}</label>
                           <select id="practice-tool-tab-reference" class="practice-tool-tab-select">
-                            <option value="track">Backing track</option>
-                            <option value="youtube">YouTube video</option>
+                            <option value="track">{{common.backingTrack}}</option>
+                            <option value="youtube">{{common.youtubeVideo}}</option>
                           </select>
-                          <input type="text" id="practice-tool-tab-youtube-url" class="practice-tool-tab-youtube-url" placeholder="Paste a YouTube link" aria-label="YouTube link" inputmode="url" spellcheck="false" hidden />
-                          <button id="practice-tool-tab-youtube-load" type="button" class="secondary" hidden>Load Video</button>
+                          <input type="text" id="practice-tool-tab-youtube-url" class="practice-tool-tab-youtube-url" placeholder="{{jam.pasteAYoutubeLink}}" aria-label="{{jam.youtubeLink}}" inputmode="url" spellcheck="false" hidden />
+                          <button id="practice-tool-tab-youtube-load" type="button" class="secondary" hidden>{{jam.loadVideo}}</button>
                           <span class="practice-tool-tab-spacer"></span>
-                          <button id="practice-tool-tab-sync-toggle" type="button" class="secondary" aria-pressed="false" title="Mark where bars start in the reference" disabled>Edit Sync</button>
-                          <button id="practice-tool-tab-close" type="button" class="practice-tool-transport-btn practice-tool-tab-close" title="Close the tab" aria-label="Close the tab" hidden>✕</button>
+                          <button id="practice-tool-tab-sync-toggle" type="button" class="secondary" aria-pressed="false" title="{{jam.markWhereBarsStartIn}}" disabled>{{jam.editSync}}</button>
+                          <button id="practice-tool-tab-close" type="button" class="practice-tool-transport-btn practice-tool-tab-close" title="{{jam.closeTheTab}}" aria-label="{{jam.closeTheTab}}" hidden>✕</button>
                         </div>
                         <div class="practice-tool-tab-sync-bar" id="practice-tool-tab-sync-bar" hidden>
-                          <button id="practice-tool-tab-sync-set" type="button" class="secondary practice-tool-tab-sync-set" title="Shortcut: T">Bar starts here</button>
-                          <button id="practice-tool-tab-sync-remove" type="button" class="secondary" title="Remove the sync point on the outlined bar">Remove</button>
+                          <button id="practice-tool-tab-sync-set" type="button" class="secondary practice-tool-tab-sync-set" title="{{jam.shortcutT}}">{{jam.barStartsHere}}</button>
+                          <button id="practice-tool-tab-sync-remove" type="button" class="secondary" title="{{jam.removeTheSyncPointOn}}">{{common.remove}}</button>
                           <span class="practice-tool-tab-divider" aria-hidden="true"></span>
-                          <span class="practice-tool-tab-label">Shift all</span>
-                          <button id="practice-tool-tab-sync-earlier" type="button" class="secondary" title="Move every sync point 10 ms earlier">−10 ms</button>
-                          <button id="practice-tool-tab-sync-later" type="button" class="secondary" title="Move every sync point 10 ms later">+10 ms</button>
-                          <button id="practice-tool-tab-sync-clear" type="button" class="secondary">Clear All</button>
+                          <span class="practice-tool-tab-label">{{jam.shiftAll}}</span>
+                          <button id="practice-tool-tab-sync-earlier" type="button" class="secondary" title="{{jam.moveEverySyncPoint10}}">{{jam.10Ms}}</button>
+                          <button id="practice-tool-tab-sync-later" type="button" class="secondary" title="{{jam.moveEverySyncPoint10Ms}}">{{jam.10Ms2}}</button>
+                          <button id="practice-tool-tab-sync-clear" type="button" class="secondary">{{jam.clearAll}}</button>
                           <span class="practice-tool-tab-sync-status" id="practice-tool-tab-sync-status"></span>
                         </div>
                         <div class="practice-tool-tab-stage" id="practice-tool-tab-stage">
@@ -412,35 +412,35 @@
                       <div class="practice-tool-stems-section" id="practice-tool-stems-section" hidden>
                         <div class="practice-tool-smart-metronome" id="practice-tool-smart-metronome">
                           <div class="practice-tool-stems-header">
-                            <h4>Smart Metronome</h4>
-                            <button id="practice-tool-smart-sync-btn" type="button" class="secondary" aria-pressed="false" disabled>Sync Metronome &amp; FX</button>
+                            <h4>{{common.smartMetronome}}</h4>
+                            <button id="practice-tool-smart-sync-btn" type="button" class="secondary" aria-pressed="false" disabled>{{practice.syncMetronomeFx}}</button>
                           </div>
                           <div class="practice-tool-smart-controls" id="practice-tool-smart-controls">
-                            <span class="practice-tool-smart-readout" id="practice-tool-smart-readout">Load a track to detect BPM &amp; time signature</span>
+                            <span class="practice-tool-smart-readout" id="practice-tool-smart-readout">{{jam.loadATrackToDetect}}</span>
                             <div class="practice-tool-smart-actions" id="practice-tool-smart-actions" hidden>
-                              <button id="practice-tool-smart-half" type="button" class="secondary" title="Halve detected tempo">½×</button>
-                              <button id="practice-tool-smart-double" type="button" class="secondary" title="Double detected tempo">2×</button>
-                              <select id="practice-tool-smart-meter" class="practice-tool-smart-select" aria-label="Time signature">
+                              <button id="practice-tool-smart-half" type="button" class="secondary" title="{{jam.halveDetectedTempo}}">½×</button>
+                              <button id="practice-tool-smart-double" type="button" class="secondary" title="{{jam.doubleDetectedTempo}}">2×</button>
+                              <select id="practice-tool-smart-meter" class="practice-tool-smart-select" aria-label="{{common.timeSignature2}}">
                                 <option value="4/4">4/4</option>
                                 <option value="3/4">3/4</option>
                                 <option value="6/8">6/8</option>
                                 <option value="5/4">5/4</option>
                                 <option value="7/8">7/8</option>
                               </select>
-                              <button id="practice-tool-smart-nudge-back" type="button" class="secondary" title="Shift beat 1 earlier by 1 beat">−1 Beat</button>
-                              <button id="practice-tool-smart-nudge-fwd" type="button" class="secondary" title="Shift beat 1 later by 1 beat">+1 Beat</button>
-                              <button id="practice-tool-smart-reanalyze" type="button" class="secondary" title="Re-analyze BPM and downbeat">Re-detect</button>
+                              <button id="practice-tool-smart-nudge-back" type="button" class="secondary" title="{{jam.shiftBeat1EarlierBy}}">{{jam.1Beat}}</button>
+                              <button id="practice-tool-smart-nudge-fwd" type="button" class="secondary" title="{{jam.shiftBeat1LaterBy}}">{{common.1Beat}}</button>
+                              <button id="practice-tool-smart-reanalyze" type="button" class="secondary" title="{{jam.reAnalyzeBpmAndDownbeat}}">{{common.reDetect}}</button>
                             </div>
                           </div>
                         </div>
 
                         <div class="practice-tool-stems-block" id="practice-tool-stems-block">
                           <div class="practice-tool-stems-header">
-                            <h4>Stem Separation &amp; Mixer</h4>
+                            <h4>{{jam.stemSeparationMixer}}</h4>
                             <div class="practice-tool-stems-header-actions">
-                              <button id="practice-tool-stems-split-btn" type="button" class="secondary" disabled>Split into 6 Stems</button>
-                              <button id="practice-tool-stems-cancel-btn" type="button" class="secondary" hidden>Cancel</button>
-                              <button id="practice-tool-stems-reset-btn" type="button" class="secondary" hidden>Reset Mix</button>
+                              <button id="practice-tool-stems-split-btn" type="button" class="secondary" disabled>{{jam.splitInto6Stems}}</button>
+                              <button id="practice-tool-stems-cancel-btn" type="button" class="secondary" hidden>{{common.cancel}}</button>
+                              <button id="practice-tool-stems-reset-btn" type="button" class="secondary" hidden>{{common.resetMix}}</button>
                             </div>
                           </div>
                           <div class="practice-tool-stems-progress" id="practice-tool-stems-progress" hidden>
@@ -449,18 +449,18 @@
                             </div>
                             <div class="settings-hint practice-tool-stems-stage" id="practice-tool-stems-stage"></div>
                           </div>
-                          <div class="practice-tool-stems-presets" id="practice-tool-stems-presets" role="group" aria-label="Quick guitar mix presets" hidden>
-                            <span class="practice-tool-stems-presets-label">Quick Mix:</span>
-                            <button type="button" class="practice-tool-stem-preset-btn" data-stem-preset="no-guitar" title="Mute Guitar stem so you can play along">Play Along (No Guitar)</button>
-                            <button type="button" class="practice-tool-stem-preset-btn" data-stem-preset="guitar-only" title="Solo Guitar stem to hear and learn the part">Isolate Guitar</button>
-                            <button type="button" class="practice-tool-stem-preset-btn" data-stem-preset="rhythm" title="Drums + Bass backing track only">Drums &amp; Bass</button>
-                            <button type="button" class="practice-tool-stem-preset-btn" data-stem-preset="full" title="Restore all 6 stems to 100%">Full Mix</button>
+                          <div class="practice-tool-stems-presets" id="practice-tool-stems-presets" role="group" aria-label="{{jam.quickGuitarMixPresets}}" hidden>
+                            <span class="practice-tool-stems-presets-label">{{common.quickMix}}</span>
+                            <button type="button" class="practice-tool-stem-preset-btn" data-stem-preset="no-guitar" title="{{jam.muteGuitarStemSoYou}}">{{jam.playAlongNoGuitar}}</button>
+                            <button type="button" class="practice-tool-stem-preset-btn" data-stem-preset="guitar-only" title="{{jam.soloGuitarStemToHear}}">{{common.isolateGuitar}}</button>
+                            <button type="button" class="practice-tool-stem-preset-btn" data-stem-preset="rhythm" title="{{jam.drumsBassBackingTrackOnly}}">{{common.drumsBass}}</button>
+                            <button type="button" class="practice-tool-stem-preset-btn" data-stem-preset="full" title="{{jam.restoreAll6StemsTo}}">{{common.fullMix}}</button>
                           </div>
                           <div class="practice-tool-stem-mixer" id="practice-tool-stem-mixer" hidden>
                             <!-- 6 stem mixer channels rendered by practiceTool/stems.ts -->
                           </div>
                           <div class="settings-hint practice-tool-stems-hint" id="practice-tool-stems-hint">
-                            Splits the loaded backing track locally into Guitar, Drums, Bass, Vocals, Piano, and Other (~55 MB one-time model download).
+                            {{practice.splitsTheLoadedBackingTrack}}
                           </div>
                         </div>
                       </div>
@@ -473,9 +473,9 @@
                           <!-- Link rows rendered by JS -->
                         </div>
                         <div class="practice-tool-links-add">
-                          <input type="text" id="practice-tool-link-title" class="practice-tool-link-input practice-tool-link-title-input" placeholder="Title (optional)" aria-label="Link title" maxlength="200" disabled />
-                          <input type="text" id="practice-tool-link-url" class="practice-tool-link-input practice-tool-link-url-input" placeholder="https://… e.g. the tablature" aria-label="Link address" inputmode="url" spellcheck="false" disabled />
-                          <button id="practice-tool-link-add" type="button" class="secondary" disabled>Add Link</button>
+                          <input type="text" id="practice-tool-link-title" class="practice-tool-link-input practice-tool-link-title-input" placeholder="{{common.titleOptional}}" aria-label="{{jam.linkTitle}}" maxlength="200" disabled />
+                          <input type="text" id="practice-tool-link-url" class="practice-tool-link-input practice-tool-link-url-input" placeholder="{{jam.httpsEGTheTablature}}" aria-label="{{jam.linkAddress}}" inputmode="url" spellcheck="false" disabled />
+                          <button id="practice-tool-link-add" type="button" class="secondary" disabled>{{common.addLink}}</button>
                         </div>
                         <div class="settings-hint" id="practice-tool-links-hint"></div>
                       </div>

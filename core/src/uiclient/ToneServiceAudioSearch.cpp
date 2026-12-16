@@ -5,6 +5,7 @@
 
 #include "uiclient/ToneService.h"
 
+#include "uiclient/Strings.h"
 #include "util/PathSanitizer.h"
 
 #include <algorithm>
@@ -142,7 +143,7 @@ void ToneService::Tone3000EmbedAudioWav(const std::string& wavBytes, const std::
 {
     if (wavBytes.size() <= 44)
     {
-        callback(std::nullopt, "Audio snippet is empty.");
+        callback(std::nullopt, Tr("tones.audioSnippetIsEmpty"));
         return;
     }
 
@@ -163,7 +164,7 @@ void ToneService::Tone3000EmbedAudioWav(const std::string& wavBytes, const std::
          callback = std::move(callback)](const HttpResult& uploadResult) mutable {
             if (uploadResult.status == 429)
             {
-                callback(std::nullopt, "Too many audio searches right now — please wait a minute and try again.");
+                callback(std::nullopt, Tr("tone3000.tooManyAudioSearchesRight"));
                 return;
             }
 
@@ -171,8 +172,8 @@ void ToneService::Tone3000EmbedAudioWav(const std::string& wavBytes, const std::
             {
                 const std::string fallback =
                     uploadResult.status == 0
-                        ? (uploadResult.error.empty() ? "Could not reach Tone3000." : uploadResult.error)
-                        : "Audio upload request failed (" + std::to_string(uploadResult.status) + ")";
+                        ? (uploadResult.error.empty() ? Tr("tones.couldNotReachTone3000") : uploadResult.error)
+                        : Tr("tone3000.audioUploadRequestFailed", {{"status", uploadResult.status}});
                 callback(std::nullopt, ExtractErrorDetail(uploadResult.body, fallback));
                 return;
             }
@@ -181,7 +182,7 @@ void ToneService::Tone3000EmbedAudioWav(const std::string& wavBytes, const std::
 
             if (!payload.is_object())
             {
-                callback(std::nullopt, "Tone3000 returned an invalid upload response.");
+                callback(std::nullopt, Tr("tones.tone3000ReturnedAnInvalidUpload"));
                 return;
             }
 
@@ -191,7 +192,7 @@ void ToneService::Tone3000EmbedAudioWav(const std::string& wavBytes, const std::
 
             if (uploadId.empty() || !IsSafePresignedUrl(putUrl))
             {
-                callback(std::nullopt, "Tone3000 returned an invalid upload target.");
+                callback(std::nullopt, Tr("tone3000.tone3000ReturnedAnInvalidUpload"));
                 return;
             }
 
@@ -238,8 +239,8 @@ void ToneService::Tone3000EmbedAudioWav(const std::string& wavBytes, const std::
                     {
                         const std::string msg =
                             putResp.status == 0
-                                ? (putResp.error.empty() ? "Audio upload failed." : putResp.error)
-                                : "Audio upload failed (" + std::to_string(putResp.status) + "). Please try again.";
+                                ? (putResp.error.empty() ? Tr("tones.audioUploadFailed") : putResp.error)
+                                : Tr("tone3000.audioUploadFailedPleaseTry", {{"status", putResp.status}});
                         callback(std::nullopt, msg);
                         return;
                     }
@@ -256,24 +257,19 @@ void ToneService::Tone3000EmbedAudioWav(const std::string& wavBytes, const std::
                         [callback = std::move(callback)](const HttpResult& embedRes) {
                             if (embedRes.status == 422)
                             {
-                                callback(std::nullopt,
-                                         "The selected snippet appears to be silent. Choose a louder section with "
-                                         "clear guitar audio.");
+                                callback(std::nullopt, Tr("tone3000.theSelectedSnippetAppearsTo"));
                                 return;
                             }
 
                             if (embedRes.status == 429)
                             {
-                                callback(std::nullopt,
-                                         "Too many audio searches right now — please wait a minute and try again.");
+                                callback(std::nullopt, Tr("tone3000.tooManyAudioSearchesRight"));
                                 return;
                             }
 
                             if (embedRes.status == 503)
                             {
-                                callback(std::nullopt,
-                                         "Tone3000's audio matching service is busy right now. Please try again in a "
-                                         "moment.");
+                                callback(std::nullopt, Tr("tone3000.tone3000sAudioMatchingServiceIs"));
                                 return;
                             }
 
@@ -281,8 +277,8 @@ void ToneService::Tone3000EmbedAudioWav(const std::string& wavBytes, const std::
                             {
                                 const std::string fallback =
                                     embedRes.status == 0
-                                        ? (embedRes.error.empty() ? "Could not reach Tone3000." : embedRes.error)
-                                        : "Could not analyse audio snippet (" + std::to_string(embedRes.status) + ")";
+                                        ? (embedRes.error.empty() ? Tr("tones.couldNotReachTone3000") : embedRes.error)
+                                        : Tr("tone3000.couldNotAnalyseAudioSnippet", {{"status", embedRes.status}});
                                 callback(std::nullopt, ExtractErrorDetail(embedRes.body, fallback));
                                 return;
                             }
@@ -292,7 +288,7 @@ void ToneService::Tone3000EmbedAudioWav(const std::string& wavBytes, const std::
 
                             if (!parsed)
                             {
-                                callback(std::nullopt, "Tone3000 did not return an audio embedding vector.");
+                                callback(std::nullopt, Tr("tone3000.tone3000DidNotReturnAn"));
                                 return;
                             }
 
@@ -319,7 +315,7 @@ void ToneService::Tone3000FindSimilar(const tone3000::SimilarRequest& request, S
 
             if (numericId <= 0)
             {
-                callback({}, "Invalid model ID for similarity search.");
+                callback({}, Tr("tones.invalidModelIdForSimilarity"));
                 return;
             }
 
@@ -327,13 +323,13 @@ void ToneService::Tone3000FindSimilar(const tone3000::SimilarRequest& request, S
         }
         catch (...)
         {
-            callback({}, "Invalid model ID for similarity search.");
+            callback({}, Tr("tones.invalidModelIdForSimilarity"));
             return;
         }
     }
     else
     {
-        callback({}, "Provide an audio snippet or A2 model to search.");
+        callback({}, Tr("tones.provideAnAudioSnippetOr"));
         return;
     }
 
@@ -357,33 +353,32 @@ void ToneService::Tone3000FindSimilar(const tone3000::SimilarRequest& request, S
         body["verified"] = true;
     }
 
-    Tone3000HybridPost(
-        tone3000::OfficialUrl(tone3000::SimilarModelsPath()), body.dump(),
-        [callback = std::move(callback)](const HttpResult& result) {
-            if (result.status == 404)
-            {
-                callback({}, "This model does not have a Tone2Vec embedding yet (only indexed A2 NAM captures are "
-                             "supported).");
-                return;
-            }
+    Tone3000HybridPost(tone3000::OfficialUrl(tone3000::SimilarModelsPath()), body.dump(),
+                       [callback = std::move(callback)](const HttpResult& result) {
+                           if (result.status == 404)
+                           {
+                               callback({}, Tr("common.thisModelDoesNotHave"));
+                               return;
+                           }
 
-            if (result.status == 429)
-            {
-                callback({}, "Too many similarity searches right now — please wait a minute and try again.");
-                return;
-            }
+                           if (result.status == 429)
+                           {
+                               callback({}, Tr("common.tooManySimilaritySearchesRight"));
+                               return;
+                           }
 
-            if (result.status < 200 || result.status >= 300)
-            {
-                const std::string fallback =
-                    result.status == 0 ? (result.error.empty() ? "Could not reach Tone3000." : result.error)
-                                       : "Similar model search failed (" + std::to_string(result.status) + ")";
-                callback({}, ExtractErrorDetail(result.body, fallback));
-                return;
-            }
+                           if (result.status < 200 || result.status >= 300)
+                           {
+                               const std::string fallback =
+                                   result.status == 0
+                                       ? (result.error.empty() ? Tr("tones.couldNotReachTone3000") : result.error)
+                                       : Tr("common.similarModelSearchFailed", {{"status", result.status}});
+                               callback({}, ExtractErrorDetail(result.body, fallback));
+                               return;
+                           }
 
-            const auto json = nlohmann::json::parse(result.body, nullptr, false);
-            callback(tone3000::ParseSimilarModels(json), {});
-        });
+                           const auto json = nlohmann::json::parse(result.body, nullptr, false);
+                           callback(tone3000::ParseSimilarModels(json), {});
+                       });
 }
 } // namespace guitarfx::uiclient

@@ -20,6 +20,7 @@ import { arrayBufferToBase64 } from "../utils.js";
 import { LAYOUT_LIBRARY_CHANGED_EVENT } from "./events.js";
 import { getLayoutImageUrl, loadThumbnailImage } from "./images.js";
 import { prepareLayoutImport } from "./layoutImport.js";
+import { tr } from "../i18n.js";
 
 /**
  * What the store needs from the designer around it: which layout is open, what
@@ -152,7 +153,7 @@ export class LayoutStore {
     }
 
     window.dispatchEvent(new CustomEvent(LAYOUT_LIBRARY_CHANGED_EVENT));
-    showNotification(`Layout "${layoutName}" deleted`);
+    showNotification(tr("layouts.layoutDeleted", { layoutName }));
     this.host.closeModal();
   }
 
@@ -234,7 +235,7 @@ export class LayoutStore {
     this.host.setSaving(false);
 
     if (!result.ok) {
-      showNotification(`Layout not saved: ${result.message || "the engine could not write it"}`);
+      showNotification(tr("layouts.layoutNotSaved", { message: result.message || "the engine could not write it" }));
       return true;
     }
 
@@ -244,7 +245,7 @@ export class LayoutStore {
     this.host.updateDeleteButtonVisibility();
     this.persistLayoutLocally(pending.layout);
     this.host.notifySaved(pending.layout);
-    showNotification("Layout saved");
+    showNotification(tr("common.layoutSaved"));
     this.host.closeModal(true);
     return true;
   }
@@ -262,7 +263,7 @@ export class LayoutStore {
     if (this.pendingSave?.layoutId !== layoutId) return;
     this.pendingSave = null;
     this.host.setSaving(false);
-    showNotification("The layout may not have saved: the engine did not answer. Save again to be sure.");
+    showNotification(tr("layouts.theLayoutMayNotHave"));
   }
 
   /** Render a compact thumbnail of the current layout onto an offscreen canvas and return a JPEG data URL. */
@@ -359,7 +360,7 @@ export class LayoutStore {
 
     const zipLib = window.JSZip;
     if (!zipLib) {
-      showNotification("Export failed: archive library not available");
+      showNotification(tr("layouts.exportFailedArchiveLibraryNot"));
       return;
     }
 
@@ -440,7 +441,7 @@ export class LayoutStore {
 
     const zipLib = window.JSZip;
     if (!zipLib) {
-      showNotification("Import failed: archive library not available");
+      showNotification(tr("layouts.importFailedArchiveLibraryNot"));
       return;
     }
 
@@ -453,7 +454,7 @@ export class LayoutStore {
 
       const layoutEntry = zip.file("layout.json");
       if (!layoutEntry) {
-        showNotification("Import failed: archive is missing layout.json");
+        showNotification(tr("layouts.importFailedArchiveIsMissing"));
         return;
       }
 
@@ -475,7 +476,7 @@ export class LayoutStore {
       );
 
       if ("error" in prepared) {
-        showNotification(`Import failed: ${prepared.error}`);
+        showNotification(tr("common.importFailed2", { error: prepared.error }));
         return;
       }
 
@@ -513,15 +514,15 @@ export class LayoutStore {
 
       const notes: string[] = [];
       if (prepared.skippedImages.length) {
-        notes.push(`${prepared.skippedImages.length} image${prepared.skippedImages.length === 1 ? "" : "s"} could not be used`);
+        notes.push(tr("layouts.imagesCouldNotBeUsed", { count: prepared.skippedImages.length }));
       }
       if (prepared.unmatchedControls) {
-        notes.push(`${prepared.unmatchedControls} control${prepared.unmatchedControls === 1 ? " doesn't" : "s don't"} match this effect`);
+        notes.push(tr("layouts.controlsDontMatchThisEffect", { count: prepared.unmatchedControls }));
       }
-      showNotification(notes.length ? `Layout imported; ${notes.join(", ")}` : "Layout imported");
+      showNotification(notes.length ? `Layout imported; ${notes.join(", ")}` : tr("common.layoutImported"));
     } catch (err) {
       console.error("[LayoutDesigner] Import failed:", err);
-      showNotification(`Import failed: ${err instanceof Error ? err.message : "unknown error"}`);
+      showNotification(tr("common.importFailed2", { error: err instanceof Error ? err.message : "unknown error" }));
     }
   }
 

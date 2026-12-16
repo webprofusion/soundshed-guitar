@@ -8,6 +8,7 @@
 #include "ui/shell/Shell.h"
 #include "ui/widgets/TextArea.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ParamFormat.h"
 #include "uiclient/PresetBrowse.h"
@@ -36,7 +37,7 @@ class MultiRigCard final : public Pressable
           mCount(rig.presetIds.size()), mActive(active)
     {
         AccessName(mName);
-        Tooltip("Load Multi-Rig \"" + mName + "\"");
+        Tooltip(Tr("mixer.loadMultiRig", {{"name", mName}}));
     }
 
     std::function<void()> onDelete;
@@ -235,15 +236,15 @@ std::string InputSourceLabel(const std::string& source)
 {
     if (source == "input1")
     {
-        return "Input 1";
+        return Tr("common.input1");
     }
 
     if (source == "input2")
     {
-        return "Input 2";
+        return Tr("common.input2");
     }
 
-    return "All Inputs";
+    return Tr("common.allInputs");
 }
 } // namespace
 
@@ -298,11 +299,11 @@ Ptr Shell::BuildMixerTabs()
         {
             if (it->second.inputSource == "input1")
             {
-                label += "  In 1";
+                label += Tr("mixer.in1");
             }
             else if (it->second.inputSource == "input2")
             {
-                label += "  In 2";
+                label += Tr("mixer.in2");
             }
 
             if (it->second.mute)
@@ -334,7 +335,7 @@ Ptr Shell::BuildMixerTabs()
         tray->push_back(HGap(4));
     }
 
-    auto mix = std::make_shared<SceneChip>(mTheme, "Mix", mMixTab);
+    auto mix = std::make_shared<SceneChip>(mTheme, Tr("common.mix"), mMixTab);
     mix->onClick = [this] {
         mMixTab = true;
         mChainSignature.clear();
@@ -383,14 +384,14 @@ Ptr Shell::BuildInlineMixer()
                                            Weight::SemiBold);
         name->Colour(mTheme.Ink()).Alignment(Text::Align::Centre);
         auto mixKnob = knob(
-            "Mix",
+            Tr("common.mix"),
             [slotOf, id] {
                 const auto* s = slotOf(id);
                 return s != nullptr ? s->mix : 1.0;
             },
             [&commands, id](double p) { commands.SetPresetMix(id, p); }, Percent, 1.0);
         auto panKnob = knob(
-            "Pan",
+            Tr("common.pan"),
             [slotOf, id] {
                 const auto* s = slotOf(id);
                 return s != nullptr ? (s->pan + 1.0) / 2.0 : 0.5;
@@ -398,7 +399,7 @@ Ptr Shell::BuildInlineMixer()
             [&commands, id](double p) { commands.SetPresetPan(id, p * 2.0 - 1.0); },
             [](double p) { return Pan(p * 2.0 - 1.0); }, 0.5);
         // Mute and Solo are patched in place: the chain region does not rebuild under the pointer.
-        auto mute = std::make_shared<ParamToggle>(mTheme, "Mute");
+        auto mute = std::make_shared<ParamToggle>(mTheme, Tr("common.mute"));
         mute->onClick = [this, slotOf, id] {
             const auto* s = slotOf(id);
             mSession.Commands().SetPresetMute(id, s == nullptr || !s->mute);
@@ -410,7 +411,7 @@ Ptr Shell::BuildInlineMixer()
                 return s != nullptr && s->mute;
             },
             &ParamToggle::Set);
-        auto solo = std::make_shared<ParamToggle>(mTheme, "Solo");
+        auto solo = std::make_shared<ParamToggle>(mTheme, Tr("common.solo"));
         solo->onClick = [this, slotOf, id] {
             const auto* s = slotOf(id);
             mSession.Commands().SetPresetSolo(id, s == nullptr || !s->solo);
@@ -425,8 +426,8 @@ Ptr Shell::BuildInlineMixer()
         const std::string currentInput = slot != nullptr && !slot->inputSource.empty() ? slot->inputSource : "all";
         auto inputField =
             std::make_shared<SelectField>(mTheme, mIcons, InputSourceLabel(currentInput), currentInput != "all", false);
-        inputField->AccessName("Input");
-        inputField->Tooltip("Input channel sent to this rig");
+        inputField->AccessName(Tr("common.input"));
+        inputField->Tooltip(Tr("mixer.inputChannelSentToThis"));
         inputField->onClick = [this, id, currentInput, weak = std::weak_ptr<SelectField>(inputField)] {
             const auto self = weak.lock();
 
@@ -436,9 +437,9 @@ Ptr Shell::BuildInlineMixer()
             }
 
             static const std::pair<const char*, const char*> kOptions[] = {
-                {"all", "All Inputs"},
-                {"input1", "Input 1"},
-                {"input2", "Input 2"},
+                {"all", Tr("common.allInputs")},
+                {"input1", Tr("common.input1")},
+                {"input2", Tr("common.input2")},
             };
 
             std::vector<MenuItem> items;
@@ -467,7 +468,8 @@ Ptr Shell::BuildInlineMixer()
     // the one it is, while its presets are the same).
     const auto toGain = [](double p) { return kMixGainMinDb + p * (kMixGainMaxDb - kMixGainMinDb); };
     auto out = knob(
-        "Out", [this] { return (mState.mixer.mixGainDb - kMixGainMinDb) / (kMixGainMaxDb - kMixGainMinDb); },
+        Tr("common.out2"),
+        [this] { return (mState.mixer.mixGainDb - kMixGainMinDb) / (kMixGainMaxDb - kMixGainMinDb); },
         [&commands, toGain](double p) { commands.SetMixGain(std::round(toGain(p) * 10.0) / 10.0); },
         [toGain](double p) { return GainDb(std::round(toGain(p) * 10.0) / 10.0); },
         (0.0 - kMixGainMinDb) / (kMixGainMaxDb - kMixGainMinDb));
@@ -481,13 +483,13 @@ Ptr Shell::BuildInlineMixer()
     if (loaded != nullptr)
     {
         remove->onClick = [this, id = loaded->id, name = loaded->name] {
-            OpenConfirm("Delete Multi-Rig", "Delete the Multi-Rig " + name + "?", "Delete",
-                        [this, id] { mSession.Commands().RemoveCompositePreset(id); });
+            OpenConfirm(Tr("mixer.deleteMultiRig3"), Tr("mixer.deleteTheMultiRig", {{"name", name}}),
+                        Tr("common.delete"), [this, id] { mSession.Commands().RemoveCompositePreset(id); });
         };
     }
 
-    auto masterName = std::make_shared<Text>(mTheme, loaded != nullptr ? loaded->name : std::string("Master"), 11.5f,
-                                             Weight::SemiBold);
+    auto masterName = std::make_shared<Text>(
+        mTheme, loaded != nullptr ? loaded->name : std::string(Tr("common.master")), 11.5f, Weight::SemiBold);
     masterName->Colour(mTheme.Ink()).Alignment(Text::Align::Centre);
     auto master =
         Col({FixedHeight(20, masterName), VGap(4), FixedHeight(92, Row({Stretch(), out, Stretch()})), VGap(6),
@@ -511,7 +513,7 @@ void Shell::SaveMultiRig()
     // edited in place ("Edit Multi-Rig Mix", Update Mix). It takes two presets or more.
     if (mState.mixer.activePresetIds.size() < 2)
     {
-        ShowToast("Add at least 2 presets to the mixer before saving a Multi-Rig.", "", false);
+        ShowToast(Tr("mixer.addAtLeast2Presets"), "", false);
         return;
     }
 
@@ -531,11 +533,11 @@ void Shell::SaveMultiRig()
     }
 
     const auto font = Font(Weight::Regular).size(metrics::kSmallText);
-    auto nameBox = el::share(el::basic_input_box{"My Live Mix", font});
+    auto nameBox = el::share(el::basic_input_box{Tr("presets.myLiveMix"), font});
     nameBox->set_text(loaded != nullptr ? loaded->name : std::string());
     auto nameElement = el::share(el::input_box(el::hold(nameBox), el::rect{10.0f, 8.0f, 10.0f, 8.0f}));
     auto descriptionBox = std::make_shared<TextArea>(loaded != nullptr ? loaded->description : std::string(), font,
-                                                     "Optional description…");
+                                                     Tr("common.optionalDescription"));
     auto descriptionElement =
         VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(descriptionBox))));
 
@@ -640,7 +642,7 @@ void Shell::SaveMultiRig()
 
         if (name.empty())
         {
-            ShowToast("Error", "A Multi-Rig needs a title", true);
+            ShowToast(Tr("common.error"), Tr("mixer.aMultiRigNeedsA"), true);
             return;
         }
 
@@ -653,15 +655,15 @@ void Shell::SaveMultiRig()
     };
 
     const auto box = [this](Ptr element, float h) { return FixedHeight(h, Rounded(mTheme.Tertiary(), 3.0f, element)); };
-    ShowDialog(
-        {.title = loaded != nullptr ? "Edit Multi-Rig Mix" : "Save Multi-Rig Mix",
-         .body = Col({label("Title"), box(nameElement, 32), VGap(12), label("Description"), box(descriptionElement, 64),
-                      VGap(12), label("Tags"), tagSlot, std::make_shared<el::element>()}),
-         .actions = {DialogButton(
-                         "Cancel", [this] { CloseOverlay(); }, false),
-                     DialogButton(loaded != nullptr ? "Update Mix" : "Save Mix", save, true)},
-         .width = 520.0f,
-         .height = kDialogHeaderHeight + kDialogFooterHeight + 300.0f});
+    ShowDialog({.title = loaded != nullptr ? Tr("mixer.editMultiRigMix") : Tr("mixer.saveMultiRigMix"),
+                .body = Col({label(Tr("common.title")), box(nameElement, 32), VGap(12), label(Tr("common.description")),
+                             box(descriptionElement, 64), VGap(12), label(Tr("common.tags")), tagSlot,
+                             std::make_shared<el::element>()}),
+                .actions = {DialogButton(
+                                Tr("common.cancel"), [this] { CloseOverlay(); }, false),
+                            DialogButton(loaded != nullptr ? Tr("mixer.updateMix") : Tr("common.saveMix"), save, true)},
+                .width = 520.0f,
+                .height = kDialogHeaderHeight + kDialogFooterHeight + 300.0f});
 }
 
 Ptr Shell::BuildMultiRigList()
@@ -685,8 +687,7 @@ Ptr Shell::BuildMultiRigList()
 
     if (mState.mixer.compositePresets.empty())
     {
-        none("No Multi-Rig presets saved yet. Switch to the Presets tab, click + Mixer on two or more presets, then "
-             "click Save in the mixer's Mix tab.");
+        none(Tr("mixer.noMultiRigPresetsSavedYet"));
         return VScroll(Col(rows));
     }
 
@@ -701,7 +702,7 @@ Ptr Shell::BuildMultiRigList()
             // Loading replaces every preset in the mix, so unsaved edits to the one shown would go.
             if (mState.activePresetDirty)
             {
-                OpenConfirm("Unsaved changes", "Discard unsaved changes?", "Discard",
+                OpenConfirm(Tr("common.unsavedChanges"), Tr("common.discardUnsavedChanges"), Tr("common.discard"),
                             [this, id] { mSession.Commands().LoadCompositePreset(id); });
             }
             else
@@ -713,20 +714,20 @@ Ptr Shell::BuildMultiRigList()
             mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), id, name] {
                 if (alive.lock())
                 {
-                    OpenConfirm("Delete Multi-Rig", "Delete Multi-Rig \"" + name + "\"? This cannot be undone.",
-                                "Delete", [this, id] { mSession.Commands().RemoveCompositePreset(id); });
+                    OpenConfirm(Tr("mixer.deleteMultiRig3"), Tr("mixer.deleteMultiRigThisCannot", {{"name", name}}),
+                                Tr("common.delete"), [this, id] { mSession.Commands().RemoveCompositePreset(id); });
                 }
             });
         };
         card->onMenu = [this, id, name, card = std::weak_ptr<MultiRigCard>(card)](el::point) {
-            PostMenu(name, {{"Load", false, false,
+            PostMenu(name, {{Tr("common.load"), false, false,
                              [card] {
                                  if (const auto c = card.lock(); c && c->onClick)
                                  {
                                      c->onClick();
                                  }
                              }},
-                            {"Delete...", false, false, [card] {
+                            {Tr("common.delete3"), false, false, [card] {
                                  if (const auto c = card.lock(); c && c->onDelete)
                                  {
                                      c->onDelete();
@@ -742,7 +743,7 @@ Ptr Shell::BuildMultiRigList()
         const auto first = query.find_first_not_of(" \t");
         query =
             first == std::string::npos ? std::string() : query.substr(first, query.find_last_not_of(" \t") - first + 1);
-        none("No Multi-Rig presets match \"" + query + "\".");
+        none(Tr("mixer.noMultiRigPresetsMatch", {{"query", query}}));
     }
 
     return VScroll(Col(rows));

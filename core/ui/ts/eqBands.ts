@@ -4,6 +4,8 @@
  * the state modules load, before the curve's own imports (eqCurve.ts) could be.
  */
 /** Canonical param keys for each EQ band (matches ParametricEQEffect). */
+import { tr } from "./i18n.js";
+
 export const EQ_BAND_KEYS: ReadonlyArray<{ gain: string; freq: string; q: string | null; shape?: string }> = [
   { gain: "lowGain", freq: "lowFreq", q: "lowQ", shape: "lowShape" },
   { gain: "lowMidGain", freq: "lowMidFreq", q: "lowMidQ" },
@@ -11,7 +13,7 @@ export const EQ_BAND_KEYS: ReadonlyArray<{ gain: string; freq: string; q: string
   { gain: "highGain", freq: "highFreq", q: "highQ", shape: "highShape" },
 ];
 
-export const EQ_BAND_LABELS: ReadonlyArray<string> = ["Low", "Low Mid", "High Mid", "High"];
+export const EQ_BAND_LABELS: ReadonlyArray<string> = ["Low", tr("common.lowMid"), tr("common.highMid"), "High"];
 
 /** Each band's limits as ParametricEQEffect clamps them: the curve draws what the engine plays. */
 export const EQ_BAND_RANGES: ReadonlyArray<{

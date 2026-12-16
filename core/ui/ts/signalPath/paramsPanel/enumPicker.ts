@@ -20,6 +20,7 @@ import { escapeHtml } from "../../utils.js";
 import { sendSignalPathNodeParamUpdate } from "../commands.js";
 import { refreshNodeParamVisibility } from "./paramVisibility.js";
 import { refreshNodeVisualizations } from "./visualizations.js";
+import { trHtml } from "../../i18n.js";
 
 const VIEWPORT_MARGIN = 8;
 const FLYOUT_GAP = 6;
@@ -202,10 +203,10 @@ export function openEnumPicker(
   popover.innerHTML = `
     <div class="enum-picker-header">
       <span class="enum-picker-title">${escapeHtml(def.name)}</span>
-      <input class="enum-picker-search" type="search" placeholder="Search ${choices.length} choices"
-        aria-label="Search ${escapeHtml(def.name)}" autocomplete="off" spellcheck="false">
+      <input class="enum-picker-search" type="search" placeholder="${trHtml("effects.searchChoices", { count: choices.length })}"
+        aria-label="${trHtml("effects.search", { name: escapeHtml(def.name) })}" autocomplete="off" spellcheck="false">
     </div>
-    ${groups.length > 1 ? `<div class="enum-picker-groups" role="radiogroup" aria-label="Kind"></div>` : ""}
+    ${groups.length > 1 ? `<div class="enum-picker-groups" role="radiogroup" aria-label="${trHtml("common.kind")}"></div>` : ""}
     <div class="enum-picker-list" role="listbox" aria-label="${escapeHtml(def.name)}"></div>
   `;
   document.body.appendChild(popover);
@@ -236,7 +237,7 @@ export function openEnumPicker(
     if (!list) return;
     const visible = filterPickerChoices(choices, group, query);
     if (visible.length === 0) {
-      list.innerHTML = `<div class="enum-picker-empty">Nothing matches</div>`;
+      list.innerHTML = `<div class="enum-picker-empty">${trHtml("common.nothingMatches")}</div>`;
       return;
     }
     let lastSubgroup: string | undefined;

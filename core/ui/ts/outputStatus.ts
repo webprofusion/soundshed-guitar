@@ -32,6 +32,7 @@ import {
 import { getOutputLoudness, setOutputLoudnessListener, setOutputLoudnessWatch } from "./nodeLoudness.js";
 import { getUiZoom } from "./pointerDrag.js";
 import { uiState } from "./state.js";
+import { trHtml } from "./i18n.js";
 
 const FLYOUT_GAP = 8;
 const VIEWPORT_MARGIN = 8;
@@ -172,7 +173,7 @@ export function initializeOutputStatusReadout(): void {
   // Moved to the body, as the input mode flyout is: inside the bar, a theme giving the bar a filter
   // or a backdrop would make it the box a fixed element is laid out in, and clip it.
   document.body.append(foundFlyout);
-  foundFlyout.innerHTML = `<div class="output-status-flyout-title">Output</div>`
+  foundFlyout.innerHTML = `<div class="output-status-flyout-title">${trHtml("common.output")}</div>`
     + `<div class="output-status-flyout-tiles"><div class="dsp-status-tiles"></div></div>`;
 
   setOutputLoudnessListener(updateOutputStatusLoudness);

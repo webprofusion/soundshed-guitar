@@ -15,6 +15,7 @@ import { onScaleGuidePlaybackEnded, onScaleGuidePlaybackStarted, SCALE_GUIDE_PRE
 import { uiState } from "../state.js";
 import type { RiffLibrary } from "../types.js";
 import type { IncomingPayload } from "./types.js";
+import { tr } from "../i18n.js";
 
 export function onMetronomeBeat(payload: IncomingPayload): void {
   const beat = payload as { beatIndex?: number; beatsPerBar?: number; level?: string };
@@ -51,7 +52,7 @@ export function onRiffCaptureStarted(payload: IncomingPayload): void {
       ? (payload as { barAlignOffsetSamples?: number }).barAlignOffsetSamples
       : 0,
   });
-  showNotification("Riff capture started");
+  showNotification(tr("app.riffCaptureStarted"));
 }
 
 export function onRiffCaptureStopped(payload: IncomingPayload): void {
@@ -95,19 +96,19 @@ export function onRiffCaptureStopped(payload: IncomingPayload): void {
   });
   showNotification(
     source === "import"
-      ? "Riff WAV imported"
+      ? tr("app.riffWavImported")
       : source === "trim"
-        ? "Riff cropped to markers"
+        ? tr("app.riffCroppedToMarkers")
       : source === "looper"
-        ? "Loop layer ready to save as a riff (Jam → Riff Library)"
-        : "Riff capture complete",
+        ? tr("app.loopLayerReadyToSave")
+        : tr("app.riffCaptureComplete"),
   );
 }
 
 export function onRiffCaptureCanceled(payload: IncomingPayload): void {
   appendLog(`riff capture cancelled ← ${(payload as { takeId?: string }).takeId ?? "take"}`);
   applyRiffCaptureState({ active: false, complete: false, takeId: "", capturedSamples: 0, sampleRate: 0, hasAudio: false, waveformPeaks: [], barAlignOffsetSamples: 0 });
-  showNotification("Riff capture cancelled");
+  showNotification(tr("app.riffCaptureCancelled"));
 }
 
 /** The reply to "getRiffLibrary": the library as the engine now has it on disk. */
@@ -125,7 +126,7 @@ export function onRiffSaved(payload: IncomingPayload): void {
   if (riffLibrary) {
     applyRiffLibraryState(riffLibrary);
   }
-  showNotification("Riff saved", (payload as { path?: string }).path ?? "");
+  showNotification(tr("common.riffSaved"), (payload as { path?: string }).path ?? "");
   if (!riffLibrary) {
     getRiffLibrary();
   }
@@ -140,14 +141,14 @@ export function onRiffUpdated(payload: IncomingPayload): void {
   } else {
     getRiffLibrary();
   }
-  showNotification("Riff updated");
+  showNotification(tr("common.riffUpdated"));
   refreshDemoAudioSelectors();
 }
 
 export function onRiffExported(payload: IncomingPayload): void {
   handleRiffExportFinished();
   const info = payload as { mode?: string; path?: string; sampleRate?: number };
-  const label = info.mode === "rendered" ? "Riff rendered" : "Riff DI exported";
+  const label = info.mode === "rendered" ? tr("common.riffRendered") : tr("app.riffDiExported");
   const rate = typeof info.sampleRate === "number" && info.sampleRate > 0
     ? `${Math.round(info.sampleRate / 100) / 10} kHz`
     : "";
@@ -162,7 +163,7 @@ export function onRiffExportFailed(payload: IncomingPayload): void {
     appendLog("riff export cancelled");
     return;
   }
-  const label = info.mode === "rendered" ? "Riff render failed" : "Riff DI export failed";
+  const label = info.mode === "rendered" ? tr("app.riffRenderFailed") : tr("app.riffDiExportFailed");
   appendLog(`${label.toLowerCase()} ← ${info.message ?? "unknown"}`);
   showNotification(label, info.message ?? "");
 }
@@ -201,7 +202,7 @@ export function onPreviewStarted(payload: IncomingPayload): void {
   handleRiffPreviewPlayback("start", previewId);
   syncDemoAudioSelectionFromPreview(previewId || null);
   onDemoAudioStarted();
-  showNotification("Playing demo audio", (payload as { title?: string }).title ?? "Demo");
+  showNotification(tr("app.playingDemoAudio"), (payload as { title?: string }).title ?? tr("app.demo"));
 }
 
 export function onPreviewComplete(payload: IncomingPayload): void {
@@ -224,7 +225,7 @@ export function onPreviewComplete(payload: IncomingPayload): void {
   }
   // A repeating demo clip loops in the engine and never completes, so this is the end.
   onDemoAudioStopped();
-  showNotification("Demo playback finished", (payload as { title?: string }).title ?? "Demo");
+  showNotification(tr("app.demoPlaybackFinished"), (payload as { title?: string }).title ?? tr("app.demo"));
 }
 
 export function onPreviewStopped(payload: IncomingPayload): void {
@@ -238,7 +239,7 @@ export function onPreviewStopped(payload: IncomingPayload): void {
   handleRiffEditPreviewPhase("stop", previewId);
   handleRiffPreviewPlayback("stop", previewId);
   onDemoAudioStopped();
-  showNotification("Demo playback stopped", (payload as { title?: string }).title ?? "Demo");
+  showNotification(tr("app.demoPlaybackStopped"), (payload as { title?: string }).title ?? tr("app.demo"));
 }
 
 export function onDemoAudioRenderSaved(payload: IncomingPayload): void {
@@ -247,11 +248,11 @@ export function onDemoAudioRenderSaved(payload: IncomingPayload): void {
     ? `${Math.round(info.sampleRate / 100) / 10} kHz`
     : "";
   appendLog(`demo audio rendered ← ${info.path ?? "unknown"}${sampleRate ? ` @ ${sampleRate}` : ""}`);
-  showNotification("Demo audio rendered", sampleRate ? `${sampleRate} - ${info.path ?? ""}` : info.path ?? "");
+  showNotification(tr("app.demoAudioRendered"), sampleRate ? `${sampleRate} - ${info.path ?? ""}` : info.path ?? "");
 }
 
 export function onDemoAudioRenderFailed(payload: IncomingPayload): void {
   const info = payload as { message?: string };
   appendLog(`demo audio render failed ← ${info.message ?? "unknown"}`);
-  showNotification("Demo audio render failed", info.message ?? "");
+  showNotification(tr("app.demoAudioRenderFailed"), info.message ?? "");
 }

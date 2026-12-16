@@ -16,6 +16,7 @@ import { setPresetDirty, uiState } from "../state.js";
 import { setPresetLoadingId } from "../presetLibraryStore.js";
 import type { Setlist } from "../types.js";
 import { renderActivePreset } from "./filter.js";
+import { tr } from "../i18n.js";
 
 export function normalizeSetlistName(name: string): string {
   return name.trim();
@@ -71,7 +72,7 @@ export async function selectSetlistSlot(index: number): Promise<void> {
   const presetId = activeSetlist.slots[index].presetId;
   if (!presetId) return;
   if (uiState.presetDirty && uiState.activePresetId && uiState.activePresetId !== presetId) {
-    const confirmDiscard = await showConfirm("Discard unsaved changes?", "Unsaved changes");
+    const confirmDiscard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
     if (!confirmDiscard) return;
     setPresetDirty(false);
   }
@@ -100,11 +101,11 @@ export function isBankAvailable(bank: number, excludeId?: string): boolean {
 export function createSetlist(name: string, bank?: number | null): Setlist | null {
   const trimmed = normalizeSetlistName(name);
   if (!trimmed) {
-    showNotification("Setlist name required", "Enter a setlist name.");
+    showNotification(tr("setlist.setlistNameRequired"), tr("setlist.enterASetlistName"));
     return null;
   }
   if (typeof bank === "number" && !isBankAvailable(bank)) {
-    showNotification("Bank already used", "Only one setlist can use a bank number.");
+    showNotification(tr("setlist.bankAlreadyUsed"), tr("setlist.onlyOneSetlistCanUse"));
     return null;
   }
 
@@ -160,21 +161,21 @@ export function clearActiveSetlistSlot(slotIndex: number): boolean {
 export function updateActiveSetlistDetails(name: string, bank?: number | null): boolean {
   const setlist = findSetlistById(uiState.activeSetlistId);
   if (!setlist) {
-    showNotification("No setlist selected", "Select a setlist before editing it.");
+    showNotification(tr("setlist.noSetlistSelected"), tr("setlist.selectASetlistBeforeEditing"));
     return false;
   }
 
   const trimmed = normalizeSetlistName(name);
   if (!trimmed) {
-    showNotification("Setlist name required", "Enter a setlist name.");
+    showNotification(tr("setlist.setlistNameRequired"), tr("setlist.enterASetlistName"));
     return false;
   }
   if (typeof bank === "number" && (!Number.isFinite(bank) || bank < 0)) {
-    showNotification("Invalid bank", "Bank must be a non-negative number.");
+    showNotification(tr("setlist.invalidBank"), tr("setlist.bankMustBeANon"));
     return false;
   }
   if (typeof bank === "number" && !isBankAvailable(bank, setlist.id)) {
-    showNotification("Bank already used", "Only one setlist can use a bank number.");
+    showNotification(tr("setlist.bankAlreadyUsed"), tr("setlist.onlyOneSetlistCanUse"));
     return false;
   }
 
@@ -188,7 +189,7 @@ export function deleteActiveSetlist(): boolean {
   const setlists = uiState.setlists ?? [];
   const activeIndex = setlists.findIndex((setlist) => setlist.id === uiState.activeSetlistId);
   if (activeIndex < 0) {
-    showNotification("No setlist selected", "Select a setlist before deleting it.");
+    showNotification(tr("setlist.noSetlistSelected"), tr("setlist.selectASetlistBeforeDeleting"));
     return false;
   }
 

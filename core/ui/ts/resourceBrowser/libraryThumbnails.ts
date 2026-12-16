@@ -28,6 +28,7 @@ import { extractTone3000Tones, SOUNDSHED_TONE3000_PROXY_API_BASE } from "../tone
 import { getTone3000ImageUrl } from "../tone3000Shared.js";
 import type { LibraryResource } from "../types.js";
 import { arrayBufferToBase64, escapeHtml } from "../utils.js";
+import { trHtml } from "../i18n.js";
 
 type ThumbnailResourceType = "nam" | "ir";
 
@@ -87,7 +88,7 @@ function imageMarkup(src: string): string {
 
 /** The empty box a row's picture slot shows until (unless) a picture is known. */
 const placeholderMarkup = (resourceType: string): string =>
-  `<span class="resource-browser-item-thumb is-placeholder" data-kind="${resourceType === "ir" ? "IR" : "NAM"}" aria-hidden="true"></span>`;
+  `<span class="resource-browser-item-thumb is-placeholder" data-kind="${resourceType === "ir" ? trHtml("common.ir") : "NAM"}" aria-hidden="true"></span>`;
 
 /**
  * A row's fixed picture slot, as the Tone3000 tab's rows have: the resource's tone picture when

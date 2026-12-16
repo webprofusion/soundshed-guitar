@@ -4,6 +4,7 @@
 // tags under a tags field: a click on one hands its tag over and takes the chip away
 // (the web UI's .tag-suggest-row and .tones-saved-filter-add).
 
+#include "ui/UiText.h"
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/Layout.h"
 #include "ui/widgets/Pressable.h"
@@ -112,9 +113,10 @@ inline Ptr Build(const std::shared_ptr<State>& state, const std::weak_ptr<Slot>&
         return VGap(0.0f);
     }
 
-    auto label = std::make_shared<Text>(state->theme, "SUGGESTED", 9.5f, Weight::SemiBold);
+    auto label = std::make_shared<Text>(state->theme, TrUpper("common.suggested"), 9.5f, Weight::SemiBold);
     label->Colour(state->labelColour).Tracking(0.06f).Fixed(true);
-    const float labelWidth = MeasureTextWidth("SUGGESTED", Font(Weight::SemiBold).size(9.5f)) * 1.12f + 4.0f;
+    const float labelWidth =
+        MeasureTextWidth(TrUpper("common.suggested"), Font(Weight::SemiBold).size(9.5f)) * 1.12f + 4.0f;
 
     std::vector<Ptr> rows, row{FixedWidth(labelWidth, Middle(label))};
     float x = labelWidth;
@@ -122,7 +124,7 @@ inline Ptr Build(const std::shared_ptr<State>& state, const std::weak_ptr<Slot>&
     for (const auto& tag : state->remaining)
     {
         auto chip = std::make_shared<DashedChip>(state->theme, "+ " + tag);
-        chip->Tooltip("Add the tag \"" + tag + "\"");
+        chip->Tooltip(Tr("library.addTheTag", {{"tag", tag}}));
         chip->onClick = [state, slot, tag] {
             state->onAdd(tag);
             std::erase(state->remaining, tag);

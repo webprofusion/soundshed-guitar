@@ -3,6 +3,7 @@
 #include "ui/effects/SpatialPanner.h"
 
 #include "dsp/FiniteCheck.h"
+#include "ui/UiText.h"
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/TextDraw.h"
@@ -53,8 +54,10 @@ const el::color kTrail = Rgba(72, 168, 224, 0.30f);
 const el::color kShadow = Rgba(0, 0, 0, 0.35f);
 const el::color kFocus = Rgba(120, 200, 255, 0.9f);
 
-const char* const kHelp =
-    "Drag the radar to pan and set distance, drag the arc for height. Shift for fine, double-click to reset.";
+const char* HelpText()
+{
+    return Tr("effects.dragTheRadarToPan");
+}
 
 double DistanceToNorm(double distance)
 {
@@ -170,7 +173,7 @@ el::font_descr HelpFont()
 /// How many lines the help takes at `width`, broken at spaces as the browser breaks it.
 int HelpLines(float width)
 {
-    const std::string text = kHelp;
+    const std::string text = HelpText();
     const auto font = HelpFont();
     int lines = 1;
     std::string line;
@@ -371,9 +374,9 @@ void SpatialPanner::DrawRadar(canvas& cnv, const Layout& L, const SpatialPoint& 
     cnv.line_to(L.radarCx + 3.0f, L.radarCy - head);
     cnv.stroke();
 
-    Label(cnv, "FRONT", kLabel, L.radarCx, L.radarCy - L.radarOuter - 1.0f, HAlign::Centre, Baseline::Top);
-    Label(cnv, mSpeakers ? "BEHIND *" : "BEHIND", kLabel, L.radarCx, L.radarCy + L.radarOuter + 1.0f, HAlign::Centre,
-          Baseline::Bottom);
+    Label(cnv, Tr("common.front"), kLabel, L.radarCx, L.radarCy - L.radarOuter - 1.0f, HAlign::Centre, Baseline::Top);
+    Label(cnv, mSpeakers ? Tr("common.behind") : Tr("common.behindCaps"), kLabel, L.radarCx,
+          L.radarCy + L.radarOuter + 1.0f, HAlign::Centre, Baseline::Bottom);
     Label(cnv, "L", kLabel, L.radarCx - L.radarOuter - 2.0f, L.radarCy, HAlign::Right, Baseline::Middle);
     Label(cnv, "R", kLabel, L.radarCx + L.radarOuter + 2.0f, L.radarCy, HAlign::Left, Baseline::Middle);
 
@@ -444,8 +447,10 @@ void SpatialPanner::DrawElevation(canvas& cnv, const Layout& L, const SpatialPoi
     cnv.line_to(L.arcX + L.arcR + 4.0f, L.arcCy);
     cnv.stroke();
 
-    Label(cnv, "UP", Dim(kLabelMuted, k), L.arcX + 6.0f, L.arcCy - L.arcR - 2.0f, HAlign::Centre, Baseline::Bottom);
-    Label(cnv, "DOWN", Dim(kLabelMuted, k), L.arcX + 6.0f, L.arcCy + L.arcR + 2.0f, HAlign::Centre, Baseline::Top);
+    Label(cnv, TrUpper("common.up"), Dim(kLabelMuted, k), L.arcX + 6.0f, L.arcCy - L.arcR - 2.0f, HAlign::Centre,
+          Baseline::Bottom);
+    Label(cnv, Tr("effects.down"), Dim(kLabelMuted, k), L.arcX + 6.0f, L.arcCy + L.arcR + 2.0f, HAlign::Centre,
+          Baseline::Top);
 
     cnv.stroke_style(Dim(kHead, k));
     cnv.line_width(1.5f);
@@ -724,7 +729,7 @@ AccessInfo SpatialPanner::Describe() const
 
     AccessInfo info;
     info.role = AccessRole::Slider;
-    info.name = NameOr("Spatial position");
+    info.name = NameOr(Tr("effects.spatialPosition"));
     info.value = text;
     return info;
 }
@@ -762,11 +767,11 @@ void SpatialCard::draw(const el::context& ctx)
     const ControlText hint{0xFF7D8398, 9.0f, 500, 0.3f / 9.0f, false, family};
     const el::rect header{b.left + kSide, b.top + 11.0f, b.right - kSide, b.top + 11.0f + kLabelLine};
     const std::string hintText =
-        mPanner->Speakers() ? "Speaker mode \xE2\x80\x94 height and behind are reduced" : "Best on headphones";
+        mPanner->Speakers() ? Tr("effects.speakerModeHeightAndBehind") : Tr("effects.bestOnHeadphones");
     const float hintWidth = std::min(header.width() * 0.7f, MeasureControlText(hintText, hint));
     DrawControlText(cnv, hintText, hint, el::rect{header.right - hintWidth, header.top, header.right, header.bottom},
                     HAlign::Right);
-    DrawControlText(cnv, "Source Position", title,
+    DrawControlText(cnv, Tr("effects.sourcePosition"), title,
                     el::rect{header.left, header.top, header.right - hintWidth - 8.0f, header.bottom}, HAlign::Left);
 
     // The help under the panner, as many lines as it needs.
@@ -774,7 +779,7 @@ void SpatialCard::draw(const el::context& ctx)
     const auto font = HelpFont();
     const float top = b.top + kPannerTop + SpatialPanner::kHeight + 6.0f;
     const int room = std::max(1, static_cast<int>((b.bottom - 11.0f - top) / kLine));
-    const auto lines = WrapLines(cnv, kHelp, font, b.width() - 2.0f * kSide, room);
+    const auto lines = WrapLines(cnv, HelpText(), font, b.width() - 2.0f * kSide, room);
 
     for (std::size_t i = 0; i < lines.size(); ++i)
     {

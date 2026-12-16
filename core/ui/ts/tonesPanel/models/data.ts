@@ -24,6 +24,7 @@ import { inferResourceOrigin } from "../../settings/libraryData.js";
 import { buildUsedResourceSet, getActiveChainResources } from "../../settings/resourceUsage.js";
 import { uiState } from "../../state.js";
 import { applyIndexReply, buildIndexQuery, emptyIndexListing, filterLibraryRows, isFilterActive, mergeAllRows, type IndexListing, type ModelsFilter } from "./model.js";
+import { tr } from "../../i18n.js";
 
 // ── Favourites ─────────────────────────────────────────────────────────────────
 
@@ -235,7 +236,7 @@ export function bindModelsData(onChange: (what: ModelsDataChange) => void): void
     if (!folder.path || !folder.loading || (typeof detail?.path === "string" && detail.path && !samePath(detail.path, folder.path))) return;
     folder.loading = false;
     folder.listing = null;
-    folder.error = detail?.message?.trim() || "This folder could not be read.";
+    folder.error = detail?.message?.trim() || tr("library.thisFolderCouldNotBe");
     listener("listing");
   });
 

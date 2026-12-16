@@ -25,6 +25,7 @@ import { applyTone3000Match, findTone3000ByHash, withTone3000Match } from "../to
 import { findResourceById } from "../utils.js";
 import { folderFileLibraryMatch } from "./folderRows.js";
 import type { FolderListingFile } from "./types.js";
+import { tr } from "../i18n.js";
 
 const HASH_TIMEOUT_MS = 30_000;
 
@@ -135,26 +136,26 @@ export async function lookUpFolderFileOnTone3000(
     return;
   }
   button.disabled = true;
-  button.textContent = "Identifying…";
+  button.textContent = tr("common.identifying");
   const what = file.resourceType === "ir" ? "samples" : "weights";
   let matched: { path: string; toneId: string } | undefined;
   try {
     const result = await lookUpFolderFile(file);
     if (result.kind === "unreadable") {
-      showNotification("Could not identify on Tone3000", `"${file.name}" could not be read to work out its ${what}`);
+      showNotification(tr("tone3000.couldNotIdentifyOnTone3000"), tr("tone3000.couldNotBeReadTo", { name: file.name, what }));
       return;
     }
     if (result.kind === "none") {
-      showNotification("Not on Tone3000", `no Tone3000 model has the same ${what} as "${file.name}"`);
+      showNotification(tr("tone3000.notOnTone3000"), tr("tone3000.noTone3000ModelHasThe", { what, name: file.name }));
       return;
     }
     const { match } = result;
     matched = { path: file.path, toneId: String(match.tone.id) };
     const creator = match.tone.user?.username ? ` by ${match.tone.user.username}` : "";
-    const reposts = match.others > 0 ? ` (${match.others} other upload${match.others === 1 ? "" : "s"} share it)` : "";
-    showNotification("Found on Tone3000", `"${match.tone.title}"${creator}${reposts}`);
+    const reposts = match.others > 0 ? tr("tone3000.otherUploadsShareIt", { count: match.others }) : "";
+    showNotification(tr("tone3000.foundOnTone3000"), `"${match.tone.title}"${creator}${reposts}`);
   } catch (error) {
-    showNotification("Could not identify on Tone3000", error instanceof Error ? error.message : String(error));
+    showNotification(tr("tone3000.couldNotIdentifyOnTone3000"), error instanceof Error ? error.message : String(error));
   } finally {
     done(matched);
   }
@@ -226,12 +227,12 @@ export async function lookUpFolderFiles(
     batchRunning = false;
   }
   if (failure) {
-    showNotification("Could not identify on Tone3000", failure);
+    showNotification(tr("tone3000.couldNotIdentifyOnTone3000"), failure);
   } else {
-    const more = remaining > 0 ? ` Click again for the next ${Math.min(remaining, FOLDER_LOOKUP_BATCH)}.` : "";
+    const more = remaining > 0 ? tr("tone3000.clickAgainForTheNext", { count: Math.min(remaining, FOLDER_LOOKUP_BATCH) }) : "";
     showNotification(
-      found ? "Details found" : "No details found",
-      `${found} of ${looked} file${looked === 1 ? "" : "s"} matched a published tone.${more}`,
+      found ? tr("tone3000.detailsFound") : tr("tone3000.noDetailsFound"),
+      tr("tone3000.ofFilesMatchedAPublished", { found, count: looked, more }),
     );
   }
   return { found, looked, remaining: remaining + (batch.length - looked) };

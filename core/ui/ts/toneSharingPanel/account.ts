@@ -15,6 +15,7 @@ import { closePackModal } from "./packEditor.js";
 import { closeToneSharingPublishPresetModal } from "./publish.js";
 import { browseState, toneSharingState } from "./state.js";
 import type { ToneSharingUser } from "./types.js";
+import { tr } from "../i18n.js";
 
 let profileAvatarPreviewObjectUrl: string | null = null;
 
@@ -113,7 +114,7 @@ export function updateAuthButtonVisibility(): void {
 
   if (sendCodeButton) {
     sendCodeButton.style.display = signedIn ? "none" : "";
-    sendCodeButton.textContent = authCodeRequested ? "Re-Send Code" : "Send Code";
+    sendCodeButton.textContent = authCodeRequested ? tr("common.reSendCode") : tr("common.sendCode");
   }
 
   if (signInButton) {
@@ -132,13 +133,13 @@ export function updateAuthButtonVisibility(): void {
     profileFields.style.display = signedIn ? "" : "none";
   }
   if (accountChip) {
-    const chipLabel = signedIn ? (toneSharingState.user?.displayName?.trim() || toneSharingState.user?.email || "Account") : "Sign In";
+    const chipLabel = signedIn ? (toneSharingState.user?.displayName?.trim() || toneSharingState.user?.email || tr("common.account")) : tr("common.signIn");
     accountChip.textContent = chipLabel;
     accountChip.classList.toggle("signed-in", signedIn);
   }
   if (createPackButton) {
     createPackButton.disabled = !signedIn;
-    createPackButton.title = signedIn ? "Create a new pack" : "Sign in to create packs";
+    createPackButton.title = signedIn ? tr("toneSharing.createANewPack") : tr("toneSharing.signInToCreatePacks");
   }
   const reviewButton = element<HTMLButtonElement>("tone-sharing-browse-review");
   if (reviewButton) {
@@ -162,25 +163,25 @@ export async function loadAuthSession(): Promise<void> {
     authCodeRequested = false;
     updateAuthButtonVisibility();
     if (data.user) {
-      setText("tone-sharing-auth-status", `Signed in as ${data.user.email}`);
+      setText("tone-sharing-auth-status", tr("common.signedInAs", { email: data.user.email }));
       await loadMine();
     } else {
-      setText("tone-sharing-auth-status", "Signed out");
+      setText("tone-sharing-auth-status", tr("common.signedOut"));
     }
   } catch (error) {
     setProfileFieldsFromUser(null);
-    setText("tone-sharing-auth-status", `Auth check failed: ${(error as Error).message}`);
+    setText("tone-sharing-auth-status", tr("toneSharing.authCheckFailed", { message: (error as Error).message }));
   }
 }
 
 export async function sendCode(): Promise<void> {
   const email = element<HTMLInputElement>("tone-sharing-email")?.value.trim() ?? "";
   if (!email) {
-    setText("tone-sharing-auth-status", "Enter an email address");
+    setText("tone-sharing-auth-status", tr("toneSharing.enterAnEmailAddress"));
     return;
   }
 
-  setText("tone-sharing-auth-status", "Sending code...");
+  setText("tone-sharing-auth-status", tr("common.sendingCode"));
   try {
     await apiFetch("/auth/start", {
       method: "POST",
@@ -189,9 +190,9 @@ export async function sendCode(): Promise<void> {
     });
     authCodeRequested = true;
     updateAuthButtonVisibility();
-    setText("tone-sharing-auth-status", "Code sent. Check your email.");
+    setText("tone-sharing-auth-status", tr("toneSharing.codeSentCheckYourEmail"));
   } catch (error) {
-    setText("tone-sharing-auth-status", `Send code failed: ${(error as Error).message}`);
+    setText("tone-sharing-auth-status", tr("toneSharing.sendCodeFailed", { message: (error as Error).message }));
   }
 }
 
@@ -199,11 +200,11 @@ export async function verifyCode(): Promise<void> {
   const email = element<HTMLInputElement>("tone-sharing-email")?.value.trim() ?? "";
   const code = element<HTMLInputElement>("tone-sharing-code")?.value.trim() ?? "";
   if (!email || !code) {
-    setText("tone-sharing-auth-status", "Enter email and code");
+    setText("tone-sharing-auth-status", tr("toneSharing.enterEmailAndCode"));
     return;
   }
 
-  setText("tone-sharing-auth-status", "Signing in...");
+  setText("tone-sharing-auth-status", tr("common.signingIn"));
   try {
     const data = await apiFetch<{ sessionId?: string; user: ToneSharingUser }>("/auth/verify", {
       method: "POST",
@@ -217,11 +218,11 @@ export async function verifyCode(): Promise<void> {
     recheckToneBuilderForAccount();
     authCodeRequested = false;
     updateAuthButtonVisibility();
-    setText("tone-sharing-auth-status", `Signed in as ${data.user.email}`);
+    setText("tone-sharing-auth-status", tr("common.signedInAs", { email: data.user.email }));
     closeSignInModal();
     await Promise.all([loadBrowse({ force: true }), loadMine()]);
   } catch (error) {
-    setText("tone-sharing-auth-status", `Sign-in failed: ${(error as Error).message}`);
+    setText("tone-sharing-auth-status", tr("toneSharing.signInFailed", { message: (error as Error).message }));
   }
 }
 
@@ -237,7 +238,7 @@ export async function signOut(): Promise<void> {
   setProfileFieldsFromUser(null);
   authCodeRequested = false;
   updateAuthButtonVisibility();
-  setText("tone-sharing-auth-status", "Signed out");
+  setText("tone-sharing-auth-status", tr("common.signedOut"));
   closeSignInModal();
   await loadBrowse({ force: true });
 }
@@ -266,7 +267,7 @@ export async function uploadProfileAvatar(file: File): Promise<string> {
 
   const uploadPayload = await uploadResponse.json().catch(() => null);
   if (!uploadResponse.ok || uploadPayload?.ok === false) {
-    throw new Error(uploadPayload?.error?.message || `Avatar upload failed (${uploadResponse.status})`);
+    throw new Error(uploadPayload?.error?.message || tr("toneSharing.avatarUploadFailed", { status: uploadResponse.status }));
   }
 
   const complete = await apiFetch<{ assetId: string }>("/uploads/complete", {
@@ -280,7 +281,7 @@ export async function uploadProfileAvatar(file: File): Promise<string> {
 
 export async function saveProfile(): Promise<void> {
   if (!toneSharingState.user) {
-    setText("tone-sharing-auth-status", "Sign in to edit your profile.");
+    setText("tone-sharing-auth-status", tr("toneSharing.signInToEditYour"));
     return;
   }
 
@@ -296,12 +297,12 @@ export async function saveProfile(): Promise<void> {
   if (saveButton) {
     saveButton.disabled = true;
   }
-  setText("tone-sharing-profile-status", "Saving profile...");
+  setText("tone-sharing-profile-status", tr("common.savingProfile"));
 
   try {
     let avatarAssetId: string | null | undefined = undefined;
     if (avatarFile) {
-      setText("tone-sharing-profile-status", "Uploading avatar...");
+      setText("tone-sharing-profile-status", tr("toneSharing.uploadingAvatar"));
       avatarAssetId = await uploadProfileAvatar(avatarFile);
     }
 
@@ -324,17 +325,17 @@ export async function saveProfile(): Promise<void> {
     });
 
     if (!result.user) {
-      throw new Error("Profile response missing user.");
+      throw new Error(tr("toneSharing.profileResponseMissingUser"));
     }
 
     toneSharingState.user = result.user;
     setProfileFieldsFromUser(result.user);
     updateAuthButtonVisibility();
-    setText("tone-sharing-auth-status", `Signed in as ${result.user.email}`);
-    setText("tone-sharing-profile-status", "Profile saved.");
+    setText("tone-sharing-auth-status", tr("common.signedInAs", { email: result.user.email }));
+    setText("tone-sharing-profile-status", tr("common.profileSaved"));
     await Promise.all([loadBrowse(), loadMine()]);
   } catch (error) {
-    setText("tone-sharing-profile-status", `Profile save failed: ${(error as Error).message}`);
+    setText("tone-sharing-profile-status", tr("toneSharing.profileSaveFailed", { message: (error as Error).message }));
   } finally {
     if (saveButton) {
       saveButton.disabled = false;

@@ -1,77 +1,77 @@
 <div id="riff-save-modal" class="modal riff-save-modal" style="display: none;">
       <div class="modal-content riff-save-modal-content">
         <div class="modal-header">
-          <h3 id="riff-save-modal-title">Save Take</h3>
+          <h3 id="riff-save-modal-title">{{riffs.saveTake}}</h3>
           <button id="riff-save-modal-close" class="modal-close" type="button">&times;</button>
         </div>
         <div class="modal-body riff-save-modal-body">
           <div class="settings-row">
-            <label for="riff-save-title">Title</label>
-            <input type="text" id="riff-save-title" placeholder="Palm-muted verse riff" />
-            <label class="toggle-switch" title="Favourited riffs also appear in the Demo Audio selector when previewing presets">
+            <label for="riff-save-title">{{common.title}}</label>
+            <input type="text" id="riff-save-title" placeholder="{{riffs.palmMutedVerseRiff}}" />
+            <label class="toggle-switch" title="{{riffs.favouritedRiffsAlsoAppearIn}}">
               <input type="checkbox" id="riff-save-favorite" />
               <span class="toggle-slider"></span>
             </label>
-            <span class="settings-unit" title="Favourited riffs also appear in the Demo Audio selector when previewing presets">Favorite</span>
+            <span class="settings-unit" title="{{riffs.favouritedRiffsAlsoAppearIn}}">{{riffs.favorite}}</span>
           </div>
           <div class="settings-row riff-edit-pill-row">
-            <label>Categories</label>
+            <label>{{common.categories}}</label>
             <div id="riff-save-categories-pills" class="riff-edit-pill-host"></div>
           </div>
           <div class="settings-row riff-edit-pill-row">
-            <label>Tags</label>
+            <label>{{common.tags}}</label>
             <div id="riff-save-tags-pills" class="riff-edit-pill-host"></div>
           </div>
           <div class="settings-row">
-            <label for="riff-save-notes">Notes</label>
-            <input type="text" id="riff-save-notes" placeholder="Works with modern high-gain presets" />
+            <label for="riff-save-notes">{{common.notes}}</label>
+            <input type="text" id="riff-save-notes" placeholder="{{riffs.worksWithModernHighGain}}" />
           </div>
           <div id="riff-edit-used-row" class="settings-row riff-edit-used-row">
-            <label for="riff-save-used">Used</label>
+            <label for="riff-save-used">{{common.used}}</label>
             <label class="toggle-switch">
               <input type="checkbox" id="riff-save-used" />
               <span class="toggle-slider"></span>
             </label>
-            <input type="text" id="riff-save-used-song" placeholder="Song or project title (optional)" />
+            <input type="text" id="riff-save-used-song" placeholder="{{riffs.songOrProjectTitleOptional}}" />
           </div>
           <div id="riff-edit-preset-row" class="settings-row riff-edit-preset-row">
-            <label for="riff-save-preset">Preset</label>
+            <label for="riff-save-preset">{{common.preset}}</label>
             <div class="riff-edit-preset-controls">
-              <select id="riff-save-preset" class="themed-select riff-edit-select riff-edit-preset-select" aria-label="Preset stored with riff">
-                <option value="">None (use active preset)</option>
+              <select id="riff-save-preset" class="themed-select riff-edit-select riff-edit-preset-select" aria-label="{{riffs.presetStoredWithRiff}}">
+                <option value="">{{riffs.noneUseActivePreset}}</option>
               </select>
               <button
                 id="riff-save-preset-use-active"
                 type="button"
                 class="riff-edit-btn"
-                title="Store the currently loaded preset with this riff"
+                title="{{riffs.storeTheCurrentlyLoadedPreset}}"
               >
-                Use Active
+                {{common.useActive}}
               </button>
             </div>
           </div>
           <div id="riff-edit-timing-row" class="settings-row riff-edit-timing-row">
-            <label for="riff-save-tempo">Timing</label>
+            <label for="riff-save-tempo">{{riffs.timing}}</label>
             <div class="riff-edit-timing-controls">
-              <input type="number" id="riff-save-tempo" min="30" max="300" step="0.5" value="120" aria-label="Tempo BPM" />
+              <input type="number" id="riff-save-tempo" min="30" max="300" step="0.5" value="120" aria-label="{{riffs.tempoBpm}}" />
               <span class="settings-unit">BPM</span>
               <div class="riff-timesig-inline">
-                <input type="number" id="riff-save-timesig-num" min="1" max="16" step="1" value="4" aria-label="Time signature numerator" />
+                <input type="number" id="riff-save-timesig-num" min="1" max="16" step="1" value="4" aria-label="{{riffs.timeSignatureNumerator}}" />
                 <span>/</span>
-                <input type="number" id="riff-save-timesig-den" min="1" max="16" step="1" value="4" aria-label="Time signature denominator" />
+                <input type="number" id="riff-save-timesig-den" min="1" max="16" step="1" value="4" aria-label="{{riffs.timeSignatureDenominator}}" />
               </div>
-              <label class="toggle-switch riff-edit-click-toggle" title="Switch metronome click on or off">
+              <label class="toggle-switch riff-edit-click-toggle" title="{{riffs.switchMetronomeClickOnOr}}">
                 <input type="checkbox" id="riff-save-click" checked />
                 <span class="toggle-slider"></span>
               </label>
-              <span class="settings-unit">Click</span>
+              <span class="settings-unit">{{common.click}}</span>
               <button
                 id="riff-edit-metronome-btn"
                 type="button"
                 class="riff-edit-btn riff-edit-metro-btn"
-                title="Open Metronome to fine-tune tempo, meter, beat pattern, and click sound"
+                title="{{riffs.openMetronomeToFineTune}}"
               >
-                Metronome&hellip;
+                {{riffs.metronome}}
               </button>
             </div>
           </div>
@@ -85,43 +85,43 @@
               aria-controls="riff-edit-advanced-panel"
             >
               <span class="riff-edit-advanced-chevron" aria-hidden="true">&#9656;</span>
-              <span class="riff-edit-advanced-label">Advanced</span>
-              <span class="riff-edit-advanced-sub">Start/End Trim &amp; Export (DI / Rendered)</span>
+              <span class="riff-edit-advanced-label">{{common.advanced}}</span>
+              <span class="riff-edit-advanced-sub">{{riffs.startEndTrimExportDi}}</span>
             </button>
             <div id="riff-edit-advanced-panel" class="riff-edit-advanced-panel" hidden>
               <div class="riff-edit-trim-header">
-                <span class="riff-edit-section-label">Start / End Bounds</span>
+                <span class="riff-edit-section-label">{{riffs.startEndBounds}}</span>
                 <div class="riff-edit-trim-readout">
-                  <span>Start <strong id="riff-edit-trim-start">0.00s</strong></span>
-                  <span>End <strong id="riff-edit-trim-end">0.00s</strong></span>
-                  <span id="riff-edit-trim-summary" class="riff-edit-trim-summary">0.00s &middot; 1 bar</span>
+                  <span>{{common.start}} <strong id="riff-edit-trim-start">0.00s</strong></span>
+                  <span>{{common.end}} <strong id="riff-edit-trim-end">0.00s</strong></span>
+                  <span id="riff-edit-trim-summary" class="riff-edit-trim-summary">{{riffs.000s1Bar}}</span>
                 </div>
               </div>
               <div class="riff-waveform-wrap">
-                <canvas id="riff-edit-waveform" class="riff-capture-waveform waveform-range" width="640" height="120" tabindex="0" aria-label="Riff trim waveform"></canvas>
+                <canvas id="riff-edit-waveform" class="riff-capture-waveform waveform-range" width="640" height="120" tabindex="0" aria-label="{{riffs.riffTrimWaveform}}"></canvas>
               </div>
               <div class="riff-edit-transport-row">
-                <button id="riff-edit-preview-btn" type="button" class="riff-edit-btn riff-edit-play-btn" title="Preview trimmed range" aria-label="Preview trimmed range"></button>
+                <button id="riff-edit-preview-btn" type="button" class="riff-edit-btn riff-edit-play-btn" title="{{riffs.previewTrimmedRange}}" aria-label="{{riffs.previewTrimmedRange}}"></button>
                 <label class="toggle-switch">
                   <input type="checkbox" id="riff-edit-repeat" checked />
                   <span class="toggle-slider"></span>
                 </label>
-                <span class="settings-unit">Repeat</span>
-                <button id="riff-edit-trim-reset" type="button" class="riff-edit-btn">Reset Bounds</button>
-                <span class="riff-edit-trim-hint">Non-destructive &mdash; full recording stays on disk.</span>
+                <span class="settings-unit">{{common.repeat}}</span>
+                <button id="riff-edit-trim-reset" type="button" class="riff-edit-btn">{{riffs.resetBounds}}</button>
+                <span class="riff-edit-trim-hint">{{riffs.nonDestructiveFullRecordingStays}}</span>
               </div>
 
               <div class="riff-edit-export-box">
                 <div class="riff-edit-export-header">
-                  <span class="riff-edit-section-label">Export WAV (16-bit)</span>
+                  <span class="riff-edit-section-label">{{riffs.exportWav16Bit}}</span>
                   <span id="riff-edit-export-preset-hint" class="riff-edit-export-hint"></span>
                 </div>
                 <div class="riff-edit-export-controls">
-                  <button id="riff-edit-export-di" type="button" class="riff-edit-btn">Export DI</button>
-                  <button id="riff-edit-export-rendered" type="button" class="riff-edit-btn riff-edit-btn-accent">Export Rendered</button>
-                  <label class="riff-edit-export-rate" title="Sample rate for rendered WAV export">
-                    <span class="settings-unit">Render Rate</span>
-                    <select id="riff-edit-export-rate" class="themed-select riff-edit-select" aria-label="Rendered export sample rate">
+                  <button id="riff-edit-export-di" type="button" class="riff-edit-btn">{{riffs.exportDi}}</button>
+                  <button id="riff-edit-export-rendered" type="button" class="riff-edit-btn riff-edit-btn-accent">{{riffs.exportRendered}}</button>
+                  <label class="riff-edit-export-rate" title="{{riffs.sampleRateForRenderedWav}}">
+                    <span class="settings-unit">{{riffs.renderRate}}</span>
+                    <select id="riff-edit-export-rate" class="themed-select riff-edit-select" aria-label="{{riffs.renderedExportSampleRate}}">
                     </select>
                   </label>
                 </div>
@@ -130,8 +130,8 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button id="riff-save-modal-cancel" class="secondary" type="button">Cancel</button>
-          <button id="riff-save-modal-confirm" type="button">Save Take</button>
+          <button id="riff-save-modal-cancel" class="secondary" type="button">{{common.cancel}}</button>
+          <button id="riff-save-modal-confirm" type="button">{{riffs.saveTake}}</button>
         </div>
       </div>
     </div>

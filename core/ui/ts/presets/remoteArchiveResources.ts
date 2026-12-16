@@ -18,6 +18,7 @@ import type { LibraryResource } from "../types.js";
 import { arrayBufferToBase64 } from "../utils.js";
 import { sanitizeFilename } from "../archiveUtils.js";
 import type { ArchivePreview, PreviewResource, Tone3000ResourceRef } from "./archiveTypes.js";
+import { tr } from "../i18n.js";
 
 const TONE3000 = "tone3000";
 
@@ -44,7 +45,7 @@ export function shouldReferenceRemotely(resource: LibraryResource): boolean {
 export function buildArchiveRemoteRef(resource: LibraryResource, type: string): { ref: RemoteResourceRef; legacy: Tone3000ResourceRef | null } {
   const attribution = readRemoteAttribution(resource.id, resource.metadata);
   if (!attribution) {
-    throw new Error(`Resource "${resource.name || resource.id}" has no provider and cannot be shared by reference.`);
+    throw new Error(tr("library.resourceHasNoProviderAnd", { resource: resource.name || resource.id }));
   }
   const metadata = resource.metadata ?? {};
   const ref: RemoteResourceRef = {
@@ -62,7 +63,7 @@ export function buildArchiveRemoteRef(resource: LibraryResource, type: string): 
   const toneId = metadata.toneId?.trim() ?? "";
   const modelId = metadata.modelId?.trim() ?? "";
   if (!toneId || !modelId) {
-    throw new Error(`Tone3000 resource "${resource.name || resource.id}" is missing toneId/modelId metadata and cannot be shared.`);
+    throw new Error(tr("library.tone3000ResourceIsMissingToneid", { resource: resource.name || resource.id }));
   }
   ref.providerData = { toneId, modelId };
   const creatorId = metadata.creatorId?.trim() || undefined;
@@ -124,7 +125,7 @@ async function startTone3000Access(): Promise<boolean> {
 
 async function ensureTone3000Access(_refCount: number): Promise<void> {
   if (!(await startTone3000Access())) {
-    throw new Error("Tone3000 access is unavailable");
+    throw new Error(tr("library.tone3000AccessIsUnavailable"));
   }
 }
 

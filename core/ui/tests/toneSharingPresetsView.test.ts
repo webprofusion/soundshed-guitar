@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Feed from "../ts/toneSharingPanel/feed.js";
+import { readPagePart } from "./pageParts";
 
 // Presets is the community search: an empty search is its default list (with the featured packs
 // over it, feed.ts), so typing and clearing only ever search again. topBindings runs against the
@@ -43,7 +42,7 @@ vi.mock("../ts/toneSharingPanel/feed.js", async () => {
 const { browseState, storageKeys } = await import("../ts/toneSharingPanel/state.js");
 const { bindTopControls } = await import("../ts/toneSharingPanel/topBindings.js");
 
-document.body.innerHTML = readFileSync(path.resolve(__dirname, "../ui-components/panels/sharing-panel.html"), "utf8");
+document.body.innerHTML = readPagePart("panels/sharing-panel.html");
 bindTopControls();
 
 const input = () => document.getElementById("tone-sharing-community-search-input") as HTMLInputElement;

@@ -19,6 +19,7 @@
  */
 
 import type { ReferenceSource } from "./reference.js";
+import { tr } from "../../i18n.js";
 
 /** YouTube's player states. */
 const YT_PLAYING = 1;
@@ -37,17 +38,17 @@ export interface YouTubeReferenceOptions {
 function describeYouTubeError(code: number): string {
   switch (code) {
     case 2:
-      return "That doesn't look like a valid YouTube video.";
+      return tr("practice.thatDoesntLookLikeA");
     case 5:
-      return "The video can't be played here.";
+      return tr("practice.theVideoCantBePlayed");
     case 100:
-      return "The video was removed or is private.";
+      return tr("practice.theVideoWasRemovedOr");
     case 101:
     case 150:
     case 153:
-      return "The video's owner doesn't allow it to be played outside YouTube.";
+      return tr("practice.theVideosOwnerDoesntAllow");
     default:
-      return `YouTube reported error ${code}.`;
+      return tr("practice.youtubeReportedError", { code });
   }
 }
 
@@ -60,7 +61,7 @@ export function createYouTubeReference(host: HTMLElement, videoId: string, optio
   const iframe = document.createElement("iframe");
   iframe.className = "practice-tool-tab-video-frame";
   iframe.src = `${options.relayBase}/embed/youtube-sync?${params.toString()}`;
-  iframe.title = "YouTube reference video";
+  iframe.title = tr("practice.youtubeReferenceVideo");
   iframe.allow = "autoplay; encrypted-media; picture-in-picture";
   iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
   iframe.referrerPolicy = "strict-origin-when-cross-origin";

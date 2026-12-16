@@ -6,6 +6,7 @@
 
 #include "ui/shell/Shell.h"
 
+#include "ui/UiText.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "uiclient/UpdateCheck.h"
 
@@ -41,7 +42,7 @@ std::string RandomUuid()
 /// The product the update is for: Soundshed Guitar's own editor, or the Nano Q standalone.
 std::string UpdateProductName(const guitarfx::uiclient::ClientState& state)
 {
-    return state.environment.nativeEditor ? "Soundshed Guitar" : "Soundshed Nano Q";
+    return state.environment.nativeEditor ? Tr("common.soundshedGuitar") : Tr("app.soundshedNanoQ");
 }
 
 /// The banner's download arrow, 18 px in the info blue.
@@ -97,8 +98,9 @@ class UpdateChip final : public Pressable
   public:
     UpdateChip(const Theme& theme, Icons& icons, const std::string& product, const std::string& version,
                bool showVersion)
-        : mTheme(theme), mIcons(icons), mLabel(Upper(showVersion ? "Update " + version : std::string("Update"))),
-          mName(product + " " + version + " is available"), mCompact(!showVersion)
+        : mTheme(theme), mIcons(icons),
+          mLabel(Upper(showVersion ? Tr("app.update", {{"version", version}}) : std::string(Tr("common.update")))),
+          mName(Tr("app.isAvailable", {{"product", product}, {"version", version}})), mCompact(!showVersion)
     {
     }
 
@@ -232,8 +234,8 @@ void Shell::SyncUpdateCheck()
 
     const auto& env = mState.environment;
     mSession.Tones().CheckForUpdate(
-        version, env.os.empty() ? std::string("Unknown") : env.os, env.cpu.empty() ? std::string("x64") : env.cpu,
-        env.standalone, instanceId,
+        version, env.os.empty() ? std::string(Tr("common.unknown")) : env.os,
+        env.cpu.empty() ? std::string("x64") : env.cpu, env.standalone, instanceId,
         [this, alive = std::weak_ptr<bool>(mAlive)](const std::optional<guitarfx::uiclient::AvailableUpdate>& update) {
             if (!alive.lock() || !update)
             {
@@ -241,7 +243,8 @@ void Shell::SyncUpdateCheck()
             }
 
             mUpdate = *update;
-            ShowToast("Update Available", "Version " + update->version + " is available.", false);
+            ShowToast(Tr("common.updateAvailable"),
+                      Tr("settings.versionIsAvailable", {{"latestVersion", update->version}}), false);
             Mark(kTopBar | kRail);
         });
 }
@@ -275,9 +278,11 @@ void Shell::OpenUpdateDialog()
         const std::string product = UpdateProductName(mState);
         const std::string current =
             mState.environment.version.empty() ? "an older version" : mState.environment.version;
-        auto p = std::make_shared<Paragraph>(
-            mTheme, product + " " + update.version + " is available. You are running " + current + ".", kTextWidth,
-            13.0f);
+        auto p =
+            std::make_shared<Paragraph>(mTheme,
+                                        Tr("app.isAvailableYouAreRunning2",
+                                           {{"product", product}, {"version", update.version}, {"current", current}}),
+                                        kTextWidth, 13.0f);
         p->Colour(mTheme.ModalText());
         body.push_back(Row({el::share(el::hold_any(p)), Stretch()}));
         body.push_back(VGap(12));
@@ -288,7 +293,7 @@ void Shell::OpenUpdateDialog()
     std::vector<Ptr> notes;
 
     for (const auto& line : guitarfx::uiclient::ReleaseNoteLines(
-             update.releaseNotes.empty() ? std::string("No release notes provided.") : update.releaseNotes))
+             update.releaseNotes.empty() ? std::string(Tr("settings.noReleaseNotesProvided")) : update.releaseNotes))
     {
         using Kind = guitarfx::uiclient::ReleaseNoteLine::Kind;
 
@@ -326,12 +331,12 @@ void Shell::OpenUpdateDialog()
 
     body.push_back(FixedHeight(260, Rounded(mTheme.Bar(), 8.0f, Pad(12, 10, 12, 10, VScroll(Col(notes))))));
 
-    std::vector<Ptr> actions{DialogButton("Later", [this] { CloseOverlay(); }, false)};
+    std::vector<Ptr> actions{DialogButton(Tr("app.later"), [this] { CloseOverlay(); }, false)};
 
     if (!update.downloadUrl.empty())
     {
         actions.push_back(DialogButton(
-            "Download",
+            Tr("common.download"),
             [this, url = update.downloadUrl] {
                 mSession.Commands().OpenUrl(url);
                 CloseOverlay();
@@ -339,7 +344,7 @@ void Shell::OpenUpdateDialog()
             true));
     }
 
-    ShowDialog({.title = "Update available",
+    ShowDialog({.title = Tr("app.updateAvailable"),
                 .body = Col(body),
                 .actions = std::move(actions),
                 .width = kWidth,
@@ -358,8 +363,9 @@ Ptr Shell::BuildUpdateBanner(float width)
     const auto& update = *mUpdate;
     const el::color info = el::rgba(59, 130, 246, 255);
     auto icon = std::make_shared<BannerIcon>(mIcons, info);
-    auto title = std::make_shared<Text>(mTheme, "Software Update Version " + update.version + " is available", 13.0f,
-                                        Weight::SemiBold);
+    auto title =
+        std::make_shared<Text>(mTheme, Tr("settings.softwareUpdateVersionIsAvailable", {{"version", update.version}}),
+                               13.0f, Weight::SemiBold);
     title->Fixed(true);
     std::vector<Ptr> text{FixedHeight(18, Middle(title))};
     const auto first = guitarfx::uiclient::ReleaseNotesFirstLine(update.releaseNotes);
@@ -376,7 +382,7 @@ Ptr Shell::BuildUpdateBanner(float width)
     if (!update.downloadUrl.empty())
     {
         auto download = std::make_shared<Button>(
-            mTheme, "Download", [this, url = update.downloadUrl] { mSession.Commands().OpenUrl(url); },
+            mTheme, Tr("common.download"), [this, url = update.downloadUrl] { mSession.Commands().OpenUrl(url); },
             Button::Style::Primary);
         download->TextSize(11.0f);
         parts.push_back(Middle(FixedHeight(30, download)));

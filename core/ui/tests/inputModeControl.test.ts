@@ -3,16 +3,13 @@
  * the flyout lists the modes with what each needs, choosing one sends it (and stores it in the
  * standalone app), and a DAW leaves only the track's own layout and dual mono.
  */
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as InputModeModule from "../ts/inputMode.js";
+import { readPagePart } from "./pageParts";
 
 type Sent = { type: string; [key: string]: unknown };
 
-const { applyIcons } = createRequire(import.meta.url)("../scripts/shared-icons.js") as { applyIcons: (html: string) => string };
-const INPUT_GROUP = applyIcons(readFileSync(join(__dirname, "..", "ui-components", "input-control-group.html"), "utf8"));
+const INPUT_GROUP = readPagePart("input-control-group.html");
 
 let inputMode: typeof InputModeModule;
 let sent: Sent[];

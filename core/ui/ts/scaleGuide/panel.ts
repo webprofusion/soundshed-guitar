@@ -34,6 +34,7 @@ import { NEW_PROGRESSION, degreeOptions, editorChordsMarkup, numeralTokens, prog
 import { bindSetupMenu, instrumentLabel, showSetupChoices } from "./setupMenu.js";
 import { loadSettings, MAX_CAPO, saveSettings, viewRequest, type ProgressionRequest } from "./state.js";
 import type { ScaleGuideCatalog, ScaleGuideLabels, ScaleGuideMode, ScaleGuideSettings, ScaleGuideView } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 const FALLBACK_KEYS = ["C", "C♯/D♭", "D", "D♯/E♭", "E", "F", "F♯/G♭", "G", "G♯/A♭", "A", "A♯/B♭", "B"];
 const INSTRUMENT_GROUPS: ReadonlyArray<[string, string]> = [
@@ -376,7 +377,7 @@ function bindEditor(): void {
 
     if (builtIn) {
       // A built-in is never changed: editing it makes the player a copy.
-      draft = { id: null, name: `Copy of ${builtIn.name}`, chords: numeralTokens(builtIn.numerals) };
+      draft = { id: null, name: tr("scaleGuide.copyOf", { name: builtIn.name }), chords: numeralTokens(builtIn.numerals) };
     } else if (own) {
       draft = { id: own.id, name: own.name, chords: [...own.chords] };
     } else {
@@ -415,7 +416,7 @@ function bindEditor(): void {
 
     const list = [...mine()];
     const id = draft.id ?? newProgressionId(list);
-    const saved: UserProgression = { id, name: draft.name.trim() || "My progression", chords: [...draft.chords] };
+    const saved: UserProgression = { id, name: draft.name.trim() || tr("common.myProgression"), chords: [...draft.chords] };
     const index = list.findIndex((p) => p.id === id);
 
     if (index >= 0) {
@@ -503,7 +504,7 @@ function buildPickers(): void {
   const capoSelect = element<HTMLSelectElement>("sg-capo");
 
   if (capoSelect && capoSelect.options.length === 0) {
-    const capos = Array.from({ length: MAX_CAPO + 1 }, (_, fret) => `<option value="${fret}">${fret === 0 ? "None" : fret}</option>`);
+    const capos = Array.from({ length: MAX_CAPO + 1 }, (_, fret) => `<option value="${fret}">${fret === 0 ? trHtml("common.none") : fret}</option>`);
     capoSelect.innerHTML = capos.join("");
   }
 
@@ -552,7 +553,7 @@ function renderControls(): void {
   const singleChord = !scaleMode && !state.progression && !draft;
 
   if (keyLabel) {
-    keyLabel.textContent = singleChord ? "Root" : "Key";
+    keyLabel.textContent = singleChord ? tr("common.root") : tr("common.key");
   }
 
   element<HTMLElement>("sg-scale-field")?.toggleAttribute("hidden", !scaleMode);
@@ -596,7 +597,7 @@ function renderControls(): void {
   const positionLabel = element<HTMLElement>("sg-position-label");
 
   if (positionLabel) {
-    positionLabel.textContent = chordMode ? "Shape" : "Position";
+    positionLabel.textContent = chordMode ? tr("common.shape") : tr("common.position");
   }
 }
 
@@ -612,7 +613,7 @@ function renderInfo(model: ScaleGuideView): string {
   return (model.scale?.diatonic ?? [])
     .map(
       (chord, index) =>
-        `<button type="button" class="sg-pill${index === 0 ? " sg-pill-root" : ""}" data-sg-chord-root="${chord.rootPitchClass}" data-sg-chord-quality="${escapeHtml(chord.quality)}" title="${escapeHtml(chord.numeral)}: open in Chords">${escapeHtml(chord.name)}</button>`,
+        `<button type="button" class="sg-pill${index === 0 ? " sg-pill-root" : ""}" data-sg-chord-root="${chord.rootPitchClass}" data-sg-chord-quality="${escapeHtml(chord.quality)}" title="${trHtml("scaleGuide.openInChords", { numeral: escapeHtml(chord.numeral) })}">${escapeHtml(chord.name)}</button>`,
     )
     .join("");
 }
@@ -633,22 +634,22 @@ function renderSummary(model: ScaleGuideView): void {
   const shape = chordMode && model.position > 0 ? model.shapes?.[model.position - 1] : undefined;
 
   setText("sg-root-badge", root);
-  setText("sg-summary-label", arpeggioMode ? "Arpeggio" : chordMode ? "Chord" : "Scale");
+  setText("sg-summary-label", arpeggioMode ? tr("common.arpeggio") : chordMode ? tr("common.chord") : tr("common.scale"));
   setText("sg-summary-name", chordMode || arpeggioMode ? `${model.chord?.name ?? ""} · ${model.chord?.quality ?? ""}` : (model.scale?.name ?? ""));
   // A scale reads up to its octave; a chord is just its tones.
   setText("sg-tones", (chordMode || arpeggioMode ? names : [...names, root]).join("  "));
-  setText("sg-info-label", chordMode || arpeggioMode ? "Formula" : model.scale?.diatonic.length ? "Chords" : "Steps");
+  setText("sg-info-label", chordMode || arpeggioMode ? tr("common.formula") : model.scale?.diatonic.length ? tr("common.chords") : tr("common.steps"));
   setText(
     "sg-reference",
     arpeggioMode
       ? (model.arpeggio?.advice ?? "")
       : chordMode
         ? model.progression
-          ? `Next: ${model.progression.next}. ◀ ▶ or the arrow keys step through; each chord takes the shape nearest the last.`
+          ? tr("scaleGuide.nextOrTheArrowKeys", { next: model.progression.next })
           : shape
-            ? `${shape.caged ? `The ${shape.caged} shape. ` : ""}Numbers are fingers; × is a string you don't play.`
-            : "Pick a shape to see one way to play it; All shows every chord tone."
-        : `Steps ${model.scale?.steps ?? ""}. Pick a position for one box; All shows the whole neck. Tap a chord to open it.`,
+            ? `${shape.caged ? tr("scaleGuide.theShape", { caged: shape.caged }) : ""}Numbers are fingers; × is a string you don't play.`
+            : tr("scaleGuide.pickAShapeToSeeOne")
+        : tr("scaleGuide.stepsPickAPositionFor", { steps: model.scale?.steps ?? "" }),
   );
 
   markSummaryPlayable(model.mode === "scale" && model.tones.length > 0);
@@ -672,7 +673,7 @@ function renderNeck(model: ScaleGuideView, state: ScaleGuideSettings): void {
   drawnNeckWidth = neckDrawingWidth(options.width);
   neck.innerHTML =
     noRuns || (model.mode === "chord" && (model.shapes?.length ?? 0) === 0)
-      ? `${renderNeckSvg(model, options)}<p class="sg-note">${escapeHtml(noRuns || "No shape fits this tuning, so the neck marks all the chord's notes.")}</p>`
+      ? `${renderNeckSvg(model, options)}<p class="sg-note">${escapeHtml(noRuns || tr("scaleGuide.noShapeFitsThisTuning"))}</p>`
       : renderNeckSvg(model, options);
 }
 
@@ -710,7 +711,7 @@ function renderView(): void {
   if (play) {
     const nothingChosen = model.position === 0 && !model.progressionRun?.steps.length;
     play.disabled = nothingChosen;
-    play.title = nothingChosen ? "Pick a position to hear it" : "Hear it played through the current preset";
+    play.title = nothingChosen ? tr("scaleGuide.pickAPositionToHear") : tr("scaleGuide.hearItPlayedThroughThe");
   }
 
   setText("sg-title", instrumentLabel(model, state));
@@ -754,7 +755,7 @@ function renderView(): void {
     boxes.innerHTML = shapes
       .map(
         (shape, index) =>
-          `<button type="button" class="sg-box${model.position === index + 1 ? " active" : ""}" data-sg-position="${index + 1}" aria-pressed="${model.position === index + 1}" title="Show this shape and hear it strummed">${renderChordBoxSvg(shape, model, { leftHanded: state.leftHanded })}</button>`,
+          `<button type="button" class="sg-box${model.position === index + 1 ? " active" : ""}" data-sg-position="${index + 1}" aria-pressed="${model.position === index + 1}" title="${trHtml("scaleGuide.showThisShapeAndHear")}">${renderChordBoxSvg(shape, model, { leftHanded: state.leftHanded })}</button>`,
       )
       .join("");
   }

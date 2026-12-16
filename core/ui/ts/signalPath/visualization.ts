@@ -10,6 +10,7 @@ import {
 } from "./state.js";
 import { getNodeResourceAtIndex } from "./nodeResources.js";
 import { getCanonicalLibraryResourceId, getNodeCategory, handleNamIrFileDrop, inferResourceTypeFromFile, isNamOrCabIrNode, nodeAcceptsResourceType } from "./nodeTypes.js";
+import { tr } from "../i18n.js";
 
 export let effectVisualizationDropCleanup: (() => void) | null = null;
 
@@ -21,7 +22,7 @@ const WEB_IMAGE_PREFIX = "../";
 /** The effect view's background for each category: the table's two colours as a 145deg gradient. */
 export const EFFECT_VISUAL_BACKGROUNDS: Record<string, string> = Object.fromEntries(
   Object.entries(CATEGORIES).flatMap(([id, category]) => category.visualBackground
-    ? [[id, `linear-gradient(145deg, ${category.visualBackground[0]} 0%, ${category.visualBackground[1]} 100%)`]]
+    ? [[id, tr("effects.linearGradient145deg0100", { visualBackground: category.visualBackground[0], visualBackground2: category.visualBackground[1] })]]
     : []),
 );
 

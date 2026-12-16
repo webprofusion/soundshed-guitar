@@ -19,6 +19,7 @@ import { aggregatedFacets, localIndexStatus } from "./localIndexStore.js";
 import { RESOURCE_FAVORITES_SETTING } from "./settings.js";
 import { slotLibraryCategoryHint } from "./slot.js";
 import type { ResourceBrowserOptions, ResourceType } from "./types.js";
+import { tr } from "../i18n.js";
 
 /** Aggregated Kind/Category options for one resourceType across Library + Folders. */
 export function pickerKindOptions(resourceType: ResourceType): KindOption[] {
@@ -33,7 +34,7 @@ export function pickerTagCounts(resourceType: ResourceType): Array<{ tag: string
 
 /** What the Kind/Category button says in a single-type picker. */
 export function pickerCategoryLabel(category: string): string {
-  return !category || category === "all" ? "All Categories" : kindName(category);
+  return !category || category === "all" ? tr("library.allCategories") : kindName(category);
 }
 
 /** Saved filters from Models & IRs that apply to this slot's resourceType. */

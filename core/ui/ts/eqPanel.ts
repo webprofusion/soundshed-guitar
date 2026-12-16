@@ -32,6 +32,7 @@ import { EqSpectrumWatcher, type EqSpectrum, type EqSpectrumSource } from "./eqS
 import { GenericKnob } from "./knob.js";
 import { appendLog } from "./logging.js";
 import { escapeHtml } from "./utils.js";
+import { tr, trHtml } from "./i18n.js";
 
 /**
  * Everything an EQ panel needs to know about the specific EQ it is editing.
@@ -93,7 +94,7 @@ function formatGain(value: number): string {
 }
 
 function formatFreq(value: number): string {
-  return value >= 1000 ? `${(value / 1000).toFixed(2)}k Hz` : `${Math.round(value)} Hz`;
+  return value >= 1000 ? `${(value / 1000).toFixed(2)}k Hz` : tr("common.hz", { value: Math.round(value) });
 }
 
 function formatQ(value: number): string {
@@ -224,13 +225,13 @@ export class EqPanel {
       return `
         <div class="eq-band">
           <span class="eq-band-title">${EQ_BAND_LABELS[index].toUpperCase()}
-          ${keys.shape ? `<select class="eq-band-shape" data-eq-shape="${escapeHtml(keys.shape)}" aria-label="${escapeHtml(EQ_BAND_LABELS[index])} band shape">
-            <option value="0">Shelf</option><option value="1">Bell</option>
+          ${keys.shape ? `<select class="eq-band-shape" data-eq-shape="${escapeHtml(keys.shape)}" aria-label="${trHtml("app.bandShape", { index: escapeHtml(EQ_BAND_LABELS[index]) })}">
+            <option value="0">${trHtml("common.shelf")}</option><option value="1">${trHtml("common.bell")}</option>
           </select>` : ""}
           </span>
           <div class="eq-knob-group">
-            ${knobHtml(`${prefix}_gain`, "GAIN", this.valueFor(params, keys.gain, 0))}
-            ${knobHtml(`${prefix}_freq`, "FREQ", this.valueFor(params, keys.freq, EQ_FREQ_DEFAULTS[index]))}
+            ${knobHtml(`${prefix}_gain`, tr("common.gain"), this.valueFor(params, keys.gain, 0))}
+            ${knobHtml(`${prefix}_freq`, tr("common.freq"), this.valueFor(params, keys.freq, EQ_FREQ_DEFAULTS[index]))}
             ${keys.q ? knobHtml(`${prefix}_q`, "Q", this.valueFor(params, keys.q, EQ_BAND_RANGES[index].qDefault)) : ""}
           </div>
         </div>`;

@@ -7,6 +7,7 @@
 
 import { postMessage } from "../bridge.js";
 import type { IncomingPayload } from "../messages/types.js";
+import { tr } from "../i18n.js";
 
 /** The engine's id for a played position, which sets its reports apart from a demo clip's. */
 export const SCALE_GUIDE_PREVIEW_ID = "scale-guide";
@@ -81,7 +82,7 @@ export function showScaleGuidePlaying(): void {
   document.querySelectorAll<HTMLElement>("#scale-guide [data-sg-play]").forEach((button) => {
     button.classList.toggle("active", playing);
     button.setAttribute("aria-pressed", String(playing));
-    button.textContent = playing ? "Stop" : "Play";
+    button.textContent = playing ? tr("common.stop") : tr("common.play");
   });
   document.getElementById("sg-summary-main")?.classList.toggle("sg-summary-playing", playing);
 }
@@ -181,7 +182,7 @@ export function markSummaryPlayable(playable: boolean): void {
     main.classList.toggle("sg-summary-playable", playable);
     main.setAttribute("role", playable ? "button" : "group");
     main.tabIndex = playable ? 0 : -1;
-    main.title = playable ? "Hear the scale, one octave up and back" : "";
+    main.title = playable ? tr("scaleGuide.hearTheScaleOneOctave") : "";
   }
 }
 

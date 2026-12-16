@@ -5,13 +5,14 @@
  */
 
 import type { ScaleGuideSettings, ScaleGuideView } from "./types.js";
+import { tr } from "../i18n.js";
 
 /** What the button reads: "Standard E", "Drop D · Capo 2 · Left-handed". */
 export function instrumentLabel(view: ScaleGuideView, settings: ScaleGuideSettings): string {
   const parts = [view.tuning.name];
 
   if (view.capo > 0) {
-    parts.push(`Capo ${view.capo}`);
+    parts.push(tr("scaleGuide.capo", { capo: view.capo }));
   }
 
   if (settings.leftHanded) {

@@ -35,6 +35,7 @@ import { clearPreviewPreset, previewPreset } from "./preview.js";
 import { copyToneSharingShareLink } from "./shareLinks.js";
 import { browseCollections, previewState, toneSharingState } from "./state.js";
 import type { ToneSharingItem } from "./types.js";
+import { tr } from "../i18n.js";
 
 type ArchiveResourceEntry = {
   id?: string;
@@ -68,7 +69,7 @@ function findCachedItem(itemId: string): ToneSharingItem | null {
 function parseArchiveRoot(root: ArchiveRoot): PresetDetailsLoadedGraph {
   const preset = root.preset ?? (Array.isArray(root.presets) ? root.presets[0] : undefined);
   if (!preset) {
-    throw new Error("Preset archive did not contain a preset definition");
+    throw new Error(tr("toneSharing.presetArchiveDidNotContain"));
   }
 
   const resourceNameById = new Map<string, string>();
@@ -128,7 +129,7 @@ async function fetchAndParseCommunityArchive(itemId: string): Promise<PresetDeta
 
   const response = await toneSharingFetch(`/items/${encodeURIComponent(itemId)}/download`);
   if (!response.ok) {
-    throw new Error(`Failed to fetch preset (${response.status})`);
+    throw new Error(tr("toneSharing.failedToFetchPreset", { status: response.status }));
   }
 
   const buffer = await response.arrayBuffer();
@@ -138,12 +139,12 @@ async function fetchAndParseCommunityArchive(itemId: string): Promise<PresetDeta
   if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
     const zipLib = window.JSZip;
     if (!zipLib) {
-      throw new Error("Archive library not available");
+      throw new Error(tr("presets.archiveLibraryNotAvailable"));
     }
     const zip = await zipLib.loadAsync(buffer);
     const entry = zip.file("preset.json") ?? zip.file("presets.json");
     if (!entry) {
-      throw new Error("Archive does not contain preset.json");
+      throw new Error(tr("toneSharing.archiveDoesNotContainPreset"));
     }
     root = JSON.parse(await entry.async("text")) as ArchiveRoot;
   } else {
@@ -157,12 +158,12 @@ async function fetchAndParseCommunityArchive(itemId: string): Promise<PresetDeta
 }
 
 function buildCommunityBadges(item: Partial<ToneSharingItem>, isInstalled: boolean): PresetDetailsBadge[] {
-  const badges: PresetDetailsBadge[] = [{ label: "Community Preset" }];
+  const badges: PresetDetailsBadge[] = [{ label: tr("common.communityPreset") }];
   if (item.featured) {
-    badges.push({ label: "Featured", variant: "featured" });
+    badges.push({ label: tr("common.featured"), variant: "featured" });
   }
   if (isInstalled) {
-    badges.push({ label: "Installed", variant: "installed" });
+    badges.push({ label: tr("common.installed"), variant: "installed" });
   }
   const typeLabel = item.type?.trim();
   if (typeLabel && typeLabel.toLowerCase() !== "preset") {
@@ -191,14 +192,14 @@ function buildCommunityMeta(item: Partial<ToneSharingItem>): PresetDetailsMetaIt
   const meta: PresetDetailsMetaItem[] = [];
   const downloads = resolveToneSharingDownloadCount(item as Record<string, unknown>);
   if (typeof downloads === "number") {
-    meta.push({ label: "Downloads", value: formatCompactMetric(downloads) });
+    meta.push({ label: tr("common.downloads2"), value: formatCompactMetric(downloads) });
   }
   if (typeof item.averageRating === "number" && Number.isFinite(item.averageRating)) {
     const votes = typeof item.ratingCount === "number" ? ` (${formatCompactMetric(item.ratingCount)})` : "";
-    meta.push({ label: "Rating", value: `${item.averageRating.toFixed(1)} / 5${votes}` });
+    meta.push({ label: tr("common.rating"), value: `${item.averageRating.toFixed(1)} / 5${votes}` });
   }
   if (typeof item.favoriteCount === "number" && item.favoriteCount > 0) {
-    meta.push({ label: "Favourites", value: formatCompactMetric(item.favoriteCount) });
+    meta.push({ label: tr("common.favourites"), value: formatCompactMetric(item.favoriteCount) });
   }
   return meta;
 }
@@ -209,10 +210,10 @@ function syncDetailsPreviewButton(button: HTMLButtonElement | null, active: bool
   }
   button.classList.toggle("is-active", active);
   button.setAttribute("aria-pressed", active ? "true" : "false");
-  button.textContent = active ? "Previewing · Stop" : "Preview";
+  button.textContent = active ? tr("common.previewingStop") : tr("common.preview");
   button.title = active
-    ? "Currently previewing — click to stop preview and restore your previous preset"
-    : "Temporarily load this preset without installing";
+    ? tr("toneSharing.currentlyPreviewingClickToStop")
+    : tr("toneSharing.temporarilyLoadThisPresetWithout");
 }
 
 function openWithItemData(
@@ -223,7 +224,7 @@ function openWithItemData(
 ): void {
   const installed = buildInstalledToneSharingLookup().itemIds.has(itemId);
   const isPreviewing = previewState.itemId === itemId;
-  const title = item.title?.trim() || "Community Preset";
+  const title = item.title?.trim() || tr("common.communityPreset");
 
   openPresetDetailsView({
     accentKey: itemId,
@@ -249,7 +250,7 @@ function openWithItemData(
         startedPreview = true;
         const previewBtn = document.querySelector<HTMLButtonElement>('#preset-details-footer-actions [data-details-action="preview"]');
         syncDetailsPreviewButton(previewBtn, true);
-        setUploadStatus("Preset preview applied (not installed).");
+        setUploadStatus(tr("toneSharing.presetPreviewAppliedNotInstalled"));
       }
       if (sceneId && (startedPreview || sceneId !== uiState.activePresetSceneId)) {
         selectScene(sceneId);
@@ -258,15 +259,15 @@ function openWithItemData(
     headerActions: [
       {
         id: "share",
-        label: "Share",
-        title: "Copy share link",
+        label: tr("common.share"),
+        title: tr("toneSharing.copyShareLink"),
         onClick: async () => {
           try {
             const link = await copyToneSharingShareLink({ kind: "item", id: itemId });
-            setUploadStatus("Share link copied to clipboard.");
-            showNotification("Share link copied", link);
+            setUploadStatus(tr("toneSharing.shareLinkCopiedToClipboard"));
+            showNotification(tr("toneSharing.shareLinkCopied"), link);
           } catch (error) {
-            setUploadStatus(`Share failed: ${(error as Error).message}`);
+            setUploadStatus(tr("toneSharing.shareFailed", { message: (error as Error).message }));
           }
         },
       },
@@ -274,10 +275,10 @@ function openWithItemData(
     actions: [
       {
         id: "preview",
-        label: isPreviewing ? "Previewing · Stop" : "Preview",
+        label: isPreviewing ? tr("common.previewingStop") : tr("common.preview"),
         title: isPreviewing
-          ? "Currently previewing — click to stop preview and restore your previous preset"
-          : "Temporarily load this preset without installing",
+          ? tr("toneSharing.currentlyPreviewingClickToStop")
+          : tr("toneSharing.temporarilyLoadThisPresetWithout"),
         active: isPreviewing,
         onClick: async (button) => {
           if (previewState.itemId === itemId) {
@@ -288,7 +289,7 @@ function openWithItemData(
               }
               await clearPreviewPreset();
               syncDetailsPreviewButton(button, false);
-              setUploadStatus("Preset preview stopped.");
+              setUploadStatus(tr("toneSharing.presetPreviewStopped"));
             } finally {
               button.disabled = false;
             }
@@ -296,7 +297,7 @@ function openWithItemData(
           }
 
           button.disabled = true;
-          button.textContent = "Previewing…";
+          button.textContent = tr("common.previewing2");
           try {
             await previewPreset(itemId, title);
             const selectedSceneId = getActiveDetailsSceneId();
@@ -304,10 +305,10 @@ function openWithItemData(
               selectScene(selectedSceneId);
             }
             syncDetailsPreviewButton(button, true);
-            setUploadStatus("Preset preview applied (not installed).");
+            setUploadStatus(tr("toneSharing.presetPreviewAppliedNotInstalled"));
           } catch (error) {
             syncDetailsPreviewButton(button, false);
-            setUploadStatus(`Preview failed: ${(error as Error).message}`);
+            setUploadStatus(tr("toneSharing.previewFailed", { message: (error as Error).message }));
           } finally {
             button.disabled = false;
           }
@@ -315,19 +316,19 @@ function openWithItemData(
       },
       {
         id: "download",
-        label: installed ? "Installed" : "Download",
+        label: installed ? tr("common.installed") : tr("common.download"),
         primary: true,
         disabled: installed,
         onClick: async (button) => {
           button.disabled = true;
-          button.textContent = "Downloading…";
+          button.textContent = tr("common.downloading");
           try {
             await downloadAsset("item", itemId);
-            button.textContent = "Installed";
+            button.textContent = tr("common.installed");
           } catch (error) {
             button.disabled = false;
-            button.textContent = "Download";
-            setUploadStatus(`Download failed: ${(error as Error).message}`);
+            button.textContent = tr("common.download");
+            setUploadStatus(tr("common.downloadFailed2", { status: (error as Error).message }));
           }
         },
       },

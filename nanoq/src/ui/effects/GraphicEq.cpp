@@ -8,6 +8,7 @@
 #include "ui/shell/Shell.h"
 
 #include "dsp/EffectGuids.h"
+#include "ui/UiText.h"
 #include "uiclient/ParamFormat.h"
 
 #include <algorithm>
@@ -115,7 +116,7 @@ class GainSlider final : public el::element, public Drawn, public Focusable
     {
         AccessInfo info;
         info.role = AccessRole::Slider;
-        info.name = NameOr("Gain");
+        info.name = NameOr(Tr("common.gain2"));
         info.value = GainText(mGain) + " dB";
         info.position = Position();
         info.units = guitarfx::uiclient::ParamUnits{-kMaxGainDb, kMaxGainDb, 0.0, false};
@@ -375,7 +376,7 @@ class NumberField final : public el::element, public Drawn, public Focusable
     {
         AccessInfo info;
         info.role = AccessRole::Edit;
-        info.name = NameOr(mUnit == "Hz" ? "Frequency" : "Gain");
+        info.name = NameOr(mUnit == "Hz" ? Tr("common.frequency") : Tr("common.gain2"));
         info.value = (mEdit.Active() ? mEdit.Value() : mText) + " " + mUnit;
         return info;
     }
@@ -595,8 +596,8 @@ Ptr Shell::BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& h
     }
 
     // Reset flattens the curve: every band's gain back to 0 dB, its layout left as it is.
-    auto reset = std::make_shared<PlotToolButton>(mTheme, "Reset");
-    reset->AccessName("Reset all band gains to 0 dB");
+    auto reset = std::make_shared<PlotToolButton>(mTheme, Tr("common.reset"));
+    reset->AccessName(Tr("effects.resetAllBandGainsTo"));
     reset->onClick = [params, write] {
         const int count = static_cast<int>(std::lround(ParamOr(params(), "bandCount", kMaxBands)));
 
@@ -641,7 +642,7 @@ Ptr Shell::BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& h
 
         // The gain in dB, typed in place.
         auto gain = std::make_shared<NumberField>(mTheme, 40.0f, "dB", gainInk, gainInk, Weight::SemiBold);
-        gain->AccessName("Band " + std::to_string(band) + " gain");
+        gain->AccessName(Tr("effects.bandGain", {{"band", band}}));
         mLive.Bind(gain, [gainOf] { return GainText(gainOf()); }, &NumberField::Set);
         gain->editText = [gainOf] { return GainText(gainOf()); };
         gain->onTyped = [this, write, gainKey](const std::string& typed) {
@@ -658,7 +659,7 @@ Ptr Shell::BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& h
 
         // The slider; a double click puts it back to 0 dB.
         auto slider = std::make_shared<GainSlider>(mTheme);
-        slider->AccessName("Band " + std::to_string(band) + " gain");
+        slider->AccessName(Tr("effects.bandGain", {{"band", band}}));
         mLive.Bind(slider, gainOf, &GainSlider::Set);
         slider->onChange = [write, gainKey](double value) { write(gainKey, value); };
         slider->onReset = [write, gainKey] { write(gainKey, 0.0); };
@@ -666,7 +667,7 @@ Ptr Shell::BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& h
         // The frequency in Hz, typed in place and kept between its neighbours'.
         auto freq =
             std::make_shared<NumberField>(mTheme, 48.0f, "Hz", freqInk, mTheme.TextSecondary(), Weight::Regular);
-        freq->AccessName("Band " + std::to_string(band) + " frequency");
+        freq->AccessName(Tr("effects.bandFrequency", {{"band", band}}));
         mLive.Bind(freq, [freqOf] { return std::to_string(std::lround(freqOf())); }, &NumberField::Set);
         freq->editText = [freqOf] { return std::to_string(std::lround(freqOf())); };
         freq->onTyped = [this, params, write, freqKey, band](const std::string& typed) {

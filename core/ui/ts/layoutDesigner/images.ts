@@ -10,6 +10,7 @@ import { resolveLayoutImageUrl } from "../layoutImages.js";
 import type { LayoutImageRef } from "../layoutTypes.js";
 import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";
+import { trHtml } from "../i18n.js";
 
 export function getLayoutImageUrl(imageId: string): string | null {
   return resolveLayoutImageUrl(imageId);
@@ -52,7 +53,7 @@ export function reusableLayoutImages(purpose: LayoutImageCategory, selectedImage
 export function imageOptionsHtml(purpose: LayoutImageCategory, selectedImageId?: string): string {
   const options = [
     // The picker opens on `purpose`'s category when nothing is chosen.
-    `<option value="" data-layout-image data-purpose="${purpose}">Select existing image...</option>`,
+    `<option value="" data-layout-image data-purpose="${purpose}">${trHtml("layouts.selectExistingImage")}</option>`,
     ...reusableLayoutImages(purpose, selectedImageId).map((img) => {
       const selected = selectedImageId && img.imageId === selectedImageId ? "selected" : "";
       const typeLabel = img.type ? ` [${img.type}]` : "";

@@ -22,6 +22,7 @@ import { renderPickupMatchTab } from "../pickupMatchGlobal.js";
 import { userInputCalibrationCancelButton, userInputCalibrationCapturedPeak, userInputCalibrationCloseButton, userInputCalibrationDeleteButton, userInputCalibrationDescriptionInput, userInputCalibrationLivePeak, userInputCalibrationModal, userInputCalibrationNameInput, userInputCalibrationProfileSelect, userInputCalibrationRecommendedTrim, userInputCalibrationResetButton, userInputCalibrationSaveButton, userInputCalibrationStatus, userInputCalibrationSummary, userInputCalibrationToolbarMenu, userInputCalibrationToolbarTrigger, userInputCalibrationTrainButton } from "./dom.js";
 import { USER_INPUT_CALIBRATION_NONE_VALUE, USER_INPUT_CALIBRATION_TARGET_PEAK_DBFS } from "./keys.js";
 import { uiIcon } from "../uiIcon.js";
+import { tr, trHtml } from "../i18n.js";
 
 let userInputCalibrationControlsInitialized = false;
 
@@ -128,13 +129,13 @@ export function onInputLevellingTraining(payload: IncomingPayload): void {
 export function onInputLevellingSaved(payload: IncomingPayload): void {
   const message = payload as { ok?: unknown; message?: unknown; profile?: unknown };
   if (message.ok !== true) {
-    showNotification("Input levelling profile not saved", stringOrEmpty(message.message));
+    showNotification(tr("settings.inputLevellingProfileNotSaved"), stringOrEmpty(message.message));
     return;
   }
   const profile = readProfile(message.profile);
   closeUserInputCalibrationTrainingModal();
   if (profile) {
-    showNotification("Input levelling profile saved", `${profile.name} • ${formatSignedDbValue(profile.gainDb)}`);
+    showNotification(tr("common.inputLevellingProfileSaved"), `${profile.name} • ${formatSignedDbValue(profile.gainDb)}`);
   }
 }
 
@@ -266,14 +267,14 @@ export function refreshUserInputCalibrationTrainingView(): void {
   }
 
   if (training.clipped) {
-    userInputCalibrationStatus.textContent = "Input clipped during training. Back the interface gain down and capture again.";
+    userInputCalibrationStatus.textContent = tr("settings.inputClippedDuringTrainingBack");
     return;
   }
   if (!Number.isFinite(training.capturedPeakDbfs)) {
-    userInputCalibrationStatus.textContent = "Play your loudest picking or strumming to capture a training peak.";
+    userInputCalibrationStatus.textContent = tr("audio.playYourLoudestPickingOr");
     return;
   }
-  userInputCalibrationStatus.textContent = `Captured ${formatDbfsValue(training.capturedPeakDbfs)}. Saving this profile will apply ${formatSignedDbValue(training.recommendedTrimDb)} toward a ${formatDbfsValue(levelling.targetPeakDbfs)} target.`;
+  userInputCalibrationStatus.textContent = tr("settings.capturedSavingThisProfileWill", { capturedPeakDbfs: formatDbfsValue(training.capturedPeakDbfs), recommendedTrimDb: formatSignedDbValue(training.recommendedTrimDb), targetPeakDbfs: formatDbfsValue(levelling.targetPeakDbfs) });
 }
 
 /** Forgets the captured peak and any clip, to capture again. */
@@ -323,22 +324,22 @@ export async function deleteUserInputCalibrationProfile(profileId: string): Prom
   }
 
   const confirmed = await showConfirm(
-    `Delete input levelling profile "${profile.name}"?`,
-    "Delete Input Levelling Profile",
+    tr("settings.deleteInputLevellingProfile", { name: profile.name }),
+    tr("settings.deleteInputLevellingProfile2"),
   );
   if (!confirmed) {
     return;
   }
 
   postMessage({ type: "deleteInputLevellingProfile", id: profile.id });
-  showNotification("Input levelling profile deleted", profile.name);
+  showNotification(tr("settings.inputLevellingProfileDeleted"), profile.name);
 }
 
 /** Saves the peak the engine captured as a new, active profile; "inputLevellingSaved" answers. */
 export function saveUserInputCalibrationProfile(): void {
   const name = userInputCalibrationNameInput?.value.trim() ?? "";
   if (!name) {
-    showNotification("Input levelling profile name required");
+    showNotification(tr("settings.inputLevellingProfileNameRequired"));
     return;
   }
 
@@ -377,12 +378,12 @@ function ensureToolbarMenuTabs(menu: HTMLElement): HTMLElement {
     return existing;
   }
   menu.innerHTML = `
-    <div class="node-param-tabs input-calibration-tabs" role="tablist" aria-label="Input settings">
-      <button class="node-param-tab" data-tab="calibration" type="button" role="tab">Levelling</button>
-      <button class="node-param-tab" data-tab="pickup" type="button" role="tab">Pickup Match</button>
+    <div class="node-param-tabs input-calibration-tabs" role="tablist" aria-label="${trHtml("settings.inputSettings")}">
+      <button class="node-param-tab" data-tab="calibration" type="button" role="tab">${trHtml("common.levelling")}</button>
+      <button class="node-param-tab" data-tab="pickup" type="button" role="tab">${trHtml("common.pickupMatch")}</button>
     </div>
-    <div class="input-calibration-tab-panel" data-tab="calibration" role="menu" aria-label="Input levelling"></div>
-    <div class="input-calibration-tab-panel" data-tab="pickup" role="tabpanel" aria-label="Pickup Match"></div>`;
+    <div class="input-calibration-tab-panel" data-tab="calibration" role="menu" aria-label="${trHtml("common.inputLevelling")}"></div>
+    <div class="input-calibration-tab-panel" data-tab="pickup" role="tabpanel" aria-label="${trHtml("common.pickupMatch")}"></div>`;
   showToolbarTab(menu, activeToolbarTab);
   return menu.querySelector<HTMLElement>('.input-calibration-tab-panel[data-tab="calibration"]') as HTMLElement;
 }
@@ -446,14 +447,14 @@ export function renderUserInputCalibrationToolbarMenu(profiles: UserInputCalibra
 
   const title = document.createElement("span");
   title.className = "input-calibration-toolbar-menu-title";
-  title.textContent = "Input Levelling";
+  title.textContent = tr("settings.inputLevelling");
   header.appendChild(title);
 
   const subtitle = document.createElement("span");
   subtitle.className = "input-calibration-toolbar-menu-subtitle";
   subtitle.textContent = levelling.trainingActive
-    ? "Training bypass active"
-    : (activeProfile ? `${activeProfile.name} active` : "No active levelling");
+    ? tr("settings.trainingBypassActive")
+    : (activeProfile ? `${activeProfile.name} active` : tr("settings.noActiveLevelling"));
   header.appendChild(subtitle);
 
   panel.appendChild(header);
@@ -477,23 +478,23 @@ export function renderUserInputCalibrationToolbarMenu(profiles: UserInputCalibra
 
     const name = document.createElement("span");
     name.className = "input-calibration-toolbar-item-name";
-    name.textContent = profile?.name ?? "No levelling";
+    name.textContent = profile?.name ?? tr("settings.noLevelling");
     copy.appendChild(name);
 
     const note = document.createElement("span");
     note.className = "input-calibration-toolbar-item-note";
     note.textContent = profile
       ? (isActive
-        ? `Applies ${formatSignedDbValue(profile.gainDb)} toward ${formatDbfsValue(profile.targetPeakDbfs)}`
-        : (profile.description || `Captured ${formatDbfsValue(profile.capturedPeakDbfs)}`))
-      : "Use raw input without a global trim";
+        ? tr("common.appliesToward", { gainDb: formatSignedDbValue(profile.gainDb), targetPeakDbfs: formatDbfsValue(profile.targetPeakDbfs) })
+        : (profile.description || tr("common.captured", { capturedPeakDbfs: formatDbfsValue(profile.capturedPeakDbfs) })))
+      : tr("settings.useRawInputWithoutA");
     copy.appendChild(note);
 
     button.appendChild(copy);
 
     const meta = document.createElement("span");
     meta.className = "input-calibration-toolbar-item-meta";
-    meta.textContent = isActive ? "ACTIVE" : (profile ? formatSignedDbValue(profile.gainDb) : "OFF");
+    meta.textContent = isActive ? tr("settings.active") : (profile ? formatSignedDbValue(profile.gainDb) : tr("common.offCaps"));
     button.appendChild(meta);
 
     itemRow.appendChild(button);
@@ -505,8 +506,8 @@ export function renderUserInputCalibrationToolbarMenu(profiles: UserInputCalibra
       deleteButton.dataset.action = "delete";
       deleteButton.dataset.profileId = profile.id;
       deleteButton.setAttribute("role", "menuitem");
-      deleteButton.setAttribute("aria-label", `Delete ${profile.name}`);
-      deleteButton.title = `Delete ${profile.name}`;
+      deleteButton.setAttribute("aria-label", tr("common.delete2", { name: profile.name }));
+      deleteButton.title = tr("common.delete2", { name: profile.name });
       deleteButton.innerHTML = uiIcon("ui-trash", { size: 14 });
       itemRow.appendChild(deleteButton);
     }
@@ -532,19 +533,19 @@ export function renderUserInputCalibrationToolbarMenu(profiles: UserInputCalibra
 
   const trainName = document.createElement("span");
   trainName.className = "input-calibration-toolbar-item-name";
-  trainName.textContent = "Train Input Level";
+  trainName.textContent = tr("settings.trainInputLevel");
   trainCopy.appendChild(trainName);
 
   const trainNote = document.createElement("span");
   trainNote.className = "input-calibration-toolbar-item-note";
-  trainNote.textContent = "Open the training dialog and save a new profile";
+  trainNote.textContent = tr("settings.openTheTrainingDialogAnd");
   trainCopy.appendChild(trainNote);
 
   trainButton.appendChild(trainCopy);
 
   const trainMeta = document.createElement("span");
   trainMeta.className = "input-calibration-toolbar-item-meta";
-  trainMeta.textContent = "TRAIN";
+  trainMeta.textContent = tr("settings.train");
   trainButton.appendChild(trainMeta);
 
   panel.appendChild(trainButton);
@@ -552,13 +553,13 @@ export function renderUserInputCalibrationToolbarMenu(profiles: UserInputCalibra
   if (userInputCalibrationToolbarTrigger) {
     userInputCalibrationToolbarTrigger.classList.toggle("has-active-calibration", Boolean(activeProfile));
     userInputCalibrationToolbarTrigger.title = activeProfile
-      ? `Input levelling options (${activeProfile.name})`
-      : "Input levelling options";
+      ? tr("settings.inputLevellingOptions", { name: activeProfile.name })
+      : tr("audio.inputLevellingOptions");
     userInputCalibrationToolbarTrigger.setAttribute(
       "aria-label",
       activeProfile
-        ? `Input levelling options. Active profile ${activeProfile.name}`
-        : "Input levelling options",
+        ? tr("settings.inputLevellingOptionsActiveProfile", { name: activeProfile.name })
+        : tr("audio.inputLevellingOptions"),
     );
   }
 }
@@ -618,7 +619,7 @@ export function refreshUserInputCalibrationView(): void {
 
     const noneOption = document.createElement("option");
     noneOption.value = USER_INPUT_CALIBRATION_NONE_VALUE;
-    noneOption.textContent = "No levelling";
+    noneOption.textContent = tr("settings.noLevelling");
     profileSelect.appendChild(noneOption);
 
     profiles.forEach((profile) => {
@@ -641,14 +642,14 @@ export function refreshUserInputCalibrationView(): void {
     const currentPeakDbfs = getCurrentRawInputPeakDbfs();
     if (levelling.trainingActive) {
       userInputCalibrationSummary.textContent = persistedActiveProfile
-        ? `${persistedActiveProfile.name} temporarily bypassed while training a new input level profile.`
-        : "Input levelling temporarily bypassed while training a new profile.";
+        ? tr("settings.temporarilyBypassedWhileTrainingA", { name: persistedActiveProfile.name })
+        : tr("settings.inputLevellingTemporarilyBypassedWhile");
     } else if (activeProfile) {
       const description = activeProfile.description ? `${activeProfile.description}. ` : "";
-      const currentPeak = Number.isFinite(currentPeakDbfs) ? ` Current raw peak: ${formatDbfsValue(currentPeakDbfs)}.` : "";
-      userInputCalibrationSummary.textContent = `${activeProfile.name}. ${description}Applies ${formatSignedDbValue(activeProfile.gainDb)} toward ${formatDbfsValue(activeProfile.targetPeakDbfs)} from a captured ${formatDbfsValue(activeProfile.capturedPeakDbfs)}.${currentPeak}`;
+      const currentPeak = Number.isFinite(currentPeakDbfs) ? tr("settings.currentRawPeak", { peakDbfs: formatDbfsValue(currentPeakDbfs) }) : "";
+      userInputCalibrationSummary.textContent = tr("settings.appliesTowardFromACaptured", { name: activeProfile.name, description, gainDb: formatSignedDbValue(activeProfile.gainDb), targetPeakDbfs: formatDbfsValue(activeProfile.targetPeakDbfs), capturedPeakDbfs: formatDbfsValue(activeProfile.capturedPeakDbfs), peak: currentPeak });
     } else {
-      userInputCalibrationSummary.textContent = "No global input levelling active. Train one profile for each guitar or interface gain position you want Soundshed to normalize.";
+      userInputCalibrationSummary.textContent = tr("settings.noGlobalInputLevellingActive");
     }
   }
 

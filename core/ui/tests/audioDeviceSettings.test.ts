@@ -1,13 +1,12 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as AudioDeviceModule from "../ts/settings/audioDevice.js";
 import type { AudioDeviceState } from "../ts/settings/audioDevice.js";
+import { readPagePart } from "./pageParts";
 
 type AudioDevice = typeof AudioDeviceModule;
 type Sent = { type: string; action?: string; [key: string]: unknown };
 
-const AUDIO_MIDI_PANEL = readFileSync(join(__dirname, "..", "ui-components", "panels", "settings-audio-midi.html"), "utf8");
+const AUDIO_MIDI_PANEL = readPagePart("panels/settings-audio-midi.html");
 
 let audioDevice: AudioDevice;
 let sent: Sent[];

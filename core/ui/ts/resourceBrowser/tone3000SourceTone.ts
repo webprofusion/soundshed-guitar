@@ -10,6 +10,7 @@ import { applyTone3000Match, canLookUpOnTone3000, findTone3000ByContentHash } fr
 import { fetchTone3000Models } from "../tone3000Shared.js";
 import type { LibraryResource } from "../types.js";
 import type { ResourceType } from "./types.js";
+import { tr } from "../i18n.js";
 
 /** What the lookup needs from the tab, which has already cleared its list for it. */
 export interface Tone3000SourceToneContext {
@@ -48,7 +49,7 @@ export async function loadTone3000SourceTone(
       return null;
     }
     if (!isTone3000AuthReady()) {
-      throw new Error("Add a Tone3000 API key in Settings to browse.");
+      throw new Error(tr("tone3000.addATone3000ApiKey"));
     }
     await ctx.showTone(tone);
     if (ctx.isStale()) {
@@ -96,7 +97,7 @@ export async function loadTone3000SourceTone(
     // A refused or failed model list (a 403 most often) is shown inside the tone, not thrown.
     failure = ctx.modelError(toneId);
     if (failure || !ctx.models(toneId)?.length) {
-      return failure ? `Its models could not be loaded (${failure}).` : "It has no models to show.";
+      return failure ? tr("library.itsModelsCouldNotBe", { failure }) : tr("library.itHasNoModelsTo");
     }
     return null;
   } catch (error) {

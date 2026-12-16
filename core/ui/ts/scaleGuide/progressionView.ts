@@ -8,6 +8,7 @@ import { escapeHtml } from "../utils.js";
 import { renderChordBoxSvg } from "./chordBox.js";
 import { DEGREE_NUMERALS, type UserProgression } from "./progressions.js";
 import type { ScaleGuideCatalog, ScaleGuideView } from "./types.js";
+import { trHtml } from "../i18n.js";
 
 export const NEW_PROGRESSION = "+new";
 
@@ -27,10 +28,10 @@ export function progressionOptions(catalog: ScaleGuideCatalog | null, mine: read
   );
   const own = mine.map((p) => `<option value="u:${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`);
   return [
-    `<option value="">One chord</option>`,
-    builtIn.length ? `<optgroup label="Progressions">${builtIn.join("")}</optgroup>` : "",
-    own.length ? `<optgroup label="Saved progressions">${own.join("")}</optgroup>` : "",
-    `<option value="${NEW_PROGRESSION}">+ Write a progression…</option>`,
+    `<option value="">${trHtml("scaleGuide.oneChord")}</option>`,
+    builtIn.length ? `<optgroup label="${trHtml("scaleGuide.progressionsLabel")}">${builtIn.join("")}</optgroup>` : "",
+    own.length ? `<optgroup label="${trHtml("scaleGuide.savedProgressions")}">${own.join("")}</optgroup>` : "",
+    `<option value="${NEW_PROGRESSION}">${trHtml("scaleGuide.writeAProgression")}</option>`,
   ].join("");
 }
 
@@ -74,8 +75,8 @@ export function stripMarkup(view: ScaleGuideView, leftHanded: boolean): string {
       const active = index === progression.step;
       const box = chord.shape
         ? renderChordBoxSvg(chord.shape, view, { leftHanded, chordName: chord.name, rootPitchClass: chord.rootPitchClass, caption: chord.numeral })
-        : `<span class="sg-box-empty">No shape</span>`;
-      return `<button type="button" class="sg-box sg-strip-box${active ? " active" : ""}" data-sg-goto="${index}" aria-pressed="${active}" title="Go to this chord and hear it strummed"><span class="sg-strip-name">${escapeHtml(chord.name)}</span>${box}</button>`;
+        : `<span class="sg-box-empty">${trHtml("scaleGuide.noShape")}</span>`;
+      return `<button type="button" class="sg-box sg-strip-box${active ? " active" : ""}" data-sg-goto="${index}" aria-pressed="${active}" title="${trHtml("scaleGuide.goToThisChordAnd")}"><span class="sg-strip-name">${escapeHtml(chord.name)}</span>${box}</button>`;
     })
     .join("");
 }
@@ -83,13 +84,13 @@ export function stripMarkup(view: ScaleGuideView, leftHanded: boolean): string {
 /** The chords being edited, named as the engine spelled them once it has answered. */
 export function editorChordsMarkup(tokens: readonly string[], view: ScaleGuideView | null): string {
   if (tokens.length === 0) {
-    return `<span class="sg-note">Add chords below.</span>`;
+    return `<span class="sg-note">${trHtml("scaleGuide.addChordsBelow")}</span>`;
   }
 
   return tokens
     .map((token, index) => {
       const name = view?.progression?.chords[index]?.name ?? displayNumeral(token);
-      return `<span class="sg-pill sg-editor-pill"><b>${escapeHtml(displayNumeral(token))}</b>${escapeHtml(name)}<button type="button" class="sg-pill-remove" data-sg-remove="${index}" aria-label="Remove ${escapeHtml(name)}">✕</button></span>`;
+      return `<span class="sg-pill sg-editor-pill"><b>${escapeHtml(displayNumeral(token))}</b>${escapeHtml(name)}<button type="button" class="sg-pill-remove" data-sg-remove="${index}" aria-label="${trHtml("common.remove2", { label: escapeHtml(name) })}">✕</button></span>`;
     })
     .join("");
 }

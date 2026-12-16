@@ -5,7 +5,7 @@
       the landscape rail, whose Chain and Effect buttons do this job without a row
       of their own; ts/compactStage.ts owns the switching.
     -->
-    <div class="compact-stage-tabs" role="tablist" aria-label="Play view">
+    <div class="compact-stage-tabs" role="tablist" aria-label="{{app.playView}}">
       <button
         class="compact-stage-tab is-active"
         id="compact-stage-tab-chain"
@@ -13,7 +13,7 @@
         role="tab"
         aria-selected="true"
         data-compact-stage="chain"
-      >Chain</button>
+      >{{app.chain}}</button>
       <button
         class="compact-stage-tab"
         id="compact-stage-tab-detail"
@@ -22,5 +22,5 @@
         aria-selected="false"
         data-compact-stage="detail"
         data-compact-stage-detail-label
-      >Effect</button>
+      >{{common.effect}}</button>
     </div>

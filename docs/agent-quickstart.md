@@ -248,6 +248,12 @@ merging, and verification of both saved data and the audio path.
 - **Icons all three UIs use** are the SVG files in `core/ui/images/icons/ui` (`ui-*`). Markup names one with
   `<ssg-icon name="ui-save"></ssg-icon>`, TypeScript with `uiIcon("ui-save")` (then run
   `node tools/gen-ui-icons.mjs`), Nano Q and Rune with the name alone. Don't type an SVG into a UI.
+- **Text all three UIs show** is in `core/ui/data/strings/en.json`, one key per text, with named placeholders
+  (`"Delete {name}?"`) and `one`/`other` for counts. After a change run `node tools/gen-ui-strings.mjs`, then use
+  `tr("area.key", { name })` in TypeScript (`trHtml` inside markup), `{{area.key}}` in page parts, `Tr("area.key", {{"name", name}})`
+  in C++ and `tr_args("area.key", &[("name", &name)])` in Rust. `npm run check:strings` fails on text typed into a UI
+  (`--list <file>` shows it), a missing or unused key, and a placeholder nobody fills in. Don't translate what is stored or
+  compared: parameter keys, folder names, saved tags and categories.
 - **UI checks (run this before any UI change is done): cd core/ui && npm run verify**
   Runs typecheck, eslint, vitest, the import-cycle gate, the uiState write-ownership
   gate, the protocol check, the effect presentation check, the file-size budget and the

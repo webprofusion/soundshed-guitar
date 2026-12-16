@@ -8,6 +8,7 @@
 // Everything that changes without the list being rebuilt (ticked, highlighted, being listened
 // to, starred) is read as the row draws, so a tick or a star redraws one row and builds nothing.
 
+#include "ui/UiText.h"
 #include "ui/library/ResourceBrowserParts.h"
 
 #include <functional>
@@ -633,7 +634,7 @@ class DropButton final : public Pressable
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::ComboBox;
         info.name = NameOr(mText);
-        info.value = count > 0 ? std::to_string(count) + " on" : (mChosen ? mText : std::string());
+        info.value = count > 0 ? Tr("common.on3", {{"label", count}}) : (mChosen ? mText : std::string());
         info.expanded = 0;
         return info;
     }

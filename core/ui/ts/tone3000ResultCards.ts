@@ -12,6 +12,7 @@ import { getTone3000ImportStatus } from "./tone3000LibraryStatus.js";
 import { isTone3000SignedIn } from "./tone3000.js";
 import { getTone3000ImageUrl } from "./tone3000Shared.js";
 import { escapeHtml } from "./utils.js";
+import { tr, trHtml } from "./i18n.js";
 
 /** A browse category: its gear filter for the API and the platform its results must have. */
 export interface Tone3000CategoryConfig {
@@ -22,12 +23,12 @@ export interface Tone3000CategoryConfig {
 }
 
 export const TONE3000_CATEGORIES: Tone3000CategoryConfig[] = [
-  { id: "pedal", label: "Pedals (FX)", gear: "pedal", platform: "nam" },
-  { id: "preamp", label: "Preamps", gear: "outboard", platform: "nam" },
-  { id: "amp", label: "Amps", gear: "amp", platform: "nam" },
-  { id: "full-rig", label: "Full Rigs", gear: "full-rig", platform: "nam" },
-  { id: "cab", label: "Cab IRs", gear: "cab", platform: "ir" },
-  { id: "space", label: "Room & Reverb IRs", gear: "space", platform: "ir" },
+  { id: "pedal", label: tr("common.pedalsFx"), gear: "pedal", platform: "nam" },
+  { id: "preamp", label: tr("common.preamps"), gear: "outboard", platform: "nam" },
+  { id: "amp", label: tr("common.amps"), gear: "amp", platform: "nam" },
+  { id: "full-rig", label: tr("common.fullRigs"), gear: "full-rig", platform: "nam" },
+  { id: "cab", label: tr("common.cabIrs"), gear: "cab", platform: "ir" },
+  { id: "space", label: tr("common.roomReverbIrs"), gear: "space", platform: "ir" },
 ];
 
 /** One result card. `matched` is the capture an audio search matched in this tone, if any. */
@@ -38,21 +39,21 @@ export function renderTone3000ResultCard(tone: Tone3000Tone, matched: Tone3000Si
   const importStatus = getTone3000ImportStatus(tone);
   const statusLabel =
     importStatus.status === "imported"
-      ? "Imported"
+      ? tr("common.imported2")
       : importStatus.status === "partial"
-        ? "Partial"
+        ? tr("tone3000.partial")
         : "";
   const statusBadge = statusLabel ? `<span class="tone3000-status">${escapeHtml(statusLabel)}</span>` : "";
   const similarityBadge = matched
     ? `<span class="tone3000-similarity-badge">${escapeHtml(formatSimilarityPercent(matched.similarity))}</span>`
     : "";
   const matchedModelLine = matched
-    ? `<div class="tone3000-matched-model">Matched capture: <strong>${escapeHtml(matched.model.name || String(matched.model.id))}</strong></div>`
+    ? `<div class="tone3000-matched-model">${trHtml("tone3000.matchedCapture")} <strong>${escapeHtml(matched.model.name || String(matched.model.id))}</strong></div>`
     : "";
   const buttonLabel = matched
-    ? "Import Match"
-    : importStatus.status === "none" ? "Import" : "Re-import";
-  const safeTitle = escapeHtml(tone.title?.trim() || "Untitled Tone");
+    ? tr("tone3000.importMatch")
+    : importStatus.status === "none" ? tr("common.import2") : tr("common.reImport");
+  const safeTitle = escapeHtml(tone.title?.trim() || tr("common.untitledTone"));
   const safeGear = escapeHtml(tone.gear ?? "tone");
   const safePlatform = escapeHtml((tone.platform ?? "unknown").toUpperCase());
   const creatorRaw = (tone.user?.username ?? "community").replace(/^@+/, "");
@@ -60,7 +61,7 @@ export function renderTone3000ResultCard(tone: Tone3000Tone, matched: Tone3000Si
   const imageMarkup = equipmentImageUrl
     ? `
       <div class="tone3000-item-hero tone3000-item-hero--image">
-        <img src="${escapeHtml(equipmentImageUrl)}" alt="${escapeHtml(tone.gear ?? "Equipment")}" loading="lazy" />
+        <img src="${escapeHtml(equipmentImageUrl)}" alt="${escapeHtml(tone.gear ?? tr("tone3000.equipment"))}" loading="lazy" />
       </div>
     `
     : `
@@ -72,7 +73,7 @@ export function renderTone3000ResultCard(tone: Tone3000Tone, matched: Tone3000Si
   const signedIn = isTone3000SignedIn();
   const favorited = signedIn && isTone3000ToneFavorited(toneId);
   const favPending = signedIn && isTone3000ToneFavoritePending(toneId);
-  const favTitle = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+  const favTitle = favorited ? tr("tone3000.removeFromTone3000Favourites") : tr("tone3000.addToTone3000Favourites");
   const favButton = signedIn
     ? `<button class="tone3000-favorite-btn${favorited ? " is-active" : ""}"`
       + ` data-tone-id="${escapeHtml(toneId)}" type="button"`
@@ -97,13 +98,13 @@ export function renderTone3000ResultCard(tone: Tone3000Tone, matched: Tone3000Si
           <span class="tone3000-meta-chip">@${safeCreator}</span>
         </div>
         <div class="tone3000-item-stats">
-          <span><strong>${formatTone3000CompactCount(modelCount)}</strong> models</span>
-          <span><strong>${formatTone3000CompactCount(tone.downloads_count ?? 0)}</strong> downloads</span>
+          <span><strong>${formatTone3000CompactCount(modelCount)}</strong> ${trHtml("tone3000.models")}</span>
+          <span><strong>${formatTone3000CompactCount(tone.downloads_count ?? 0)}</strong> ${trHtml("tone3000.downloads")}</span>
         </div>
       </div>
       <div class="results-item-actions tone3000-item-actions">
         ${favButton}
-        <button class="tone3000-details-btn" data-tone-id="${escapeHtml(toneId)}" type="button">Details</button>
+        <button class="tone3000-details-btn" data-tone-id="${escapeHtml(toneId)}" type="button">${trHtml("common.details")}</button>
         <button class="tone3000-import-btn" data-tone-id="${escapeHtml(toneId)}" type="button">${buttonLabel}</button>
       </div>
     </div>

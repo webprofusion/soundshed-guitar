@@ -39,6 +39,7 @@ import {
   type BlendEditState,
 } from "./blendEditor/editState.js";
 import { renderBlendTable, renderBlendWarnings } from "./blendEditor/table.js";
+import { tr } from "./i18n.js";
 
 /** The Try knob for the Blend sweep, shown on the Sweep axis. */
 const BLEND_SWEEP_PARAM = "blend";
@@ -194,7 +195,7 @@ export class BlendEditorModal {
       delete this.modal.dataset.nodeId;
     }
     if (this.title) {
-      this.title.textContent = saved ? "Edit Blend" : "New Blend";
+      this.title.textContent = saved ? tr("common.editBlend") : tr("blends.newBlend");
     }
     if (this.deleteBtn) {
       this.deleteBtn.hidden = !saved || Boolean(saved.factory);
@@ -204,10 +205,10 @@ export class BlendEditorModal {
     }
     if (this.testNote) {
       this.testNote.textContent = this.liveAudition
-        ? "Changes play on the node as you make them. Cancel puts the saved blend back."
+        ? tr("blends.changesPlayOnTheNode")
         : nodeId
-          ? "Save to hear changes on the node."
-          : "The Try knobs show which models play. Open the blend from a node to hear it.";
+          ? tr("blends.saveToHearChangesOn")
+          : tr("blends.theTryKnobsShowWhich");
     }
 
     this.render();
@@ -395,7 +396,7 @@ export class BlendEditorModal {
       added = addModels(this.state!, ids, this.library());
     });
     if (added) {
-      showNotification(`Added ${added} model${added === 1 ? "" : "s"}`, this.state.name);
+      showNotification(tr("blends.addedModels", { count: added }), this.state.name);
     }
   }
 
@@ -414,7 +415,7 @@ export class BlendEditorModal {
     }
     if (this.matchBtn) {
       this.matchBtn.disabled = true;
-      this.matchBtn.textContent = "Matching…";
+      this.matchBtn.textContent = tr("common.matching");
     }
     const loudness = new Map<string, number>();
     for (const row of state.rows) {
@@ -425,7 +426,7 @@ export class BlendEditorModal {
       }
     }
     if (this.matchBtn) {
-      this.matchBtn.textContent = "Match Levels";
+      this.matchBtn.textContent = tr("common.matchLevels");
     }
     if (this.state !== state) {
       return;
@@ -436,10 +437,10 @@ export class BlendEditorModal {
     });
     const unknown = state.rows.length - loudness.size;
     showNotification(
-      matched ? `Matched ${matched} model levels` : "Levels not matched",
+      matched ? tr("blends.matchedModelLevels", { matched }) : tr("blends.levelsNotMatched"),
       matched
-        ? unknown ? `${unknown} model${unknown === 1 ? " has" : "s have"} no loudness in its file and kept its trim.` : state.name
-        : "Fewer than two of these model files state their loudness. Set the Level trims by ear.",
+        ? unknown ? tr("blends.modelsHaveNoLoudnessIn", { count: unknown }) : state.name
+        : tr("blends.fewerThanTwoOfThese"),
     );
   }
 
@@ -455,9 +456,9 @@ export class BlendEditorModal {
     }
     const name = state.name.trim() || "Blend";
     const confirmed = await showConfirm(
-      `Split "${name}" into ${voicings.length} blends, one for each voicing (${voicings.map((voicing) => voicing.label).join(", ")})? Each is saved now.`,
-      "Split by Voicing",
-      { ok: "Split", cancel: "Keep One Blend" },
+      tr("blends.splitIntoBlendsOneFor", { name, count: voicings.length, label: voicings.map((voicing) => voicing.label).join(", ") }),
+      tr("blends.splitByVoicing"),
+      { ok: tr("common.split"), cancel: tr("blends.keepOneBlend") },
     );
     if (!confirmed || this.state !== state) {
       return;
@@ -469,7 +470,7 @@ export class BlendEditorModal {
       rows: voicing.rows,
     }, this.library()));
     definitions.forEach((blend) => postMessage({ type: "saveBlendDefinition", blend }));
-    showNotification(`Saved ${definitions.length} blends`, definitions.map((blend) => blend.name).join(", "));
+    showNotification(tr("blends.savedBlends", { count: definitions.length }), definitions.map((blend) => blend.name).join(", "));
 
     const [first] = definitions;
     this.original = JSON.parse(JSON.stringify(first)) as BlendDefinition;
@@ -479,7 +480,7 @@ export class BlendEditorModal {
       this.nameInput.value = this.state.name;
     }
     if (this.title) {
-      this.title.textContent = "Edit Blend";
+      this.title.textContent = tr("common.editBlend");
     }
     if (this.deleteBtn) {
       this.deleteBtn.hidden = false;
@@ -495,13 +496,13 @@ export class BlendEditorModal {
     }
     const reason = formatBlendUsageReason(findBlendUsage(original.id));
     if (reason) {
-      showNotification("Delete blocked", reason);
+      showNotification(tr("common.deleteBlocked"), reason);
       return;
     }
     const confirmed = await showConfirm(
-      `Delete blend "${original.name || original.id}"? This cannot be undone.`,
-      "Delete blend",
-      { ok: "Delete", cancel: "Cancel" },
+      tr("blends.deleteBlendThisCannotBe", { original: original.name || original.id }),
+      tr("common.deleteBlend"),
+      { ok: tr("common.delete"), cancel: tr("common.cancel") },
     );
     if (!confirmed || this.state !== state) {
       return;
@@ -523,7 +524,7 @@ export class BlendEditorModal {
     const trimmedName = this.state.name.trim();
     if (!trimmedName) {
       this.nameInput?.focus();
-      showNotification("Name the blend", "A blend needs a name to be saved.");
+      showNotification(tr("blends.nameTheBlend"), tr("blends.aBlendNeedsAName"));
       return;
     }
     const normalizedName = trimmedName.toLowerCase();
@@ -533,11 +534,11 @@ export class BlendEditorModal {
     if (duplicate) {
       this.nameInput?.focus();
       this.nameInput?.select();
-      showNotification("Blend name already exists", `A blend named "${trimmedName}" already exists. Choose a different name.`);
+      showNotification(tr("blends.blendNameAlreadyExists"), tr("blends.aBlendNamedAlreadyExists", { trimmedName }));
       return;
     }
     if (!this.state.rows.length) {
-      showNotification("Add models", "A blend needs models to be saved.");
+      showNotification(tr("blends.addModels3"), tr("blends.aBlendNeedsModelsTo"));
       return;
     }
     if (this.auditionTimer) {
@@ -601,7 +602,7 @@ export class BlendEditorModal {
         const display = spec ? denormalizeBlendValue(this.testParams[paramId], spec) : this.testParams[paramId];
         return `
           <div class="knob-control">
-            <span class="knob-label">${escapeHtml(spec?.label ?? "Blend")}</span>
+            <span class="knob-label">${escapeHtml(spec?.label ?? tr("common.blend"))}</span>
             <div class="knob blend-test-knob" data-param-id="${escapeHtml(paramId)}" data-value="${display.toFixed(2)}"
                  data-min="${spec?.min ?? 0}" data-max="${spec?.max ?? 1}">
               <div class="knob-indicator"></div>
@@ -664,7 +665,7 @@ export class BlendEditorModal {
       mode,
       (modelId) => libraryModel(this.library(), modelId)?.name ?? modelId,
     );
-    const line = definition.modelMappings?.length ? summary.details || `Playing: ${summary.name}` : "";
+    const line = definition.modelMappings?.length ? summary.details || tr("common.playing", { name: summary.name }) : "";
     this.matchLine.textContent = line;
     this.matchLine.title = line;
   }

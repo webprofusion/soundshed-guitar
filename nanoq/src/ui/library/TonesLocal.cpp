@@ -15,6 +15,7 @@
 
 #include "ui/library/ToneCard.h"
 
+#include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/PresetBrowse.h"
 #include "uiclient/TonesBrowse.h"
@@ -86,12 +87,14 @@ class LocalPresetCard final : public Pressable
     {
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::ListItem;
-        info.name = NameOr(mC.name.empty() ? std::string("Untitled preset") : mC.name);
-        info.value = std::string(mC.loading ? "Loading" : (mC.active ? "Loaded" : "")) +
-                     (mC.favourite ? std::string(mC.active || mC.loading ? ", " : "") + "Favourite" : std::string()) +
-                     (mC.rating > 0
-                          ? (mC.active || mC.loading || mC.favourite ? ", " : "") + std::to_string(mC.rating) + " stars"
-                          : std::string());
+        info.name = NameOr(mC.name.empty() ? std::string(Tr("common.untitledPreset2")) : mC.name);
+        info.value =
+            std::string(mC.loading ? Tr("library.loading") : (mC.active ? Tr("common.loaded") : "")) +
+            (mC.favourite ? Tr("library.favourite2", {{"loading", std::string(mC.active || mC.loading ? ", " : "")}})
+                          : std::string()) +
+            (mC.rating > 0
+                 ? (mC.active || mC.loading || mC.favourite ? ", " : "") + std::to_string(mC.rating) + " stars"
+                 : std::string());
         info.selected = mC.active;
         return info;
     }
@@ -152,8 +155,8 @@ class LocalPresetCard final : public Pressable
         const auto heart = HeartRect(b);
         const auto titleFont = TitleFont();
 
-        for (const auto& line :
-             tone_cards::Wrap(cnv, mC.name.empty() ? std::string("Untitled preset") : mC.name, titleFont, w - 24.0f, 2))
+        for (const auto& line : tone_cards::Wrap(
+                 cnv, mC.name.empty() ? std::string(Tr("common.untitledPreset2")) : mC.name, titleFont, w - 24.0f, 2))
         {
             FillText(cnv, line, titleFont, mTheme.Ink(), el::rect{x, y, x + w - 24.0f, y + 18.0f}, HAlign::Left);
             y += 18.0f;
@@ -216,10 +219,12 @@ class LocalPresetCard final : public Pressable
         cnv.stroke_style(mTheme.Border());
         cnv.line_width(1.0f);
         cnv.stroke_round_rect(details.inset(0.5f, 0.5f), 6.0f);
-        FillText(cnv, "Details", Font(Weight::SemiBold).size(10.5f), mTheme.TextSecondary(), details, HAlign::Centre);
+        FillText(cnv, Tr("common.details"), Font(Weight::SemiBold).size(10.5f), mTheme.TextSecondary(), details,
+                 HAlign::Centre);
 
         const auto load = LoadRect(b);
-        const std::string label = mC.loading ? "Loading\xE2\x80\xA6" : (mC.active ? "Loaded" : "Load");
+        const std::string label =
+            mC.loading ? Tr("common.loading") : (mC.active ? Tr("common.loaded") : Tr("common.load"));
 
         if (mC.active)
         {
@@ -372,15 +377,15 @@ std::string FolderName(const std::string& id)
 {
     if (id == kPresetFolderRecents)
     {
-        return "Recents";
+        return Tr("common.recents");
     }
 
     if (id == kPresetFolderFavorites)
     {
-        return "Favourites";
+        return Tr("common.favourites");
     }
 
-    return "All Presets";
+    return Tr("common.allPresets");
 }
 } // namespace
 
@@ -466,29 +471,29 @@ void Shell::RefillTonesLocalGrid()
 
         if (!inFolder.empty())
         {
-            message = "No presets match this search.";
+            message = Tr("common.noPresetsMatchThisSearch");
         }
         else if (mLocalFolder == kPresetFolderFavorites)
         {
-            message = "No favourites yet. Use the heart on a preset to keep it here.";
+            message = Tr("common.noFavouritesYetUseThe");
         }
         else if (mLocalFolder == kPresetFolderRecents)
         {
-            message = "Presets you load will show up here.";
+            message = Tr("common.presetsYouLoadWillShow");
         }
         else if (mLocalFolder != kPresetFolderAll)
         {
-            message = "This folder is empty.";
+            message = Tr("common.thisFolderIsEmpty");
         }
         else
         {
-            message = "No presets on this machine yet.";
+            message = Tr("common.noPresetsOnThisMachine");
 
             // The way to some, where tone sharing is on (.tones-local-empty's button).
             if (TonesSectionOn(TonesSection::Community))
             {
                 auto browse = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-                browse->Size(210, 30).Label("Browse Community Presets", 11.0f);
+                browse->Size(210, 30).Label(Tr("common.browseCommunityPresets"), 11.0f);
                 browse->onClick = [this] {
                     mTonesSection = TonesSection::Community;
                     Mark(kPage);
@@ -552,7 +557,7 @@ void Shell::RefillTonesLocalGrid()
 
                 // As the chooser's, it asks first when the chain playing has unsaved changes; the
                 // page stays put.
-                ConfirmDiscardThen("Load " + (name.empty() ? std::string("this preset") : name),
+                ConfirmDiscardThen(Tr("common.load2", {{"name", (name.empty() ? std::string("this preset") : name)}}),
                                    [this, id] { mSession.Commands().LoadPreset(id); });
                 Mark(kPage);
             };
@@ -569,7 +574,7 @@ void Shell::RefillTonesLocalGrid()
             LibraryDrag drag;
             drag.what = LibraryDrag::What::Preset;
             drag.id = id;
-            drag.name = name.empty() ? std::string("Untitled preset") : name;
+            drag.name = name.empty() ? std::string(Tr("common.untitledPreset2")) : name;
             row.push_back(LibraryDragSource(std::move(drag), card));
         }
 
@@ -645,7 +650,7 @@ Ptr Shell::BuildTonesLocal()
 
     if (!mLocalSearchBox)
     {
-        auto [element, box] = el::input_box("Search presets\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+        auto [element, box] = el::input_box(Tr("common.searchPresets"), Font(Weight::Regular), 1.0f);
         mLocalSearchBox = box;
         mLocalSearchElement = el::share(std::move(element));
         mLocalSearchBox->on_text = [this](std::string_view text) {
@@ -683,7 +688,7 @@ Ptr Shell::BuildTonesLocal()
     const auto sourceBtn = [this, sourceFilter](const char* label, float width, PresetSourceFilter value) {
         auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         b->Size(width, 30).Label(label, 11.0f).Lit(sourceFilter == value);
-        b->AccessName(std::string("Filter presets: ") + label);
+        b->AccessName(std::string(Tr("common.filterPresets")) + label);
         b->onClick = [this, value] {
             if (ActivePresetSourceFilter(mState) != value)
             {
@@ -693,18 +698,18 @@ Ptr Shell::BuildTonesLocal()
         };
         return b;
     };
-    Ptr sourceGroup = FixedWidth(134.0f, Row({sourceBtn("All", 34.0f, PresetSourceFilter::All), HGap(2),
-                                              sourceBtn("User", 42.0f, PresetSourceFilter::User), HGap(2),
-                                              sourceBtn("Factory", 54.0f, PresetSourceFilter::Factory)}));
+    Ptr sourceGroup = FixedWidth(134.0f, Row({sourceBtn(Tr("common.all"), 34.0f, PresetSourceFilter::All), HGap(2),
+                                              sourceBtn(Tr("common.user"), 42.0f, PresetSourceFilter::User), HGap(2),
+                                              sourceBtn(Tr("common.factory"), 54.0f, PresetSourceFilter::Factory)}));
     toolbarItems.push_back({std::move(sourceGroup), 134.0f});
 
     if (!tags.empty())
     {
         auto tag = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        tag->Size(130, 30).Label(mLocalTag.empty() ? std::string("All tags") : mLocalTag, 11.0f).Caret(true);
-        tag->AccessName("Filter presets by tag");
+        tag->Size(130, 30).Label(mLocalTag.empty() ? std::string(Tr("common.allTags")) : mLocalTag, 11.0f).Caret(true);
+        tag->AccessName(Tr("common.filterPresetsByTag"));
         tag->onClick = [this, tags, t = tag.get()] {
-            std::vector<MenuItem> items{{"All tags", mLocalTag.empty(), false, [this] {
+            std::vector<MenuItem> items{{Tr("common.allTags"), mLocalTag.empty(), false, [this] {
                                              mLocalTag.clear();
                                              Mark(kPage);
                                          }}};
@@ -723,16 +728,16 @@ Ptr Shell::BuildTonesLocal()
     }
 
     auto sort = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    sort->Size(120, 30).Label(mLocalByRating ? "Top rated" : "Name A-Z", 11.0f).Caret(true);
-    sort->AccessName("Sort presets");
+    sort->Size(120, 30).Label(mLocalByRating ? Tr("common.topRated") : Tr("common.nameAZ2"), 11.0f).Caret(true);
+    sort->AccessName(Tr("common.sortPresets"));
     sort->onClick = [this, s = sort.get()] {
         OpenDropdown(s->Bounds(),
-                     {{"Name A-Z", !mLocalByRating, false,
+                     {{Tr("common.nameAZ2"), !mLocalByRating, false,
                        [this] {
                            mLocalByRating = false;
                            Mark(kPage);
                        }},
-                      {"Top rated", mLocalByRating, false,
+                      {Tr("common.topRated"), mLocalByRating, false,
                        [this] {
                            mLocalByRating = true;
                            Mark(kPage);
@@ -748,8 +753,8 @@ Ptr Shell::BuildTonesLocal()
     // The setlist builder's button (.tones-local-setlist-toggle): lit while it shows.
     const bool setlistShown = TonesSetlistShown();
     auto setlistToggle = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    setlistToggle->Size(74, 30).Label("Setlist", 11.0f).Lit(setlistShown);
-    setlistToggle->AccessName("Setlist builder");
+    setlistToggle->Size(74, 30).Label(Tr("common.setlist"), 11.0f).Lit(setlistShown);
+    setlistToggle->AccessName(Tr("common.setlistBuilder"));
     setlistToggle->onClick = [this, setlistShown] {
         mSession.Commands().SetSetting(guitarfx::settings::kTonesLocalSetlistPanel, !setlistShown);
         Mark(kPage);

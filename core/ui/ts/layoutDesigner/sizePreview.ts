@@ -12,16 +12,17 @@ import type { ParameterDef } from "../presetV2.js";
 import { applyCustomLayoutScaling } from "../signalPath/paramsPanel/layoutOverlay.js";
 import type { GraphNode } from "../types.js";
 import { escapeHtml } from "../utils.js";
+import { tr, trHtml } from "../i18n.js";
 
 /** Panel sizes worth checking: a narrow window, a laptop, a desktop, a large screen. */
 export const PREVIEW_PANELS = [
-  { label: "Narrow", width: 360, height: 480 },
-  { label: "Laptop", width: 760, height: 520 },
-  { label: "Desktop", width: 1200, height: 700 },
-  { label: "Large", width: 1800, height: 1000 },
+  { label: tr("layouts.narrow"), width: 360, height: 480 },
+  { label: tr("layouts.laptop"), width: 760, height: 520 },
+  { label: tr("layouts.desktop"), width: 1200, height: 700 },
+  { label: tr("layouts.large"), width: 1800, height: 1000 },
 ] as const;
 
-const DEFAULT_CONTROLS_STUB = `<div class="layout-size-preview-stub">Standard controls</div>`;
+const DEFAULT_CONTROLS_STUB = `<div class="layout-size-preview-stub">${trHtml("common.standardControls")}</div>`;
 
 /** What the preview reports for one panel size. */
 export interface SizePreviewReport {
@@ -43,7 +44,7 @@ export function renderSizePreview(container: HTMLElement, layout: EffectLayout, 
   const scale = Number(transform.match(/scale\(([\d.]+)\)/)?.[1] ?? 1);
   const copies = [...new Set((html.match(/layout-images\/rendition\/[^/"&]+\/\d+/g) ?? []).map((path) => {
     const [, , id, edge] = path.split("/");
-    return `${decodeURIComponent(id)} at ${edge} px`;
+    return tr("layouts.atPx", { name: decodeURIComponent(id), edge });
   }))];
   return { scale, copies };
 }
@@ -55,13 +56,13 @@ export function openLayoutSizePreview(layout: EffectLayout, paramDefs: Parameter
   dialog.id = "layout-size-preview";
   dialog.className = "layout-size-preview";
   dialog.setAttribute("role", "dialog");
-  dialog.setAttribute("aria-label", "Preview at panel size");
+  dialog.setAttribute("aria-label", tr("layouts.previewAtPanelSize2"));
   dialog.innerHTML = `
     <div class="layout-size-preview-bar">
-      <span class="layout-size-preview-title">Preview at panel size</span>
+      <span class="layout-size-preview-title">${trHtml("layouts.previewAtPanelSize2")}</span>
       ${PREVIEW_PANELS.map((panel, index) => `<button type="button" class="btn btn-secondary btn-sm" data-preview-panel="${index}">${escapeHtml(`${panel.label} ${panel.width} × ${panel.height}`)}</button>`).join("")}
       <span class="layout-size-preview-report" aria-live="polite"></span>
-      <button type="button" class="btn btn-secondary btn-sm layout-size-preview-close" aria-label="Close preview">Close</button>
+      <button type="button" class="btn btn-secondary btn-sm layout-size-preview-close" aria-label="${trHtml("layouts.closePreview")}">${trHtml("common.close")}</button>
     </div>
     <div class="layout-size-preview-panel"></div>`;
   document.body.appendChild(dialog);
@@ -77,8 +78,7 @@ export function openLayoutSizePreview(layout: EffectLayout, paramDefs: Parameter
     });
     const result = renderSizePreview(panel, layout, paramDefs);
     const pixelRatio = Math.round((window.devicePixelRatio || 1) * 100) / 100;
-    report.textContent = `Drawn at ${Math.round(result.scale * 100)}% on a ${pixelRatio}× screen`
-      + (result.copies.length ? ` · copies: ${result.copies.join(", ")}` : "");
+    report.textContent = tr("layouts.drawnAtOnAScreen", { scale: Math.round(result.scale * 100), pixelRatio, count: (result.copies.length ? tr("layouts.copies", { copies: result.copies.join(", ") }) : "") });
   };
   dialog.querySelectorAll<HTMLButtonElement>("[data-preview-panel]").forEach((button) => {
     button.addEventListener("click", () => show(Number(button.dataset.previewPanel)));

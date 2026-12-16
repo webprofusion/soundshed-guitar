@@ -16,6 +16,7 @@ import { getAppSetting, updateAppSetting } from "./appSettingsStore.js";
 import { getUiZoom } from "./pointerDrag.js";
 import { escapeHtml } from "./utils.js";
 import { AppSetting } from "./generated/appConfig.js";
+import { tr, trHtml } from "./i18n.js";
 
 export type DspStatusItemId =
   | "peak"
@@ -39,16 +40,16 @@ interface DspStatusItem {
 }
 
 const ITEMS: Record<DspStatusItemId, DspStatusItem> = {
-  peak: { label: "Peak avg", title: "Peak level, averaged", group: "Levels" },
-  rms: { label: "RMS avg", title: "RMS level, averaged", group: "Levels" },
-  headroom: { label: "Headroom avg", title: "Room left below 0 dBFS, averaged", group: "Levels" },
-  momentary: { label: "Momentary", title: "Momentary loudness: the last 400 ms (BS.1770)", group: "Loudness" },
-  shortTerm: { label: "Short-term", title: "Short-term loudness: the last 3 seconds (BS.1770)", group: "Loudness" },
-  integrated: { label: "Integrated", title: "Integrated loudness since this readout opened", group: "Loudness" },
-  processing: { label: "Processing avg", title: "Processing time per block, averaged, and its share of all processing", group: "DSP" },
-  latency: { label: "Latency", title: "Delay this adds to the signal", group: "DSP" },
-  dspLoad: { label: "DSP load avg", title: "Processing time as a share of each block's real time, averaged", group: "DSP" },
-  dspPeak: { label: "Load peak", title: "The heaviest single block in the last 10 seconds, as a share of its real time", group: "DSP" },
+  peak: { label: tr("common.peakAvg"), title: tr("effects.peakLevelAveraged"), group: "Levels" },
+  rms: { label: tr("common.rmsAvg"), title: tr("effects.rmsLevelAveraged"), group: "Levels" },
+  headroom: { label: tr("common.headroomAvg"), title: tr("effects.roomLeftBelow0Dbfs"), group: "Levels" },
+  momentary: { label: tr("common.momentary"), title: tr("effects.momentaryLoudnessTheLast400"), group: "Loudness" },
+  shortTerm: { label: tr("common.shortTerm"), title: tr("effects.shortTermLoudnessTheLast"), group: "Loudness" },
+  integrated: { label: tr("common.integrated"), title: tr("effects.integratedLoudnessSinceThisReadout"), group: "Loudness" },
+  processing: { label: tr("common.processingAvg"), title: tr("effects.processingTimePerBlockAveraged"), group: "DSP" },
+  latency: { label: tr("common.latency"), title: tr("effects.delayThisAddsToThe"), group: "DSP" },
+  dspLoad: { label: tr("effects.dspLoadAvg"), title: tr("effects.processingTimeAsAShare"), group: "DSP" },
+  dspPeak: { label: tr("common.loadPeak"), title: tr("effects.theHeaviestSingleBlockIn"), group: "DSP" },
 };
 
 const GROUP_ORDER: readonly DspStatusGroup[] = ["Levels", "Loudness", "DSP"];
@@ -80,14 +81,14 @@ export const OUTPUT_DSP_STATUS: DspStatusReadout = {
   available: ["peak", "rms", "headroom", "momentary", "shortTerm", "integrated", "dspLoad", "dspPeak", "processing", "latency"],
   defaults: ["dspLoad", "dspPeak", "latency", "peak", "rms"],
   titles: {
-    peak: "Output peak level after the master volume, averaged",
-    rms: "Output RMS level after the master volume, averaged",
-    headroom: "Output room left below 0 dBFS, averaged",
-    momentary: "Momentary loudness of the output: the last 400 ms (BS.1770)",
-    shortTerm: "Short-term loudness of the output: the last 3 seconds (BS.1770)",
-    integrated: "Integrated loudness of the output since this readout opened",
-    processing: "Processing time per block for the whole chain, averaged",
-    latency: "Delay the whole chain adds to the signal",
+    peak: tr("effects.outputPeakLevelAfterThe"),
+    rms: tr("effects.outputRmsLevelAfterThe"),
+    headroom: tr("effects.outputRoomLeftBelow0"),
+    momentary: tr("effects.momentaryLoudnessOfTheOutput"),
+    shortTerm: tr("effects.shortTermLoudnessOfThe"),
+    integrated: tr("effects.integratedLoudnessOfTheOutput"),
+    processing: tr("effects.processingTimePerBlockFor"),
+    latency: tr("effects.delayTheWholeChainAdds"),
   },
 };
 
@@ -130,12 +131,12 @@ export function renderDspStatusTiles(readout: DspStatusReadout): string {
     const item = ITEMS[id];
     return `<div class="dsp-status-tile" data-dsp-item="${escapeHtml(id)}" title="${escapeHtml(itemTitle(readout, id))}">`
       + `<span>${escapeHtml(item.label)}</span><strong data-dsp-value="${escapeHtml(id)}">—</strong>`
-      + `<button class="dsp-status-tile-remove" type="button" data-dsp-remove="${escapeHtml(id)}" aria-label="${escapeHtml(`Remove ${item.label}`)}" title="${escapeHtml(`Remove ${item.label}`)}">×</button>`
+      + `<button class="dsp-status-tile-remove" type="button" data-dsp-remove="${escapeHtml(id)}" aria-label="${escapeHtml(tr("common.remove2", { label: item.label }))}" title="${escapeHtml(tr("common.remove2", { label: item.label }))}">×</button>`
       + "</div>";
   });
   const canAdd = readout.available.some((id) => !shown.includes(id));
   const add = canAdd
-    ? `<button class="dsp-status-add" type="button" data-dsp-add aria-haspopup="menu" aria-expanded="false" aria-label="Add a figure" title="Add a figure">+</button>`
+    ? `<button class="dsp-status-add" type="button" data-dsp-add aria-haspopup="menu" aria-expanded="false" aria-label="${trHtml("effects.addAFigure")}" title="${trHtml("effects.addAFigure")}">+</button>`
     : "";
   return tiles.join("") + add;
 }
@@ -228,7 +229,7 @@ function ensureMenu(): HTMLDivElement {
   menu = document.createElement("div");
   menu.className = "dsp-status-add-menu";
   menu.setAttribute("role", "menu");
-  menu.setAttribute("aria-label", "Add a figure");
+  menu.setAttribute("aria-label", tr("effects.addAFigure"));
   menu.setAttribute("data-control-bar-popover", "");
   menu.hidden = true;
   document.body.append(menu);
@@ -378,7 +379,7 @@ export function formatDspStatusLatency(latencySamples: number | null, sampleRate
     return "—";
   }
   const milliseconds = typeof sampleRate === "number" && sampleRate > 0
-    ? ` (${((latencySamples / sampleRate) * 1000).toFixed(2)} ms)`
+    ? tr("common.ms", { sampleRate: ((latencySamples / sampleRate) * 1000).toFixed(2) })
     : "";
   return `${Math.round(latencySamples)} smp${milliseconds}`;
 }
@@ -388,7 +389,7 @@ export function formatDspStatusPercent(value: number | null | undefined): string
 }
 
 export function formatDspStatusLufs(value: number | null | undefined): string {
-  return typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(1)} LUFS` : "—";
+  return typeof value === "number" && Number.isFinite(value) ? tr("common.lufs", { value: value.toFixed(1) }) : "—";
 }
 
 function formatDuration(seconds: number): string {
@@ -399,6 +400,6 @@ function formatDuration(seconds: number): string {
 /** The integrated tile's tooltip once it has run for `seconds`, or before it has a reading. */
 export function integratedLoudnessTitle(seconds: number | null): string {
   return seconds === null
-    ? "Integrated loudness since this readout opened"
-    : `Integrated loudness over the last ${formatDuration(seconds)}, since this readout opened. Close and reopen it to start again.`;
+    ? tr("effects.integratedLoudnessSinceThisReadout")
+    : tr("effects.integratedLoudnessOverTheLast", { seconds: formatDuration(seconds) });
 }

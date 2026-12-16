@@ -9,6 +9,7 @@
 import { sanitizePresetForArchive } from "../presets/sanitize.js";
 import { DEFAULT_GLOBAL_SIGNAL_CHAIN, clonePreset } from "../state.js";
 import type { GraphNode, Preset, ResourceRef } from "../types.js";
+import { tr } from "../i18n.js";
 
 export const PRESET_ALLOWED_KEYS = new Set([
   "id",
@@ -69,47 +70,47 @@ export function summarizePresetForSaveLog(preset: Preset): string {
 
 export function validatePresetForUi(preset: Preset | null): string[] {
   if (!preset) {
-    return ["No preset loaded."];
+    return [tr("presets.noPresetLoaded")];
   }
 
   const issues: string[] = [];
   const unknownKeys = Object.keys(preset).filter((key) => !PRESET_ALLOWED_KEYS.has(key));
   if (unknownKeys.length) {
-    issues.push(`Unknown fields: ${unknownKeys.sort().join(", ")}`);
+    issues.push(tr("presets.unknownFields", { sort: unknownKeys.sort().join(", ") }));
   }
 
   if (typeof preset.id !== "string" || !preset.id.trim()) {
-    issues.push("Missing or invalid preset id.");
+    issues.push(tr("presets.missingOrInvalidPresetId"));
   }
 
   if (typeof preset.name !== "string" || !preset.name.trim()) {
-    issues.push("Missing or invalid preset name.");
+    issues.push(tr("presets.missingOrInvalidPresetName"));
   }
 
   if (preset.graph) {
     if (!Array.isArray(preset.graph.nodes)) {
-      issues.push("Preset graph.nodes must be an array.");
+      issues.push(tr("presets.presetGraphNodesMustBe"));
     }
     if (!Array.isArray(preset.graph.edges)) {
-      issues.push("Preset graph.edges must be an array.");
+      issues.push(tr("presets.presetGraphEdgesMustBe"));
     }
     preset.graph.nodes?.forEach((node, index) => {
       if (!node || typeof node.id !== "string" || !node.id.trim()) {
-        issues.push(`Graph node #${index + 1} is missing a valid id.`);
+        issues.push(tr("presets.graphNodeIsMissingA", { index: index + 1 }));
       }
       if (!node || typeof node.type !== "string" || !node.type.trim()) {
-        issues.push(`Graph node #${index + 1} is missing a valid type.`);
+        issues.push(tr("presets.graphNodeIsMissingAValid", { index: index + 1 }));
       }
     });
     preset.graph.edges?.forEach((edge, index) => {
       if (!edge || typeof edge.from !== "string" || typeof edge.to !== "string") {
-        issues.push(`Graph edge #${index + 1} is missing valid endpoints.`);
+        issues.push(tr("presets.graphEdgeIsMissingValid", { index: index + 1 }));
       }
     });
   }
 
   if (preset.scenes && !Array.isArray(preset.scenes)) {
-    issues.push("Preset scenes must be an array when present.");
+    issues.push(tr("presets.presetScenesMustBeAn"));
   }
 
   return issues;

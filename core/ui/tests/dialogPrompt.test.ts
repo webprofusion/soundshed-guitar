@@ -2,12 +2,11 @@
  * showPrompt: the in-page prompt that stands in for window.prompt(), which a WKWebView
  * answers with null on iOS and macOS.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { initializeDialogModals, isDialogOpen, showConfirm, showPrompt } from "../ts/dialogs";
+import { readPagePart } from "./pageParts";
 
-const markup = readFileSync(join(__dirname, "../ui-components/modals/dialog-modal.html"), "utf8");
+const markup = readPagePart("modals/dialog-modal.html");
 
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 

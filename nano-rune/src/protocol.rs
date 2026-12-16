@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::i18n::tr;
 use crate::app_config;
 use crate::bridge::EngineTransport;
 use crate::model::*;
@@ -886,7 +887,7 @@ impl ProtocolClient {
             .and_then(|p| p.graph.find_node(node_id))
             .is_some_and(|n| crate::model::is_splitter_type(&n.node_type) || crate::model::is_mixer_type(&n.node_type));
         if protected {
-            state.set_toast("A splitter or mixer can't be replaced; remove the split instead.");
+            state.set_toast(tr("app.aSplitterOrMixerCant"));
             return;
         }
         if let Some(p) = &state.active_preset {
@@ -1330,7 +1331,7 @@ impl ProtocolClient {
             .active_preset
             .as_ref()
             .map(|p| p.name.as_str())
-            .unwrap_or("Preset");
+            .unwrap_or(tr("common.preset"));
         let sel = if state.active_demo_clip_id.is_empty() {
             state
                 .demo_clips
@@ -1595,7 +1596,7 @@ pub(crate) fn parse_preset(v: &Value) -> Preset {
                 .get("title")
                 .or_else(|| sv.get("name"))
                 .and_then(|x| x.as_str())
-                .unwrap_or("Scene")
+                .unwrap_or(tr("app.scene"))
                 .to_string();
             let sgraph = sv.get("graph").map(parse_graph).unwrap_or_default();
             if !sid.is_empty() {
@@ -1758,7 +1759,7 @@ fn parse_effect_type(v: &Value) -> Option<EffectTypeInfo> {
                     let ro = rv.as_object()?;
                     Some(ExposedResourceInfo {
                         resource_id: ro.get("resourceId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        display_name: ro.get("displayName").and_then(|x| x.as_str()).unwrap_or("Resource").to_string(),
+                        display_name: ro.get("displayName").and_then(|x| x.as_str()).unwrap_or(tr("common.resource")).to_string(),
                         resource_type: ro.get("resourceType").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                         resource_index: ro.get("resourceIndex").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
                     })

@@ -22,6 +22,7 @@ import { clampRatioRange } from "./waveform/range.js";
 import type { RangeHandle, RatioRange } from "./waveform/range.js";
 import { bindRangeSelect } from "./waveform/rangeSelect.js";
 import { drawWaveform } from "./waveform/render.js";
+import { tr } from "./i18n.js";
 
 type ModalMode = "closed" | "edit" | "saveImport";
 
@@ -56,7 +57,7 @@ function ensurePillInputs(): void {
   if (categoriesHost && (!categoriesPill || !categoriesHost.querySelector(".tag-pill-box"))) {
     categoriesPill = createTagPillInput({
       container: categoriesHost,
-      placeholder: "Add category…",
+      placeholder: tr("riffs.addCategory"),
       suggestions: collectRiffSuggestions(riffs, "categories"),
     });
   }
@@ -64,7 +65,7 @@ function ensurePillInputs(): void {
   if (tagsHost && (!tagsPill || !tagsHost.querySelector(".tag-pill-box"))) {
     tagsPill = createTagPillInput({
       container: tagsHost,
-      placeholder: "Add tag…",
+      placeholder: tr("common.addTag"),
       suggestions: collectRiffSuggestions(riffs, "tags"),
     });
   }
@@ -183,7 +184,7 @@ function renderEditWaveform(): void {
   const range = getTrimRange();
   drawWaveform(canvas, {
     lanes: hasAudio ? [waveformPeaks] : [],
-    empty: { text: audioLoading ? "Loading waveform…" : "Waveform unavailable" },
+    empty: { text: audioLoading ? tr("riffs.loadingWaveform") : tr("riffs.waveformUnavailable") },
     range: hasAudio
       ? {
           startRatio: range.start,
@@ -211,8 +212,8 @@ function renderPreviewButton(): void {
   btn.disabled = !hasTake;
   btn.innerHTML = previewActive ? getStopSvg() : getPlaySvg();
   btn.classList.toggle("is-playing", previewActive);
-  btn.title = previewActive ? "Stop preview" : "Preview trimmed range";
-  btn.setAttribute("aria-label", previewActive ? "Stop preview" : "Preview trimmed range");
+  btn.title = previewActive ? tr("common.stopPreview") : tr("riffs.previewTrimmedRange");
+  btn.setAttribute("aria-label", previewActive ? tr("common.stopPreview") : tr("riffs.previewTrimmedRange"));
 }
 
 function renderExportControls(): void {
@@ -224,8 +225,8 @@ function renderExportControls(): void {
   if (diBtn) diBtn.disabled = !hasTake || exportBusy;
   if (renderedBtn) renderedBtn.disabled = !hasTake || exportBusy;
   if (hint) {
-    const presetName = getActivePresetForRender()?.name?.trim() || "Current signal chain";
-    hint.textContent = `Rendered uses active preset: ${presetName}`;
+    const presetName = getActivePresetForRender()?.name?.trim() || tr("riffs.currentSignalChain");
+    hint.textContent = tr("riffs.renderedUsesActivePreset", { presetName });
   }
 }
 
@@ -356,8 +357,8 @@ export function openRiffEditorModal(riff: RiffEntry, takeId?: string): void {
   stopEditPreviewAnimation();
 
   const allRiffs = uiState.riffLibrary?.riffs ?? [];
-  if (dom.modalTitle) dom.modalTitle.textContent = "Edit Riff";
-  if (dom.confirmBtn) dom.confirmBtn.textContent = "Save Changes";
+  if (dom.modalTitle) dom.modalTitle.textContent = tr("common.editRiff");
+  if (dom.confirmBtn) dom.confirmBtn.textContent = tr("riffs.saveChanges");
   if (dom.titleInput) dom.titleInput.value = riff.title ?? "";
   categoriesPill?.setSuggestions(collectRiffSuggestions(allRiffs, "categories"));
   categoriesPill?.setTags(Array.isArray(riff.categories) ? riff.categories : []);
@@ -400,8 +401,8 @@ export function openImportedRiffSaveModal(defaultTitle?: string): void {
   resetEditorState("saveImport");
   stopEditPreviewAnimation();
 
-  if (dom.modalTitle) dom.modalTitle.textContent = "Save Take";
-  if (dom.confirmBtn) dom.confirmBtn.textContent = "Save Take";
+  if (dom.modalTitle) dom.modalTitle.textContent = tr("riffs.saveTake");
+  if (dom.confirmBtn) dom.confirmBtn.textContent = tr("riffs.saveTake");
   if (dom.titleInput) dom.titleInput.value = buildDefaultRiffTitle(riffs, defaultTitle);
   categoriesPill?.setSuggestions(collectRiffSuggestions(riffs, "categories"));
   categoriesPill?.setTags(mostRecent?.categories ?? []);
@@ -711,7 +712,7 @@ export function bindRiffEditorModal(): void {
 
     const title = titleInput?.value.trim() ?? "";
     if (!title) {
-      showNotification("Riff title is required");
+      showNotification(tr("riffs.riffTitleIsRequired"));
       titleInput?.focus();
       return;
     }
@@ -757,7 +758,7 @@ export function bindRiffEditorModal(): void {
     }
 
     if (!uiState.riffCapture?.hasAudio) {
-      showNotification("No captured take available yet");
+      showNotification(tr("riffs.noCapturedTakeAvailableYet"));
       return;
     }
 

@@ -3,15 +3,14 @@
  * bar's selection, adds and removes links on the saved project straight away, and draws
  * each link as a plain http(s) anchor for main.ts's click handler to open in the browser.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PracticeToolState } from "../ts/types.js";
+import { readPagePart } from "./pageParts";
 
 vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotification: vi.fn() }));
 vi.mock("../ts/dialogs.js", () => ({ showConfirm: vi.fn(async () => true) }));
 
-document.body.innerHTML = readFileSync(join(__dirname, "..", "ui-components", "panels", "jam-panel.html"), "utf8");
+document.body.innerHTML = readPagePart("panels/jam-panel.html");
 window.IPlugSendMsg = () => {};
 
 const { uiState } = await import("../ts/state.js");

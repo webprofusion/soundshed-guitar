@@ -56,6 +56,7 @@
 #include "uiclient/PresetTrail.h"
 #include "uiclient/ScaleGuide.h"
 #include "uiclient/TonesBrowse.h"
+#include "ui/UiText.h"
 
 #include <array>
 #include <chrono>
@@ -186,6 +187,14 @@ namespace chain
 {
 struct HitMap; // NodeCard.h
 }
+
+/// What LISTEN's readout says: something right, the prompt to play, or a note missed or out of place.
+enum class ScaleGuideReadoutState
+{
+    Right,
+    Prompt,
+    Wrong,
+};
 
 class Shell
 {
@@ -432,7 +441,7 @@ class Shell
     /// "New preset" for a menu: it asks first if the preset has unsaved changes.
     /// New: an empty preset or the basic signal chain (the web's New menu), asking first when
     /// the preset shown has unsaved changes.
-    [[nodiscard]] MenuItem NewPresetItem(const std::string& label = "New preset",
+    [[nodiscard]] MenuItem NewPresetItem(const std::string& label = Tr("common.newPreset"),
                                          const std::string& configuration = "basic");
     void LoadRandomPreset();
 
@@ -966,7 +975,7 @@ class Shell
     // Open Settings; else Settings' Save. A key is kept only once Tone3000 takes it.
     void OpenTone3000KeyDialog(bool required, std::function<void()> proceed = {}, std::function<void()> cancel = {});
     /// The relay's health as Settings shows it, and whether a check is under way.
-    std::string mTone3000Health = "API health: not checked.";
+    std::string mTone3000Health = Tr("settings.apiHealthNotChecked");
     bool mTone3000HealthChecking = false;
     // The effect panel's picture the Settings page was built with (Settings > User Interface).
     std::string mSettingsPanelBackground;
@@ -1045,10 +1054,10 @@ class Shell
     /// How a prompt asks, as the web UI's showPrompt.
     struct PromptOptions
     {
-        std::string message;              // a line or two above the field, saying what to enter
-        std::string placeholder = "Name"; // what the empty field reads
-        bool multiline = false;           // several lines, in a box where Enter starts a new one
-        bool allowEmpty = false;          // OK with nothing entered gives ""; otherwise it says so
+        std::string message;                         // a line or two above the field, saying what to enter
+        std::string placeholder = Tr("common.name"); // what the empty field reads
+        bool multiline = false;                      // several lines, in a box where Enter starts a new one
+        bool allowEmpty = false;                     // OK with nothing entered gives ""; otherwise it says so
         /// Tags offered under a one-line field as "+ tag" chips: a click adds one to what is
         /// typed, after a comma, and takes its chip away.
         std::vector<std::string> suggestedTags;
@@ -1290,6 +1299,7 @@ class Shell
     guitarfx::uiclient::scaleguide::PlaybackMoment mScaleGuideMoment; // what Play lights now
     std::weak_ptr<Text> mScaleGuideLive;
     std::string mScaleGuideReadout;
+    ScaleGuideReadoutState mScaleGuideReadoutState = ScaleGuideReadoutState::Right;
     bool mScaleGuideListening = false, mScaleGuideChroma = false;
     std::uint64_t mScaleGuideReadings = 0;
     guitarfx::uiclient::scaleguide::NoteFollower mScaleGuideFollower;
@@ -1430,7 +1440,7 @@ class Shell
     /// Shared Manage Tags dialog (used by Tones > Models & IRs, the slot dialog and the effect picker).
     struct TagManagerAdapter
     {
-        std::string title = "Manage Tags";
+        std::string title = Tr("common.manageTags2");
         std::string subtitle;
         std::function<std::vector<std::pair<std::string, int>>()> getTagCounts;
         std::function<bool(const std::string&)> isFilterActive;
@@ -1601,7 +1611,7 @@ class Shell
     void SaveLooperWithPrompt();
 
     void OpenConfirm(const std::string& title, const std::string& detail, const std::string& confirmLabel,
-                     std::function<void()> onYes, const std::string& cancelLabel = "Cancel",
+                     std::function<void()> onYes, const std::string& cancelLabel = Tr("common.cancel"),
                      std::function<void()> onNo = {});
     /// Adds the chosen effect after `afterNodeId`, or, with `replaceNodeId`, puts it in that
     /// node's place.

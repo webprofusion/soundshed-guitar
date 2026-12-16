@@ -31,6 +31,7 @@ import { escapeHtml } from "./utils.js";
 import type { RangeHandle, RatioRange } from "./waveform/range.js";
 import { bindRangeSelect, type RangeSelectController } from "./waveform/rangeSelect.js";
 import { drawWaveform } from "./waveform/render.js";
+import { tr, trHtml } from "./i18n.js";
 
 const WAVEFORM_BINS = 240;
 const SIMILAR_RESULT_LIMIT = 20;
@@ -161,7 +162,7 @@ export class Tone3000AudioSearchPanel {
 
   getActiveSource(): Tone3000AudioSearchSource | null {
     if (this.similarTarget) {
-      const title = this.similarTarget.tone.title || this.similarTarget.tone.name || "Tone";
+      const title = this.similarTarget.tone.title || this.similarTarget.tone.name || tr("common.tone");
       return {
         kind: "model",
         label: `${title} — ${this.similarTarget.model.name}`,
@@ -244,38 +245,38 @@ export class Tone3000AudioSearchPanel {
         <div class="t3k-audio-model-banner" id="${p}-model-banner" hidden></div>
         <div class="t3k-audio-section" id="${p}-audio-section">
           <input type="file" id="${p}-file-input" accept="${ACCEPTED_AUDIO_EXTENSIONS}" hidden />
-          <div class="t3k-audio-dropzone" id="${p}-dropzone" tabindex="0" role="button" aria-label="Choose or drop an audio file to match its guitar tone">
+          <div class="t3k-audio-dropzone" id="${p}-dropzone" tabindex="0" role="button" aria-label="${trHtml("tone3000.chooseOrDropAnAudio")}">
             <div class="t3k-audio-dropzone-text">
-              <strong>Drop a guitar audio file here</strong> or
-              <button type="button" class="btn btn-secondary t3k-audio-browse-btn" data-t3k-audio-browse>Choose Audio File…</button>
+              <strong>${trHtml("tone3000.dropAGuitarAudioFile")}</strong> ${trHtml("tone3000.or")}
+              <button type="button" class="btn btn-secondary t3k-audio-browse-btn" data-t3k-audio-browse>${trHtml("tone3000.chooseAudioFile")}</button>
             </div>
-            <div class="t3k-audio-dropzone-hint">WAV, MP3, M4A, FLAC, OGG, or AIFF · Select 2–60 s of isolated guitar for best results (A2 NAM captures)</div>
+            <div class="t3k-audio-dropzone-hint">${trHtml("tone3000.wavMp3M4aFlacOgg")}</div>
           </div>
           <div class="t3k-audio-editor" id="${p}-editor" hidden>
             <div class="t3k-audio-editor-head">
               <span class="t3k-audio-file-meta" id="${p}-file-meta"></span>
-              <button type="button" class="btn btn-secondary t3k-audio-change-btn" data-t3k-audio-browse>Change File…</button>
+              <button type="button" class="btn btn-secondary t3k-audio-change-btn" data-t3k-audio-browse>${trHtml("tone3000.changeFile")}</button>
             </div>
             <div class="t3k-audio-waveform-wrap">
-              <canvas class="t3k-audio-waveform" id="${p}-canvas" tabindex="0" aria-label="Audio snippet waveform selection"></canvas>
+              <canvas class="t3k-audio-waveform" id="${p}-canvas" tabindex="0" aria-label="${trHtml("tone3000.audioSnippetWaveformSelection")}"></canvas>
             </div>
             <div class="t3k-audio-snippet-bar">
-              <button type="button" class="btn btn-secondary t3k-audio-play-btn" id="${p}-play-btn" title="Audition selected snippet">${getPlaySvg()} <span>Play Snippet</span></button>
+              <button type="button" class="btn btn-secondary t3k-audio-play-btn" id="${p}-play-btn" title="${trHtml("tone3000.auditionSelectedSnippet")}">${getPlaySvg()} <span>${trHtml("tone3000.playSnippet")}</span></button>
               <span class="t3k-audio-range-readout" id="${p}-range-readout"></span>
             </div>
-            <p class="t3k-audio-privacy-note">Drag handles to pick 2–60 s of isolated guitar. Tone3000 stores uploaded snippets to compute the match.</p>
+            <p class="t3k-audio-privacy-note">${trHtml("tone3000.dragHandlesToPick2")}</p>
           </div>
         </div>
         <div class="t3k-audio-controls">
           <label class="t3k-audio-filter">
-            <span>Gear</span>
+            <span>${trHtml("common.gear")}</span>
             <select id="${p}-gear" class="themed-select">${gearOptions}</select>
           </label>
           <label class="t3k-audio-verified">
             <input type="checkbox" id="${p}-verified" />
-            <span>Verified creators only</span>
+            <span>${trHtml("tone3000.verifiedCreatorsOnly")}</span>
           </label>
-          <button type="button" class="btn btn-primary t3k-audio-search-btn" id="${p}-search-btn" disabled>Find Matching Tones</button>
+          <button type="button" class="btn btn-primary t3k-audio-search-btn" id="${p}-search-btn" disabled>${trHtml("tone3000.findMatchingTones")}</button>
         </div>
         <div class="t3k-audio-status" id="${p}-status" aria-live="polite"></div>
       </div>
@@ -439,7 +440,7 @@ export class Tone3000AudioSearchPanel {
       const Ctor = globalThis.AudioContext
         ?? (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) {
-        throw new Error("Web Audio API is not available in this environment.");
+        throw new Error(tr("tone3000.webAudioApiIsNot"));
       }
       this.audioCtx = new Ctor();
     }
@@ -449,7 +450,7 @@ export class Tone3000AudioSearchPanel {
   private async loadFile(file: File): Promise<void> {
     this.stopPlayback();
     this.similarTarget = null;
-    this.setStatus(`Decoding ${file.name}…`);
+    this.setStatus(tr("tone3000.decoding", { name: file.name }));
 
     try {
       const arrayBuffer = await file.arrayBuffer();
@@ -476,14 +477,14 @@ export class Tone3000AudioSearchPanel {
       this.syncSearchButton();
 
       if (durationSec < TONE2VEC_MIN_SECONDS) {
-        this.setStatus(`Clip is ${durationSec.toFixed(1)} s — Tone3000 requires at least ${TONE2VEC_MIN_SECONDS} seconds of audio.`, true);
+        this.setStatus(tr("tone3000.clipIsSTone3000Requires", { durationSec: durationSec.toFixed(1), min: TONE2VEC_MIN_SECONDS }), true);
       } else {
         this.setStatus("");
       }
       this.draw();
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      this.setStatus(`Could not decode audio file (${msg}). Try WAV, MP3, M4A, FLAC, or OGG.`, true);
+      this.setStatus(tr("tone3000.couldNotDecodeAudioFile", { msg }), true);
     }
   }
 
@@ -520,7 +521,7 @@ export class Tone3000AudioSearchPanel {
       this.tickPlayhead();
     } catch (error) {
       this.stopPlayback();
-      this.setStatus(error instanceof Error ? error.message : "Could not play audio snippet.", true);
+      this.setStatus(error instanceof Error ? error.message : tr("tone3000.couldNotPlayAudioSnippet"), true);
     }
   }
 
@@ -541,9 +542,9 @@ export class Tone3000AudioSearchPanel {
     if (!this.playBtnEl) return;
     const playing = Boolean(this.activeSource);
     this.playBtnEl.innerHTML = playing
-      ? `${getStopSvg()} <span>Stop</span>`
-      : `${getPlaySvg()} <span>Play Snippet</span>`;
-    this.playBtnEl.title = playing ? "Stop snippet playback" : "Audition selected snippet";
+      ? `${getStopSvg()} <span>${trHtml("common.stop")}</span>`
+      : `${getPlaySvg()} <span>${trHtml("tone3000.playSnippet")}</span>`;
+    this.playBtnEl.title = playing ? tr("tone3000.stopSnippetPlayback") : tr("tone3000.auditionSelectedSnippet");
   }
 
   private updateFileMeta(): void {
@@ -558,7 +559,7 @@ export class Tone3000AudioSearchPanel {
     if (!this.rangeReadoutEl || !this.loadedAudio) return;
     const span = Math.max(0, this.loadedAudio.endSec - this.loadedAudio.startSec);
     const valid = span >= TONE2VEC_MIN_SECONDS - 0.01 && span <= TONE2VEC_MAX_SECONDS + 0.01;
-    this.rangeReadoutEl.textContent = `Snippet: ${formatTimeSec(this.loadedAudio.startSec)} – ${formatTimeSec(this.loadedAudio.endSec)} (${span.toFixed(1)} s)`;
+    this.rangeReadoutEl.textContent = tr("tone3000.snippetS", { startSec: formatTimeSec(this.loadedAudio.startSec), endSec: formatTimeSec(this.loadedAudio.endSec), span: span.toFixed(1) });
     this.rangeReadoutEl.classList.toggle("is-invalid", !valid);
   }
 
@@ -569,15 +570,15 @@ export class Tone3000AudioSearchPanel {
     if (this.modelBannerEl) {
       this.modelBannerEl.hidden = !hasModelTarget;
       if (this.similarTarget) {
-        const toneTitle = this.similarTarget.tone.title || this.similarTarget.tone.name || "Tone";
+        const toneTitle = this.similarTarget.tone.title || this.similarTarget.tone.name || tr("common.tone");
         const modelName = this.similarTarget.model.name || String(this.similarTarget.model.id);
         this.modelBannerEl.innerHTML = `
           <div class="t3k-audio-model-banner-info">
-            <span class="t3k-audio-model-banner-eyebrow">Similar to A2 model</span>
+            <span class="t3k-audio-model-banner-eyebrow">${trHtml("tone3000.similarToA2Model")}</span>
             <strong>${escapeHtml(toneTitle)}</strong>
             <span class="t3k-audio-model-banner-model">${escapeHtml(modelName)}</span>
           </div>
-          <button type="button" class="btn btn-secondary" data-t3k-audio-clear-model>Search by Audio File Instead</button>
+          <button type="button" class="btn btn-secondary" data-t3k-audio-clear-model>${trHtml("tone3000.searchByAudioFileInstead")}</button>
         `;
       }
     }
@@ -597,7 +598,7 @@ export class Tone3000AudioSearchPanel {
   private syncSearchButton(): void {
     if (!this.searchBtnEl) return;
     if (this.similarTarget) {
-      this.searchBtnEl.textContent = this.busy ? "Searching…" : "Refresh Similar";
+      this.searchBtnEl.textContent = this.busy ? tr("common.searching") : tr("tone3000.refreshSimilar");
       this.searchBtnEl.disabled = this.busy;
       return;
     }
@@ -606,7 +607,7 @@ export class Tone3000AudioSearchPanel {
       && this.loadedAudio!.durationSec >= TONE2VEC_MIN_SECONDS
       && span >= TONE2VEC_MIN_SECONDS - 0.01
       && span <= TONE2VEC_MAX_SECONDS + 0.01;
-    this.searchBtnEl.textContent = this.busy ? "Matching…" : "Find Matching Tones";
+    this.searchBtnEl.textContent = this.busy ? tr("common.matching") : tr("tone3000.findMatchingTones");
     this.searchBtnEl.disabled = this.busy || !valid;
   }
 
@@ -681,15 +682,15 @@ export class Tone3000AudioSearchPanel {
     if (!target) return;
     const modelIdNum = Number(target.model.id);
     if (!Number.isInteger(modelIdNum) || modelIdNum <= 0) {
-      this.setStatus("Invalid model ID for similarity search.", true);
+      this.setStatus(tr("tones.invalidModelIdForSimilarity"), true);
       return;
     }
 
     const seq = ++this.requestSeq;
     this.busy = true;
     this.syncSearchButton();
-    this.setStatus("Finding similar A2 captures…");
-    this.callbacks.onLoading("Finding similar A2 captures…");
+    this.setStatus(tr("tone3000.findingSimilarA2Captures"));
+    this.callbacks.onLoading(tr("tone3000.findingSimilarA2Captures"));
 
     try {
       const results = await findSimilarTone3000Models({
@@ -697,7 +698,7 @@ export class Tone3000AudioSearchPanel {
         ...this.currentFilters(),
       });
       if (seq !== this.requestSeq) return;
-      this.setStatus(results.length ? `Found ${results.length} similar A2 captures.` : "No matching captures found for these filters.");
+      this.setStatus(results.length ? tr("tone3000.foundSimilarA2Captures", { count: results.length }) : tr("tone3000.noMatchingCapturesFoundFor"));
       this.callbacks.onResults(results, this.getActiveSource()!);
     } catch (error) {
       if (seq !== this.requestSeq) return;
@@ -718,7 +719,7 @@ export class Tone3000AudioSearchPanel {
 
     const span = audio.endSec - audio.startSec;
     if (span < TONE2VEC_MIN_SECONDS - 0.01 || span > TONE2VEC_MAX_SECONDS + 0.01) {
-      this.setStatus(`Select a snippet between ${TONE2VEC_MIN_SECONDS} and ${TONE2VEC_MAX_SECONDS} seconds.`, true);
+      this.setStatus(tr("tone3000.selectASnippetBetweenAnd", { min: TONE2VEC_MIN_SECONDS, max: TONE2VEC_MAX_SECONDS }), true);
       return;
     }
 
@@ -730,23 +731,23 @@ export class Tone3000AudioSearchPanel {
       let embedding: number[];
       if (this.isEmbeddingCachedForCurrentSnippet() && this.cachedEmbedding) {
         embedding = this.cachedEmbedding.embedding;
-        this.setStatus("Updating matches…");
-        this.callbacks.onLoading("Updating matches…");
+        this.setStatus(tr("tone3000.updatingMatches"));
+        this.callbacks.onLoading(tr("tone3000.updatingMatches"));
       } else {
-        this.setStatus("Preparing 48 kHz mono WAV snippet…");
-        this.callbacks.onLoading("Preparing 48 kHz mono WAV snippet…");
+        this.setStatus(tr("tone3000.preparing48KhzMonoWav"));
+        this.callbacks.onLoading(tr("tone3000.preparing48KhzMonoWav"));
 
         const mono48k = await renderSnippetToMono48k(audio.buffer, audio.startSec, audio.endSec);
         if (seq !== this.requestSeq) return;
 
         if (computeRms(mono48k) < TONE2VEC_SILENCE_RMS_THRESHOLD) {
-          throw new Error("The selected snippet appears to be silent. Move the selection onto an audible guitar part.");
+          throw new Error(tr("tone3000.theSelectedSnippetAppearsToBe"));
         }
 
         const wav = encodeMono24BitWav(mono48k);
         const embedded = await embedTone3000AudioWav(wav, audio.name, (stage) => {
           if (seq !== this.requestSeq) return;
-          const label = stage === "uploading" ? "Uploading snippet to Tone3000…" : "Analysing guitar tone with Tone2Vec…";
+          const label = stage === "uploading" ? tr("tone3000.uploadingSnippetToTone3000") : tr("tone3000.analysingGuitarToneWithTone2vec");
           this.setStatus(label);
           this.callbacks.onLoading(label);
         });
@@ -761,15 +762,15 @@ export class Tone3000AudioSearchPanel {
         };
       }
 
-      this.setStatus("Finding closest A2 captures…");
-      this.callbacks.onLoading("Finding closest A2 captures…");
+      this.setStatus(tr("tone3000.findingClosestA2Captures"));
+      this.callbacks.onLoading(tr("tone3000.findingClosestA2Captures"));
       const results = await findSimilarTone3000Models({
         embedding,
         ...this.currentFilters(),
       });
       if (seq !== this.requestSeq) return;
 
-      this.setStatus(results.length ? `Found ${results.length} closest A2 captures.` : "No matching captures found for these filters.");
+      this.setStatus(results.length ? tr("tone3000.foundClosestA2Captures", { count: results.length }) : tr("tone3000.noMatchingCapturesFoundFor"));
       this.callbacks.onResults(results, this.getActiveSource()!);
     } catch (error) {
       if (seq !== this.requestSeq) return;

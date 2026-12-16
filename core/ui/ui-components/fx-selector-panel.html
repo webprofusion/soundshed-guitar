@@ -3,17 +3,17 @@
       <div class="fx-selector-header">
         <!-- fxSelector.ts retitles these while the library is open to replace a node. -->
         <div class="fx-selector-heading">
-          <span class="fx-selector-title" id="fx-selector-title">FX Library</span>
-          <span class="fx-selector-hint" id="fx-selector-hint">Drag an effect into the signal chain, or drag effects in the chain to move them.</span>
+          <span class="fx-selector-title" id="fx-selector-title">{{common.fxLibrary}}</span>
+          <span class="fx-selector-hint" id="fx-selector-hint">{{app.dragAnEffectIntoThe}}</span>
         </div>
-        <button type="button" class="fx-selector-close modal-close" id="fx-selector-close" title="Close (Esc)" aria-label="Close FX Library">×</button>
+        <button type="button" class="fx-selector-close modal-close" id="fx-selector-close" title="{{app.closeEsc}}" aria-label="{{app.closeFxLibrary}}">×</button>
       </div>
       <div class="fx-selector-content">
         <!-- fxSelector.ts renders the categories and the effects list. -->
         <div class="fx-selector-categories scrollbar-thin" id="fx-selector-categories"></div>
         <div class="fx-selector-effects">
           <div class="fx-selector-search">
-            <input type="text" id="fx-search-input" placeholder="Search effects…" />
+            <input type="text" id="fx-search-input" placeholder="{{common.searchEffects}}" />
           </div>
           <div class="fx-selector-effects-list scrollbar-thin" id="fx-selector-effects-list"></div>
         </div>

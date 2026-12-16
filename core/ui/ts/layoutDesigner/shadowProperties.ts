@@ -7,10 +7,11 @@ import { CONTROL_SHADOW_DEFAULTS, usableControlShadow } from "../layoutShadows.j
 import type { EffectLayout, LayoutControl, LayoutControlShadow } from "../layoutTypes.js";
 import { escapeHtml } from "../utils.js";
 import type { LayoutPropertiesHost } from "./propertiesHost.js";
+import { tr, trHtml } from "../i18n.js";
 
 const DIRECTIONS: ReadonlyArray<[number, string]> = [
-  [0, "Top"], [45, "Top right"], [90, "Right"], [135, "Bottom right"],
-  [180, "Bottom"], [225, "Bottom left"], [270, "Left"], [315, "Top left"],
+  [0, "Top"], [45, tr("layouts.topRight")], [90, "Right"], [135, tr("layouts.bottomRight")],
+  [180, "Bottom"], [225, tr("layouts.bottomLeft")], [270, "Left"], [315, tr("layouts.topLeft")],
 ];
 
 function numberRow(id: string, label: string, value: number, min: number, max: number, step: number, title: string): string {
@@ -28,9 +29,9 @@ export function renderShadowGroup(layout: EffectLayout): string {
   const light = usableControlShadow(layout.controlShadow);
   let rows = `
         <div class="layout-property-row">
-          <span class="layout-property-label">Cast Shadows</span>
+          <span class="layout-property-label">${trHtml("layouts.castShadows")}</span>
           <div class="layout-property-input">
-            <input type="checkbox" id="prop-shadow-on" ${light ? "checked" : ""} title="Knobs and toggles cast shadows from one light">
+            <input type="checkbox" id="prop-shadow-on" ${light ? "checked" : ""} title="${trHtml("layouts.knobsAndTogglesCastShadows")}">
           </div>
         </div>`;
   if (light) {
@@ -38,22 +39,22 @@ export function renderShadowGroup(layout: EffectLayout): string {
     const options = DIRECTIONS.some(([value]) => value === angle) ? DIRECTIONS : [...DIRECTIONS, [angle, `${angle}°`] as [number, string]];
     rows += `
         <div class="layout-property-row">
-          <span class="layout-property-label">Light From</span>
+          <span class="layout-property-label">${trHtml("layouts.lightFrom")}</span>
           <div class="layout-property-input">
-            <select id="prop-shadow-angle" title="Where the light comes from; shadows fall the other way">
+            <select id="prop-shadow-angle" title="${trHtml("layouts.whereTheLightComesFrom")}">
               ${options.map(([value, label]) => `<option value="${value}" ${value === angle ? "selected" : ""}>${escapeHtml(label)}</option>`).join("")}
             </select>
           </div>
         </div>`
-      + numberRow("prop-shadow-elevation", "Light Height (°)", Math.round(light.elevation), 15, 80, 5, "How high the light is above the panel: lower casts longer shadows")
-      + numberRow("prop-shadow-softness", "Softness (%)", Math.round(light.softness * 100), 0, 100, 5, "How blurred the shadows are")
-      + numberRow("prop-shadow-opacity", "Darkness (%)", Math.round(light.opacity * 100), 0, 100, 5, "How dark the shadows are");
+      + numberRow("prop-shadow-elevation", tr("layouts.lightHeight"), Math.round(light.elevation), 15, 80, 5, tr("layouts.howHighTheLightIs"))
+      + numberRow("prop-shadow-softness", tr("layouts.softness"), Math.round(light.softness * 100), 0, 100, 5, tr("layouts.howBlurredTheShadowsAre"))
+      + numberRow("prop-shadow-opacity", tr("layouts.darkness"), Math.round(light.opacity * 100), 0, 100, 5, tr("layouts.howDarkTheShadowsAre"));
   }
   return `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Shadows</div>
+        <div class="layout-property-group-title">${trHtml("layouts.shadows")}</div>
         <div class="layout-property-hint">
-          Each knob and toggle stands as tall as it is wide and casts a shadow away from the light.
+          ${trHtml("layouts.eachKnobAndToggleStands")}
         </div>${rows}
       </div>`;
 }
@@ -98,11 +99,11 @@ export function renderControlShadowRow(control: LayoutControl, layout: EffectLay
   if (!usableControlShadow(layout.controlShadow) || !castsShadows(control, isResourceControl)) return "";
   return `
       <div class="layout-property-group">
-        <div class="layout-property-group-title">Shadow</div>
+        <div class="layout-property-group-title">${trHtml("common.shadow")}</div>
         <div class="layout-property-row">
-          <span class="layout-property-label">Cast Shadow</span>
+          <span class="layout-property-label">${trHtml("layouts.castShadow")}</span>
           <div class="layout-property-input">
-            <input type="checkbox" id="prop-cast-shadow" ${control.style?.castShadow !== false ? "checked" : ""} title="Cast a shadow from the layout's light">
+            <input type="checkbox" id="prop-cast-shadow" ${control.style?.castShadow !== false ? "checked" : ""} title="${trHtml("layouts.castAShadowFromThe")}">
           </div>
         </div>
       </div>`;

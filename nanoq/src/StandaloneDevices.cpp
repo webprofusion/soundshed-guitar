@@ -1,6 +1,7 @@
 #include "StandaloneDevices.h"
 
 #include "Log.h"
+#include "ui/UiText.h"
 
 #include <nlohmann/json.hpp>
 
@@ -270,7 +271,7 @@ void StandaloneDevices::Handle(const std::string& requestJson)
         }
         else
         {
-            error = "Unknown device kind: " + kind;
+            error = Tr("app.unknownDeviceKind", {{"kind", kind}});
         }
     }
     else if (action == "setInputChannels" || action == "setOutputChannels")
@@ -286,7 +287,7 @@ void StandaloneDevices::Handle(const std::string& requestJson)
         }
         else if (group > 0)
         {
-            error = "The standalone app opens a device's first two channels only.";
+            error = Tr("app.theStandaloneAppOpensA");
         }
     }
     else if (action == "setSampleRate")
@@ -309,7 +310,7 @@ void StandaloneDevices::Handle(const std::string& requestJson)
 
         if (!snapshot.open || snapshot.output.empty())
         {
-            error = "No output device is open.";
+            error = Tr("app.noOutputDeviceIsOpen");
         }
         else
         {
@@ -318,7 +319,7 @@ void StandaloneDevices::Handle(const std::string& requestJson)
     }
     else if (action == "showControlPanel")
     {
-        error = "This driver has no control panel.";
+        error = Tr("app.thisDriverHasNoControl");
     }
     else if (action == "resetDevice")
     {
@@ -343,7 +344,7 @@ void StandaloneDevices::Handle(const std::string& requestJson)
     }
     else
     {
-        error = "Unknown audio device action: " + action;
+        error = Tr("app.unknownAudioDeviceAction", {{"action", action}});
     }
 
     if (!error.empty())

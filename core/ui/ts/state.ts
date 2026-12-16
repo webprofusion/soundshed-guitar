@@ -4,6 +4,7 @@ import { EffectGuids } from "./effectGuids.js";
 import { normalizePresetScenes } from "./presetScenes.js";
 import { createDefaultPracticeToolEq } from "./practiceTool/eq.js";
 import { AppSetting } from "./generated/appConfig.js";
+import { tr } from "./i18n.js";
 
 export const LOG_ENTRY_LIMIT = 200;
 
@@ -12,7 +13,7 @@ const DEFAULT_PRE_CHAIN_GRAPH: SignalGraph = {
     {
       id: "__input__",
       type: "input",
-      displayName: "Input",
+      displayName: tr("common.input"),
       category: "utility",
       bypassed: false,
       params: {},
@@ -21,7 +22,7 @@ const DEFAULT_PRE_CHAIN_GRAPH: SignalGraph = {
     {
       id: "global_pickup",
       type: EffectGuids.kPickupMatch,
-      displayName: "Pickup Match",
+      displayName: tr("common.pickupMatch"),
       category: "eq",
       bypassed: true,
       params: {},
@@ -30,7 +31,7 @@ const DEFAULT_PRE_CHAIN_GRAPH: SignalGraph = {
     {
       id: "global_gate",
       type: EffectGuids.kDynamicsGate,
-      displayName: "Noise Gate",
+      displayName: tr("common.noiseGate"),
       category: "dynamics",
       bypassed: true,
       params: {
@@ -44,7 +45,7 @@ const DEFAULT_PRE_CHAIN_GRAPH: SignalGraph = {
     {
       id: "global_transpose",
       type: "transpose",
-      displayName: "Transpose",
+      displayName: tr("common.transpose2"),
       category: "modulation",
       bypassed: true,
       params: {
@@ -55,7 +56,7 @@ const DEFAULT_PRE_CHAIN_GRAPH: SignalGraph = {
     {
       id: "__output__",
       type: "output",
-      displayName: "Output",
+      displayName: tr("common.output"),
       category: "utility",
       bypassed: false,
       params: {},
@@ -75,7 +76,7 @@ const DEFAULT_POST_CHAIN_GRAPH: SignalGraph = {
     {
       id: "__input__",
       type: "input",
-      displayName: "Input",
+      displayName: tr("common.input"),
       category: "utility",
       bypassed: false,
       params: {},
@@ -84,7 +85,7 @@ const DEFAULT_POST_CHAIN_GRAPH: SignalGraph = {
     {
       id: "global_eq",
       type: "eq_parametric",
-      displayName: "Global EQ",
+      displayName: tr("common.globalEq"),
       category: "eq",
       bypassed: true,
       params: {
@@ -104,7 +105,7 @@ const DEFAULT_POST_CHAIN_GRAPH: SignalGraph = {
     {
       id: "global_doubler",
       type: "delay_doubler",
-      displayName: "Doubler",
+      displayName: tr("common.doubler2"),
       category: "modulation",
       bypassed: true,
       params: {
@@ -117,7 +118,7 @@ const DEFAULT_POST_CHAIN_GRAPH: SignalGraph = {
     {
       id: "__output__",
       type: "output",
-      displayName: "Output",
+      displayName: tr("common.output"),
       category: "utility",
       bypassed: false,
       params: {},

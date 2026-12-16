@@ -2,61 +2,61 @@
         <div class="panel-content tone-sharing-panel">
           <!-- The Tones sections (tonesPanel/tabs.ts). Community Presets follows the Tone Sharing
                feature and Tone 3000 its own; Your Presets and Library are always there. -->
-          <div class="tones-tabs tab-bar" role="tablist" aria-label="Tones sections">
-            <button class="tones-tab-btn tab-btn active" id="tones-tab-btn-community" type="button" data-tones-tab="community" role="tab" aria-selected="true" aria-controls="tones-tab-community">Community Presets</button>
-            <button class="tones-tab-btn tab-btn" id="tones-tab-btn-local" type="button" data-tones-tab="local" role="tab" aria-selected="false" aria-controls="tones-tab-local">Your Presets</button>
-            <button class="tones-tab-btn tab-btn tones-tab-btn--tone3000" id="tones-tab-btn-tone3000" type="button" data-tones-tab="tone3000" role="tab" aria-selected="false" aria-controls="tones-tab-tone3000" aria-label="TONE3000"><img src="/images/icons/tone3000-logo.svg" alt="TONE3000" class="tone3000-tab-logo" /></button>
-            <button class="tones-tab-btn tab-btn" id="tones-tab-btn-models" type="button" data-tones-tab="models" role="tab" aria-selected="false" aria-controls="tones-tab-models">Library</button>
+          <div class="tones-tabs tab-bar" role="tablist" aria-label="{{app.tonesSections}}">
+            <button class="tones-tab-btn tab-btn active" id="tones-tab-btn-community" type="button" data-tones-tab="community" role="tab" aria-selected="true" aria-controls="tones-tab-community">{{common.communityPresets}}</button>
+            <button class="tones-tab-btn tab-btn" id="tones-tab-btn-local" type="button" data-tones-tab="local" role="tab" aria-selected="false" aria-controls="tones-tab-local">{{common.yourPresets}}</button>
+            <button class="tones-tab-btn tab-btn tones-tab-btn--tone3000" id="tones-tab-btn-tone3000" type="button" data-tones-tab="tone3000" role="tab" aria-selected="false" aria-controls="tones-tab-tone3000" aria-label="{{common.tone3000Caps}}"><img src="/images/icons/tone3000-logo.svg" alt="{{common.tone3000Caps}}" class="tone3000-tab-logo" /></button>
+            <button class="tones-tab-btn tab-btn" id="tones-tab-btn-models" type="button" data-tones-tab="models" role="tab" aria-selected="false" aria-controls="tones-tab-models">{{common.library}}</button>
           </div>
 
           <div class="tones-tab-panel active" id="tones-tab-community" role="tabpanel" aria-labelledby="tones-tab-btn-community">
           <div class="tone-sharing-shell">
             <aside class="tone-sharing-sidebar">
               <div class="tone-sharing-sidebar-actions">
-                <button id="tone-sharing-account-btn" type="button" class="tone-sharing-account-chip">Sign In</button>
+                <button id="tone-sharing-account-btn" type="button" class="tone-sharing-account-chip">{{common.signIn}}</button>
               </div>
-              <div class="tone-sharing-browse-nav" role="navigation" aria-label="Tone sharing sections">
+              <div class="tone-sharing-browse-nav" role="navigation" aria-label="{{app.toneSharingSections}}">
                 <!-- Presets: the community presets, searchable and paged, under the featured packs
                      until something is searched (toneSharingPanel/feed.ts). -->
-                <button id="tone-sharing-browse-presets" type="button" class="tone-sharing-nav-btn tab-btn tab-btn-vertical active">Presets</button>
-                <button id="tone-sharing-browse-packs" type="button" class="tone-sharing-nav-btn tab-btn tab-btn-vertical">Packs</button>
-                <button id="tone-sharing-browse-review" type="button" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" style="display: none;">Review Queue</button>
-                <button id="tone-sharing-browse-installed" type="button" class="tone-sharing-nav-btn tab-btn tab-btn-vertical">Installed</button>
-                <button id="tone-sharing-browse-mine" type="button" class="tone-sharing-nav-btn tab-btn tab-btn-vertical">My Content</button>
+                <button id="tone-sharing-browse-presets" type="button" class="tone-sharing-nav-btn tab-btn tab-btn-vertical active">{{common.presets}}</button>
+                <button id="tone-sharing-browse-packs" type="button" class="tone-sharing-nav-btn tab-btn tab-btn-vertical">{{common.packs}}</button>
+                <button id="tone-sharing-browse-review" type="button" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" style="display: none;">{{app.reviewQueue}}</button>
+                <button id="tone-sharing-browse-installed" type="button" class="tone-sharing-nav-btn tab-btn tab-btn-vertical">{{common.installed}}</button>
+                <button id="tone-sharing-browse-mine" type="button" class="tone-sharing-nav-btn tab-btn tab-btn-vertical">{{common.myContent}}</button>
               </div>
-              <button id="tone-sharing-tone-builder" type="button" class="tone-sharing-toolbar-btn tone-sharing-tone-builder-btn" style="display: none;" title="Research a tone and build ready-to-play presets">Tone Builder…</button>
-              <button id="tone-sharing-open-pack-modal" type="button" class="tone-sharing-toolbar-btn tone-sharing-create-pack-btn" disabled>+ Create Pack</button>
+              <button id="tone-sharing-tone-builder" type="button" class="tone-sharing-toolbar-btn tone-sharing-tone-builder-btn" style="display: none;" title="{{app.researchAToneAndBuild}}">{{app.toneBuilder}}</button>
+              <button id="tone-sharing-open-pack-modal" type="button" class="tone-sharing-toolbar-btn tone-sharing-create-pack-btn" disabled>{{common.createPack2}}</button>
               <!-- Cards or a list, for every section; the list fits many more on a small screen.
                    applyFeedLayout() in toneSharingPanel/feed.ts keeps aria-pressed in step. -->
-              <div class="tone-sharing-layout-switch" role="group" aria-label="Show results as">
-                <button type="button" class="tone-sharing-layout-btn" data-tone-sharing-layout="cards" aria-pressed="true" title="Show as cards">
+              <div class="tone-sharing-layout-switch" role="group" aria-label="{{app.showResultsAs}}">
+                <button type="button" class="tone-sharing-layout-btn" data-tone-sharing-layout="cards" aria-pressed="true" title="{{app.showAsCards}}">
                   <ssg-icon name="ui-grid"></ssg-icon>
-                  <span class="tone-sharing-layout-label">Cards</span>
+                  <span class="tone-sharing-layout-label">{{common.cards}}</span>
                 </button>
-                <button type="button" class="tone-sharing-layout-btn" data-tone-sharing-layout="list" aria-pressed="false" title="Show as a list">
+                <button type="button" class="tone-sharing-layout-btn" data-tone-sharing-layout="list" aria-pressed="false" title="{{app.showAsAList}}">
                   <ssg-icon name="ui-list"></ssg-icon>
-                  <span class="tone-sharing-layout-label">List</span>
+                  <span class="tone-sharing-layout-label">{{common.list}}</span>
                 </button>
               </div>
-              <p class="tone-sharing-share-hint">Share a preset in 3 steps: load it, click Publish, then use Share on its card after approval.</p>
+              <p class="tone-sharing-share-hint">{{common.shareAPresetIn3}}</p>
             </aside>
             <div class="tone-sharing-main">
               <div class="tone-sharing-active-filter tone-sharing-active-filter--hidden" id="tone-sharing-active-filter">
-                <span id="tone-sharing-active-filter-label">Filtered to a shared tone.</span>
-                <button id="tone-sharing-clear-filter" type="button" class="tone-sharing-toolbar-btn">Clear Filter</button>
+                <span id="tone-sharing-active-filter-label">{{common.filteredToASharedTone}}</span>
+                <button id="tone-sharing-clear-filter" type="button" class="tone-sharing-toolbar-btn">{{common.clearFilter}}</button>
               </div>
               <div class="tone-sharing-community-search tone-sharing-community-search--hidden" id="tone-sharing-community-search">
-                <label for="tone-sharing-community-search-input">Search community presets</label>
-                <input id="tone-sharing-community-search-input" type="text" placeholder="Name, description, creator, or tag" autocomplete="off" />
-                <select id="tone-sharing-community-tag-filter" aria-label="Filter presets by tag"><option value="">All tags</option></select>
-                <button id="tone-sharing-community-search-clear" type="button" class="tone-sharing-toolbar-btn">Clear</button>
+                <label for="tone-sharing-community-search-input">{{tones.searchCommunityPresets}}</label>
+                <input id="tone-sharing-community-search-input" type="text" placeholder="{{common.nameDescriptionCreatorOrTag}}" autocomplete="off" />
+                <select id="tone-sharing-community-tag-filter" aria-label="{{common.filterPresetsByTag}}"><option value="">{{common.allTags}}</option></select>
+                <button id="tone-sharing-community-search-clear" type="button" class="tone-sharing-toolbar-btn">{{common.clear}}</button>
               </div>
               <div class="tone-sharing-feed" id="tone-sharing-feed"></div>
               <div class="tone-sharing-feed-footer tone-sharing-feed-footer--hidden" id="tone-sharing-feed-footer">
                 <div class="tone-sharing-feed-footer-controls">
-                  <button id="tone-sharing-page-prev" type="button" class="tone-sharing-toolbar-btn tone-sharing-feed-footer-btn--hidden">Previous</button>
-                  <button id="tone-sharing-load-more" type="button" class="tone-sharing-toolbar-btn">Load More</button>
-                  <button id="tone-sharing-page-next" type="button" class="tone-sharing-toolbar-btn tone-sharing-feed-footer-btn--hidden">Next</button>
+                  <button id="tone-sharing-page-prev" type="button" class="tone-sharing-toolbar-btn tone-sharing-feed-footer-btn--hidden">{{common.previous}}</button>
+                  <button id="tone-sharing-load-more" type="button" class="tone-sharing-toolbar-btn">{{common.loadMore}}</button>
+                  <button id="tone-sharing-page-next" type="button" class="tone-sharing-toolbar-btn tone-sharing-feed-footer-btn--hidden">{{common.next}}</button>
                 </div>
                 <span id="tone-sharing-feed-footer-label" class="tone-sharing-status"></span>
               </div>

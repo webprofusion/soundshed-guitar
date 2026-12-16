@@ -21,6 +21,7 @@ import { sanitizeFilename } from "./helpers.js";
 import { DEFAULT_RESOURCE_CONTEXT_KEY } from "./settings.js";
 import { slotImportCategory } from "./slot.js";
 import type { NavigationCacheOptions, ResourceBrowserOptions, ResourceNavigationResult, ResourceType, Tone3000NavigationState } from "./types.js";
+import { tr } from "../i18n.js";
 
 const importRemoteResource = (payload: Record<string, unknown>): Promise<void> => importRemoteResourceAndWait(payload, "tone3000-import");
 
@@ -97,7 +98,7 @@ export async function tone3000PreviewPayload(
     tone, modelId, model?.name ?? modelId, model?.architecture_version ?? "", buffer, isZip, resourceType, category,
   );
   if (!entry) {
-    throw new Error(resourceType === "ir" ? "No IR in the archive" : "No NAM model in the archive");
+    throw new Error(resourceType === "ir" ? tr("tone3000.noIrInTheArchive") : tr("tone3000.noNamModelInThe"));
   }
   const { data, ...keepAs } = entry;
   return { isZip: false, data, keepAs };
@@ -120,7 +121,7 @@ export async function buildTone3000ImportEntries(
 
   const zipLib = window.JSZip;
   if (!zipLib) {
-    throw new Error("JSZip not loaded");
+    throw new Error(tr("tone3000.jszipNotLoaded"));
   }
 
   const zip = await zipLib.loadAsync(buffer);
@@ -189,7 +190,7 @@ export class Tone3000Navigator {
       ? await buildTone3000ImportEntries(tone, modelId, modelName, architectureVersion, buffer, isZip, resourceType, category)
       : [tone3000SingleFileEntry(tone, modelId, modelName, architectureVersion, buffer, resourceType, category)];
     if (entries.length === 0) {
-      throw new Error("No supported files found in archive");
+      throw new Error(tr("tone3000.noSupportedFilesFoundIn"));
     }
     for (const entry of entries) {
       await importRemoteResource({ ...entry });
@@ -347,16 +348,16 @@ export class Tone3000Navigator {
     }
 
     if (!isTone3000AuthReady()) {
-      showNotification("Load failed", "No Tone3000 session");
+      showNotification(tr("tone3000.loadFailed"), tr("library.noTone3000Session"));
       return null;
     }
 
     try {
       const resourceId = await this.downloadAndImportTone3000Model(tone, model, resourceType, state.importCategory);
-      showNotification("Imported", displayName);
+      showNotification(tr("common.imported2"), displayName);
       return { resourceId, displayName };
     } catch (error) {
-      showNotification("Load failed", error instanceof Error ? error.message : String(error));
+      showNotification(tr("tone3000.loadFailed"), error instanceof Error ? error.message : String(error));
       return null;
     }
   }
@@ -373,7 +374,7 @@ export class Tone3000Navigator {
     const displayName = model.name?.trim() || tone.title?.trim() || modelId;
     const response = await tone3000AuthenticatedFetch(model.model_url);
     if (!response.ok) {
-      throw new Error(`Download failed: ${response.status}`);
+      throw new Error(tr("common.downloadFailed2", { status: response.status }));
     }
 
     const buffer = await response.arrayBuffer();

@@ -1,13 +1,12 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readPagePart } from "./pageParts";
 
 const postMessage = vi.fn();
 vi.mock("../ts/bridge.js", () => ({
   setAppSetting: (key: string, value: unknown) => postMessage({ type: "setSetting", key, value }),
 }));
 
-const PERFORMANCE_PANEL = readFileSync(join(__dirname, "..", "ui-components", "panels", "settings-performance.html"), "utf8");
+const PERFORMANCE_PANEL = readPagePart("panels/settings-performance.html");
 const KEY = "audio.dsp.monoOutputUnity";
 
 const { uiState } = await import("../ts/state.js");

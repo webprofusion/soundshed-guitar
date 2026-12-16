@@ -34,6 +34,7 @@ import { resourceBrowserModal } from "./resourceBrowser.js";
 import { escapeHtml, findResourceById } from "./utils.js";
 import { renderIcon } from "./iconAssets.js";
 import { Features, isFeatureEnabled } from "./featureFlags.js";
+import { tr, trHtml } from "./i18n.js";
 
 export {
   BLEND_PARAM_SPECS,
@@ -337,7 +338,7 @@ function resolveModelName(modelId: string): string {
 
 export function computeBlendMatchSummary(node: GraphNode, blendState: BlendState): BlendMatchSummary {
   if (blendState.missing) {
-    return { name: "Blend not found", details: "This node plays its input dry until it is given a blend." };
+    return { name: tr("blends.blendNotFound"), details: tr("blends.thisNodePlaysItsInput") };
   }
   const blend = typeof node.params.blend === "number" ? node.params.blend : 0;
   return describeBlendMix(blendState.mappings, readBlendTarget(node, blendState), blend, blendState.blendMode, resolveModelName);
@@ -394,8 +395,8 @@ const blendEditorModal = new BlendEditorModal({
     resourceBrowserModal.open({
       resourceType: "nam",
       contextKey: "blend-models",
-      title: "Add Models to the Blend",
-      hint: "Select adds one model; Import All adds the whole tone.",
+      title: tr("blends.addModelsToTheBlend"),
+      hint: tr("blends.selectAddsOneModelImport"),
       initialTab: "tone3000",
       onSelect,
       onImportMany,
@@ -446,7 +447,7 @@ const BLEND_MODE_LABELS: Record<BlendMode, string> = { interpolate: "Interpolate
  * ("Mix: A 60% / B 40%", which names both).
  */
 export function formatBlendMatchLine(summary: BlendMatchSummary): string {
-  return summary.details || `Playing: ${summary.name}`;
+  return summary.details || tr("common.playing", { name: summary.name });
 }
 
 /**
@@ -462,21 +463,21 @@ export function renderBlendInfoHtml(node: GraphNode, blendState: BlendState): st
   // Missing, the name row says so and the line under it says what the node does meanwhile.
   const name = blendState.missing ? summary.name : (blendState.blend?.name || "Blend");
   const matchLine = blendState.missing ? summary.details : formatBlendMatchLine(summary);
-  const nameTitle = blendState.missing ? name : `${name} · ${modelCount} model${modelCount === 1 ? "" : "s"}`;
+  const nameTitle = blendState.missing ? name : tr("blends.models", { name, count: modelCount });
   const editBlendButton = isFeatureEnabled(Features.BlendTools) && !blendState.missing
-    ? `<button class="blend-info-edit-btn" data-node-id="${nodeId}" type="button" title="Edit blend" aria-label="Edit blend">${renderIcon("ui-pencil", "blend-info-edit-icon")}</button>`
+    ? `<button class="blend-info-edit-btn" data-node-id="${nodeId}" type="button" title="${trHtml("blends.editBlend")}" aria-label="${trHtml("blends.editBlend")}">${renderIcon("ui-pencil", "blend-info-edit-icon")}</button>`
     : "";
   const option = (value: BlendMode | "", label: string): string =>
     `<option value="${value}" ${blendState.blendModeOverride === value ? "selected" : ""}>${label}</option>`;
 
   return `
     <div class="node-resource-selector blend-info-block${blendState.missing ? " is-missing" : ""}" data-node-id="${nodeId}">
-      <label>Blend</label>
+      <label>${trHtml("common.blend")}</label>
       <div class="blend-info-row">
         <span class="blend-info-name" title="${escapeHtml(nameTitle)}">${escapeHtml(name)}</span>
         ${editBlendButton}
-        <select class="blend-mode-select" data-node-id="${nodeId}" title="Blend mode" aria-label="Blend mode">
-          ${option("", `Default (${BLEND_MODE_LABELS[blendState.definitionBlendMode]})`)}
+        <select class="blend-mode-select" data-node-id="${nodeId}" title="${trHtml("blends.blendMode")}" aria-label="${trHtml("blends.blendMode")}">
+          ${option("", tr("common.default2", { value: BLEND_MODE_LABELS[blendState.definitionBlendMode] }))}
           ${option("interpolate", BLEND_MODE_LABELS.interpolate)}
           ${option("snap", BLEND_MODE_LABELS.snap)}
         </select>

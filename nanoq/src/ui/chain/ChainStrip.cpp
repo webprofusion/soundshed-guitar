@@ -13,6 +13,7 @@
 #include "ui/chain/ChainWires.h"
 #include "ui/input/SystemPreferences.h"
 
+#include "ui/UiText.h"
 #include "uiclient/ChainDropRules.h"
 #include "uiclient/ChainLayout.h"
 #include "uiclient/EffectLayouts.h"
@@ -198,15 +199,15 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
     if (isCompositePreset)
     {
         const std::string displayName =
-            mState.activePreset->name.empty() ? std::string("Composite") : mState.activePreset->name;
-        auto label = std::make_shared<Text>(mTheme, "COMPOSITE EFFECT:", 10.5f, Weight::SemiBold);
+            mState.activePreset->name.empty() ? std::string(Tr("common.composite3")) : mState.activePreset->name;
+        auto label = std::make_shared<Text>(mTheme, TrUpper("common.compositeEffect"), 10.5f, Weight::SemiBold);
         label->Colour(mTheme.Accent());
         auto title = std::make_shared<Text>(mTheme, displayName, 12.0f, Weight::SemiBold);
         title->Colour(mTheme.Text());
 
         auto chainTabBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        chainTabBtn->Size(88, 24).Label("Signal Chain", 11.0f).Lit(mCompositeEditorTab == 0);
-        chainTabBtn->Tooltip("Edit the composite effect's inner signal chain");
+        chainTabBtn->Size(88, 24).Label(Tr("common.signalChain"), 11.0f).Lit(mCompositeEditorTab == 0);
+        chainTabBtn->Tooltip(Tr("effects.editTheCompositeEffectsInner"));
         chainTabBtn->onClick = [this] {
             mCompositeEditorTab = 0;
             ShowPage(Page::Chain);
@@ -214,8 +215,8 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
         };
 
         auto propsTabBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        propsTabBtn->Size(82, 24).Label("Properties", 11.0f).Lit(mCompositeEditorTab == 1);
-        propsTabBtn->Tooltip("Edit composite properties, exposed parameters, and exposed resources");
+        propsTabBtn->Size(82, 24).Label(Tr("common.properties"), 11.0f).Lit(mCompositeEditorTab == 1);
+        propsTabBtn->Tooltip(Tr("effects.editCompositePropertiesExposedParameters"));
         propsTabBtn->onClick = [this] {
             mCompositeEditorTab = 1;
             ShowPage(Page::Effect);
@@ -223,18 +224,18 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
         };
 
         auto saveBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
-        saveBtn->Size(60, 24).Label("Save", 11.0f);
-        saveBtn->Tooltip("Save composite changes");
+        saveBtn->Size(60, 24).Label(Tr("common.save"), 11.0f);
+        saveBtn->Tooltip(Tr("common.saveComposite"));
         saveBtn->onClick = [this] { SaveActiveCompositePreset(false); };
 
         auto saveAsBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        saveAsBtn->Size(68, 24).Label("Save As", 11.0f);
-        saveAsBtn->Tooltip("Save as a new composite effect");
+        saveAsBtn->Size(68, 24).Label(Tr("common.saveAs"), 11.0f);
+        saveAsBtn->Tooltip(Tr("app.saveAsNewComposite"));
         saveAsBtn->onClick = [this] { SaveActiveCompositePreset(true); };
 
         auto cancelBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        cancelBtn->Size(62, 24).Label("Cancel", 11.0f);
-        cancelBtn->Tooltip("Discard unsaved changes and exit composite editor");
+        cancelBtn->Size(62, 24).Label(Tr("common.cancel"), 11.0f);
+        cancelBtn->Tooltip(Tr("app.discardUnsavedChangesAndExit"));
         cancelBtn->onClick = [this] {
             mCompositeEditorTab = 0;
             mSession.Commands().CancelCompositeEdit();
@@ -296,7 +297,7 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
 
         if (input || output)
         {
-            look.name = input ? "Input" : "Output";
+            look.name = input ? Tr("common.input") : Tr("common.output");
             // The web UI's (chainRow.ts renderBoundaryNode): guitar.svg, and for its speaker glyph
             // output.svg (a cone and one wave), in --node-input and --node-output.
             look.icon = input ? "guitar" : "ui-out-speaker";
@@ -1018,7 +1019,7 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
 
         if (input || output)
         {
-            look.name = input ? "Input" : "Output";
+            look.name = input ? Tr("common.input") : Tr("common.output");
             look.icon = input ? "guitar" : "ui-out-speaker";
             look.tint = input ? el::rgba(104, 168, 104, 255) : el::rgba(104, 136, 168, 255);
             look.width = kBoundaryWidth;
@@ -1426,8 +1427,10 @@ Ptr Shell::BuildResourceDropStrip(const std::string& resourceType)
     const bool isIr = resourceType == "ir";
     const std::string needed = isIr ? "an IR Cabinet or IR Reverb" : "a NAM Amp or NAM Pedal";
     const std::string hintText =
-        hasTarget ? ("Drop on a highlighted node to load this " + std::string(isIr ? "IR" : "model"))
-                  : ("Nothing here takes " + std::string(isIr ? "an IR" : "a model") + ": add " + needed + " first");
+        hasTarget
+            ? (Tr("library.dropOnAHighlightedNode", {{"resourceType", std::string(isIr ? Tr("common.ir") : "model")}}))
+            : (Tr("library.nothingHereTakesAddFirst",
+                  {{"resourceType", std::string(isIr ? "an IR" : "a model")}, {"needed", needed}}));
     const el::color edgeColour = hasTarget ? mTheme.Accent() : mTheme.Warning();
 
     auto hint = std::make_shared<Text>(mTheme, Upper(hintText), 10.0f, Weight::SemiBold);

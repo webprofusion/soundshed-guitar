@@ -1,5 +1,6 @@
 import { LOG_ENTRY_LIMIT, uiState } from "./state.js";
 import { escapeHtml } from "./utils.js";
+import { trHtml } from "./i18n.js";
 
 const logPanelElement = document.getElementById("log-panel");
 
@@ -9,7 +10,7 @@ export function renderLogEntries(): void {
   }
 
   if (!uiState.logs.length) {
-    logPanelElement.innerHTML = '<p class="empty">No log entries yet.</p>';
+    logPanelElement.innerHTML = '<p class="empty">' + trHtml("app.noLogEntriesYet") + '</p>';
     return;
   }
 

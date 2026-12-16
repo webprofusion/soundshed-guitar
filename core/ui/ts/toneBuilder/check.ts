@@ -8,6 +8,7 @@
 import { buildPreset } from "./build.js";
 import type { BuildRegistry } from "./build.js";
 import type { ChainItemSpec, InventoryEffect, PresetSpec, ResourceSpec, SplitSpec } from "./types.js";
+import { tr } from "../i18n.js";
 
 /** Most scenes a preset may have. Scenes are one rig's variations; another rig is another preset. */
 export const MAX_SCENES = 3;
@@ -78,13 +79,13 @@ function scopeWarnings(
     const cabAfter = chain.slice(i + 1).some((next) => !isSplit(next) && effectOrNull(registry, next.fx)?.category === "cab");
     const label = item.label ?? JSON.stringify(item.resource);
     if (scope === "pedal" && inAmpSlot) {
-      warnings.push(`${where}: ${label} is a pedal capture in ${effect.displayName}; pedals go in the FX capture slot`);
+      warnings.push(tr("toneBuilder.isAPedalCaptureIn", { where, label, name: effect.displayName }));
     }
     if (scope === "full" && cabAfter) {
-      warnings.push(`${where}: ${label} looks like a full rig (cab included) but a cab follows it`);
+      warnings.push(tr("toneBuilder.looksLikeAFullRig", { where, label }));
     }
     if ((scope === "amp" || scope === "preamp") && inAmpSlot && !cabAfter) {
-      warnings.push(`${where}: ${label} looks amp-only${scope === "preamp" ? " (preamp)" : ""} but no cab follows it`);
+      warnings.push(tr("toneBuilder.looksAmpOnlyButNo", { where, label, scope: scope === "preamp" ? " (preamp)" : "" }));
     }
   });
 }
@@ -94,11 +95,11 @@ export function checkProposal(proposal: PresetSpec, registry: BuildRegistry, opt
   const warnings: string[] = [];
   let fxPresets: string[] = [];
   for (const key of ["key", "name", "description", "scenes"] as const) {
-    if (!proposal[key]) problems.push(`no "${key}"`);
+    if (!proposal[key]) problems.push(tr("toneBuilder.no", { key }));
   }
   const scenes = proposal.scenes ?? [];
   if (scenes.length > MAX_SCENES) {
-    problems.push(`${scenes.length} scenes; at most ${MAX_SCENES === 3 ? "three" : MAX_SCENES}, all one rig`);
+    problems.push(tr("toneBuilder.scenesAtMostAllOne", { count: scenes.length, max: MAX_SCENES === 3 ? "three" : MAX_SCENES }));
   }
   const scopeOf = options.scopeOf ?? ((spec: ResourceSpec): CaptureScope => {
     const resource = spec.id ? registry.resources.find((r) => r.id === spec.id) : undefined;
@@ -106,7 +107,7 @@ export function checkProposal(proposal: PresetSpec, registry: BuildRegistry, opt
   });
   for (const scene of scenes) {
     if (!scene.key || !scene.title || !Array.isArray(scene.chain)) {
-      problems.push(`scene ${scene.key ?? "?"} needs key, title and chain`);
+      problems.push(tr("toneBuilder.sceneNeedsKeyTitleAnd", { key: scene.key ?? "?" }));
     } else {
       scopeWarnings(scene.chain, scene.key, registry, scopeOf, warnings);
     }

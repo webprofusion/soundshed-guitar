@@ -1,4 +1,5 @@
 import { showNotification } from "./notifications.js";
+import { tr } from "./i18n.js";
 
 export type GlobalFileDropHandler = {
   id: string;
@@ -85,7 +86,7 @@ export function initializeGlobalFileDrop(): void {
           return;
         }
       } catch (error) {
-        showNotification("Drop handling failed", error instanceof Error ? error.message : String(error));
+        showNotification(tr("app.dropHandlingFailed"), error instanceof Error ? error.message : String(error));
         return;
       }
     }

@@ -20,6 +20,7 @@ import type {
   FolderListing, FolderListingFile, LocalIndexResultsPayload, ResourceBrowserOptions,
   ResourceImportedDetail, ResourceNavigationState, ResourceType,
 } from "./types.js";
+import { tr } from "../i18n.js";
 
 export interface PickerFolderCallbacks {
   getOptions(): ResourceBrowserOptions | null;
@@ -96,7 +97,7 @@ export class PickerFolderState {
       }
       this.folderLoading = false;
       this.folderListing = null;
-      this.folderError = detail?.message?.trim() || "This folder could not be read.";
+      this.folderError = detail?.message?.trim() || tr("library.thisFolderCouldNotBe");
       this.host.onDirectoryFailed(this.folderCurrentPath, this.folderError);
     });
 
@@ -262,7 +263,7 @@ export class PickerFolderState {
     }
     this.pendingFolderSelectPath = path;
     postMessage(this.buildFolderImportPayload(path, options.resourceType));
-    showNotification("Importing", `${this.folderFileDisplayName(path)} - selecting...`);
+    showNotification(tr("library.importing"), tr("library.selecting", { path: this.folderFileDisplayName(path) }));
   }
 
   finalizeFolderSelection(resourceId: string, displayName: string): void {
@@ -273,7 +274,7 @@ export class PickerFolderState {
     this.folderPreviewPath = null;
     this.host.setLibraryPreviewActive(false);
     options.onSelect(resourceId);
-    showNotification("Selected", displayName);
+    showNotification(tr("library.selected"), displayName);
     this.host.closeModal();
   }
 

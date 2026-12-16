@@ -33,6 +33,7 @@ import { tone3000ToneFromResource } from "./tone3000Shared.js";
 import { sameCategory } from "./tonesPanel/models/model.js";
 import type { LibraryResource } from "./types.js";
 import { escapeHtml, findResourceById } from "./utils.js";
+import { tr, trHtml } from "./i18n.js";
 
 export type { ResourceNavigationResult } from "./resourceBrowser/types.js";
 
@@ -293,8 +294,8 @@ export class ResourceBrowserModal {
 
   private renderFavoritesPrompt(): string {
     return `<div class="resource-browser-empty">
-      <p>Sign in with your Tone3000 account to view your favourites.</p>
-      <button type="button" class="btn btn-primary" data-tone3000-oauth-signin>Sign in with Tone3000</button>
+      <p>${trHtml("library.signInWithYourTone3000")}</p>
+      <button type="button" class="btn btn-primary" data-tone3000-oauth-signin>${trHtml("common.signInWithTone3000")}</button>
     </div>`;
   }
 
@@ -321,7 +322,7 @@ export class ResourceBrowserModal {
 
   private fallBackToLibrary(reason: string | null): void {
     if (!reason || !this.options) return;
-    showNotification("Tone3000 pack unavailable", `${reason} Showing the model in your library instead.`);
+    showNotification(tr("library.tone3000PackUnavailable"), tr("library.showingTheModelInYour", { reason }));
     this.setActiveTab("library");
     this.libraryView.draw(false);
     if (this.selectedResourceId && !document.querySelector("#resource-browser-library-list .resource-browser-item-row.is-selected")) {
@@ -340,10 +341,10 @@ export class ResourceBrowserModal {
         this.tone3000Tab.tone3000Category.disabled = false;
       } else {
         this.tone3000Tab.tone3000Category.innerHTML = `
-          <option value="amp" selected>Amps</option>
-          <option value="pedal">Pedals (FX)</option>
-          <option value="preamp">Preamps</option>
-          <option value="full-rig">Full Rigs</option>
+          <option value="amp" selected>${trHtml("common.amps")}</option>
+          <option value="pedal">${trHtml("common.pedalsFx")}</option>
+          <option value="preamp">${trHtml("common.preamps")}</option>
+          <option value="full-rig">${trHtml("common.fullRigs")}</option>
         `;
         this.tone3000Tab.tone3000Category.value = options.tone3000CategoryFilter ?? "amp";
         this.tone3000Tab.tone3000Category.disabled = false;
@@ -385,15 +386,15 @@ export class ResourceBrowserModal {
         this.tone3000Tab.renderTone3000List();
       } else {
         this.tone3000Tab.tone3000List.innerHTML = this.tone3000Tab.tone3000FavoritesOnly
-          ? `<div class="resource-browser-empty">No favourite tones found. Favourite them on Tone3000 first, then refresh.</div>`
-          : `<div class="resource-browser-empty">Enter a search query to browse Tone3000.</div>`;
+          ? `<div class="resource-browser-empty">${trHtml("tone3000.noFavouriteTonesFoundFavourite")}</div>`
+          : `<div class="resource-browser-empty">${trHtml("library.enterASearchQueryTo")}</div>`;
       }
     }
     this.tone3000Tab.updateTone3000Pagination(false);
     if (this.tone3000Tab.tone3000PageLabel) {
       this.tone3000Tab.tone3000PageLabel.textContent = this.tone3000Tab.tone3000TotalPages > 1
-        ? `Page ${this.tone3000Tab.tone3000Page} of ${this.tone3000Tab.tone3000TotalPages}`
-        : `Page ${this.tone3000Tab.tone3000Page}`;
+        ? tr("common.pageOf", { page: this.tone3000Tab.tone3000Page, total: this.tone3000Tab.tone3000TotalPages })
+        : tr("common.page", { page: this.tone3000Tab.tone3000Page });
     }
     this.syncAvailableTabs();
 
@@ -667,7 +668,7 @@ export class ResourceBrowserModal {
       resourceIndex: this.options.resourceIndex ?? 0,
     });
     const resource = findResourceById(uiState.resourceLibrary[this.options.resourceType] ?? [], resourceId);
-    showNotification("Previewing", `${resource?.name || resourceId} - click OK to confirm`);
+    showNotification(tr("common.previewing"), tr("library.clickOkToConfirm", { resourceId: resource?.name || resourceId }));
   }
 
   public openEditResource(resourceId: string, resourceType: ResourceType): void {
@@ -685,17 +686,17 @@ export class ResourceBrowserModal {
     const isStale = (): boolean => this.options !== options || sequence !== this.previewSequence;
 
     if (!isTone3000AuthReady()) {
-      showNotification("Preview failed", "No Tone3000 session");
+      showNotification(tr("common.previewFailed"), tr("library.noTone3000Session"));
       return;
     }
 
     this.previewLoading = { toneId, modelId };
     this.tone3000Tab.renderTone3000List();
-    if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "Downloading for preview...";
+    if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = tr("library.downloadingForPreview");
 
     try {
       const response = await tone3000AuthenticatedFetch(modelUrl);
-      if (!response.ok) throw new Error(`Download failed: ${response.status}`);
+      if (!response.ok) throw new Error(tr("common.downloadFailed2", { status: response.status }));
       const buffer = await response.arrayBuffer();
       if (isStale()) return;
       const contentType = response.headers.get("content-type") ?? "";
@@ -710,11 +711,11 @@ export class ResourceBrowserModal {
       postMessage({ type: "previewRemoteResource", resourceType, tempResourceId, nodeId: options.nodeId, resourceIndex: options.resourceIndex, ...payload });
       this.previewState = { active: true, toneId, modelId, tempFilePath: "", tempResourceId };
       this.tone3000Tab.renderTone3000List();
-      if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "Preview active - playing downloaded model";
-      showNotification("Preview started", "Playing Tone3000 model");
+      if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = tr("library.previewActivePlayingDownloadedModel");
+      showNotification(tr("library.previewStarted"), tr("library.playingTone3000Model"));
     } catch (error) {
       if (isStale()) return;
-      showNotification("Preview failed", error instanceof Error ? error.message : String(error));
+      showNotification(tr("common.previewFailed"), error instanceof Error ? error.message : String(error));
       if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "";
     } finally {
       if (this.previewLoading?.toneId === toneId && this.previewLoading?.modelId === modelId) {
@@ -752,23 +753,23 @@ export class ResourceBrowserModal {
     }
 
     if (!isTone3000AuthReady()) {
-      showNotification("Import failed", "No Tone3000 session");
+      showNotification(tr("common.importFailed"), tr("library.noTone3000Session"));
       return;
     }
 
     const tone = this.tone3000Tab.tone3000Tones.find((t) => String(t.id) === toneId);
     if (!tone) {
-      showNotification("Import failed", "Tone not found");
+      showNotification(tr("common.importFailed"), tr("tone3000.toneNotFound"));
       return;
     }
 
     const modelArchitecture = this.tone3000Tab.toneModelsCache.get(toneId)?.find((m) => String(m.id) === modelId)?.architecture_version;
-    if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "Importing...";
+    if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = tr("common.importing");
 
     this.tone3000SelectInFlight = true;
     try {
       const response = await tone3000AuthenticatedFetch(modelUrl);
-      if (!response.ok) throw new Error(`Download failed: ${response.status}`);
+      if (!response.ok) throw new Error(tr("common.downloadFailed2", { status: response.status }));
       const buffer = await response.arrayBuffer();
       if (isStale()) return;
       const contentType = response.headers.get("content-type") ?? "";
@@ -780,13 +781,13 @@ export class ResourceBrowserModal {
       );
       if (isStale()) return;
       if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "";
-      showNotification("Imported", modelName);
+      showNotification(tr("common.imported2"), modelName);
       this.tone3000Tab.navigation.captureTone3000NavigationState();
       this.selectedResourceId = resourceId;
       this.confirmSelection();
     } catch (error) {
       if (isStale()) return;
-      showNotification("Import failed", error instanceof Error ? error.message : String(error));
+      showNotification(tr("common.importFailed"), error instanceof Error ? error.message : String(error));
       if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "";
     } finally {
       this.tone3000SelectInFlight = false;
@@ -801,7 +802,7 @@ export class ResourceBrowserModal {
       ? Boolean(this.libraryView.folders.selectedFolderPath)
       : Boolean(this.selectedResourceId || (this.libraryView.isAllMode() && this.libraryView.folders.selectedFolderPath)));
     this.selectBtn.disabled = !hasSelection;
-    this.selectBtn.textContent = "OK";
+    this.selectBtn.textContent = tr("common.ok");
   }
 
   private getOrBuildLibraryNavigationState(resourceType: ResourceType, options?: NavigationCacheOptions): ResourceNavigationState | null {
@@ -896,7 +897,7 @@ export class ResourceBrowserModal {
     this.originalResourceId = this.selectedResourceId;
     const resource = findResourceById(uiState.resourceLibrary[this.options.resourceType] ?? [], this.selectedResourceId);
     this.options.onSelect(this.selectedResourceId);
-    showNotification("Selected", resource?.name || this.selectedResourceId);
+    showNotification(tr("library.selected"), resource?.name || this.selectedResourceId);
     this.close();
   }
 }

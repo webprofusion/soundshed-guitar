@@ -13,6 +13,7 @@ import { openBlendEditorWithDefinition } from "./signalPathBlend.js";
 import { ensureTone3000Session, isTone3000AuthReady } from "./tone3000.js";
 import type { Tone3000Model, Tone3000SimilarModel, Tone3000Tone } from "./tone3000ApiTypes.js";
 import { createTone3000BlendDefinition, fetchTone3000Models, importTone3000Models } from "./tone3000Shared.js";
+import { tr } from "./i18n.js";
 
 /**
  * Imports the tone's models (or just `specificModels`), showing progress on `button`.
@@ -27,29 +28,29 @@ export async function importTone3000ToneFromButton(
   // Results shown from the cache have not started a session yet.
   await ensureTone3000Session();
   if (!isTone3000AuthReady()) {
-    showNotification("Tone3000 session missing");
+    showNotification(tr("tone3000.tone3000SessionMissing"));
     return;
   }
 
   button.disabled = true;
-  button.textContent = "Importing...";
+  button.textContent = tr("common.importing");
 
   try {
     const models = specificModels?.length ? specificModels : await fetchTone3000Models(tone);
     if (!models.length) {
-      throw new Error("No models found for tone");
+      throw new Error(tr("tone3000.noModelsFoundForTone"));
     }
 
     await importTone3000Models(tone, models, (completed, total) => {
-      button.textContent = `Importing ${completed}/${total}...`;
+      button.textContent = tr("common.importing3", { completed, total });
     });
 
     appendLog(`tone3000 import complete (${tone.title})`);
-    showNotification("Import complete", specificModels?.length === 1 ? `${tone.title} - ${specificModels[0].name}` : (tone.title ?? "Tone3000"));
+    showNotification(tr("tone3000.importComplete"), specificModels?.length === 1 ? `${tone.title} - ${specificModels[0].name}` : (tone.title ?? "Tone3000"));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     appendLog(`tone3000 import failed: ${message}`);
-    showNotification("Import failed", message);
+    showNotification(tr("common.importFailed"), message);
   } finally {
     button.disabled = false;
     onDone();
@@ -63,7 +64,7 @@ export function createTone3000BlendFromImport(
 ): void {
   const blendIds = imported.importedNamIds.length ? Array.from(new Set(imported.importedNamIds)) : [];
   if (!blendIds.length) {
-    showNotification("Blend creation failed", "No NAM models were imported.");
+    showNotification(tr("tone3000.blendCreationFailed"), tr("tone3000.noNamModelsWereImported"));
     return;
   }
   const blend = createTone3000BlendDefinition(tone, blendIds, imported.importedNamNames);

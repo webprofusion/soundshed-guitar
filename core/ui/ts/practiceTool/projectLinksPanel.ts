@@ -23,6 +23,7 @@ import {
   MAX_PRACTICE_TOOL_PROJECT_LINKS,
   removePracticeToolProjectLink,
 } from "./projects.js";
+import { tr, trHtml } from "../i18n.js";
 
 let shownProjectId: string | null = null;
 
@@ -62,12 +63,12 @@ export function renderPracticeToolProjectLinks(projectId: string | null): void {
 
   if (hint) {
     hint.textContent = !project
-      ? "Save the track as a project, or pick a saved one, to keep links with it — the tab, a lesson, the lyrics."
-      : `Links are kept with "${project.name}" as soon as they're added, and open in your web browser.`;
+      ? tr("practice.saveTheTrackAsA")
+      : tr("practice.linksAreKeptWithAs", { name: project.name });
   }
 
   if (!links.length) {
-    list.innerHTML = project ? `<div class="equipment-library-empty">No links for this project yet.</div>` : "";
+    list.innerHTML = project ? `<div class="equipment-library-empty">${trHtml("practice.noLinksForThisProject")}</div>` : "";
     return;
   }
 
@@ -76,7 +77,7 @@ export function renderPracticeToolProjectLinks(projectId: string | null): void {
       <div class="practice-tool-link-row" data-link-id="${escapeHtml(link.id)}">
         <a class="practice-tool-link" href="${escapeHtml(link.url)}" title="${escapeHtml(link.url)}">${escapeHtml(describePracticeToolLink(link))}</a>
         <span class="practice-tool-link-url">${escapeHtml(link.url)}</span>
-        <button type="button" class="practice-tool-link-delete-btn" data-link-id="${escapeHtml(link.id)}" title="Remove link" aria-label="Remove link">✕</button>
+        <button type="button" class="practice-tool-link-delete-btn" data-link-id="${escapeHtml(link.id)}" title="${trHtml("practice.removeLink")}" aria-label="${trHtml("practice.removeLink")}">✕</button>
       </div>
     `)
     .join("");
@@ -95,12 +96,12 @@ function addLink(): void {
   }
   const result = addPracticeToolProjectLink(shownProjectId, titleInput?.value ?? "", url);
   if (result === "invalid-url") {
-    showNotification("Not a web address", "Paste a link that starts with https://, or a site address like songsterr.com/…");
+    showNotification(tr("practice.notAWebAddress"), tr("practice.pasteALinkThatStarts"));
     urlInput?.focus();
     return;
   }
   if (result === "too-many") {
-    showNotification("Too many links", `A project can keep ${MAX_PRACTICE_TOOL_PROJECT_LINKS} links — remove one first`);
+    showNotification(tr("practice.tooManyLinks"), tr("practice.aProjectCanKeepLinks", { value: MAX_PRACTICE_TOOL_PROJECT_LINKS }));
     return;
   }
   if (result === "no-project") {
@@ -119,7 +120,7 @@ async function removeLink(linkId: string): Promise<void> {
   if (!projectId || !link) {
     return;
   }
-  if (!(await showConfirm(`Remove the link "${describePracticeToolLink(link)}" from this project?`, "Remove link"))) {
+  if (!(await showConfirm(tr("practice.removeTheLinkFromThis", { link: describePracticeToolLink(link) }), tr("practice.removeLink")))) {
     return;
   }
   removePracticeToolProjectLink(projectId, linkId);

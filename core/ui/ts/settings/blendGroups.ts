@@ -20,6 +20,7 @@ import { libraryResults } from "./dom.js";
 import { inferResourceOrigin } from "./libraryData.js";
 import type { ToneGroup } from "./libraryData.js";
 import { buildUsedResourceSet } from "./resourceUsage.js";
+import { tr } from "../i18n.js";
 
 export function bindBlendCreateButtons(groups: ToneGroup[], container: HTMLElement | null = libraryResults): void {
   const buttons = container?.querySelectorAll(".equipment-library-create-blend");
@@ -56,7 +57,7 @@ export function bindBlendDeleteButtons(groups: ToneGroup[], container: HTMLEleme
       }
 
       const deletable = group.items.filter((item) =>
-        inferResourceOrigin(item.filePath, item.metadata) === "Imported"
+        inferResourceOrigin(item.filePath, item.metadata) === "imported"
         && !usedResources.has(`${item.type}:${item.id}`)
       );
       const usedCount = group.items.filter((item) => usedResources.has(`${item.type}:${item.id}`)).length;
@@ -64,17 +65,15 @@ export function bindBlendDeleteButtons(groups: ToneGroup[], container: HTMLEleme
 
       if (!deletable.length) {
         const reason = usedCount > 0
-          ? "All resources in this group are used by presets or blends."
-          : "No deletable imported resources found.";
-        showNotification("Delete group", reason);
+          ? tr("blends.allResourcesInThisGroup")
+          : tr("blends.noDeletableImportedResourcesFound");
+        showNotification(tr("blends.deleteGroup"), reason);
         return;
       }
 
-      const message = `Delete ${deletable.length} resources from "${group.title}"?`
-        + (usedCount ? ` ${usedCount} used resources will be kept.` : "")
-        + (skipped ? ` ${skipped} non-deletable resources will be kept.` : "");
+      const message = tr("blends.deleteResourcesFrom", { count: deletable.length, title: group.title, usedCount: (usedCount ? tr("blends.usedResourcesWillBeKept", { usedCount }) : ""), skipped: (skipped ? tr("blends.nonDeletableResourcesWillBe", { skipped }) : "") });
 
-      const confirmed = await showConfirm(message, "Delete group");
+      const confirmed = await showConfirm(message, tr("blends.deleteGroup"));
       if (!confirmed) {
         return;
       }
@@ -130,7 +129,7 @@ export function bindBlendGroupDragHandlers(groups: ToneGroup[], container: HTMLE
  */
 export function createBlendFromGroup(group: ToneGroup): void {
   if (!group.modelIds.length) {
-    showNotification("Blend creation failed", "No amp models found in this group.");
+    showNotification(tr("tone3000.blendCreationFailed"), tr("blends.noAmpModelsFoundIn"));
     return;
   }
   const existing = findBlendForToneGroup(uiState.blendLibrary ?? [], group.groupId, group.modelIds);

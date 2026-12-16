@@ -10,6 +10,7 @@
 #include "ui/effects/LayoutChoice.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/NodeLabels.h"
+#include "ui/UiText.h"
 
 #include <cstdio>
 
@@ -31,7 +32,7 @@ std::string BlendIdOf(const guitarfx::GraphNode& node)
 
 std::string EntryName(const LayoutLibraryEntry& entry)
 {
-    return entry.layout.name.empty() ? std::string("(Unnamed layout)") : entry.layout.name;
+    return entry.layout.name.empty() ? std::string(Tr("layouts.unnamedLayout")) : entry.layout.name;
 }
 
 /// What a layout's name is shown as, read from the library at the time it is asked: "Standard
@@ -41,7 +42,7 @@ std::string LayoutDisplayName(const LayoutLibrary& library, const std::string& e
 {
     if (layoutId == kStandardLayoutId)
     {
-        return "Standard controls";
+        return Tr("common.standardControls");
     }
 
     for (const auto* entry : AvailableLayoutEntries(library, effectType, blendId))
@@ -62,7 +63,7 @@ std::string EntryMeta(const LayoutLibraryEntry& entry)
     const auto& layout = entry.layout;
     const auto count = layout.controls.size();
     std::string what = layout.useDefaultControls && count == 0
-                           ? std::string("Standard controls, restyled")
+                           ? std::string(Tr("layouts.standardControlsRestyled"))
                            : std::to_string(count) + (count == 1 ? " control" : " controls");
     char size[48];
     std::snprintf(size, sizeof(size), " \xC2\xB7 %d\xC3\x97%d", static_cast<int>(std::round(layout.dimensions.width)),
@@ -117,8 +118,8 @@ Ptr Shell::BuildLayoutChooser(const guitarfx::GraphNode& node, bool usingLayout,
     // that chose the layout, as selectStandardControls does; lit while they show.
     auto standard = std::make_shared<IconButton>(mTheme, mIcons, "sliders", IconButton::Look::Chip);
     standard->Size(30, 26).IconSize(14).Lit(!usingLayout).Joined(IconButton::Join::Right);
-    standard->AccessName("Standard controls");
-    standard->Tooltip(usingLayout ? "Show the standard controls" : "Showing the standard controls");
+    standard->AccessName(Tr("common.standardControls"));
+    standard->Tooltip(usingLayout ? Tr("layouts.showTheStandardControls") : Tr("layouts.showingTheStandardControls"));
     standard->onClick = [this, nodeId] {
         const auto* target = SelectedNode();
 
@@ -137,9 +138,9 @@ Ptr Shell::BuildLayoutChooser(const guitarfx::GraphNode& node, bool usingLayout,
     // already chosen, so going back to the layout is the picker's Apply away.
     auto custom = std::make_shared<IconButton>(mTheme, mIcons, "ui-layout", IconButton::Look::Chip);
     custom->Size(26, 26).IconSize(14).Caret(true).Lit(usingLayout).Joined(IconButton::Join::Left);
-    custom->AccessName(usingLayout ? "Effect layout: custom layout. Choose effect layout"
-                                   : "Effect layout: standard controls. Choose effect layout");
-    custom->Tooltip("Choose a layout");
+    custom->AccessName(usingLayout ? Tr("layouts.effectLayoutCustomLayoutChoose")
+                                   : Tr("layouts.effectLayoutStandardControlsChoose"));
+    custom->Tooltip(Tr("layouts.chooseALayout"));
     custom->onClick = [this, nodeId, usingLayout, weak = std::weak_ptr<IconButton>(custom)] {
         const auto self = weak.lock();
         const auto* target = SelectedNode();
@@ -221,7 +222,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
     const auto describe = [&](LayoutChoice& choice, const LayoutLibraryEntry& entry) {
         choice.Content(EntryName(entry), EntryMeta(entry))
             .Picture(picture(entry.layout), "ui-layout")
-            .Badge(entry.isFactory ? "Factory" : "");
+            .Badge(entry.isFactory ? Tr("common.factory") : "");
     };
 
     // A change reopens the popover with it; posted, so the control that asked is not freed under it.
@@ -259,7 +260,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
     };
 
     // ── Header (.layout-picker-header): the title, the effect it is for, and a close cross ──
-    auto title = std::make_shared<Text>(mTheme, "Effect layout", 13.0f, Weight::SemiBold);
+    auto title = std::make_shared<Text>(mTheme, Tr("common.effectLayout"), 13.0f, Weight::SemiBold);
     title->Colour(mTheme.Text()).AccessHeading(2);
     auto subtitle = std::make_shared<Text>(mTheme, NodeDisplayName(mState, *node), 11.0f);
     subtitle->Colour(mTheme.TextSecondary());
@@ -285,11 +286,12 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
         return t;
     };
     const float tabRow = metrics::Hit(28.0f, 40.0f);
-    auto tabs = Pad(8, 0, 8, 0,
-                    Row({tab("Layout", false, !draft.rulesTab), HGap(4),
-                         tab(rules.empty() ? std::string("Rules") : "Rules (" + std::to_string(rules.size()) + ")",
-                             true, draft.rulesTab),
-                         Stretch()}));
+    auto tabs = Pad(
+        8, 0, 8, 0,
+        Row({tab(Tr("common.layout"), false, !draft.rulesTab), HGap(4),
+             tab(rules.empty() ? std::string(Tr("layouts.rules2")) : Tr("layouts.rules3", {{"count", rules.size()}}),
+                 true, draft.rulesTab),
+             Stretch()}));
     const auto rule = [this] { return FixedHeight(1, Fill(mTheme.Border(), std::make_shared<el::element>())); };
 
     // ── Body ──
@@ -321,7 +323,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
 
         if (live->scope == "keyword" && keyword.empty())
         {
-            ShowToast("Enter a make or model keyword to match", "", true);
+            ShowToast(Tr("layouts.enterAMakeOrModel"), "", true);
             return;
         }
 
@@ -329,7 +331,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
 
         if (live->scope == "preset" && targetContext.presetId.empty())
         {
-            ShowToast("Save the preset before pinning a layout to it", "", true);
+            ShowToast(Tr("layouts.saveThePresetBeforePinning"), "", true);
             return;
         }
 
@@ -345,7 +347,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
             LayoutDisplayName(mState.layouts.library, targetContext.effectType, targetContext.blendId, draft.layoutId);
         mSession.Commands().SetSetting(kLayoutPreferencesSetting,
                                        RulesWithLayoutPreference(mState.appSettings, chosen, NowIso()));
-        ShowToast("Layout set to " + name, "", false);
+        ShowToast(Tr("layouts.layoutSetTo", {{"blendId", name}}), "", false);
         CloseOverlay();
     };
 
@@ -355,7 +357,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
         auto source = note(LayoutSourceNote(selection), h);
         add(source, h);
         gap(12);
-        add(sectionTitle("Layout"), 16);
+        add(sectionTitle(Tr("common.layout")), 16);
         gap(6);
 
         const auto choose = [current, reopen](const std::string& id, bool closeList) {
@@ -369,7 +371,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
 
         // The pair (.layout-picker-option): the standard controls, or a custom layout.
         auto standard = std::make_shared<LayoutChoice>(mTheme, mIcons, LayoutChoice::Kind::Option);
-        standard->Content("Standard controls", "Auto-generated knobs and switches")
+        standard->Content(Tr("common.standardControls"), Tr("layouts.autoGeneratedKnobsAndSwitches"))
             .Picture(nullptr, "sliders")
             .Chosen(!customChosen);
         standard->onClick = choose(std::string(kStandardLayoutId), true);
@@ -378,7 +380,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
 
         if (shownEntry == nullptr)
         {
-            auto none = std::make_shared<Text>(mTheme, "No custom layouts for this effect yet.", 11.0f);
+            auto none = std::make_shared<Text>(mTheme, Tr("layouts.noCustomLayoutsForThis"), 11.0f);
             none->Colour(mTheme.TextSecondary());
             add(Pad(32, 0, 0, 0, Middle(none)), 28);
         }
@@ -396,7 +398,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
             // Many: the option, and the drop-down that says which (.layout-picker-dropdown),
             // its list opening in place under it.
             auto option = std::make_shared<LayoutChoice>(mTheme, mIcons, LayoutChoice::Kind::Option);
-            option->Content("Custom layout", std::to_string(entries.size()) + " layouts available")
+            option->Content(Tr("common.customLayout"), Tr("layouts.layoutsAvailable", {{"count", entries.size()}}))
                 .Picture(nullptr, "ui-layout")
                 .Chosen(customChosen);
             option->onClick = choose(shownEntry->layoutId, false);
@@ -438,7 +440,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
         }
 
         gap(14);
-        add(sectionTitle("Remember this for"), 16);
+        add(sectionTitle(Tr("layouts.rememberThisFor")), 16);
         gap(4);
 
         const auto scopeOption = [&](const std::string& scope, const std::string& label, bool enabled) {
@@ -459,12 +461,12 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
         const bool hasPreset = !context.presetId.empty();
         const std::string presetName =
             mState.activePreset && !mState.activePreset->name.empty() ? mState.activePreset->name : context.presetId;
-        auto effectScope = scopeOption("effectType", "Every use of this effect", true);
+        auto effectScope = scopeOption("effectType", Tr("layouts.everyUseOfThisEffect"), true);
         auto presetScope = scopeOption("preset",
-                                       hasPreset ? "Only the preset \xE2\x80\x9C" + presetName + "\xE2\x80\x9D"
-                                                 : std::string("Only this preset (save the preset first)"),
+                                       hasPreset ? Tr("layouts.onlyThePreset", {{"presetId", presetName}})
+                                                 : std::string(Tr("layouts.onlyThisPresetSaveThe")),
                                        hasPreset);
-        auto keywordScope = scopeOption("keyword", "Amps/FX matching a keyword", true);
+        auto keywordScope = scopeOption("keyword", Tr("layouts.ampsFxMatchingAKeyword"), true);
         live->effectType = effectScope;
         live->preset = presetScope;
         live->keywordScope = keywordScope;
@@ -529,14 +531,14 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
     }
     else if (rules.empty())
     {
-        auto none = std::make_shared<Text>(mTheme, "No saved rules for this effect yet.", 11.0f);
+        auto none = std::make_shared<Text>(mTheme, Tr("layouts.noSavedRulesForThis"), 11.0f);
         none->Colour(mTheme.TextSecondary());
         add(Middle(none), 24);
     }
     else
     {
         float h = 0.0f;
-        auto order = note("Most specific rule wins: preset, then keyword, then effect type.", h);
+        auto order = note(Tr("layouts.mostSpecificRuleWinsPreset"), h);
         add(order, h);
         gap(8);
 
@@ -551,8 +553,8 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
             target->Colour(mTheme.TextSecondary());
             auto remove = std::make_shared<IconButton>(mTheme, mIcons, "ui-close", IconButton::Look::Ghost);
             remove->Size(26, 26).IconSize(12).Ink(mTheme.TextSecondary());
-            remove->AccessName("Delete rule");
-            remove->Tooltip("Delete rule");
+            remove->AccessName(Tr("layouts.deleteRule"));
+            remove->Tooltip(Tr("layouts.deleteRule"));
             remove->onClick = [this, current, reopen, id = saved.id] {
                 mSession.Commands().SetSetting(kLayoutPreferencesSetting,
                                                RulesWithoutLayoutPreference(mState.appSettings, id));
@@ -594,23 +596,22 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
 
         if (shownEntry != nullptr)
         {
-            footerRow.push_back(key("Edit",
-                                    shownEntry->isFactory ? "Edit a copy of this factory layout" : "Edit this layout",
-                                    open(LayoutEditorStart::Edit, shownEntry->layoutId)));
+            footerRow.push_back(key(
+                Tr("common.edit"), shownEntry->isFactory ? Tr("layouts.editACopyOfThis") : Tr("layouts.editThisLayout"),
+                open(LayoutEditorStart::Edit, shownEntry->layoutId)));
             footerRow.push_back(HGap(4));
-            footerRow.push_back(key("Duplicate", "Start a new layout from this one",
+            footerRow.push_back(key(Tr("common.duplicate"), Tr("layouts.startANewLayoutFromThis"),
                                     open(LayoutEditorStart::Duplicate, shownEntry->layoutId)));
             footerRow.push_back(HGap(4));
         }
 
-        footerRow.push_back(key("New", "Design a new layout for this effect", open(LayoutEditorStart::New, {})));
+        footerRow.push_back(key(Tr("common.new"), Tr("layouts.designANewLayoutFor"), open(LayoutEditorStart::New, {})));
         footerRow.push_back(Stretch());
     }
     else
     {
-        auto origin = std::make_shared<Text>(
-            mTheme, draft.rulesTab ? std::string() : "Turn on the Effect Layout Editor in Settings to design layouts.",
-            10.0f);
+        auto origin =
+            std::make_shared<Text>(mTheme, draft.rulesTab ? std::string() : Tr("layouts.turnOnTheEffectLayout"), 10.0f);
         origin->Colour(mTheme.TextMuted());
         footerRow.push_back(Stretch(Middle(origin)));
     }
@@ -619,7 +620,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
     {
         // .layout-picker-btn.is-primary: a small accent key, as the popover is small.
         auto applyButton = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
-        applyButton->Size(72, 28).Label("Apply", 12.0f);
+        applyButton->Size(72, 28).Label(Tr("common.apply"), 12.0f);
         applyButton->onClick = apply;
         footerRow.push_back(Middle(applyButton));
     }

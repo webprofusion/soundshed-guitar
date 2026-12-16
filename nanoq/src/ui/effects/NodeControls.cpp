@@ -10,6 +10,7 @@
 #include "ui/shell/Shell.h"
 #include "ui/widgets/Spinner.h"
 
+#include "ui/UiText.h"
 #include "uiclient/BlendMix.h"
 #include "uiclient/ChainLayout.h"
 #include "uiclient/NodeLabels.h"
@@ -132,7 +133,9 @@ class IrListButton final : public Pressable
     {
         AccessInfo info = Pressable::Describe();
         info.role = mKind == Kind::Source ? AccessRole::Tab : AccessRole::Button;
-        info.name = NameOr(mKind == Kind::Toggle ? "Show IR list" : mKind == Kind::Close ? "Hide IR list" : mLabel);
+        info.name = NameOr(mKind == Kind::Toggle  ? Tr("effects.showIrList")
+                           : mKind == Kind::Close ? Tr("effects.hideIrList")
+                                                  : mLabel);
         info.selected = mActive;
         return info;
     }
@@ -252,7 +255,7 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
 
     if (name.empty())
     {
-        name = optional ? "None" : "Choose...";
+        name = optional ? Tr("common.none") : Tr("common.choose2");
     }
 
     // The row the web UI draws (.resource-slot-row): the slot's name in small capitals, previous,
@@ -297,9 +300,12 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
         return b;
     };
 
-    auto choose = std::make_shared<SelectField>(mTheme, mIcons, missing ? name + "  (file missing)" : name,
-                                                at >= 0 || ref != nullptr, missing);
-    choose->AccessName(what == "model" ? "Model" : what == "resource" ? label : "Impulse response");
+    auto choose =
+        std::make_shared<SelectField>(mTheme, mIcons, missing ? Tr("effects.fileMissing", {{"name", name}}) : name,
+                                      at >= 0 || ref != nullptr, missing);
+    choose->AccessName(what == "model"      ? Tr("common.model")
+                       : what == "resource" ? label
+                                            : Tr("effects.impulseResponse"));
     choose->onClick = [this, nodeId, resourceType, resourceIndex] {
         OpenResourceBrowser(nodeId, resourceType, resourceIndex);
     };
@@ -319,7 +325,7 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
 
             const auto* current = SlotRef(*n, resourceIndex);
             std::vector<MenuItem> items;
-            items.push_back({"None", current == nullptr || current->resourceId.empty(), false,
+            items.push_back({Tr("common.none"), current == nullptr || current->resourceId.empty(), false,
                              [this, nodeId, resourceType, resourceIndex] {
                                  mSession.Commands().SetNodeResource(nodeId, resourceType, {}, resourceIndex);
                              }});
@@ -335,14 +341,14 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
 
             if (allowBrowse)
             {
-                MenuItem browse{"Browse for file...", false, false, [this, nodeId, resourceType, resourceIndex] {
+                MenuItem browse{Tr("common.browseForFile"), false, false, [this, nodeId, resourceType, resourceIndex] {
                                     mSession.Commands().BrowseNodeResource(nodeId, resourceType, resourceIndex);
                                 }};
                 browse.icon = "ui-folder";
                 items.push_back(std::move(browse));
             }
 
-            OpenMenu(label.empty() ? std::string("Resource") : label, std::move(items));
+            OpenMenu(label.empty() ? std::string(Tr("common.resource")) : label, std::move(items));
         };
     }
 
@@ -352,7 +358,7 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
             commands.SetNodeResource(nodeId, resourceType, {}, resourceIndex);
         },
         ref != nullptr);
-    clear->AccessName("Clear " + what);
+    clear->AccessName(Tr("common.clear2", {{"label", what}}));
     // A model or IR walks the list it was last picked from (the browser keeps it); stepping a
     // Tone3000 set stops at its ends.
     const auto stepper = [this, nodeId, resourceType, resourceIndex, step,
@@ -370,9 +376,9 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
         return library ? CanStepSlotResource(nodeId, resourceType, resourceIndex, delta) : !list.empty();
     };
     auto previous = slate("ui-prev", stepper(-1), canStep(-1));
-    previous->AccessName("Previous " + what);
+    previous->AccessName(Tr("effects.previous", {{"what", what}}));
     auto next = slate("ui-next", stepper(1), canStep(1));
-    next->AccessName("Next " + what);
+    next->AccessName(Tr("effects.next", {{"what", what}}));
 
     // Nothing loaded: the field is the slot's call to action (resourcePickerLabel.ts), and a
     // clear that has nothing to clear goes.
@@ -381,10 +387,11 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
 
     if (empty && !missing)
     {
-        const std::string prompt = resourceType == "ir"     ? (optional ? "Add a second IR" : "Choose an IR")
-                                   : resourceType == "nam"  ? "Choose a model"
-                                   : resourceType == "wasm" ? "Choose a module"
-                                                            : "Choose " + Lower(label.empty() ? "a file" : label);
+        const std::string prompt =
+            resourceType == "ir"     ? (optional ? Tr("library.addASecondIr") : Tr("library.chooseAnIr"))
+            : resourceType == "nam"  ? Tr("library.chooseAModel")
+            : resourceType == "wasm" ? Tr("effects.chooseAModule")
+                                     : Tr("common.choose", {{"label", Lower(label.empty() ? "a file" : label)}});
         const std::string hint = resourceType == "ir"    ? "or drop a .wav file here"
                                  : resourceType == "nam" ? "or drop a .nam file here"
                                                          : "";
@@ -455,7 +462,7 @@ Ptr Shell::BuildSplitBranches(const guitarfx::GraphNode& splitter)
         }
     }
 
-    auto heading = std::make_shared<Text>(mTheme, "BRANCHES", 11.0f, Weight::SemiBold);
+    auto heading = std::make_shared<Text>(mTheme, TrUpper("effects.branches2"), 11.0f, Weight::SemiBold);
     heading->Colour(mTheme.TextSecondary());
 
     std::vector<Ptr> row;
@@ -486,7 +493,7 @@ Ptr Shell::BuildSplitBranches(const guitarfx::GraphNode& splitter)
     if (holding <= 1)
     {
         auto collapse = std::make_shared<Button>(
-            mTheme, "Back to one lane", [this, id = splitter.id] { mSession.Commands().CollapseSplit(id); },
+            mTheme, Tr("effects.backToOneLane"), [this, id = splitter.id] { mSession.Commands().CollapseSplit(id); },
             Button::Style::Plain);
         collapse->TextSize(metrics::kSmallText);
         actions.push_back(collapse);
@@ -508,7 +515,7 @@ Ptr Shell::BuildSplitBranches(const guitarfx::GraphNode& splitter)
         hintLine(routing);
     }
 
-    hintLine("New branches start empty. Only an empty branch can be removed.");
+    hintLine(Tr("effects.newBranchesStartEmptyOnly"));
     return Col(std::move(column));
 }
 
@@ -521,7 +528,7 @@ void Shell::RenameNodeWithPrompt(const std::string& nodeId)
         return;
     }
 
-    OpenPrompt("Rename effect", NodeDisplayName(mState, *node), "Rename",
+    OpenPrompt(Tr("effects.renameEffect"), NodeDisplayName(mState, *node), Tr("common.rename"),
                [this, nodeId](const std::string& entered) { mSession.Commands().RenameNode(nodeId, entered); });
 }
 
@@ -546,9 +553,8 @@ std::string Shell::PluginLoadFailureText(const guitarfx::GraphNode& node) const
         return {};
     }
 
-    const auto message =
-        f.message.empty() ? std::string("The selected plugin cannot be hosted by this build.") : f.message;
-    return f.errorCode.empty() ? message : message + " (code: " + f.errorCode + ")";
+    const auto message = f.message.empty() ? std::string(Tr("effects.theSelectedPluginCannotBe")) : f.message;
+    return f.errorCode.empty() ? message : Tr("effects.code", {{"baseDetail", message}, {"errorCode", f.errorCode}});
 }
 
 float Shell::PluginHostHeight(const guitarfx::GraphNode& node) const
@@ -613,7 +619,7 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
     });
 
     // What is loaded, and the two actions.
-    std::string current = "No plugin loaded";
+    std::string current = Tr("effects.noPluginLoaded");
 
     if (ref != nullptr)
     {
@@ -643,7 +649,7 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
         look.period = 0.8;
         auto spinner = std::make_shared<Spinner>(look);
         mLive.Feed(spinner, [](Spinner& s) { return s.Tick(); });
-        auto label = std::make_shared<Text>(mTheme, "Loading plugin\xE2\x80\xA6", 11.0f);
+        auto label = std::make_shared<Text>(mTheme, Tr("effects.loadingPlugin"), 11.0f);
         label->Colour(mTheme.IsLight() ? el::rgba(69, 83, 110, 184) : el::rgba(168, 180, 208, 255));
         name = Row({Middle(spinner), HGap(6), Middle(label)});
     }
@@ -654,11 +660,12 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
         name = text;
     }
 
-    auto open = std::make_shared<Button>(
-        mTheme, "Open Plugin", [this, nodeId] { mSession.Commands().SetNodeConfig(nodeId, "showPluginEditor", "1"); });
+    auto open = std::make_shared<Button>(mTheme, Tr("common.openPlugin"), [this, nodeId] {
+        mSession.Commands().SetNodeConfig(nodeId, "showPluginEditor", "1");
+    });
     open->Enabled(ref != nullptr && !loading);
     auto browse = std::make_shared<Button>(
-        mTheme, "Browse...", [this, nodeId] { mSession.Commands().BrowseNodeResource(nodeId, "plugin", 0); });
+        mTheme, Tr("common.browse2"), [this, nodeId] { mSession.Commands().BrowseNodeResource(nodeId, "plugin", 0); });
     auto top = Row({name, HGap(8), open, HGap(6), browse});
 
     const auto formatOf = [](const std::string& path) {
@@ -683,7 +690,7 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
     }
 
     auto allFilter = std::make_shared<Button>(
-        mTheme, "All Plugins",
+        mTheme, Tr("effects.allPlugins"),
         [this] {
             if (mPluginHostFavouritesOnly)
             {
@@ -693,8 +700,8 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
             }
         },
         !mPluginHostFavouritesOnly ? Button::Style::Primary : Button::Style::Plain);
-    const std::string favLabel =
-        favouriteCount > 0 ? ("Favourites (" + std::to_string(favouriteCount) + ")") : std::string("Favourites");
+    const std::string favLabel = favouriteCount > 0 ? (Tr("common.favourites2", {{"count", favouriteCount}}))
+                                                    : std::string(Tr("common.favourites"));
     auto favFilter = std::make_shared<Button>(
         mTheme, favLabel,
         [this] {
@@ -802,17 +809,16 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
                                            nlohmann::json(std::vector<std::string>(next.begin(), next.end())));
             Mark(kPage);
         };
-        star->AccessName(fav ? "Remove from favourites" : "Add to favourites");
+        star->AccessName(fav ? Tr("common.removeFromFavourites") : Tr("common.addToFavourites"));
 
         // Out of the library, the file left where it is (.plugin-host-remove-btn).
         auto remove = std::make_shared<IconButton>(mTheme, mIcons, "ui-close");
         remove->Size(26, 26).IconSize(11).Ink(mTheme.TextMuted());
-        remove->AccessName("Remove " + p->name + " from library");
+        remove->AccessName(Tr("effects.removeFromLibrary", {{"name", p->name}}));
         remove->onClick = [this, nodeId, id = p->id, pluginName = p->name] {
-            OpenConfirm("Remove Plugin",
-                        "Remove \"" + pluginName +
-                            "\" from your plugin library? The plugin file on disk will not be deleted.",
-                        "Remove", [this, nodeId, id] {
+            OpenConfirm(Tr("common.removePlugin"),
+                        Tr("effects.removeFromYourPluginLibrary", {{"resourceName", pluginName}}), Tr("common.remove"),
+                        [this, nodeId, id] {
                             const auto* n = SelectedNode();
                             const auto* now = n != nullptr && n->id == nodeId ? SlotRef(*n, 0) : nullptr;
 
@@ -831,9 +837,8 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
 
     if (rows.empty())
     {
-        const std::string emptyText = mPluginHostFavouritesOnly
-                                          ? "No favourite plugins yet. Click the star on a plugin to favourite it."
-                                          : "No plugins found. Soundshed Guitar scans for them; or Browse... for one.";
+        const std::string emptyText = mPluginHostFavouritesOnly ? Tr("effects.noFavouritePluginsYetClick")
+                                                                : Tr("effects.noPluginsFoundSoundshedGuitar");
         auto none = std::make_shared<Text>(mTheme, emptyText, 11.5f);
         none->Colour(mTheme.TextMuted());
         rows.push_back(FixedHeight(30, Pad(8, 0, 8, 0, none)));
@@ -845,7 +850,7 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
     // the one picked.
     if (!loadFailure.empty())
     {
-        auto title = std::make_shared<Text>(mTheme, "Plugin Load Error", 11.0f, Weight::SemiBold);
+        auto title = std::make_shared<Text>(mTheme, Tr("effects.pluginLoadError"), 11.0f, Weight::SemiBold);
         title->Colour(el::rgba(255, 170, 160, 255));
         auto detail = std::make_shared<Text>(mTheme, loadFailure, 10.5f);
         detail->Colour(mTheme.TextSecondary());
@@ -910,13 +915,13 @@ Ptr Shell::BuildBlendInfo(const guitarfx::GraphNode& node)
             ? overrideIt->second
             : std::string();
     const auto modeName = [](const std::string& mode) {
-        return mode == "snap" ? std::string("Snap") : std::string("Interpolate");
+        return mode == "snap" ? std::string(Tr("common.snap")) : std::string(Tr("common.interpolate"));
     };
     const std::string definitionMode = blend != nullptr ? blend->blendMode : "interpolate";
 
-    auto heading = std::make_shared<Text>(mTheme, "BLEND", 9.0f, Weight::SemiBold);
+    auto heading = std::make_shared<Text>(mTheme, TrUpper("common.blend"), 9.0f, Weight::SemiBold);
     heading->Colour(mTheme.TextMuted()).Fixed(true);
-    std::string title = blend != nullptr ? blend->name : "Blend not found";
+    std::string title = blend != nullptr ? blend->name : Tr("blends.blendNotFound");
 
     if (blend != nullptr)
     {
@@ -932,12 +937,16 @@ Ptr Shell::BuildBlendInfo(const guitarfx::GraphNode& node)
     {
         auto mode = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
         mode->Size(150, 26)
-            .Label(modeOverride.empty() ? "Default (" + modeName(definitionMode) + ")" : modeName(modeOverride), 11.0f)
+            .Label(modeOverride.empty() ? Tr("common.default2", {{"value", modeName(definitionMode)}})
+                                        : modeName(modeOverride),
+                   11.0f)
             .Caret(true);
         mode->onClick = [this, nodeId, modeOverride, definitionMode, modeName, m = mode.get()] {
             std::vector<MenuItem> items;
             const std::pair<std::string, std::string> choices[] = {
-                {"Default (" + modeName(definitionMode) + ")", ""}, {"Interpolate", "interpolate"}, {"Snap", "snap"}};
+                {Tr("common.default2", {{"value", modeName(definitionMode)}}), ""},
+                {Tr("common.interpolate"), "interpolate"},
+                {Tr("common.snap"), "snap"}};
 
             for (const auto& [text, value] : choices)
             {
@@ -962,8 +971,7 @@ Ptr Shell::BuildBlendInfo(const guitarfx::GraphNode& node)
         [this, nodeId] {
             const auto* n = mState.activePreset ? mState.activePreset->graph.FindNode(nodeId) : nullptr;
             const auto* b = n != nullptr ? FindNodeBlend(mState, *n) : nullptr;
-            return b != nullptr ? BlendMatchLine(mState, *n, *b)
-                                : std::string("This node plays its input dry until it is given a blend.");
+            return b != nullptr ? BlendMatchLine(mState, *n, *b) : std::string(Tr("blends.thisNodePlaysItsInput"));
         },
         &Text::Set);
     return Col({FixedHeight(26, Row(row)), VGap(4), FixedHeight(16, note)});
@@ -1010,9 +1018,10 @@ Ptr Shell::BuildIrList(const guitarfx::GraphNode& node)
 
     for (int slot = 0; slot < 2; ++slot)
     {
-        auto tab = std::make_shared<IrListButton>(mTheme, mIcons, IrListButton::Kind::Source,
-                                                  std::string(slot == 0 ? "IR A" : "IR B") + " \xC2\xB7 Library",
-                                                  slot == source);
+        auto tab = std::make_shared<IrListButton>(
+            mTheme, mIcons, IrListButton::Kind::Source,
+            Tr("effects.library", {{"slot", std::string(slot == 0 ? Tr("common.irA") : Tr("common.irB"))}}),
+            slot == source);
         tab->onClick = [this, nodeId, slot] {
             IrListStates()[nodeId].sourceSlot = slot;
             mEffectSignature.clear();
@@ -1027,7 +1036,7 @@ Ptr Shell::BuildIrList(const guitarfx::GraphNode& node)
     header.push_back(close);
 
     const auto list = listFor(node, source);
-    auto title = std::make_shared<Text>(mTheme, "Library", 11.0f);
+    auto title = std::make_shared<Text>(mTheme, Tr("common.library"), 11.0f);
     title->Colour(mTheme.TextSecondary()).Fixed(true);
     auto count = std::make_shared<Text>(mTheme, std::to_string(list.size()), 11.0f);
     count->Colour(mTheme.TextSecondary().opacity(mTheme.TextSecondary().alpha * 0.7f));
@@ -1092,10 +1101,10 @@ Ptr Shell::BuildIrList(const guitarfx::GraphNode& node)
 
             for (int slot = 0; slot < 2; ++slot)
             {
-                const std::string slotName = slot == 0 ? "IR A" : "IR B";
+                const std::string slotName = slot == 0 ? Tr("common.irA") : Tr("common.irB");
                 auto assign =
                     std::make_shared<IrListButton>(mTheme, mIcons, IrListButton::Kind::Assign, slot == 0 ? "A" : "B");
-                assign->AccessName("Load into " + slotName + ": " + label);
+                assign->AccessName(Tr("effects.loadInto2", {{"slotName", slotName}, {"label", label}}));
                 assign->onClick = [this, nodeId, id = r->id, slot] {
                     mSession.Commands().SetNodeResource(nodeId, "ir", id, slot);
                     NoteChainEdit();
@@ -1119,12 +1128,12 @@ Ptr Shell::BuildIrList(const guitarfx::GraphNode& node)
 
         if (shown == 0)
         {
-            rows.push_back(message(items.empty() ? "No IRs in this list." : "No IRs match the filter."));
+            rows.push_back(message(items.empty() ? Tr("effects.noIrsInThisList") : Tr("effects.noIrsMatchTheFilter")));
         }
         else if (shown > kIrListMaxRows)
         {
-            rows.push_back(message("Showing " + std::to_string(kIrListMaxRows) + " of " + std::to_string(shown) +
-                                   ". Filter to narrow the list."));
+            rows.push_back(
+                message(Tr("effects.showingOfFilterToNarrow", {{"shown", kIrListMaxRows}, {"count", shown}})));
         }
 
         Fill(*slot, VScroll(Col(rows)));
@@ -1137,7 +1146,7 @@ Ptr Shell::BuildIrList(const guitarfx::GraphNode& node)
     };
     fillRows(false);
 
-    auto [filterElement, filterBox] = el::input_box("Filter", Font(Weight::Regular).size(11.0f), 1.0f);
+    auto [filterElement, filterBox] = el::input_box(Tr("common.filter"), Font(Weight::Regular).size(11.0f), 1.0f);
     filterBox->set_text(listState.query);
     filterBox->on_text = [nodeId, fillRows](std::string_view text) {
         IrListStates()[nodeId].query = std::string(text);

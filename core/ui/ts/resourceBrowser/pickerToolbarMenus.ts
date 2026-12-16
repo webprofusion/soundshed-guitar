@@ -26,6 +26,7 @@ import { pickerRailModel, pickerTagCounts } from "./pickerLibraryModel.js";
 import { confirmRemoveFolder, revealPath } from "./rowActions.js";
 import { LIBRARY_GROUP_PACKS_SETTING } from "./settings.js";
 import type { FolderListingFile, ResourceBrowserOptions } from "./types.js";
+import { tr } from "../i18n.js";
 
 export interface PickerMenusHost {
   getOptions(): ResourceBrowserOptions | null;
@@ -43,7 +44,7 @@ export interface PickerMenusHost {
 }
 
 export async function deletePickerSavedFilter(name: string, host: PickerMenusHost): Promise<void> {
-  if (!(await showConfirm(`Delete the saved filter "${name}"?`, "Delete saved filter", { ok: "Delete" }))) return;
+  if (!(await showConfirm(tr("library.deleteTheSavedFilter", { name }), tr("library.deleteSavedFilter"), { ok: tr("common.delete") }))) return;
   writeSavedLibraryFilters(readSavedLibraryFilters().filter((saved) => saved.name !== name));
   const source = host.getSource();
   if (source.group === "library" && source.id === "saved" && source.name === name) {
@@ -63,15 +64,15 @@ export async function openPickerFolderMenu(
   if (!folder) return;
   const status = localIndexStatus();
   const choice = await openPopupMenu({
-    label: `Actions for ${folder.label}`,
+    label: tr("library.actionsFor", { name: folder.label }),
     anchor,
     point,
     items: [
       status.maintenanceAvailable === false
-        ? { id: "", label: "Folders are scanned by the standalone app", note: true }
-        : { id: "rescan", label: status.running ? "Scanning…" : "Rescan", disabled: Boolean(status.running) },
-      { id: "reveal", label: "Show in file manager" },
-      { id: "remove", label: "Remove from list…", separator: true, danger: true },
+        ? { id: "", label: tr("library.foldersAreScannedByThe"), note: true }
+        : { id: "rescan", label: status.running ? tr("common.scanning") : tr("common.rescan"), disabled: Boolean(status.running) },
+      { id: "reveal", label: tr("library.showInFileManager") },
+      { id: "remove", label: tr("library.removeFromList"), separator: true, danger: true },
     ],
   });
   if (choice === "rescan") {
@@ -95,7 +96,7 @@ export async function openPickerSourceMenu(anchor: HTMLElement, host: PickerMenu
   const options = host.getOptions();
   if (!options) return;
   const choice = await openPopupMenu({
-    label: "Where to look",
+    label: tr("library.whereToLook"),
     anchor,
     items: railMenuItems(pickerRailModel(options.resourceType, host.getSource(), host.offlineFolders)),
   });
@@ -106,7 +107,7 @@ export async function openPickerSourceMenu(anchor: HTMLElement, host: PickerMenu
 
 export async function openPickerKindMenu(anchor: HTMLElement, host: PickerMenusHost): Promise<void> {
   const options = host.getKindOptions();
-  const choice = await openPopupMenu({ label: "Category", anchor, items: kindMenuItems(options, host.getFilter()) });
+  const choice = await openPopupMenu({ label: tr("common.category"), anchor, items: kindMenuItems(options, host.getFilter()) });
   const picked = choice === null ? undefined : options[Number(choice)];
   if (picked) host.setFilter({ category: picked.category });
 }
@@ -131,7 +132,7 @@ export function openPickerTagsMenu(anchor: HTMLElement, host: PickerMenusHost): 
 export async function openPickerSortMenu(anchor: HTMLElement, host: PickerMenusHost): Promise<void> {
   const sorts = sortsFor(host.getSource().group);
   const choice = await openPopupMenu({
-    label: "Sort",
+    label: tr("common.sort"),
     anchor,
     items: sorts.map((sort) => ({ id: sort, label: SORT_LABELS[sort], radio: true, checked: host.getFilter().sort === sort })),
   });
@@ -158,9 +159,9 @@ export async function openPickerToolsMenu(anchor: HTMLElement, host: PickerMenus
   const status = localIndexStatus();
   const items: PopupMenuItem[] = [];
   if (status.maintenanceAvailable === false) {
-    items.push({ id: "", label: "Folders are scanned by the standalone app", note: true });
+    items.push({ id: "", label: tr("library.foldersAreScannedByThe"), note: true });
   } else {
-    items.push({ id: "rescan", label: status.running ? "Scanning…" : "Rescan folders", disabled: Boolean(status.running) });
+    items.push({ id: "rescan", label: status.running ? tr("common.scanning") : tr("library.rescanFolders"), disabled: Boolean(status.running) });
   }
   const pendingIdentify = (host.getSource().group === "folders" || host.getSource().group === "all") && isFeatureEnabled(Features.Tone3000)
     ? host.getListedFolderFiles().filter((file) => needsFolderLookup(file))
@@ -168,12 +169,12 @@ export async function openPickerToolsMenu(anchor: HTMLElement, host: PickerMenus
   if (pendingIdentify.length > 0) {
     const batch = Math.min(pendingIdentify.length, FOLDER_LOOKUP_BATCH);
     const label = pendingIdentify.length > batch
-      ? `Identify on Tone3000 (next ${batch} of ${pendingIdentify.length})`
-      : `Identify on Tone3000 (${pendingIdentify.length})`;
+      ? tr("library.identifyOnTone3000NextOf", { batch, count: pendingIdentify.length })
+      : tr("library.identifyOnTone30002", { count: pendingIdentify.length });
     items.push({ id: "identify", label, disabled: isFolderLookupRunning() });
   }
-  items.push({ id: "manage-tags", label: "Manage tags…", separator: items.length > 0 });
-  const choice = await openPopupMenu({ label: "Tools", anchor, alignEnd: true, items });
+  items.push({ id: "manage-tags", label: tr("common.manageTags"), separator: items.length > 0 });
+  const choice = await openPopupMenu({ label: tr("common.tools"), anchor, alignEnd: true, items });
   if (choice === "rescan") {
     postMessage({ type: "reindexLocalFolders", roots: getFolderRoots().map((r) => ({ id: r.id, path: r.path })) });
   } else if (choice === "identify") {

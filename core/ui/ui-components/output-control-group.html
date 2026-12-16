@@ -2,20 +2,20 @@
         <!-- The global post-chain in signal order: EQ, then the doubler (PresetTypes.cpp). -->
         <div class="control-stack eq-control">
           <div class="toggle-control mini-toggle-control">
-            <span class="toggle-label">EQ</span>
+            <span class="toggle-label">{{common.eq}}</span>
             <label class="toggle-switch">
               <input type="checkbox" id="eq-toggle" />
               <span class="toggle-slider"></span>
             </label>
           </div>
-          <button class="eq-icon-btn panel-switch" data-panel="eq" title="EQ">
+          <button class="eq-icon-btn panel-switch" data-panel="eq" title="{{common.eq}}">
             <ssg-icon name="ui-eq-bars"></ssg-icon>
           </button>
         </div>
 
         <div class="control-stack control-stack-knob">
           <div class="toggle-control mini-toggle-control">
-            <span class="toggle-label">DOUBLER</span>
+            <span class="toggle-label">{{common.doubler}}</span>
             <label class="toggle-switch">
               <input type="checkbox" id="doubler-toggle" />
               <span class="toggle-slider"></span>
@@ -26,24 +26,24 @@
             <div class="knob" data-param="delay" data-value="6">
               <div class="knob-indicator"></div>
             </div>
-            <span class="knob-value" id="delay-value">6.00 ms</span>
+            <span class="knob-value" id="delay-value">{{audio.600Ms}}</span>
           </div>
         </div>
 
         <div class="control-stack output-control-stack">
           <div class="output-control-row">
             <div class="control-stack control-stack-knob output-knob-stack">
-              <div class="control-stack-label">OUT</div>
+              <div class="control-stack-label">{{common.out}}</div>
               <div class="knob-control" id="output-control">
                 <!--<span class="knob-label">OUTPUT</span>-->
                 <div class="knob" data-param="output" data-value="0">
                   <div class="knob-indicator"></div>
                 </div>
-                <span class="knob-value" id="output-value">+0.0 dB</span>
+                <span class="knob-value" id="output-value">{{audio.00Db}}</span>
               </div>
             </div>
-            <div class="vu-meter output-vu-meter" id="output-vu-meter" title="Output peak level in dBFS, after master volume">
-              <span class="vu-readout" id="output-vu-readout">-∞ dB</span>
+            <div class="vu-meter output-vu-meter" id="output-vu-meter" title="{{audio.outputPeakLevelInDbfs}}">
+              <span class="vu-readout" id="output-vu-readout">{{audio.db}}</span>
               <div class="vu-segments" id="output-vu-segments">
                 <div class="vu-seg vu-seg-red" data-db="-3"></div>
                 <div class="vu-seg vu-seg-red" data-db="-6"></div>
@@ -60,9 +60,9 @@
                 id="output-mute-toggle"
                 class="output-quick-mute-btn"
                 type="button"
-                aria-label="Mute output"
+                aria-label="{{common.muteOutput}}"
                 aria-pressed="false"
-                title="Mute output"
+                title="{{common.muteOutput}}"
               >
                 <ssg-icon name="ui-out-speaker" class="output-quick-mute-off"></ssg-icon>
                 <ssg-icon name="ui-out-muted" class="output-quick-mute-on"></ssg-icon>
@@ -72,15 +72,15 @@
                 id="output-status-trigger"
                 class="output-status-trigger"
                 type="button"
-                aria-label="Output DSP status"
+                aria-label="{{audio.outputDspStatus}}"
                 aria-haspopup="dialog"
                 aria-expanded="false"
                 aria-controls="output-status-flyout"
-                title="Output DSP status"
+                title="{{audio.outputDspStatus}}"
               >
                 <ssg-icon name="ui-chevron-down"></ssg-icon>
               </button>
-              <div id="output-status-flyout" class="output-status-flyout" role="dialog" aria-label="Output DSP status" data-control-bar-popover hidden></div>
+              <div id="output-status-flyout" class="output-status-flyout" role="dialog" aria-label="{{audio.outputDspStatus}}" data-control-bar-popover hidden></div>
             </div>
           </div>
         </div>

@@ -8,6 +8,7 @@
 
 import { escapeHtml } from "../utils.js";
 import { uiIcon } from "../uiIcon.js";
+import { tr } from "../i18n.js";
 
 export interface GroupHeaderParts {
   /** What a click on the header toggles (`data-pack-key`). */
@@ -24,7 +25,7 @@ export interface GroupHeaderParts {
 
 /** "3 models", "1 IR". */
 export function groupCountLabel(count: number, resourceType: string | undefined): string {
-  const noun = resourceType === "ir" ? "IR" : "model";
+  const noun = resourceType === "ir" ? tr("common.ir") : "model";
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
@@ -35,7 +36,7 @@ export function sharedCreator(creators: string[]): string {
 }
 
 export function renderGroupHeader(parts: GroupHeaderParts): string {
-  const label = parts.open ? "Hide models" : "Show models";
+  const label = parts.open ? tr("common.hideModels") : tr("common.showModels");
   const meta = parts.meta
     .map((part) => part.trim())
     .filter(Boolean)

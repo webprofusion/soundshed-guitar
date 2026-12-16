@@ -24,6 +24,7 @@ import type {
   PracticeToolStemsState,
   PracticeToolStemStatus,
 } from "./types.js";
+import { tr } from "../i18n.js";
 
 const STEM_DISPLAY_ORDER = ["guitar", "drums", "bass", "vocals", "piano", "other"] as const;
 
@@ -177,21 +178,21 @@ export function renderPracticeToolStems(): void {
     syncBtn.disabled = !hasTrack || !sm.valid;
     syncBtn.setAttribute("aria-pressed", sm.enabled ? "true" : "false");
     syncBtn.classList.toggle("is-active", sm.enabled);
-    syncBtn.textContent = sm.enabled ? "Synced to Track" : "Sync Metronome & FX";
+    syncBtn.textContent = sm.enabled ? tr("practice.syncedToTrack") : tr("practice.syncMetronomeFx");
   }
 
   if (readout) {
     if (!hasTrack) {
-      readout.textContent = "Load a backing track to detect BPM & time signature";
+      readout.textContent = tr("practice.loadABackingTrackTo");
     } else if (!sm.valid) {
-      readout.textContent = "Could not detect a steady beat grid";
+      readout.textContent = tr("practice.couldNotDetectASteady");
     } else {
       const speed = uiState.practiceTool?.speed ?? 1;
       const speedDiff = Math.abs(speed - 1) > 0.005;
       const bpmText = speedDiff
-        ? `${formatBpm(sm.bpm)} BPM → ${formatBpm(sm.effectiveBpm)} BPM`
-        : `${formatBpm(sm.bpm)} BPM`;
-      const sourceTag = sm.fromDrums ? " · Drums stem" : "";
+        ? tr("common.bpmBpm", { bpm: formatBpm(sm.bpm), effectiveBpm: formatBpm(sm.effectiveBpm) })
+        : tr("common.bpm", { tempo: formatBpm(sm.bpm) });
+      const sourceTag = sm.fromDrums ? tr("common.drumsStem") : "";
       readout.textContent = `${bpmText} · ${sm.timeSigNum}/${sm.timeSigDen}${sourceTag}`;
     }
   }
@@ -224,11 +225,11 @@ export function renderPracticeToolStems(): void {
     splitBtn.hidden = busy || ready;
     splitBtn.disabled = !hasTrack || !stemsState.engineAvailable;
     if (stemsState.cachedAvailable) {
-      splitBtn.textContent = "Load Cached Stems";
+      splitBtn.textContent = tr("practice.loadCachedStems");
     } else if (stemsState.modelDownloaded) {
-      splitBtn.textContent = "Split into 6 Stems";
+      splitBtn.textContent = tr("jam.splitInto6Stems");
     } else {
-      splitBtn.textContent = "Download Model & Split (55 MB)";
+      splitBtn.textContent = tr("practice.downloadModelSplit55Mb");
     }
   }
 
@@ -245,7 +246,7 @@ export function renderPracticeToolStems(): void {
     if (busy) {
       const pct = Math.round(Math.max(0, Math.min(1, stemsState.progress)) * 100);
       progressFill.style.width = `${pct}%`;
-      stageEl.textContent = stemsState.stage || (stemsState.status === "downloading" ? "Downloading model..." : "Separating stems...");
+      stageEl.textContent = stemsState.stage || (stemsState.status === "downloading" ? tr("practice.downloadingModel") : tr("practice.separatingStems"));
     }
   }
 
@@ -255,7 +256,7 @@ export function renderPracticeToolStems(): void {
       hintEl.classList.add("is-error");
       hintEl.hidden = false;
     } else if (!stemsState.engineAvailable) {
-      hintEl.textContent = "Local stem separation engine is not enabled in this build.";
+      hintEl.textContent = tr("practice.localStemSeparationEngineIs");
       hintEl.classList.remove("is-error");
       hintEl.hidden = false;
     } else if (ready) {
@@ -266,8 +267,8 @@ export function renderPracticeToolStems(): void {
       hintEl.classList.remove("is-error");
       hintEl.hidden = false;
       hintEl.textContent = stemsState.cachedAvailable
-        ? "Separated stems are cached on disk for this track and will load instantly."
-        : "Splits the loaded backing track locally into Guitar, Drums, Bass, Vocals, Piano, and Other (~55 MB one-time model download).";
+        ? tr("practice.separatedStemsAreCachedOn")
+        : tr("practice.splitsTheLoadedBackingTrack");
     }
   }
 
@@ -425,7 +426,7 @@ function createStemRow(stem: PracticeToolStemChannel): HTMLDivElement {
   muteBtn.type = "button";
   muteBtn.className = "practice-tool-stem-btn practice-tool-stem-mute";
   muteBtn.textContent = "M";
-  muteBtn.title = `Mute ${stem.label}`;
+  muteBtn.title = tr("common.mute2", { label: stem.label });
   muteBtn.addEventListener("click", () => {
     const current = ensureStemsState().stems.find((s) => s.id === stem.id);
     setPracticeToolStem({ stem: stem.id, muted: !(current?.muted ?? false) });
@@ -435,7 +436,7 @@ function createStemRow(stem: PracticeToolStemChannel): HTMLDivElement {
   soloBtn.type = "button";
   soloBtn.className = "practice-tool-stem-btn practice-tool-stem-solo";
   soloBtn.textContent = "S";
-  soloBtn.title = `Solo ${stem.label}`;
+  soloBtn.title = tr("practice.solo", { label: stem.label });
   soloBtn.addEventListener("click", () => {
     const current = ensureStemsState().stems.find((s) => s.id === stem.id);
     setPracticeToolStem({ stem: stem.id, solo: !(current?.solo ?? false) });
@@ -478,7 +479,7 @@ function createStemRow(stem: PracticeToolStemChannel): HTMLDivElement {
   const canvas = document.createElement("canvas");
   canvas.className = "practice-tool-stem-wave";
   canvas.dataset.stemId = stem.id;
-  canvas.title = `Click to seek (${stem.label})`;
+  canvas.title = tr("practice.clickToSeek", { label: stem.label });
   canvas.addEventListener("click", (event) => {
     const duration = uiState.practiceTool?.durationSec ?? 0;
     const rect = canvas.getBoundingClientRect();

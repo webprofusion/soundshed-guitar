@@ -20,6 +20,7 @@ import { clearPreviewPreset, previewPreset } from "./preview.js";
 import { closeToneSharingPublishPresetModal, uploadAndPublishItem } from "./publish.js";
 import { clearActiveSharedFilter, copyToneSharingShareLink } from "./shareLinks.js";
 import { browseCollections, browseState, storageKeys } from "./state.js";
+import { tr, trHtml } from "../i18n.js";
 
 /** Presets shows the search's results; an empty search is its default list, under the featured packs. */
 function searchPresets(delay?: number): void {
@@ -43,7 +44,7 @@ export function bindTopControls(): void {
   const communitySearchInput = element<HTMLInputElement>("tone-sharing-community-search-input");
   const tagFilter = element<HTMLSelectElement>("tone-sharing-community-tag-filter");
   if (tagFilter) {
-    tagFilter.innerHTML = '<option value="">All tags</option>' + [...STANDARD_TAGS].sort((a, b) => a.localeCompare(b)).map(tag =>
+    tagFilter.innerHTML = '<option value="">' + trHtml("common.allTags") + '</option>' + [...STANDARD_TAGS].sort((a, b) => a.localeCompare(b)).map(tag =>
       `<option value="${escapeHtml(tag)}">${escapeHtml(tag)}</option>`).join("");
     tagFilter.value = browseState.tagFilter;
     tagFilter.addEventListener("change", () => {
@@ -103,7 +104,7 @@ export function bindTopControls(): void {
     void pendingPage
       .catch((error) => {
         if (version !== browseState.requestVersion) return;
-        setUploadStatus(`Load more failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.loadMoreFailed", { message: (error as Error).message }));
       })
       .finally(() => {
         if (version !== browseState.requestVersion) return;
@@ -123,7 +124,7 @@ export function bindTopControls(): void {
     void pendingPage
       .catch((error) => {
         if (version !== browseState.requestVersion) return;
-        setUploadStatus(`Failed to load previous page: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.failedToLoadPreviousPage", { message: (error as Error).message }));
       })
       .finally(() => {
         if (version !== browseState.requestVersion) return;
@@ -143,7 +144,7 @@ export function bindTopControls(): void {
     void pendingPage
       .catch((error) => {
         if (version !== browseState.requestVersion) return;
-        setUploadStatus(`Failed to load next page: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.failedToLoadNextPage", { message: (error as Error).message }));
       })
       .finally(() => {
         if (version !== browseState.requestVersion) return;
@@ -223,25 +224,25 @@ export function bindTopControls(): void {
     if (button.dataset.packAction === "share-pack") {
       try {
         const link = await copyToneSharingShareLink({ kind: "pack", id: packId });
-        setUploadStatus("Pack share link copied to clipboard.");
-        showNotification("Pack share link copied", link);
+        setUploadStatus(tr("toneSharing.packShareLinkCopiedTo"));
+        showNotification(tr("toneSharing.packShareLinkCopied"), link);
       } catch (error) {
-        setUploadStatus(`Share failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.shareFailed", { message: (error as Error).message }));
       }
       return;
     }
 
     if (button.dataset.packAction === "feature") {
       const featured = button.dataset.featured !== "true";
-      const restoreBusy = setActionButtonBusy(button, featured ? "Featuring..." : "Unfeaturing...");
+      const restoreBusy = setActionButtonBusy(button, featured ? tr("toneSharing.featuring") : tr("toneSharing.unfeaturing"));
       try {
         await setFeatured({ kind: "pack", id: packId }, featured);
         restoreBusy();
         syncFeatureToggleButton(button, featured);
-        setUploadStatus(featured ? "Pack featured on the home page." : "Pack removed from the home page.");
+        setUploadStatus(featured ? tr("toneSharing.packFeaturedOnTheHome") : tr("toneSharing.packRemovedFromTheHome"));
       } catch (error) {
         restoreBusy();
-        setUploadStatus(`Feature change failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.featureChangeFailed", { message: (error as Error).message }));
       }
       return;
     }
@@ -257,16 +258,16 @@ export function bindTopControls(): void {
           await refreshAfterAdminChange();
         }
       } catch (error) {
-        setUploadStatus(`Delete failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.deleteFailed", { message: (error as Error).message }));
       }
       return;
     }
 
-    const restoreBusy = setActionButtonBusy(button, "Downloading...");
+    const restoreBusy = setActionButtonBusy(button, tr("toneSharing.downloading"));
     try {
       await downloadAsset("pack", packId);
     } catch (error) {
-      setUploadStatus(`Download failed: ${(error as Error).message}`);
+      setUploadStatus(tr("common.downloadFailed2", { status: (error as Error).message }));
     } finally {
       restoreBusy();
     }
@@ -283,7 +284,7 @@ export function bindTopControls(): void {
     if (action === "view-item") {
       void viewCommunityPreset(itemId, { title: itemTitle });
     } else if (action === "preview") {
-      const restoreBusy = setActionButtonBusy(button, "Previewing...");
+      const restoreBusy = setActionButtonBusy(button, tr("toneSharing.previewing"));
       try {
         await previewPreset(itemId, itemTitle);
         const presetsEl = element<HTMLElement>("tone-sharing-pack-view-presets");
@@ -292,17 +293,17 @@ export function bindTopControls(): void {
         } else {
           restoreBusy();
         }
-        setUploadStatus("Preset preview applied (not installed).");
+        setUploadStatus(tr("toneSharing.presetPreviewAppliedNotInstalled"));
       } catch (error) {
-        setUploadStatus(`Preview failed: ${(error as Error).message}`);
+        setUploadStatus(tr("toneSharing.previewFailed", { message: (error as Error).message }));
         restoreBusy();
       }
     } else if (action === "download") {
-      const restoreBusy = setActionButtonBusy(button, "Downloading...");
+      const restoreBusy = setActionButtonBusy(button, tr("toneSharing.downloading"));
       try {
         await downloadAsset("item", itemId);
       } catch (error) {
-        setUploadStatus(`Download failed: ${(error as Error).message}`);
+        setUploadStatus(tr("common.downloadFailed2", { status: (error as Error).message }));
       } finally {
         restoreBusy();
       }

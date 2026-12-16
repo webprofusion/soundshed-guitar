@@ -4,6 +4,7 @@
 #include "config/AppConfig.generated.h"
 #include "ui/effects/LayoutEditor.h"
 
+#include "ui/UiText.h"
 #include "ui/shell/Shell.h"
 #include "uiclient/EffectLayouts.h"
 
@@ -184,7 +185,8 @@ void AppendKnobImageRows(MediaForm& form, const json& owner, const std::string& 
     const json& ki = hasKnob ? owner["knobImage"] : json::object();
     const std::string mode = hasKnob ? StringAt(ki, "mode") : std::string();
 
-    form.Choice("Image knob", {{"", noneLabel}, {"rotate", "Turning face"}, {"filmstrip", "Filmstrip"}}, mode,
+    form.Choice(Tr("layouts.imageKnob"),
+                {{"", noneLabel}, {"rotate", Tr("layouts.turningFace")}, {"filmstrip", Tr("layouts.filmstrip")}}, mode,
                 [resolveOwner, &images](json& draft, const std::string& v) {
                     auto* target = resolveOwner(draft);
 
@@ -202,7 +204,8 @@ void AppendKnobImageRows(MediaForm& form, const json& owner, const std::string& 
         return;
     }
 
-    form.ImageRow(mode == "filmstrip" ? "Frames image" : "Face image", "knob", StringAt(ki, "imageId"),
+    form.ImageRow(mode == "filmstrip" ? Tr("layouts.framesImage") : Tr("layouts.faceImage"), "knob",
+                  StringAt(ki, "imageId"),
                   [editDraft = form.editDraft, resolveOwner, &images](const std::string& picked) {
                       editDraft(
                           {},
@@ -246,16 +249,18 @@ void AppendKnobImageRows(MediaForm& form, const json& owner, const std::string& 
 
     if (mode == "filmstrip")
     {
-        form.Number("Frames", OptNumberAt(ki, "frames"), keyPrefix + "frames", setKnobInt("frames", 2.0, 1024.0), "64");
-        form.Number("Columns", OptNumberAt(ki, "columns"), keyPrefix + "cols", setKnobInt("columns", 1.0, 1024.0), "1");
+        form.Number(Tr("layouts.frames"), OptNumberAt(ki, "frames"), keyPrefix + "frames",
+                    setKnobInt("frames", 2.0, 1024.0), "64");
+        form.Number(Tr("layouts.columns"), OptNumberAt(ki, "columns"), keyPrefix + "cols",
+                    setKnobInt("columns", 1.0, 1024.0), "1");
     }
     else
     {
-        form.Number("Min angle", OptNumberAt(ki, "minAngle"), keyPrefix + "minA", setKnobInt("minAngle", -360.0, 360.0),
-                    "-135");
-        form.Number("Max angle", OptNumberAt(ki, "maxAngle"), keyPrefix + "maxA", setKnobInt("maxAngle", -360.0, 360.0),
-                    "135");
-        form.Toggle("Clip circle", ki.value("clip", true), [resolveOwner](json& draft, bool on) {
+        form.Number(Tr("layouts.minAngle"), OptNumberAt(ki, "minAngle"), keyPrefix + "minA",
+                    setKnobInt("minAngle", -360.0, 360.0), "-135");
+        form.Number(Tr("layouts.maxAngle"), OptNumberAt(ki, "maxAngle"), keyPrefix + "maxA",
+                    setKnobInt("maxAngle", -360.0, 360.0), "135");
+        form.Toggle(Tr("layouts.clipCircle"), ki.value("clip", true), [resolveOwner](json& draft, bool on) {
             auto* target = resolveOwner(draft);
 
             if (target == nullptr || !target->contains("knobImage") || !(*target)["knobImage"].is_object())
@@ -303,8 +308,8 @@ void AppendKnobImageRows(MediaForm& form, const json& owner, const std::string& 
         };
     };
 
-    form.ImageRow("Base image", "knob", StringAt(ki, "baseImageId"), setExtraImage("baseImageId"));
-    form.ImageRow("Glare image", "knob", StringAt(ki, "glareImageId"), setExtraImage("glareImageId"));
+    form.ImageRow(Tr("layouts.baseImage"), "knob", StringAt(ki, "baseImageId"), setExtraImage("baseImageId"));
+    form.ImageRow(Tr("layouts.glareImage"), "knob", StringAt(ki, "glareImageId"), setExtraImage("glareImageId"));
 }
 } // namespace
 
@@ -336,11 +341,11 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
     const auto& images = mState.layouts.images;
 
     // ── Knobs (layout-wide default knobImage) ──
-    form.Heading("Knobs");
-    AppendKnobImageRows(form, d, "layout:knob:", "Standard", images, [](json& draft) { return &draft; });
+    form.Heading(Tr("layouts.knobs"));
+    AppendKnobImageRows(form, d, "layout:knob:", Tr("common.standard"), images, [](json& draft) { return &draft; });
 
     // ── Switches (layout-wide switchImage) ──
-    form.Heading("Switches");
+    form.Heading(Tr("layouts.switches"));
     const bool hasSw = d.contains("switchImage") && d["switchImage"].is_object();
     const json& sw = hasSw ? d["switchImage"] : json::object();
     const bool hasSwStrip = sw.contains("strip") && sw["strip"].is_object();
@@ -358,14 +363,14 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
         };
     };
 
-    form.ImageRow("Off image", "switch", StringAt(sw, "offImageId"), pickSwitchField("offImageId"));
-    form.ImageRow("On image", "switch", StringAt(sw, "onImageId"), pickSwitchField("onImageId"));
-    form.ImageRow("Switch strip", "switch", StringAt(swStrip, "imageId"), pickSwitchField("strip"));
+    form.ImageRow(Tr("layouts.offImage"), "switch", StringAt(sw, "offImageId"), pickSwitchField("offImageId"));
+    form.ImageRow(Tr("layouts.onImage"), "switch", StringAt(sw, "onImageId"), pickSwitchField("onImageId"));
+    form.ImageRow(Tr("layouts.switchStrip"), "switch", StringAt(swStrip, "imageId"), pickSwitchField("strip"));
 
     if (hasSwStrip)
     {
         form.Number(
-            "Strip frames", OptNumberAt(swStrip, "frames"), "layout:sw:frames",
+            Tr("layouts.stripFrames"), OptNumberAt(swStrip, "frames"), "layout:sw:frames",
             [this](json& draft, std::optional<double> v) {
                 layout_edit::SetSwitchStripFrames(draft, "switchImage", v ? static_cast<int>(std::round(*v)) : 2,
                                                   mState.layouts.images);
@@ -395,14 +400,15 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
                 return true;
             };
         };
-        form.Number("Width", OptNumberAt(sw, "width"), "layout:sw:w", setSwDim("width"), "36");
-        form.Number("Height", OptNumberAt(sw, "height"), "layout:sw:h", setSwDim("height"), "Auto");
+        form.Number(Tr("layouts.width"), OptNumberAt(sw, "width"), "layout:sw:w", setSwDim("width"), "36");
+        form.Number(Tr("layouts.height"), OptNumberAt(sw, "height"), "layout:sw:h", setSwDim("height"),
+                    Tr("common.auto"));
     }
 
     // ── Shadows (layout.controlShadow) ──
-    form.Heading("Shadows");
+    form.Heading(Tr("layouts.shadows"));
     const bool hasShadow = d.contains("controlShadow") && d["controlShadow"].is_object();
-    form.Toggle("Cast shadows", hasShadow, [](json& draft, bool on) {
+    form.Toggle(Tr("layouts.castShadows"), hasShadow, [](json& draft, bool on) {
         layout_edit::SetControlShadowEnabled(draft, on);
         return true;
     });
@@ -412,8 +418,9 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
         const json& sh = d["controlShadow"];
         const int angle = static_cast<int>(std::round(sh.value("angle", 315.0)));
         std::vector<std::pair<std::string, std::string>> directions = {
-            {"0", "Top"},      {"45", "Top right"},    {"90", "Right"}, {"135", "Bottom right"},
-            {"180", "Bottom"}, {"225", "Bottom left"}, {"270", "Left"}, {"315", "Top left"},
+            {"0", Tr("layouts.top")},           {"45", Tr("layouts.topRight")}, {"90", Tr("common.right")},
+            {"135", Tr("layouts.bottomRight")}, {"180", Tr("layouts.bottom")},  {"225", Tr("layouts.bottomLeft")},
+            {"270", Tr("common.left")},         {"315", Tr("layouts.topLeft")},
         };
         const std::string angleKey = std::to_string(((angle % 360) + 360) % 360);
         const bool knownAngle =
@@ -424,7 +431,7 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
             directions.push_back({angleKey, angleKey + "\xC2\xB0"});
         }
 
-        form.Choice("Light from", directions, angleKey, [](json& draft, const std::string& v) {
+        form.Choice(Tr("layouts.lightFrom"), directions, angleKey, [](json& draft, const std::string& v) {
             if (const auto n = ParseNumber(v))
             {
                 layout_edit::SetControlShadowField(draft, "angle", *n);
@@ -434,7 +441,7 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
             return false;
         });
         form.Number(
-            "Light height \xC2\xB0", sh.value("elevation", 45.0), "layout:sh:elev",
+            Tr("layouts.lightHeight2"), sh.value("elevation", 45.0), "layout:sh:elev",
             [](json& draft, std::optional<double> v) {
                 if (!v)
                 {
@@ -446,7 +453,7 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
             },
             "45");
         form.Number(
-            "Softness %", sh.value("softness", 0.4) * 100.0, "layout:sh:soft",
+            Tr("layouts.softness2"), sh.value("softness", 0.4) * 100.0, "layout:sh:soft",
             [](json& draft, std::optional<double> v) {
                 if (!v)
                 {
@@ -458,7 +465,7 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
             },
             "40");
         form.Number(
-            "Darkness %", sh.value("opacity", 0.5) * 100.0, "layout:sh:opac",
+            Tr("layouts.darkness2"), sh.value("opacity", 0.5) * 100.0, "layout:sh:opac",
             [](json& draft, std::optional<double> v) {
                 if (!v)
                 {
@@ -476,7 +483,7 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
 
     if (!assets.empty())
     {
-        form.Heading("Images in this layout");
+        form.Heading(Tr("layouts.imagesInThisLayout"));
 
         for (const auto& asset : assets)
         {
@@ -552,7 +559,7 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
 
             rows.push_back(VGap(4));
             form.ImageRow(
-                "Replace", "background", asset.imageId,
+                Tr("common.replace2"), "background", asset.imageId,
                 [this, fromId = asset.imageId](const std::string& toId) {
                     if (toId.empty() || toId == fromId)
                     {
@@ -566,14 +573,14 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
 
             if (img != nullptr && !img->factory)
             {
-                std::vector<std::pair<std::string, std::string>> licOptions = {{"", "Not set"}};
+                std::vector<std::pair<std::string, std::string>> licOptions = {{"", Tr("layouts.notSet")}};
 
                 for (const auto& opt : guitarfx::licences::kImageLicences)
                 {
                     licOptions.emplace_back(opt.id, opt.label);
                 }
 
-                std::string licShown = "Not set";
+                std::string licShown = Tr("layouts.notSet");
 
                 for (const auto& [id, lbl] : licOptions)
                 {
@@ -584,7 +591,7 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
                 }
 
                 auto licField = std::make_shared<SelectField>(mTheme, mIcons, licShown, false, false);
-                licField->AccessName("Licence for " + title);
+                licField->AccessName(Tr("layouts.licenceFor", {{"title", title}}));
                 licField->onClick = [this, imageId = asset.imageId, licOptions, currentLic = img->license,
                                      weak = std::weak_ptr<SelectField>(licField)] {
                     const auto self = weak.lock();
@@ -616,9 +623,10 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
 
                     OpenDropdown(self->Bounds(), std::move(items), std::max(180.0f, self->Bounds().width()));
                 };
-                form.Line("Licence", FixedHeight(26, licField));
+                form.Line(Tr("layouts.licence"), FixedHeight(26, licField));
 
-                auto [creditEl, creditBox] = el::input_box("Author, source", Font(Weight::Regular).size(12.0f), 1.0f);
+                auto [creditEl, creditBox] =
+                    el::input_box(Tr("layouts.authorSource"), Font(Weight::Regular).size(12.0f), 1.0f);
                 creditBox->set_text(img->credit);
                 creditBox->on_enter = [this, imageId = asset.imageId](std::string_view typed) {
                     const auto it = mState.layouts.images.find(imageId);
@@ -633,7 +641,8 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
                     mSession.Commands().SetLayoutImageCredit(imageId, curLic,
                                                              layout_edit::CleanCredit(std::string(typed)));
                 };
-                form.Line("Credit", form.Boxed(Labelled("Credit", el::share(std::move(creditEl)))));
+                form.Line(Tr("layouts.credit"),
+                          form.Boxed(Labelled(Tr("layouts.credit"), el::share(std::move(creditEl)))));
             }
 
             rows.push_back(VGap(6));
@@ -683,7 +692,7 @@ void Shell::BuildLayoutControlMediaSections(const json& control, std::vector<Ptr
         return target != nullptr ? &StyleOf(*target) : nullptr;
     };
 
-    form.Heading("Image & size");
+    form.Heading(Tr("layouts.imageSize"));
 
     if (type == "toggle")
     {
@@ -708,8 +717,10 @@ void Shell::BuildLayoutControlMediaSections(const json& control, std::vector<Ptr
                 return true;
             };
         };
-        form.Number("Width", OptNumberAt(style, "toggleWidth"), fieldKey + "tw", setToggleDim("toggleWidth"), "36");
-        form.Number("Height", OptNumberAt(style, "toggleHeight"), fieldKey + "th", setToggleDim("toggleHeight"), "20");
+        form.Number(Tr("layouts.width"), OptNumberAt(style, "toggleWidth"), fieldKey + "tw",
+                    setToggleDim("toggleWidth"), "36");
+        form.Number(Tr("layouts.height"), OptNumberAt(style, "toggleHeight"), fieldKey + "th",
+                    setToggleDim("toggleHeight"), "20");
 
         const json& ti =
             style.contains("toggleImage") && style["toggleImage"].is_object() ? style["toggleImage"] : json::object();
@@ -735,14 +746,14 @@ void Shell::BuildLayoutControlMediaSections(const json& control, std::vector<Ptr
             };
         };
 
-        form.ImageRow("Off image", "switch", StringAt(ti, "offImageId"), pickToggleField("offImageId"));
-        form.ImageRow("On image", "switch", StringAt(ti, "onImageId"), pickToggleField("onImageId"));
-        form.ImageRow("Switch strip", "switch", StringAt(strip, "imageId"), pickToggleField("strip"));
+        form.ImageRow(Tr("layouts.offImage"), "switch", StringAt(ti, "offImageId"), pickToggleField("offImageId"));
+        form.ImageRow(Tr("layouts.onImage"), "switch", StringAt(ti, "onImageId"), pickToggleField("onImageId"));
+        form.ImageRow(Tr("layouts.switchStrip"), "switch", StringAt(strip, "imageId"), pickToggleField("strip"));
 
         if (hasStrip)
         {
             form.Number(
-                "Strip frames", OptNumberAt(strip, "frames"), fieldKey + "tframes",
+                Tr("layouts.stripFrames"), OptNumberAt(strip, "frames"), fieldKey + "tframes",
                 [this, resolveStyle](json& draft, std::optional<double> v) {
                     auto* s = resolveStyle(draft);
 
@@ -761,7 +772,7 @@ void Shell::BuildLayoutControlMediaSections(const json& control, std::vector<Ptr
     else if (type == "slider")
     {
         form.Number(
-            "Length", OptNumberAt(style, "sliderLength"), fieldKey + "slen",
+            Tr("common.length"), OptNumberAt(style, "sliderLength"), fieldKey + "slen",
             [resolveStyle](json& draft, std::optional<double> v) {
                 auto* s = resolveStyle(draft);
 
@@ -807,14 +818,16 @@ void Shell::BuildLayoutControlMediaSections(const json& control, std::vector<Ptr
             };
         };
 
-        form.ImageRow("Track image", "general", StringAt(si, "trackImageId"), pickSliderField("trackImageId"));
-        form.ImageRow("Thumb image", "general", StringAt(si, "thumbImageId"), pickSliderField("thumbImageId"));
-        form.ImageRow("Slider strip", "general", StringAt(strip, "imageId"), pickSliderField("strip"));
+        form.ImageRow(Tr("layouts.trackImage"), "general", StringAt(si, "trackImageId"),
+                      pickSliderField("trackImageId"));
+        form.ImageRow(Tr("layouts.thumbImage"), "general", StringAt(si, "thumbImageId"),
+                      pickSliderField("thumbImageId"));
+        form.ImageRow(Tr("layouts.sliderStrip"), "general", StringAt(strip, "imageId"), pickSliderField("strip"));
 
         if (hasStrip)
         {
             form.Number(
-                "Strip frames", OptNumberAt(strip, "frames"), fieldKey + "sframes",
+                Tr("layouts.stripFrames"), OptNumberAt(strip, "frames"), fieldKey + "sframes",
                 [this, resolveStyle](json& draft, std::optional<double> v) {
                     auto* s = resolveStyle(draft);
 
@@ -833,7 +846,7 @@ void Shell::BuildLayoutControlMediaSections(const json& control, std::vector<Ptr
     else
     {
         form.Number(
-            "Diameter", OptNumberAt(style, "knobDiameter"), fieldKey + "diam",
+            Tr("layouts.diameter"), OptNumberAt(style, "knobDiameter"), fieldKey + "diam",
             [resolveStyle](json& draft, std::optional<double> v) {
                 auto* s = resolveStyle(draft);
 
@@ -857,7 +870,7 @@ void Shell::BuildLayoutControlMediaSections(const json& control, std::vector<Ptr
 
         if (StringAt(style, "knobStyle") == "custom")
         {
-            form.ImageRow("Custom face", "knob", StringAt(style, "knobImageId"),
+            form.ImageRow(Tr("layouts.customFace"), "knob", StringAt(style, "knobImageId"),
                           [this, resolveStyle](const std::string& picked) {
                               EditLayoutDraft(
                                   {},
@@ -885,7 +898,8 @@ void Shell::BuildLayoutControlMediaSections(const json& control, std::vector<Ptr
         }
 
         const bool layoutHasKnob = st->draft.contains("knobImage") && st->draft["knobImage"].is_object();
-        AppendKnobImageRows(form, style, fieldKey + "ki:", layoutHasKnob ? "Layout's knob" : "None", images,
+        AppendKnobImageRows(form, style,
+                            fieldKey + "ki:", layoutHasKnob ? Tr("layouts.layoutsKnob") : Tr("common.none"), images,
                             resolveStyle);
     }
 
@@ -893,8 +907,8 @@ void Shell::BuildLayoutControlMediaSections(const json& control, std::vector<Ptr
     if ((type == "knob" || type == "toggle") && st->draft.contains("controlShadow") &&
         st->draft["controlShadow"].is_object())
     {
-        form.Heading("Shadow");
-        form.Toggle("Cast shadow", style.value("castShadow", true), [key](json& draft, bool on) {
+        form.Heading(Tr("common.shadow"));
+        form.Toggle(Tr("layouts.castShadow"), style.value("castShadow", true), [key](json& draft, bool on) {
             layout_edit::SetControlCastShadow(draft, key, on);
             return true;
         });

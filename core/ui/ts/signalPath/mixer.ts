@@ -15,6 +15,7 @@ import { isMixTabActive, setMixTabActive } from "./state.js";
 import { requestSignalPathRender } from "./render.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { uiIcon } from "../uiIcon.js";
+import { tr, trHtml } from "../i18n.js";
 export const mixerPresetTabCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
 /** The same floppy glyph as the header's Save button. */
@@ -72,20 +73,20 @@ export function renderMixerPresetTabs(): void {
     const inputSource = normalizePresetInputSource(ps?.inputSource);
     const active = !isMixTabActive() && id === focusedId;
     const inputBadge = inputSource === "input1"
-      ? `<span class="tab-indicator input-route" title="Input 1 (Left)">In 1</span>`
+      ? `<span class="tab-indicator input-route" title="${trHtml("mixer.input1Left")}">${trHtml("common.in1")}</span>`
       : inputSource === "input2"
-        ? `<span class="tab-indicator input-route" title="Input 2 (Right)">In 2</span>`
+        ? `<span class="tab-indicator input-route" title="${trHtml("mixer.input2Right")}">${trHtml("common.in2")}</span>`
         : "";
     const indicators = [
       inputBadge,
-      muted ? `<span class="tab-indicator muted" title="Muted">M</span>` : "",
-      soloed ? `<span class="tab-indicator soloed" title="Solo">S</span>` : "",
+      muted ? `<span class="tab-indicator muted" title="${trHtml("common.muted")}">M</span>` : "",
+      soloed ? `<span class="tab-indicator soloed" title="${trHtml("common.solo")}">S</span>` : "",
     ].join("");
-    const closeBtn = `<span class="mixer-tab-close" data-close-preset-id="${escapeHtml(id)}" title="Remove from mixer" role="button" aria-label="Remove ${escapeHtml(name)}">×</span>`;
+    const closeBtn = `<span class="mixer-tab-close" data-close-preset-id="${escapeHtml(id)}" title="${trHtml("app.removeFromMixer")}" role="button" aria-label="${trHtml("common.remove2", { label: escapeHtml(name) })}">×</span>`;
     return `<button class="mixer-preset-tab${active ? " active" : ""}" data-preset-id="${escapeHtml(id)}" type="button">${escapeHtml(name)}${indicators}${closeBtn}</button>`;
   }).join("");
 
-  const mixTabHtml = `<button class="mixer-preset-tab mixer-tab-mix${isMixTabActive() ? " active" : ""}" data-mix-tab="1" type="button">⚖ Mix</button>`;
+  const mixTabHtml = `<button class="mixer-preset-tab mixer-tab-mix${isMixTabActive() ? " active" : ""}" data-mix-tab="1" type="button">${trHtml("mixer.mix")}</button>`;
 
   tabBar.innerHTML = `<div class="mixer-preset-tab-row">${presetTabsHtml}${mixTabHtml}</div>`;
 
@@ -124,9 +125,9 @@ export function renderMixerPresetTabs(): void {
       uiState.activeCompositePresetId = null;
       // Update any "✓ In Mixer" button in the preset list for this preset
       document.querySelectorAll<HTMLButtonElement>(`.preset-add-to-mixer-btn[data-preset-id="${CSS.escape(pid)}"]`).forEach((btn) => {
-        btn.textContent = "+ Mixer";
+        btn.textContent = tr("common.mixer");
         btn.classList.remove("in-mixer");
-        btn.title = "Add to mixer";
+        btn.title = tr("app.addToMixer");
       });
       requestSignalPathRender();
     });
@@ -205,32 +206,32 @@ export function buildInlineMixerHtml(): string {
         <div class="iml-strip-row">
           <div class="iml-knobs">
             <div class="knob-control iml-knob">
-              <span class="knob-label">Mix</span>
+              <span class="knob-label">${trHtml("common.mix")}</span>
               <div class="knob iml-mix-knob" data-value="${ps.mix}"><div class="knob-indicator"></div></div>
               <span class="knob-value">${formatMixerPercentValue(ps.mix)}</span>
             </div>
             <div class="knob-control iml-knob">
-              <span class="knob-label">Pan</span>
+              <span class="knob-label">${trHtml("common.pan")}</span>
               <div class="knob iml-pan-knob" data-value="${ps.pan}"><div class="knob-indicator"></div></div>
               <span class="knob-value">${formatMixerPanValue(ps.pan)}</span>
             </div>
           </div>
           <div class="iml-toggles">
             <div class="toggle-control mini-toggle-control iml-mute-toggle">
-              <span class="toggle-label">Mute</span>
+              <span class="toggle-label">${trHtml("common.mute")}</span>
               <label class="toggle-switch"><input type="checkbox" class="iml-mute"${ps.mute ? " checked" : ""}/><span class="toggle-slider"></span></label>
             </div>
             <div class="toggle-control mini-toggle-control iml-solo-toggle">
-              <span class="toggle-label">Solo</span>
+              <span class="toggle-label">${trHtml("common.solo")}</span>
               <label class="toggle-switch"><input type="checkbox" class="iml-solo"${ps.solo ? " checked" : ""}/><span class="toggle-slider"></span></label>
             </div>
           </div>
           <div class="iml-input">
-            <span class="iml-input-label">Input</span>
-            <select class="iml-input-select" aria-label="Input routing for ${escapeHtml(name)}" title="Input channel sent to this rig">
-              <option value="all"${inputSource === "all" ? " selected" : ""}>All Inputs</option>
-              <option value="input1"${inputSource === "input1" ? " selected" : ""}>Input 1</option>
-              <option value="input2"${inputSource === "input2" ? " selected" : ""}>Input 2</option>
+            <span class="iml-input-label">${trHtml("common.input")}</span>
+            <select class="iml-input-select" aria-label="${trHtml("mixer.inputRoutingFor", { name: escapeHtml(name) })}" title="${trHtml("mixer.inputChannelSentToThis")}">
+              <option value="all"${inputSource === "all" ? " selected" : ""}>${trHtml("common.allInputs")}</option>
+              <option value="input1"${inputSource === "input1" ? " selected" : ""}>${trHtml("common.input1")}</option>
+              <option value="input2"${inputSource === "input2" ? " selected" : ""}>${trHtml("common.input2")}</option>
             </select>
           </div>
         </div>
@@ -246,19 +247,19 @@ export function buildInlineMixerHtml(): string {
   const multiRigActions = isFeatureEnabled(Features.MultiRig)
     ? `
         <div class="iml-master-actions">
-          <button type="button" id="iml-save-multi-rig" class="icon-btn iml-master-action${linked ? " is-update" : ""}" title="${linked ? "Update this Multi-Rig preset" : "Save this mix as a Multi-Rig preset"}" aria-label="${linked ? "Update Multi-Rig preset" : "Save Multi-Rig preset"}">${SAVE_ICON_SVG}</button>
-          <button type="button" id="iml-delete-multi-rig" class="icon-btn iml-master-action"${linked ? "" : " disabled"} title="Delete this Multi-Rig preset" aria-label="Delete Multi-Rig preset">${renderIcon("ui-trash", "iml-master-action-icon")}</button>
+          <button type="button" id="iml-save-multi-rig" class="icon-btn iml-master-action${linked ? " is-update" : ""}" title="${linked ? trHtml("mixer.updateThisMultiRigPreset") : trHtml("mixer.saveThisMixAsA")}" aria-label="${linked ? trHtml("mixer.updateMultiRigPreset") : trHtml("mixer.saveMultiRigPreset")}">${SAVE_ICON_SVG}</button>
+          <button type="button" id="iml-delete-multi-rig" class="icon-btn iml-master-action"${linked ? "" : " disabled"} title="${trHtml("mixer.deleteThisMultiRigPreset")}" aria-label="${trHtml("mixer.deleteMultiRigPreset")}">${renderIcon("ui-trash", "iml-master-action-icon")}</button>
         </div>`
     : "";
 
   return `
     <div class="iml-strips">${strips}</div>
     <div class="iml-master">
-      <div class="iml-strip-name">Master</div>
+      <div class="iml-strip-name">${trHtml("common.master")}</div>
       <div class="iml-strip-row">
         <div class="iml-knobs">
           <div class="knob-control iml-knob">
-            <span class="knob-label">Out</span>
+            <span class="knob-label">${trHtml("common.out2")}</span>
             <div class="knob" id="iml-mix-gain-knob" data-value="${mixer.mixGainDb}"><div class="knob-indicator"></div></div>
             <span class="knob-value">${formatGainDb(mixer.mixGainDb)}</span>
           </div>

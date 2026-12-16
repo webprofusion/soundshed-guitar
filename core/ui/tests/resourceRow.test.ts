@@ -62,11 +62,11 @@ describe("the row model", () => {
       isFavourite: (id) => id === "amp-1",
       copiesByHash: copies,
       usedKeys: new Set(["nam:amp-1"]),
-      sourceOf: () => "Local",
+      sourceOf: () => "local",
     }));
     expect(row).toMatchObject({
       key: "lib:nam:amp-1", origin: "library", libraryId: "amp-1", category: "amp", creator: "Ann", architecture: "A2",
-      source: "Local", copies: 2, status: "ok", inUse: true, favourite: true, builtIn: false, tags: ["clean"],
+      source: "local", copies: 2, status: "ok", inUse: true, favourite: true, builtIn: false, tags: ["clean"],
     });
     expect(rowFromLibraryResource(entry({ fileMissing: true }), "nam", context()).status).toBe("notFound");
     expect(rowFromLibraryResource(entry({ metadata: { provider: "Built-In" } }), "nam", context()).builtIn).toBe(true);
@@ -201,7 +201,7 @@ describe("drawing a row", () => {
           metadata: { provider: "local", gearMake: "Marshall", gearModel: "Plexi", toneType: "crunch", creatorName: "Ann", architectureVersion: "2" },
         }),
         "nam",
-        context({ sourceOf: () => "Local" }),
+        context({ sourceOf: () => "local" }),
       ),
       { mode: "page" },
     ));
@@ -212,7 +212,7 @@ describe("drawing a row", () => {
     expect(libMeta).toContain("crunch");
     // Gear already in the title, source label, and file size stay out of the row subtitle.
     expect(libMeta).not.toContain("Marshall Plexi");
-    expect(libMeta).not.toContain("Local");
+    expect(libMeta).not.toContain("local");
     expect(libMeta).not.toContain("KB");
 
     const folderHost = dom(renderResourceRow(

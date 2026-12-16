@@ -7,6 +7,7 @@
 #include "automation/AutomationSlotTable.h"
 #include "dsp/EffectGuids.h"
 #include "uiclient/NodeLabels.h"
+#include "uiclient/Strings.h"
 #include "uiclient/UiCommands.h"
 
 #include <algorithm>
@@ -22,17 +23,15 @@ const std::pair<const char*, const char*> kGlobalKnobAddresses[] = {{"input", "g
                                                                     {"output", "global.outputTrim"}};
 
 const char* const kMidiEventNames[] = {"CC", "PC", "NoteOn", "NoteOff", "PBend"};
-const char* const kMidiModeNames[] = {"Abs", "Rel", "Toggle", "Pickup"};
 
 /// The chain's Input and Output nodes: hidden from the catalog, but their gain is a node
 /// address like any other (presetV2.ts ROUTING_NODE_EFFECTS).
-struct RoutingNode
+const auto& RoutingNodes()
 {
-    const char* type;
-    const char* name;
-};
-
-const RoutingNode kRoutingNodes[] = {{"input", "Input"}, {"output", "Output"}};
+    static const std::pair<const char*, const char*> kNodes[] = {{"input", Tr("common.input")},
+                                                                 {"output", Tr("common.output")}};
+    return kNodes;
+}
 
 /// Effect types whose parameters belong to what a node has loaded, not to its type.
 bool HasPerNodeParameters(const std::string& type)
@@ -85,11 +84,11 @@ bool SplitNodeAddress(const std::string& address, std::string& type, std::string
 
 std::string EffectName(const ClientState& state, const std::string& type)
 {
-    for (const auto& routing : kRoutingNodes)
+    for (const auto& routing : RoutingNodes())
     {
-        if (type == routing.type)
+        if (type == routing.first)
         {
-            return routing.name;
+            return routing.second;
         }
     }
 
@@ -259,18 +258,17 @@ std::optional<MidiLearnTarget> NodeBypassLearnTarget(const ClientState& state, c
     }
 
     const std::string effect = type->name.empty() ? type->type : type->name;
-    return MidiLearnTarget{"node." + type->type + ".enabled", effect + ": On/Off", node.id,
-                           NodeDisplayName(state, node) + ": On/Off"};
+    return MidiLearnTarget{"node." + type->type + ".enabled", Tr("midi.onOff", {{"effectLabel", effect}}), node.id,
+                           Tr("midi.onOff", {{"effectLabel", NodeDisplayName(state, node)}})};
 }
 
 const std::vector<MidiModeOption>& MidiModeOptions()
 {
     static const std::vector<MidiModeOption> options{
-        {kMidiModeAbsolute, "Absolute",
-         "The control's value sets the target. On an effect's on/off: 127 one way, 0 the other (latch)."},
-        {kMidiModeToggle, "Toggle", "Each press (value 64 or more) switches the target; releases are ignored."},
-        {kMidiModeRelative, "Relative", "An endless encoder: values above 64 step up, below 64 step down."},
-        {kMidiModePickup, "Pickup", "The target only follows once the control reaches its current value."},
+        {kMidiModeAbsolute, Tr("midi.absolute"), Tr("midi.theControlsValueSetsThe")},
+        {kMidiModeToggle, Tr("common.toggle"), Tr("midi.eachPressValue64Or")},
+        {kMidiModeRelative, Tr("midi.relative"), Tr("midi.anEndlessEncoderValuesAbove")},
+        {kMidiModePickup, Tr("midi.pickup"), Tr("midi.theTargetOnlyFollowsOnce")},
     };
     return options;
 }
@@ -384,8 +382,9 @@ std::string DescribeMidiMap(int eventType, int channel, int controller, std::opt
 
     if (mode)
     {
-        const bool knownMode = *mode >= 0 && *mode < static_cast<int>(std::size(kMidiModeNames));
-        text += std::string(" ") + (knownMode ? kMidiModeNames[*mode] : "Abs");
+        const char* const names[] = {Tr("midi.abs"), Tr("midi.rel"), Tr("common.toggle"), Tr("midi.pickup")};
+        const bool knownMode = *mode >= 0 && *mode < static_cast<int>(std::size(names));
+        text += std::string(" ") + names[knownMode ? *mode : 0];
     }
 
     return text;
@@ -461,25 +460,25 @@ std::vector<MidiLearnMenuItem> BuildMidiLearnMenuItems(const AutomationState& au
 
     if (listening)
     {
-        items.push_back({MidiLearnMenuAction::Cancel, "Cancel MIDI Learn", "Listening\xE2\x80\xA6", false});
+        items.push_back({MidiLearnMenuAction::Cancel, Tr("midi.cancelMidiLearn"), Tr("midi.listening"), false});
     }
     else
     {
         // A control no slot drives yet needs a free slot to learn into.
         const bool noCustomSlot = slot == nullptr && CountCustomSlots(automation.slots) >= automation.maxCustomSlots;
         const std::string customFull =
-            noCustomSlot ? "All " + std::to_string(automation.maxCustomSlots) + " custom slots in use" : "";
+            noCustomSlot ? Tr("midi.allCustomSlotsInUse", {{"maxCustomSlots", automation.maxCustomSlots}}) : "";
 
         if (IsTunerAddress(target.address))
         {
-            items.push_back({MidiLearnMenuAction::LearnToggle, "MIDI Learn toggle\xE2\x80\xA6",
-                             customFull.empty() ? "Each press switches it" : customFull, noCustomSlot});
-            items.push_back({MidiLearnMenuAction::Learn, "MIDI Learn latch\xE2\x80\xA6",
+            items.push_back({MidiLearnMenuAction::LearnToggle, Tr("midi.midiLearnToggle"),
+                             customFull.empty() ? Tr("midi.eachPressSwitchesIt") : customFull, noCustomSlot});
+            items.push_back({MidiLearnMenuAction::Learn, Tr("midi.midiLearnLatch"),
                              customFull.empty() ? "127 on, 0 off" : customFull, noCustomSlot});
         }
         else
         {
-            items.push_back({MidiLearnMenuAction::Learn, "MIDI Learn\xE2\x80\xA6", customFull, noCustomSlot});
+            items.push_back({MidiLearnMenuAction::Learn, Tr("common.midiLearn"), customFull, noCustomSlot});
         }
 
         if (!activePresetId.empty() && AllowsPresetMapping(target.address))
@@ -487,32 +486,31 @@ std::vector<MidiLearnMenuItem> BuildMidiLearnMenuItems(const AutomationState& au
             const bool noPresetSlot = presetSlot == nullptr &&
                                       CountPresetSlots(automation.slots, activePresetId) >= automation.maxPresetSlots;
             const std::string full =
-                noPresetSlot ? "All " + std::to_string(automation.maxPresetSlots) + " preset slots in use" : "";
+                noPresetSlot ? Tr("midi.allPresetSlotsInUse", {{"maxPresetSlots", automation.maxPresetSlots}}) : "";
 
             if (IsBypassAddress(target.address))
             {
-                items.push_back({MidiLearnMenuAction::LearnPreset, "MIDI Learn latch for this preset\xE2\x80\xA6",
+                items.push_back({MidiLearnMenuAction::LearnPreset, Tr("midi.midiLearnLatchForThis"),
                                  full.empty() ? "127 on, 0 off" : full, noPresetSlot});
-                items.push_back({MidiLearnMenuAction::LearnPresetToggle,
-                                 "MIDI Learn toggle for this preset\xE2\x80\xA6",
-                                 full.empty() ? "Each press switches it" : full, noPresetSlot});
+                items.push_back({MidiLearnMenuAction::LearnPresetToggle, Tr("midi.midiLearnToggleForThis"),
+                                 full.empty() ? Tr("midi.eachPressSwitchesIt") : full, noPresetSlot});
             }
             else
             {
                 items.push_back(
-                    {MidiLearnMenuAction::LearnPreset, "MIDI Learn for this preset\xE2\x80\xA6", full, noPresetSlot});
+                    {MidiLearnMenuAction::LearnPreset, Tr("midi.midiLearnForThisPreset"), full, noPresetSlot});
             }
         }
     }
 
     if (presetSlot != nullptr && presetSlot->midiMap)
     {
-        items.push_back({MidiLearnMenuAction::Clear, "Clear Mapping",
-                         DescribeMidiMap(*presetSlot->midiMap) + " \xC2\xB7 this preset", false});
+        items.push_back({MidiLearnMenuAction::Clear, Tr("midi.clearMapping"),
+                         Tr("midi.thisPreset", {{"midiMap", DescribeMidiMap(*presetSlot->midiMap)}}), false});
     }
     else if (slot != nullptr && slot->midiMap)
     {
-        items.push_back({MidiLearnMenuAction::Clear, "Clear Mapping", DescribeMidiMap(*slot->midiMap), false});
+        items.push_back({MidiLearnMenuAction::Clear, Tr("midi.clearMapping"), DescribeMidiMap(*slot->midiMap), false});
     }
 
     return items;
@@ -567,14 +565,15 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
 
             commands.RemoveAutomationSlot(id);
             const auto* preset = state.FindPresetSummary(presetId);
-            return "Cleared MIDI mapping for " + label + " in " + (preset != nullptr ? preset->name : presetId);
+            return Tr("midi.clearedMidiMappingForIn",
+                      {{"label", label}, {"presetId", (preset != nullptr ? preset->name : presetId)}});
         }
 
         if (slot != nullptr)
         {
             // The slot stays, with any keys and DAW automation, for a later learn to fill again.
             commands.ClearAutomationMidiMap(slot->slotId);
-            return "Cleared MIDI mapping for " + slot->label;
+            return Tr("midi.clearedMidiMappingFor", {{"label", slot->label}});
         }
 
         return {};
@@ -603,8 +602,7 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
     {
         if (CountPresetSlots(automation.slots, presetId) >= automation.maxPresetSlots)
         {
-            return "MIDI Learn unavailable: this preset already has " + std::to_string(automation.maxPresetSlots) +
-                   " mappings";
+            return Tr("midi.midiLearnUnavailableThisPreset", {{"maxPresetSlots", automation.maxPresetSlots}});
         }
 
         slotId = NextPresetSlotId(automation.slots);
@@ -620,8 +618,7 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
     {
         if (CountCustomSlots(automation.slots) >= automation.maxCustomSlots)
         {
-            return "MIDI Learn unavailable: all " + std::to_string(automation.maxCustomSlots) +
-                   " custom slots are in use";
+            return Tr("midi.midiLearnUnavailableAllCustom", {{"maxCustomSlots", automation.maxCustomSlots}});
         }
 
         slotId = NextCustomSlotId(automation.slots);
@@ -679,24 +676,24 @@ std::string DeriveSlotLabel(const ClientState& state, const std::string& address
 
         if (param == "enabled")
         {
-            return effect + ": On/Off";
+            return Tr("midi.onOff", {{"effectLabel", effect}});
         }
 
         if (param == "bypassed" || param == "bypass")
         {
-            return effect + ": Bypass";
+            return Tr("midi.bypass", {{"effectLabel", effect}});
         }
 
         const bool routing = type == "input" || type == "output";
         const auto* info = routing ? nullptr : state.FindEffectType(type);
         const auto* p = info != nullptr ? info->FindParam(param) : nullptr;
-        const std::string paramName = routing && param == "gainDb"       ? "Gain"
+        const std::string paramName = routing && param == "gainDb"       ? Tr("common.gain2")
                                       : p != nullptr && !p->name.empty() ? p->name
                                                                          : param;
         return effect + ": " + paramName;
     }
 
-    return "Custom";
+    return Tr("common.custom");
 }
 
 bool ShowsTestButton(const AutomationState& automation, const AutomationSlotInfo& slot)
@@ -728,17 +725,17 @@ std::vector<AutomationTargetOption> BuildTargetOptions(const ClientState& state)
 
     for (const auto& entry : state.automation.registry)
     {
-        const std::string group = entry.address.rfind("global.", 0) == 0    ? "Global"
-                                  : entry.address.rfind("setlist.", 0) == 0 ? "Setlist"
-                                  : entry.address.rfind("preset.", 0) == 0  ? "Presets"
-                                                                            : "Other";
+        const std::string group = entry.address.rfind("global.", 0) == 0    ? Tr("midi.global")
+                                  : entry.address.rfind("setlist.", 0) == 0 ? Tr("common.setlist")
+                                  : entry.address.rfind("preset.", 0) == 0  ? Tr("common.presets")
+                                                                            : Tr("common.other");
         options.push_back({entry.address, entry.label, group});
     }
 
-    for (const auto& routing : kRoutingNodes)
+    for (const auto& routing : RoutingNodes())
     {
-        options.push_back(
-            {std::string("node.") + routing.type + ".gainDb", std::string(routing.name) + ": Gain", "Signal Chain"});
+        options.push_back({std::string("node.") + routing.first + ".gainDb",
+                           Tr("midi.gain", {{"name", std::string(routing.second)}}), Tr("common.signalChain")});
     }
 
     // As the web UI's picker: every effect the catalog offers with parameters, by category.
@@ -766,12 +763,12 @@ std::vector<AutomationTargetOption> BuildTargetOptions(const ClientState& state)
 
     for (const auto* info : effects)
     {
-        const std::string group = info->category.empty() ? "Effects" : info->category;
+        const std::string group = info->category.empty() ? Tr("common.effects") : info->category;
         const std::string name = info->name.empty() ? info->type : info->name;
         // Both senses of on/off, as the web UI offers them: "enabled" turns the effect on with
         // a high value, "bypassed" turns it off.
-        options.push_back({"node." + info->type + ".enabled", name + ": On/Off", group});
-        options.push_back({"node." + info->type + ".bypassed", name + ": Bypass", group});
+        options.push_back({"node." + info->type + ".enabled", Tr("midi.onOff", {{"effectLabel", name}}), group});
+        options.push_back({"node." + info->type + ".bypassed", Tr("midi.bypass", {{"effectLabel", name}}), group});
 
         for (const auto& param : info->parameters)
         {
@@ -792,7 +789,7 @@ std::vector<AutomationTargetOption> WithCurrentTargetOption(std::vector<Automati
         return options;
     }
 
-    options.insert(options.begin(), {address, label, "Current"});
+    options.insert(options.begin(), {address, label, Tr("common.current")});
     return options;
 }
 } // namespace guitarfx::uiclient

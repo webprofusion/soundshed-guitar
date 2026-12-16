@@ -4,6 +4,7 @@
 #include "ui/effects/MultibandPlot.h"
 
 #include "dsp/EffectGuids.h"
+#include "ui/UiText.h"
 #include "ui/effects/ResponsePlot.h"
 #include "ui/input/SystemPreferences.h"
 #include "ui/widgets/ControlSkin.h"
@@ -35,7 +36,13 @@ constexpr double kLevelMaxDb = 0.0;
 constexpr double kDepthFallDbPerSecond = 30.0; // REDUCTION_FALL_DB_PER_SECOND
 const double kMinSplitRatio = std::cbrt(2.0);  // kMinSplitRatio in LinkwitzRileyCrossover.h
 
-const char* const kBandLabels[] = {"Low", "Low Mid", "High Mid", "High"};
+const auto& BandLabels()
+{
+    static const char* const kBandLabels[] = {Tr("common.low"), Tr("common.lowMid"), Tr("common.highMid"),
+                                              Tr("common.high")};
+    return kBandLabels;
+}
+
 const char* const kCrossoverKeys[] = {"crossover1", "crossover2", "crossover3"};
 
 /// The crossovers' ranges and defaults, as MultibandCompressorSupport.h and
@@ -280,9 +287,10 @@ void MultibandPlot::DrawLegend(canvas& cnv, const el::rect& header) const
         float swatchHeight;
     };
 
-    const Item items[] = {{"In", mTheme.PlotSpectrumLine(), 3.0f},
-                          {"Out", mTheme.PlotCurve(), 3.0f},
-                          {mKind == Kind::Compressor ? "Reduction" : "Drive", colours.depthEdge, 6.0f}};
+    const Item items[] = {
+        {Tr("effects.in"), mTheme.PlotSpectrumLine(), 3.0f},
+        {Tr("common.out2"), mTheme.PlotCurve(), 3.0f},
+        {mKind == Kind::Compressor ? Tr("effects.reduction") : Tr("effects.drive"), colours.depthEdge, 6.0f}};
     float x = header.right;
     const float middle = (header.top + header.bottom) / 2.0f;
 
@@ -309,7 +317,7 @@ void MultibandPlot::draw(const el::context& ctx)
     // The EQ plot's card (.eq-visualizer.mb-visualizer): "Bands", the legend, the well.
     DrawControlBox(cnv, b.inset(0.5f, 0.5f), skin.card);
     const auto header = ResponsePlot::CardHeader(mTheme, b);
-    DrawControlText(cnv, "Bands", skin.cardTitle, header, HAlign::Left);
+    DrawControlText(cnv, Tr("effects.bands"), skin.cardTitle, header, HAlign::Left);
     DrawLegend(cnv, header);
     const auto c = Canvas(b);
     DrawControlBox(cnv, c, skin.plot);
@@ -426,10 +434,10 @@ void MultibandPlot::draw(const el::context& ctx)
 
         if (columnWidth > 36.0f)
         {
-            const std::string name = kBandLabels[i];
-            const std::string marked = state.soloed ? name + " \xC2\xB7 Solo"
+            const std::string name = BandLabels()[i];
+            const std::string marked = state.soloed ? Tr("common.solo2", {{"name", name}})
                                        : state.on   ? name
-                                                    : name + " \xC2\xB7 Off";
+                                                    : Tr("common.off2", {{"name", name}});
             const auto& text = el::measure_text(cnv, marked, font).x <= columnWidth - 4.0f ? marked : name;
             FillText(cnv, text, font, Dimmed(state.soloed ? colours.solo : colours.label, alpha),
                      el::rect{centre - columnWidth / 2.0f, top + 3.0f, centre + columnWidth / 2.0f, top + 15.0f},
@@ -731,14 +739,14 @@ AccessInfo MultibandPlot::Describe() const
 {
     AccessInfo info;
     info.role = AccessRole::Slider;
-    info.name = NameOr("Bands");
+    info.name = NameOr(Tr("effects.bands"));
     info.help = "[ and ] choose a crossover. The arrows move it, Shift finely; Delete resets it.";
 
     if (read)
     {
         const int index = std::clamp(mKeyCrossover, 0, 2);
         const double freq = Crossovers(read())[static_cast<std::size_t>(index)];
-        info.value = std::string(kBandLabels[index]) + " / " + kBandLabels[index + 1] + ": " +
+        info.value = std::string(BandLabels()[index]) + " / " + BandLabels()[index + 1] + ": " +
                      guitarfx::uiclient::FormatTaperedValue(freq, "Hz");
         info.units = CrossoverUnits(index);
         info.position = guitarfx::uiclient::UnitsToPosition(*info.units, freq);

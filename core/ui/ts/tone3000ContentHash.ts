@@ -18,6 +18,7 @@ import { chooseContentHashMatch, fetchTone3000Tone, isContentHash, lookupTone300
 import { tone3000ResourceMetadata } from "./tone3000Shared.js";
 import type { LibraryResource } from "./types.js";
 import { findResourceById } from "./utils.js";
+import { tr } from "./i18n.js";
 
 export interface Tone3000ContentHashMatch {
   tone: Tone3000Tone;
@@ -140,21 +141,21 @@ export async function lookUpOnTone3000(
     return;
   }
   button.disabled = true;
-  button.textContent = "Identifying…";
+  button.textContent = tr("common.identifying");
   let matched: { resourceId: string; toneId: string } | undefined;
   try {
     const match = await findTone3000ByContentHash(resource);
     if (!match) {
-      showNotification("Not on Tone3000", `no Tone3000 model has the same ${resourceType === "ir" ? "samples" : "weights"} as "${resource.name}"`);
+      showNotification(tr("tone3000.notOnTone3000"), tr("tone3000.noTone3000ModelHasThe", { what: resourceType === "ir" ? "samples" : "weights", name: resource.name }));
       return;
     }
     applyTone3000Match(resourceType, resource, match);
     matched = { resourceId: resource.id, toneId: String(match.tone.id) };
     const creator = match.tone.user?.username ? ` by ${match.tone.user.username}` : "";
-    const reposts = match.others > 0 ? ` (${match.others} other upload${match.others === 1 ? "" : "s"} share it)` : "";
-    showNotification("Found on Tone3000", `"${match.tone.title}"${creator}${reposts}`);
+    const reposts = match.others > 0 ? tr("tone3000.otherUploadsShareIt", { count: match.others }) : "";
+    showNotification(tr("tone3000.foundOnTone3000"), `"${match.tone.title}"${creator}${reposts}`);
   } catch (error) {
-    showNotification("Could not identify on Tone3000", error instanceof Error ? error.message : String(error));
+    showNotification(tr("tone3000.couldNotIdentifyOnTone3000"), error instanceof Error ? error.message : String(error));
   } finally {
     done(matched);
   }

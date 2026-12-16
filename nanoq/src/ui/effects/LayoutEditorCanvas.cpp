@@ -3,6 +3,7 @@
 
 #include "ui/effects/LayoutEditor.h"
 
+#include "ui/UiText.h"
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/TextDraw.h"
 
@@ -39,7 +40,7 @@ double DesignHeight(const nlohmann::json& draft)
 LayoutEditorCanvas::LayoutEditorCanvas(const Theme& theme, std::weak_ptr<LayoutEditorState> state, Hooks hooks)
     : mTheme(theme), mState(std::move(state)), mHooks(std::move(hooks))
 {
-    AccessName("Layout canvas");
+    AccessName(Tr("layouts.layoutCanvas"));
 }
 
 void LayoutEditorCanvas::SetSubject(Ptr subject, el::extent size)
@@ -306,7 +307,7 @@ void LayoutEditorCanvas::draw(const el::context& ctx)
                                 std::min(box.bottom - 3.0f, box.top + 17.0f)};
             cnv.fill_style(el::rgba(20, 20, 24, 195));
             cnv.fill_round_rect(pill, 3.0f);
-            FillText(cnv, "PWR", Font(Weight::SemiBold).size(9.0f), accent, pill, HAlign::Centre);
+            FillText(cnv, Tr("layouts.pwr"), Font(Weight::SemiBold).size(9.0f), accent, pill, HAlign::Centre);
         }
 
         if (&item == hovered && !(item.ref == st->selected))
@@ -830,12 +831,12 @@ AccessInfo LayoutEditorCanvas::Describe() const
 {
     AccessInfo info;
     info.role = AccessRole::List;
-    info.name = "Layout canvas";
+    info.name = Tr("layouts.layoutCanvas");
 
     if (const auto st = mState.lock())
     {
         const auto name = layout_edit::NameOf(st->draft, st->selected, nullptr);
-        info.value = st->selected.Empty() ? std::string("Canvas") : name.kind + " " + name.name;
+        info.value = st->selected.Empty() ? std::string(Tr("layouts.canvas")) : name.kind + " " + name.name;
     }
 
     return info;

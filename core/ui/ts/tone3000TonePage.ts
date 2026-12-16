@@ -43,6 +43,7 @@ import {
 import { avatarMarkup, creatorButtonMarkup } from "./tone3000Markup.js";
 import { getTone3000HotListRank } from "./tone3000Discover.js";
 import { getImportedTone3000ModelIds, getTone3000ImportStatus } from "./tone3000LibraryStatus.js";
+import { tr, trHtml } from "./i18n.js";
 
 export interface Tone3000TonePageHooks {
   fetchModels(tone: Tone3000Tone): Promise<Tone3000Model[]>;
@@ -102,15 +103,15 @@ function factsMarkup(tone: Tone3000Tone): string {
   const facts: string[] = [`<span class="t3k-fact">${escapeHtml(describeTone3000Contents(tone))}</span>`];
   const rank = getTone3000HotListRank(tone);
   if (rank) {
-    facts.unshift(`<span class="t3k-fact t3k-fact--hot">#${rank} on the hot list</span>`);
+    facts.unshift(`<span class="t3k-fact t3k-fact--hot">${trHtml("tone3000.onTheHotList", { rank })}</span>`);
   }
   const published = describeTone3000Published(tone);
   if (published) {
-    facts.push(`<span class="t3k-fact">Published ${escapeHtml(published)}</span>`);
+    facts.push(`<span class="t3k-fact">${trHtml("common.published", { published: escapeHtml(published) })}</span>`);
   }
   const status = getTone3000ImportStatus(tone).status;
   if (status !== "none") {
-    facts.push(`<span class="t3k-fact t3k-fact--library">${status === "imported" ? "✓ In your library" : "Partly in your library"}</span>`);
+    facts.push(`<span class="t3k-fact t3k-fact--library">${status === "imported" ? "✓ In your library" : trHtml("tone3000.partlyInYourLibrary")}</span>`);
   }
   return facts.join("");
 }
@@ -123,35 +124,35 @@ function actionsMarkup(entry: PageEntry): string {
   const modelCount = entry.models ? entry.models.length : (tone.models_count ?? 0);
   const blend = isTone3000IrTone(tone) || modelCount <= 1
     ? ""
-    : `<button type="button" class="t3k-btn t3k-btn--glass" data-t3k-action="blend"${ready && count ? "" : " disabled"} title="Import the selected models and blend them in one slot">Import &amp; create blend</button>`;
+    : `<button type="button" class="t3k-btn t3k-btn--glass" data-t3k-action="blend"${ready && count ? "" : " disabled"} title="${trHtml("tone3000.importTheSelectedModelsAnd")}">${trHtml("tone3000.importCreateBlend")}</button>`;
   const label = entry.importing
-    ? "Importing…"
+    ? tr("common.importing4")
     : entry.models === null
-      ? "Import"
-      : `Import ${count === 1 ? "1 model" : `${count} models`}`;
+      ? tr("common.import2")
+      : tr("tone3000.import", { count: count === 1 ? "1 model" : `${count} models` });
   const signedIn = isTone3000SignedIn();
   const favorited = signedIn && isTone3000ToneFavorited(tone.id);
   const favPending = signedIn && isTone3000ToneFavoritePending(tone.id);
-  const favTitle = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+  const favTitle = favorited ? tr("tone3000.removeFromTone3000Favourites") : tr("tone3000.addToTone3000Favourites");
   const favButton = signedIn
     ? `<button type="button" class="t3k-btn t3k-btn--glass t3k-btn--favorite${favorited ? " is-active" : ""}"`
       + ` data-t3k-action="favorite"`
       + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
       + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
       + `<span class="t3k-fav-heart" aria-hidden="true">${favorited ? "♥" : "♡"}</span>`
-      + ` ${favorited ? "Favourited" : "Favourite"}</button>`
+      + ` ${favorited ? trHtml("common.favourited") : trHtml("common.favourite")}</button>`
     : "";
   return `
     <button type="button" class="t3k-btn t3k-btn--solid" data-t3k-action="import"${ready && count ? "" : " disabled"}>${escapeHtml(label)}</button>
     ${blend}
     ${favButton}
-    ${sourceUrl ? `<a class="t3k-btn t3k-btn--glass t3k-btn--link" href="${escapeHtml(sourceUrl)}" rel="noopener" title="Open this tone on tone3000.com">Tone3000 <span aria-hidden="true">↗</span></a>` : ""}
+    ${sourceUrl ? `<a class="t3k-btn t3k-btn--glass t3k-btn--link" href="${escapeHtml(sourceUrl)}" rel="noopener" title="${trHtml("tone3000.openThisToneOnTone3000")}">${trHtml("common.tone30002")} <span aria-hidden="true">↗</span></a>` : ""}
     <span class="t3k-page-progress" aria-live="polite">${escapeHtml(entry.progress)}</span>`;
 }
 
 function chipsMarkup(values: string[], gear: string | undefined): string {
   return values.map((value) =>
-    `<button type="button" class="t3k-chip" data-t3k-action="search" data-query="${escapeHtml(value)}" data-gear="${escapeHtml(gear ?? "")}" title="Search for ${escapeHtml(value)}">${escapeHtml(value)}</button>`).join("");
+    `<button type="button" class="t3k-chip" data-t3k-action="search" data-query="${escapeHtml(value)}" data-gear="${escapeHtml(gear ?? "")}" title="${trHtml("common.searchFor", { value: escapeHtml(value) })}">${escapeHtml(value)}</button>`).join("");
 }
 
 function aboutMarkup(entry: PageEntry): string {
@@ -161,26 +162,26 @@ function aboutMarkup(entry: PageEntry): string {
   const makes = (tone.makes ?? []).map((make) => make?.name?.trim() ?? "").filter(Boolean);
   const gear = String(tone.gear ?? "") || undefined;
   return `
-    <section class="t3k-page-about" aria-label="About this tone">
-      <h3>About this tone</h3>
+    <section class="t3k-page-about" aria-label="${trHtml("tone3000.aboutThisTone")}">
+      <h3>${trHtml("tone3000.aboutThisTone")}</h3>
       ${description
         ? `<div class="t3k-page-description${entry.descriptionOpen ? "" : " is-clamped"}">${description}</div>
-           <button type="button" class="t3k-text-btn t3k-page-more" data-t3k-action="description" hidden>${entry.descriptionOpen ? "Show less" : "Show more"}</button>`
-        : `<p class="t3k-page-muted">The creator has not written a description.</p>`}
-      ${makes.length ? `<h4>Captured gear</h4><div class="t3k-chips">${chipsMarkup(makes, gear)}</div>` : ""}
-      ${tags.length ? `<h4>Tags</h4><div class="t3k-chips">${chipsMarkup(tags, gear)}</div>` : ""}
+           <button type="button" class="t3k-text-btn t3k-page-more" data-t3k-action="description" hidden>${entry.descriptionOpen ? trHtml("common.showLess") : trHtml("common.showMore")}</button>`
+        : `<p class="t3k-page-muted">${trHtml("tone3000.theCreatorHasNotWritten")}</p>`}
+      ${makes.length ? `<h4>${trHtml("common.capturedGear")}</h4><div class="t3k-chips">${chipsMarkup(makes, gear)}</div>` : ""}
+      ${tags.length ? `<h4>${trHtml("common.tags")}</h4><div class="t3k-chips">${chipsMarkup(tags, gear)}</div>` : ""}
     </section>`;
 }
 
 function modelRowsMarkup(entry: PageEntry): string {
   if (entry.modelsError) {
-    return `<p class="t3k-page-muted">Models could not be loaded: ${escapeHtml(entry.modelsError)}</p>`;
+    return `<p class="t3k-page-muted">${trHtml("tone3000.modelsCouldNotBeLoaded", { modelsError: escapeHtml(entry.modelsError) })}</p>`;
   }
   if (entry.models === null) {
-    return `<p class="t3k-page-muted">Loading models…</p>`;
+    return `<p class="t3k-page-muted">${trHtml("common.loadingModels2")}</p>`;
   }
   if (!entry.models.length) {
-    return `<p class="t3k-page-muted">This tone has no models to import.</p>`;
+    return `<p class="t3k-page-muted">${trHtml("tone3000.thisToneHasNoModels")}</p>`;
   }
   const imported = getImportedTone3000ModelIds(entry.tone);
   const allowSimilar = Boolean(hooks?.findSimilarModel) && !isTone3000IrTone(entry.tone);
@@ -189,7 +190,7 @@ function modelRowsMarkup(entry: PageEntry): string {
     const architecture = model.architecture_version === "2" ? "A2" : model.architecture_version === "1" ? "A1" : "";
     const facts = [architecture, model.size && model.size !== "custom" ? model.size : ""].filter(Boolean).join(" · ");
     const similarBtn = allowSimilar && model.architecture_version === "2"
-      ? `<button type="button" class="t3k-text-btn t3k-model-similar-btn" data-t3k-action="similar-model" data-model-id="${escapeHtml(id)}" title="Find similar A2 captures using Tone2Vec">Find similar</button>`
+      ? `<button type="button" class="t3k-text-btn t3k-model-similar-btn" data-t3k-action="similar-model" data-model-id="${escapeHtml(id)}" title="${trHtml("tone3000.findSimilarA2CapturesUsing")}">${trHtml("common.findSimilar")}</button>`
       : "";
     return `
       <li class="t3k-model-row" data-resource-drag-item="true" data-model-id="${escapeHtml(id)}">
@@ -197,7 +198,7 @@ function modelRowsMarkup(entry: PageEntry): string {
           <input type="checkbox" class="t3k-model-select" data-model-id="${escapeHtml(id)}"${entry.selected.has(id) ? " checked" : ""}${entry.importing ? " disabled" : ""} />
           <span class="t3k-model-name">${escapeHtml(model.name || id)}</span>
           ${facts ? `<span class="t3k-model-facts">${escapeHtml(facts)}</span>` : ""}
-          ${imported.has(id) ? `<span class="t3k-model-owned" title="Already in your library">✓</span>` : ""}
+          ${imported.has(id) ? `<span class="t3k-model-owned" title="${trHtml("tone3000.alreadyInYourLibrary")}">✓</span>` : ""}
         </label>
         ${similarBtn}
       </li>`;
@@ -208,12 +209,12 @@ function modelsMarkup(entry: PageEntry): string {
   const total = entry.models?.length ?? 0;
   const ir = isTone3000IrTone(entry.tone);
   return `
-    <section class="t3k-page-models" aria-label="${ir ? "IRs" : "Models"}">
+    <section class="t3k-page-models" aria-label="${ir ? trHtml("common.irs") : trHtml("common.models")}">
       <header class="t3k-page-models-head">
-        <h3>${ir ? "IRs" : "Models"}${total ? ` <span>${entry.selected.size} of ${total} selected</span>` : ""}</h3>
+        <h3>${ir ? trHtml("common.irs") : trHtml("common.models")}${total ? ` <span>${trHtml("common.ofSelected", { count: entry.selected.size, total })}</span>` : ""}</h3>
         ${total > 1 ? `<div class="t3k-page-models-select">
-          <button type="button" class="t3k-text-btn" data-t3k-action="select-all"${entry.importing ? " disabled" : ""}>All</button>
-          <button type="button" class="t3k-text-btn" data-t3k-action="select-none"${entry.importing ? " disabled" : ""}>None</button>
+          <button type="button" class="t3k-text-btn" data-t3k-action="select-all"${entry.importing ? " disabled" : ""}>${trHtml("common.all")}</button>
+          <button type="button" class="t3k-text-btn" data-t3k-action="select-none"${entry.importing ? " disabled" : ""}>${trHtml("common.none")}</button>
         </div>` : ""}
       </header>
       <div class="t3k-page-model-body">${modelRowsMarkup(entry)}</div>
@@ -227,23 +228,23 @@ function rowShellMarkup(kind: RowKind, entry: PageEntry): string {
     if (!username) return "";
     const label = getTone3000CreatorLabel(tone.user);
     return `
-      <section class="t3k-page-row" data-row="creator" aria-label="More from ${escapeHtml(label)}">
+      <section class="t3k-page-row" data-row="creator" aria-label="${trHtml("common.moreFrom", { label: escapeHtml(label) })}">
         <header class="t3k-section-head">
-          <div class="t3k-page-row-title">${avatarMarkup(tone.user, "sm")}<h4>More from ${escapeHtml(label)}</h4></div>
-          <button type="button" class="t3k-text-btn" data-t3k-action="creator" data-username="${escapeHtml(username)}" data-label="${escapeHtml(label)}">See all →</button>
+          <div class="t3k-page-row-title">${avatarMarkup(tone.user, "sm")}<h4>${trHtml("common.moreFrom", { label: escapeHtml(label) })}</h4></div>
+          <button type="button" class="t3k-text-btn" data-t3k-action="creator" data-username="${escapeHtml(username)}" data-label="${escapeHtml(label)}">${trHtml("common.seeAll")}</button>
         </header>
-        <div class="t3k-poster-strip" data-row-body="creator"><p class="t3k-page-muted">Loading…</p></div>
+        <div class="t3k-poster-strip" data-row-body="creator"><p class="t3k-page-muted">${trHtml("common.loading")}</p></div>
       </section>`;
   }
   const similar = pickTone3000SimilarSearch(tone);
   if (!similar) return "";
   return `
-    <section class="t3k-page-row" data-row="similar" aria-label="Similar tones">
+    <section class="t3k-page-row" data-row="similar" aria-label="${trHtml("common.similarTones")}">
       <header class="t3k-section-head">
-        <div class="t3k-page-row-title"><h4>Similar tones</h4><span class="t3k-page-row-sub">${escapeHtml(similar.label)}</span></div>
-        <button type="button" class="t3k-text-btn" data-t3k-action="search" data-query="${escapeHtml(similar.query)}" data-gear="${escapeHtml(String(tone.gear ?? ""))}">See all →</button>
+        <div class="t3k-page-row-title"><h4>${trHtml("common.similarTones")}</h4><span class="t3k-page-row-sub">${escapeHtml(similar.label)}</span></div>
+        <button type="button" class="t3k-text-btn" data-t3k-action="search" data-query="${escapeHtml(similar.query)}" data-gear="${escapeHtml(String(tone.gear ?? ""))}">${trHtml("common.seeAll")}</button>
       </header>
-      <div class="t3k-poster-strip" data-row-body="similar"><p class="t3k-page-muted">Loading…</p></div>
+      <div class="t3k-poster-strip" data-row-body="similar"><p class="t3k-page-muted">${trHtml("common.loading")}</p></div>
     </section>`;
 }
 
@@ -252,8 +253,8 @@ function posterMarkup(tone: Tone3000Tone): string {
   return `
     <button type="button" class="t3k-poster" data-t3k-action="tone" data-tone-id="${escapeHtml(String(tone.id))}" title="${escapeHtml(tone.title ?? "")}">
       ${pictureMarkup(tone, "t3k-poster-art")}
-      ${owned ? `<span class="t3k-poster-owned" title="In your library">✓</span>` : ""}
-      <span class="t3k-poster-title">${escapeHtml(tone.title?.trim() || "Untitled tone")}</span>
+      ${owned ? `<span class="t3k-poster-owned" title="${trHtml("library.inYourLibrary")}">✓</span>` : ""}
+      <span class="t3k-poster-title">${escapeHtml(tone.title?.trim() || tr("common.untitledTone2"))}</span>
       <span class="t3k-poster-meta">${escapeHtml(describeTone3000Gear(tone.gear))} · <span aria-hidden="true">↓</span> ${formatTone3000CompactCount(tone.downloads_count)}</span>
     </button>`;
 }
@@ -262,7 +263,7 @@ function pageMarkup(entry: PageEntry): string {
   const tone = entry.tone;
   const picture = getTone3000ImageUrl(tone);
   const previous = stack[stack.length - 2];
-  const back = previous ? `Back to ${previous.tone.title?.trim() || "the last tone"}` : hooks?.backLabel() ?? "Back";
+  const back = previous ? tr("common.backTo", { cleanCurrent: previous.tone.title?.trim() || "the last tone" }) : hooks?.backLabel() ?? "Back";
   const format = isTone3000IrTone(tone) ? "IR" : "NAM";
   return `
     <div class="t3k-page-bar">
@@ -274,12 +275,12 @@ function pageMarkup(entry: PageEntry): string {
         ${pictureMarkup(tone, "t3k-page-cover")}
         <div class="t3k-page-head">
           <div class="t3k-eyebrow">${escapeHtml(describeTone3000Gear(tone.gear))} · ${format}</div>
-          <h2 class="t3k-page-title">${escapeHtml(tone.title?.trim() || "Untitled tone")}</h2>
-          <div class="t3k-hero-by">${avatarMarkup(tone.user, "sm")}<span>by</span>${creatorButtonMarkup(tone.user, "t3k-hero-creator")}</div>
+          <h2 class="t3k-page-title">${escapeHtml(tone.title?.trim() || tr("common.untitledTone2"))}</h2>
+          <div class="t3k-hero-by">${avatarMarkup(tone.user, "sm")}<span>${trHtml("tone3000.by")}</span>${creatorButtonMarkup(tone.user, "t3k-hero-creator")}</div>
           <div class="t3k-page-facts">${factsMarkup(tone)}</div>
           <div class="t3k-hero-stats">
-            <span><span aria-hidden="true">↓</span> <strong>${(tone.downloads_count ?? 0).toLocaleString()}</strong> downloads</span>
-            <span><span aria-hidden="true">♥</span> <strong>${(tone.favorites_count ?? 0).toLocaleString()}</strong> favourites</span>
+            <span><span aria-hidden="true">↓</span> <strong>${(tone.downloads_count ?? 0).toLocaleString()}</strong> ${trHtml("tone3000.downloads")}</span>
+            <span><span aria-hidden="true">♥</span> <strong>${(tone.favorites_count ?? 0).toLocaleString()}</strong> ${trHtml("tone3000.favourites")}</span>
           </div>
           <div class="t3k-page-actions">${actionsMarkup(entry)}</div>
         </div>
@@ -316,8 +317,8 @@ function renderLive(): void {
   const stats = root.querySelector(".t3k-hero-stats");
   if (stats) {
     stats.innerHTML = `
-      <span><span aria-hidden="true">↓</span> <strong>${(entry.tone.downloads_count ?? 0).toLocaleString()}</strong> downloads</span>
-      <span><span aria-hidden="true">♥</span> <strong>${(entry.tone.favorites_count ?? 0).toLocaleString()}</strong> favourites</span>`;
+      <span><span aria-hidden="true">↓</span> <strong>${(entry.tone.downloads_count ?? 0).toLocaleString()}</strong> ${trHtml("tone3000.downloads")}</span>
+      <span><span aria-hidden="true">♥</span> <strong>${(entry.tone.favorites_count ?? 0).toLocaleString()}</strong> ${trHtml("tone3000.favourites")}</span>`;
   }
   const facts = root.querySelector(".t3k-page-facts");
   if (facts) facts.innerHTML = factsMarkup(entry.tone);
@@ -370,7 +371,7 @@ async function loadRow(kind: RowKind, entry: PageEntry): Promise<void> {
     const others = tones.filter((tone) => String(tone.id) !== String(entry.tone.id) && isLoadableTone3000Tone(tone)).slice(0, ROW_SIZE);
     renderRow(kind, others.length
       ? others.map(posterMarkup).join("")
-      : `<p class="t3k-page-muted">${kind === "creator" ? "Nothing else from this creator yet." : "Nothing similar found."}</p>`);
+      : `<p class="t3k-page-muted">${kind === "creator" ? trHtml("tone3000.nothingElseFromThisCreator") : trHtml("tone3000.nothingSimilarFound")}</p>`);
   };
 
   const cached = getCachedTone3000Row(request.key);
@@ -382,12 +383,12 @@ async function loadRow(kind: RowKind, entry: PageEntry): Promise<void> {
   try {
     await ensureTone3000Session();
     if (!isTone3000AuthReady()) {
-      if (current() === entry) renderRow(kind, `<p class="t3k-page-muted">Add a Tone3000 API key in Settings to see more.</p>`);
+      if (current() === entry) renderRow(kind, `<p class="t3k-page-muted">${trHtml("tone3000.addATone3000ApiKeyInSettings")}</p>`);
       return;
     }
     const response = await tone3000AuthenticatedFetch(buildTone3000SearchUrl(request.params));
     if (!response.ok) {
-      throw new Error(`Tone3000 answered ${response.status}`);
+      throw new Error(tr("common.tone3000Answered", { status: response.status }));
     }
     const tones = extractTone3000Tones(await response.json());
     backfillTone3000ResourceImages(tones);
@@ -396,7 +397,7 @@ async function loadRow(kind: RowKind, entry: PageEntry): Promise<void> {
   } catch (error) {
     if (current() !== entry) return;
     const message = error instanceof Error ? error.message : String(error);
-    renderRow(kind, `<p class="t3k-page-muted">Could not load these (${escapeHtml(message)}).</p>`);
+    renderRow(kind, `<p class="t3k-page-muted">${trHtml("tone3000.couldNotLoadThese", { message: escapeHtml(message) })}</p>`);
   }
 }
 
@@ -447,24 +448,24 @@ async function importSelected(createBlend: boolean): Promise<void> {
   }
   const models = entry.models.filter((model) => entry.selected.has(String(model.id)));
   if (!models.length) {
-    showNotification("Nothing to import", "Select at least one model.");
+    showNotification(tr("tone3000.nothingToImport"), tr("tone3000.selectAtLeastOneModel"));
     return;
   }
   entry.importing = true;
-  entry.progress = "Preparing…";
+  entry.progress = tr("common.preparing");
   renderLive();
   try {
     await hooks.importModels(entry.tone, models, createBlend, (done, total) => {
-      entry.progress = `Importing ${done} of ${total}…`;
+      entry.progress = tr("common.importingOf2", { done, total });
       if (current() === entry) {
         const progress = root?.querySelector(".t3k-page-progress");
         if (progress) progress.textContent = entry.progress;
       }
     });
-    entry.progress = models.length === 1 ? "Imported 1 model." : `Imported ${models.length} models.`;
+    entry.progress = models.length === 1 ? tr("tone3000.imported1Model") : tr("common.importedModels", { count: models.length });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    showNotification("Import failed", message);
+    showNotification(tr("common.importFailed"), message);
     entry.progress = "";
   } finally {
     entry.importing = false;
@@ -582,7 +583,7 @@ function handleClick(event: MouseEvent): void {
     case "description": {
       entry.descriptionOpen = !entry.descriptionOpen;
       root?.querySelector(".t3k-page-description")?.classList.toggle("is-clamped", !entry.descriptionOpen);
-      target.textContent = entry.descriptionOpen ? "Show less" : "Show more";
+      target.textContent = entry.descriptionOpen ? tr("common.showLess") : tr("common.showMore");
       break;
     }
     case "creator":
@@ -670,7 +671,7 @@ export function initTone3000TonePage(element: HTMLElement, pageHooks: Tone3000To
     const actions = root?.querySelector(".t3k-page-actions");
     if (actions) actions.innerHTML = actionsMarkup(entry);
     const count = root?.querySelector(".t3k-page-models-head h3 span");
-    if (count) count.textContent = `${entry.selected.size} of ${entry.models?.length ?? 0} selected`;
+    if (count) count.textContent = tr("common.ofSelected", { count: entry.selected.size, total: entry.models?.length ?? 0 });
   });
   root.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && current()) {

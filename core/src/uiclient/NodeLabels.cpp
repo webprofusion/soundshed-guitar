@@ -7,6 +7,7 @@
 #include "dsp/EffectGuids.h"
 #include "dsp/FiniteCheck.h"
 #include "uiclient/ChainLayout.h"
+#include "uiclient/Strings.h"
 #include "util/PathEncoding.h"
 
 #include <algorithm>
@@ -93,12 +94,12 @@ std::string NodeDisplayName(const ClientState& state, const GraphNode& node)
 {
     if (node.id == kInputNodeId || node.type == kNodeTypeInput)
     {
-        return "Input";
+        return Tr("common.input");
     }
 
     if (node.id == kOutputNodeId || node.type == kNodeTypeOutput)
     {
-        return "Output";
+        return Tr("common.output");
     }
 
     // A name the user gave the node comes first, as the web UI's getNodeUserTitle.
@@ -136,12 +137,12 @@ std::string NodeDisplayName(const ClientState& state, const GraphNode& node)
 
     if (IsSplitterType(node.type))
     {
-        return "Split";
+        return Tr("common.split");
     }
 
     if (IsMixerType(node.type))
     {
-        return "Mix";
+        return Tr("common.mix");
     }
 
     if (typeInfo != nullptr && !typeInfo->name.empty())
@@ -190,7 +191,7 @@ std::string NodeArchitectureBadge(const ClientState& state, const GraphNode& nod
 
             if (raw == "custom")
             {
-                return "Custom";
+                return Tr("common.custom");
             }
         }
     }

@@ -9,6 +9,7 @@ import { apiFetch } from "./api.js";
 import { element } from "./dom.js";
 import { TONE_SHARING_PUBLISH_CONSENT_VERSION, storageKeys, toneSharingState } from "./state.js";
 import type { ShareConsentStatus } from "./types.js";
+import { tr } from "../i18n.js";
 
 export function getLocalPublishConsent(): { version: number; acceptedAt: string; userId?: string } | null {
   const raw = uiState.appSettings?.[storageKeys.publishConsent];
@@ -65,7 +66,7 @@ export async function promptForShareConsent(): Promise<boolean> {
   const closeButton = element<HTMLButtonElement>("tone-sharing-consent-close");
   const status = element<HTMLElement>("tone-sharing-consent-status");
   if (!modal || !checkbox || !acceptButton || !cancelButton || !closeButton || !status) {
-    throw new Error("Tone sharing consent modal is not available");
+    throw new Error(tr("toneSharing.toneSharingConsentModalIs"));
   }
 
   if (shareConsentResolve) {
@@ -96,7 +97,7 @@ export async function promptForShareConsent(): Promise<boolean> {
 
 export async function ensurePublishConsent(): Promise<void> {
   if (!toneSharingState.user) {
-    throw new Error("Sign in first.");
+    throw new Error(tr("toneSharing.signInFirst"));
   }
 
   const remote = await apiFetch<ShareConsentStatus>("/share-consent/status");
@@ -114,7 +115,7 @@ export async function ensurePublishConsent(): Promise<void> {
 
   const accepted = await promptForShareConsent();
   if (!accepted) {
-    throw new Error("Tone sharing consent is required before publishing.");
+    throw new Error(tr("toneSharing.toneSharingConsentIsRequired"));
   }
 
   const stored = await apiFetch<ShareConsentStatus>("/share-consent/accept", {

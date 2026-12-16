@@ -13,6 +13,7 @@
 #include "Paths.h"
 #include "WebView.h"
 
+#include "ui/UiText.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/input/Focus.h"
 #include "ui/performance/MetronomeWidgets.h"
@@ -319,8 +320,8 @@ class PracticeWave final : public el::element, public Drawn, public Focusable
 
         if (!HasAudio())
         {
-            FillText(cnv, "Drop a WAV, AIFF, or MP3 file here, or use Browse File...",
-                     Font(Weight::Regular).size(12.0f), mTheme.TextMuted(), b, HAlign::Centre);
+            FillText(cnv, Tr("practice.dropAWavAiffOr"), Font(Weight::Regular).size(12.0f), mTheme.TextMuted(), b,
+                     HAlign::Centre);
             return;
         }
 
@@ -601,8 +602,8 @@ class PracticeWave final : public el::element, public Drawn, public Focusable
     {
         AccessInfo info;
         info.role = AccessRole::Slider;
-        info.name = NameOr("Waveform");
-        info.value = mKeyEdge == 0 ? "Start" : "End";
+        info.name = NameOr(Tr("practice.waveform"));
+        info.value = mKeyEdge == 0 ? Tr("common.start") : Tr("common.end");
         return info;
     }
 
@@ -1128,22 +1129,22 @@ Ptr Shell::BuildPracticeTool(float width)
     const auto selected = std::find_if(projects.begin(), projects.end(), [&tool](const practice::Project& p) {
         return p.id == tool.SelectedProjectId();
     });
-    auto title = std::make_shared<Text>(mTheme, "Practice Tool", 15.0f, Weight::SemiBold);
+    auto title = std::make_shared<Text>(mTheme, Tr("common.practiceTool"), 15.0f, Weight::SemiBold);
     title->Colour(mTheme.Text());
     auto projectButton = std::make_shared<PickerField>(mTheme, mIcons);
     projectButton->Set(selected != projects.end() ? selected->name
-                       : projects.empty()         ? std::string("No saved projects")
-                                                  : std::string("Saved projects"));
-    projectButton->AccessName("Saved projects");
+                       : projects.empty()         ? std::string(Tr("jam.noSavedProjects"))
+                                                  : std::string(Tr("common.savedProjects")));
+    projectButton->AccessName(Tr("common.savedProjects"));
     projectButton->Enabled(!projects.empty());
     projectButton->onClick = [this, b = projectButton.get()] { OpenPracticeProjects(b->Bounds()); };
     auto remove = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    remove->Size(64, 30).Label("Delete", 11.0f).Disabled(selected == projects.end());
-    remove->Tooltip("Delete the selected project");
+    remove->Size(64, 30).Label(Tr("common.delete"), 11.0f).Disabled(selected == projects.end());
+    remove->Tooltip(Tr("jam.deleteTheSelectedProject"));
     remove->onClick = [this] { DeletePracticeProject(); };
 
     // The name follows the project picked, and keeps what is typed while the section rebuilds.
-    auto nameField = field(mPracticeNameBox, mPracticeNameField, "Project name");
+    auto nameField = field(mPracticeNameBox, mPracticeNameField, Tr("common.projectName"));
     const std::string shownFor = selected != projects.end() ? selected->id : std::string();
 
     if (mPracticeNameFor != shownFor && !mPracticeNameBox->is_focus())
@@ -1156,16 +1157,16 @@ Ptr Shell::BuildPracticeTool(float width)
         SavePracticeProject();
         return true;
     };
-    auto withPreset = std::make_shared<CheckBox>(mTheme, "Preset", 11.5f);
+    auto withPreset = std::make_shared<CheckBox>(mTheme, Tr("common.preset"), 11.5f);
     withPreset->Set(mPracticeIncludePreset && !mState.activePresetId.empty());
     withPreset->Enabled(!mState.activePresetId.empty());
-    withPreset->Tooltip("Also save the currently selected preset, and reload it with the project");
+    withPreset->Tooltip(Tr("jam.alsoSaveTheCurrentlySelected"));
     withPreset->onClick = [this] {
         mPracticeIncludePreset = !mPracticeIncludePreset;
         Mark(kPage);
     };
     auto save = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    save->Size(64, 30).Label("Save", 11.0f);
+    save->Size(64, 30).Label(Tr("common.save"), 11.0f);
     // Save waits for a track and a name, as the web's.
     mLive.Bind(
         save,
@@ -1208,17 +1209,17 @@ Ptr Shell::BuildPracticeTool(float width)
 
         if (!p.youtubeVideoId.empty() && p.filePath.empty())
         {
-            hint = "YouTube: " + (p.youtubeTitle.empty() ? p.youtubeVideoId : p.youtubeTitle);
+            hint = Tr("practice.youtube", {{"videoId", (p.youtubeTitle.empty() ? p.youtubeVideoId : p.youtubeTitle)}});
         }
 
         if (p.kept.contains("tab") && p.kept["tab"].is_object())
         {
-            hint += " \xC2\xB7 tab \"" + p.kept["tab"].value("fileName", std::string("tab")) + "\"";
+            hint += Tr("practice.tab2", {{"kept", p.kept["tab"].value("fileName", std::string("tab"))}});
         }
 
         if (!p.presetName.empty())
         {
-            hint += " \xC2\xB7 preset \"" + p.presetName + "\"";
+            hint += Tr("practice.preset2", {{"presetName", p.presetName}});
         }
         else if (!p.presetId.empty())
         {
@@ -1227,13 +1228,11 @@ Ptr Shell::BuildPracticeTool(float width)
     }
     else if (projects.empty())
     {
-        hint = hasAudio ? "Save the loaded track, its loops and the Volume/Balance/Speed/Pitch settings as a project "
-                          "you can recall later."
-                        : "Load a track to save it, its loops and its settings as a project.";
+        hint = hasAudio ? Tr("practice.saveTheLoadedTrackIts") : Tr("practice.loadATrackToSave");
     }
     else
     {
-        hint = "Pick a saved project to load it, or save the current one under the name shown.";
+        hint = Tr("practice.pickASavedProjectTo");
     }
 
     body.push_back(VGap(6));
@@ -1243,7 +1242,7 @@ Ptr Shell::BuildPracticeTool(float width)
     // ── The waveform, with the file, + Add Loop and Browse over its top corners ──
     auto wave = std::make_shared<PracticeWave>(mTheme);
     wave->Track(track.peaksL, track.peaksR, track.durationSec);
-    wave->AccessName("Waveform");
+    wave->AccessName(Tr("practice.waveform"));
     wave->onSeek = [this](double seconds) { mPractice->ClickAt(seconds); };
     wave->onSweepOutside = [this] { mPractice->ReleaseActiveLoop(); };
     wave->onRange = [this](double start, double end, bool done) { mPractice->SetRange(start, end, done); };
@@ -1268,12 +1267,12 @@ Ptr Shell::BuildPracticeTool(float width)
         });
     mLive.Bind(wave, [this] { return mPracticeDragOver; }, [](PracticeWave& w, bool over) { w.DragOver(over); });
 
-    auto fileBadge =
-        std::make_shared<Text>(mTheme, hasAudio ? track.title : std::string("No file loaded"), 11.0f, Weight::Medium);
+    auto fileBadge = std::make_shared<Text>(mTheme, hasAudio ? track.title : std::string(Tr("jam.noFileLoaded")), 11.0f,
+                                            Weight::Medium);
     fileBadge->Colour(hasAudio ? mTheme.Text() : mTheme.TextSecondary());
 
     auto browse = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    browse->Size(104, 26).Label("Browse File...", 11.0f);
+    browse->Size(104, 26).Label(Tr("common.browseFile"), 11.0f);
     browse->onClick = [this] {
         // A new track resets the faders: ask first when one is loaded.
         if (!mPractice->HasAudio())
@@ -1282,9 +1281,8 @@ Ptr Shell::BuildPracticeTool(float width)
             return;
         }
 
-        OpenConfirm("Load a new file",
-                    "Volume, Balance, Speed and Pitch go back to their defaults. Save a project first to keep them.",
-                    "Load New File", [this] { mPractice->Browse(); });
+        OpenConfirm(Tr("practice.loadANewFile"), Tr("practice.volumeBalanceSpeedAndPitch"), Tr("practice.loadNewFile"),
+                    [this] { mPractice->Browse(); });
     };
     std::vector<Ptr> overlay{
         Rounded(mTheme.Pick(el::rgba(10, 14, 24, 165), el::rgba(255, 255, 255, 225)), 11.0f,
@@ -1294,7 +1292,7 @@ Ptr Shell::BuildPracticeTool(float width)
     if (hasAudio && tool.Candidate() && !tool.ActiveLoop())
     {
         auto add = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Accent);
-        add->Size(90, 26).Label("+ Add Loop", 11.0f);
+        add->Size(90, 26).Label(Tr("common.addLoop"), 11.0f);
         add->onClick = [this] {
             const auto id = mPractice->AddLoop();
 
@@ -1317,19 +1315,19 @@ Ptr Shell::BuildPracticeTool(float width)
         auto playHero = std::make_shared<metronome::RoundButton>(mTheme, mIcons, 38.0f, "");
         playHero->Icon(track.playing ? "ui-pause" : "ui-play");
         playHero->Enabled(hasAudio);
-        playHero->AccessName(track.playing ? "Pause" : "Play");
+        playHero->AccessName(track.playing ? Tr("common.pause") : Tr("common.play"));
         playHero->onClick = [this] { mPractice->PlayPause(); };
 
         auto stopBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-stop", IconButton::Look::Boxed);
         stopBtn->Size(30, 30).IconSize(12).Disabled(!hasAudio);
-        stopBtn->AccessName("Stop");
-        stopBtn->Tooltip("Stop");
+        stopBtn->AccessName(Tr("common.stop"));
+        stopBtn->Tooltip(Tr("common.stop"));
         stopBtn->onClick = [this] { mPractice->Stop(); };
 
         auto jumpBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-jump-back", IconButton::Look::Boxed);
         jumpBtn->Size(30, 30).IconSize(12).Disabled(!hasAudio);
-        jumpBtn->AccessName("Jump back");
-        jumpBtn->Tooltip("Jump back to loop start or last click");
+        jumpBtn->AccessName(Tr("common.jumpBack"));
+        jumpBtn->Tooltip(Tr("practice.jumpBackToLoopStart"));
         jumpBtn->onClick = [this] { mPractice->JumpBack(); };
 
         auto clock = std::make_shared<Text>(
@@ -1350,8 +1348,8 @@ Ptr Shell::BuildPracticeTool(float width)
         const bool mixActive = std::abs(faders.gain - 1.0) > 0.005 || std::abs(faders.balance) > 0.005 ||
                                practice::IsEqShaping(tool.GetEq());
         auto mixBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        mixBtn->Size(68, 30).Label(mixActive ? "Mix \xE2\x80\xA2" : "Mix", 11.0f).Lit(mixActive);
-        mixBtn->Tooltip("Backing track Volume, Balance and EQ");
+        mixBtn->Size(68, 30).Label(mixActive ? Tr("practice.mix") : Tr("common.mix"), 11.0f).Lit(mixActive);
+        mixBtn->Tooltip(Tr("jam.backingTrackVolumeBalanceAnd"));
 
         if (mixActive)
         {
@@ -1366,12 +1364,13 @@ Ptr Shell::BuildPracticeTool(float width)
         if (const auto* active = tool.ActiveLoop(); active && hasAudio)
         {
             const auto amber = AmberInk(mTheme);
-            auto status = std::make_shared<Text>(mTheme, "Looping \"" + active->name + "\"", 11.0f, Weight::SemiBold);
+            auto status = std::make_shared<Text>(mTheme, Tr("practice.looping", {{"name", active->name}}), 11.0f,
+                                                 Weight::SemiBold);
             status->Colour(amber).Fixed(true);
             auto clearLoop = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
             clearLoop->Size(20, 20).Label("\xE2\x9C\x95", 10.0f).Ink(amber);
-            clearLoop->AccessName("Exit active loop");
-            clearLoop->Tooltip("Stop looping this section");
+            clearLoop->AccessName(Tr("jam.exitActiveLoop"));
+            clearLoop->Tooltip(Tr("practice.stopLoopingThisSection"));
             clearLoop->onClick = [this] { mPractice->ReleaseActiveLoop(); };
             auto pill =
                 Rounded(AmberTint(mTheme), 12.0f, Pad(8, 3, 4, 3, Row({Middle(status), HGap(4), Middle(clearLoop)})));
@@ -1406,7 +1405,7 @@ Ptr Shell::BuildPracticeTool(float width)
             slider->onEditValue = [this, fader] {
                 const auto& spec = practice::SpecFor(fader);
                 OpenPrompt(spec.label, practice::FormatFader(fader, practice::FaderValue(mPractice->Faders(), fader)),
-                           "Set", {.placeholder = practice::FormatFader(fader, spec.def)},
+                           Tr("common.set"), {.placeholder = practice::FormatFader(fader, spec.def)},
                            [this, fader](const std::string& text) {
                                if (const auto value = practice::ParseFader(fader, text))
                                {
@@ -1414,7 +1413,8 @@ Ptr Shell::BuildPracticeTool(float width)
                                }
                                else
                                {
-                                   ShowToast("Value not set", "\"" + text + "\" is not a value it takes.", true);
+                                   ShowToast(Tr("practice.valueNotSet"),
+                                             Tr("practice.isNotAValueIt", {{"value", text}}), true);
                                }
                            });
             };
@@ -1502,12 +1502,14 @@ Ptr Shell::BuildPracticeTool(float width)
 
         const std::size_t loopCount = tool.Loops().size();
         const std::size_t linkCount = selected != projects.end() ? selected->links.size() : 0;
-        const std::string loopsLabel = loopCount > 0 ? ("Loops (" + std::to_string(loopCount) + ")") : "Loops";
-        const std::string tabLabel = hasTab ? "Tablature \xE2\x80\xA2" : "Tablature";
-        const std::string linksLabel = linkCount > 0 ? ("Links (" + std::to_string(linkCount) + ")") : "Links";
+        const std::string loopsLabel =
+            loopCount > 0 ? (Tr("practice.loops2", {{"loopCount", loopCount}})) : Tr("common.loops");
+        const std::string tabLabel = hasTab ? Tr("practice.tablature") : Tr("common.tablature");
+        const std::string linksLabel =
+            linkCount > 0 ? (Tr("practice.links", {{"linkCount", linkCount}})) : Tr("common.links");
         const bool stemsDot = stemsFeature && (track.stems.status == "ready" || track.stems.status == "separating" ||
                                                track.stems.status == "downloading" || track.smartMetronome.enabled);
-        const std::string stemsLabel = stemsDot ? "Stems & Beat \xE2\x80\xA2" : "Stems & Beat";
+        const std::string stemsLabel = stemsDot ? Tr("practice.stemsBeat") : Tr("common.stemsBeat");
 
         std::vector<Ptr> tabs{makeTab(PracticeSubTab::Loops, loopsLabel, loopCount > 0 ? 96.0f : 76.0f)};
 
@@ -1536,7 +1538,7 @@ Ptr Shell::BuildPracticeTool(float width)
     {
         std::vector<Ptr> loops;
         auto newLoop = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        newLoop->Size(92, 26).Label("+ New Loop", 11.0f).Disabled(!hasAudio);
+        newLoop->Size(92, 26).Label(Tr("common.newLoop"), 11.0f).Disabled(!hasAudio);
         newLoop->onClick = [this] {
             const auto id = mPractice->AddLoop();
 
@@ -1545,17 +1547,16 @@ Ptr Shell::BuildPracticeTool(float width)
                 EditPracticeLoop(id, true);
             }
         };
-        loops.push_back(FixedHeight(
-            26, Row({Middle(hintText("Drag on the waveform to mark a loop, or click a row to focus it.", 11.0f)),
-                     Stretch(), newLoop})));
+        loops.push_back(
+            FixedHeight(26, Row({Middle(hintText(Tr("jam.dragOnTheWaveformTo"), 11.0f)), Stretch(), newLoop})));
         loops.push_back(VGap(8));
 
         if (const auto& deleted = tool.DeletedLoop())
         {
-            auto text = std::make_shared<Text>(mTheme, "Deleted \"" + deleted->name + "\".", 11.0f);
+            auto text = std::make_shared<Text>(mTheme, Tr("practice.deleted", {{"name", deleted->name}}), 11.0f);
             text->Colour(mTheme.TextSecondary());
             auto undo = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-            undo->Size(56, 22).Label("Undo", 10.5f);
+            undo->Size(56, 22).Label(Tr("common.undo"), 10.5f);
             undo->onClick = [this] { mPractice->UndoDelete(); };
             loops.push_back(
                 FixedHeight(28, Rounded(mTheme.Text().opacity(0.05f), 6.0f, Pad(8, 3, 4, 3, Row({text, undo})))));
@@ -1564,13 +1565,11 @@ Ptr Shell::BuildPracticeTool(float width)
 
         if (tool.Loops().empty())
         {
-            loops.push_back(FixedHeight(
-                36, Rounded(mTheme.Text().opacity(0.04f), 8.0f,
-                            Pad(12, 8, 12, 8,
-                                hintText(hasAudio ? "No loops saved for this track yet — drag across the waveform or "
-                                                    "click + New Loop to mark a riff, solo, or section."
-                                                  : "Load a track to mark loops on it.",
-                                         11.0f)))));
+            loops.push_back(FixedHeight(36, Rounded(mTheme.Text().opacity(0.04f), 8.0f,
+                                                    Pad(12, 8, 12, 8,
+                                                        hintText(hasAudio ? Tr("practice.noLoopsSavedForThisTrack")
+                                                                          : Tr("practice.loadATrackToMark"),
+                                                                 11.0f)))));
         }
 
         const double dur = std::max(0.001, track.durationSec);
@@ -1584,7 +1583,7 @@ Ptr Shell::BuildPracticeTool(float width)
 
             auto pick = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
             pick->Size(22, 24).Label(active ? "\xE2\x97\x8F" : "\xE2\x97\x8B", 11.0f);
-            pick->Tooltip(active ? "Active loop: click to deactivate" : "Select loop");
+            pick->Tooltip(active ? Tr("practice.activeLoopClickToDeactivate") : Tr("practice.selectLoop"));
 
             if (active)
             {
@@ -1606,8 +1605,8 @@ Ptr Shell::BuildPracticeTool(float width)
 
             auto erase = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
             erase->Size(24, 24).Label("\xE2\x9C\x95", 10.5f);
-            erase->AccessName("Delete loop");
-            erase->Tooltip("Delete");
+            erase->AccessName(Tr("common.deleteLoop"));
+            erase->Tooltip(Tr("common.delete"));
             erase->onClick = [this, id] {
                 if (mPracticeEditingLoop == id)
                 {
@@ -1623,22 +1622,23 @@ Ptr Shell::BuildPracticeTool(float width)
             {
                 auto names = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
                 names->Size(22, 26).Caret(true);
-                names->AccessName("Song sections");
+                names->AccessName(Tr("practice.songSections"));
                 names->onClick = [this, n = names.get()] { OpenPracticeLoopNames(n->Bounds()); };
                 auto keep = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Accent);
-                keep->Size(48, 24).Label("Done", 10.5f);
+                keep->Size(48, 24).Label(Tr("common.done"), 10.5f);
                 keep->onClick = [this] { CommitPracticeLoopEdit(true); };
                 auto dash = std::make_shared<Text>(mTheme, "\xE2\x80\x93", 11.0f);
                 dash->Colour(mTheme.TextSecondary());
                 auto unit = std::make_shared<Text>(mTheme, "s", 11.0f);
                 unit->Colour(mTheme.TextSecondary());
-                row = Row({Middle(pick), Middle(playLoop), HGap(4),
-                           Stretch(FixedHeight(26, field(mPracticeLoopName, mPracticeLoopNameField, "Loop name"))),
-                           names, HGap(4),
-                           FixedWidth(64, FixedHeight(26, field(mPracticeLoopStart, mPracticeLoopStartField, "0.00"))),
-                           HGap(3), FixedWidth(10, Middle(dash)), HGap(3),
-                           FixedWidth(64, FixedHeight(26, field(mPracticeLoopEnd, mPracticeLoopEndField, "0.00"))),
-                           HGap(3), FixedWidth(10, Middle(unit)), HGap(6), Middle(keep), Middle(erase)});
+                row = Row(
+                    {Middle(pick), Middle(playLoop), HGap(4),
+                     Stretch(FixedHeight(26, field(mPracticeLoopName, mPracticeLoopNameField, Tr("common.loopName")))),
+                     names, HGap(4),
+                     FixedWidth(64, FixedHeight(26, field(mPracticeLoopStart, mPracticeLoopStartField, "0.00"))),
+                     HGap(3), FixedWidth(10, Middle(dash)), HGap(3),
+                     FixedWidth(64, FixedHeight(26, field(mPracticeLoopEnd, mPracticeLoopEndField, "0.00"))), HGap(3),
+                     FixedWidth(10, Middle(unit)), HGap(6), Middle(keep), Middle(erase)});
 
                 if (std::exchange(mPracticeFocusLoopName, false))
                 {
@@ -1693,14 +1693,14 @@ Ptr Shell::BuildPracticeTool(float width)
                 auto mainContent = Col({FixedHeight(20, Row(topInfo)), VGap(4), FixedHeight(3, timeline)});
 
                 auto mainHit = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
-                mainHit->AccessName("Select " + loop.name);
+                mainHit->AccessName(Tr("common.select", {{"name", loop.name}}));
                 mainHit->Size(std::max(80.0f, width - 116.0f), 32);
                 mainHit->onClick = [this, id] { mPractice->SelectLoop(id); };
 
                 auto edit = std::make_shared<IconButton>(mTheme, mIcons, "ui-edit", IconButton::Look::Ghost);
                 edit->Size(24, 24).IconSize(11);
-                edit->AccessName("Edit loop name and time");
-                edit->Tooltip("Edit name/time");
+                edit->AccessName(Tr("practice.editLoopNameAndTime"));
+                edit->Tooltip(Tr("practice.editNameTime"));
                 edit->onClick = [this, id] { EditPracticeLoop(id, true); };
 
                 row = Row({Middle(pick), Middle(playLoop), HGap(6), Stretch(Over(mainContent, mainHit)), HGap(4),
@@ -1718,8 +1718,8 @@ Ptr Shell::BuildPracticeTool(float width)
     else if (mPracticeSubTab == PracticeSubTab::Tab && tabAvailable)
     {
         auto openBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        openBtn->Size(96, 28).Label("Open Tab...", 11.0f);
-        openBtn->Tooltip("Open a Guitar Pro, MusicXML, Capella or alphaTex file");
+        openBtn->Size(96, 28).Label(Tr("common.openTab"), 11.0f);
+        openBtn->Tooltip(Tr("jam.openAGuitarProMusicxml"));
         openBtn->onClick = [this] { mSession.Commands().BrowsePracticeToolTab(); };
 
         std::vector<Ptr> toolbar{openBtn};
@@ -1732,7 +1732,7 @@ Ptr Shell::BuildPracticeTool(float width)
                     (mPracticeTabTrackIdx >= 0 &&
                      static_cast<std::size_t>(mPracticeTabTrackIdx) < mPracticeTabTracks.size())
                         ? mPracticeTabTracks[static_cast<std::size_t>(mPracticeTabTrackIdx)]
-                        : "Track 1";
+                        : Tr("practice.track1");
                 auto trackBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
                 trackBtn->Size(148, 28).Label(trackName, 11.0f).Caret(true);
                 trackBtn->onClick = [this, b = trackBtn.get()] { OpenPracticeTabTrackMenu(b->Bounds()); };
@@ -1740,9 +1740,10 @@ Ptr Shell::BuildPracticeTool(float width)
                 toolbar.push_back(trackBtn);
             }
 
-            const std::string staveLabel = mPracticeTabStaves == "scoretab"
-                                               ? "Notation + Tab"
-                                               : (mPracticeTabStaves == "score" ? "Notation" : "Tab");
+            const std::string staveLabel =
+                mPracticeTabStaves == "scoretab"
+                    ? Tr("common.notationTab")
+                    : (mPracticeTabStaves == "score" ? Tr("common.notation") : Tr("common.tab"));
             auto stavesBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
             stavesBtn->Size(116, 28).Label(staveLabel, 11.0f).Caret(true);
             stavesBtn->onClick = [this, b = stavesBtn.get()] { OpenPracticeTabStavesMenu(b->Bounds()); };
@@ -1756,7 +1757,7 @@ Ptr Shell::BuildPracticeTool(float width)
 
             auto closeBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
             closeBtn->Size(28, 28).Label("\xE2\x9C\x95", 11.0f);
-            closeBtn->Tooltip("Close tablature");
+            closeBtn->Tooltip(Tr("practice.closeTablature"));
             closeBtn->onClick = [this] {
                 mPracticeTabClosed = true;
                 mPracticeTabTracks.clear();
@@ -1791,19 +1792,17 @@ Ptr Shell::BuildPracticeTool(float width)
         {
             (void)EnsurePracticeTabWebView();
             const float tabHeight = std::clamp(ViewSize().y - 430.0f, 340.0f, 520.0f);
-            auto slot = std::make_shared<PracticeTabSlot>(mTheme, tabHeight, "Loading " + track.tab.fileName + "...");
+            auto slot = std::make_shared<PracticeTabSlot>(mTheme, tabHeight,
+                                                          Tr("practice.loading", {{"fileName", track.tab.fileName}}));
             mPracticeTabSlot = slot;
             body.push_back(FixedHeight(tabHeight, slot));
             PushPracticeTabScore();
         }
         else
         {
-            body.push_back(FixedHeight(
-                44, Rounded(mTheme.Text().opacity(0.04f), 8.0f,
-                            Pad(12, 10, 12, 10,
-                                hintText("Open a Guitar Pro (.gp, .gp5, .gpx...), MusicXML, Capella or alphaTex file "
-                                         "to render interactive tablature synced with your backing track.",
-                                         11.0f)))));
+            body.push_back(
+                FixedHeight(44, Rounded(mTheme.Text().opacity(0.04f), 8.0f,
+                                        Pad(12, 10, 12, 10, hintText(Tr("practice.openAGuitarProGp"), 11.0f)))));
         }
     }
     else if (mPracticeSubTab == PracticeSubTab::Stems && stemsFeature)
@@ -1830,7 +1829,7 @@ Ptr Shell::BuildPracticeTool(float width)
         // Smart Metronome block
         auto syncBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         syncBtn->Size(156, 28)
-            .Label(sm.enabled ? "Synced to Track" : "Sync Metronome & FX", 11.0f)
+            .Label(sm.enabled ? Tr("practice.syncedToTrack") : Tr("practice.syncMetronomeFx"), 11.0f)
             .Disabled(!hasAudio || !sm.valid);
 
         if (sm.enabled)
@@ -1841,25 +1840,28 @@ Ptr Shell::BuildPracticeTool(float width)
         syncBtn->onClick = [this, enabled = sm.enabled] {
             mSession.Commands().SetPracticeToolSmartMetronome({{"enabled", !enabled}});
         };
-        body.push_back(FixedHeight(28, Row({Middle(Heading(mTheme, "Smart Metronome")), Stretch(), syncBtn})));
+        body.push_back(
+            FixedHeight(28, Row({Middle(Heading(mTheme, Tr("common.smartMetronome"))), Stretch(), syncBtn})));
         body.push_back(VGap(6));
 
-        std::string readout = "Load a backing track to detect BPM & time signature";
+        std::string readout = Tr("practice.loadABackingTrackTo");
 
         if (hasAudio && !sm.valid)
         {
-            readout = "Could not detect a steady beat grid";
+            readout = Tr("practice.couldNotDetectASteady");
         }
         else if (hasAudio && sm.valid)
         {
             const bool speedDiff = std::abs(mPractice->Faders().speed - 1.0) > 0.005;
-            readout = speedDiff ? (fmtBpm(sm.bpm) + " BPM -> " + fmtBpm(sm.effectiveBpm) + " BPM")
-                                : (fmtBpm(sm.bpm) + " BPM");
+            readout =
+                speedDiff
+                    ? (Tr("practice.bpmBpm", {{"bpm", fmtBpm(sm.bpm)}, {"effectiveBpm", fmtBpm(sm.effectiveBpm)}}))
+                    : (Tr("common.bpm", {{"tempo", fmtBpm(sm.bpm)}}));
             readout += "  \xC2\xB7  " + std::to_string(sm.timeSigNum) + "/" + std::to_string(sm.timeSigDen);
 
             if (sm.fromDrums)
             {
-                readout += "  \xC2\xB7  Drums stem";
+                readout += Tr("practice.drumsStem");
             }
         }
 
@@ -1910,14 +1912,17 @@ Ptr Shell::BuildPracticeTool(float width)
                                              {{"timeSigNum", nextNum}, {"timeSigDen", nextDen}});
                                      }));
             smRow.push_back(HGap(4));
-            smRow.push_back(smallBtn(
-                "-1 Beat", 56, [this] { mSession.Commands().SetPracticeToolSmartMetronome({{"nudgeBeats", -1}}); }));
+            smRow.push_back(smallBtn(Tr("practice.1Beat"), 56, [this] {
+                mSession.Commands().SetPracticeToolSmartMetronome({{"nudgeBeats", -1}});
+            }));
             smRow.push_back(HGap(4));
-            smRow.push_back(smallBtn(
-                "+1 Beat", 56, [this] { mSession.Commands().SetPracticeToolSmartMetronome({{"nudgeBeats", 1}}); }));
+            smRow.push_back(smallBtn(Tr("common.1Beat"), 56, [this] {
+                mSession.Commands().SetPracticeToolSmartMetronome({{"nudgeBeats", 1}});
+            }));
             smRow.push_back(HGap(4));
-            smRow.push_back(smallBtn(
-                "Re-detect", 68, [this] { mSession.Commands().SetPracticeToolSmartMetronome({{"reanalyze", true}}); }));
+            smRow.push_back(smallBtn(Tr("common.reDetect"), 68, [this] {
+                mSession.Commands().SetPracticeToolSmartMetronome({{"reanalyze", true}});
+            }));
         }
 
         body.push_back(FixedHeight(28, Row(smRow)));
@@ -1927,27 +1932,27 @@ Ptr Shell::BuildPracticeTool(float width)
         const bool busy = st.status == "downloading" || st.status == "separating";
         const bool ready = st.status == "ready";
 
-        std::vector<Ptr> stemHdr{Middle(Heading(mTheme, "Stem Separation & Multitrack")), Stretch()};
+        std::vector<Ptr> stemHdr{Middle(Heading(mTheme, Tr("practice.stemSeparationMultitrack"))), Stretch()};
 
         if (busy)
         {
             auto cancelBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-            cancelBtn->Size(72, 28).Label("Cancel", 11.0f);
+            cancelBtn->Size(72, 28).Label(Tr("common.cancel"), 11.0f);
             cancelBtn->onClick = [this] { mSession.Commands().CancelPracticeToolStems(); };
             stemHdr.push_back(cancelBtn);
         }
         else if (ready)
         {
             auto resetBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-            resetBtn->Size(86, 28).Label("Reset Mix", 11.0f);
+            resetBtn->Size(86, 28).Label(Tr("common.resetMix"), 11.0f);
             resetBtn->onClick = [this] { mSession.Commands().ResetPracticeToolStems(); };
             stemHdr.push_back(resetBtn);
         }
         else
         {
-            const std::string splitLabel =
-                st.cachedAvailable ? "Load Cached Stems"
-                                   : (st.modelDownloaded ? "Split into 6 Stems" : "Download & Split (55 MB)");
+            const std::string splitLabel = st.cachedAvailable ? Tr("practice.loadCachedStems")
+                                                              : (st.modelDownloaded ? Tr("jam.splitInto6Stems")
+                                                                                    : Tr("practice.downloadSplit55Mb"));
             auto splitBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
             splitBtn->Size(168, 28).Label(splitLabel, 11.0f).Disabled(!hasAudio || !st.engineAvailable);
             splitBtn->onClick = [this] { mSession.Commands().SeparatePracticeToolStems(); };
@@ -1960,9 +1965,9 @@ Ptr Shell::BuildPracticeTool(float width)
         if (busy)
         {
             const int pct = static_cast<int>(std::round(std::clamp(st.progress, 0.0, 1.0) * 100.0));
-            const std::string msg = st.stage.empty()
-                                        ? (st.status == "downloading" ? "Downloading model..." : "Separating stems...")
-                                        : st.stage;
+            const std::string msg = st.stage.empty() ? (st.status == "downloading" ? Tr("practice.downloadingModel")
+                                                                                   : Tr("practice.separatingStems"))
+                                                     : st.stage;
             body.push_back(FixedHeight(20, hintText(msg + " (" + std::to_string(pct) + "%)", 11.0f)));
         }
         else if (ready)
@@ -1980,11 +1985,11 @@ Ptr Shell::BuildPracticeTool(float width)
                 b->onClick = std::move(fn);
                 return b;
             };
-            auto qmLbl = std::make_shared<Text>(mTheme, "Quick Mix:", 11.0f, Weight::SemiBold);
+            auto qmLbl = std::make_shared<Text>(mTheme, Tr("common.quickMix"), 11.0f, Weight::SemiBold);
             qmLbl->Colour(mTheme.TextSecondary()).Fixed(true);
             body.push_back(FixedHeight(
                 28, Row({Middle(qmLbl), HGap(8),
-                         presetBtn("no-guitar", "Play Along (No Guitar)", 148,
+                         presetBtn("no-guitar", Tr("jam.playAlongNoGuitar"), 148,
                                    [this] {
                                        for (const char* id : kOrder)
                                        {
@@ -1993,7 +1998,7 @@ Ptr Shell::BuildPracticeTool(float width)
                                        }
                                    }),
                          HGap(6),
-                         presetBtn("guitar-only", "Isolate Guitar", 98,
+                         presetBtn("guitar-only", Tr("common.isolateGuitar"), 98,
                                    [this] {
                                        for (const char* id : kOrder)
                                        {
@@ -2002,7 +2007,7 @@ Ptr Shell::BuildPracticeTool(float width)
                                        }
                                    }),
                          HGap(6),
-                         presetBtn("rhythm", "Drums & Bass", 96,
+                         presetBtn("rhythm", Tr("common.drumsBass"), 96,
                                    [this] {
                                        for (const char* id : kOrder)
                                        {
@@ -2012,7 +2017,8 @@ Ptr Shell::BuildPracticeTool(float width)
                                        }
                                    }),
                          HGap(6),
-                         presetBtn("full", "Full Mix", 70, [this] { mSession.Commands().ResetPracticeToolStems(); }),
+                         presetBtn("full", Tr("common.fullMix"), 70,
+                                   [this] { mSession.Commands().ResetPracticeToolStems(); }),
                          Stretch()})));
             body.push_back(VGap(8));
 
@@ -2105,12 +2111,9 @@ Ptr Shell::BuildPracticeTool(float width)
         }
         else
         {
-            body.push_back(FixedHeight(
-                20, hintText(st.cachedAvailable
-                                 ? "Separated stems are cached on disk for this track and will load instantly."
-                                 : "Splits the loaded track locally into Guitar, Drums, Bass, Vocals, Piano, and Other "
-                                   "(~55 MB one-time download).",
-                             10.5f)));
+            body.push_back(FixedHeight(20, hintText(st.cachedAvailable ? Tr("practice.separatedStemsAreCachedOn")
+                                                                       : Tr("practice.splitsTheLoadedBackingTrack"),
+                                                    10.5f)));
         }
     }
     else
@@ -2120,7 +2123,7 @@ Ptr Shell::BuildPracticeTool(float width)
 
         if (canAdd && selected->links.empty())
         {
-            body.push_back(FixedHeight(24, hintText("No links for this project yet.", 11.5f)));
+            body.push_back(FixedHeight(24, hintText(Tr("practice.noLinksForThisProject"), 11.5f)));
         }
 
         if (canAdd)
@@ -2140,42 +2143,40 @@ Ptr Shell::BuildPracticeTool(float width)
                 address->Colour(mTheme.TextMuted());
                 auto erase = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
                 erase->Size(26, 26).Label("\xE2\x9C\x95", 11.0f);
-                erase->AccessName("Remove link");
-                erase->Tooltip("Remove link");
+                erase->AccessName(Tr("practice.removeLink"));
+                erase->Tooltip(Tr("practice.removeLink"));
                 erase->onClick = [this, projectId, linkId, described] {
-                    OpenConfirm("Remove link", "Remove the link \"" + described + "\" from this project?",
-                                "Remove link", [this, projectId, linkId] { mPractice->RemoveLink(projectId, linkId); });
+                    OpenConfirm(Tr("practice.removeLink"), Tr("practice.removeTheLinkFromThis", {{"link", described}}),
+                                Tr("practice.removeLink"),
+                                [this, projectId, linkId] { mPractice->RemoveLink(projectId, linkId); });
                 };
                 body.push_back(FixedHeight(28, Row({FixedWidth(std::min(240.0f, width * 0.35f), open), HGap(8),
                                                     Stretch(Middle(address)), erase})));
             }
         }
 
-        auto titleField = field(mPracticeLinkTitle, mPracticeLinkTitleField, "Title (optional)");
+        auto titleField = field(mPracticeLinkTitle, mPracticeLinkTitleField, Tr("common.titleOptional"));
         auto urlField = field(mPracticeLinkUrl, mPracticeLinkUrlField, "https://... e.g. the tablature");
         mPracticeLinkUrl->on_enter = [this](std::string_view) {
             AddPracticeLinkInline();
             return true;
         };
         auto add = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        add->Size(84, 30).Label("Add Link", 11.0f).Disabled(!canAdd);
+        add->Size(84, 30).Label(Tr("common.addLink"), 11.0f).Disabled(!canAdd);
         add->onClick = [this] { AddPracticeLinkInline(); };
         body.push_back(VGap(4));
         body.push_back(FixedHeight(30, Row({FixedWidth(std::min(200.0f, width * 0.3f), FixedHeight(30, titleField)),
                                             HGap(6), Stretch(FixedHeight(30, urlField)), HGap(6), add})));
         body.push_back(VGap(6));
-        body.push_back(FixedHeight(
-            18, hintText(canAdd ? "Links are kept with \"" + selected->name +
-                                      "\" as soon as they're added, and open in your web browser."
-                                : "Save the track as a project, or pick a saved one, to keep links with it: the tab, "
-                                  "a lesson, the lyrics.")));
+        body.push_back(FixedHeight(18, hintText(canAdd ? Tr("practice.linksAreKeptWithAs", {{"name", selected->name}})
+                                                       : Tr("practice.saveTheTrackAsA"))));
 
         if (selected != projects.end() && selected->kept.contains("tab") && selected->kept["tab"].is_object())
         {
             body.push_back(VGap(12));
             body.push_back(
-                FixedHeight(18, hintText("Tab \"" + selected->kept["tab"].value("fileName", std::string("tab")) +
-                                             "\" is kept with this project; it opens in the Web UI.",
+                FixedHeight(18, hintText(Tr("practice.tabIsKeptWithThis",
+                                            {{"kept", selected->kept["tab"].value("fileName", std::string("tab"))}}),
                                          10.5f)));
         }
     }
@@ -2218,7 +2219,7 @@ void Shell::OpenPracticeMix()
 
     const bool eqActive = practice::IsEqShaping(mPractice->GetEq());
     auto eqBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    eqBtn->Size(130, 30).Label(eqActive ? "Backing EQ (On)..." : "Backing EQ...", 11.0f).Lit(eqActive);
+    eqBtn->Size(130, 30).Label(eqActive ? Tr("practice.backingEqOn") : Tr("practice.backingEq"), 11.0f).Lit(eqActive);
 
     if (eqActive)
     {
@@ -2232,16 +2233,16 @@ void Shell::OpenPracticeMix()
     rows.push_back(VGap(4));
     rows.push_back(FixedHeight(30, Row({eqBtn, Stretch()})));
     rows.push_back(VGap(8));
-    auto hint = std::make_shared<Text>(mTheme, "Double-click any slider to reset it.", 10.5f);
+    auto hint = std::make_shared<Text>(mTheme, Tr("jam.doubleClickAnySliderTo"), 10.5f);
     hint->Colour(mTheme.TextMuted());
     rows.push_back(FixedHeight(18, hint));
 
     DialogParts parts;
-    parts.title = "Track Mix & EQ";
+    parts.title = Tr("jam.trackMixAndEq");
     parts.width = 360.0f;
     parts.height = 280.0f;
     parts.body = Col(rows);
-    parts.actions = {DialogButton("Done", [this] { CloseOverlay(); }, true)};
+    parts.actions = {DialogButton(Tr("common.done"), [this] { CloseOverlay(); }, true)};
     ShowDialog(std::move(parts));
 }
 
@@ -2444,7 +2445,7 @@ void Shell::OpenPracticeTabTrackMenu(el::rect anchor)
 void Shell::OpenPracticeTabStavesMenu(el::rect anchor)
 {
     static const std::array<std::pair<const char*, const char*>, 3> kChoices = {
-        {{"tab", "Tab"}, {"scoretab", "Notation + Tab"}, {"score", "Notation"}}};
+        {{"tab", Tr("common.tab")}, {"scoretab", Tr("common.notationTab")}, {"score", Tr("common.notation")}}};
     std::vector<MenuItem> items;
 
     for (const auto& [key, label] : kChoices)
@@ -2478,10 +2479,8 @@ void Shell::OpenPracticeProjects(el::rect anchor)
         MenuItem item{project.name, project.id == mPractice->SelectedProjectId(), false, [this, id, name] {
                           if (!mPractice->LoadProject(id))
                           {
-                              ShowToast("Open the track first",
-                                        "\"" + name +
-                                            "\" was made from a dropped-in file: open it, then load the project.",
-                                        true);
+                              ShowToast(Tr("practice.openTheTrackFirst"),
+                                        Tr("practice.wasMadeFromADropped", {{"name", name}}), true);
                           }
                       }};
         item.detail = project.fileTitle + (project.presetName.empty() ? "" : " \xC2\xB7 " + project.presetName);
@@ -2500,13 +2499,13 @@ void Shell::SavePracticeProject()
 
     if (!mPractice->HasAudio())
     {
-        ShowToast("Nothing to save", "Load a backing track first", true);
+        ShowToast(Tr("practice.nothingToSave"), Tr("practice.loadABackingTrackFirst"), true);
         return;
     }
 
     if (name.empty())
     {
-        ShowToast("Name the project", "Type a name before saving", true);
+        ShowToast(Tr("practice.nameTheProject"), Tr("practice.typeANameBeforeSaving"), true);
         return;
     }
 
@@ -2514,12 +2513,14 @@ void Shell::SavePracticeProject()
     const auto save = [this, name, withPreset](bool existed) {
         if (!mPractice->SaveProject(name, withPreset))
         {
-            ShowToast("Too many saved projects", "Delete one before saving another", true);
+            ShowToast(Tr("practice.tooManySavedProjects"), Tr("practice.deleteOneBeforeSavingAnother"), true);
             return;
         }
 
         mPracticeNameFor = "-"; // the name box follows the project saved
-        ShowToast(existed ? "Project \"" + name + "\" updated" : "Project \"" + name + "\" saved", "", false);
+        ShowToast(existed ? Tr("practice.projectUpdated", {{"name", name}})
+                          : Tr("practice.projectSaved", {{"name", name}}),
+                  "", false);
     };
     // Saving over the same name updates that project, once asked (projectsPanel.ts).
     const auto lower = [](std::string s) {
@@ -2537,8 +2538,8 @@ void Shell::SavePracticeProject()
         return;
     }
 
-    OpenConfirm("Overwrite project", "Overwrite the saved project \"" + existing->name + "\"?", "Overwrite project",
-                [save] { save(true); });
+    OpenConfirm(Tr("practice.overwriteProject"), Tr("practice.overwriteTheSavedProject", {{"name", existing->name}}),
+                Tr("practice.overwriteProject"), [save] { save(true); });
 }
 
 void Shell::DeletePracticeProject()
@@ -2553,14 +2554,10 @@ void Shell::DeletePracticeProject()
     }
 
     const auto count = it->links.size();
-    const std::string linkNote =
-        count == 0
-            ? std::string()
-            : " Its " + std::to_string(count) + (count == 1 ? " saved link goes with it." : " saved links go with it.");
-    OpenConfirm("Delete project",
-                "Delete the saved project \"" + it->name + "\"? The track file and its loops are not affected." +
-                    linkNote,
-                "Delete project", [this, id = it->id] { mPractice->DeleteProject(id); });
+    const std::string linkNote = count == 0 ? std::string() : Tr("practice.itsSavedLinksGoWith", {{"count", count}});
+    OpenConfirm(Tr("practice.deleteProject"),
+                Tr("practice.deleteTheSavedProjectThe", {{"name", it->name}, {"linkNote", linkNote}}),
+                Tr("practice.deleteProject"), [this, id = it->id] { mPractice->DeleteProject(id); });
 }
 
 void Shell::EditPracticeLoop(const std::string& loopId, bool focus)
@@ -2587,7 +2584,7 @@ void Shell::EditPracticeLoop(const std::string& loopId, bool focus)
             element = el::share(std::move(e));
         }
     };
-    make(mPracticeLoopName, mPracticeLoopNameField, "Loop name");
+    make(mPracticeLoopName, mPracticeLoopNameField, Tr("common.loopName"));
     make(mPracticeLoopStart, mPracticeLoopStartField, "0.00");
     make(mPracticeLoopEnd, mPracticeLoopEndField, "0.00");
     char start[32], end[32];
@@ -2644,7 +2641,7 @@ void Shell::CommitPracticeLoopEdit(bool keep)
         }
         else
         {
-            ShowToast("Times not set", "The end must come after the start, in seconds.", true);
+            ShowToast(Tr("practice.timesNotSet"), Tr("practice.theEndMustComeAfter"), true);
         }
     }
 
@@ -2702,20 +2699,19 @@ void Shell::AddPracticeLinkInline()
 
     if (result == "invalid-url")
     {
-        ShowToast("Not a web address",
-                  "Paste a link that starts with https://, or a site address like songsterr.com/...", true);
+        ShowToast(Tr("practice.notAWebAddress"), Tr("practice.pasteALinkThatStarts"), true);
         return;
     }
 
     if (result == "too-many")
     {
-        ShowToast("Link not added", "A project keeps up to 30 links.", true);
+        ShowToast(Tr("practice.linkNotAdded"), Tr("practice.aProjectKeepsUpTo"), true);
         return;
     }
 
     if (result != "added")
     {
-        ShowToast("Link not added", "Save the project first.", true);
+        ShowToast(Tr("practice.linkNotAdded"), Tr("practice.saveTheProjectFirst"), true);
         return;
     }
 
@@ -2766,10 +2762,9 @@ bool Shell::DropPracticeTrack(const std::vector<std::string>& paths)
             }
             else
             {
-                OpenConfirm(
-                    "Load a new file",
-                    "Volume, Balance, Speed and Pitch go back to their defaults. Save a project first to keep them.",
-                    "Load New File", [this, path] { mSession.Commands().LoadPracticeToolFile(path); });
+                OpenConfirm(Tr("practice.loadANewFile"), Tr("practice.volumeBalanceSpeedAndPitch"),
+                            Tr("practice.loadNewFile"),
+                            [this, path] { mSession.Commands().LoadPracticeToolFile(path); });
             }
 
             return true;

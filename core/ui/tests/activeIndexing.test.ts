@@ -1,13 +1,12 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readPagePart } from "./pageParts";
 
 const postMessage = vi.fn();
 vi.mock("../ts/bridge.js", () => ({
   setAppSetting: (key: string, value: unknown) => postMessage({ type: "setSetting", key, value }),
 }));
 
-const GENERAL_PANEL = readFileSync(join(__dirname, "..", "ui-components", "panels", "settings-general.html"), "utf8");
+const GENERAL_PANEL = readPagePart("panels/settings-general.html");
 const KEY = "resources.folderBrowser.activeIndexing";
 
 const { uiState } = await import("../ts/state.js");

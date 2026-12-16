@@ -7,6 +7,7 @@
 
 import { escapeHtml } from "../utils.js";
 import type { ScaleGuideMode, ScaleGuideSettings } from "./types.js";
+import { tr, trHtml } from "../i18n.js";
 
 export interface HeardKey {
   name: string;
@@ -93,22 +94,22 @@ export function shownHeard(): Heard | null {
 
 function chordMarkup(chord: HeardChord, recent: readonly string[]): string {
   const trail = recent.map((name) => `<span class="sg-heard-before">${escapeHtml(name)}</span>`).join("");
-  const state = chord.ringing ? "Hearing" : "Last heard";
+  const state = chord.ringing ? "Hearing" : tr("scaleGuide.lastHeard");
   return (
     `<span class="sg-heard-chords">` +
-    `<button type="button" class="sg-heard-chord${chord.ringing ? " sg-heard-ringing" : ""}" data-sg-heard="chord" title="${escapeHtml(`${state} ${chord.name}: show it on the neck`)}">${escapeHtml(chord.name)}</button>` +
+    `<button type="button" class="sg-heard-chord${chord.ringing ? " sg-heard-ringing" : ""}" data-sg-heard="chord" title="${escapeHtml(tr("scaleGuide.showItOnTheNeck", { value: state, name: chord.name }))}">${escapeHtml(chord.name)}</button>` +
     trail +
     `</span>`
   );
 }
 
 function keyMarkup(key: HeardKey, mode: ScaleGuideMode): string {
-  const fits = key.scaleName ? `<span>${escapeHtml(key.scaleName)} fits</span>` : "";
-  const or = key.alternative ? `<span class="sg-heard-or">or ${escapeHtml(key.alternative)}</span>` : "";
+  const fits = key.scaleName ? `<span>${trHtml("scaleGuide.fits", { scaleName: escapeHtml(key.scaleName) })}</span>` : "";
+  const or = key.alternative ? `<span class="sg-heard-or">${trHtml("scaleGuide.or", { alternative: escapeHtml(key.alternative) })}</span>` : "";
   const action = mode === "scale" ? "show its scale" : "show its scale in Scales";
   return (
     `<span class="sg-heard-key-row">` +
-    `<button type="button" class="sg-heard-key" data-sg-heard="key" title="${escapeHtml(`${key.name}: ${action}`)}"><span class="sg-label">Key</span><b>${escapeHtml(key.name)}</b></button>` +
+    `<button type="button" class="sg-heard-key" data-sg-heard="key" title="${escapeHtml(`${key.name}: ${action}`)}"><span class="sg-label">${trHtml("common.key")}</span><b>${escapeHtml(key.name)}</b></button>` +
     fits +
     or +
     `</span>`

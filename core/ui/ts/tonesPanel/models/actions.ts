@@ -20,6 +20,7 @@ import type { ResourceItemDragPayload } from "../../signalPath/resourceItemDragE
 import { uiState } from "../../state.js";
 import type { BlendDefinition } from "../../types.js";
 import { favouriteIds, setFavourites } from "./data.js";
+import { tr } from "../../i18n.js";
 
 export { copyPath, deleteRows, describeRows, removeRowFromIndex, revealPath } from "../../resourceBrowser/rowActions.js";
 
@@ -88,7 +89,7 @@ export function addRowsToLibrary(rows: ResourceRow[], options: { favourite?: boo
     sendAdd(row);
   }
   if (wanted.length && !options.quiet) {
-    showNotification("Added to your library", wanted.length === 1 ? wanted[0].name : plural(wanted.length, "file"));
+    showNotification(tr("library.addedToYourLibrary"), wanted.length === 1 ? wanted[0].name : plural(wanted.length, "file"));
   }
   return wanted.length;
 }
@@ -103,7 +104,7 @@ export function toggleRowFavourite(row: ResourceRow): void {
     return;
   }
   if (row.origin === "file" && !isRowInLibrary(row) && addRowsToLibrary([row], { favourite: true, quiet: true })) {
-    showNotification("Added to your library and favourites", row.name);
+    showNotification(tr("library.addedToYourLibraryAnd"), row.name);
   }
 }
 
@@ -113,7 +114,7 @@ export function favouriteRows(rows: ResourceRow[]): void {
   if (ids.length) setFavourites(ids, true);
   const added = addRowsToLibrary(rows, { favourite: true, quiet: true });
   showNotification(
-    added ? "Added to your library and favourites" : "Added to favourites",
+    added ? tr("library.addedToYourLibraryAnd") : tr("library.addedToFavourites"),
     rows.length === 1 ? rows[0].name : describeRows(rows),
   );
 }
@@ -187,10 +188,10 @@ export async function editRowsTags(rows: ResourceRow[], knownTags: string[]): Pr
     }
   }
   const parts = [
-    result.add.length ? `Added ${result.add.map((tag) => `"${tag}"`).join(", ")}` : "",
-    result.remove.length ? `${result.add.length ? "removed" : "Removed"} ${result.remove.map((tag) => `"${tag}"`).join(", ")}` : "",
+    result.add.length ? tr("library.added", { tag: result.add.map((tag) => `"${tag}"`).join(", ") }) : "",
+    result.remove.length ? `${result.add.length ? "removed" : tr("library.removed")} ${result.remove.map((tag) => `"${tag}"`).join(", ")}` : "",
   ].filter(Boolean);
-  showNotification("Tags updated", `${parts.join("; ")} on ${rows.length === 1 ? rows[0].name : describeRows(rows)}.`);
+  showNotification(tr("library.tagsUpdated"), tr("library.on2", { parts: parts.join("; "), count: rows.length === 1 ? rows[0].name : describeRows(rows) }));
   return true;
 }
 
@@ -200,8 +201,8 @@ export async function setRowsCategory(rows: ResourceRow[], categories: string[])
   const hasIr = entries.some((row) => row.resourceType === "ir");
   const hasModel = entries.some((row) => row.resourceType === "nam");
   const category = await showBulkCategoryModal({
-    title: "Set category",
-    description: `Set the category of ${describeRows(entries)}.`,
+    title: tr("common.setCategory"),
+    description: tr("library.setTheCategoryOf", { entries: describeRows(entries) }),
     categories,
     irOnly: hasIr && !hasModel,
     hasMixedIrAndNam: hasIr && hasModel,
@@ -211,7 +212,7 @@ export async function setRowsCategory(rows: ResourceRow[], categories: string[])
     type: "batchUpdateLibraryResources",
     updates: entries.map((row) => ({ resourceType: row.resourceType, resourceId: row.libraryId, category })),
   });
-  showNotification("Category set", `${describeRows(entries)} moved to "${category}".`);
+  showNotification(tr("library.categorySet"), tr("library.movedTo", { entries: describeRows(entries), category }));
   return true;
 }
 

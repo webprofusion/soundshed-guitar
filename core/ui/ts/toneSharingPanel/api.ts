@@ -9,6 +9,7 @@
 import { updateAppSetting } from "../appSettingsStore.js";
 import { storageKeys, toneSharingState } from "./state.js";
 import { Links } from "../generated/appConfig.js";
+import { tr } from "../i18n.js";
 
 export function getApiOrigin(): string {
   try {
@@ -142,7 +143,7 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
     const errorMessage = errorPayload && typeof errorPayload === "object" ? (errorPayload as { message?: unknown }).message : undefined;
     const message = typeof errorMessage === "string" && errorMessage.trim()
       ? errorMessage
-      : `Request failed (${response.status})`;
+      : tr("common.requestFailed", { status: response.status });
     const details = errorPayload && typeof errorPayload === "object" ? errorPayload as Record<string, unknown> : {};
     throw new ToneSharingApiError(message, response.status, typeof details.code === "string" ? details.code : null, details);
   }
@@ -151,7 +152,7 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
 }
 
 export async function parseApiErrorMessage(response: Response): Promise<string> {
-  const fallback = `Request failed (${response.status})`;
+  const fallback = tr("common.requestFailed", { status: response.status });
   try {
     const payload = await response.json() as { error?: { message?: string } };
     return payload?.error?.message || fallback;

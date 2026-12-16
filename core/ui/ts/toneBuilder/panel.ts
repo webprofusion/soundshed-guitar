@@ -32,6 +32,7 @@ import { downloadAsset } from "../toneSharingPanel/assets.js";
 import { previewPreset } from "../toneSharingPanel/preview.js";
 import type { ToneBuilderPublishResult } from "./share.js";
 import type { Preset } from "../types.js";
+import { tr, trHtml } from "../i18n.js";
 
 export const TONE_BUILDER_OPEN_EVENT = "tone-builder:open";
 
@@ -91,7 +92,7 @@ export async function openToneBuilder(artist = "", song = ""): Promise<void> {
     signedIn = false;
   }
   if (!signedIn) {
-    showNotification("Sign in to build presets", "The Tone Builder uses your Soundshed account.");
+    showNotification(tr("toneBuilder.signInToBuildPresets"), tr("toneBuilder.theToneBuilderUsesYour"));
     switchMainPanel("tones-community");
     openToneSharingSignInModal();
     return;
@@ -101,7 +102,7 @@ export async function openToneBuilder(artist = "", song = ""): Promise<void> {
   if (!resuming) {
     const status = await refreshToneBuilderStatus();
     if (status && !status.available) {
-      showNotification("Tone Builder unavailable", status.message ?? "The Tone Builder is not taking new tones right now.");
+      showNotification(tr("toneBuilder.toneBuilderUnavailable"), status.message ?? tr("toneBuilder.theToneBuilderIsNot"));
       return;
     }
   }
@@ -188,12 +189,12 @@ async function runAction(action: string, target: HTMLElement): Promise<void> {
 }
 
 function subjectLabel(): string {
-  return [state.artist, state.song].filter(Boolean).join(" – ") || state.notes.slice(0, 40) || "Tone";
+  return [state.artist, state.song].filter(Boolean).join(" – ") || state.notes.slice(0, 40) || tr("common.tone");
 }
 
 async function research(): Promise<void> {
   if (!state.artist && !state.song && !state.notes) {
-    state.error = "Name an artist or song, or describe the tone.";
+    state.error = tr("toneBuilder.nameAnArtistOrSong");
     render();
     return;
   }
@@ -204,11 +205,11 @@ async function research(): Promise<void> {
   state.abort = abort;
   const subject = `${state.artist.toLowerCase()}|${state.song.toLowerCase()}`;
   if (subject !== state.checkedSubject && (state.artist || state.song)) {
-    Object.assign(state, { stage: "running", error: "", status: "Looking on Tone Sharing first…", job: null });
+    Object.assign(state, { stage: "running", error: "", status: tr("toneBuilder.lookingOnToneSharingFirst"), job: null });
     render();
     const matches = await findCommunityMatches(state.artist, state.song).catch(() => []);
     if (abort.signal.aborted) {
-      Object.assign(state, { stage: "brief", status: "", error: "Cancelled" });
+      Object.assign(state, { stage: "brief", status: "", error: tr("toneBuilder.cancelled") });
       render();
       return;
     }
@@ -220,11 +221,11 @@ async function research(): Promise<void> {
       return;
     }
   }
-  Object.assign(state, { stage: "running", error: "", status: "Checking the effect catalogue…", job: null });
+  Object.assign(state, { stage: "running", error: "", status: tr("toneBuilder.checkingTheEffectCatalogue"), job: null });
   render();
   try {
     const effectCatalogHash = await ensureEffectCatalogue(readAppBuildInventory().effects);
-    if (abort.signal.aborted) throw new Error("Cancelled");
+    if (abort.signal.aborted) throw new Error(tr("toneBuilder.cancelled"));
     const brief: ToneBrief = {
       subject: { artist: state.artist || null, song: state.song || null, freeText: state.notes || null },
       player: { instrument: state.instrument },
@@ -232,7 +233,7 @@ async function research(): Promise<void> {
       options: { thinking: state.thinking },
       client: { app: "soundshed-guitar", effectCatalogHash },
     };
-    state.status = "Starting…";
+    state.status = tr("toneBuilder.starting");
     render();
     const { jobId } = await startToneBuilderJob(brief);
     const job = await waitForToneBuilderJob(jobId, (update) => {
@@ -242,7 +243,7 @@ async function research(): Promise<void> {
     }, abort.signal);
     state.job = job;
     if (job.status === "failed" || !job.proposal) {
-      throw new Error(job.error?.message ?? "The tone builder could not finish this tone");
+      throw new Error(job.error?.message ?? tr("toneBuilder.theToneBuilderCouldNot"));
     }
     state.stage = "review";
     clearArtwork();
@@ -260,7 +261,7 @@ async function build(): Promise<void> {
   if (!job || !proposal) return;
   const { toFetch, unfetchable } = planCaptureDownloads(proposal);
   if (unfetchable.length) {
-    state.error = `This app cannot download captures from ${[...new Set(unfetchable.map((ref) => ref.provider))].join(", ")} yet.`;
+    state.error = tr("toneBuilder.thisAppCannotDownloadCaptures", { provider: [...new Set(unfetchable.map((ref) => ref.provider))].join(", ") });
     render();
     return;
   }
@@ -268,32 +269,32 @@ async function build(): Promise<void> {
   render();
   try {
     await downloadProposalCaptures(toFetch, (done, total, ref) => {
-      state.status = done < total ? `Downloading ${done + 1} of ${total}: ${ref.title}` : "Downloads done";
+      state.status = done < total ? tr("toneBuilder.downloadingOf", { done: done + 1, total, title: ref.title }) : tr("toneBuilder.downloadsDone");
       render();
     });
     const { specs, report } = await balanceProposal(job.jobId, proposal, measureScene, (name) => {
-      state.status = `Balancing levels: ${name}`;
+      state.status = tr("toneBuilder.balancingLevels", { name });
       render();
     });
     state.levelReport = report;
-    state.status = "Saving presets…";
+    state.status = tr("toneBuilder.savingPresets");
     render();
-    state.folderName = `Tone Builder – ${subjectLabel()}`;
+    state.folderName = tr("toneBuilder.toneBuilder", { subjectLabel: subjectLabel() });
     const { presets } = buildAndSaveProposal(job.jobId, proposal, state.folderName, specs);
     state.savedPresetIds = presets.map((preset) => preset.id);
     // Built in spec order, so each preset's key is its spec's.
     state.publishPending = job.published ? null : presets.map((preset, index) => ({ key: specs[index].key, preset }));
-    if (job.published) state.shareSummary = "Already published on Tone Sharing.";
+    if (job.published) state.shareSummary = tr("toneBuilder.alreadyPublishedOnToneSharing");
   } catch (error) {
     state.stage = "review";
-    state.error = `Build failed: ${(error as Error).message}`;
+    state.error = tr("toneBuilder.buildFailed", { message: (error as Error).message });
     render();
     return;
   }
   // The presets are saved; publishing them is the last step, and is tried again if it fails.
   await publish();
   state.stage = "done";
-  showNotification("Presets built", `${state.savedPresetIds.length} saved to "${state.folderName}"`);
+  showNotification(tr("toneBuilder.presetsBuilt"), tr("toneBuilder.savedTo", { count: state.savedPresetIds.length, folderName: state.folderName }));
   render();
 }
 
@@ -312,17 +313,17 @@ async function publish(): Promise<void> {
     state.shareSummary = publishSummary(published);
   } catch (error) {
     state.shareSummary = "";
-    state.error = `Publishing on Tone Sharing failed: ${(error as Error).message}`;
+    state.error = tr("toneBuilder.publishingOnToneSharingFailed", { message: (error as Error).message });
   }
 }
 
 function renderPackPreview(proposal: ToneProposal): string {
   const pack = packText(proposal, subjectLabel(), state.job?.dossier?.summary ?? "");
   const art = state.artworkUrl
-    ? `<img class="tone-builder-artwork-image" src="${escapeHtml(state.artworkUrl)}" alt="Pack artwork" />`
-    : `<div class="tone-builder-artwork-empty">${state.artworkBusy ? "Drawing…" : "No artwork yet"}</div>`;
+    ? `<img class="tone-builder-artwork-image" src="${escapeHtml(state.artworkUrl)}" alt="${trHtml("toneBuilder.packArtwork")}" />`
+    : `<div class="tone-builder-artwork-empty">${state.artworkBusy ? trHtml("toneBuilder.drawing") : trHtml("toneBuilder.noArtworkYet")}</div>`;
   const redraw = state.artworkRemaining > 0
-    ? `<button type="button" class="btn btn-secondary" data-tone-builder-action="redraw-artwork"${state.artworkBusy ? " disabled" : ""}>New artwork (${state.artworkRemaining} left)</button>`
+    ? `<button type="button" class="btn btn-secondary" data-tone-builder-action="redraw-artwork"${state.artworkBusy ? " disabled" : ""}>${trHtml("toneBuilder.newArtworkLeft", { artworkRemaining: state.artworkRemaining })}</button>`
     : "";
   return `
     <div class="tone-builder-pack">
@@ -370,25 +371,25 @@ async function redrawArtwork(): Promise<void> {
     await loadArtwork({ ...job, artwork: result.artwork });
   } catch (error) {
     state.artworkBusy = false;
-    state.error = `New artwork failed: ${(error as Error).message}`;
+    state.error = tr("toneBuilder.newArtworkFailed", { message: (error as Error).message });
     render();
   }
 }
 
 function renderMatches(): string {
   return `
-    <p>Tone Sharing already has ${state.matches.length === 1 ? "something" : "these"} for <strong>${escapeHtml(subjectLabel())}</strong>. Try ${state.matches.length === 1 ? "it" : "them"} first; building new presets costs a research run.</p>
+    <p>${trHtml("toneBuilder.toneSharingAlreadyHasThese", { count: state.matches.length })} <strong>${escapeHtml(subjectLabel())}</strong>${trHtml("toneBuilder.tryThemFirstBuildingNew", { count: state.matches.length })}</p>
     <ul class="tone-builder-matches">
       ${state.matches.map((match) => `
         <li>
           <div class="tone-builder-match-info">
             <span class="tone-builder-match-title">${escapeHtml(match.title)}</span>
-            <span class="tone-builder-muted">${match.kind === "pack" ? "Pack" : "Preset"}${match.creator ? ` by ${escapeHtml(match.creator)}` : ""}</span>
+            <span class="tone-builder-muted">${match.kind === "pack" ? trHtml("common.pack") : trHtml("common.preset")}${match.creator ? ` by ${escapeHtml(match.creator)}` : ""}</span>
             ${match.description ? `<span class="tone-builder-muted tone-builder-match-desc">${escapeHtml(match.description.slice(0, 160))}</span>` : ""}
           </div>
           <div class="tone-builder-match-actions">
-            ${match.kind === "item" ? `<button type="button" class="btn btn-secondary" data-tone-builder-action="preview-match" data-kind="item" data-id="${escapeHtml(match.id)}" data-title="${escapeHtml(match.title)}">Preview</button>` : ""}
-            <button type="button" class="btn btn-secondary" data-tone-builder-action="install-match" data-kind="${match.kind}" data-id="${escapeHtml(match.id)}"${match.installed ? " disabled" : ""}>${match.installed ? "Installed" : "Install"}</button>
+            ${match.kind === "item" ? `<button type="button" class="btn btn-secondary" data-tone-builder-action="preview-match" data-kind="item" data-id="${escapeHtml(match.id)}" data-title="${escapeHtml(match.title)}">${trHtml("common.preview")}</button>` : ""}
+            <button type="button" class="btn btn-secondary" data-tone-builder-action="install-match" data-kind="${match.kind}" data-id="${escapeHtml(match.id)}"${match.installed ? " disabled" : ""}>${match.installed ? trHtml("common.installed") : trHtml("common.install")}</button>
           </div>
         </li>`).join("")}
     </ul>`;
@@ -400,21 +401,21 @@ async function useMatch(action: string, target: HTMLElement): Promise<void> {
   if (!id) return;
   const label = target.textContent;
   (target as HTMLButtonElement).disabled = true;
-  target.textContent = action === "preview-match" ? "Previewing…" : "Installing…";
+  target.textContent = action === "preview-match" ? tr("common.previewing2") : tr("common.installing");
   try {
     if (action === "preview-match") {
       await previewPreset(id, target.dataset.title ?? "");
-      target.textContent = "Previewing";
+      target.textContent = tr("common.previewing");
     } else {
       await downloadAsset(kind, id);
-      target.textContent = "Installed";
+      target.textContent = tr("common.installed");
       const match = state.matches.find((m) => m.id === id && m.kind === kind);
       if (match) match.installed = true;
     }
   } catch (error) {
     (target as HTMLButtonElement).disabled = false;
     target.textContent = label;
-    state.error = `${action === "preview-match" ? "Preview" : "Install"} failed: ${(error as Error).message}`;
+    state.error = tr("common.failed", { action: action === "preview-match" ? tr("common.preview") : tr("common.install"), message: (error as Error).message });
     render();
   }
 }
@@ -423,15 +424,15 @@ type ThinkingLevel = NonNullable<NonNullable<ToneBrief["options"]>["thinking"]>;
 
 /** The Thinking levels offered: the model's effort, and how much it searches. */
 const THINKING_LEVELS: Array<{ id: ThinkingLevel; label: string; hint: string }> = [
-  { id: "quick", label: "Quick", hint: "Fastest and cheapest: a short search, good for well-known tones." },
-  { id: "balanced", label: "Balanced", hint: "A moderate search and a careful proposal." },
-  { id: "thorough", label: "Thorough", hint: "The default: a full search with cited sources." },
-  { id: "deep", label: "Deep", hint: "The longest research, for obscure rigs; slower and costs more." },
+  { id: "quick", label: tr("toneBuilder.quick"), hint: tr("toneBuilder.fastestAndCheapestAShort") },
+  { id: "balanced", label: tr("toneBuilder.balanced"), hint: tr("toneBuilder.aModerateSearchAndA") },
+  { id: "thorough", label: tr("toneBuilder.thorough"), hint: tr("toneBuilder.theDefaultAFullSearch") },
+  { id: "deep", label: tr("toneBuilder.deep"), hint: tr("toneBuilder.theLongestResearchForObscure") },
 ];
 
 function publishSummary(published: ToneBuilderPublishResult): string {
-  if (published.alreadyPublished) return "Already published on Tone Sharing.";
-  return `Published on Tone Sharing as Soundshed: ${published.itemIds.length} preset(s)${published.packId ? " in a pack" : ""}.`;
+  if (published.alreadyPublished) return tr("toneBuilder.alreadyPublishedOnToneSharing");
+  return tr("toneBuilder.publishedOnToneSharingAs", { count: published.itemIds.length, packId: published.packId ? " in a pack" : "" });
 }
 
 /** Most of the demo DI is enough to judge a scene's level, and keeps a pack of scenes quick. */
@@ -444,7 +445,7 @@ const measureScene: SceneMeasure = async (preset, sceneId) => {
 
 function chainLabel(item: ProposalNode | ProposalSplit): string {
   if ("split" in item && Array.isArray(item.split)) {
-    return `Split (${item.split.map((branch) => branch.map(chainLabel).join(" → ") || "dry").join(" | ")})`;
+    return tr("toneBuilder.split", { chainLabel: item.split.map((branch) => branch.map(chainLabel).join(" → ") || "dry").join(" | ") });
   }
   const node = item as ProposalNode;
   return `${nodeLabel(node)}${node.off ? " (off)" : ""}`;
@@ -453,7 +454,7 @@ function chainLabel(item: ProposalNode | ProposalSplit): string {
 function nodeLabel(node: ProposalNode): string {
   const resource = node.resource;
   if (resource && "ref" in resource) return `${node.fx}: ${resource.title}`;
-  if (resource) return `${resource.fallback.fx}${resource.fallback.preset ? ` · ${resource.fallback.preset}` : ""} (stand-in)`;
+  if (resource) return tr("toneBuilder.standIn", { fallback: resource.fallback.fx, preset: resource.fallback.preset ? ` · ${resource.fallback.preset}` : "" });
   return node.label || (node.preset ? `${node.fx} · ${node.preset}` : node.fx);
 }
 
@@ -475,19 +476,18 @@ function renderReview(proposal: ToneProposal): string {
           `).join("")}
         </section>`).join("")}
     </div>
-    <h4>Captures</h4>
+    <h4>${trHtml("toneBuilder.captures")}</h4>
     <ul class="tone-builder-captures">
       ${captures.map((ref) => `
         <li>
           <span>${escapeHtml(ref.title)}</span>
           <span class="tone-builder-muted">${escapeHtml(ref.creator.name ?? "unknown creator")} · ${escapeHtml(ref.provider)} · ${escapeHtml(ref.licence.id ?? "licence unknown")}</span>
           <span class="tone-builder-badge">${isCaptureInstalled(ref) ? "installed" : "to download"}</span>
-        </li>`).join("") || `<li class="tone-builder-muted">None: every amp and cab is a built-in stand-in.</li>`}
+        </li>`).join("") || `<li class="tone-builder-muted">${trHtml("toneBuilder.noneEveryAmpAndCab")}</li>`}
     </ul>
-    ${gaps.length ? `<details><summary>What the research could not confirm (${gaps.length})</summary><ul>${gaps.map((gap) => `<li>${escapeHtml(gap)}</li>`).join("")}</ul></details>` : ""}
-    ${warnings.length ? `<details><summary>Checks to look at (${warnings.length})</summary><ul>${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul></details>` : ""}
-    <p class="tone-builder-muted">${toFetch.length ? `${toFetch.length} capture(s) will be downloaded from their providers.` : "Everything needed is already in your library."}
-      The finished presets are published on Tone Sharing as Soundshed, for everyone to use.</p>`;
+    ${gaps.length ? `<details><summary>${trHtml("toneBuilder.whatTheResearchCouldNot", { count: gaps.length })}</summary><ul>${gaps.map((gap) => `<li>${escapeHtml(gap)}</li>`).join("")}</ul></details>` : ""}
+    ${warnings.length ? `<details><summary>${trHtml("toneBuilder.checksToLookAt", { count: warnings.length })}</summary><ul>${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul></details>` : ""}
+    <p class="tone-builder-muted">${trHtml("toneBuilder.theFinishedPresetsArePublished", { count: toFetch.length ? trHtml("toneBuilder.captureSWillBeDownloaded", { count: toFetch.length }) : trHtml("toneBuilder.everythingNeededIsAlreadyIn") })}</p>`;
 }
 
 function render(): void {
@@ -499,57 +499,57 @@ function render(): void {
   if (state.stage === "brief") {
     body = `
       <div class="tone-builder-form">
-        <label for="tone-builder-artist">Artist</label>
-        <input id="tone-builder-artist" type="text" value="${escapeHtml(state.artist)}" placeholder="e.g. AC/DC" />
-        <label for="tone-builder-song">Song or record (optional)</label>
-        <input id="tone-builder-song" type="text" value="${escapeHtml(state.song)}" placeholder="e.g. Back in Black" />
-        <label for="tone-builder-notes">Style or notes (optional)</label>
-        <textarea id="tone-builder-notes" rows="2" placeholder="e.g. the live 1980 rhythm sound">${escapeHtml(state.notes)}</textarea>
-        <label for="tone-builder-instrument">Instrument</label>
+        <label for="tone-builder-artist">${trHtml("toneBuilder.artist")}</label>
+        <input id="tone-builder-artist" type="text" value="${escapeHtml(state.artist)}" placeholder="${trHtml("toneBuilder.eGAcDc")}" />
+        <label for="tone-builder-song">${trHtml("toneBuilder.songOrRecordOptional")}</label>
+        <input id="tone-builder-song" type="text" value="${escapeHtml(state.song)}" placeholder="${trHtml("toneBuilder.eGBackInBlack")}" />
+        <label for="tone-builder-notes">${trHtml("toneBuilder.styleOrNotesOptional")}</label>
+        <textarea id="tone-builder-notes" rows="2" placeholder="${trHtml("toneBuilder.eGTheLive1980")}">${escapeHtml(state.notes)}</textarea>
+        <label for="tone-builder-instrument">${trHtml("toneBuilder.instrument")}</label>
         <select id="tone-builder-instrument">
-          <option value="guitar"${state.instrument === "guitar" ? " selected" : ""}>Guitar</option>
-          <option value="bass"${state.instrument === "bass" ? " selected" : ""}>Bass</option>
+          <option value="guitar"${state.instrument === "guitar" ? " selected" : ""}>${trHtml("common.guitar")}</option>
+          <option value="bass"${state.instrument === "bass" ? " selected" : ""}>${trHtml("common.bass")}</option>
         </select>
-        <label for="tone-builder-thinking">Thinking</label>
+        <label for="tone-builder-thinking">${trHtml("toneBuilder.thinking")}</label>
         <select id="tone-builder-thinking">
           ${THINKING_LEVELS.map((level) => `<option value="${level.id}"${state.thinking === level.id ? " selected" : ""}>${escapeHtml(level.label)}</option>`).join("")}
         </select>
         <p class="tone-builder-muted tone-builder-hint">${escapeHtml(THINKING_LEVELS.find((level) => level.id === state.thinking)?.hint ?? "")}</p>
-        <label class="tone-builder-check"><input id="tone-builder-open-only" type="checkbox"${state.openOnly ? " checked" : ""} /> Only openly licensed captures</label>
+        <label class="tone-builder-check"><input id="tone-builder-open-only" type="checkbox"${state.openOnly ? " checked" : ""} /> ${trHtml("toneBuilder.onlyOpenlyLicensedCaptures")}</label>
       </div>
-      <p class="tone-builder-muted">Research takes a minute or two. Nothing is downloaded until you have reviewed what it picks. The presets it builds are published on Tone Sharing as Soundshed.</p>`;
-    footer = `<button type="button" class="btn btn-secondary" data-tone-builder-action="close">Cancel</button>
-      <button type="button" class="btn btn-primary" data-tone-builder-action="research">Research tone</button>`;
+      <p class="tone-builder-muted">${trHtml("toneBuilder.researchTakesAMinuteOr")}</p>`;
+    footer = `<button type="button" class="btn btn-secondary" data-tone-builder-action="close">${trHtml("common.cancel")}</button>
+      <button type="button" class="btn btn-primary" data-tone-builder-action="research">${trHtml("toneBuilder.researchTone")}</button>`;
   } else if (state.stage === "running" || state.stage === "building") {
     const progress = state.stage === "running" ? state.job?.progress ?? [] : [];
     body = `
       <div class="tone-sharing-progress tone-builder-progress"><span class="tone-sharing-progress-spinner" aria-hidden="true"></span>
-        <span class="tone-sharing-progress-label">${escapeHtml(state.status || "Working…")}</span></div>
+        <span class="tone-sharing-progress-label">${escapeHtml(state.status || tr("toneBuilder.working"))}</span></div>
       ${progress.length ? `<ol class="tone-builder-steps">${progress.map((p) => `<li>${escapeHtml(p.message)}</li>`).join("")}</ol>` : ""}`;
-    footer = state.stage === "running" ? `<button type="button" class="btn btn-secondary" data-tone-builder-action="close">Stop</button>` : "";
+    footer = state.stage === "running" ? `<button type="button" class="btn btn-secondary" data-tone-builder-action="close">${trHtml("common.stop")}</button>` : "";
   } else if (state.stage === "matches") {
     body = renderMatches();
-    footer = `<button type="button" class="btn btn-secondary" data-tone-builder-action="back">Back</button>
-      <button type="button" class="btn btn-primary" data-tone-builder-action="build-anyway">Build anyway</button>`;
+    footer = `<button type="button" class="btn btn-secondary" data-tone-builder-action="back">${trHtml("common.back")}</button>
+      <button type="button" class="btn btn-primary" data-tone-builder-action="build-anyway">${trHtml("toneBuilder.buildAnyway")}</button>`;
   } else if (state.stage === "review" && proposal) {
     body = renderReview(proposal);
-    footer = `<button type="button" class="btn btn-secondary" data-tone-builder-action="again">Start over</button>
-      <button type="button" class="btn btn-primary" data-tone-builder-action="build">${planCaptureDownloads(proposal).toFetch.length ? "Download and build" : "Build presets"}</button>`;
+    footer = `<button type="button" class="btn btn-secondary" data-tone-builder-action="again">${trHtml("toneBuilder.startOver")}</button>
+      <button type="button" class="btn btn-primary" data-tone-builder-action="build">${planCaptureDownloads(proposal).toFetch.length ? trHtml("toneBuilder.downloadAndBuild") : trHtml("toneBuilder.buildPresets")}</button>`;
   } else if (state.stage === "done") {
     const unbalanced = state.levelReport.filter((scene) => !scene.balanced);
-    body = `<p>${state.savedPresetIds.length} preset(s) saved to <strong>${escapeHtml(state.folderName)}</strong>.</p>
+    body = `<p>${trHtml("toneBuilder.presetSSavedTo", { count: state.savedPresetIds.length })} <strong>${escapeHtml(state.folderName)}</strong>.</p>
       ${state.shareSummary ? `<p>${escapeHtml(state.shareSummary)}</p>` : ""}
-      <p class="tone-builder-muted">${state.levelReport.length - unbalanced.length} of ${state.levelReport.length} scene(s) balanced to ${TARGET_LUFS} LUFS on the demo DI.</p>
-      ${unbalanced.length ? `<ul class="tone-builder-steps">${unbalanced.map((scene) => `<li>${escapeHtml(`${scene.presetKey} / ${scene.sceneKey}: ${scene.note ?? (scene.lufs !== null ? `${scene.lufs.toFixed(1)} LUFS after correction` : "not measured")}`)}</li>`).join("")}</ul>` : ""}`;
-    footer = `<button type="button" class="btn btn-secondary" data-tone-builder-action="close">Close</button>
-      ${state.publishPending ? `<button type="button" class="btn btn-secondary" data-tone-builder-action="publish-retry">Try publishing again</button>` : ""}
-      <button type="button" class="btn btn-primary" data-tone-builder-action="open-first">Play the first one</button>`;
+      <p class="tone-builder-muted">${trHtml("toneBuilder.ofSceneSBalancedTo", { count: state.levelReport.length - unbalanced.length, total: state.levelReport.length, target: TARGET_LUFS })}</p>
+      ${unbalanced.length ? `<ul class="tone-builder-steps">${unbalanced.map((scene) => `<li>${escapeHtml(`${scene.presetKey} / ${scene.sceneKey}: ${scene.note ?? (scene.lufs !== null ? tr("toneBuilder.lufsAfterCorrection", { lufs: scene.lufs.toFixed(1) }) : "not measured")}`)}</li>`).join("")}</ul>` : ""}`;
+    footer = `<button type="button" class="btn btn-secondary" data-tone-builder-action="close">${trHtml("common.close")}</button>
+      ${state.publishPending ? `<button type="button" class="btn btn-secondary" data-tone-builder-action="publish-retry">${trHtml("toneBuilder.tryPublishingAgain")}</button>` : ""}
+      <button type="button" class="btn btn-primary" data-tone-builder-action="open-first">${trHtml("toneBuilder.playTheFirstOne")}</button>`;
   }
   modal.innerHTML = `
-    <div class="modal-content tone-builder-content" role="dialog" aria-label="Tone Builder">
+    <div class="modal-content tone-builder-content" role="dialog" aria-label="${trHtml("toneBuilder.toneBuilder2")}">
       <div class="modal-header">
-        <h3>Tone Builder${state.stage !== "brief" ? `: ${escapeHtml(subjectLabel())}` : ""}</h3>
-        ${busy && state.stage === "building" ? "" : `<button type="button" class="modal-close" data-tone-builder-action="close" aria-label="Close">×</button>`}
+        <h3>${trHtml("toneBuilder.toneBuilder3", { stage: state.stage !== "brief" ? `: ${escapeHtml(subjectLabel())}` : "" })}</h3>
+        ${busy && state.stage === "building" ? "" : `<button type="button" class="modal-close" data-tone-builder-action="close" aria-label="${trHtml("common.close")}">×</button>`}
       </div>
       <div class="modal-body">
         ${state.error ? `<div class="tone-sharing-status tone-builder-error">${escapeHtml(state.error)}</div>` : ""}

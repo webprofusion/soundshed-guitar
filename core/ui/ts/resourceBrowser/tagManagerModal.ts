@@ -13,6 +13,7 @@ import { isDialogOpen, showConfirm, showPrompt } from "../dialogs.js";
 import { showNotification } from "../notifications.js";
 import { escapeHtml } from "../utils.js";
 import { normalizeTagKey, type TagCountEntry } from "./tagBar.js";
+import { tr, trHtml } from "../i18n.js";
 
 export interface TagManagerAdapter {
   title: string;
@@ -69,26 +70,26 @@ function ensureModal(): HTMLElement {
     <div class="modal-content tag-manager-modal-content" role="dialog" aria-modal="true" aria-labelledby="tag-manager-title">
       <div class="modal-header">
         <div>
-          <h3 id="tag-manager-title">Manage Tags</h3>
+          <h3 id="tag-manager-title">${trHtml("common.manageTags2")}</h3>
           <p class="tag-manager-subtitle" id="tag-manager-subtitle"></p>
         </div>
-        <button class="modal-close" id="tag-manager-close" type="button" aria-label="Close">×</button>
+        <button class="modal-close" id="tag-manager-close" type="button" aria-label="${trHtml("common.close")}">×</button>
       </div>
       <div class="modal-body tag-manager-body">
         <div class="tag-manager-toolbar">
-          <input type="text" id="tag-manager-search" placeholder="Search tags…" autocomplete="off" />
-          <select id="tag-manager-sort" aria-label="Sort tags">
-            <option value="alpha">Name (A–Z)</option>
-            <option value="count">Most Used</option>
+          <input type="text" id="tag-manager-search" placeholder="${trHtml("library.searchTags")}" autocomplete="off" />
+          <select id="tag-manager-sort" aria-label="${trHtml("library.sortTags")}">
+            <option value="alpha">${trHtml("common.nameAZ")}</option>
+            <option value="count">${trHtml("library.mostUsed")}</option>
           </select>
-          <button class="btn btn-secondary" id="tag-manager-clear-filters" type="button">Clear Filters</button>
+          <button class="btn btn-secondary" id="tag-manager-clear-filters" type="button">${trHtml("library.clearFilters")}</button>
         </div>
         <div class="tag-manager-similar" id="tag-manager-similar" hidden></div>
         <div class="tag-manager-list scrollbar-thin" id="tag-manager-list"></div>
       </div>
       <div class="modal-footer tag-manager-footer">
         <span class="tag-manager-stats" id="tag-manager-stats"></span>
-        <button class="btn btn-primary" id="tag-manager-done" type="button">Done</button>
+        <button class="btn btn-primary" id="tag-manager-done" type="button">${trHtml("common.done")}</button>
       </div>
     </div>
   `;
@@ -131,14 +132,14 @@ function ensureModal(): HTMLElement {
     if (!targetTag || !sources.length) return;
     void (async () => {
       const ok = await showConfirm(
-        `Merge ${sources.map((s) => `"${s}"`).join(", ")} into "${targetTag}"?`,
-        "Merge Similar Tags",
+        tr("library.mergeInto", { sources: sources.map((s) => `"${s}"`).join(", "), targetTag }),
+        tr("library.mergeSimilarTags"),
       );
       if (!ok || !currentAdapter) return;
       for (const src of sources) {
         await currentAdapter.onRenameTag(src, targetTag);
       }
-      showNotification("Tags merged", `Merged ${sources.length} tag${sources.length === 1 ? "" : "s"} into "${targetTag}".`);
+      showNotification(tr("library.tagsMerged"), tr("library.mergedTagsInto", { count: sources.length, targetTag }));
       renderTagManager();
     })();
   });
@@ -163,9 +164,9 @@ function ensureModal(): HTMLElement {
       if (!oldTag) return;
       void (async () => {
         const entered = await showPrompt(
-          `Rename "${oldTag}" (entering an existing tag name will merge them):`,
+          tr("library.renameEnteringAnExistingTag", { oldTag }),
           oldTag,
-          { title: "Rename or Merge Tag" },
+          { title: tr("library.renameOrMergeTag") },
         );
         if (entered === null || !currentAdapter) return;
         const next = entered.trim();
@@ -183,8 +184,8 @@ function ensureModal(): HTMLElement {
       if (!tag) return;
       void (async () => {
         const ok = await showConfirm(
-          `Remove tag "${tag}" from ${count} resource${count === 1 ? "" : "s"}?`,
-          "Delete Tag",
+          tr("library.removeTagFromResources", { tag, count }),
+          tr("library.deleteTag"),
         );
         if (!ok || !currentAdapter) return;
         await currentAdapter.onDeleteTag(tag);
@@ -228,14 +229,14 @@ function renderTagManager(): void {
     if (similarGroups.length > 0) {
       similarEl.hidden = false;
       similarEl.innerHTML = [
-        `<div class="tag-manager-similar-title">Similar tags detected (${similarGroups.length})</div>`,
+        `<div class="tag-manager-similar-title">${trHtml("library.similarTagsDetected", { count: similarGroups.length })}</div>`,
         ...similarGroups.slice(0, 4).map((group) => {
           const canonical = group[0];
           const others = group.slice(1).filter((e) => !currentAdapter?.isBuiltInTag?.(e.tag));
           if (!others.length) return "";
           const labels = group.map((g) => `"${escapeHtml(g.tag)}" (${g.count})`).join(" · ");
           const sourcesAttr = escapeHtml(others.map((o) => o.tag).join("\u001f"));
-          return `<div class="tag-manager-similar-row"><span>${labels}</span><button type="button" class="btn btn-secondary" data-merge-target="${escapeHtml(canonical.tag)}" data-merge-sources="${sourcesAttr}">Merge into "${escapeHtml(canonical.tag)}"</button></div>`;
+          return `<div class="tag-manager-similar-row"><span>${labels}</span><button type="button" class="btn btn-secondary" data-merge-target="${escapeHtml(canonical.tag)}" data-merge-sources="${sourcesAttr}">${trHtml("library.mergeInto2", { tag: escapeHtml(canonical.tag) })}</button></div>`;
         }),
       ].join("");
     } else {
@@ -256,11 +257,11 @@ function renderTagManager(): void {
     });
 
   if (statsEl) {
-    statsEl.textContent = `${filtered.length} of ${allEntries.length} tag${allEntries.length === 1 ? "" : "s"} · ${activeNorms.size} active filter${activeNorms.size === 1 ? "" : "s"}`;
+    statsEl.textContent = tr("library.ofTagsActiveFilter", { total: filtered.length, count: allEntries.length, total2: activeNorms.size, total3: activeNorms.size === 1 ? "" : "s" });
   }
 
   if (!filtered.length) {
-    listEl.innerHTML = `<div class="results-empty">No tags match "${escapeHtml(searchQuery)}".</div>`;
+    listEl.innerHTML = `<div class="results-empty">${trHtml("library.noTagsMatch", { searchQuery: escapeHtml(searchQuery) })}</div>`;
     return;
   }
 
@@ -271,15 +272,15 @@ function renderTagManager(): void {
       const safeTag = escapeHtml(entry.tag);
       return `
         <div class="tag-manager-row${active ? " is-active" : ""}">
-          <button type="button" class="tag-manager-filter-btn" data-action="filter" data-tag="${safeTag}" title="${active ? "Remove tag filter" : "Filter by this tag"}">
+          <button type="button" class="tag-manager-filter-btn" data-action="filter" data-tag="${safeTag}" title="${active ? trHtml("library.removeTagFilter") : trHtml("library.filterByThisTag")}">
             <span class="tag-manager-check" aria-hidden="true">${active ? "✓" : ""}</span>
             <span class="tag-manager-name">${safeTag}</span>
             <span class="tag-manager-count">${entry.count}</span>
-            ${builtIn ? `<span class="resource-browser-badge">Built-in</span>` : ""}
+            ${builtIn ? `<span class="resource-browser-badge">${trHtml("library.builtIn")}</span>` : ""}
           </button>
           <div class="tag-manager-row-actions">
-            <button type="button" class="btn btn-secondary" data-action="rename" data-tag="${safeTag}"${builtIn ? " disabled title=\"Built-in tags cannot be renamed\"" : " title=\"Rename or merge into another tag\""}>Rename / Merge…</button>
-            <button type="button" class="btn btn-secondary danger" data-action="delete" data-tag="${safeTag}" data-count="${entry.count}"${builtIn ? " disabled title=\"Built-in tags cannot be deleted\"" : " title=\"Remove this tag from all matching items\""}>Delete</button>
+            <button type="button" class="btn btn-secondary" data-action="rename" data-tag="${safeTag}" ${builtIn ? `disabled title="${trHtml("library.builtInTagsCannotBeRenamed")}"` : `title="${trHtml("library.renameOrMergeInto")}"`}>${trHtml("library.renameMerge")}</button>
+            <button type="button" class="btn btn-secondary danger" data-action="delete" data-tag="${safeTag}" data-count="${entry.count}" ${builtIn ? `disabled title="${trHtml("library.builtInTagsCannotBeDeleted")}"` : `title="${trHtml("library.removeThisTagFromAll")}"`}>${trHtml("common.delete")}</button>
           </div>
         </div>
       `;

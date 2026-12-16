@@ -17,6 +17,7 @@
 import { showConfirm } from "../dialogs.js";
 import { beginPointerDrag, TOUCH_DRAG_HOLD_MS, type PointerDragTarget } from "../pointerDrag.js";
 import type { Preset } from "../types.js";
+import { tr } from "../i18n.js";
 
 export interface SceneBadgeActions {
   select(sceneId: string): void;
@@ -92,7 +93,7 @@ function buildSceneBadge(
   label.type = "button";
   label.className = "scene-badge-label";
   label.textContent = title;
-  label.title = `${title} (double-click to rename, drag to reorder)`;
+  label.title = tr("effects.doubleClickToRenameDrag", { title });
   label.setAttribute("aria-pressed", String(active));
   // On the badge, not the label: a press on the label captures the pointer to the badge for a
   // possible drag, so the click and double-click that follow it land on the badge.
@@ -132,8 +133,8 @@ function buildSceneBadge(
   const close = document.createElement("button");
   close.type = "button";
   close.className = "scene-badge-close";
-  close.title = "Remove scene";
-  close.setAttribute("aria-label", `Remove scene ${title}`);
+  close.title = tr("common.removeScene");
+  close.setAttribute("aria-label", tr("effects.removeScene", { title }));
   close.textContent = "×";
   close.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -194,7 +195,7 @@ function resolveSceneDropTarget(event: PointerEvent, count: number): SceneDropTa
 
 /** The × is small and sits right beside the badge it removes, so it asks first. */
 async function confirmRemove(sceneId: string, title: string, actions: SceneBadgeActions): Promise<void> {
-  const confirmed = await showConfirm(`Remove the "${title}" scene from this preset?`, "Remove scene", { ok: "Remove" });
+  const confirmed = await showConfirm(tr("effects.removeTheSceneFromThis", { title }), tr("common.removeScene"), { ok: tr("common.remove") });
   if (confirmed) {
     actions.remove(sceneId);
   }
@@ -204,9 +205,9 @@ function buildAddBadge(alone: boolean, actions: SceneBadgeActions): HTMLElement 
   const add = document.createElement("button");
   add.type = "button";
   add.className = "scene-badge-add";
-  add.title = "Add scene";
-  add.setAttribute("aria-label", "Add scene");
-  add.textContent = alone ? "+ Scene" : "+";
+  add.title = tr("common.addScene");
+  add.setAttribute("aria-label", tr("common.addScene"));
+  add.textContent = alone ? tr("common.scene2") : "+";
   add.addEventListener("click", () => actions.add());
   return add;
 }
@@ -218,7 +219,7 @@ function beginRename(label: HTMLButtonElement, sceneId: string, title: string, a
   field.value = title;
   field.maxLength = 80;
   field.size = Math.max(4, title.length);
-  field.setAttribute("aria-label", "Scene name");
+  field.setAttribute("aria-label", tr("effects.sceneName"));
 
   let finished = false;
   const finish = (keep: boolean): void => {

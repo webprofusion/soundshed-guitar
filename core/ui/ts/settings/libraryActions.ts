@@ -16,6 +16,7 @@ import { libraryResults } from "./dom.js";
 import { getLibraryItems, inferResourceOrigin, splitLibraryTags } from "./libraryData.js";
 import type { LibraryItem } from "./libraryData.js";
 import { buildUsedResourceSet } from "./resourceUsage.js";
+import { tr } from "../i18n.js";
 
 export function bindLibraryActions(resultsElement: HTMLElement | null = libraryResults): void {
   // Bound to a local so the null check narrows inside the closures below; a
@@ -42,7 +43,7 @@ export function bindLibraryActions(resultsElement: HTMLElement | null = libraryR
       const resourceId = copyPathButton.dataset.resourceId ?? "";
       const item = getLibraryItems().find((entry) => entry.type === resourceType && entry.id === resourceId);
       if (!item) {
-        showNotification("Copy path failed", "Resource not found in library.");
+        showNotification(tr("library.copyPathFailed"), tr("library.resourceNotFoundInLibrary"));
         return;
       }
       void copyLibraryResourcePath(item);
@@ -55,7 +56,7 @@ export function bindLibraryActions(resultsElement: HTMLElement | null = libraryR
       const resourceId = editButton.dataset.resourceId ?? "";
       const item = getLibraryItems().find((entry) => entry.type === resourceType && entry.id === resourceId);
       if (!item) {
-        showNotification("Edit failed", "Resource not found in library.");
+        showNotification(tr("library.editFailed"), tr("library.resourceNotFoundInLibrary"));
         return;
       }
       void promptEditLibraryResource(item);
@@ -68,7 +69,7 @@ export function bindLibraryActions(resultsElement: HTMLElement | null = libraryR
       const resourceId = deleteButton.dataset.resourceId ?? "";
       const item = getLibraryItems().find((entry) => entry.type === resourceType && entry.id === resourceId);
       if (!item) {
-        showNotification("Delete failed", "Resource not found in library.");
+        showNotification(tr("library.deleteFailed"), tr("library.resourceNotFoundInLibrary"));
         return;
       }
       void confirmDeleteLibraryResource(item);
@@ -88,11 +89,11 @@ export function bindLibraryActions(resultsElement: HTMLElement | null = libraryR
 
     const item = getLibraryItems().find((entry) => entry.type === resourceType && entry.id === resourceId);
     if (!item) {
-      showNotification("Replace failed", "Resource not found in library.");
+      showNotification(tr("library.replaceFailed"), tr("library.resourceNotFoundInLibrary"));
       return;
     }
 
-    if (inferResourceOrigin(item.filePath, item.metadata) === "Local") {
+    if (inferResourceOrigin(item.filePath, item.metadata) === "local") {
       postMessage({
         type: "browseLibraryResourcePath",
         resourceType: item.type,
@@ -174,15 +175,15 @@ export function bindLibraryActions(resultsElement: HTMLElement | null = libraryR
 }
 
 async function confirmDeleteLibraryResource(item: LibraryItem): Promise<void> {
-  if (inferResourceOrigin(item.filePath, item.metadata) === "Built-in") {
-    showNotification("Delete unavailable", "Built-in resources cannot be deleted.");
+  if (inferResourceOrigin(item.filePath, item.metadata) === "built-in") {
+    showNotification(tr("library.deleteUnavailable"), tr("library.builtInResourcesCannotBe"));
     return;
   }
   const used = buildUsedResourceSet().has(`${item.type}:${item.id}`);
   const message = used
-    ? `Delete "${item.name || item.id}" from the library? It is currently used by a preset or blend.`
-    : `Delete "${item.name || item.id}" from the library?`;
-  const confirmed = await showConfirm(message, "Delete Resource");
+    ? tr("library.deleteFromTheLibraryIt", { item: item.name || item.id })
+    : tr("library.deleteFromTheLibrary", { item: item.name || item.id });
+  const confirmed = await showConfirm(message, tr("library.deleteResource"));
   if (!confirmed) {
     return;
   }
@@ -240,28 +241,28 @@ export async function importDroppedLibraryFile(file: File): Promise<void> {
 }
 
 export async function promptEditLibraryResource(item: LibraryItem): Promise<void> {
-  if (inferResourceOrigin(item.filePath, item.metadata) === "Built-in") {
-    showNotification("Edit unavailable", "Built-in resources cannot be edited.");
+  if (inferResourceOrigin(item.filePath, item.metadata) === "built-in") {
+    showNotification(tr("library.editUnavailable"), tr("library.builtInResourcesCannotBeEdited"));
     return;
   }
 
-  const name = await showPrompt("Title", item.name, { title: "Edit Resource" });
+  const name = await showPrompt(tr("common.title"), item.name, { title: tr("library.editResource") });
   if (name === null) {
     return;
   }
-  const category = await showPrompt("Category", item.category, { title: "Edit Resource" });
+  const category = await showPrompt(tr("common.category"), item.category, { title: tr("library.editResource") });
   if (category === null) {
     return;
   }
-  const description = await showPrompt("Description", item.description ?? "", { title: "Edit Resource", multiline: true });
+  const description = await showPrompt(tr("common.description"), item.description ?? "", { title: tr("library.editResource"), multiline: true });
   if (description === null) {
     return;
   }
-  const tagsText = await showPrompt("Tags (comma-separated)", (item.tags ?? []).join(", "), { title: "Edit Resource" });
+  const tagsText = await showPrompt(tr("library.tagsCommaSeparated"), (item.tags ?? []).join(", "), { title: tr("library.editResource") });
   if (tagsText === null) {
     return;
   }
-  const metadataText = await showPrompt("Metadata JSON", JSON.stringify(item.metadata ?? {}, null, 2), { title: "Edit Resource", multiline: true });
+  const metadataText = await showPrompt(tr("library.metadataJson"), JSON.stringify(item.metadata ?? {}, null, 2), { title: tr("library.editResource"), multiline: true });
   if (metadataText === null) {
     return;
   }
@@ -275,7 +276,7 @@ export async function promptEditLibraryResource(item: LibraryItem): Promise<void
     try {
       const parsed = JSON.parse(trimmedMetadata) as Record<string, unknown>;
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        throw new Error("Metadata must be a JSON object.");
+        throw new Error(tr("library.metadataMustBeAJson"));
       }
       metadata = Object.fromEntries(
         Object.entries(parsed)
@@ -283,7 +284,7 @@ export async function promptEditLibraryResource(item: LibraryItem): Promise<void
           .map(([key, value]) => [key, String(value)]),
       );
     } catch (error) {
-      showNotification("Invalid metadata", error instanceof Error ? error.message : "Metadata must be valid JSON.");
+      showNotification(tr("library.invalidMetadata"), error instanceof Error ? error.message : tr("library.metadataMustBeValidJson"));
       return;
     }
   }
@@ -337,25 +338,25 @@ export async function replaceLibraryResourceFromInput(item: LibraryItem, input: 
     metadata: item.metadata ?? {},
   });
 
-  showNotification("Resource updated", item.name || item.id);
+  showNotification(tr("library.resourceUpdated"), item.name || item.id);
 }
 
 export async function copyLibraryResourcePath(item: LibraryItem): Promise<void> {
   const path = item.filePath.trim();
-  if (!path || inferResourceOrigin(item.filePath, item.metadata) !== "Local") {
-    showNotification("Copy path unavailable", "This resource does not have a local file path.");
+  if (!path || inferResourceOrigin(item.filePath, item.metadata) !== "local") {
+    showNotification(tr("library.copyPathUnavailable"), tr("library.thisResourceDoesNotHave"));
     return;
   }
 
   try {
     await copyTextToClipboard(path);
-    showNotification("Path copied", path);
+    showNotification(tr("library.pathCopied"), path);
   } catch {
-    const promptResult = await showPrompt("Copy this path by hand:", path, { title: "Copy Path" });
+    const promptResult = await showPrompt(tr("library.copyThisPathByHand"), path, { title: tr("library.copyPath2") });
     if (promptResult === null) {
-      showNotification("Copy cancelled", "Local path was not copied.");
+      showNotification(tr("common.copyCancelled"), tr("library.localPathWasNotCopied"));
       return;
     }
-    showNotification("Path ready", "Local resource path is shown for manual copy.");
+    showNotification(tr("library.pathReady"), tr("library.localResourcePathIsShown"));
   }
 }

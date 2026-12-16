@@ -1,5 +1,6 @@
 import { getUiZoom } from "../pointerDrag.js";
 import { createDefaultPreset } from "./saveModal.js";
+import { tr, trHtml } from "../i18n.js";
 
 const TRIGGERS = "#preset-new-btn, #create-default-preset";
 let initialized = false;
@@ -23,11 +24,11 @@ function openMenu(button: HTMLButtonElement, last = false): void {
   menu.id = "new-preset-menu";
   menu.className = "preset-folder-menu";
   menu.setAttribute("role", "menu");
-  menu.setAttribute("aria-label", "New preset");
+  menu.setAttribute("aria-label", tr("common.newPreset"));
   menu.setAttribute("data-control-bar-popover", "");
   menu.innerHTML = `
-    <button class="preset-folder-menu-item" type="button" role="menuitem" data-configuration="empty">Empty Preset</button>
-    <button class="preset-folder-menu-item" type="button" role="menuitem" data-configuration="basic">Basic Signal Chain</button>
+    <button class="preset-folder-menu-item" type="button" role="menuitem" data-configuration="empty">${trHtml("common.emptyPreset")}</button>
+    <button class="preset-folder-menu-item" type="button" role="menuitem" data-configuration="basic">${trHtml("app.basicSignalChain")}</button>
   `;
   menu.addEventListener("click", (event) => {
     const option = event.target instanceof Element

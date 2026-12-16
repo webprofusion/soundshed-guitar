@@ -1,6 +1,6 @@
       <div class="control-bar-group">
-        <div class="vu-meter" id="input-vu-meter" title="Raw input peak level (dBFS)">
-          <span class="vu-readout" id="input-vu-readout">-∞ dB</span>
+        <div class="vu-meter" id="input-vu-meter" title="{{audio.rawInputPeakLevelDbfs}}">
+          <span class="vu-readout" id="input-vu-readout">{{audio.db}}</span>
           <div class="vu-segments" id="vu-segments">
             <div class="vu-seg vu-seg-red" data-db="-3"></div>
             <div class="vu-seg vu-seg-red" data-db="-6"></div>
@@ -17,28 +17,28 @@
             id="user-input-calibration-toolbar-trigger"
             class="input-vu-meter-dropdown-trigger"
             type="button"
-            aria-label="Input levelling options"
+            aria-label="{{audio.inputLevellingOptions}}"
             aria-haspopup="dialog"
             aria-expanded="false"
             aria-controls="user-input-calibration-toolbar-menu"
-            title="Input levelling options"
+            title="{{audio.inputLevellingOptions}}"
           >
             <ssg-icon name="ui-chevron-down"></ssg-icon>
           </button>
-          <div id="user-input-calibration-toolbar-menu" class="input-calibration-toolbar-menu" role="dialog" aria-label="Input levelling and Pickup Match" hidden></div>
+          <div id="user-input-calibration-toolbar-menu" class="input-calibration-toolbar-menu" role="dialog" aria-label="{{audio.inputLevellingAndPickupMatch}}" hidden></div>
         </div>
         <div class="control-stack control-stack-knob">
           <div class="control-stack-label">
-            IN
+            {{common.in}}
             <!-- Shown while the global Pickup Match is on (ts/pickupMatchGlobal.ts); opens its tab. -->
             <button id="pickup-match-indicator" class="pickup-match-indicator" type="button"
-              aria-haspopup="dialog" title="Pickup Match on" hidden></button>
+              aria-haspopup="dialog" title="{{pickup.pickupMatchOn}}" hidden></button>
           </div>
-          <div class="knob-control" id="input-control" title="Input Level">
+          <div class="knob-control" id="input-control" title="{{common.inputLevel}}">
             <div class="knob" data-param="input" data-value="0">
               <div class="knob-indicator"></div>
             </div>
-            <span class="knob-value" id="input-value">+0.0 dB</span>
+            <span class="knob-value" id="input-value">{{audio.00Db}}</span>
           </div>
           <!-- The input mode, under the IN readout and outside .knob-control so MIDI learn on it
                does not find the knob: ts/inputMode.ts writes the label and fills the flyout. -->
@@ -49,37 +49,37 @@
             aria-haspopup="menu"
             aria-expanded="false"
             aria-controls="input-mode-flyout"
-            title="Input mode"
+            title="{{common.inputMode}}"
           >
-            <span class="input-mode-trigger-label">Mono In 1</span>
+            <span class="input-mode-trigger-label">{{audio.monoIn1}}</span>
             <ssg-icon name="ui-chevron-down" class="input-mode-trigger-chevron"></ssg-icon>
           </button>
-          <div id="input-mode-flyout" class="input-mode-flyout" role="menu" aria-label="Input mode" data-control-bar-popover hidden></div>
+          <div id="input-mode-flyout" class="input-mode-flyout" role="menu" aria-label="{{common.inputMode}}" data-control-bar-popover hidden></div>
         </div>
 
         <div class="control-stack control-stack-knob gate-control-stack">
           <div class="toggle-control mini-toggle-control">
-            <span class="toggle-label">GATE</span>
+            <span class="toggle-label">{{common.gate}}</span>
             <label class="toggle-switch">
               <input type="checkbox" id="gate-toggle" />
               <span class="toggle-slider"></span>
             </label>
           </div>
-          <div class="knob-control has-flyout-trigger" id="gate-threshold-control" title="Gate Threshold">
+          <div class="knob-control has-flyout-trigger" id="gate-threshold-control" title="{{audio.gateThreshold}}">
             <div class="knob" data-param="gate_threshold" data-value="-60">
               <div class="knob-indicator"></div>
             </div>
             <div class="knob-value-row">
-              <span class="knob-value" id="gate-threshold-value">-60 dB</span>
+              <span class="knob-value" id="gate-threshold-value">{{audio.60Db}}</span>
               <button
                 id="gate-settings-trigger"
                 class="gate-settings-trigger"
                 type="button"
-                aria-label="Noise gate settings"
+                aria-label="{{audio.noiseGateSettings}}"
                 aria-haspopup="dialog"
                 aria-expanded="false"
                 aria-controls="gate-settings-flyout"
-                title="Noise gate settings"
+                title="{{audio.noiseGateSettings}}"
               >
                 <ssg-icon name="ui-chevron-down"></ssg-icon>
               </button>
@@ -89,18 +89,18 @@
             id="gate-settings-flyout"
             class="gate-settings-flyout"
             role="dialog"
-            aria-label="Noise gate settings"
+            aria-label="{{audio.noiseGateSettings}}"
             hidden
           ></div>
         </div>
 
         <div class="control-stack control-stack-knob transpose-control-stack">
-          <div class="control-stack-label">TRANSPOSE</div>
+          <div class="control-stack-label">{{common.transpose}}</div>
           <div class="knob-control">
             <div class="knob" data-param="transpose" data-value="0">
               <div class="knob-indicator"></div>
             </div>
-            <span class="knob-value" id="transpose-value">0 st</span>
+            <span class="knob-value" id="transpose-value">{{audio.0St}}</span>
           </div>
         </div>
 

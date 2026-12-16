@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { tr, trHtml } from "../ts/i18n";
 
 // Exercise the feed's private request handlers without booting the native audio bridge.
 const source = ts.createSourceFile("panel.ts", readFileSync(new URL("../ts/toneSharingPanel/feed.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
@@ -15,6 +16,7 @@ const names = new Set([
 const handlers = source.statements.filter(node => ts.isFunctionDeclaration(node) && names.has(node.name?.text ?? "")).map(node => node.getText(source).replace(/^export /, "")).join("\n");
 function harness(apiFetch = vi.fn().mockResolvedValue({ items: [] })) {
   const context = {
+    tr, trHtml,
     apiFetch, communitySearchTimer: undefined,
     browseState: { mode: "items", activeSharedTarget: null, searchQuery: "", tagFilter: "", requestVersion: 0 },
     browseCollections: { page: 1, pageSize: 36, items: [], packs: [], featuredRows: [] as unknown[], hasMore: false, loadingMore: false },

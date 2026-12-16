@@ -14,6 +14,7 @@
 import { buildPreset } from "./build.js";
 import type { BuildRegistry } from "./build.js";
 import type { ChainItemSpec, NodeSpec, PresetCollection, PresetSpec, SceneSpec, SplitSpec } from "./types.js";
+import { tr } from "../i18n.js";
 
 export const TARGET_LUFS = -18;
 export const TOLERANCE_LU = 0.5;
@@ -78,7 +79,7 @@ export function correctionFor(lufs: number, peakDbfs: number | null, target = TA
 function withScenes(spec: PresetSpec): PresetSpec {
   if (spec.scenes?.length) return structuredClone(spec);
   const { chain, ...rest } = structuredClone(spec);
-  return { ...rest, scenes: [{ key: "main", title: "Main", chain: chain ?? [] }] };
+  return { ...rest, scenes: [{ key: "main", title: tr("common.main"), chain: chain ?? [] }] };
 }
 
 function applyCorrection(scene: SceneSpec, delta: number, registry: BuildRegistry): void {
@@ -122,7 +123,7 @@ export async function balancePresetSpec(
       try {
         level = await measure(preset as unknown as Record<string, unknown>, preset.scenes[index].id);
       } catch (error) {
-        entry.note = `not measured: ${(error as Error).message}`;
+        entry.note = tr("toneBuilder.notMeasured", { message: (error as Error).message });
         continue;
       }
       entry.lufs = level.integratedLufs;

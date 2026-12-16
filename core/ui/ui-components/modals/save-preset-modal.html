@@ -1,65 +1,65 @@
 <div id="save-preset-modal" class="modal save-preset-modal" style="display: none;">
   <div class="modal-content">
     <div class="modal-header">
-      <h3 id="save-preset-modal-title">Save Preset</h3>
+      <h3 id="save-preset-modal-title">{{common.savePreset}}</h3>
       <button class="modal-close" id="save-preset-modal-close">×</button>
     </div>
     <div class="modal-body">
       <div class="preset-modal-tabs tab-bar">
-        <button class="preset-modal-tab-btn tab-btn active" data-preset-modal-tab="details" type="button">Details</button>
-        <button class="preset-modal-tab-btn tab-btn" data-preset-modal-tab="advanced" type="button">Advanced</button>
+        <button class="preset-modal-tab-btn tab-btn active" data-preset-modal-tab="details" type="button">{{common.details}}</button>
+        <button class="preset-modal-tab-btn tab-btn" data-preset-modal-tab="advanced" type="button">{{common.advanced}}</button>
       </div>
       <div class="preset-modal-tab-panel active" data-preset-modal-tab-panel="details">
         <div class="form-group">
-          <label for="preset-folder-select">Save Folder</label>
+          <label for="preset-folder-select">{{common.saveFolder}}</label>
           <select id="preset-folder-select" class="themed-select"></select>
         </div>
         <div class="form-group">
-          <label for="preset-name-input">Preset Name</label>
-          <input type="text" id="preset-name-input" placeholder="My Custom Preset" />
+          <label for="preset-name-input">{{common.presetName}}</label>
+          <input type="text" id="preset-name-input" placeholder="{{presets.myCustomPreset}}" />
         </div>
         <div class="form-group">
-          <label for="preset-category-input">Category</label>
-          <input type="text" id="preset-category-input" placeholder="User" value="User" />
+          <label for="preset-category-input">{{common.category}}</label>
+          <input type="text" id="preset-category-input" placeholder="{{common.user}}" value="User" />
         </div>
         <div class="form-group">
-          <label for="preset-description-input">Description</label>
-          <textarea id="preset-description-input" placeholder="Optional description…" rows="3"></textarea>
+          <label for="preset-description-input">{{common.description}}</label>
+          <textarea id="preset-description-input" placeholder="{{common.optionalDescription}}" rows="3"></textarea>
         </div>
         <div class="form-group">
-          <label>Tags</label>
+          <label>{{common.tags}}</label>
           <div class="preset-tags-picker" id="preset-tags-picker"></div>
         </div>
         <div class="form-group preset-peak-info">
-          <label>Input Peak Level</label>
+          <label>{{presets.inputPeakLevel}}</label>
           <div class="preset-peak-grid">
-            <span class="preset-peak-col-label">Raw Input Peak (10s)</span>
+            <span class="preset-peak-col-label">{{presets.rawInputPeak10s}}</span>
             <span id="preset-modal-raw-peak" class="preset-peak-col-value">—</span>
-            <span class="preset-peak-col-label">Designed Peak</span>
+            <span class="preset-peak-col-label">{{presets.designedPeak}}</span>
             <div class="preset-peak-action-cell">
               <span id="preset-modal-designed-peak" class="preset-peak-col-value">—</span>
-              <button type="button" class="btn btn-secondary btn-sm" id="preset-modal-apply-peak">Apply Current</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="preset-modal-apply-peak">{{common.applyCurrent}}</button>
             </div>
           </div>
         </div>
       </div>
       <div class="preset-modal-tab-panel" data-preset-modal-tab-panel="advanced">
         <div class="form-group">
-          <label>Preset JSON (read-only)</label>
+          <label>{{presets.presetJsonReadOnly}}</label>
           <div class="preset-advanced-actions">
-            <button class="btn btn-secondary" id="preset-json-validate" type="button">Validate</button>
-            <button class="btn btn-secondary" id="preset-json-cleanup" type="button">Clean Up</button>
+            <button class="btn btn-secondary" id="preset-json-validate" type="button">{{common.validate}}</button>
+            <button class="btn btn-secondary" id="preset-json-cleanup" type="button">{{common.cleanUp}}</button>
           </div>
           <pre class="preset-json-report" id="preset-json-report"></pre>
-          <div class="preset-advanced-json" aria-label="Preset JSON">
+          <div class="preset-advanced-json" aria-label="{{presets.presetJson}}">
             <pre id="preset-json-view" style="user-select: all;"></pre>
           </div>
         </div>
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-secondary" id="save-preset-cancel">Cancel</button>
-      <button class="btn btn-primary" id="save-preset-confirm">Save Preset</button>
+      <button class="btn btn-secondary" id="save-preset-cancel">{{common.cancel}}</button>
+      <button class="btn btn-primary" id="save-preset-confirm">{{common.savePreset}}</button>
     </div>
   </div>
 </div>
@@ -67,26 +67,26 @@
 <div id="save-multi-rig-modal" class="modal save-preset-modal" style="display: none;">
   <div class="modal-content">
     <div class="modal-header">
-      <h3 id="save-multi-rig-modal-title">Save Multi-Rig Mix</h3>
+      <h3 id="save-multi-rig-modal-title">{{mixer.saveMultiRigMix}}</h3>
       <button class="modal-close" id="save-multi-rig-modal-close">×</button>
     </div>
     <div class="modal-body">
       <div class="form-group">
-        <label for="multi-rig-name-input">Title</label>
-        <input type="text" id="multi-rig-name-input" placeholder="My Live Mix" maxlength="80" />
+        <label for="multi-rig-name-input">{{common.title}}</label>
+        <input type="text" id="multi-rig-name-input" placeholder="{{presets.myLiveMix}}" maxlength="80" />
       </div>
       <div class="form-group">
-        <label for="multi-rig-description-input">Description</label>
-        <textarea id="multi-rig-description-input" placeholder="Optional description…" rows="3"></textarea>
+        <label for="multi-rig-description-input">{{common.description}}</label>
+        <textarea id="multi-rig-description-input" placeholder="{{common.optionalDescription}}" rows="3"></textarea>
       </div>
       <div class="form-group">
-        <label>Tags</label>
+        <label>{{common.tags}}</label>
         <div class="preset-tags-picker" id="multi-rig-tags-picker"></div>
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-secondary" id="save-multi-rig-cancel">Cancel</button>
-      <button class="btn btn-primary" id="save-multi-rig-confirm">Save Mix</button>
+      <button class="btn btn-secondary" id="save-multi-rig-cancel">{{common.cancel}}</button>
+      <button class="btn btn-primary" id="save-multi-rig-confirm">{{common.saveMix}}</button>
     </div>
   </div>
 </div>

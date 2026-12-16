@@ -3,6 +3,7 @@
 #include "uiclient/BlendMix.h"
 
 #include "dsp/EffectGuids.h"
+#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <array>
@@ -412,20 +413,20 @@ std::string BlendMatchLine(const ClientState& state, const GraphNode& node, cons
 
     if (!mix)
     {
-        return "Playing: \xE2\x80\x94"; // an em dash: no models
+        return Tr("blends.playing"); // an em dash: no models
     }
 
     const auto primary = ModelName(state, blend.mappings[static_cast<std::size_t>(mix->primary)].modelId);
 
     if (mix->secondary < 0)
     {
-        return "Playing: " + primary;
+        return Tr("common.playing", {{"name", primary}});
     }
 
     const auto secondary = ModelName(state, blend.mappings[static_cast<std::size_t>(mix->secondary)].modelId);
     const int share = static_cast<int>(std::lround(mix->primaryWeight * 100.0));
-    return "Mix: " + primary + " " + std::to_string(share) + "% / " + secondary + " " + std::to_string(100 - share) +
-           "%";
+    return Tr("common.mix2",
+              {{"primaryName", primary}, {"value", share}, {"secondaryName", secondary}, {"value2", 100 - share}});
 }
 
 std::vector<BlendMappedPoint> BlendMappedPoints(const std::string& paramId, const BlendSummary& blend,

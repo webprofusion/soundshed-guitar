@@ -7,6 +7,7 @@ import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS
 import { findFolderById } from "./folders.js";
 import { collectPresetIds } from "./folders.js";
 import { getRecentPresets, loadFavoritePresetIds } from "./favorites.js";
+import { tr } from "../i18n.js";
 
 export function getPresetsForFolderId(folderId: string): Preset[] {
   let presets = uiState.presets.slice();
@@ -102,7 +103,7 @@ export function applyImportedPresetFolders(
 
 export function assignImportedPresetsToTopLevelFolder(folderName: string, importedPresetIds: string[]): void {
   const resolvedName = folderName.trim();
-  const targetName = resolvedName || "Imported Pack";
+  const targetName = resolvedName || tr("common.importedPack");
   if (importedPresetIds.length === 0) {
     return;
   }
