@@ -94,7 +94,10 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
             .gap(6.0)
             .center_y()
             .cursor(Cursor::Pointer)
-            .on_press(|s: &mut AppState| s.chain_collapsed = false)
+            .on_press(|s: &mut AppState| {
+                s.chain_collapsed = false;
+                s.proto.set_app_setting(&mut s.client, "ui.chainCollapsed", json!(false));
+            })
             .child(icon_el(&s.assets, "ui-chevron-right", 10.0, theme.text_muted()))
             .child(
                 text("SIGNAL CHAIN")
@@ -209,7 +212,11 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
         .radius(5.0)
         .hover_fill(set_alpha(theme.text(), 0.08))
         .cursor(Cursor::Pointer)
-        .on_press(|s: &mut AppState| s.chain_collapsed = !s.chain_collapsed)
+        .on_press(|s: &mut AppState| {
+            s.chain_collapsed = !s.chain_collapsed;
+            let val = s.chain_collapsed;
+            s.proto.set_app_setting(&mut s.client, "ui.chainCollapsed", json!(val));
+        })
         .child(icon_el(&s.assets, "ui-caret-up", 11.0, theme.text_muted()));
 
     let mut chips = row().center_y().gap(6.0);

@@ -29,6 +29,8 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
     void paint(juce::Graphics& g) override;
     void resized() override;
     void idleTick() override;
+    void openSettings() override;
+    void handleDeepLinkFromAnotherInstance(const juce::String& url) override;
 
   private:
     struct Impl;

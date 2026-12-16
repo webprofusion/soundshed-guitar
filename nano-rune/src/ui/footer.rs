@@ -2,7 +2,7 @@
 
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::model::{DensityMode, Page};
-use crate::theme::{THEMES, Theme, argb, set_alpha};
+use crate::theme::{THEMES, Theme, apply_control_box, argb, backdrop_layers, set_alpha};
 use crate::ui::widgets::{
     ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, record_anchor, segmented,
     skinned_button,
@@ -288,20 +288,48 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
     }
 
     let metro_editable = s.client.ext.metronome.editable;
-    let tempo_group = row()
-        .center_y()
-        .gap(6.0)
-        .child(record_anchor(
-            ft_text_btn("ft/bpm", s, theme, None, &format!("{:.1} BPM", s.client.ext.metronome.bpm), s.bpm_popover_open, |s| {
+    let bpm_text = format!("{:.1} BPM", s.client.ext.metronome.bpm);
+    let bpm_btn = if theme.skin.tempo.face.drawn {
+        let disp = &theme.skin.tempo;
+        let bd = backdrop_layers(&theme.skin.backdrops.tempo, disp.face.box_.radius.min(12.0), |rel| s.assets.image(rel));
+        let mut b = row()
+            .key("ft/bpm")
+            .role("button")
+            .focusable(true)
+            .h(26.0)
+            .px(10.0)
+            .center()
+            .cursor(if metro_editable { Cursor::Pointer } else { Cursor::Default })
+            .on_press(|s: &mut AppState| {
                 if !s.client.ext.metronome.editable {
                     return;
                 }
                 let open = !s.bpm_popover_open;
                 s.close_all_popovers();
                 s.bpm_popover_open = open;
-            })
-            .opacity(if metro_editable { 1.0 } else { 0.45 })
-            .help("Set BPM"),
+            });
+        b = apply_control_box(b, &disp.face.box_, Some(disp.face.box_.radius.min(12.0)));
+        for layer in bd {
+            b = b.child(layer);
+        }
+        b.child(text(bpm_text).font(theme.control_text_style(&disp.text)).color(argb(disp.text.colour)))
+    } else {
+        ft_text_btn("ft/bpm", s, theme, None, &bpm_text, s.bpm_popover_open, |s| {
+            if !s.client.ext.metronome.editable {
+                return;
+            }
+            let open = !s.bpm_popover_open;
+            s.close_all_popovers();
+            s.bpm_popover_open = open;
+        })
+    };
+    let tempo_group = row()
+        .center_y()
+        .gap(6.0)
+        .child(record_anchor(
+            bpm_btn
+                .opacity(if metro_editable { 1.0 } else { 0.45 })
+                .help("Set BPM"),
             "anchor/bpm",
         ))
         .child(
@@ -373,25 +401,25 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         .h(FOOTER_H)
 }
 
-/// Compact 36 px footer.
+/// Compact 36 px footer (shares demo clip dropdown & repeat with wide footer).
 pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
-    let clip_name: String = if let Some(tid) = s.client.active_demo_clip_id.strip_prefix("riff:") {
-        s.client
-            .ext
-            .riffs
-            .riffs
-            .iter()
-            .find(|r| r.take_id == tid)
-            .map(|r| format!("★ {}", r.title))
-            .unwrap_or_else(|| "★ Riff".to_string())
-    } else {
-        s.client
-            .demo_clips
-            .iter()
-            .find(|c| c.id == s.client.active_demo_clip_id)
-            .map(|c| c.name.clone())
-            .unwrap_or_else(|| "Guitar Riff 01".to_string())
-    };
+    let choices = demo_clip_choices(s);
+    let cur_id = s.client.active_demo_clip_id.clone();
+    let ids: Vec<String> = choices.iter().map(|(id, _)| id.clone()).collect();
+    let clip_dd = dropdown(
+        "cft/demo-clip",
+        s,
+        theme,
+        &demo_clip_label(s),
+        Some(124.0),
+        24.0,
+        choices.iter().map(|(id, l)| DropdownItem::new(l.as_str(), *id == cur_id)).collect(),
+        move |s, i| {
+            if let Some(id) = ids.get(i) {
+                select_demo_clip(s, id.clone());
+            }
+        },
+    );
 
     let bar = row()
         .w_full()
@@ -399,29 +427,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
         .px(10.0)
         .gap(6.0)
         .center_y()
-        .child(
-            row()
-                .key("cft/demo-clip")
-                .h(24.0)
-                .px(8.0)
-                .gap(5.0)
-                .center_y()
-                .radius(6.0)
-                .fill(theme.input())
-                .border(1.0, theme.border())
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut AppState| {
-                    if s.client.demo_clips.len() > 1 {
-                        let cur = s.client.demo_clips.iter().position(|c| c.id == s.client.active_demo_clip_id).unwrap_or(0);
-                        let next = s.client.demo_clips[(cur + 1) % s.client.demo_clips.len()].id.clone();
-                        s.client.active_demo_clip_id = next.clone();
-                        // Saved as the full footer's menu saves it, so the choice survives a restart.
-                        s.proto.set_app_setting(&mut s.client, "demoAudio.selectedId", json!(next));
-                    }
-                })
-                .child(text(clip_name).font(theme.ui_font(10.5, 500.0)).color(theme.text()).truncate().max_w(104.0))
-                .child(icon_el(&s.assets, "ui-chevron-down", 9.0, theme.text_muted())),
-        )
+        .child(clip_dd)
         .child(skinned_button(
             "cft/play",
             theme,
@@ -435,6 +441,19 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
             false,
             |s| s.proto.toggle_demo_play(&mut s.client),
         ))
+        .child(skinned_button(
+            "cft/repeat",
+            theme,
+            &s.assets,
+            if s.client.demo_repeat { ButtonLook::Active } else { ButtonLook::Tool },
+            Some("ui-repeat"),
+            None,
+            Some(24.0),
+            24.0,
+            11.0,
+            false,
+            |s| s.client.demo_repeat = !s.client.demo_repeat,
+        ))
         .child(skinned_button("cft/undo", theme, &s.assets, ButtonLook::Tool, Some("ui-undo"), None, Some(24.0), 24.0, 11.5, s.client.chain_history.undo_stack.is_empty(), |s| s.undo_chain()))
         // Riff capture is part of the Riff Library, so it goes when that feature is off (as the full footer).
         .child(if s.client.ext.feature_enabled("riffLibrary") {
@@ -443,8 +462,8 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 theme,
                 &s.assets,
                 if s.jam_riff_capture_open { ButtonLook::Unsaved } else { ButtonLook::Tool },
+                Some("ui-dot"),
                 None,
-                Some("●"),
                 Some(24.0),
                 24.0,
                 11.0,

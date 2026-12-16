@@ -528,6 +528,9 @@ pub struct AppState {
     pub library_drop_hover: Option<String>,
     pub command_palette_open: bool,
     pub command_palette_query: TextEdit,
+    pub command_palette_selected: usize,
+    pub command_palette_run_selected: bool,
+    pub layout_prefs_hydrated: bool,
     pub audio_dropdown_open: Option<String>,
     pub looper_layer_rename_id: Option<String>,
     pub looper_layer_rename_edit: TextEdit,
@@ -906,6 +909,9 @@ impl AppState {
             library_drop_hover: None,
             command_palette_open: false,
             command_palette_query: TextEdit::new(""),
+            command_palette_selected: 0,
+            command_palette_run_selected: false,
+            layout_prefs_hydrated: false,
             audio_dropdown_open: None,
             looper_layer_rename_id: None,
             looper_layer_rename_edit: TextEdit::new(""),
@@ -1022,9 +1028,26 @@ impl AppState {
         }
     }
 
-    /// Compact split view: shows chain over effect editor simultaneously when height >= 520.
+    /// Portrait `stack` compact layout (`compactMode.ts`): compact AND `width <= height`.
+    pub fn is_portrait_stack(&self) -> bool {
+        !self.is_wide() && self.viewport[0] <= self.viewport[1]
+    }
+
+    /// Short compact height (`compactMode.ts`: `height <= 500`).
+    pub fn is_compact_short(&self) -> bool {
+        !self.is_wide() && self.viewport[1] <= 500.0
+    }
+
+    /// Compact split view: shows chain over effect editor simultaneously.
+    /// Landscape splits when height >= 520; portrait splits when width >= 600 && height >= 800.
     pub fn is_split(&self) -> bool {
-        self.is_wide() || self.viewport[1] >= 520.0
+        if self.is_wide() {
+            true
+        } else if self.is_portrait_stack() {
+            self.viewport[0] >= 600.0 && self.viewport[1] >= 800.0
+        } else {
+            self.viewport[1] >= 520.0
+        }
     }
 
     pub fn has_active_text_input(&self) -> bool {
@@ -1902,6 +1925,24 @@ impl AppState {
         }
         if let Some(url) = self.client.ext.pending_open_url.take() {
             self.proto.open_url(&url);
+        }
+        if let Some(deep_link) = self.client.ext.pending_deep_link.take() {
+            self.close_all_popovers();
+            self.page = Page::Tones;
+            self.tones_tab = 0;
+            self.tones_community_search = TextEdit::new(&deep_link);
+            self.client.set_toast(format!("Opening shared tone: {deep_link}"));
+            self.proto.fetch_community(&mut self.client, "presets", &deep_link);
+            should_repaint = true;
+        }
+        if !self.layout_prefs_hydrated && !self.client.ext.app_settings.is_empty() {
+            self.layout_prefs_hydrated = true;
+            self.controls_collapsed = self.client.ext.setting_bool("ui.controlsCollapsed", false);
+            self.chain_collapsed = self.client.ext.setting_bool("ui.chainCollapsed", false);
+            if let Some(h) = self.client.ext.app_settings.get("ui.signalPathHeight").and_then(|v| v.as_f64()) {
+                self.chain_area_height = (h as f32).clamp(110.0, 420.0);
+            }
+            self.proto.send_window_chrome_for_theme(&self.client.theme);
         }
         self.sync_scale_guide_listen();
         // Keep the looper title field in sync whenever a saved loop project loads or resets.

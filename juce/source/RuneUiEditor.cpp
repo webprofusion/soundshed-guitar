@@ -1236,3 +1236,28 @@ void RuneUiEditor::pumpFrame()
         mImpl->wakeAtMs = wakeAfter >= 0.0 ? juce::Time::getMillisecondCounterHiRes() + wakeAfter * 1000.0 : -1.0;
     }
 }
+
+void RuneUiEditor::openSettings()
+{
+    if (mImpl && mImpl->runeInst != nullptr && mImpl->api.pushMessage != nullptr)
+    {
+        mImpl->api.pushMessage(mImpl->runeInst, R"({"type":"openSettings"})");
+        pumpFrame();
+    }
+}
+
+void RuneUiEditor::handleDeepLinkFromAnotherInstance(const juce::String& url)
+{
+    SoundshedEditorBase::handleDeepLinkFromAnotherInstance(url);
+
+    if (mImpl && mImpl->runeInst != nullptr && mImpl->api.pushMessage != nullptr)
+    {
+        const nlohmann::json msg = {
+            {"type", "navigateToToneSharingDeepLink"},
+            {"deepLink", url.toStdString()},
+        };
+        const auto dumped = msg.dump();
+        mImpl->api.pushMessage(mImpl->runeInst, dumped.c_str());
+        pumpFrame();
+    }
+}

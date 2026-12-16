@@ -287,9 +287,11 @@ impl ProtocolClient {
                 protocol_ext::apply_extended_message(msg_type, m, state)
             }
             "sld" => {
+                let now = std::time::Instant::now();
                 if let Some(arr) = m.get("r").and_then(|v| v.as_array()) {
                     let raw_in = parse_level_tuple(arr, 0, false);
-                    let now = std::time::Instant::now();
+                    state.telemetry.raw_input.update_from(raw_in, now);
+                    state.telemetry.has_raw_input = true;
                     let next = match state.ext.raw_input_peak_hold {
                         Some((prev, started)) if now.duration_since(started).as_secs_f64() < 10.0 => {
                             if raw_in.peak_db > prev {
@@ -304,7 +306,8 @@ impl ProtocolClient {
                     state.ext.dsp_perf.input_raw_peak_10s = next.0;
                 }
                 if let Some(arr) = m.get("i").and_then(|v| v.as_array()) {
-                    state.telemetry.input = parse_level_tuple(arr, 0, false);
+                    let fresh = parse_level_tuple(arr, 0, false);
+                    state.telemetry.input.update_from(fresh, now);
                     if state.ext.raw_input_peak_hold.is_none() && state.telemetry.input.peak_db > state.ext.dsp_perf.input_raw_peak_10s {
                         state.ext.dsp_perf.input_raw_peak_10s = state.telemetry.input.peak_db;
                     }
@@ -313,7 +316,8 @@ impl ProtocolClient {
                     }
                 }
                 if let Some(arr) = m.get("o").and_then(|v| v.as_array()) {
-                    state.telemetry.output = parse_level_tuple(arr, 0, false);
+                    let fresh = parse_level_tuple(arr, 0, false);
+                    state.telemetry.output.update_from(fresh, now);
                     if state.telemetry.output.clipped {
                         *state.ext.dsp_perf.clip_counts.entry("__output__".to_string()).or_insert(0) += 1;
                     }
@@ -999,6 +1003,21 @@ impl ProtocolClient {
     pub fn set_theme(&self, state: &mut ClientState, theme_id: &str) {
         state.theme = normalize_theme(theme_id);
         self.send("setTheme", json!({ "theme": state.theme }));
+        self.send_window_chrome_for_theme(&state.theme);
+    }
+
+    /// Sends native Win11 DWM caption/text/border tint matching WebView `windowChrome.ts`.
+    pub fn send_window_chrome_for_theme(&self, theme_id: &str) {
+        let th = crate::theme::Theme::by_name(theme_id);
+        let to_hex = |argb: u32| format!("#{:06x}", argb & 0x00FF_FFFF);
+        self.send(
+            "setWindowChrome",
+            json!({
+                "caption": to_hex(th.info.tokens.bg_primary),
+                "text": to_hex(th.info.tokens.text_primary),
+                "border": to_hex(th.info.tokens.border_light),
+            }),
+        );
     }
 
     pub fn set_output_muted(&self, state: &mut ClientState, muted: bool) {
@@ -1407,6 +1426,7 @@ fn parse_level_tuple(arr: &[Value], offset: usize, with_channels: bool) -> Level
         } else {
             2
         },
+        ..LevelReading::default()
     }
 }
 

@@ -141,15 +141,15 @@ where
         }
     };
 
-    // Apply box chrome
+    // Apply box chrome (honor KeySkin for Tool buttons too when theme draws them, plus 3D wall bevel)
     let skin = skin_key
-        .filter(|(ks, _)| ks.drawn && !matches!(look, ButtonLook::Tool))
-        .map(|(ks, bd)| (&ks.box_, bd, ks.box_.radius.min(h * 0.5)));
+        .filter(|(ks, _)| ks.drawn)
+        .map(|(ks, bd)| (ks, bd, ks.box_.radius.min(h * 0.5)));
     let layers = skin.map_or_else(Vec::new, |(_, bd, r)| backdrop_layers(bd, r, |rel| assets.image(rel)));
     let label = label_text.map(|lbl| text(lbl).font(theme.ui_font(10.5, 600.0).tracking(0.5)).color(ink));
     // A label on a plain box is one element, not a box around a text: a page shows dozens of them.
     let (btn, label) = match label {
-        Some(label) if icon_name.is_none() && layers.is_empty() => {
+        Some(label) if icon_name.is_none() && layers.is_empty() && skin.is_none_or(|(ks, _, _)| ks.wall <= 0.0) => {
             (label.align(Align::Center).align_y(Align::Center), None)
         }
         label => (row().center().gap(5.0), label),
@@ -162,8 +162,23 @@ where
     if let Some(width) = w {
         btn = btn.w(width);
     }
-    if let Some((box_, _, r)) = skin {
-        btn = apply_control_box(btn, box_, Some(r));
+    if let Some((ks, _, r)) = skin {
+        btn = apply_control_box(btn, &ks.box_, Some(r));
+        if ks.wall > 0.0 && visible(ks.wall_bottom) {
+            btn = btn.child(
+                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
+                    .h(ks.wall.min(4.0))
+                    .radius(r)
+                    .gradient(argb(ks.wall_top), argb(ks.wall_bottom)),
+            );
+            if ks.wall_edge > 0.0 && visible(ks.wall_edge_colour) {
+                btn = btn.child(
+                    el().pin(Some(0.0), None, Some(0.0), Some(ks.wall.min(4.0)))
+                        .h(ks.wall_edge.min(1.5))
+                        .fill(argb(ks.wall_edge_colour)),
+                );
+            }
+        }
         for layer in layers {
             btn = btn.child(layer);
         }
@@ -376,10 +391,19 @@ fn build_knob_shape(theme: &Theme, size: f32, norm: f32, accent_override: Option
     let p1 = [cx + dir_x * r_inner, cy + dir_y * r_inner];
     let pw = (ptr.width * scale).max(1.6);
 
+    let cap = if ptr.radius <= 0.5 { LineCap::Butt } else { LineCap::Round };
     if visible(ptr.glow) && ptr.glow_blur > 0.0 {
-        shape = shape.line(p0, p1, pw + 2.0, LineCap::Round, set_alpha(argb(ptr.glow), 0.45));
+        shape = shape.line(p0, p1, pw + 2.0, cap, set_alpha(argb(ptr.glow), 0.45));
     }
-    shape = shape.line(p0, p1, pw, LineCap::Round, argb(ptr.colour));
+    if ptr.split > 0.01 && ptr.split < 0.99 && visible(ptr.colour_below) && ptr.colour_below != ptr.colour {
+        let r_mid = r_outer + (r_inner - r_outer) * ptr.split;
+        let pm = [cx + dir_x * r_mid, cy + dir_y * r_mid];
+        shape = shape
+            .line(p0, pm, pw, cap, argb(ptr.colour))
+            .line(pm, p1, pw, cap, argb(ptr.colour_below));
+    } else {
+        shape = shape.line(p0, p1, pw, cap, argb(ptr.colour));
+    }
 
     shape
 }
@@ -530,7 +554,7 @@ where
             if !s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true) {
                 return false;
             }
-            let step = if wheel.mods.shift { 0.005 } else { 0.03 };
+            let step = if wheel.mods.shift { 0.005 } else { 0.01 };
             let delta = if wheel.dy > 0.0 { step } else if wheel.dy < 0.0 { -step } else { 0.0 };
             if delta != 0.0 {
                 on_wheel_cb(s, (n + delta).clamp(0.0, 1.0));
@@ -714,7 +738,7 @@ where
             if !s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true) {
                 return false;
             }
-            let step = if wheel.mods.shift { 0.005 } else { 0.03 };
+            let step = if wheel.mods.shift { 0.005 } else { 0.01 };
             let delta = if wheel.dy > 0.0 { step } else if wheel.dy < 0.0 { -step } else { 0.0 };
             if delta != 0.0 {
                 s.knob_nudge = true;
@@ -959,7 +983,6 @@ pub fn level_meter(
     pick: fn(&TelemetryState) -> LevelReading,
     height: f32,
 ) -> El {
-    let norm = |r: &LevelReading| (((r.peak_db as f32) + 60.0) / 60.0).clamp(0.0, 1.0);
     let levels = &s.client.telemetry;
 
     if !theme.skin.gauge_face.is_empty() {
@@ -975,46 +998,64 @@ pub fn level_meter(
         if let Some(px) = s.assets.image(theme.skin.gauge_face) {
             gauge = gauge.child(el().size(gw, gh).absolute(0.0, 0.0).pixels_fit(&px, SurfaceFit::Fill));
         }
-        // Needle pivoting from bottom-centre
+        // Studio 1973 analog VU needle: ballistic RMS sweep (±42°) + PPM red peak dot
         let error = theme.error();
         let needle = s.live_levels.shape(key, levels, move |t, sh| {
             let r = pick(t);
             let pivot = [gw * 0.5, gh * 1.06];
-            let angle_deg = -44.0 + norm(&r) * 88.0;
+            let angle_deg = -42.0 + r.vu_rms_norm.clamp(0.0, 1.0) * 84.0;
             let rad = angle_deg * PI / 180.0;
             let len = gh * 0.86;
             let tip = [pivot[0] + rad.sin() * len, pivot[1] - rad.cos() * len];
             let needle_col = if r.clipped { error } else { argb(0xFF1D150D) };
-            sh.view_box(gw, gh).line(pivot, tip, 1.4, LineCap::Round, needle_col)
+            let mut sh = sh.view_box(gw, gh).line(pivot, tip, 1.4, LineCap::Round, needle_col);
+            if r.vu_peak_db > -58.0 {
+                let peak_norm = (((r.vu_peak_db as f32) + 60.0) / 60.0).clamp(0.0, 1.0);
+                let p_ang = (-42.0 + peak_norm * 84.0) * PI / 180.0;
+                let p_r = gh * 0.80;
+                let dot = [pivot[0] + p_ang.sin() * p_r, pivot[1] - p_ang.cos() * p_r];
+                sh = sh.line(dot, dot, 4.2, LineCap::Round, error);
+            }
+            sh
         });
         return gauge.child(canvas_live(&needle).size(gw, gh).absolute(0.0, 0.0));
     }
 
-    // Standard vertical segmented LED ladder
+    // Standard vertical 8-segment non-linear dBFS LED ladder + 2-second peak-hold tick (vuMeter.ts)
     let w = 22.0;
     let h = height;
     let green = theme.success();
     let yellow = theme.warning();
     let red = theme.error();
     let off = set_alpha(theme.text(), 0.12);
+    let hold_col = set_alpha(Color::WHITE, 0.92);
     let ladder = s.live_levels.shape(key, levels, move |t, sh| {
+        const THRESHOLDS: [f64; 8] = [-48.0, -36.0, -24.0, -18.0, -12.0, -9.0, -6.0, -3.0];
         let r = pick(t);
-        let segments = 14usize;
-        let lit = (norm(&r) * segments as f32).round() as usize;
+        let segments = THRESHOLDS.len();
         let pad = 3.0;
         let inner_h = h - pad * 2.0;
-        let seg_h = (inner_h / segments as f32) - 1.5;
+        let slot_h = inner_h / segments as f32;
+        let seg_h = (slot_h - 2.0).max(2.5);
         let mut sh = sh.view_box(w, h);
-        for i in 0..segments {
-            let y = h - pad - (i as f32 + 1.0) * (inner_h / segments as f32);
-            let frac = i as f32 / segments as f32;
+        let mut hold_idx: Option<usize> = None;
+        if r.peak_hold_db.is_finite() && r.peak_hold_db >= THRESHOLDS[0] {
+            for (i, &th) in THRESHOLDS.iter().enumerate() {
+                if r.peak_hold_db >= th {
+                    hold_idx = Some(i);
+                }
+            }
+        }
+        for (i, &th) in THRESHOLDS.iter().enumerate() {
+            let y = h - pad - (i as f32 + 1.0) * slot_h;
+            let lit = r.peak_db.is_finite() && r.peak_db >= th;
             let is_top_clip = i + 1 == segments && r.clipped;
             let col = if is_top_clip {
                 red
-            } else if i < lit {
-                if frac > 0.84 {
+            } else if lit {
+                if i >= 6 {
                     red
-                } else if frac > 0.65 {
+                } else if i >= 4 {
                     yellow
                 } else {
                     green
@@ -1022,7 +1063,10 @@ pub fn level_meter(
             } else {
                 off
             };
-            sh = sh.line([4.0, y + seg_h * 0.5], [w - 4.0, y + seg_h * 0.5], seg_h.max(2.0), LineCap::Butt, col);
+            sh = sh.line([4.0, y + seg_h * 0.5], [w - 4.0, y + seg_h * 0.5], seg_h, LineCap::Butt, col);
+            if hold_idx == Some(i) && !lit {
+                sh = sh.line([3.0, y + 1.0], [w - 3.0, y + 1.0], 1.5, LineCap::Butt, hold_col);
+            }
         }
         sh
     });

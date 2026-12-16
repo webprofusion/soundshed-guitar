@@ -409,34 +409,80 @@ where
                     out.push(layer_el);
                 }
             }
-            // Linear gradient (skip pixel-sized repeating/hairline CSS grooves that need per-box px sizing)
+            // Linear gradient (supports fractional, px-stop edge sheens, and cached repeating px patterns)
             1 => {
-                let has_px = layer.stops[..layer.stop_count].iter().any(|s| s.px);
-                if layer.stop_count >= 2 && !layer.repeating && !has_px {
-                    let mut stops: Vec<(f32, Color)> = Vec::with_capacity(layer.stop_count);
-                    for s in &layer.stops[..layer.stop_count] {
-                        stops.push((s.at.clamp(0.0, 1.0), argb(s.colour)));
+                if layer.stop_count >= 2 {
+                    let stops_slice = &layer.stops[..layer.stop_count];
+                    if layer.repeating {
+                        if let Some((px, tile_w, tile_h)) = repeating_linear_tile(layer.angle, stops_slice) {
+                            layer_el = layer_el.pixels_tile(&px, [tile_w, tile_h]);
+                            out.push(layer_el);
+                        }
+                    } else {
+                        let max_px = stops_slice
+                            .iter()
+                            .filter(|s| s.px && s.at > 0.0)
+                            .map(|s| s.at)
+                            .fold(0.0_f32, f32::max);
+                        let mut stops: Vec<(f32, Color)> = Vec::with_capacity(layer.stop_count);
+                        if max_px > 0.0 {
+                            for s in stops_slice {
+                                let t = if s.px { s.at / max_px } else { s.at };
+                                stops.push((t.clamp(0.0, 1.0), argb(s.colour)));
+                            }
+                            let a = ((layer.angle % 360.0) + 360.0) % 360.0;
+                            let mut strip = if (a - 180.0).abs() < 25.0 {
+                                el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(max_px)
+                            } else if a < 25.0 || a > 335.0 {
+                                el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(max_px)
+                            } else if (a - 90.0).abs() < 25.0 {
+                                el().pin(Some(0.0), Some(0.0), None, Some(0.0)).w(max_px)
+                            } else if (a - 270.0).abs() < 25.0 {
+                                el().pin(None, Some(0.0), Some(0.0), Some(0.0)).w(max_px)
+                            } else {
+                                layer_el
+                            };
+                            if radius > 0.0 {
+                                strip = strip.radius(radius);
+                            }
+                            let rad = layer.angle * PI / 180.0;
+                            out.push(strip.linear_gradient(rad, &stops));
+                        } else {
+                            for s in stops_slice {
+                                stops.push((s.at.clamp(0.0, 1.0), argb(s.colour)));
+                            }
+                            let rad = layer.angle * PI / 180.0;
+                            layer_el = layer_el.linear_gradient(rad, &stops);
+                            out.push(layer_el);
+                        }
                     }
-                    let rad = layer.angle * PI / 180.0;
-                    layer_el = layer_el.linear_gradient(rad, &stops);
-                    out.push(layer_el);
                 }
             }
             // Radial gradient (always full-box positioned via center fraction)
             2 => {
-                let has_px = layer.stops[..layer.stop_count].iter().any(|s| s.px);
-                if layer.stop_count >= 2 && !has_px {
+                if layer.stop_count >= 2 {
+                    let stops_slice = &layer.stops[..layer.stop_count];
+                    let max_px = stops_slice
+                        .iter()
+                        .filter(|s| s.px && s.at > 0.0)
+                        .map(|s| s.at)
+                        .fold(0.0_f32, f32::max);
                     let mut stops: Vec<(f32, Color)> = Vec::with_capacity(layer.stop_count);
-                    for s in &layer.stops[..layer.stop_count] {
-                        stops.push((s.at.clamp(0.0, 1.0), argb(s.colour)));
+                    for s in stops_slice {
+                        let t = if max_px > 0.0 && s.px { s.at / max_px } else { s.at };
+                        stops.push((t.clamp(0.0, 1.0), argb(s.colour)));
                     }
                     let rx = if layer.width > 0.0 && layer.width_unit == 0 {
                         layer.width.max(40.0)
+                    } else if max_px > 0.0 {
+                        max_px.max(24.0)
                     } else {
                         360.0
                     };
                     let ry = if layer.height > 0.0 && layer.height_unit == 0 {
                         layer.height.max(40.0)
+                    } else if max_px > 0.0 {
+                        max_px.max(24.0)
                     } else {
                         rx
                     };
@@ -452,6 +498,93 @@ where
         }
     }
     out
+}
+
+/// Synthesizes (and caches) a tiny repeating linear-gradient tile (`Pixels`) for CSS scanlines,
+/// radio-dial ticks, and machined grooves (`studio-2003`, `studio-1973`, `studio`, `high-gain`).
+fn repeating_linear_tile(angle_deg: f32, stops: &[BackdropStop]) -> Option<(Pixels, f32, f32)> {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::hash::{Hash, Hasher};
+
+    let period = stops.last()?.at;
+    if !period.is_finite() || period < 1.0 {
+        return None;
+    }
+    let period_px = (period.round() as u32).clamp(2, 128);
+    let a = ((angle_deg % 360.0) + 360.0) % 360.0;
+    let horizontal = (a - 90.0).abs() < 45.0 || (a - 270.0).abs() < 45.0;
+    let reverse = (a - 270.0).abs() < 45.0 || a < 45.0 || a > 315.0;
+    let (w, h) = if horizontal { (period_px, 1u32) } else { (1u32, period_px) };
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    period_px.hash(&mut hasher);
+    horizontal.hash(&mut hasher);
+    reverse.hash(&mut hasher);
+    for s in stops {
+        s.colour.hash(&mut hasher);
+        s.at.to_bits().hash(&mut hasher);
+    }
+    let cache_key = hasher.finish();
+
+    thread_local! {
+        static TILE_CACHE: RefCell<HashMap<u64, Pixels>> = RefCell::new(HashMap::new());
+    }
+
+    let px = TILE_CACHE.with(|cache| {
+        let mut map = cache.borrow_mut();
+        if let Some(existing) = map.get(&cache_key) {
+            return existing.clone();
+        }
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        for i in 0..period_px {
+            let pos = if reverse {
+                (period_px - 1 - i) as f32 + 0.5
+            } else {
+                i as f32 + 0.5
+            };
+            let c = sample_px_stops(stops, pos);
+            let off = (i as usize) * 4;
+            rgba[off] = ((c >> 16) & 0xFF) as u8;
+            rgba[off + 1] = ((c >> 8) & 0xFF) as u8;
+            rgba[off + 2] = (c & 0xFF) as u8;
+            rgba[off + 3] = ((c >> 24) & 0xFF) as u8;
+        }
+        let pixels = Pixels::new();
+        pixels.set(w, h, rgba);
+        map.insert(cache_key, pixels.clone());
+        pixels
+    });
+    Some((px, w as f32, h as f32))
+}
+
+fn sample_px_stops(stops: &[BackdropStop], pos: f32) -> u32 {
+    if stops.is_empty() {
+        return 0;
+    }
+    if pos <= stops[0].at {
+        return stops[0].colour;
+    }
+    for win in stops.windows(2) {
+        let (a, b) = (win[0], win[1]);
+        if pos <= b.at {
+            let span = b.at - a.at;
+            if span <= 1e-4 {
+                return b.colour;
+            }
+            let t = ((pos - a.at) / span).clamp(0.0, 1.0);
+            let lerp = |ca: u32, cb: u32, shift: u32| -> u32 {
+                let va = ((ca >> shift) & 0xFF) as f32;
+                let vb = ((cb >> shift) & 0xFF) as f32;
+                ((va + (vb - va) * t).round().clamp(0.0, 255.0) as u32) << shift
+            };
+            return lerp(a.colour, b.colour, 24)
+                | lerp(a.colour, b.colour, 16)
+                | lerp(a.colour, b.colour, 8)
+                | lerp(a.colour, b.colour, 0);
+        }
+    }
+    stops[stops.len() - 1].colour
 }
 
 /// A node class's accent on the signal chain (matching `css/signal-path/nodes.css` and `ChainStrip.cpp`).
@@ -473,4 +606,49 @@ pub fn node_class_accent(node_class: &str) -> Color {
 pub fn branch_colour(branch: usize) -> Color {
     const COLOURS: [u32; 4] = [0xFFF0A06B, 0xFF8794FF, 0xFF48E078, 0xFFE048A8];
     argb(COLOURS[branch % 4])
+}
+
+#[cfg(test)]
+mod phase2_theme_tests {
+    use super::*;
+
+    #[test]
+    fn repeating_and_px_stop_backdrops_render_layers() {
+        let th2003 = Theme::by_name("studio-2003");
+        let lcd = backdrop_layers(&th2003.skin.backdrops.preset_display, 3.0, |_| None);
+        // 2 repeating LCD scanlines + 1 fractional green gradient
+        assert_eq!(lcd.len(), 3);
+
+        let th1973 = Theme::by_name("studio-1973");
+        let dial = backdrop_layers(&th1973.skin.backdrops.preset_display, 3.0, |_| None);
+        assert_eq!(dial.len(), 4);
+
+        let shell_hg = Theme::by_name("high-gain");
+        let hg_layers = backdrop_layers(&shell_hg.skin.backdrops.shell, 0.0, |_| None);
+        assert_eq!(hg_layers.len(), 1);
+    }
+
+    #[test]
+    fn ballistic_vu_and_peak_hold_track_rms_and_2s_hold() {
+        use crate::model::LevelReading;
+        use std::time::{Duration, Instant};
+        let t0 = Instant::now();
+        let mut r = LevelReading::default();
+        let loud = LevelReading { peak_db: -6.0, rms_db: -18.0, ..LevelReading::default() };
+        r.update_from(loud, t0);
+        assert!((r.peak_hold_db - (-6.0)).abs() < 1e-6);
+        assert!(r.vu_rms_norm > 0.3 && r.vu_rms_norm < 0.8);
+        assert!((r.vu_peak_db - (-6.0)).abs() < 1e-6);
+
+        let quiet = LevelReading { peak_db: -50.0, rms_db: -60.0, ..LevelReading::default() };
+        r.update_from(quiet, t0 + Duration::from_millis(500));
+        // Still inside 2-second hold window
+        assert!((r.peak_hold_db - (-6.0)).abs() < 1e-6);
+        // PPM peak decays gradually (20 dB / 1.7 s)
+        assert!(r.vu_peak_db > -20.0);
+
+        r.update_from(quiet, t0 + Duration::from_millis(2500));
+        // Past 2-second hold window -> drops to current peak
+        assert!((r.peak_hold_db - (-50.0)).abs() < 1e-6);
+    }
 }

@@ -2331,6 +2331,30 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             }
             true
         }
+        "windowChromeState" => {
+            if let Some(custom) = m.get("customCaption").and_then(|v| v.as_bool()) {
+                state.ext.window_custom_caption = custom;
+            }
+            true
+        }
+        "navigateToToneSharingDeepLink" => {
+            let target = m
+                .get("deepLink")
+                .and_then(|dl| {
+                    dl.as_str().map(String::from).or_else(|| {
+                        dl.get("id")
+                            .or_else(|| dl.get("slug"))
+                            .or_else(|| dl.get("url"))
+                            .and_then(|v| v.as_str())
+                            .map(String::from)
+                    })
+                })
+                .unwrap_or_default();
+            if !target.is_empty() {
+                state.ext.pending_deep_link = Some(target);
+            }
+            true
+        }
         "resourceFolderPicked" => {
             if m.get("success").and_then(|v| v.as_bool()).unwrap_or(false) {
                 if let Some(path) = m.get("path").and_then(|v| v.as_str()) {

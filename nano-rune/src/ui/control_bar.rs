@@ -16,13 +16,19 @@ use serde_json::json;
 pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     let preset_pill = build_preset_pill(s, theme, 30.0);
     let can_modify = s.client.active_preset.is_some();
+    let is_factory = s
+        .client
+        .find_preset_summary(&s.client.active_preset_id)
+        .is_some_and(|p| p.source == "factory");
 
     let bar = row()
         .w_full()
-        .h(42.0)
-        .px(10.0)
-        .gap(6.0)
+        .min_h(42.0)
+        .px(8.0)
+        .py(5.0)
+        .gap(5.0)
         .center_y()
+        .wrap()
         .child(skinned_button(
             "top/prev",
             theme,
@@ -36,7 +42,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             false,
             |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
         ))
-        .child(preset_pill.grow(1.0).min_w(120.0))
+        .child(preset_pill.grow(1.0).min_w(110.0))
         .child(skinned_button(
             "top/next",
             theme,
@@ -50,19 +56,47 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             false,
             |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
         ))
+        .child(record_anchor(
+            skinned_button(
+                "top/new",
+                theme,
+                &s.assets,
+                if s.new_preset_menu_open { ButtonLook::Active } else { ButtonLook::Tool },
+                Some("ui-new"),
+                None,
+                Some(28.0),
+                28.0,
+                13.0,
+                false,
+                |s| {
+                    let open = !s.new_preset_menu_open;
+                    s.close_all_popovers();
+                    s.new_preset_menu_open = open;
+                },
+            )
+            .help("New preset"),
+            "anchor/tb-new",
+        ))
         .child(skinned_button(
-            "top/new",
+            "top/edit",
             theme,
             &s.assets,
             ButtonLook::Tool,
-            Some("ui-new"),
+            Some("ui-edit"),
             None,
             Some(28.0),
             28.0,
             13.0,
-            false,
-            |s| s.request_preset_action(PendingPresetAction::NewPreset(String::new())),
-        ))
+            !can_modify || (is_factory && !s.client.ext.composite_edit.active),
+            |s| {
+                if s.client.ext.composite_edit.active {
+                    let cid = s.client.ext.composite_edit.composite_id.clone();
+                    crate::ui::designers::open_composite_editor_for_active(s, &cid);
+                } else {
+                    open_save_modal(s, false);
+                }
+            },
+        ).help("Edit preset details"))
         .child(skinned_button(
             "top/save",
             theme,
@@ -104,6 +138,27 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             false,
             |s| s.request_preset_action(PendingPresetAction::RandomPreset),
         ))
+        .child(record_anchor(
+            skinned_button(
+                "top/more",
+                theme,
+                &s.assets,
+                if s.preset_extra_menu_open { ButtonLook::Active } else { ButtonLook::Tool },
+                Some("ui-more"),
+                None,
+                Some(28.0),
+                28.0,
+                13.0,
+                false,
+                |s| {
+                    let open = !s.preset_extra_menu_open;
+                    s.close_all_popovers();
+                    s.preset_extra_menu_open = open;
+                },
+            )
+            .help("More preset actions"),
+            "anchor/tb-more",
+        ))
         .child(skinned_button(
             "top/controls",
             theme,
@@ -131,7 +186,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
         bar,
     )
     .w_full()
-    .h(42.0)
+    .min_h(42.0)
 }
 
 /// Wide collapsible Control Bar (`WideFrame.cpp`: input meter + IN / GATE / TRANSPOSE | preset toolbar + selector | EQ / DOUBLER / OUT + output meter & mute).
@@ -143,7 +198,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .gap(4.0)
         .center_y()
         .cursor(Cursor::Pointer)
-        .on_press(|s: &mut AppState| s.controls_collapsed = !s.controls_collapsed)
+        .on_press(|s: &mut AppState| {
+            s.controls_collapsed = !s.controls_collapsed;
+            let val = s.controls_collapsed;
+            s.proto.set_app_setting(&mut s.client, "ui.controlsCollapsed", json!(val));
+        })
         .help(if s.controls_collapsed { "Show controls" } else { "Hide controls" })
         .child(icon_el(
             &s.assets,
@@ -174,13 +233,14 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         52.0
     };
 
-    // Left global group: Input meter + Levelling chevron + IN + Input Mode + GATE (+ chevron) + TRANSPOSE
+    // Left global group: Input meter (raw pre-trim signal) + Levelling chevron + IN + Input Mode + GATE (+ chevron) + TRANSPOSE
+    let pick_raw_in: fn(&TelemetryState) -> LevelReading = |t| if t.has_raw_input { t.raw_input } else { t.input };
     let in_meter = col()
         .w(meter_col_w)
         .items_center()
         .gap(3.0)
-        .child(meter_readout("ctrl/in-readout", theme, s, |t| t.input, meter_col_w))
-        .child(level_meter("ctrl/in-meter", theme, s, |t| t.input, 58.0))
+        .child(meter_readout("ctrl/in-readout", theme, s, pick_raw_in, meter_col_w))
+        .child(level_meter("ctrl/in-meter", theme, s, pick_raw_in, 58.0))
         .child(
             record_anchor(
                 row()
@@ -946,11 +1006,17 @@ fn meter_readout(
     width: f32,
 ) -> El {
     let label = s.live_levels.text(key, &s.client.telemetry, move |t| {
-        let peak_db = pick(t).peak_db;
-        if !peak_db.is_finite() || peak_db <= -90.0 {
+        let r = pick(t);
+        let peak_db = if r.peak_hold_at.is_some() { r.peak_hold_db } else { r.peak_db };
+        if !peak_db.is_finite() || peak_db <= -60.0 {
             "-∞ dB".to_string()
         } else {
-            format!("{peak_db:.1} dB")
+            let rounded = peak_db.round() as i32;
+            if rounded > 0 {
+                format!("+{rounded} dB")
+            } else {
+                format!("{rounded} dB")
+            }
         }
     });
     text(&*label.get())
@@ -997,39 +1063,52 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     |s| s.controls_sheet_open = false,
                 )),
         )
-        .child(
+        .child({
+            let pick_raw_in: fn(&TelemetryState) -> LevelReading = |t| if t.has_raw_input { t.raw_input } else { t.input };
             row()
                 .w_full()
                 .justify_around()
                 .center_y()
                 .gap(10.0)
-                .child(rotary_knob_editable(
-                    s,
-                    "sheet/in",
-                    theme,
-                    36.0,
-                    ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
-                    0.5,
-                    "IN",
-                    &format!("{:+.1} dB", gc.input_gain_db),
-                    format!("{:.1}", gc.input_gain_db),
-                    None,
-                    |s, norm| {
-                        let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
-                        s.client.global_chain.input_gain_db = db;
-                        s.proto.set_global_chain_param("input.gain", json!(db));
-                    },
-                    |s, v| {
-                        let db = v.clamp(-12.0, 12.0);
-                        s.client.global_chain.input_gain_db = db;
-                        s.proto.set_global_chain_param("input.gain", json!(db));
-                    },
+                .wrap()
+                .child(
+                    col()
+                        .items_center()
+                        .gap(3.0)
+                        .child(meter_readout("sheet/in-readout", theme, s, pick_raw_in, 50.0))
+                        .child(level_meter("sheet/in-meter", theme, s, pick_raw_in, 54.0)),
+                )
+                .child(with_midi_learn(
+                    rotary_knob_editable(
+                        s,
+                        "sheet/in",
+                        theme,
+                        36.0,
+                        ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
+                        0.5,
+                        "IN",
+                        &format!("{:+.1} dB", gc.input_gain_db),
+                        format!("{:.1}", gc.input_gain_db),
+                        None,
+                        |s, norm| {
+                            let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
+                            s.client.global_chain.input_gain_db = db;
+                            s.proto.set_global_chain_param("input.gain", json!(db));
+                        },
+                        |s, v| {
+                            let db = v.clamp(-12.0, 12.0);
+                            s.client.global_chain.input_gain_db = db;
+                            s.proto.set_global_chain_param("input.gain", json!(db));
+                        },
+                    ),
+                    "global.inputGain".to_string(),
+                    "Global · Input Level".to_string(),
                 ))
                 .child(
                     col()
                         .items_center()
                         .gap(6.0)
-                        .child(
+                        .child(with_midi_learn(
                             rotary_knob_editable(
                                 s,
                                 "sheet/gate",
@@ -1053,7 +1132,9 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                                 },
                             )
                             .opacity(if gc.gate_enabled { 1.0 } else { 0.48 }),
-                        )
+                            "global.noiseGate.threshold".to_string(),
+                            "Global · Gate Threshold".to_string(),
+                        ))
                         .child(mini_toggle_switch("sheet/gate-on", theme, gc.gate_enabled, |s| {
                             s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
                             let on = s.client.global_chain.gate_enabled;
@@ -1072,7 +1153,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     format!("{:.0}", gc.transpose_semitones),
                     None,
                     |s, norm| {
-                        let st = ((norm as f64) * 24.0 - 12.0).round();
+                        let st = ((norm as f64) * 24.0 - 12.0).round().clamp(-12.0, 12.0);
                         s.client.global_chain.transpose_semitones = st;
                         s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
                         s.proto.set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
@@ -1119,29 +1200,40 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                             s.proto.set_global_chain_param("doubler.enabled", json!(on));
                         })),
                 )
-                .child(rotary_knob_editable(
-                    s,
-                    "sheet/out",
-                    theme,
-                    36.0,
-                    ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
-                    0.5,
-                    "OUT",
-                    &format!("{:+.1} dB", gc.output_gain_db),
-                    format!("{:.1}", gc.output_gain_db),
-                    None,
-                    |s, norm| {
-                        let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
-                        s.client.global_chain.output_gain_db = db;
-                        s.proto.set_global_chain_param("output.gain", json!(db));
-                    },
-                    |s, v| {
-                        let db = v.clamp(-12.0, 12.0);
-                        s.client.global_chain.output_gain_db = db;
-                        s.proto.set_global_chain_param("output.gain", json!(db));
-                    },
-                )),
-        )
+                .child(with_midi_learn(
+                    rotary_knob_editable(
+                        s,
+                        "sheet/out",
+                        theme,
+                        36.0,
+                        ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
+                        0.5,
+                        "OUT",
+                        &format!("{:+.1} dB", gc.output_gain_db),
+                        format!("{:.1}", gc.output_gain_db),
+                        None,
+                        |s, norm| {
+                            let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
+                            s.client.global_chain.output_gain_db = db;
+                            s.proto.set_global_chain_param("output.gain", json!(db));
+                        },
+                        |s, v| {
+                            let db = v.clamp(-12.0, 12.0);
+                            s.client.global_chain.output_gain_db = db;
+                            s.proto.set_global_chain_param("output.gain", json!(db));
+                        },
+                    ),
+                    "global.outputGain".to_string(),
+                    "Global · Output Level".to_string(),
+                ))
+                .child(
+                    col()
+                        .items_center()
+                        .gap(3.0)
+                        .child(meter_readout("sheet/out-readout", theme, s, |t| t.output, 50.0))
+                        .child(level_meter("sheet/out-meter", theme, s, |t| t.output, 54.0)),
+                )
+        })
         .child(
             row()
                 .w_full()
@@ -1163,6 +1255,15 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     s.controls_sheet_open = false;
                     s.global_eq_open = true;
                     s.proto.watch_spectrum("post", "global_eq");
+                    s.last_spectrum_watch_key = "post::global_eq".to_string();
+                }))
+                .child(skinned_button("sheet/out-status", theme, &s.assets, ButtonLook::Edged, None, Some("Output Status…"), None, 26.0, 10.5, false, |s| {
+                    s.controls_sheet_open = false;
+                    s.output_status_flyout_open = true;
+                    let items = output_status_shown_items(s);
+                    if output_status_shows_loudness(&items) {
+                        s.proto.watch_loudness("output", "");
+                    }
                 }))
                 .child(spacer())
                 .child(skinned_button("sheet/mute", theme, &s.assets, if s.client.output_muted { ButtonLook::Unsaved } else { ButtonLook::Edged }, Some(if s.client.output_muted { "ui-out-muted" } else { "ui-out-speaker" }), Some(if s.client.output_muted { "Muted" } else { "Mute" }), None, 26.0, 10.5, false, |s| {

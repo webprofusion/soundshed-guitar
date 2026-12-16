@@ -184,6 +184,25 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
         }
     }
 
+    // Command Palette Up/Down/Enter keyboard navigation
+    if s.command_palette_open {
+        match &ev.key {
+            Key::Down => {
+                s.command_palette_selected = s.command_palette_selected.saturating_add(1);
+                return true;
+            }
+            Key::Up => {
+                s.command_palette_selected = s.command_palette_selected.saturating_sub(1);
+                return true;
+            }
+            Key::Enter => {
+                ui::shell::execute_selected_command_palette_item(s);
+                return true;
+            }
+            _ => {}
+        }
+    }
+
     match &ev.key {
         Key::Escape => {
             // An open dropdown list or the Scale Guide setup closes first, leaving the modal under it.
