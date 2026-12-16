@@ -454,7 +454,7 @@ export function renderUserInputCalibrationToolbarMenu(profiles: UserInputCalibra
   subtitle.className = "input-calibration-toolbar-menu-subtitle";
   subtitle.textContent = levelling.trainingActive
     ? tr("settings.trainingBypassActive")
-    : (activeProfile ? `${activeProfile.name} active` : tr("settings.noActiveLevelling"));
+    : (activeProfile ? tr("settings.active2", { name: activeProfile.name }) : tr("settings.noActiveLevelling"));
   header.appendChild(subtitle);
 
   panel.appendChild(header);

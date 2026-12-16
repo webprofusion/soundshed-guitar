@@ -931,7 +931,7 @@ void Shell::AnnounceRigChanges()
 
         if (it == was.nodes.end())
         {
-            said.push_back(nameOf(id) + " added");
+            said.push_back(Tr("app.added2", {{"name", nameOf(id)}}));
         }
         else if (it->second != enabled)
         {

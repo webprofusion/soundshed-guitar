@@ -1,8 +1,8 @@
 #include "uiclient/ToneService.h"
 
 #include "controller/internal/PresetArchiveSupport.h"
+#include "i18n/Strings.h"
 #include "uiclient/FeatureFlags.h"
-#include "uiclient/Strings.h"
 #include "util/Base64.h"
 
 #include <algorithm>
@@ -649,7 +649,7 @@ void ToneService::ResolveAndInstall(const nlohmann::json& entry, const std::stri
 
                 if (!entry)
                 {
-                    finishOne(name, "no model in the download");
+                    finishOne(name, Tr("tone3000.noModelInTheDownload"));
                     return;
                 }
 
@@ -950,7 +950,7 @@ void ToneService::CheckTone3000Health(std::function<void(const std::string&)> ca
                 }
 
                 callback(Tr("tone3000.apiHealthFailed",
-                            {{"message", (reason.empty() ? std::string("no answer") : reason)}}));
+                            {{"message", (reason.empty() ? std::string(Tr("common.noAnswer")) : reason)}}));
             });
 }
 
@@ -1539,7 +1539,7 @@ void ToneService::FetchRemoteRef(const tone3000::RemoteRef& ref,
 
     if (ref.toneId.empty() || ref.modelId.empty())
     {
-        byContentHash("the preset does not say where it came from");
+        byContentHash(Tr("presets.doesNotSayWhereItCameFrom"));
         return;
     }
 
@@ -1588,7 +1588,7 @@ void ToneService::OnResourcesChanged()
         {
             callback(result.status == ResourceImport::Status::Imported ? result.resourceId : std::string(),
                      result.status == ResourceImport::Status::Failed
-                         ? (result.detail.empty() ? "the import failed" : result.detail)
+                         ? (result.detail.empty() ? Tr("common.theImportFailed") : result.detail)
                          : std::string());
         }
     }
@@ -1802,7 +1802,7 @@ void ToneService::DownloadMissingModels(std::vector<tone3000::RemoteRef> refs)
 
                 if (!entry)
                 {
-                    finishOne(ref.name, "no model in the download");
+                    finishOne(ref.name, Tr("tone3000.noModelInTheDownload"));
                     return;
                 }
 

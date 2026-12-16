@@ -1,4 +1,5 @@
 #include "net/Http.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <condition_variable>
@@ -142,7 +143,7 @@ HttpResponse HttpWorkers::Perform(const HttpRequest& request)
         {
             HttpResponse cut;
             cut.cancelled = true;
-            cut.error = "Cancelled";
+            cut.error = Tr("toneBuilder.cancelled");
             return cut;
         }
 
@@ -163,7 +164,7 @@ HttpResponse HttpWorkers::Perform(const HttpRequest& request)
 
         if (response.error.empty())
         {
-            response.error = "Cancelled";
+            response.error = Tr("toneBuilder.cancelled");
         }
     }
 

@@ -25,6 +25,7 @@
 #include "util/PathEncoding.h"
 #include "util/PathSanitizer.h"
 #include "util/Wav.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -86,7 +87,7 @@ void PluginController::HandleSetRiffLibraryPathRequest(const nlohmann::json& pay
 
     if (requestedPath.empty())
     {
-        ReportErrorToUI("Riff Library", "Path is required");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.pathIsRequired"));
         return;
     }
 
@@ -114,7 +115,7 @@ void PluginController::HandleSetRiffLibraryPathRequest(const nlohmann::json& pay
     }
     catch (const std::exception& ex)
     {
-        ReportErrorToUI("Riff Library", ex.what());
+        ReportErrorToUI(Tr("jam.riffLibrary"), ex.what());
     }
 }
 
@@ -131,7 +132,7 @@ void PluginController::HandleStartRiffCaptureRequest(const nlohmann::json& paylo
 
     if (captureBusy)
     {
-        ReportErrorToUI("Riff Capture", "Capture or arm is already active");
+        ReportErrorToUI(Tr("engine.riffCapture"), Tr("engine.captureOrArmIsAlready"));
         return;
     }
 
@@ -139,7 +140,7 @@ void PluginController::HandleStartRiffCaptureRequest(const nlohmann::json& paylo
 
     if (sampleRate <= 0.0)
     {
-        ReportErrorToUI("Riff Capture", "Audio device sample rate is unavailable");
+        ReportErrorToUI(Tr("engine.riffCapture"), Tr("engine.audioDeviceSampleRateIs"));
         return;
     }
 
@@ -175,7 +176,7 @@ void PluginController::HandleStartRiffCaptureRequest(const nlohmann::json& paylo
     if (!BeginRiffRecording(capture, std::move(left), std::move(right), false,
                             samplesPerBeat * static_cast<double>(config.timeSigNum)))
     {
-        ReportErrorToUI("Riff Capture", "Capture or arm is already active");
+        ReportErrorToUI(Tr("engine.riffCapture"), Tr("engine.captureOrArmIsAlready"));
         return;
     }
 
@@ -205,7 +206,7 @@ void PluginController::HandleArmRiffCaptureRequest(const nlohmann::json& payload
 
     if (captureBusy)
     {
-        ReportErrorToUI("Riff Capture", "Capture or arm is already active");
+        ReportErrorToUI(Tr("engine.riffCapture"), Tr("engine.captureOrArmIsAlready"));
         return;
     }
 
@@ -213,7 +214,7 @@ void PluginController::HandleArmRiffCaptureRequest(const nlohmann::json& payload
 
     if (sampleRate <= 0.0)
     {
-        ReportErrorToUI("Riff Capture", "Audio device sample rate is unavailable");
+        ReportErrorToUI(Tr("engine.riffCapture"), Tr("engine.audioDeviceSampleRateIs"));
         return;
     }
 
@@ -249,7 +250,7 @@ void PluginController::HandleArmRiffCaptureRequest(const nlohmann::json& payload
     if (!BeginRiffRecording(capture, std::move(left), std::move(right), true,
                             samplesPerBeat * static_cast<double>(config.timeSigNum)))
     {
-        ReportErrorToUI("Riff Capture", "Capture or arm is already active");
+        ReportErrorToUI(Tr("engine.riffCapture"), Tr("engine.captureOrArmIsAlready"));
         return;
     }
 
@@ -275,7 +276,7 @@ void PluginController::HandleBrowseRiffImportFileRequest(const nlohmann::json& p
 {
     // The same import as a dropped file's: the file's bytes travel as importRiffWav's data, with
     // the tempo and time signature the request carried.
-    mHost.BrowseFileAsync(BrowseFileType::AudioFile, "Import Riff Audio",
+    mHost.BrowseFileAsync(BrowseFileType::AudioFile, Tr("engine.importRiffAudio"),
                           [this, payload](const BrowseFileResult& result) {
                               if (!result.success)
                               {
@@ -286,7 +287,7 @@ void PluginController::HandleBrowseRiffImportFileRequest(const nlohmann::json& p
 
                               if (bytes.empty())
                               {
-                                  ReportErrorToUI("Riff Library", "The audio file could not be read");
+                                  ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.theAudioFileCouldNot"));
                                   return;
                               }
 
@@ -303,7 +304,7 @@ void PluginController::HandleImportRiffWavRequest(const nlohmann::json& payload)
 
     if (base64.empty())
     {
-        ReportErrorToUI("Riff Library", "Dropped audio data is missing");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.droppedAudioDataIsMissing"));
         return;
     }
 
@@ -311,7 +312,7 @@ void PluginController::HandleImportRiffWavRequest(const nlohmann::json& payload)
 
     if (bytes.empty())
     {
-        ReportErrorToUI("Riff Library", "Failed to decode dropped audio data");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.failedToDecodeDroppedAudio"));
         return;
     }
 
@@ -319,7 +320,7 @@ void PluginController::HandleImportRiffWavRequest(const nlohmann::json& payload)
 
     if (!decodedOpt)
     {
-        ReportErrorToUI("Riff Library", "Unsupported audio format (expected WAV, AIFF, or MP3)");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.unsupportedAudioFormatExpectedWav"));
         return;
     }
 
@@ -328,7 +329,7 @@ void PluginController::HandleImportRiffWavRequest(const nlohmann::json& payload)
 
     if (decoded.channelSamples.empty() || decoded.channelSamples.front().empty())
     {
-        ReportErrorToUI("Riff Library", "Dropped audio file has no audio samples");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.droppedAudioFileHasNo"));
         return;
     }
 
@@ -336,7 +337,7 @@ void PluginController::HandleImportRiffWavRequest(const nlohmann::json& payload)
 
     if (frameCount == 0)
     {
-        ReportErrorToUI("Riff Library", "Dropped audio file has no audio frames");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.droppedAudioFileHasNoAudio"));
         return;
     }
 
@@ -419,7 +420,7 @@ void PluginController::HandleTrimCapturedRiffRequest(const nlohmann::json& paylo
 
     if (!sourceCapture)
     {
-        ReportErrorToUI("Riff Library", "No captured take available to trim");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.noCapturedTakeAvailableTo"));
         return;
     }
 
@@ -437,7 +438,7 @@ void PluginController::HandleTrimCapturedRiffRequest(const nlohmann::json& paylo
 
     if (startSample >= endSample)
     {
-        ReportErrorToUI("Riff Library", "Invalid trim markers");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.invalidTrimMarkers"));
         return;
     }
 
@@ -466,7 +467,7 @@ void PluginController::HandleTrimCapturedRiffRequest(const nlohmann::json& paylo
 
     if (!installed)
     {
-        ReportErrorToUI("Riff Library", "Captured take changed while trimming; please try again");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.capturedTakeChangedWhileTrimming"));
         return;
     }
 
@@ -499,7 +500,7 @@ void PluginController::HandleLoadRiffTakeForEditRequest(const nlohmann::json& pa
 
     if (takeId.empty())
     {
-        ReportErrorToUI("Riff Library", "Missing takeId for edit");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.missingTakeidForEdit"));
         return;
     }
 
@@ -507,7 +508,7 @@ void PluginController::HandleLoadRiffTakeForEditRequest(const nlohmann::json& pa
 
     if (!take)
     {
-        ReportErrorToUI("Riff Library", "Take not found");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.takeNotFound"));
         return;
     }
 
@@ -516,7 +517,7 @@ void PluginController::HandleLoadRiffTakeForEditRequest(const nlohmann::json& pa
 
     if (filePath.empty() || !std::filesystem::exists(filePath))
     {
-        ReportErrorToUI("Riff Library", "Take WAV file is missing");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.takeWavFileIsMissing"));
         return;
     }
 
@@ -524,7 +525,7 @@ void PluginController::HandleLoadRiffTakeForEditRequest(const nlohmann::json& pa
 
     if (!input)
     {
-        ReportErrorToUI("Riff Library", "Unable to open take WAV file");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.unableToOpenTakeWav"));
         return;
     }
 
@@ -532,7 +533,7 @@ void PluginController::HandleLoadRiffTakeForEditRequest(const nlohmann::json& pa
 
     if (bytes.empty())
     {
-        ReportErrorToUI("Riff Library", "Take WAV file is empty");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.takeWavFileIsEmpty"));
         return;
     }
 
@@ -540,7 +541,7 @@ void PluginController::HandleLoadRiffTakeForEditRequest(const nlohmann::json& pa
 
     if (!decodedOpt)
     {
-        ReportErrorToUI("Riff Library", "Unable to decode take WAV file");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.unableToDecodeTakeWav"));
         return;
     }
 
@@ -548,7 +549,7 @@ void PluginController::HandleLoadRiffTakeForEditRequest(const nlohmann::json& pa
 
     if (decoded.channelSamples.empty() || decoded.channelSamples.front().empty())
     {
-        ReportErrorToUI("Riff Library", "Take WAV has no audio samples");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.takeWavHasNoAudio"));
         return;
     }
 
@@ -616,7 +617,7 @@ void PluginController::HandleSaveRiffTakeRequest(const nlohmann::json& payload)
 
     if (!capture)
     {
-        ReportErrorToUI("Riff Library", "No completed take to save");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.noCompletedTakeToSave"));
         return;
     }
 
@@ -702,7 +703,7 @@ void PluginController::HandleSaveRiffTakeRequest(const nlohmann::json& payload)
     if (!util::WriteStereo16BitWav(wavPath, capture->left, capture->right,
                                    static_cast<int>(std::llround(capture->sampleRate))))
     {
-        ReportErrorToUI("Riff Library", "Failed to write WAV file");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.failedToWriteWavFile"));
         return;
     }
 
@@ -1021,7 +1022,7 @@ void PluginController::HandlePreviewRiffTakeRequest(const nlohmann::json& payloa
 
     if (takeId.empty())
     {
-        ReportErrorToUI("Riff preview", "Missing takeId");
+        ReportErrorToUI(Tr("engine.riffPreview"), Tr("engine.missingTakeid"));
         return;
     }
 
@@ -1029,7 +1030,7 @@ void PluginController::HandlePreviewRiffTakeRequest(const nlohmann::json& payloa
 
     if (!take)
     {
-        ReportErrorToUI("Riff preview", "Take not found");
+        ReportErrorToUI(Tr("engine.riffPreview"), Tr("engine.takeNotFound"));
         return;
     }
 
@@ -1053,7 +1054,7 @@ void PluginController::HandlePreviewRiffTakeRequest(const nlohmann::json& payloa
 
     if (filePath.empty() || !std::filesystem::exists(filePath))
     {
-        ReportErrorToUI("Riff preview", "Take WAV file is missing");
+        ReportErrorToUI(Tr("engine.riffPreview"), Tr("engine.takeWavFileIsMissing"));
         return;
     }
 
@@ -1061,7 +1062,7 @@ void PluginController::HandlePreviewRiffTakeRequest(const nlohmann::json& payloa
 
     if (!input)
     {
-        ReportErrorToUI("Riff preview", "Unable to open take WAV file");
+        ReportErrorToUI(Tr("engine.riffPreview"), Tr("engine.unableToOpenTakeWav"));
         return;
     }
 
@@ -1069,7 +1070,7 @@ void PluginController::HandlePreviewRiffTakeRequest(const nlohmann::json& payloa
 
     if (bytes.empty())
     {
-        ReportErrorToUI("Riff preview", "Take WAV file is empty");
+        ReportErrorToUI(Tr("engine.riffPreview"), Tr("engine.takeWavFileIsEmpty"));
         return;
     }
 
@@ -1152,7 +1153,7 @@ void PluginController::HandlePreviewCapturedRiffRequest(const nlohmann::json& pa
 
     if (!capture)
     {
-        ReportErrorToUI("Riff preview", "No captured take available yet");
+        ReportErrorToUI(Tr("engine.riffPreview"), Tr("riffs.noCapturedTakeAvailableYet"));
         return;
     }
 
@@ -1165,7 +1166,7 @@ void PluginController::HandlePreviewCapturedRiffRequest(const nlohmann::json& pa
 
     if (wavBytes.empty())
     {
-        ReportErrorToUI("Riff preview", "Unable to encode captured take");
+        ReportErrorToUI(Tr("engine.riffPreview"), Tr("engine.unableToEncodeCapturedTake"));
         return;
     }
 
@@ -1176,7 +1177,7 @@ void PluginController::HandlePreviewCapturedRiffRequest(const nlohmann::json& pa
 
     nlohmann::json preview;
     preview["audio"] = {{"id", capture->takeId.empty() ? std::string("captured-take") : capture->takeId},
-                        {"title", std::string("Captured Riff")},
+                        {"title", "Captured Riff"},
                         {"data", util::EncodeBase64(wavBytes)},
                         {"contentType", "audio/wav"}};
     preview["region"] = {{"startSec", startRatio * totalSec},

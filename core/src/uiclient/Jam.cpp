@@ -1,6 +1,6 @@
 #include "uiclient/Jam.h"
 
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "uiclient/ToneSharing.h"
 
 #include <algorithm>

@@ -19,6 +19,7 @@
 #include "presets/PresetStorage.h"
 #include "util/LongPath.h"
 #include "util/PathEncoding.h"
+#include "i18n/Strings.h"
 
 using namespace guitarfx::controller_detail;
 
@@ -26,19 +27,20 @@ namespace guitarfx
 {
 void PluginController::HandleBrowseModelRequest()
 {
-    mHost.BrowseFileAsync(BrowseFileType::NAMModel, "Select NAM Model", [this](const BrowseFileResult& result) {
-        if (result.success)
-        {
-            nlohmann::json payload;
-            payload["path"] = util::PathToUtf8(result.path);
-            HandleLoadModelRequest(payload);
-        }
-    });
+    mHost.BrowseFileAsync(BrowseFileType::NAMModel, Tr("engine.selectNamModel"),
+                          [this](const BrowseFileResult& result) {
+                              if (result.success)
+                              {
+                                  nlohmann::json payload;
+                                  payload["path"] = util::PathToUtf8(result.path);
+                                  HandleLoadModelRequest(payload);
+                              }
+                          });
 }
 
 void PluginController::HandleBrowseIRRequest()
 {
-    mHost.BrowseFileAsync(BrowseFileType::IRFile, "Select IR File", [this](const BrowseFileResult& result) {
+    mHost.BrowseFileAsync(BrowseFileType::IRFile, Tr("engine.selectIrFile"), [this](const BrowseFileResult& result) {
         if (result.success)
         {
             nlohmann::json payload;
@@ -66,7 +68,7 @@ void PluginController::HandleLoadModelRequest(const nlohmann::json& payload)
 
     if (!util::PathExists(filePath))
     {
-        ReportErrorToUI("Model file not found", path);
+        ReportErrorToUI(Tr("engine.modelFileNotFound"), path);
         return;
     }
 
@@ -81,8 +83,8 @@ void PluginController::HandleLoadModelRequest(const nlohmann::json& payload)
 
     if (!savedResource)
     {
-        ReportErrorToUI("Model load failed",
-                        resourceError.empty() ? "Could not register model in the resource library" : resourceError);
+        ReportErrorToUI(Tr("engine.modelLoadFailed"),
+                        resourceError.empty() ? Tr("engine.couldNotRegisterModelIn") : resourceError);
         return;
     }
 
@@ -122,7 +124,7 @@ void PluginController::HandleLoadIRRequest(const nlohmann::json& payload)
 
     if (!util::PathExists(filePath))
     {
-        ReportErrorToUI("IR file not found", path);
+        ReportErrorToUI(Tr("engine.irFileNotFound"), path);
         return;
     }
 

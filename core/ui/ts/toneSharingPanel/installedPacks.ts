@@ -184,7 +184,7 @@ export async function renderInstalledPacks(): Promise<void> {
 
   const cards = toneSharingState.installedPacks.map((pack) => {
     const subtitle = `${formatInstalledSource(pack.source)} · ${formatInstalledTimestamp(pack.importedAt)}`;
-    const details = tr("toneSharing.presetsResource", { count: pack.presetIds.length, total: pack.resources.length, total2: pack.resources.length === 1 ? "" : "s" });
+    const details = `${tr("mixer.presets", { count: pack.presetIds.length })} · ${tr("toneSharing.resourceCount", { count: pack.resources.length })}`;
     const archiveDetail = pack.archiveFileName
       ? `<div class="tone-sharing-card-item-description">${trHtml("toneSharing.archive2", { archiveFileName: escapeHtml(pack.archiveFileName) })}</div>`
       : "";

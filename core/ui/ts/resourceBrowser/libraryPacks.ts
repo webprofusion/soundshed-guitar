@@ -284,7 +284,7 @@ export class LibraryPackGrouping {
           meta: [
             (() => {
               const creator = sharedCreator(entry.items.map((item) => getResourceCreator(item)));
-              return creator ? `by ${creator}` : "";
+              return creator ? tr("common.by", { author: creator }) : "";
             })(),
             groupCountLabel(entry.items.length, entryType),
           ],

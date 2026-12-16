@@ -21,6 +21,7 @@
 #include "controller/internal/ResourceSources.h"
 #include "presets/PresetStorage.h"
 #include "util/PathEncoding.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <fstream>
@@ -51,7 +52,7 @@ void PluginController::HandlePresetLoadRequest(const nlohmann::json& payload)
 
             if (!presetOpt)
             {
-                ReportErrorToUI("Preset not found", payload.value("presetId", std::string{}));
+                ReportErrorToUI(Tr("presets.presetNotFound"), payload.value("presetId", std::string{}));
                 return;
             }
         }
@@ -157,7 +158,7 @@ void PluginController::HandlePresetLoadRequest(const nlohmann::json& payload)
     }
     catch (const std::exception& e)
     {
-        ReportErrorToUI("Failed to load preset", e.what());
+        ReportErrorToUI(Tr("engine.failedToLoadPreset"), e.what());
     }
 }
 
@@ -257,14 +258,14 @@ void PluginController::HandleSavePresetRequest(const nlohmann::json& payload)
         // A body that cannot be read is not a request to save the preset playing instead.
         if (!payloadPreset)
         {
-            ReportErrorToUI("Cannot save preset", "The preset could not be read");
+            ReportErrorToUI(Tr("engine.cannotSavePreset"), Tr("engine.thePresetCouldNotBe"));
             return;
         }
     }
 
     if (presetName.empty())
     {
-        ReportErrorToUI("Cannot save preset", "Preset name is required");
+        ReportErrorToUI(Tr("engine.cannotSavePreset"), Tr("presets.presetNameIsRequired"));
         return;
     }
 
@@ -277,7 +278,7 @@ void PluginController::HandleSavePresetRequest(const nlohmann::json& payload)
 
     if (importToLibrary && !payloadPreset)
     {
-        ReportErrorToUI("Cannot save preset", "An import must carry the preset to store");
+        ReportErrorToUI(Tr("engine.cannotSavePreset"), Tr("engine.anImportMustCarryThe"));
         return;
     }
 
@@ -287,7 +288,7 @@ void PluginController::HandleSavePresetRequest(const nlohmann::json& payload)
 
         if (!mActivePreset)
         {
-            ReportErrorToUI("Cannot save preset", "No active preset to save");
+            ReportErrorToUI(Tr("engine.cannotSavePreset"), Tr("engine.noActivePresetToSave"));
             return;
         }
 
@@ -384,7 +385,7 @@ void PluginController::HandleSavePresetRequest(const nlohmann::json& payload)
         {
             if (!SaveUserPreset(newPreset))
             {
-                ReportErrorToUI("Failed to save preset", "Could not write the preset to the library");
+                ReportErrorToUI(Tr("engine.failedToSavePreset"), Tr("engine.couldNotWriteThePreset"));
                 return;
             }
 
@@ -417,7 +418,7 @@ void PluginController::HandleSavePresetRequest(const nlohmann::json& payload)
 
         if (!SaveUserPreset(newPreset))
         {
-            ReportErrorToUI("Failed to save preset", "Could not write the preset to the library");
+            ReportErrorToUI(Tr("engine.failedToSavePreset"), Tr("engine.couldNotWriteThePreset"));
             return;
         }
 
@@ -490,7 +491,7 @@ void PluginController::HandleSavePresetRequest(const nlohmann::json& payload)
     }
     catch (const std::exception& e)
     {
-        ReportErrorToUI("Failed to save preset", e.what());
+        ReportErrorToUI(Tr("engine.failedToSavePreset"), e.what());
     }
 }
 
@@ -505,13 +506,13 @@ void PluginController::HandleDeletePresetRequest(const nlohmann::json& payload)
 
     if (!UserPresetExists(presetId))
     {
-        ReportErrorToUI("Preset not found", presetId);
+        ReportErrorToUI(Tr("presets.presetNotFound"), presetId);
         return;
     }
 
     if (!DeleteUserPreset(presetId))
     {
-        ReportErrorToUI("Failed to delete preset", presetId);
+        ReportErrorToUI(Tr("presets.failedToDeletePreset"), presetId);
         return;
     }
 
@@ -542,8 +543,8 @@ void PluginController::HandleGetPresetByIdRequest(const nlohmann::json& payload)
     {
         nlohmann::json msg;
         msg["type"] = "error";
-        msg["message"] = "Preset unavailable";
-        msg["detail"] = "Factory preset archive loading is disabled in Advanced settings";
+        msg["message"] = Tr("engine.presetUnavailable");
+        msg["detail"] = Tr("engine.factoryPresetArchiveLoadingIs");
 
         if (!requestId.empty())
         {
@@ -578,7 +579,7 @@ void PluginController::HandleGetPresetByIdRequest(const nlohmann::json& payload)
     {
         nlohmann::json msg;
         msg["type"] = "error";
-        msg["message"] = "Preset not found";
+        msg["message"] = Tr("presets.presetNotFound");
         msg["detail"] = presetId;
 
         if (!requestId.empty())

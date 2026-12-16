@@ -15,6 +15,7 @@
 #include "util/Base64.h"
 #include "util/PathEncoding.h"
 #include "util/Wav.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <fstream>
@@ -107,7 +108,7 @@ void PluginController::HandlePreviewDemoRequest(const nlohmann::json& payload)
 
         if (file.empty() || !input)
         {
-            ReportErrorToUI("Demo preview unavailable", "Unknown demo clip: " + clipId);
+            ReportErrorToUI(Tr("engine.demoPreviewUnavailable"), Tr("engine.unknownDemoClip", {{"clipId", clipId}}));
             return;
         }
 
@@ -122,8 +123,9 @@ void PluginController::HandlePreviewDemoRequest(const nlohmann::json& payload)
 
 void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payload)
 {
-    auto sendRenderFailure = [this](const std::string& message) {
-        SendMessageToUI(nlohmann::json{{"type", "demoAudioRenderFailed"}, {"message", message}}.dump());
+    auto sendRenderFailure = [this](const std::string& message, bool canceled = false) {
+        SendMessageToUI(
+            nlohmann::json{{"type", "demoAudioRenderFailed"}, {"message", message}, {"canceled", canceled}}.dump());
     };
 
     const double hostSampleRate = mHost.GetSampleRate();
@@ -132,7 +134,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
     if (renderSampleRate <= 0.0)
     {
-        sendRenderFailure(sampleRateError.empty() ? "Render sample rate is invalid" : sampleRateError);
+        sendRenderFailure(sampleRateError.empty() ? Tr("engine.renderSampleRateIsInvalid") : sampleRateError);
         return;
     }
 
@@ -141,17 +143,17 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
     const nlohmann::json payloadCopy = payload;
     mHost.SaveFileAsync(
-        BrowseFileType::AudioFile, "Render Demo Audio", suggestedName,
+        BrowseFileType::AudioFile, Tr("engine.renderDemoAudio"), suggestedName,
         [this, payloadCopy, sendRenderFailure, renderSampleRate](const BrowseFileResult& result) {
             if (!result.success)
             {
-                sendRenderFailure("Save cancelled");
+                sendRenderFailure(Tr("engine.saveCancelled"), true);
                 return;
             }
 
             if (mSignalTest->IsActive())
             {
-                sendRenderFailure("Signal path test is currently running");
+                sendRenderFailure(Tr("engine.signalPathTestIsCurrently"));
                 return;
             }
 
@@ -159,7 +161,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
             if (restoreSampleRate <= 0.0)
             {
-                sendRenderFailure("Audio device sample rate is unavailable");
+                sendRenderFailure(Tr("engine.audioDeviceSampleRateIs"));
                 return;
             }
 
@@ -175,7 +177,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
                 if (!take)
                 {
-                    sendRenderFailure("Take not found");
+                    sendRenderFailure(Tr("engine.takeNotFound"));
                     return;
                 }
 
@@ -183,7 +185,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
                 if (filePath.empty() || !std::filesystem::exists(filePath))
                 {
-                    sendRenderFailure("Take WAV file is missing");
+                    sendRenderFailure(Tr("engine.takeWavFileIsMissing"));
                     return;
                 }
 
@@ -191,7 +193,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
                 if (!input)
                 {
-                    sendRenderFailure("Unable to open take WAV file");
+                    sendRenderFailure(Tr("engine.unableToOpenTakeWav"));
                     return;
                 }
 
@@ -200,7 +202,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
                 if (bytes.empty())
                 {
-                    sendRenderFailure("Take WAV file is empty");
+                    sendRenderFailure(Tr("engine.takeWavFileIsEmpty"));
                     return;
                 }
 
@@ -211,7 +213,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
                 if (!prepared)
                 {
-                    sendRenderFailure(error.empty() ? "Unable to prepare riff take audio" : error);
+                    sendRenderFailure(error.empty() ? Tr("engine.unableToPrepareRiffTake") : error);
                     return;
                 }
 
@@ -226,7 +228,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
                 if (file.empty() || !input)
                 {
-                    sendRenderFailure("Unknown demo clip: " + clipId);
+                    sendRenderFailure(Tr("engine.unknownDemoClip", {{"clipId", clipId}}));
                     return;
                 }
 
@@ -237,7 +239,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
                 if (!prepared)
                 {
-                    sendRenderFailure(error.empty() ? "Unable to prepare demo audio" : error);
+                    sendRenderFailure(error.empty() ? Tr("engine.unableToPrepareDemoAudio") : error);
                     return;
                 }
 
@@ -249,7 +251,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
                 if (audioIter == payloadCopy.end() || !audioIter->is_object())
                 {
-                    sendRenderFailure("Audio payload is missing");
+                    sendRenderFailure(Tr("engine.audioPayloadIsMissing"));
                     return;
                 }
 
@@ -257,7 +259,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
                 if (dataEncoded.empty())
                 {
-                    sendRenderFailure("Audio payload did not include data");
+                    sendRenderFailure(Tr("engine.audioPayloadDidNotInclude"));
                     return;
                 }
 
@@ -265,7 +267,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
                 if (decodedBytes.empty())
                 {
-                    sendRenderFailure("Unable to decode audio data");
+                    sendRenderFailure(Tr("engine.unableToDecodeAudioData"));
                     return;
                 }
 
@@ -275,7 +277,7 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
 
                 if (!prepared)
                 {
-                    sendRenderFailure(error.empty() ? "Unable to prepare demo audio" : error);
+                    sendRenderFailure(error.empty() ? Tr("engine.unableToPrepareDemoAudio") : error);
                     return;
                 }
 
@@ -298,14 +300,14 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
             if (!RenderBufferThroughMixer(mPresetMixer, mDSPMutex, source, hostBlockSize, restoreSampleRate,
                                           hostBlockSize, GetEffectiveTempoBpm(), renderedLeft, renderedRight))
             {
-                sendRenderFailure("Failed to render demo audio");
+                sendRenderFailure(Tr("engine.failedToRenderDemoAudio"));
                 return;
             }
 
             if (!util::WriteStereo16BitWav(result.path, renderedLeft, renderedRight,
                                            static_cast<int>(std::llround(renderSampleRate))))
             {
-                sendRenderFailure("Failed to write WAV file");
+                sendRenderFailure(Tr("engine.failedToWriteWavFile"));
                 return;
             }
 

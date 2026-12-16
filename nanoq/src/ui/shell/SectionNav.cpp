@@ -309,15 +309,8 @@ void Shell::OpenPublishInfo(bool pack)
     // Nano Q installs and previews shared tones, but publishing them is Soundshed Guitar's (its
     // Publish button, its pack editor and the review they go through); what is published shows
     // here under Tones > My Content.
-    const std::string what = pack ? Tr("app.aPack") : Tr("app.aPreset");
     auto text = std::make_shared<Paragraph>(
-        mTheme,
-        what +
-            " is published to Soundshed tone sharing from Soundshed Guitar, the full app or plugin, with the "
-            "same account and the same library. " +
-            (pack ? std::string(Tr("app.thereChooseCreatePackOn")) : std::string(Tr("app.thereLoadThePresetAnd"))) +
-            " What you publish appears here under Tones > My Content.",
-        420.0f, 13.0f);
+        mTheme, Tr(pack ? "toneSharing.howToPublishAPack" : "toneSharing.howToPublishAPreset"), 420.0f, 13.0f);
     text->Colour(mTheme.ModalText());
     const bool tones = guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ToneSharing);
     std::vector<Ptr> actions;

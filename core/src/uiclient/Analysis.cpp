@@ -5,7 +5,7 @@
 
 #include "uiclient/Analysis.h"
 
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "uiclient/UiClient.h"
 
 namespace guitarfx::uiclient

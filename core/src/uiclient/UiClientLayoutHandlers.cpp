@@ -131,6 +131,7 @@ void UiClient::RegisterLayoutHandlers()
             reply.ok = ok;
             reply.path = m.value("path", std::string());
             reply.message = m.value("message", std::string());
+            reply.canceled = m.value("canceled", false);
             Notify(Topic::EffectLayouts);
         };
     };
@@ -157,6 +158,7 @@ void UiClient::RegisterLayoutHandlers()
         reply.importedImages = 0;
         reply.skippedImages = 0;
         reply.message = m.value("message", std::string());
+        reply.canceled = m.value("canceled", false);
         Notify(Topic::EffectLayouts);
     });
 }

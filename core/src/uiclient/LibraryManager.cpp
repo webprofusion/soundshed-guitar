@@ -3,8 +3,8 @@
 #include "uiclient/ModelsIrs.h"
 #include "uiclient/NameOrder.h"
 
+#include "i18n/Strings.h"
 #include "uiclient/ResourceIndex.h"
-#include "uiclient/Strings.h"
 #include "uiclient/UiCommands.h"
 
 #include <algorithm>
@@ -1561,7 +1561,7 @@ std::string DescribeFilter(const Filter& filter)
     add(filter.type != "all" ? labelled(filter.type, {{"nam", Tr("common.models")}, {"ir", Tr("common.irs")}}) : "");
     add(filter.category != "all" ? filter.category : "");
     add(filter.architecture != "all" ? filter.architecture : "");
-    add(filter.creator != "all" ? "by " + filter.creator : "");
+    add(filter.creator != "all" ? Tr("common.by", {{"author", filter.creator}}) : "");
     add(filter.source != "all" ? labelled(filter.source, {{"built-in", Tr("library.builtIn")},
                                                           {"local", Tr("library.local")},
                                                           {"tone3000", "Tone3000"},

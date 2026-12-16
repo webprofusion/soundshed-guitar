@@ -159,7 +159,7 @@ function chartMarkup(trending: Tone3000Tone[]): string {
             <span class="t3k-chart-creator">${escapeHtml(getTone3000CreatorLabel(tone.user))}</span>
           </span>
           ${favMark}
-          <span class="t3k-chart-downloads" title="${trHtml("common.downloads", { downloadsCount: escapeHtml((tone.downloads_count ?? 0).toLocaleString()) })}"><span aria-hidden="true">↓</span> ${formatTone3000CompactCount(tone.downloads_count)}</span>
+          <span class="t3k-chart-downloads" title="${trHtml("common.downloads", { count: escapeHtml((tone.downloads_count ?? 0).toLocaleString()) })}"><span aria-hidden="true">↓</span> ${formatTone3000CompactCount(tone.downloads_count)}</span>
         </button>
       </li>`;
   }).join("");
@@ -182,7 +182,7 @@ function creatorCardMarkup(user: Tone3000PublicUser): string {
     <button type="button" class="t3k-creator" data-t3k-action="creator" data-username="${escapeHtml(username)}" data-label="${escapeHtml(label)}" title="${escapeHtml(user.bio?.trim().slice(0, 200) || tr("common.tonesBy", { label }))}">
       ${avatarMarkup(user, "lg")}
       <span class="t3k-creator-name">${escapeHtml(label)}${verifiedMarkup(user)}</span>
-      <span class="t3k-creator-stat">${trHtml("tone3000.tones", { tones: tones.toLocaleString(), count: tones })}</span>
+      <span class="t3k-creator-stat">${trHtml("tone3000.tones", { count: tones.toLocaleString() })}</span>
       <span class="t3k-creator-stat"><span aria-hidden="true">↓</span> ${formatTone3000CompactCount(user.downloads_count)}</span>
     </button>`;
 }

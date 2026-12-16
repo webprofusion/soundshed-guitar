@@ -5,7 +5,7 @@
 
 #include "uiclient/ToneService.h"
 
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "util/PathSanitizer.h"
 
 #include <algorithm>

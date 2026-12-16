@@ -5,8 +5,8 @@
 #include "uiclient/ModelsIrs.h"
 #include "uiclient/NameOrder.h"
 
+#include "i18n/Strings.h"
 #include "uiclient/ResourceIndex.h"
-#include "uiclient/Strings.h"
 #include "util/PathEncoding.h"
 
 #include <algorithm>

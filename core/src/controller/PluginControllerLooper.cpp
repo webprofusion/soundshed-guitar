@@ -11,6 +11,7 @@
 #include "controller/LooperRender.h"
 #include "controller/PresetLevelMeter.h"
 #include "dsp/GlobalChainEditor.h"
+#include "i18n/Strings.h"
 
 namespace guitarfx
 {
@@ -42,7 +43,7 @@ std::unique_ptr<looper_render::Graphs> PluginController::BuildLooperRenderGraphs
 
     if (!job || !job->executor)
     {
-        error = failure.value("message", std::string("The preset cannot be rendered offline"));
+        error = failure.value("message", std::string(Tr("engine.thePresetCannotBeRendered")));
         return nullptr;
     }
 
@@ -75,7 +76,7 @@ std::unique_ptr<looper_render::Graphs> PluginController::BuildLooperRenderGraphs
 
     if (graphs->pre->AnyNodeRequiresMainThreadLoad() || graphs->post->AnyNodeRequiresMainThreadLoad())
     {
-        error = "The global chain has a third-party plugin, which cannot be rendered offline";
+        error = Tr("engine.theGlobalChainHasA");
         return nullptr;
     }
 

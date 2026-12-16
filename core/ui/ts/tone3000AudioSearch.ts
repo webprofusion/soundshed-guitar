@@ -49,7 +49,7 @@ export function formatSimilarityPercent(similarity: number): string {
     return "";
   }
   const pct = Math.max(0, Math.min(100, Math.round(similarity * 100)));
-  return `${pct}% match`;
+  return tr("tone3000.match2", { pct });
 }
 
 function sanitizeUploadWavFilename(rawName: string): string {

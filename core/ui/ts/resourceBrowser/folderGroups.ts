@@ -16,6 +16,7 @@ import { libraryThumbnailAttr, libraryThumbnailSlot } from "./libraryThumbnails.
 import type { FolderFileGroup, FolderListingFile, FolderVirtualEntry } from "./types.js";
 import type { LibraryResource } from "../types.js";
 import { escapeHtml } from "../utils.js";
+import { tr } from "../i18n.js";
 
 export type FolderListItem =
   | { kind: "file"; file: FolderListingFile }
@@ -141,7 +142,7 @@ export function renderFolderGroupHeader(
   const header = renderGroupHeader({
     key: group.key,
     title,
-    meta: [group.metadata.tone3000Category || group.metadata.gear || "", creator ? `by ${creator}` : "", groupCountLabel(group.files.length, resourceType)],
+    meta: [group.metadata.tone3000Category || group.metadata.gear || "", creator ? tr("common.by", { author: creator }) : "", groupCountLabel(group.files.length, resourceType)],
     open,
     thumbAttr: pictured ? libraryThumbnailAttr(resourceType, pictured) : "",
     thumbSlot: libraryThumbnailSlot(resourceType, pictured, group.metadata.imageUrl),

@@ -706,9 +706,9 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         el()
                     })
                     .child(if !is_pack {
-                        text(format!("{} downloads", format_compact_count(item.downloads))).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted())
+                        text(tr_args("common.downloads", &[("count", &format_compact_count(item.downloads))])).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted())
                     } else {
-                        text(format!("{} presets", item.preset_count)).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted())
+                        text(tr_args("mixer.presets", &[("count", &item.preset_count)])).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted())
                     })
                     .child(
                         row()
@@ -737,7 +737,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             .py(2.0)
                             .radius(4.0)
                             .fill(set_alpha(theme.text(), 0.06))
-                            .child(text(format!("{} downloads", format_compact_count(item.downloads))).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())),
+                            .child(text(tr_args("common.downloads", &[("count", &format_compact_count(item.downloads))])).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())),
                     );
                 } else {
                     meta_chips = meta_chips.child(
@@ -745,7 +745,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             .py(2.0)
                             .radius(4.0)
                             .fill(set_alpha(theme.text(), 0.06))
-                            .child(text(format!("{} preset{}", item.preset_count, if item.preset_count == 1 { "" } else { "s" })).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())),
+                            .child(text(tr_args("mixer.presets", &[("count", &item.preset_count)])).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())),
                     );
                 }
 
@@ -1472,7 +1472,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     } else if filtered.len() == 1 {
         "1 preset".to_string()
     } else {
-        format!("{} presets", filtered.len())
+        tr_args("mixer.presets", &[("count", &filtered.len())])
     };
 
     // Single inline toolbar matching WebView tones-local-presets.html (Setlist toggle on right)
@@ -2840,7 +2840,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             .radius(6.0)
             .fill(theme.accent_tint())
             .border(1.0, theme.accent())
-            .child(text(format!("{sel_cnt} selected")).font(theme.ui_font(10.5, 700.0)).color(theme.accent()))
+            .child(text(tr_args("library.selected3", &[("selected", &sel_cnt)])).font(theme.ui_font(10.5, 700.0)).color(theme.accent()))
             .child(skinned_button("tlib/bulk-all", theme, &s.assets, ButtonLook::Tool, None, Some(tr("tones.selectAll")), None, 22.0, 9.5, false, move |s| {
                 for k in &all_visible_keys {
                     s.tones_lib_selected.insert(k.clone());
@@ -3004,7 +3004,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             LibLine::Pack { key, title, count, creator, rtype, open } => {
                 let k = key.clone();
                 let was_open = *open;
-                let sub = if creator.is_empty() { format!("{count} items") } else { tr_args("tones.itemsBy", &[("count", &count), ("creator", &creator)]) };
+                let sub = if creator.is_empty() { tr_args("library.itemCount", &[("count", &count)]) } else { tr_args("tones.itemsBy", &[("count", &count), ("creator", &creator)]) };
                 list_col = list_col.child(
                     row()
                         .key(format!("tlib/pack/{key}"))
@@ -4021,7 +4021,7 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     s.client.ext.community_pack_detail = None;
                 })),
         )
-        .child(text(format!("by {}", pd.creator_name)).font(theme.ui_font(10.5, 500.0)).color(theme.modal_text_muted()))
+        .child(text(tr_args("common.by", &[("author", &pd.creator_name)])).font(theme.ui_font(10.5, 500.0)).color(theme.modal_text_muted()))
         .child(if s.client.ext.t3k_oauth.status != "connected" {
             row()
                 .w_full()

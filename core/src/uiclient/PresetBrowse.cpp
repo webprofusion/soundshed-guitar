@@ -4,8 +4,8 @@
 
 #include "uiclient/PresetBrowse.h"
 
+#include "i18n/Strings.h"
 #include "uiclient/FeatureFlags.h"
-#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cctype>

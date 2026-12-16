@@ -293,9 +293,9 @@ export function formatAnalyzerChannelMode(
 
   if (configuredChannels === 2) {
     if (Number.isFinite(activeChannels) && activeChannels === 1) {
-      return { mode: "Stereo", hint: "one side silent" };
+      return { mode: "Stereo", hint: tr("dsp.oneSideSilent") };
     }
-    return { mode: "Stereo", hint: measuredStereo ? "" : "sides identical" };
+    return { mode: "Stereo", hint: measuredStereo ? "" : tr("dsp.sidesIdentical") };
   }
 
   const mode = measuredStereo ? "Stereo" : "Mono";

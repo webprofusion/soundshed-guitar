@@ -193,7 +193,7 @@ export function gateLearnMeterHtml(target: GateLearnTarget, bandLabels?: readonl
         <span class="gate-learn-band-label">${escapeHtml(label)}</span>${meterHtml(tr("app.noiseFloorAndThreshold", { label }))}
       </div>`).join("")
     : meterHtml(tr("app.noiseFloorAndThreshold2"));
-  const learns = bandLabels ? "each band's threshold" : "Threshold";
+  const learns = bandLabels ? tr("effects.eachBandsThreshold") : "Threshold";
   return `
     <div class="gate-learn${bandLabels ? " is-multiband" : ""}" data-gate-learn-key="${escapeHtml(gateLearnKey(target))}">${meters}
       <div class="gate-learn-scale" aria-hidden="true"><span class="gate-learn-scale-min"></span><span class="gate-learn-scale-max"></span></div>
@@ -258,13 +258,13 @@ function statusText(status: GateLearnStatus, floorDb: number): string {
           return tr("app.thresholdsSet");
         }
         const loudest = Math.max(...floors);
-        const noise = loudest < floorDb ? `under ${formatDb(floorDb)}` : tr("app.upTo", { loudest: formatDb(loudest) });
+        const noise = loudest < floorDb ? tr("app.under", { level: formatDb(floorDb) }) : tr("app.upTo", { loudest: formatDb(loudest) });
         return tr("app.noiseEachBandsThresholdSet", { noise });
       }
       if (status.noiseFloorDb === undefined || status.thresholdDb === undefined) {
         return tr("app.thresholdSet");
       }
-      const noise = status.noiseFloorDb < floorDb ? `under ${formatDb(floorDb)}` : formatDb(status.noiseFloorDb);
+      const noise = status.noiseFloorDb < floorDb ? tr("app.under", { level: formatDb(floorDb) }) : formatDb(status.noiseFloorDb);
       return tr("app.noiseThresholdSetTo", { noise, thresholdDb: formatDb(status.thresholdDb) });
     }
     case "failed":

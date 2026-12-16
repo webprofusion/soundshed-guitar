@@ -1,7 +1,7 @@
 #include "uiclient/Tone3000Audio.h"
 
 #include "dsp/FiniteCheck.h"
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "uiclient/Tone3000.h"
 #include "util/AudioDecoder.h"
 #include "util/FileIO.h"
@@ -389,6 +389,6 @@ std::string FormatSimilarityPercent(double similarity)
     }
 
     const int pct = std::clamp(static_cast<int>(std::lround(similarity * 100.0)), 0, 100);
-    return std::to_string(pct) + "% match";
+    return Tr("tone3000.match2", {{"pct", pct}});
 }
 } // namespace guitarfx::uiclient::tone3000

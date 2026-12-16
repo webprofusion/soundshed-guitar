@@ -4,8 +4,8 @@
  * messages/captureHandlers.ts use them.
  */
 
+#include "i18n/Strings.h"
 #include "uiclient/Riffs.h"
-#include "uiclient/Strings.h"
 #include "uiclient/UiClient.h"
 #include "uiclient/UiCommands.h"
 #include "util/Base64.h"

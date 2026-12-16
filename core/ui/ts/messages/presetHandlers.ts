@@ -104,7 +104,8 @@ export function onPresetExportSaved(payload: IncomingPayload): void {
 }
 
 export function onPresetExportFailed(payload: IncomingPayload): void {
-  const info = payload as { message?: string };
+  const info = payload as { message?: string; canceled?: boolean };
+  if (info.canceled) return;
   showNotification(tr("presets.presetExportFailed"), info.message ?? "");
 }
 

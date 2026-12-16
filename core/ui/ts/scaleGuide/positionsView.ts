@@ -24,7 +24,7 @@ export function renderPositions(model: ScaleGuideView): string {
     }
 
     const caged = chordMode ? (model.shapes?.[position - 1]?.caged ?? "") : "";
-    segments.push(segment(position, String(position), caged ? `${caged} shape` : `${chordMode ? tr("common.shape") : tr("common.position")} ${position}`, caged));
+    segments.push(segment(position, String(position), caged ? tr("common.shape3", { caged }) : `${chordMode ? tr("common.shape") : tr("common.position")} ${position}`, caged));
   }
 
   return segments.join("");

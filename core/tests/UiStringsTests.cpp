@@ -1,9 +1,9 @@
 /**
- * UiStringsTests.cpp - The native UIs' text lookup (uiclient/Strings.h), held to the cases the web
+ * UiStringsTests.cpp - The native UIs' text lookup (i18n/Strings.h), held to the cases the web
  * UI's i18n.ts and Rune's i18n.rs are checked against (core/ui/data/strings/cases.json).
  */
 
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 
 #include <nlohmann/json.hpp>
 
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace ui = guitarfx::uiclient;
+namespace ui = guitarfx;
 
 namespace
 {

@@ -6,10 +6,10 @@
 #include "uiclient/PickupMatch.h"
 
 #include "dsp/EffectGuids.h"
+#include "i18n/Strings.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ParamFormat.h"
 #include "uiclient/PresetBrowse.h"
-#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>

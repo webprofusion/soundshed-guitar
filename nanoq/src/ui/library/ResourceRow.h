@@ -109,7 +109,8 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
         {
             if (!part->empty())
             {
-                info.value += (info.value.empty() ? "" : ", ") + (part == &creator ? "by " + *part : *part);
+                info.value += (info.value.empty() ? "" : ", ") +
+                              (part == &creator ? Tr("common.by", {{"author", *part}}) : *part);
             }
         }
 
@@ -392,7 +393,7 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
         {
             say(kind.empty() ? "" : dot, sep);
             const bool hot = mHoverPart == Part::Creator && onCreator;
-            mCreator = say("by " + creator, hot ? mTheme.Accent() : muted);
+            mCreator = say(Tr("common.by", {{"author", creator}}), hot ? mTheme.Accent() : muted);
         }
 
         if (!rest.empty() && mx < metaLine.right - 40.0f)

@@ -159,9 +159,7 @@ Ptr Shell::BuildTonesSetlist(float width)
     auto pads = BuildSetlistPadGrid(true, 2);
 
     // The help line (.tones-setlist-hint, the web's SETLIST_BUILDER_HINT).
-    auto hint = std::make_shared<Paragraph>(mTheme,
-                                            "Drag presets from the list onto the numbered pads to set the setlist's "
-                                            "order. Drag a pad onto another to move it; \xC3\x97 empties it.",
+    auto hint = std::make_shared<Paragraph>(mTheme, Tr("setlist.dragPresetsFromTheList"),
                                             std::max(120.0f, width - 6.0f), 11.0f);
     hint->Colour(mTheme.TextSecondary());
 

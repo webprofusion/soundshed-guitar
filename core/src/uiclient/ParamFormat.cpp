@@ -7,7 +7,7 @@
 #include "dsp/EffectGuids.h"
 #include "dsp/FiniteCheck.h"
 #include "dsp/ParamTaper.h"
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cmath>

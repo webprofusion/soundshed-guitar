@@ -24,6 +24,7 @@
 #include "util/Base64.h"
 #include "util/PathEncoding.h"
 #include "util/PathSanitizer.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <fstream>
@@ -41,7 +42,7 @@ void PluginController::HandleSaveBlendDefinitionRequest(const nlohmann::json& pa
 
     if (!blend.is_object())
     {
-        ReportErrorToUI("Blend save failed", "Missing blend payload");
+        ReportErrorToUI(Tr("engine.blendSaveFailed"), Tr("engine.missingBlendPayload"));
         return;
     }
 
@@ -49,7 +50,7 @@ void PluginController::HandleSaveBlendDefinitionRequest(const nlohmann::json& pa
 
     if (id.empty())
     {
-        ReportErrorToUI("Blend save failed", "Missing blend id");
+        ReportErrorToUI(Tr("engine.blendSaveFailed"), Tr("engine.missingBlendId"));
         return;
     }
 
@@ -61,7 +62,7 @@ void PluginController::HandleSaveBlendDefinitionRequest(const nlohmann::json& pa
         if (!std::any_of(allowedCategories.begin(), allowedCategories.end(),
                          [&](const std::string& e) { return e == category; }))
         {
-            ReportErrorToUI("Blend save failed", "Invalid category");
+            ReportErrorToUI(Tr("engine.blendSaveFailed"), Tr("engine.invalidCategory"));
             return;
         }
     }
@@ -110,14 +111,14 @@ void PluginController::HandleSaveCustomEffectEntryRequest(const nlohmann::json& 
 {
 #if !defined(GUITARFX_ENABLE_WASM_EFFECTS)
     (void)payload;
-    ReportErrorToUI("Custom Effect save failed", "Custom Effects are not supported in this build");
+    ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("engine.customEffectsAreNotSupported"));
     return;
 #else
     const nlohmann::json entryJson = payload.value("entry", nlohmann::json::object());
 
     if (!entryJson.is_object())
     {
-        ReportErrorToUI("Custom Effect save failed", "Missing entry payload");
+        ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("engine.missingEntryPayload"));
         return;
     }
 
@@ -126,7 +127,8 @@ void PluginController::HandleSaveCustomEffectEntryRequest(const nlohmann::json& 
 
     if (!entryOpt)
     {
-        ReportErrorToUI("Custom Effect save failed", parseError.empty() ? "Invalid entry" : parseError);
+        ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"),
+                        parseError.empty() ? Tr("engine.invalidEntry") : parseError);
         return;
     }
 
@@ -135,13 +137,13 @@ void PluginController::HandleSaveCustomEffectEntryRequest(const nlohmann::json& 
 
     if (entry.baseEffectType != EffectGuids::kWasmHost)
     {
-        ReportErrorToUI("Custom Effect save failed", "baseEffectType must resolve to wasm_host");
+        ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("engine.baseeffecttypeMustBeWasmHost"));
         return;
     }
 
     if (!mResourceLibrary.HasResource(entry.moduleResourceType, entry.moduleResourceId))
     {
-        ReportErrorToUI("Custom Effect save failed", "Referenced module resource was not found in the local library");
+        ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("engine.referencedModuleResourceWasNot"));
         return;
     }
 
@@ -177,14 +179,14 @@ void PluginController::HandleSaveCurrentCustomEffectRequest(const nlohmann::json
 {
 #if !defined(GUITARFX_ENABLE_WASM_EFFECTS)
     (void)payload;
-    ReportErrorToUI("Custom Effect save failed", "Custom Effects are not supported in this build");
+    ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("engine.customEffectsAreNotSupported"));
     return;
 #else
     const std::string nodeId = payload.value("nodeId", "");
 
     if (nodeId.empty())
     {
-        ReportErrorToUI("Custom Effect save failed", "Missing node id");
+        ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("customEffects.missingNodeId"));
         return;
     }
 
@@ -193,7 +195,7 @@ void PluginController::HandleSaveCurrentCustomEffectRequest(const nlohmann::json
 
     if (!node)
     {
-        ReportErrorToUI("Custom Effect save failed", "Selected node was not found");
+        ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("engine.selectedNodeWasNotFound"));
         return;
     }
 
@@ -201,7 +203,7 @@ void PluginController::HandleSaveCurrentCustomEffectRequest(const nlohmann::json
 
     if (resolvedType != EffectGuids::kWasmHost)
     {
-        ReportErrorToUI("Custom Effect save failed", "Selected node is not a Custom Effect");
+        ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("engine.selectedNodeIsNotA"));
         return;
     }
 
@@ -210,7 +212,7 @@ void PluginController::HandleSaveCurrentCustomEffectRequest(const nlohmann::json
 
     if (!entryJson.is_object())
     {
-        ReportErrorToUI("Custom Effect save failed", "Missing entry payload");
+        ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("engine.missingEntryPayload"));
         return;
     }
 
@@ -255,7 +257,7 @@ void PluginController::HandleSaveCurrentCustomEffectRequest(const nlohmann::json
 
     if (moduleRef.resourceType != "wasm")
     {
-        ReportErrorToUI("Custom Effect save failed", "The selected node is missing a WASM module resource");
+        ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("engine.theSelectedNodeIsMissing"));
         return;
     }
 
@@ -283,8 +285,8 @@ void PluginController::HandleSaveCurrentCustomEffectRequest(const nlohmann::json
 
         if (!moduleResource)
         {
-            ReportErrorToUI("Custom Effect save failed",
-                            resourceSaveError.empty() ? "Failed to save local WASM module" : resourceSaveError);
+            ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"),
+                            resourceSaveError.empty() ? Tr("engine.failedToSaveLocalWasm") : resourceSaveError);
             return;
         }
     }
@@ -293,12 +295,11 @@ void PluginController::HandleSaveCurrentCustomEffectRequest(const nlohmann::json
     {
         if (!moduleRef.embeddedId.empty())
         {
-            ReportErrorToUI("Custom Effect save failed",
-                            "Embedded module resources are not supported by this save flow yet");
+            ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("engine.embeddedModuleResourcesAreNot"));
         }
         else
         {
-            ReportErrorToUI("Custom Effect save failed", "Select a WASM module before saving this Custom Effect");
+            ReportErrorToUI(Tr("customEffects.customEffectSaveFailed"), Tr("engine.selectAWasmModuleBefore"));
         }
 
         return;
@@ -560,13 +561,13 @@ void PluginController::HandleImportGeneratedCustomEffectRequest(const nlohmann::
 {
 #if !defined(GUITARFX_ENABLE_WASM_EFFECTS)
     (void)payload;
-    ReportErrorToUI("Generated Custom Effect import failed", "Custom Effects are not supported in this build");
+    ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"), Tr("engine.customEffectsAreNotSupported"));
     return;
 #else
 
     if (!WasmEffect::IsHostingEnabled())
     {
-        ReportErrorToUI("Generated Custom Effect import failed", "Custom Effects are turned off in Settings");
+        ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"), Tr("engine.customEffectsAreTurnedOff"));
         return;
     }
 
@@ -574,7 +575,7 @@ void PluginController::HandleImportGeneratedCustomEffectRequest(const nlohmann::
 
     if (nodeId.empty())
     {
-        ReportErrorToUI("Generated Custom Effect import failed", "Missing node id");
+        ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"), Tr("customEffects.missingNodeId"));
         return;
     }
 
@@ -583,7 +584,7 @@ void PluginController::HandleImportGeneratedCustomEffectRequest(const nlohmann::
 
     if (!node)
     {
-        ReportErrorToUI("Generated Custom Effect import failed", "Selected node was not found");
+        ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"), Tr("engine.selectedNodeWasNotFound"));
         return;
     }
 
@@ -591,7 +592,7 @@ void PluginController::HandleImportGeneratedCustomEffectRequest(const nlohmann::
 
     if (resolvedType != EffectGuids::kWasmHost)
     {
-        ReportErrorToUI("Generated Custom Effect import failed", "Selected node is not a Custom Effect");
+        ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"), Tr("engine.selectedNodeIsNotA"));
         return;
     }
 
@@ -600,7 +601,8 @@ void PluginController::HandleImportGeneratedCustomEffectRequest(const nlohmann::
 
     if (!entryJson.is_object() || !moduleJson.is_object())
     {
-        ReportErrorToUI("Generated Custom Effect import failed", "Missing entry or module payload");
+        ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"),
+                        Tr("engine.missingEntryOrModulePayload"));
         return;
     }
 
@@ -608,7 +610,8 @@ void PluginController::HandleImportGeneratedCustomEffectRequest(const nlohmann::
 
     if (moduleData.empty())
     {
-        ReportErrorToUI("Generated Custom Effect import failed", "Generated module data is missing");
+        ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"),
+                        Tr("engine.generatedModuleDataIsMissing"));
         return;
     }
 
@@ -670,8 +673,8 @@ void PluginController::HandleImportGeneratedCustomEffectRequest(const nlohmann::
 
     if (!moduleResource)
     {
-        ReportErrorToUI("Generated Custom Effect import failed",
-                        resourceSaveError.empty() ? "Failed to save generated WASM module" : resourceSaveError);
+        ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"),
+                        resourceSaveError.empty() ? Tr("engine.failedToSaveGeneratedWasm") : resourceSaveError);
         return;
     }
 
@@ -694,8 +697,8 @@ void PluginController::HandleImportGeneratedCustomEffectRequest(const nlohmann::
 
             if (!writeTextArtifact(descriptorPath, descriptorText))
             {
-                ReportErrorToUI("Generated Custom Effect import failed",
-                                "Failed to write generated descriptor artifact");
+                ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"),
+                                Tr("engine.failedToWriteGeneratedDescriptor"));
                 return;
             }
 
@@ -708,8 +711,8 @@ void PluginController::HandleImportGeneratedCustomEffectRequest(const nlohmann::
 
             if (!writeTextArtifact(specPath, specText))
             {
-                ReportErrorToUI("Generated Custom Effect import failed",
-                                "Failed to write generated implementation spec artifact");
+                ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"),
+                                Tr("engine.failedToWriteGeneratedImplementation"));
                 return;
             }
 
@@ -722,7 +725,8 @@ void PluginController::HandleImportGeneratedCustomEffectRequest(const nlohmann::
 
             if (!writeTextArtifact(manifestPath, manifestJson.dump(2)))
             {
-                ReportErrorToUI("Generated Custom Effect import failed", "Failed to write generated manifest artifact");
+                ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"),
+                                Tr("engine.failedToWriteGeneratedManifest"));
                 return;
             }
 
@@ -736,8 +740,8 @@ void PluginController::HandleImportGeneratedCustomEffectRequest(const nlohmann::
 
                 if (!writeTextArtifact(validationPath, validationIt->dump(2)))
                 {
-                    ReportErrorToUI("Generated Custom Effect import failed",
-                                    "Failed to write generated validation artifact");
+                    ReportErrorToUI(Tr("customEffects.generatedCustomEffectImportFailed"),
+                                    Tr("engine.failedToWriteGeneratedValidation"));
                     return;
                 }
 
@@ -1033,19 +1037,21 @@ void PluginController::HandleExportGeneratedCustomEffectBundleRequest(const nloh
 
     if (dataEncoded.empty())
     {
-        SendMessageToUI(
-            nlohmann::json{{"type", "generatedCustomEffectBundleExportFailed"}, {"message", "Missing export data"}}
-                .dump());
+        SendMessageToUI(nlohmann::json{{"type", "generatedCustomEffectBundleExportFailed"},
+                                       {"message", Tr("engine.missingExportData")}}
+                            .dump());
         return;
     }
 
-    mHost.SaveFileAsync(BrowseFileType::ArchiveFile, "Download Custom Effect Bundle", suggestedName,
+    mHost.SaveFileAsync(BrowseFileType::ArchiveFile, Tr("engine.downloadCustomEffectBundle"), suggestedName,
                         [this, dataEncoded](const BrowseFileResult& result) {
                             if (!result.success)
                             {
-                                SendMessageToUI(nlohmann::json{{"type", "generatedCustomEffectBundleExportFailed"},
-                                                               {"message", "Export cancelled"}}
-                                                    .dump());
+                                SendMessageToUI(nlohmann::json{
+                                    {"type", "generatedCustomEffectBundleExportFailed"},
+                                    {"message", Tr("engine.exportCancelled")},
+                                    {"canceled",
+                                     true}}.dump());
                                 return;
                             }
 
@@ -1054,7 +1060,7 @@ void PluginController::HandleExportGeneratedCustomEffectBundleRequest(const nloh
                             if (decodedBytes.empty())
                             {
                                 SendMessageToUI(nlohmann::json{{"type", "generatedCustomEffectBundleExportFailed"},
-                                                               {"message", "Invalid export data"}}
+                                                               {"message", Tr("engine.invalidExportData")}}
                                                     .dump());
                                 return;
                             }
@@ -1062,7 +1068,7 @@ void PluginController::HandleExportGeneratedCustomEffectBundleRequest(const nloh
                             if (!WriteFile(result.path, decodedBytes))
                             {
                                 SendMessageToUI(nlohmann::json{{"type", "generatedCustomEffectBundleExportFailed"},
-                                                               {"message", "Failed to write file"}}
+                                                               {"message", Tr("engine.failedToWriteFile")}}
                                                     .dump());
                                 return;
                             }
@@ -1081,19 +1087,19 @@ void PluginController::HandleDeleteBlendDefinitionRequest(const nlohmann::json& 
 
     if (id.empty())
     {
-        ReportErrorToUI("Blend delete failed", "Missing blend id");
+        ReportErrorToUI(Tr("engine.blendDeleteFailed"), Tr("engine.missingBlendId"));
         return;
     }
 
     if (mFactoryArchiveBlendIds.contains(id))
     {
-        ReportErrorToUI("Blend delete failed", "Factory blends come with their preset archive and cannot be deleted");
+        ReportErrorToUI(Tr("engine.blendDeleteFailed"), Tr("engine.factoryBlendsComeWithTheir"));
         return;
     }
 
     if (mPresetArchiveSessionBlendIds.contains(id))
     {
-        ReportErrorToUI("Blend delete failed", "This blend belongs to the open preset archive");
+        ReportErrorToUI(Tr("engine.blendDeleteFailed"), Tr("engine.thisBlendBelongsToThe"));
         return;
     }
 
@@ -1105,7 +1111,7 @@ void PluginController::HandleDeleteBlendDefinitionRequest(const nlohmann::json& 
     {
         if (const auto usage = FindFirstBlendUsage(id))
         {
-            ReportErrorToUI("Blend delete failed", *usage);
+            ReportErrorToUI(Tr("engine.blendDeleteFailed"), *usage);
             return;
         }
     }
@@ -1131,7 +1137,7 @@ void PluginController::HandleDeleteBlendDefinitionRequest(const nlohmann::json& 
 
     if (!removed)
     {
-        ReportErrorToUI("Blend delete failed", "Blend not found");
+        ReportErrorToUI(Tr("engine.blendDeleteFailed"), Tr("blends.blendNotFound"));
         return;
     }
 
@@ -1153,13 +1159,13 @@ void PluginController::HandleDeleteCustomEffectEntryRequest(const nlohmann::json
 
     if (id.empty())
     {
-        ReportErrorToUI("Custom Effect delete failed", "Missing entry id");
+        ReportErrorToUI(Tr("engine.customEffectDeleteFailed"), Tr("engine.missingEntryId"));
         return;
     }
 
     if (!mCustomEffectLibrary.RemoveEntry(id))
     {
-        ReportErrorToUI("Custom Effect delete failed", "Entry not found");
+        ReportErrorToUI(Tr("engine.customEffectDeleteFailed"), Tr("engine.entryNotFound"));
         return;
     }
 
@@ -1177,7 +1183,7 @@ void PluginController::HandleSaveCompositePresetRequest(const nlohmann::json& pa
 
     if (name.empty())
     {
-        ReportErrorToUI("Save Multi-Rig failed", "A name is required");
+        ReportErrorToUI(Tr("engine.saveMultiRigFailed"), Tr("customEffects.aNameIsRequired"));
         return;
     }
 
@@ -1205,7 +1211,7 @@ void PluginController::HandleSaveCompositePresetRequest(const nlohmann::json& pa
 
     if (cp.slots.empty())
     {
-        ReportErrorToUI("Save Multi-Rig failed", "No active presets in mixer");
+        ReportErrorToUI(Tr("engine.saveMultiRigFailed"), Tr("engine.noActivePresetsInMixer"));
         return;
     }
 
@@ -1270,7 +1276,7 @@ void PluginController::HandleSaveCompositePresetRequest(const nlohmann::json& pa
 
     if (!CompositePresetStorage::SaveToStore(Store(), cp))
     {
-        ReportErrorToUI("Save Multi-Rig failed", "Could not write the Multi-Rig to the library");
+        ReportErrorToUI(Tr("engine.saveMultiRigFailed"), Tr("engine.couldNotWriteTheMulti"));
         return;
     }
 
@@ -1285,7 +1291,7 @@ void PluginController::HandleLoadCompositePresetRequest(const nlohmann::json& pa
 
     if (id.empty())
     {
-        ReportErrorToUI("Load Multi-Rig failed", "Missing preset id");
+        ReportErrorToUI(Tr("engine.loadMultiRigFailed"), Tr("presets.missingPresetId"));
         return;
     }
 
@@ -1293,7 +1299,7 @@ void PluginController::HandleLoadCompositePresetRequest(const nlohmann::json& pa
 
     if (!cpOpt)
     {
-        ReportErrorToUI("Load Multi-Rig failed", "Preset not found: " + id);
+        ReportErrorToUI(Tr("engine.loadMultiRigFailed"), Tr("engine.presetNotFound2", {{"value", id}}));
         return;
     }
 
@@ -1340,7 +1346,7 @@ void PluginController::HandleRemoveCompositePresetRequest(const nlohmann::json& 
 
     if (id.empty())
     {
-        ReportErrorToUI("Remove Multi-Rig failed", "Missing preset id");
+        ReportErrorToUI(Tr("engine.removeMultiRigFailed"), Tr("presets.missingPresetId"));
         return;
     }
 
@@ -1348,7 +1354,7 @@ void PluginController::HandleRemoveCompositePresetRequest(const nlohmann::json& 
 
     if (!removed)
     {
-        ReportErrorToUI("Remove Multi-Rig failed", "Preset not found: " + id);
+        ReportErrorToUI(Tr("engine.removeMultiRigFailed"), Tr("engine.presetNotFound2", {{"value", id}}));
         return;
     }
 
@@ -1362,16 +1368,19 @@ void PluginController::HandleSaveBlendArchiveRequest(const nlohmann::json& paylo
 
     if (dataEncoded.empty())
     {
-        SendMessageToUI(nlohmann::json{{"type", "blendExportFailed"}, {"message", "Missing export data"}}.dump());
+        SendMessageToUI(
+            nlohmann::json{{"type", "blendExportFailed"}, {"message", Tr("engine.missingExportData")}}.dump());
         return;
     }
 
     mHost.SaveFileAsync(
-        BrowseFileType::ArchiveFile, "Save Blend Archive", suggestedName,
+        BrowseFileType::ArchiveFile, Tr("engine.saveBlendArchive"), suggestedName,
         [this, dataEncoded](const BrowseFileResult& result) {
             if (!result.success)
             {
-                SendMessageToUI(nlohmann::json{{"type", "blendExportFailed"}, {"message", "Save cancelled"}}.dump());
+                SendMessageToUI(nlohmann::json{
+                    {"type", "blendExportFailed"}, {"message", Tr("engine.saveCancelled")}, {"canceled", true}}
+                                    .dump());
                 return;
             }
 
@@ -1380,14 +1389,14 @@ void PluginController::HandleSaveBlendArchiveRequest(const nlohmann::json& paylo
             if (decodedBytes.empty())
             {
                 SendMessageToUI(
-                    nlohmann::json{{"type", "blendExportFailed"}, {"message", "Invalid export data"}}.dump());
+                    nlohmann::json{{"type", "blendExportFailed"}, {"message", Tr("engine.invalidExportData")}}.dump());
                 return;
             }
 
             if (!WriteFile(result.path, decodedBytes))
             {
                 SendMessageToUI(
-                    nlohmann::json{{"type", "blendExportFailed"}, {"message", "Failed to save file"}}.dump());
+                    nlohmann::json{{"type", "blendExportFailed"}, {"message", Tr("engine.failedToSaveFile")}}.dump());
                 return;
             }
 
@@ -1581,7 +1590,7 @@ void PluginController::HandleSaveCompositeDefinitionRequest(const nlohmann::json
 
     if (!defJson.is_object() || defJson.empty())
     {
-        ReportErrorToUI("Composite save failed", "Missing definition payload");
+        ReportErrorToUI(Tr("engine.compositeSaveFailed"), Tr("engine.missingDefinitionPayload"));
         return;
     }
 
@@ -1592,25 +1601,25 @@ void PluginController::HandleSaveCompositeDefinitionRequest(const nlohmann::json
     }
     catch (const std::exception& e)
     {
-        ReportErrorToUI("Composite save failed", std::string("Invalid definition: ") + e.what());
+        ReportErrorToUI(Tr("engine.compositeSaveFailed"), Tr("engine.invalidDefinition", {{"error", e.what()}}));
         return;
     }
 
     if (!def.IsValid())
     {
-        ReportErrorToUI("Composite save failed", "Definition is invalid (missing id/name/innerGraph)");
+        ReportErrorToUI(Tr("engine.compositeSaveFailed"), Tr("engine.definitionIsInvalidMissingId"));
         return;
     }
 
     if (!IsSafeCompositeId(def.id))
     {
-        ReportErrorToUI("Composite save failed", "Composite id contains unsupported characters");
+        ReportErrorToUI(Tr("engine.compositeSaveFailed"), Tr("engine.compositeIdContainsUnsupportedCharacters"));
         return;
     }
 
     if (CompositeGraphCreatesCycle(def.id, def.innerGraph))
     {
-        ReportErrorToUI("Composite save failed", "A composite effect cannot contain itself");
+        ReportErrorToUI(Tr("engine.compositeSaveFailed"), Tr("engine.aCompositeEffectCannotContain"));
         return;
     }
 
@@ -1618,7 +1627,7 @@ void PluginController::HandleSaveCompositeDefinitionRequest(const nlohmann::json
 
     if (!mCompositeLibrary.SaveDefinition(def, userDir))
     {
-        ReportErrorToUI("Composite save failed", "Could not write definition file");
+        ReportErrorToUI(Tr("engine.compositeSaveFailed"), Tr("engine.couldNotWriteDefinitionFile"));
         return;
     }
 
@@ -1640,7 +1649,7 @@ void PluginController::HandleDeleteCompositeDefinitionRequest(const nlohmann::js
 
     if (id.empty() || !IsSafeCompositeId(id))
     {
-        ReportErrorToUI("Composite delete failed", "Missing or invalid definition id");
+        ReportErrorToUI(Tr("engine.compositeDeleteFailed"), Tr("engine.missingOrInvalidDefinitionId"));
         return;
     }
 
@@ -1702,7 +1711,7 @@ void PluginController::HandleOpenCompositeForEditRequest(const nlohmann::json& p
 
     if (compositeId.empty())
     {
-        ReportErrorToUI("Open composite failed", "Missing compositeId");
+        ReportErrorToUI(Tr("engine.openCompositeFailed"), Tr("engine.missingCompositeid"));
         return;
     }
 
@@ -1710,7 +1719,8 @@ void PluginController::HandleOpenCompositeForEditRequest(const nlohmann::json& p
 
     if (!def)
     {
-        ReportErrorToUI("Open composite failed", "Composite not found: " + compositeId);
+        ReportErrorToUI(Tr("engine.openCompositeFailed"),
+                        Tr("engine.compositeNotFound", {{"compositeId", compositeId}}));
         return;
     }
 
@@ -1767,7 +1777,8 @@ void PluginController::HandleCloneCompositeRequest(const nlohmann::json& payload
 
     if (!src)
     {
-        ReportErrorToUI("Clone composite failed", "Composite not found: " + compositeId);
+        ReportErrorToUI(Tr("engine.cloneCompositeFailed"),
+                        Tr("engine.compositeNotFound", {{"compositeId", compositeId}}));
         return;
     }
 
@@ -1871,7 +1882,7 @@ void PluginController::HandleSaveActiveAsCompositeRequest(const nlohmann::json& 
 
     if (!mActivePreset)
     {
-        ReportErrorToUI("Composite save failed", "No active signal chain to save");
+        ReportErrorToUI(Tr("engine.compositeSaveFailed"), Tr("engine.noActiveSignalChainTo"));
         return;
     }
 
@@ -1960,19 +1971,19 @@ void PluginController::HandleSaveActiveAsCompositeRequest(const nlohmann::json& 
 
     if (!IsSafeCompositeId(def.id))
     {
-        ReportErrorToUI("Composite save failed", "Composite id contains unsupported characters");
+        ReportErrorToUI(Tr("engine.compositeSaveFailed"), Tr("engine.compositeIdContainsUnsupportedCharacters"));
         return;
     }
 
     if (!def.IsValid())
     {
-        ReportErrorToUI("Composite save failed", "Definition is invalid (missing id/name/innerGraph)");
+        ReportErrorToUI(Tr("engine.compositeSaveFailed"), Tr("engine.definitionIsInvalidMissingId"));
         return;
     }
 
     if (CompositeGraphCreatesCycle(def.id, def.innerGraph))
     {
-        ReportErrorToUI("Composite save failed", "A composite effect cannot contain itself");
+        ReportErrorToUI(Tr("engine.compositeSaveFailed"), Tr("engine.aCompositeEffectCannotContain"));
         return;
     }
 
@@ -1987,7 +1998,7 @@ void PluginController::HandleSaveActiveAsCompositeRequest(const nlohmann::json& 
 
     if (!mCompositeLibrary.SaveDefinition(def, userDir))
     {
-        ReportErrorToUI("Composite save failed", "Could not write definition file");
+        ReportErrorToUI(Tr("engine.compositeSaveFailed"), Tr("engine.couldNotWriteDefinitionFile"));
         return;
     }
 
@@ -2113,14 +2124,14 @@ std::optional<std::string> PluginController::FindFirstBlendUsage(const std::stri
 
     if (mActivePreset && PresetUsesBlend(*mActivePreset, blendId))
     {
-        return "Used by preset: " + presetLabel(*mActivePreset);
+        return Tr("engine.usedByPreset", {{"activePreset", presetLabel(*mActivePreset)}});
     }
 
     for (const auto& [slotId, json] : mMixerPresetJsonCache)
     {
         if (const auto preset = PresetStorage::DeserializeFromJson(json); preset && PresetUsesBlend(*preset, blendId))
         {
-            return "Used by preset: " + presetLabel(*preset);
+            return Tr("engine.usedByPreset", {{"activePreset", presetLabel(*preset)}});
         }
     }
 
@@ -2128,7 +2139,7 @@ std::optional<std::string> PluginController::FindFirstBlendUsage(const std::stri
     {
         if (PresetUsesBlend(preset, blendId))
         {
-            return "Used by preset: " + presetLabel(preset);
+            return Tr("engine.usedByPreset", {{"activePreset", presetLabel(preset)}});
         }
     }
 
@@ -2136,7 +2147,7 @@ std::optional<std::string> PluginController::FindFirstBlendUsage(const std::stri
     {
         if (PresetUsesBlend(preset, blendId))
         {
-            return "Used by preset: " + presetLabel(preset);
+            return Tr("engine.usedByPreset", {{"activePreset", presetLabel(preset)}});
         }
     }
 
@@ -2144,18 +2155,18 @@ std::optional<std::string> PluginController::FindFirstBlendUsage(const std::stri
     {
         if (GraphPlaysBlend(def.innerGraph, blendId))
         {
-            return "Used by composite: " + compositeLabel(def);
+            return Tr("engine.usedByComposite", {{"def", compositeLabel(def)}});
         }
     }
 
     const auto& globalChain = mPresetMixer.GetGlobalChainConfig();
     if (GraphPlaysBlend(globalChain.preChainGraph, blendId))
     {
-        return "Used by global pre-chain";
+        return Tr("engine.usedByGlobalPreChain");
     }
     if (GraphPlaysBlend(globalChain.postChainGraph, blendId))
     {
-        return "Used by global post-chain";
+        return Tr("engine.usedByGlobalPostChain");
     }
 
     return std::nullopt;

@@ -6,10 +6,10 @@
 
 #include "dsp/EffectGuids.h"
 #include "dsp/FiniteCheck.h"
+#include "i18n/Strings.h"
 #include "uiclient/ChainLayout.h"
 #include "uiclient/DspStatus.h"
 #include "uiclient/NodeLabels.h"
-#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>

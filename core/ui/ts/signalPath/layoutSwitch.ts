@@ -35,7 +35,7 @@ export function renderLayoutSwitchButtonHtml(node: GraphNode, blendId: string, u
   if (!canDesign && !hasSelectableLayouts(node.type, blendId || undefined)) {
     return "";
   }
-  const label = tr("layouts.effectLayout", { usingCustomLayout: usingCustomLayout ? "custom layout" : "standard controls" });
+  const label = tr("layouts.effectLayout", { usingCustomLayout: usingCustomLayout ? tr("layouts.customLayoutLower") : tr("layouts.standardControlsLower") });
   const standardTitle = usingCustomLayout ? trHtml("layouts.showTheStandardControls") : trHtml("layouts.showingTheStandardControls");
   return `
     <div class="node-layout-split" role="group" aria-label="${escapeHtml(label)}">

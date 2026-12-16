@@ -12,6 +12,7 @@
 #include "util/PathEncoding.h"
 #include "util/Sha256.h"
 #include "util/Wav.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <chrono>
@@ -240,7 +241,7 @@ void PracticeToolService::LoadFile(const std::string& path)
 
     if (bytes.empty())
     {
-        mReportError("Unable to load audio file", "File is empty or could not be opened: " + path);
+        mReportError(Tr("engine.unableToLoadAudioFile"), Tr("engine.fileIsEmptyOrCould", {{"path", path}}));
         return;
     }
 
@@ -251,7 +252,7 @@ void PracticeToolService::LoadFileFromBytes(const std::vector<std::uint8_t>& byt
 {
     if (bytes.empty())
     {
-        mReportError("Unable to load audio file", "Dropped file was empty: " + displayName);
+        mReportError(Tr("engine.unableToLoadAudioFile"), Tr("engine.droppedFileWasEmpty", {{"name", displayName}}));
         return;
     }
 
@@ -264,8 +265,8 @@ void PracticeToolService::LoadDecodedBytes(const std::vector<std::uint8_t>& byte
 
     if (!decoded)
     {
-        mReportError("Unable to load audio file",
-                     "Unsupported audio format (expected WAV, AIFF, or MP3): " + displayPath);
+        mReportError(Tr("engine.unableToLoadAudioFile"),
+                     Tr("engine.unsupportedAudioFormatExpectedWavAiff", {{"path", displayPath}}));
         return;
     }
 
@@ -274,7 +275,7 @@ void PracticeToolService::LoadDecodedBytes(const std::vector<std::uint8_t>& byte
 
     if (targetSampleRate <= 0.0)
     {
-        mReportError("Unable to load audio file", "Target sample rate is invalid");
+        mReportError(Tr("engine.unableToLoadAudioFile"), Tr("engine.targetSampleRateIsInvalid"));
         return;
     }
 
@@ -282,7 +283,8 @@ void PracticeToolService::LoadDecodedBytes(const std::vector<std::uint8_t>& byte
 
     if (resampled.empty() || resampled.front().empty())
     {
-        mReportError("Unable to load audio file", "Decoded audio buffer is empty: " + displayPath);
+        mReportError(Tr("engine.unableToLoadAudioFile"),
+                     Tr("engine.decodedAudioBufferIsEmpty", {{"path", displayPath}}));
         return;
     }
 
@@ -292,7 +294,8 @@ void PracticeToolService::LoadDecodedBytes(const std::vector<std::uint8_t>& byte
     {
         if (channel.empty())
         {
-            mReportError("Unable to load audio file", "Decoded audio buffer is empty: " + displayPath);
+            mReportError(Tr("engine.unableToLoadAudioFile"),
+                         Tr("engine.decodedAudioBufferIsEmpty", {{"path", displayPath}}));
             return;
         }
 
@@ -301,7 +304,8 @@ void PracticeToolService::LoadDecodedBytes(const std::vector<std::uint8_t>& byte
 
     if (minFrames == 0)
     {
-        mReportError("Unable to load audio file", "Decoded audio buffer is empty: " + displayPath);
+        mReportError(Tr("engine.unableToLoadAudioFile"),
+                     Tr("engine.decodedAudioBufferIsEmpty", {{"path", displayPath}}));
         return;
     }
 
@@ -808,13 +812,13 @@ void PracticeToolService::StartStemSeparation()
 
     if (!buffer || buffer->totalFrames == 0 || buffer->channelSamples.empty())
     {
-        mReportError("Stem Separation", "Load a backing track first.");
+        mReportError(Tr("engine.stemSeparation"), Tr("practice.loadABackingTrackFirst"));
         return;
     }
 
     if (!StemSeparator::IsEngineAvailable())
     {
-        mReportError("Stem Separation", "Local stem separation engine is not enabled in this build.");
+        mReportError(Tr("engine.stemSeparation"), Tr("practice.localStemSeparationEngineIs"));
         return;
     }
 
@@ -832,7 +836,7 @@ void PracticeToolService::StartStemSeparation()
         std::lock_guard<std::mutex> lock(mStemUiMutex);
         mStemDownloadCancel = downloadCancel;
         mStemError.clear();
-        mStemStage = "Starting stem separation...";
+        mStemStage = Tr("engine.startingStemSeparation");
     }
 
     const auto userDataRoot = mHost.GetUserDataPath();
@@ -923,7 +927,7 @@ void PracticeToolService::StartStemSeparation()
         mStemProgress.store(1.0f, std::memory_order_relaxed);
         {
             std::lock_guard<std::mutex> lock(mStemUiMutex);
-            mStemStage = "Stems ready.";
+            mStemStage = Tr("engine.stemsReady");
             mStemError.clear();
             mStemPeaks = std::move(computedPeaks);
         }

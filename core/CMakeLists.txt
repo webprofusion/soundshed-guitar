@@ -944,6 +944,9 @@ set(GUITARFX_CORE_SOURCES
     src/dsp/BeatGridAnalyzer.cpp
     src/dsp/StemSeparator.h
     src/dsp/StemSeparator.cpp
+    src/i18n/Strings.h
+    src/i18n/Strings.cpp
+    src/i18n/Strings.generated.cpp
     src/net/Http.h
     src/net/Http.cpp
     src/net/Tone3000OAuth.h

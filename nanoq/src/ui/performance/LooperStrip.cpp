@@ -516,7 +516,7 @@ void Shell::SyncLooperLive()
 
     if ((l.state == "armed" || l.state == "overdubArmed") && l.armWaitingSec >= 0.0)
     {
-        mLooperTime->Set("waiting " + Seconds(l.armWaitingSec));
+        mLooperTime->Set(Tr("looper.waiting", {{"time", Seconds(l.armWaitingSec)}}));
     }
     else
     {
@@ -1057,8 +1057,7 @@ void Shell::OpenLooperLoops()
             open->Flexible(true).MinWidth(80).TextSize(11.0f).Alignment(HAlign::Left);
             open->Selected(p.id == l.projectId);
             open->Tooltip(Tr("common.open"));
-            std::string detail = Seconds(p.lengthSec) + " \xC2\xB7 " + std::to_string(p.layerCount) +
-                                 (p.layerCount == 1 ? " layer" : " layers");
+            std::string detail = Tr("looper.layers3", {{"lengthSec", Seconds(p.lengthSec)}, {"count", p.layerCount}});
 
             if (p.bars > 0)
             {

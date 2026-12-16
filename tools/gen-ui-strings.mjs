@@ -7,7 +7,7 @@
  * writes
  *
  *   core/ui/ts/generated/strings.ts              read by ts/i18n.ts: tr("looper.recNow")
- *   core/src/uiclient/Strings.generated.cpp      read by uiclient/Strings.h: Tr("looper.recNow")
+ *   core/src/i18n/Strings.generated.cpp          read by i18n/Strings.h: Tr("looper.recNow")
  *   nano-rune/src/strings_en.rs                  read by i18n.rs: tr("looper.recNow")
  *
  * A string is text with {placeholders}, or { "one": …, "other": … } to choose by its {count}.
@@ -28,7 +28,7 @@ import path from 'node:path';
 
 import { ROOT, cppString, readJson, rustString, writeOrCheck } from './lib/codegen.mjs';
 import { findHtmlText, findTsText, isTypedText, textOf, trCalls } from './lib/ui-text.mjs';
-import { findCppText, findRustText, nativeTrCalls } from './lib/ui-text-native.mjs';
+import { findCppText, findEngineText, findRustText, nativeTrCalls } from './lib/ui-text-native.mjs';
 
 const CATALOGUE = 'core/ui/data/strings/en.json';
 const RATCHET = 'tools/strings-ratchet.json';
@@ -65,9 +65,9 @@ const tsFile = [
 const cppFile = [
   `// ${NOTE}`,
   '',
-  '#include "uiclient/Strings.h"',
+  '#include "i18n/Strings.h"',
   '',
-  'namespace guitarfx::uiclient',
+  'namespace guitarfx',
   '{',
   '// clang-format off',
   'extern const StringEntry kEnglishStrings[] = {',
@@ -77,7 +77,7 @@ const cppFile = [
   '// clang-format on',
   '',
   'extern const std::size_t kEnglishStringCount = std::size(kEnglishStrings);',
-  '} // namespace guitarfx::uiclient',
+  '} // namespace guitarfx',
   '',
 ].join('\n');
 
@@ -99,7 +99,8 @@ const git = (...paths) => execFileSync('git', ['ls-files', '--cached', '--others
 const SOURCES = [
   { files: git('core/ui/ui-components').filter((f) => f.endsWith('.html')), find: (_, source) => findHtmlText(source) },
   { files: git('core/ui/ts').filter((f) => f.endsWith('.ts') && !/\/generated\/|\.d\.ts$|\/themes\.ts$|\/effectGuids\.ts$/.test(f)), find: findTsText },
-  { files: git('nanoq/src', 'core/src/uiclient').filter((f) => /\.(cpp|h|mm)$/.test(f) && !/generated|\/debug\/|DevDriver|nanoq_entry|uiclient\/Strings\./.test(f)), find: (_, source) => findCppText(source) },
+  { files: git('nanoq/src', 'core/src/uiclient').filter((f) => /\.(cpp|h|mm)$/.test(f) && !/generated|\/debug\/|DevDriver|nanoq_entry/.test(f)), find: (_, source) => findCppText(source) },
+  { files: git('core/src').filter((f) => /\.(cpp|h)$/.test(f) && !/\/(uiclient|dsp|storage|i18n|compat)\/|generated/.test(f)), find: findEngineText },
   { files: git('nano-rune/src').filter((f) => f.endsWith('.rs') && !/(ui_shared|app_config|i18n|strings_en|rehearsal|embed_ffi|src\/lib)\.rs$/.test(f)), find: (_, source) => findRustText(source) },
 ];
 
@@ -125,7 +126,7 @@ function checkUses() {
       if (count > 0) typed[file] = count;
     }
   }
-  for (const key of keys) if (!used.has(key)) problems.push(`${CATALOGUE}: "${key}" is not used by any UI`);
+  for (const key of keys) if (!used.has(key)) problems.push(`${CATALOGUE}: "${key}" is not used`);
   return typed;
 }
 
@@ -140,7 +141,7 @@ if (listed > 0) {
 
 writeOrCheck('gen-ui-strings', [
   ['core/ui/ts/generated/strings.ts', tsFile],
-  ['core/src/uiclient/Strings.generated.cpp', cppFile],
+  ['core/src/i18n/Strings.generated.cpp', cppFile],
   ['nano-rune/src/strings_en.rs', rustFile],
 ]);
 

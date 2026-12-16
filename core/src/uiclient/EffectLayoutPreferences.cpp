@@ -6,8 +6,8 @@
 
 #include "uiclient/EffectLayouts.h"
 
+#include "i18n/Strings.h"
 #include "uiclient/NodeLabels.h"
-#include "uiclient/Strings.h"
 #include "util/Base64.h"
 
 #include <algorithm>

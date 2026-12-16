@@ -7,6 +7,7 @@
 #include "util/LongPath.h"
 #include "util/PathEncoding.h"
 #include "util/SessionLog.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -142,7 +143,7 @@ std::optional<std::string> UiBackgroundService::Import(const std::filesystem::pa
 
     if (MimeTypeFor(ext).empty())
     {
-        error = "Backgrounds take PNG, JPEG, GIF or WebP images";
+        error = Tr("engine.backgroundsTakePngJpegGif");
         return std::nullopt;
     }
 
@@ -151,13 +152,13 @@ std::optional<std::string> UiBackgroundService::Import(const std::filesystem::pa
 
     if (sizeEc)
     {
-        error = "The image could not be read";
+        error = Tr("engine.theImageCouldNotBe");
         return std::nullopt;
     }
 
     if (size > kMaxBytes)
     {
-        error = "The image is larger than 32 MB";
+        error = Tr("engine.theImageIsLargerThan32");
         return std::nullopt;
     }
 
@@ -165,7 +166,7 @@ std::optional<std::string> UiBackgroundService::Import(const std::filesystem::pa
 
     if (bytes.empty())
     {
-        error = "The image could not be read";
+        error = Tr("engine.theImageCouldNotBe");
         return std::nullopt;
     }
 
@@ -176,7 +177,7 @@ std::optional<std::string> UiBackgroundService::Import(const std::filesystem::pa
 
     if (std::string writeError; !util::WriteFileAtomic(dir / util::PathFromUtf8(fileName), bytes, &writeError))
     {
-        error = writeError.empty() ? "The image could not be saved" : writeError;
+        error = writeError.empty() ? Tr("engine.theImageCouldNotBeSaved") : writeError;
         return std::nullopt;
     }
 
@@ -226,7 +227,7 @@ std::optional<std::pair<std::filesystem::path, std::string>> UiBackgroundService
 
 void UiBackgroundService::HandleBrowse(const nlohmann::json&)
 {
-    mHost.BrowseFileAsync(BrowseFileType::ImageFile, "Choose a Background Image",
+    mHost.BrowseFileAsync(BrowseFileType::ImageFile, Tr("engine.chooseABackgroundImage"),
                           [this](const BrowseFileResult& result) {
                               if (!result.success)
                               {
@@ -238,7 +239,7 @@ void UiBackgroundService::HandleBrowse(const nlohmann::json&)
 
                               if (!url)
                               {
-                                  mReportError("Background image not set", error);
+                                  mReportError(Tr("engine.backgroundImageNotSet"), error);
                                   return;
                               }
 

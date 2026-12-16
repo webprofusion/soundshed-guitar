@@ -179,7 +179,7 @@ function openUpdateModal(): void {
   }
   const currentEl = document.getElementById("update-modal-current");
   if (currentEl) {
-    currentEl.textContent = uiState.environment?.version ?? "an older version";
+    currentEl.textContent = uiState.environment?.version ?? tr("app.anOlderVersion");
   }
   const notesEl = document.getElementById("update-modal-notes");
   if (notesEl) {

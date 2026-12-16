@@ -5,8 +5,8 @@
 
 #include "uiclient/FolderToneLookup.h"
 
+#include "i18n/Strings.h"
 #include "models/ContentHash.h"
-#include "uiclient/Strings.h"
 #include "uiclient/ToneService.h"
 #include "uiclient/UiClient.h"
 
@@ -649,7 +649,7 @@ EntryLookupNotice NoticeFor(const EntryLookupResult& result, const std::string& 
 
     if (!result.creator.empty())
     {
-        body += " by " + result.creator;
+        body += Tr("common.by4", {{"username", result.creator}});
     }
 
     if (result.others > 0)

@@ -2,7 +2,7 @@ import { EffectGuids } from "./effectGuids.js";
 import { getCompositeLibrary } from "./compositeEffects.js";
 import { uiState } from "./state.js";
 import type { Preset, SignalGraph } from "./types.js";
-import { tr } from "./i18n.js";
+import { tr, type StringKey } from "./i18n.js";
 
 export interface BlendUsage {
   inCurrentSignalChain: boolean;
@@ -109,28 +109,24 @@ export function isBlendInUse(usage: BlendUsage): boolean {
     || usage.compositeNames.length > 0;
 }
 
-function formatNameList(names: string[], singular: string, plural: string): string {
-  if (names.length === 1) {
-    return `${singular} "${names[0]}"`;
-  }
+function formatNameList(names: string[], key: StringKey): string {
   const preview = names.slice(0, 3).join(", ");
-  const ellipsis = names.length > 3 ? ", …" : "";
-  return `${names.length} ${plural} (${preview}${ellipsis})`;
+  return tr(key, { count: names.length, names: names.length > 3 ? `${preview}, …` : preview });
 }
 
 export function formatBlendUsageReason(usage: BlendUsage): string | null {
   const parts: string[] = [];
   if (usage.inCurrentSignalChain) {
-    parts.push("the current signal chain");
+    parts.push(tr("blends.theCurrentSignalChain"));
   }
   if (usage.presetNames.length > 0) {
-    parts.push(formatNameList(usage.presetNames, "preset", "presets"));
+    parts.push(formatNameList(usage.presetNames, "blends.inPresets"));
   }
   if (usage.compositeNames.length > 0) {
-    parts.push(formatNameList(usage.compositeNames, "composite effect", "composite effects"));
+    parts.push(formatNameList(usage.compositeNames, "blends.inComposites"));
   }
   if (usage.inGlobalChain) {
-    parts.push("the global signal chain");
+    parts.push(tr("blends.theGlobalSignalChain"));
   }
   if (!parts.length) {
     return null;

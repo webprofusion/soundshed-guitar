@@ -52,7 +52,7 @@ export interface BuildRegistryOptions {
 }
 
 export function defaultResourceNote(resource: InventoryResource): string {
-  const maker = resource.creator ? ` by ${resource.creator}` : "";
+  const maker = resource.creator ? tr("common.by4", { username: resource.creator }) : "";
   const origin = resource.provider && resource.provider !== "local" ? resource.provider : "local file";
   const licence = resource.licence ? `, ${resource.licence}` : "";
   return `${resource.name}${maker} (${origin}${licence})`;
@@ -229,9 +229,9 @@ function buildChain(items: ChainItemSpec[], registry: BuildRegistry, nextId: () 
   };
   for (const item of items) {
     if (isSplit(item)) {
-      const splitter: BuiltNode = { id: nextId(), type: SPLITTER_TYPE, category: "utility", label: item.label ? `${item.label} split` : tr("common.split"), params: {} };
+      const splitter: BuiltNode = { id: nextId(), type: SPLITTER_TYPE, category: "utility", label: item.label ? tr("toneBuilder.split2", { label: item.label }) : tr("common.split"), params: {} };
       const mixer: BuiltNode = {
-        id: nextId(), type: MIXER_TYPE, category: "utility", label: item.label ? `${item.label} mix` : tr("common.mix"),
+        id: nextId(), type: MIXER_TYPE, category: "utility", label: item.label ? tr("toneBuilder.mix", { label: item.label }) : tr("common.mix"),
         params: { masterLevel: item.masterLevel ?? 0 },
       };
       used.effects.add("Splitter").add("Mixer");

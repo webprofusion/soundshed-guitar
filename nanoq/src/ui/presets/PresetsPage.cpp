@@ -32,7 +32,7 @@ void Shell::LoadWithConfirm(const std::string& presetId)
 
     const auto* summary = mState.FindPresetSummary(presetId);
     ConfirmDiscardThen(
-        Tr("common.load2", {{"name", (summary != nullptr ? summary->name : std::string("this preset"))}}),
+        Tr("common.load2", {{"name", (summary != nullptr ? summary->name : std::string(Tr("presets.thisPreset")))}}),
         [this, presetId] {
             mSession.Commands().LoadPreset(presetId);
             ShowPage(Page::Chain);
@@ -84,26 +84,27 @@ void Shell::DeleteWithConfirm(const std::string& presetId)
 {
     const auto* summary = mState.FindPresetSummary(presetId);
     const std::string name = summary != nullptr ? summary->name : std::string();
-    OpenConfirm(Tr("common.deletePreset"),
-                Tr("presets.deleteItCannotBeUndone", {{"name", (name.empty() ? std::string("this preset") : name)}}),
-                Tr("common.delete"), [this, presetId, name] {
-                    const bool wasActive = presetId == mState.activePresetId;
-                    mSession.Commands().DeletePreset(presetId);
-                    ShowToast(Tr("presets.presetDeleted"), name, false);
+    OpenConfirm(
+        Tr("common.deletePreset"),
+        Tr("presets.deleteItCannotBeUndone", {{"name", (name.empty() ? std::string(Tr("presets.thisPreset")) : name)}}),
+        Tr("common.delete"), [this, presetId, name] {
+            const bool wasActive = presetId == mState.activePresetId;
+            mSession.Commands().DeletePreset(presetId);
+            ShowToast(Tr("presets.presetDeleted"), name, false);
 
-                    // The one playing went with it: load the first one left, as Soundshed Guitar does.
-                    if (wasActive)
+            // The one playing went with it: load the first one left, as Soundshed Guitar does.
+            if (wasActive)
+            {
+                for (const auto& p : mState.presetList)
+                {
+                    if (p.id != presetId)
                     {
-                        for (const auto& p : mState.presetList)
-                        {
-                            if (p.id != presetId)
-                            {
-                                mSession.Commands().LoadPreset(p.id);
-                                break;
-                            }
-                        }
+                        mSession.Commands().LoadPreset(p.id);
+                        break;
                     }
-                });
+                }
+            }
+        });
 }
 
 void Shell::PostMenu(const std::string& title, std::vector<MenuItem> items)

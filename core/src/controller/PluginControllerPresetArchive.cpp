@@ -23,6 +23,7 @@
 #include "util/LongPath.h"
 #include "util/PathEncoding.h"
 #include "util/PathSanitizer.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -385,7 +386,8 @@ void PluginController::HandleStartPresetArchiveSessionRequest(const nlohmann::js
     if (dataEncoded.empty())
     {
         SendMessageToUI(
-            nlohmann::json{{"type", "presetArchiveSessionFailed"}, {"message", "Missing archive data"}}.dump());
+            nlohmann::json{{"type", "presetArchiveSessionFailed"}, {"message", Tr("engine.missingArchiveData")}}
+                .dump());
         return;
     }
 
@@ -394,7 +396,8 @@ void PluginController::HandleStartPresetArchiveSessionRequest(const nlohmann::js
     if (archiveBytes.empty())
     {
         SendMessageToUI(
-            nlohmann::json{{"type", "presetArchiveSessionFailed"}, {"message", "Invalid archive payload"}}.dump());
+            nlohmann::json{{"type", "presetArchiveSessionFailed"}, {"message", Tr("engine.invalidArchivePayload")}}
+                .dump());
         return;
     }
 
@@ -404,7 +407,7 @@ void PluginController::HandleStartPresetArchiveSessionRequest(const nlohmann::js
     }
     catch (const std::exception& e)
     {
-        ReportErrorToUI("Preset archive session failed", e.what());
+        ReportErrorToUI(Tr("presets.presetArchiveSessionFailed"), e.what());
         SendMessageToUI(nlohmann::json{{"type", "presetArchiveSessionFailed"}, {"message", e.what()}}.dump());
     }
 }
@@ -448,16 +451,19 @@ void PluginController::HandleSavePresetArchiveRequest(const nlohmann::json& payl
 
     if (dataEncoded.empty())
     {
-        SendMessageToUI(nlohmann::json{{"type", "presetExportFailed"}, {"message", "Missing export data"}}.dump());
+        SendMessageToUI(
+            nlohmann::json{{"type", "presetExportFailed"}, {"message", Tr("engine.missingExportData")}}.dump());
         return;
     }
 
     mHost.SaveFileAsync(
-        BrowseFileType::ArchiveFile, "Save Preset Archive", suggestedName,
+        BrowseFileType::ArchiveFile, Tr("engine.savePresetArchive"), suggestedName,
         [this, dataEncoded](const BrowseFileResult& result) {
             if (!result.success)
             {
-                SendMessageToUI(nlohmann::json{{"type", "presetExportFailed"}, {"message", "Save cancelled"}}.dump());
+                SendMessageToUI(nlohmann::json{
+                    {"type", "presetExportFailed"}, {"message", Tr("engine.saveCancelled")}, {"canceled", true}}
+                                    .dump());
                 return;
             }
 
@@ -468,14 +474,14 @@ void PluginController::HandleSavePresetArchiveRequest(const nlohmann::json& payl
             if (decodedBytes.empty())
             {
                 SendMessageToUI(
-                    nlohmann::json{{"type", "presetExportFailed"}, {"message", "Invalid export data"}}.dump());
+                    nlohmann::json{{"type", "presetExportFailed"}, {"message", Tr("engine.invalidExportData")}}.dump());
                 return;
             }
 
             if (!WriteFile(normalizedPath, decodedBytes))
             {
                 SendMessageToUI(
-                    nlohmann::json{{"type", "presetExportFailed"}, {"message", "Failed to save file"}}.dump());
+                    nlohmann::json{{"type", "presetExportFailed"}, {"message", Tr("engine.failedToSaveFile")}}.dump());
                 return;
             }
 

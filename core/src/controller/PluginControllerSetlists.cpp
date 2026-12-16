@@ -1,6 +1,7 @@
 #include "PluginController.h"
 
 #include "controller/internal/ControllerUtils.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <string>
@@ -167,7 +168,7 @@ void PluginController::HandleCreateSetlistRequest(const nlohmann::json& payload)
 
     if (BankTaken(document, bank, {}))
     {
-        ReportErrorToUI("Bank already used", "Only one setlist can use a bank number.");
+        ReportErrorToUI(Tr("setlist.bankAlreadyUsed"), Tr("setlist.onlyOneSetlistCanUse"));
         return;
     }
 
@@ -207,7 +208,7 @@ void PluginController::HandleUpdateSetlistRequest(const nlohmann::json& payload)
 
     if (BankTaken(document, bank, setlist->value("id", std::string())))
     {
-        ReportErrorToUI("Bank already used", "Only one setlist can use a bank number.");
+        ReportErrorToUI(Tr("setlist.bankAlreadyUsed"), Tr("setlist.onlyOneSetlistCanUse"));
         return;
     }
 

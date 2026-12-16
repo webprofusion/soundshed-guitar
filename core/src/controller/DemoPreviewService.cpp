@@ -3,6 +3,7 @@
 #include "util/AudioDecoder.h"
 #include "util/Base64.h"
 #include "util/Wav.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -262,7 +263,7 @@ void DemoPreviewService::StartPreview(const nlohmann::json& payload)
 {
     if (mSignalTestActive.load(std::memory_order_acquire))
     {
-        mReportError("Demo preview unavailable", "Signal path test is currently running");
+        mReportError(Tr("engine.demoPreviewUnavailable"), Tr("engine.signalPathTestIsCurrently"));
         return;
     }
 
@@ -270,7 +271,7 @@ void DemoPreviewService::StartPreview(const nlohmann::json& payload)
 
     if (audioIter == payload.end() || !audioIter->is_object())
     {
-        mReportError("Demo preview unavailable", "Audio payload is missing");
+        mReportError(Tr("engine.demoPreviewUnavailable"), Tr("engine.audioPayloadIsMissing"));
         return;
     }
 
@@ -278,7 +279,7 @@ void DemoPreviewService::StartPreview(const nlohmann::json& payload)
 
     if (dataEncoded.empty())
     {
-        mReportError("Demo preview unavailable", "Audio payload did not include data");
+        mReportError(Tr("engine.demoPreviewUnavailable"), Tr("engine.audioPayloadDidNotInclude"));
         return;
     }
 
@@ -286,7 +287,7 @@ void DemoPreviewService::StartPreview(const nlohmann::json& payload)
 
     if (decodedBytes.empty())
     {
-        mReportError("Demo preview unavailable", "Unable to decode audio data");
+        mReportError(Tr("engine.demoPreviewUnavailable"), Tr("engine.unableToDecodeAudioData"));
         return;
     }
 
@@ -301,7 +302,7 @@ void DemoPreviewService::StartPreviewFromBytes(const std::vector<std::uint8_t>& 
 {
     if (mSignalTestActive.load(std::memory_order_acquire))
     {
-        mReportError("Demo preview unavailable", "Signal path test is currently running");
+        mReportError(Tr("engine.demoPreviewUnavailable"), Tr("engine.signalPathTestIsCurrently"));
         return;
     }
 
@@ -315,7 +316,7 @@ void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& de
 
     if (!wavData)
     {
-        mReportError("Demo preview unavailable", "Unsupported audio format (expected WAV, AIFF, or MP3)");
+        mReportError(Tr("engine.demoPreviewUnavailable"), Tr("engine.unsupportedAudioFormatExpectedWav"));
         return;
     }
 
@@ -329,7 +330,7 @@ void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& de
 
     if (targetSampleRate <= 0.0)
     {
-        mReportError("Demo preview unavailable", "Target sample rate is invalid");
+        mReportError(Tr("engine.demoPreviewUnavailable"), Tr("engine.targetSampleRateIsInvalid"));
         return;
     }
 
@@ -337,7 +338,7 @@ void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& de
 
     if (resampled.empty() || resampled.front().empty())
     {
-        mReportError("Demo preview unavailable", "Audio buffer is empty");
+        mReportError(Tr("engine.demoPreviewUnavailable"), Tr("engine.audioBufferIsEmpty"));
         return;
     }
 
@@ -347,7 +348,7 @@ void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& de
     {
         if (channel.empty())
         {
-            mReportError("Demo preview unavailable", "Audio buffer is empty");
+            mReportError(Tr("engine.demoPreviewUnavailable"), Tr("engine.audioBufferIsEmpty"));
             return;
         }
 
@@ -356,7 +357,7 @@ void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& de
 
     if (minFrames == 0)
     {
-        mReportError("Demo preview unavailable", "Audio buffer is empty");
+        mReportError(Tr("engine.demoPreviewUnavailable"), Tr("engine.audioBufferIsEmpty"));
         return;
     }
 

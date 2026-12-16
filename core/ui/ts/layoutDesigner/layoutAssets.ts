@@ -116,8 +116,8 @@ export function renderLayoutAssetsGroup(layout: EffectLayout, imageOptions: (sel
       ? [
           image.width && image.height ? `${image.width} × ${image.height}` : "",
           image.bytes ? megabytes(image.bytes) : "",
-          row.decodedBytes ? `${megabytes(row.decodedBytes)} decoded` : "",
-          image.renditions?.length ? `${image.renditions.length} smaller ${image.renditions.length === 1 ? "copy" : "copies"}` : "",
+          row.decodedBytes ? tr("layouts.decoded", { size: megabytes(row.decodedBytes) }) : "",
+          image.renditions?.length ? tr("layouts.smallerCopies", { count: image.renditions.length }) : "",
         ].filter(Boolean).join(" · ")
       : "";
     return `

@@ -7,6 +7,7 @@
 #include "controller/internal/ResourceTagSupport.h"
 #include "presets/PresetInspect.h"
 #include "presets/PresetStorage.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <chrono>
@@ -218,7 +219,7 @@ void UiBackendService::HandleDuplicatePreset(const nlohmann::json& msg)
     {
         if (mCallbacks.reportError)
         {
-            mCallbacks.reportError("Duplicate preset failed", "Missing preset id");
+            mCallbacks.reportError(Tr("engine.duplicatePresetFailed"), Tr("presets.missingPresetId"));
         }
 
         return;
@@ -230,7 +231,8 @@ void UiBackendService::HandleDuplicatePreset(const nlohmann::json& msg)
     {
         if (mCallbacks.reportError)
         {
-            mCallbacks.reportError("Duplicate preset failed", "Preset not found: " + sourceId);
+            mCallbacks.reportError(Tr("engine.duplicatePresetFailed"),
+                                   Tr("engine.presetNotFound2", {{"value", sourceId}}));
         }
 
         return;
@@ -246,7 +248,7 @@ void UiBackendService::HandleDuplicatePreset(const nlohmann::json& msg)
     {
         if (mCallbacks.reportError)
         {
-            mCallbacks.reportError("Duplicate preset failed", "Could not save duplicated preset");
+            mCallbacks.reportError(Tr("engine.duplicatePresetFailed"), Tr("engine.couldNotSaveDuplicatedPreset"));
         }
 
         return;

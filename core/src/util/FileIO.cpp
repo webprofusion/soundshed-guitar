@@ -1,6 +1,7 @@
 #include "FileIO.h"
 
 #include "LongPath.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <atomic>
@@ -219,7 +220,7 @@ bool WriteFileAtomic(const std::filesystem::path& target, std::span<const std::u
         if (!IsTransientReplaceFailure(moveEc) || std::chrono::steady_clock::now() >= deadline)
         {
             std::filesystem::remove(temporary, removeEc);
-            SetError(error, "could not replace the target: " + moveEc.message());
+            SetError(error, Tr("engine.couldNotReplaceTheTarget", {{"message", moveEc.message()}}));
             return false;
         }
 

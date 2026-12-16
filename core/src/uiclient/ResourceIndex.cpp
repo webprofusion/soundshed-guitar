@@ -3,7 +3,7 @@
 
 #include "uiclient/LibraryManager.h"
 
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "uiclient/UiCommands.h"
 
 #include <algorithm>
@@ -339,7 +339,7 @@ std::string ResourceMetaLine(const LibraryResource& resource, const std::string&
 
     if (const auto creator = ResourceCreator(resource); !creator.empty())
     {
-        parts.push_back("by " + creator);
+        parts.push_back(Tr("common.by", {{"author", creator}}));
     }
 
     if (resourceType == "nam")

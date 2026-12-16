@@ -6,6 +6,7 @@
 #include "util/Base64.h"
 #include "util/FileIO.h"
 #include "util/PathEncoding.h"
+#include "i18n/Strings.h"
 
 #include <chrono>
 #include <cstdint>
@@ -36,13 +37,13 @@ bool StoreAndSend(const PracticeTabMessageDeps& deps, const std::string& fileNam
 {
     if (bytes.empty())
     {
-        deps.reportError(kErrorTitle, "The file is empty.");
+        deps.reportError(kErrorTitle, Tr("engine.theFileIsEmpty"));
         return false;
     }
 
     if (bytes.size() > kMaxPracticeTabBytes)
     {
-        deps.reportError(kErrorTitle, "The file is larger than 16 MB, which is more than any score needs.");
+        deps.reportError(kErrorTitle, Tr("app.theFileIsLargerThan"));
         return false;
     }
 
@@ -57,7 +58,7 @@ bool StoreAndSend(const PracticeTabMessageDeps& deps, const std::string& fileNam
 
     if (!deps.store().Put(storage::ItemType::kPracticeTab, id, document))
     {
-        deps.reportError(kErrorTitle, "The file could not be saved to the library.");
+        deps.reportError(kErrorTitle, Tr("engine.theFileCouldNotBe"));
         return false;
     }
 
@@ -88,7 +89,7 @@ void RegisterPracticeTabMessages(MessageHandlerRegistry& registry, PracticeTabMe
 
             if (!error && size > kMaxPracticeTabBytes)
             {
-                shared->reportError(kErrorTitle, "The file is larger than 16 MB, which is more than any score needs.");
+                shared->reportError(kErrorTitle, Tr("app.theFileIsLargerThan"));
                 return;
             }
 
@@ -96,7 +97,8 @@ void RegisterPracticeTabMessages(MessageHandlerRegistry& registry, PracticeTabMe
 
             if (bytes.empty())
             {
-                shared->reportError(kErrorTitle, "The file could not be read: " + util::PathToUtf8(result.path));
+                shared->reportError(kErrorTitle,
+                                    Tr("app.theFileCouldNotBe", {{"value", util::PathToUtf8(result.path)}}));
                 return;
             }
 
@@ -110,7 +112,7 @@ void RegisterPracticeTabMessages(MessageHandlerRegistry& registry, PracticeTabMe
         // The base64 of the largest file allowed, with room for padding.
         if (encoded.size() > (kMaxPracticeTabBytes / 3 + 1) * 4)
         {
-            shared->reportError(kErrorTitle, "The file is larger than 16 MB, which is more than any score needs.");
+            shared->reportError(kErrorTitle, Tr("app.theFileIsLargerThan"));
             return;
         }
 

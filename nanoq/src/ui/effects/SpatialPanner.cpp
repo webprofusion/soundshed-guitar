@@ -720,17 +720,25 @@ AccessInfo SpatialPanner::Describe() const
 {
     // The web UI's aria-label for the canvas.
     const auto& p = mPosition;
-    const char* side = std::abs(p.azimuth) < 1.0 ? "centre" : p.azimuth > 0.0 ? "right" : "left";
-    const char* depth = std::abs(p.azimuth) > 90.0 ? "behind" : "in front";
-    const char* height = std::abs(p.elevation) < 1.0 ? "at ear level" : p.elevation > 0.0 ? "above" : "below";
-    char text[160];
-    std::snprintf(text, sizeof(text), "%lld degrees %s, %s, %s by %lld degrees, %.2f metres away",
-                  JsRound(std::abs(p.azimuth)), side, depth, height, JsRound(std::abs(p.elevation)), p.distance);
+    const char* side = std::abs(p.azimuth) < 1.0 ? Tr("effects.centreLower")
+                       : p.azimuth > 0.0         ? Tr("effects.rightLower")
+                                                 : Tr("effects.leftLower");
+    const char* depth = std::abs(p.azimuth) > 90.0 ? Tr("effects.behind") : Tr("effects.inFront");
+    const char* height = std::abs(p.elevation) < 1.0 ? Tr("effects.atEarLevel")
+                         : p.elevation > 0.0         ? Tr("effects.above")
+                                                     : Tr("effects.below");
+    char distance[24];
+    std::snprintf(distance, sizeof(distance), "%.2f", p.distance);
 
     AccessInfo info;
     info.role = AccessRole::Slider;
     info.name = NameOr(Tr("effects.spatialPosition"));
-    info.value = text;
+    info.value = Tr("effects.spatialPlace", {{"azimuth", JsRound(std::abs(p.azimuth))},
+                                             {"side", side},
+                                             {"depth", depth},
+                                             {"height", height},
+                                             {"elevation", JsRound(std::abs(p.elevation))},
+                                             {"distance", distance}});
     return info;
 }
 

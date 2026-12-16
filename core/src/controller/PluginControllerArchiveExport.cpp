@@ -36,6 +36,7 @@
 #include "util/FileIO.h"
 #include "util/PathEncoding.h"
 #include "util/Sha256.h"
+#include "i18n/Strings.h"
 
 #include <miniz.h>
 
@@ -881,11 +882,6 @@ std::optional<std::vector<std::uint8_t>> BuildArchiveZip(
     return result;
 }
 
-std::string Plural(std::size_t count, const std::string& one, const std::string& many)
-{
-    return std::to_string(count) + " " + (count == 1 ? one : many);
-}
-
 /// archiveUtils.ts buildArchiveFileName: the library file's own name, or the id (else the name)
 /// sanitized with the type's extension. A name already used in the same folder gets "-2", "-3"
 /// before its extension, where JSZip would have written one file over the other.
@@ -1050,8 +1046,8 @@ bool BuildArchiveRemoteRef(const LibraryResource& resource, const std::string& t
 
     if (!attribution)
     {
-        error = "Resource \"" + (!resource.name.empty() ? resource.name : resource.id) +
-                "\" has no provider and cannot be shared by reference.";
+        error = Tr("library.resourceHasNoProviderAnd",
+                   {{"resource", (!resource.name.empty() ? resource.name : resource.id)}});
         return false;
     }
 
@@ -1114,8 +1110,8 @@ bool BuildArchiveRemoteRef(const LibraryResource& resource, const std::string& t
 
     if (toneId.empty() || modelId.empty())
     {
-        error = "Tone3000 resource \"" + (!resource.name.empty() ? resource.name : resource.id) +
-                "\" is missing toneId/modelId metadata and cannot be shared.";
+        error = Tr("library.tone3000ResourceIsMissingToneid",
+                   {{"resource", (!resource.name.empty() ? resource.name : resource.id)}});
         return false;
     }
 
@@ -1163,7 +1159,7 @@ void PluginController::HandleExportPresetArchiveRequest(const nlohmann::json& pa
 
     if (requestedIds.empty())
     {
-        fail("No presets to export");
+        fail(Tr("presets.noPresetsToExport"));
         return;
     }
 
@@ -1197,13 +1193,13 @@ void PluginController::HandleExportPresetArchiveRequest(const nlohmann::json& pa
 
     if (sourcePresets.empty())
     {
-        fail(requestedIds.size() == 1 ? "Preset not found" : "No presets to export");
+        fail(requestedIds.size() == 1 ? Tr("presets.presetNotFound") : Tr("presets.noPresetsToExport"));
         return;
     }
 
     if (notFound > 0)
     {
-        warnings.push_back(Plural(notFound, "preset", "presets") + " could not be found");
+        warnings.push_back(Tr("engine.presetsCouldNotBeFound", {{"count", notFound}}));
     }
 
     // ── Effect presets, for factory archive authoring (collections only) ────────
@@ -1368,7 +1364,7 @@ void PluginController::HandleExportPresetArchiveRequest(const nlohmann::json& pa
 
     if (missing > 0)
     {
-        warnings.push_back(Plural(missing, "resource", "resources") + " could not be read");
+        warnings.push_back(Tr("engine.resourcesCouldNotBeRead", {{"count", missing}}));
     }
 
     // ── The manifest ────────────────────────────────────────────────────────────
@@ -1446,8 +1442,7 @@ void PluginController::HandleExportPresetArchiveRequest(const nlohmann::json& pa
 
         if (leftOut > 0)
         {
-            warnings.push_back(Plural(leftOut, "effect preset was", "effect presets were") +
-                               " left out: each uses a model, IR or blend the archive could not carry");
+            warnings.push_back(Tr("engine.effectPresetsLeftOut", {{"count", leftOut}}));
         }
 
         manifestName = "presets.json";
@@ -1458,7 +1453,7 @@ void PluginController::HandleExportPresetArchiveRequest(const nlohmann::json& pa
 
     if (!zipBytes)
     {
-        fail("Unable to create archive");
+        fail(Tr("presets.unableToCreateArchive"));
         return;
     }
 
@@ -1468,12 +1463,14 @@ void PluginController::HandleExportPresetArchiveRequest(const nlohmann::json& pa
 
     // As savePresetArchive saves the web UI's bytes, and answered the same way.
     mHost.SaveFileAsync(
-        BrowseFileType::ArchiveFile, "Save Preset Archive", fileName,
+        BrowseFileType::ArchiveFile, Tr("engine.savePresetArchive"), fileName,
         [this, bytes = std::move(*zipBytes), warnings, presetCount, resourceCount,
          suffix](const BrowseFileResult& result) {
             if (!result.success)
             {
-                SendMessageToUI(nlohmann::json{{"type", "presetExportFailed"}, {"message", "Save cancelled"}}.dump());
+                SendMessageToUI(nlohmann::json{
+                    {"type", "presetExportFailed"}, {"message", Tr("engine.saveCancelled")}, {"canceled", true}}
+                                    .dump());
                 return;
             }
 
@@ -1496,7 +1493,7 @@ void PluginController::HandleExportPresetArchiveRequest(const nlohmann::json& pa
             if (!WriteFile(normalizedPath, bytes))
             {
                 SendMessageToUI(
-                    nlohmann::json{{"type", "presetExportFailed"}, {"message", "Failed to save file"}}.dump());
+                    nlohmann::json{{"type", "presetExportFailed"}, {"message", Tr("engine.failedToSaveFile")}}.dump());
                 return;
             }
 
@@ -1551,7 +1548,7 @@ void PluginController::HandleExportLibraryArchiveRequest(const nlohmann::json& p
 
     if (presets.empty() && blends.empty())
     {
-        fail("No presets or blends available");
+        fail(Tr("engine.noPresetsOrBlendsAvailable"));
         return;
     }
 
@@ -1643,7 +1640,7 @@ void PluginController::HandleExportLibraryArchiveRequest(const nlohmann::json& p
 
     if (missing > 0)
     {
-        warnings.push_back(Plural(missing, "resource", "resources") + " could not be read");
+        warnings.push_back(Tr("engine.resourcesCouldNotBeRead", {{"count", missing}}));
     }
 
     const nlohmann::json archive = {{"formatVersion", 1},
@@ -1657,7 +1654,7 @@ void PluginController::HandleExportLibraryArchiveRequest(const nlohmann::json& p
 
     if (!zipBytes)
     {
-        fail("Unable to create archive");
+        fail(Tr("presets.unableToCreateArchive"));
         return;
     }
 
@@ -1666,11 +1663,13 @@ void PluginController::HandleExportLibraryArchiveRequest(const nlohmann::json& p
 
     // As saveLibraryArchive saves the web UI's bytes, and answered the same way.
     mHost.SaveFileAsync(
-        BrowseFileType::ArchiveFile, "Save Library Export", "Soundshed-Library.soundshed-library.zip",
+        BrowseFileType::ArchiveFile, Tr("engine.saveLibraryExport"), "Soundshed-Library.soundshed-library.zip",
         [this, bytes = std::move(*zipBytes), warnings, presetCount, resourceCount](const BrowseFileResult& result) {
             if (!result.success)
             {
-                SendMessageToUI(nlohmann::json{{"type", "libraryExportFailed"}, {"message", "Save cancelled"}}.dump());
+                SendMessageToUI(nlohmann::json{
+                    {"type", "libraryExportFailed"}, {"message", Tr("engine.saveCancelled")}, {"canceled", true}}
+                                    .dump());
                 return;
             }
 
@@ -1686,7 +1685,7 @@ void PluginController::HandleExportLibraryArchiveRequest(const nlohmann::json& p
             if (!WriteFile(chosenPath, bytes))
             {
                 SendMessageToUI(
-                    nlohmann::json{{"type", "libraryExportFailed"}, {"message", "Failed to save file"}}.dump());
+                    nlohmann::json{{"type", "libraryExportFailed"}, {"message", Tr("engine.failedToSaveFile")}}.dump());
                 return;
             }
 
@@ -1722,7 +1721,7 @@ void PluginController::HandleBuildToneSharingPresetArchivesRequest(const nlohman
 
     if (presetId.empty())
     {
-        fail("No preset selected.");
+        fail(Tr("toneSharing.noPresetSelected"));
         return;
     }
 
@@ -1731,7 +1730,7 @@ void PluginController::HandleBuildToneSharingPresetArchivesRequest(const nlohman
 
     if (!preset)
     {
-        fail("Preset not found.");
+        fail(Tr("engine.presetNotFound"));
         return;
     }
 
@@ -1887,7 +1886,7 @@ void PluginController::HandleBuildToneSharingPresetArchivesRequest(const nlohman
 
     if (!privateZip || !publicZip)
     {
-        fail("Unable to create preset archive.");
+        fail(Tr("engine.unableToCreatePresetArchive"));
         return;
     }
 
@@ -1902,7 +1901,7 @@ void PluginController::HandleBuildToneSharingPresetArchivesRequest(const nlohman
 void PluginController::HandleBrowsePackImageRequest(const nlohmann::json& payload)
 {
     const std::string requestId = payload.value("requestId", std::string{});
-    mHost.BrowseFileAsync(BrowseFileType::ImageFile, "Choose Pack Image",
+    mHost.BrowseFileAsync(BrowseFileType::ImageFile, Tr("engine.choosePackImage"),
                           [this, requestId](const BrowseFileResult& result) {
                               if (!result.success || result.path.empty())
                               {
@@ -1937,7 +1936,7 @@ void PluginController::HandleBrowsePackImageRequest(const nlohmann::json& payloa
                               {
                                   SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
                                                                  {"requestId", requestId},
-                                                                 {"error", "Pack images take PNG, JPEG, WebP or GIF files."}}
+                                                                 {"error", Tr("engine.packImagesTakePngJpeg")}}
                                                       .dump());
                                   return;
                               }
@@ -1948,7 +1947,7 @@ void PluginController::HandleBrowsePackImageRequest(const nlohmann::json& payloa
                               {
                                   SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
                                                                  {"requestId", requestId},
-                                                                 {"error", "The image file could not be read."}}
+                                                                 {"error", Tr("engine.theImageFileCouldNot")}}
                                                       .dump());
                                   return;
                               }
@@ -1957,7 +1956,7 @@ void PluginController::HandleBrowsePackImageRequest(const nlohmann::json& payloa
                               {
                                   SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
                                                                  {"requestId", requestId},
-                                                                 {"error", "Pack image must be 10 MB or smaller."}}
+                                                                 {"error", Tr("engine.packImageMustBe10")}}
                                                       .dump());
                                   return;
                               }

@@ -110,7 +110,7 @@ function renderCurrentBank(setlist: Setlist | null, options: SetlistBankViewOpti
   const slots = setlist.slots;
   const filled = slots.filter((slot) => slot.presetId?.trim()).length;
   const summary = options.variant === "builder"
-    ? (filled ? `${filled} ${filled === 1 ? "preset" : "presets"}` : tr("setlist.dragPresetsOntoThePads"))
+    ? (filled ? tr("mixer.presets", { count: filled }) : tr("setlist.dragPresetsOntoThePads"))
     : (slots.length ? tr("setlist.ofPathsVisible", { count: Math.min(options.padCount, slots.length), total: slots.length }) : tr("setlist.noPathsAssigned"));
   return `
       <div class="performance-bank-current">

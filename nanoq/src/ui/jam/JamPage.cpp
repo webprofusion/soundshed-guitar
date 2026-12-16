@@ -846,7 +846,7 @@ Ptr Shell::BuildRiffSection()
         }
         else
         {
-            countText = std::to_string(totalCount) + (totalCount == 1 ? " riff" : " riffs");
+            countText = Tr("riffs.count", {{"count", totalCount}});
         }
     }
 

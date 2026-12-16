@@ -666,8 +666,9 @@ void Shell::OpenPublishPresetModal()
                 if (!err.empty() || !item)
                 {
                     setBusy(false, {});
-                    statusText->Set(Tr("toneSharing.publishFailed",
-                                       {{"message", (err.empty() ? std::string("upload failed") : err)}}));
+                    statusText->Set(
+                        Tr("toneSharing.publishFailed",
+                           {{"message", (err.empty() ? std::string(Tr("toneSharing.uploadFailedLower")) : err)}}));
                     mSession.View().refresh();
                     return;
                 }
@@ -1404,9 +1405,10 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                         {
                             setBusy(false, {});
                         }
-                        statusText->Set(Tr("common.failed",
-                                           {{"action", std::string(publish ? Tr("common.publish") : Tr("common.save"))},
-                                            {"message", (err.empty() ? std::string("preset upload failed") : err)}}));
+                        statusText->Set(
+                            Tr("common.failed",
+                               {{"action", std::string(publish ? Tr("common.publish") : Tr("common.save"))},
+                                {"message", (err.empty() ? std::string(Tr("toneSharing.presetUploadFailed")) : err)}}));
                         mSession.View().refresh();
                         return;
                     }

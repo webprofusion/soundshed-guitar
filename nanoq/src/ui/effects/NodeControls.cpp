@@ -925,7 +925,7 @@ Ptr Shell::BuildBlendInfo(const guitarfx::GraphNode& node)
 
     if (blend != nullptr)
     {
-        title += "  ·  " + std::to_string(blend->modelCount) + (blend->modelCount == 1 ? " model" : " models");
+        title += Tr("effects.models", {{"count", blend->modelCount}});
     }
 
     auto name = std::make_shared<Text>(mTheme, title, 12.0f, Weight::SemiBold);

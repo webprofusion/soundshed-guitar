@@ -15,7 +15,7 @@
 #include <string_view>
 #include <type_traits>
 
-namespace guitarfx::uiclient
+namespace guitarfx
 {
 /// A placeholder's name and what goes in it.
 struct TrArg
@@ -67,4 +67,4 @@ struct StringEntry
 /// `entry` with its placeholders filled in; one that `args` does not have stays as it is.
 [[nodiscard]] std::string FormatString(const StringEntry& entry, std::initializer_list<TrArg> args);
 [[nodiscard]] std::string FormatString(const StringEntry& entry, const TrArg* args, std::size_t count);
-} // namespace guitarfx::uiclient
+} // namespace guitarfx

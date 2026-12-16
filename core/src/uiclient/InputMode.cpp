@@ -1,5 +1,5 @@
+#include "i18n/Strings.h"
 #include "uiclient/InputMode.h"
-#include "uiclient/Strings.h"
 
 namespace guitarfx::uiclient::input_mode
 {

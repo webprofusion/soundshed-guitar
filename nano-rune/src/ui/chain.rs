@@ -1944,7 +1944,7 @@ fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
             name: comp.name.clone(),
             subtitle: tr_upper("common.composite3").to_string(),
             category: "composite".to_string(),
-            description: format!("{} composite", comp.description),
+            description: tr_args("common.composite", &[("name", &comp.description)]),
             badge: None,
             icon_name: "ui-layout".to_string(),
             accent: comp_accent,

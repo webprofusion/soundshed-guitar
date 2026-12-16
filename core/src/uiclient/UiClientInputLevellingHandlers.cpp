@@ -5,8 +5,8 @@
  */
 
 #include "dsp/FiniteCheck.h"
+#include "i18n/Strings.h"
 #include "uiclient/InputLevelling.h"
-#include "uiclient/Strings.h"
 #include "uiclient/UiClient.h"
 #include "uiclient/UiCommands.h"
 

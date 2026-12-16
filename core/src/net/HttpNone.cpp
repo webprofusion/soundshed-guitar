@@ -3,6 +3,7 @@
 // product with an HTTP stack of its own hands that in instead (HttpTransport).
 
 #include "net/Http.h"
+#include "i18n/Strings.h"
 
 namespace guitarfx::net
 {
@@ -14,7 +15,7 @@ class NoTransport final : public HttpTransport
     HttpResponse Perform(const HttpRequest&, CancelToken&) override
     {
         HttpResponse response;
-        response.error = "Networking is not available in this build";
+        response.error = Tr("engine.networkingIsNotAvailableIn");
         return response;
     }
 };

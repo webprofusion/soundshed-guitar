@@ -1,10 +1,10 @@
 #include "uiclient/ToneSharing.h"
 
 #include "dsp/EffectGuids.h"
+#include "i18n/Strings.h"
 #include "presets/PresetTypes.h"
 #include "uiclient/ClientState.h"
 #include "uiclient/NodeLabels.h"
-#include "uiclient/Strings.h"
 #include "uiclient/UiShared.generated.h"
 
 #include <algorithm>
@@ -810,12 +810,10 @@ std::string MissingModelsNotice(std::size_t presetCount, const std::vector<std::
         names += (names.empty() ? "" : ", ") + name;
     }
 
-    const bool one = missing.size() == 1;
-    return Tr("toneSharing.butCouldNotBeDownloaded",
-              {{"presetCount", (presetCount == 1 ? std::string(Tr("toneSharing.thePresetWasImported"))
-                                                 : Tr("common.presetsImported", {{"count", presetCount}}))},
-               {"one", (one ? "this model" : "these models")},
-               {"one2", (one ? "its slot is" : "their slots are")},
+    return Tr("presets.butTheseModelsCouldNot",
+              {{"importedSummary", (presetCount == 1 ? std::string(Tr("toneSharing.thePresetWasImported"))
+                                                     : Tr("common.presetsImported", {{"count", presetCount}}))},
+               {"count", missing.size()},
                {"names", names}});
 }
 
@@ -1080,7 +1078,7 @@ std::string DescribeGainStage(const GraphNode& node, const ClientState& state)
 {
     if (node.type == EffectGuids::kAmpBuiltin)
     {
-        return "an amp";
+        return Tr("effects.anAmp");
     }
 
     if (IsNamEffectType(node.type))
@@ -1089,23 +1087,23 @@ std::string DescribeGainStage(const GraphNode& node, const ClientState& state)
 
         if (std::find(classes.begin(), classes.end(), "pedal") != classes.end())
         {
-            return "a pedal model";
+            return Tr("effects.aPedalModel");
         }
 
         if (std::find(classes.begin(), classes.end(), "full-rig") != classes.end())
         {
-            return "a full-rig model";
+            return Tr("effects.aFullRigModel");
         }
 
-        return "an amp model";
+        return Tr("effects.anAmpModel");
     }
 
-    return "a drive";
+    return Tr("effects.aDrive");
 }
 
 std::string DescribeCabStage(const GraphNode& node)
 {
-    return IsNamEffectType(node.type) ? "the full-rig model" : "the cab";
+    return IsNamEffectType(node.type) ? Tr("effects.theFullRigModel") : Tr("effects.theCab");
 }
 
 std::vector<SignalChainIssue> FindIssuesInGraph(const SignalGraph& graph, const ClientState& state,

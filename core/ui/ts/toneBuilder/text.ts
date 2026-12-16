@@ -53,7 +53,7 @@ export function capturesLine(credits: ProposalCredit[], preset: ProposalPreset |
   const refs = refsIn(preset);
   const used = credits.filter((credit) => refs.has(credit.ref));
   return used.length
-    ? tr("toneBuilder.captures2", { creator: used.map((credit) => `${credit.title.trim()}${credit.creator ? ` by ${credit.creator}` : ""}`).join("; ") })
+    ? tr("toneBuilder.captures2", { creator: used.map((credit) => `${credit.title.trim()}${credit.creator ? tr("common.by4", { username: credit.creator }) : ""}`).join("; ") })
     : "";
 }
 

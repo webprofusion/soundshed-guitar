@@ -13,6 +13,7 @@ import { DEFAULT_LAYOUT_DIMENSIONS, normalizeBackgroundLayers, renameLayoutImage
 import { usableControlsArea } from "../layoutControlsArea.js";
 import { cleanCredit, isLayoutImageLicense } from "../layoutImageCredits.js";
 import { arrayBufferToBase64 } from "../utils.js";
+import { tr } from "../i18n.js";
 
 /** Image types a layout takes, by extension, with the MIME type each is served as. */
 export const LAYOUT_IMAGE_MIME_TYPES: Readonly<Record<string, string>> = {
@@ -224,9 +225,9 @@ export async function prepareLayoutImport(
   target: LayoutImportTarget,
   knownControlKeys: ReadonlySet<string>,
 ): Promise<PreparedLayoutImport | { error: string }> {
-  if (!isRecord(archive)) return { error: "the archive's layout.json is not a layout archive" };
+  if (!isRecord(archive)) return { error: tr("layouts.archiveIsNotALayout") };
   const layout = normalizeImportedLayout(archive.layout);
-  if (!layout) return { error: "the archive has no layout data" };
+  if (!layout) return { error: tr("layouts.archiveHasNoLayoutData") };
 
   const manifest = Array.isArray(archive.images) ? archive.images : [];
   const images: ImportedLayoutImage[] = [];
@@ -238,7 +239,7 @@ export async function prepareLayoutImport(
     const fileName = isRecord(entry) ? entry.fileName : undefined;
     const oldId = isRecord(entry) && typeof entry.imageId === "string" ? entry.imageId : "";
     const extension = layoutImageExtension(fileName);
-    const label = typeof fileName === "string" && fileName ? fileName : `image ${index + 1}`;
+    const label = typeof fileName === "string" && fileName ? fileName : tr("layouts.image", { index: index + 1 });
     if (!extension || !oldId) {
       skippedImages.push(label);
       continue;

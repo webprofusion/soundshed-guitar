@@ -74,7 +74,7 @@ export function describeLibraryFilter(filter: LibraryFilterState): string {
     filter.type !== "all" ? (TYPE_LABELS[filter.type] ?? filter.type) : "",
     filter.category !== "all" ? filter.category : "",
     filter.architecture !== "all" ? filter.architecture : "",
-    filter.creator !== "all" ? `by ${filter.creator}` : "",
+    filter.creator !== "all" ? tr("common.by", { author: filter.creator }) : "",
     filter.source !== "all" ? (SOURCE_LABELS[filter.source] ?? filter.source) : "",
     filter.usage !== "all" ? (USAGE_LABELS[filter.usage] ?? filter.usage) : "",
     ...filter.tags.map((tag) => `#${tag}`),

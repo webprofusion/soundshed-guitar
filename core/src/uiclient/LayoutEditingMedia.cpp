@@ -7,9 +7,9 @@
  */
 
 #include "config/AppConfig.generated.h"
+#include "i18n/Strings.h"
 #include "uiclient/LayoutEditing.h"
 #include "uiclient/LayoutEditingDetail.h"
-#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -115,9 +115,9 @@ void VisitImageRefs(json& layout,
             return;
         }
 
-        visitField(obj, "imageId", prefix + " face");
-        visitField(obj, "baseImageId", prefix + " base");
-        visitField(obj, "glareImageId", prefix + " glare");
+        visitField(obj, "imageId", Tr("layouts.face", {{"prefix", prefix}}));
+        visitField(obj, "baseImageId", Tr("layouts.base", {{"prefix", prefix}}));
+        visitField(obj, "glareImageId", Tr("layouts.glare", {{"prefix", prefix}}));
     };
 
     if (auto it = layout.find("backgrounds"); it != layout.end() && it->is_array())
@@ -168,7 +168,7 @@ void VisitImageRefs(json& layout,
 
             const std::string label = HasText(control, "labelOverride") ? StringOr(control, "labelOverride")
                                                                         : StringOr(control, "paramKey", "Control");
-            visitField(*sit, "knobImageId", label + " knob");
+            visitField(*sit, "knobImageId", Tr("layouts.knob", {{"label", label}}));
 
             if (auto kit = sit->find("knobImage"); kit != sit->end() && kit->is_object())
             {
@@ -177,23 +177,23 @@ void VisitImageRefs(json& layout,
 
             if (auto tit = sit->find("toggleImage"); tit != sit->end() && tit->is_object())
             {
-                visitField(*tit, "offImageId", label + " off");
+                visitField(*tit, "offImageId", Tr("layouts.off2", {{"label", label}}));
                 visitField(*tit, "onImageId", Tr("common.on3", {{"label", label}}));
 
                 if (auto stripIt = tit->find("strip"); stripIt != tit->end() && stripIt->is_object())
                 {
-                    visitField(*stripIt, "imageId", label + " strip");
+                    visitField(*stripIt, "imageId", Tr("layouts.strip", {{"label", label}}));
                 }
             }
 
             if (auto slit = sit->find("sliderImage"); slit != sit->end() && slit->is_object())
             {
-                visitField(*slit, "trackImageId", label + " track");
-                visitField(*slit, "thumbImageId", label + " thumb");
+                visitField(*slit, "trackImageId", Tr("layouts.track2", {{"label", label}}));
+                visitField(*slit, "thumbImageId", Tr("layouts.thumb2", {{"label", label}}));
 
                 if (auto stripIt = slit->find("strip"); stripIt != slit->end() && stripIt->is_object())
                 {
-                    visitField(*stripIt, "imageId", label + " strip");
+                    visitField(*stripIt, "imageId", Tr("layouts.strip", {{"label", label}}));
                 }
             }
         }

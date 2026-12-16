@@ -211,9 +211,9 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
         title = title.empty() ? text("groupName") : title;
         auto creator = text("creatorName");
         creator = creator.empty() ? text("authorUsername") : creator;
-        auto card = std::make_shared<resource_browser::BrowserRow>(mTheme, mIcons,
-                                                                   title.empty() ? Tr("common.tone3000Tone") : title,
-                                                                   creator.empty() ? std::string() : "by " + creator);
+        auto card = std::make_shared<resource_browser::BrowserRow>(
+            mTheme, mIcons, title.empty() ? Tr("common.tone3000Tone") : title,
+            creator.empty() ? std::string() : Tr("common.by", {{"author", creator}}));
         const auto image = text("imageUrl");
         card->pictureSlot = true;
 
@@ -746,7 +746,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
 
     if (showTabs)
     {
-        const std::string summary = Tr("library.viewItemsXe2x86x92", {{"count", usageCount}});
+        const std::string summary = Tr("library.viewItems", {{"count", usageCount}});
         table.Add(Tr("library.usedBy2"), Row({small(summary, [switchTab] { switchTab(true); }), Stretch()}));
     }
     else if (!subject.usedBy.empty())
@@ -1399,8 +1399,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
 
             auto nameLbl = std::make_shared<Text>(mTheme, tag, 12.0f, Weight::Medium);
             nameLbl->Colour(active ? mTheme.Accent() : mTheme.Text());
-            auto countLbl =
-                std::make_shared<Text>(mTheme, std::to_string(count) + (count == 1 ? " item" : " items"), 10.5f);
+            auto countLbl = std::make_shared<Text>(mTheme, Tr("library.itemCount", {{"count", count}}), 10.5f);
             countLbl->Colour(mTheme.TextMuted());
 
             auto filterBtn = std::make_shared<Button>(
@@ -1453,18 +1452,16 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
                 auto delBtn = std::make_shared<Button>(
                     mTheme, Tr("common.delete"),
                     [this, st, tag, count] {
-                        OpenConfirm(
-                            Tr("library.deleteTag"),
-                            Tr("library.removeTagFrom",
-                               {{"tag", tag}, {"count", count}, {"total", (count == 1 ? " item?" : " items?")}}),
-                            Tr("common.delete"), [this, st, tag] {
-                                if (st->adapter.onDeleteTag)
-                                {
-                                    st->adapter.onDeleteTag(tag);
-                                }
+                        OpenConfirm(Tr("library.deleteTag"),
+                                    Tr("library.removeTagFrom", {{"tag", tag}, {"count", count}}), Tr("common.delete"),
+                                    [this, st, tag] {
+                                        if (st->adapter.onDeleteTag)
+                                        {
+                                            st->adapter.onDeleteTag(tag);
+                                        }
 
-                                OpenTagManagerDialog(st->adapter, st->query);
-                            });
+                                        OpenTagManagerDialog(st->adapter, st->query);
+                                    });
                     },
                     Button::Style::Flat);
                 delBtn->TextSize(10.5f);

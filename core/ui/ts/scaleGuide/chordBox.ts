@@ -97,7 +97,7 @@ export function renderChordBoxSvg(shape: ScaleGuideShape, view: ScaleGuideView, 
     }
   });
 
-  const caption = options.caption ?? (shape.caged ? `${shape.caged} shape` : "");
+  const caption = options.caption ?? (shape.caged ? tr("common.shape3", { caged: shape.caged }) : "");
 
   if (caption) {
     parts.push(`<text class="sg-box-caged" x="${width / 2}" y="${height - 4}" text-anchor="middle">${escapeHtml(caption)}</text>`);

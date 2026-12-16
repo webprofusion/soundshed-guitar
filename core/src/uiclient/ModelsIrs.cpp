@@ -1,7 +1,7 @@
 #include "uiclient/ModelsIrs.h"
 
+#include "i18n/Strings.h"
 #include "uiclient/ResourceIndex.h"
-#include "uiclient/Strings.h"
 #include "util/PathEncoding.h"
 
 #include <algorithm>
@@ -549,7 +549,7 @@ std::vector<lm::Item> CopiesOf(const std::vector<lm::Item>& items, const std::st
 
 std::string CopiesLabel(int count)
 {
-    return std::to_string(count) + " copies";
+    return Tr("library.copyCount", {{"count", count}});
 }
 
 std::string RowFacts::Rest() const

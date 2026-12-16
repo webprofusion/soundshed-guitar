@@ -220,8 +220,8 @@ export interface FilterChip {
 
 /** The chips row: only what is not already plain to see in the toolbar. */
 export function filterChips(filter: ModelsFilter): FilterChip[] {
-  const chips: FilterChip[] = filter.tags.map((tag) => ({ id: `tag:${tag}`, label: `tag: ${tag}` }));
-  if (filter.creator) chips.push({ id: "creator", label: `by: ${filter.creator}` });
+  const chips: FilterChip[] = filter.tags.map((tag) => ({ id: `tag:${tag}`, label: tr("library.tag", { tag }) }));
+  if (filter.creator) chips.push({ id: "creator", label: tr("library.by", { authorUsername: filter.creator }) });
   if (filter.status !== "all") chips.push({ id: "status", label: STATUS_LABELS[filter.status] });
   if (filter.architecture !== "all") chips.push({ id: "architecture", label: filter.architecture });
   if (filter.source !== "all") chips.push({ id: "source", label: SOURCE_LABELS[filter.source] ?? filter.source });

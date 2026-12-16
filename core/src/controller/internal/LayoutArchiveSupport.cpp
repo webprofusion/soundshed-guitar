@@ -5,6 +5,7 @@
 #include "controller/internal/LayoutArchiveSupport.h"
 
 #include "util/PathEncoding.h"
+#include "i18n/Strings.h"
 
 #include <miniz.h>
 
@@ -273,7 +274,7 @@ LayoutArchiveBuildResult BuildLayoutArchiveZip(const nlohmann::json& layout,
 
     if (!layout.is_object())
     {
-        result.error = "Invalid layout payload";
+        result.error = Tr("engine.invalidLayoutPayload");
         return result;
     }
 
@@ -295,7 +296,7 @@ LayoutArchiveBuildResult BuildLayoutArchiveZip(const nlohmann::json& layout,
 
     if (!mz_zip_writer_init_heap(&zip, 0, 0))
     {
-        result.error = "Could not initialise zip archive";
+        result.error = Tr("engine.couldNotInitialiseZipArchive");
         return result;
     }
 
@@ -376,7 +377,7 @@ LayoutArchiveBuildResult BuildLayoutArchiveZip(const nlohmann::json& layout,
     }
     else
     {
-        result.error = "Could not build layout zip archive";
+        result.error = Tr("engine.couldNotBuildLayoutZip");
     }
 
     if (buffer != nullptr)
@@ -395,7 +396,7 @@ LayoutArchiveExtractResult ExtractLayoutArchiveZip(const std::vector<std::uint8_
 
     if (zipBytes.empty())
     {
-        result.error = "Archive file is empty";
+        result.error = Tr("engine.archiveFileIsEmpty");
         return result;
     }
 
@@ -403,7 +404,7 @@ LayoutArchiveExtractResult ExtractLayoutArchiveZip(const std::vector<std::uint8_
 
     if (!mz_zip_reader_init_mem(&zip, zipBytes.data(), zipBytes.size(), 0))
     {
-        result.error = "Not a valid zip archive";
+        result.error = Tr("engine.notAValidZipArchive");
         return result;
     }
 
@@ -412,7 +413,7 @@ LayoutArchiveExtractResult ExtractLayoutArchiveZip(const std::vector<std::uint8_
     if (!ExtractZipEntry(zip, "layout.json", manifestBytes, 16u * 1024u * 1024u))
     {
         mz_zip_reader_end(&zip);
-        result.error = "Archive does not contain layout.json";
+        result.error = Tr("engine.archiveDoesNotContainLayout");
         return result;
     }
 
@@ -425,14 +426,14 @@ LayoutArchiveExtractResult ExtractLayoutArchiveZip(const std::vector<std::uint8_
     catch (...)
     {
         mz_zip_reader_end(&zip);
-        result.error = "Could not parse layout.json";
+        result.error = Tr("engine.couldNotParseLayoutJson");
         return result;
     }
 
     if (!envelope.is_object() || !envelope.contains("layout") || !envelope["layout"].is_object())
     {
         mz_zip_reader_end(&zip);
-        result.error = "Archive is missing its layout object";
+        result.error = Tr("engine.archiveIsMissingItsLayout");
         return result;
     }
 

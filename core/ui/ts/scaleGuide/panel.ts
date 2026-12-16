@@ -647,7 +647,7 @@ function renderSummary(model: ScaleGuideView): void {
         ? model.progression
           ? tr("scaleGuide.nextOrTheArrowKeys", { next: model.progression.next })
           : shape
-            ? `${shape.caged ? tr("scaleGuide.theShape", { caged: shape.caged }) : ""}Numbers are fingers; × is a string you don't play.`
+            ? tr("scaleGuide.numbersAreFingersIsA", { caged: shape.caged ? tr("scaleGuide.theShape", { caged: shape.caged }) : "" })
             : tr("scaleGuide.pickAShapeToSeeOne")
         : tr("scaleGuide.stepsPickAPositionFor", { steps: model.scale?.steps ?? "" }),
   );

@@ -89,7 +89,7 @@ class PresetCard final : public Pressable
         info.role = AccessRole::ListItem;
         info.name = NameOr(mName);
         info.value = mSource + (mPath.empty() ? "" : ", " + mPath) +
-                     (mRating > 0 ? ", " + std::to_string(mRating) + " stars" : std::string());
+                     (mRating > 0 ? ", " + Tr("common.starRating", {{"count", mRating}}) : std::string());
         info.selected = mActive;
         return info;
     }

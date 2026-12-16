@@ -21,9 +21,9 @@ export function renderToneMetaParts(tone: Tone3000Tone, modelCount: number | nul
   const username = tone.user?.username ?? "";
   return [
     showGear ? tone.gear ?? "" : "",
-    username ? `by ${username}` : "",
-    modelCount != null ? `${modelCount} model${modelCount === 1 ? "" : "s"}` : "",
-    tone.downloads_count != null ? `${tone.downloads_count.toLocaleString()} downloads` : "",
+    username ? tr("common.by", { author: username }) : "",
+    modelCount != null ? tr("library.modelCount", { count: modelCount }) : "",
+    tone.downloads_count != null ? tr("common.downloads", { count: tone.downloads_count.toLocaleString() }) : "",
     tone.platform ?? "",
   ]
     .filter((part) => part.trim())

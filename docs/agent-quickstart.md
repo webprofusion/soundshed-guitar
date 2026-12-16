@@ -248,7 +248,7 @@ merging, and verification of both saved data and the audio path.
 - **Icons all three UIs use** are the SVG files in `core/ui/images/icons/ui` (`ui-*`). Markup names one with
   `<ssg-icon name="ui-save"></ssg-icon>`, TypeScript with `uiIcon("ui-save")` (then run
   `node tools/gen-ui-icons.mjs`), Nano Q and Rune with the name alone. Don't type an SVG into a UI.
-- **Text all three UIs show** is in `core/ui/data/strings/en.json`, one key per text, with named placeholders
+- **Text the engine and all three UIs show** is in `core/ui/data/strings/en.json`, one key per text, with named placeholders
   (`"Delete {name}?"`) and `one`/`other` for counts. After a change run `node tools/gen-ui-strings.mjs`, then use
   `tr("area.key", { name })` in TypeScript (`trHtml` inside markup), `{{area.key}}` in page parts, `Tr("area.key", {{"name", name}})`
   in C++ and `tr_args("area.key", &[("name", &name)])` in Rust. `npm run check:strings` fails on text typed into a UI

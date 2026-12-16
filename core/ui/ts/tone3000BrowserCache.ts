@@ -12,6 +12,7 @@
  */
 
 import type { Tone3000Tone } from "./tone3000ApiTypes.js";
+import { tr } from "./i18n.js";
 
 /** Results older than this are fetched again the next time they are wanted. */
 export const TONE3000_RESULTS_MAX_AGE_MS = 60 * 60 * 1000;
@@ -254,8 +255,8 @@ export function describeTone3000ResultsAge(fetchedAt: number, now = Date.now()):
     return "just now";
   }
   if (minutes < 60) {
-    return `${minutes} min ago`;
+    return tr("common.minAgo", { minutes });
   }
   const hours = Math.floor(minutes / 60);
-  return hours === 1 ? "over an hour ago" : `${hours} hours ago`;
+  return tr("common.hoursAgo", { count: hours });
 }

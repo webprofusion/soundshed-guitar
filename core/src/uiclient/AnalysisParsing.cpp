@@ -6,7 +6,7 @@
 #include "uiclient/Analysis.h"
 
 #include "dsp/FiniteCheck.h"
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "util/Base64.h"
 
 #include <algorithm>
@@ -163,7 +163,9 @@ std::vector<AnalyzerReadout> AnalyzerReadouts(const AnalyzerFrame* frame, int co
     else if (configuredChannels == 2)
     {
         channels.value = Tr("common.stereo");
-        channels.hint = frame->activeChannelCount == 1 ? "one side silent" : frame->stereo ? "" : "sides identical";
+        channels.hint = frame->activeChannelCount == 1 ? Tr("dsp.oneSideSilent")
+                        : frame->stereo                ? ""
+                                                       : Tr("dsp.sidesIdentical");
     }
     else
     {
@@ -256,8 +258,8 @@ std::string GateLearnStatusText(const GateLearnStatus* status, double floorDb)
                 return Tr("app.thresholdsSet");
             }
 
-            const auto noise =
-                *loudest < floorDb ? "under " + db(floorDb) : Tr("app.upTo", {{"loudest", db(*loudest)}});
+            const auto noise = *loudest < floorDb ? Tr("app.under", {{"level", db(floorDb)}})
+                                                  : Tr("app.upTo", {{"loudest", db(*loudest)}});
             return Tr("app.noiseEachBandsThresholdSet", {{"noise", noise}});
         }
 
@@ -266,7 +268,8 @@ std::string GateLearnStatusText(const GateLearnStatus* status, double floorDb)
             return Tr("app.thresholdSet");
         }
 
-        const auto noise = *status->noiseFloorDb < floorDb ? "under " + db(floorDb) : db(*status->noiseFloorDb);
+        const auto noise =
+            *status->noiseFloorDb < floorDb ? Tr("app.under", {{"level", db(floorDb)}}) : db(*status->noiseFloorDb);
         return Tr("app.noiseThresholdSetTo", {{"noise", noise}, {"thresholdDb", db(*status->thresholdDb)}});
     }
 

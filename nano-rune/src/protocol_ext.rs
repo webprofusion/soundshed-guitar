@@ -318,6 +318,11 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
 
 /// Handles all extended engine -> UI JSON messages (and `runeHttpResponse`).
 pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState) -> bool {
+    // An export or import whose file dialog was closed is not a failure to report.
+    if msg_type.ends_with("Failed") && m.get("canceled").and_then(|v| v.as_bool()).unwrap_or(false) {
+        return true;
+    }
+
     match msg_type {
         // ── Presets metadata & folders ───────────────────────────────────
         "presetFolders" => {
@@ -1542,7 +1547,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                             .iter()
                             .enumerate()
                             .map(|(i, sh)| match sh.get("caged").and_then(|v| v.as_str()).filter(|c| !c.is_empty()) {
-                                Some(c) => format!("{c} shape"),
+                                Some(c) => tr_args("common.shape3", &[("caged", &c)]),
                                 None => tr_args("common.shape2", &[("value", &(i + 1))]),
                             })
                             .collect()
@@ -1556,7 +1561,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                                     .map(|(i, r)| {
                                         let name = r.get("name").and_then(|v| v.as_str()).unwrap_or(tr("app.run"));
                                         match r.get("fretFrom").and_then(|v| v.as_i64()) {
-                                            Some(f) => format!("{name}, fret {f}"),
+                                            Some(f) => tr_args("app.fret2", &[("name", &name), ("value", &f)]),
                                             None => tr_args("app.run2", &[("value", &(i + 1))]),
                                         }
                                     })

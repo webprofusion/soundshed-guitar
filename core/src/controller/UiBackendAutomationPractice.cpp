@@ -4,6 +4,7 @@
 #include "automation/AutomationSlotTable.h"
 #include "controller/PracticeToolService.h"
 #include "controller/internal/ResourceTagSupport.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <chrono>
@@ -93,7 +94,7 @@ void UiBackendService::HandleArmControlMidiLearn(const nlohmann::json& msg)
     {
         if (mCallbacks.reportError)
         {
-            mCallbacks.reportError("MIDI Learn unavailable", "This control only supports global MIDI mappings");
+            mCallbacks.reportError(Tr("midi.midiLearnUnavailable"), Tr("engine.thisControlOnlySupportsGlobal"));
         }
 
         return;
@@ -154,9 +155,8 @@ void UiBackendService::HandleArmControlMidiLearn(const nlohmann::json& msg)
         {
             if (mCallbacks.reportError)
             {
-                mCallbacks.reportError("Per-preset MIDI limit reached", "A preset can hold at most " +
-                                                                            std::to_string(kBackendMaxPresetSlots) +
-                                                                            " MIDI mappings");
+                mCallbacks.reportError(Tr("engine.perPresetMidiLimitReached"),
+                                       Tr("engine.aPresetCanHoldAt", {{"max", kBackendMaxPresetSlots}}));
             }
 
             return;
@@ -166,9 +166,8 @@ void UiBackendService::HandleArmControlMidiLearn(const nlohmann::json& msg)
         {
             if (mCallbacks.reportError)
             {
-                mCallbacks.reportError("Custom MIDI limit reached", "At most " +
-                                                                        std::to_string(kBackendMaxCustomSlots) +
-                                                                        " custom global mappings are allowed");
+                mCallbacks.reportError(Tr("engine.customMidiLimitReached"),
+                                       Tr("engine.atMostCustomGlobalMappings", {{"max", kBackendMaxCustomSlots}}));
             }
 
             return;

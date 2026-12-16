@@ -3,7 +3,7 @@
 #include "uiclient/BlendMix.h"
 
 #include "dsp/EffectGuids.h"
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <array>

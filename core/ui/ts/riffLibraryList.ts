@@ -134,7 +134,7 @@ export function renderRiffCard(
   const playing = Boolean(take?.id) && take.id === activePreviewTakeId;
   const safeRiffId = escapeHtml(riff.id);
   const safeTakeId = escapeHtml(take?.id ?? "");
-  const barsLabel = take ? `${take.bars} ${take.bars === 1 ? "bar" : "bars"}` : "";
+  const barsLabel = take ? tr("looper.bars", { count: take.bars }) : "";
   const bpmLabel = take ? tr("common.bpm", { tempo: Math.round(take.tempoBpm) }) : "";
   const meterLabel = take ? `${take.timeSigNum}/${take.timeSigDen}` : "";
   const durLabel = take ? formatRiffDuration(take.durationSec) : "";
@@ -264,7 +264,7 @@ export function renderRiffLibraryListDom(options: {
     } else if (isFiltered) {
       countEl.textContent = tr("common.of", { count: filtered.length, total: allRiffs.length });
     } else {
-      countEl.textContent = `${allRiffs.length} ${allRiffs.length === 1 ? "riff" : "riffs"}`;
+      countEl.textContent = tr("riffs.count", { count: allRiffs.length });
     }
   }
 

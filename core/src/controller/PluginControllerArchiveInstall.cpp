@@ -29,6 +29,7 @@
 #include "util/Base64.h"
 #include "util/PathEncoding.h"
 #include "util/PathSanitizer.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -184,7 +185,7 @@ void PluginController::HandleInstallPresetArchivesRequest(const nlohmann::json& 
 
     if (entryId.empty() || !archivesPayload.is_array() || archivesPayload.empty())
     {
-        fail("Install failed", "Nothing to install");
+        fail(Tr("toneSharing.installFailed"), Tr("engine.nothingToInstall"));
         return;
     }
 
@@ -202,8 +203,10 @@ void PluginController::HandleInstallPresetArchivesRequest(const nlohmann::json& 
 
         if (!parsed)
         {
-            fail("Install failed", (title.empty() ? std::string("A download") : "\"" + title + "\"") +
-                                       " could not be read: " + (error.empty() ? "not a preset archive" : error));
+            fail(Tr("toneSharing.installFailed"),
+                 Tr("engine.couldNotBeRead2",
+                    {{"title", (title.empty() ? std::string(Tr("engine.aDownload")) : "\"" + title + "\"")},
+                     {"error", (error.empty() ? Tr("engine.notAPresetArchive") : error)}}));
             return;
         }
 
@@ -258,9 +261,8 @@ void PluginController::HandleInstallPresetArchivesRequest(const nlohmann::json& 
         const bool onlyTone3000 = missingProviders.size() == 1 && missingProviders.front() == "tone3000";
         const std::string from = onlyTone3000 ? "Tone3000 models" : "models from " + join(missingProviders);
 
-        fail(onlyTone3000 ? "Needs Tone3000 models" : "Needs remote models",
-             "This tone uses " + from + " that are not in your library (" + join(missingRemote) +
-                 "). Install it in Soundshed Guitar, which can download them.");
+        fail(onlyTone3000 ? Tr("engine.needsTone3000Models") : Tr("engine.needsRemoteModels"),
+             Tr("engine.thisToneUsesThatAre", {{"from", from}, {"missingRemote", join(missingRemote)}}));
         return;
     }
 
@@ -334,7 +336,8 @@ void PluginController::HandleInstallPresetArchivesRequest(const nlohmann::json& 
 
                 if (!imported)
                 {
-                    fail("Install failed", "Could not add \"" + file.name + "\" to the library: " + error);
+                    fail(Tr("toneSharing.installFailed"),
+                         Tr("engine.couldNotAddToThe", {{"name", file.name}, {"error", error}}));
                     return;
                 }
 
@@ -454,7 +457,7 @@ void PluginController::HandleInstallPresetArchivesRequest(const nlohmann::json& 
 
             if (!SaveUserPreset(preset))
             {
-                fail("Install failed", "Could not save \"" + preset.name + "\"");
+                fail(Tr("toneSharing.installFailed"), Tr("engine.couldNotSave", {{"name", preset.name}}));
                 return;
             }
 
@@ -647,7 +650,7 @@ void PluginController::HandleDeleteInstalledPresetArchiveRequest(const nlohmann:
     // can drop the entry and stop waiting.
     if (entryIt == installed.end())
     {
-        ReportErrorToUI("Not installed", entryId);
+        ReportErrorToUI(Tr("engine.notInstalled"), entryId);
         SendMessageToUI(nlohmann::json{
             {"type", "installedPresetArchiveDeleted"}, {"id", entryId}, {"presetIds", nlohmann::json::array()}}
                             .dump());

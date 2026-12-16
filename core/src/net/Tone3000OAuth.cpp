@@ -2,6 +2,7 @@
 
 #include "util/Base64.h"
 #include "util/Sha256.h"
+#include "i18n/Strings.h"
 
 #include <nlohmann/json.hpp>
 
@@ -275,7 +276,7 @@ Tone3000TokenResult ParseTone3000TokenResponse(int status, const std::string& bo
 
     if (status == 0)
     {
-        result.error = transportError.empty() ? "Could not reach Tone3000" : transportError;
+        result.error = transportError.empty() ? Tr("tones.couldNotReachTone3000") : transportError;
         return result;
     }
 
@@ -293,7 +294,7 @@ Tone3000TokenResult ParseTone3000TokenResponse(int status, const std::string& bo
 
         if (accessToken.empty() || expiresInSec <= 0.0)
         {
-            result.error = "Tone3000 returned an incomplete OAuth token response";
+            result.error = Tr("engine.tone3000ReturnedAnIncompleteOauth");
             return result;
         }
 
@@ -330,7 +331,7 @@ Tone3000TokenResult ParseTone3000TokenResponse(int status, const std::string& bo
     }
     else
     {
-        result.error = "Tone3000 OAuth request failed (HTTP " + std::to_string(status) + ")";
+        result.error = Tr("engine.tone3000OauthRequestFailedHttp", {{"status", status}});
     }
 
     return result;
@@ -425,15 +426,14 @@ Tone3000OAuthRelaySession ParseTone3000RelayStartResponse(int status, const std:
 
     if (status < 200 || status >= 300)
     {
-        result.error =
-            ExtractApiErrorMessage(body, "Could not start Tone3000 sign-in (HTTP " + std::to_string(status) + ").");
+        result.error = ExtractApiErrorMessage(body, Tr("engine.couldNotStartTone3000Sign", {{"status", status}}));
         return result;
     }
 
     const auto payload = nlohmann::json::parse(body, nullptr, false);
     if (!payload.is_object())
     {
-        result.error = "Invalid JSON response from Soundshed sign-in relay.";
+        result.error = Tr("engine.invalidJsonResponseFromSoundshed");
         return result;
     }
 
@@ -459,7 +459,7 @@ Tone3000OAuthRelaySession ParseTone3000RelayStartResponse(int status, const std:
 
     if (result.state.empty() || result.pollToken.empty() || result.redirectUri.empty())
     {
-        result.error = "Soundshed sign-in relay returned an incomplete session.";
+        result.error = Tr("engine.soundshedSignInRelayReturned");
         return result;
     }
 
@@ -483,15 +483,14 @@ Tone3000OAuthPollResult ParseTone3000RelayPollResponse(int status, const std::st
     if (status == 404 || status == 410)
     {
         result.status = Tone3000OAuthPollResult::Status::Expired;
-        result.error = ExtractApiErrorMessage(body, "Tone3000 sign-in session expired.");
+        result.error = ExtractApiErrorMessage(body, Tr("engine.tone3000SignInSessionExpired"));
         return result;
     }
 
     if (status < 200 || status >= 300)
     {
         result.status = Tone3000OAuthPollResult::Status::Error;
-        result.error =
-            ExtractApiErrorMessage(body, "Tone3000 sign-in poll failed (HTTP " + std::to_string(status) + ").");
+        result.error = ExtractApiErrorMessage(body, Tr("engine.tone3000SignInPollFailed", {{"status", status}}));
         return result;
     }
 
@@ -499,7 +498,7 @@ Tone3000OAuthPollResult ParseTone3000RelayPollResponse(int status, const std::st
     if (!payload.is_object())
     {
         result.status = Tone3000OAuthPollResult::Status::Error;
-        result.error = "Invalid JSON response from Soundshed sign-in relay.";
+        result.error = Tr("engine.invalidJsonResponseFromSoundshed");
         return result;
     }
 
@@ -541,7 +540,7 @@ Tone3000OAuthPollResult ParseTone3000RelayPollResponse(int status, const std::st
     }
 
     result.status = Tone3000OAuthPollResult::Status::Error;
-    result.error = "Unexpected status from Soundshed sign-in relay.";
+    result.error = Tr("engine.unexpectedStatusFromSoundshedSign");
     return result;
 }
 

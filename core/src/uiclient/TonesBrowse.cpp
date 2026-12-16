@@ -1,7 +1,7 @@
 #include "uiclient/TonesBrowse.h"
 
+#include "i18n/Strings.h"
 #include "uiclient/PresetBrowse.h"
-#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -219,9 +219,8 @@ std::string PresetInitials(const std::string& name)
 
 std::string DescribePresetCount(std::size_t shown, std::size_t inFolder)
 {
-    const char* noun = inFolder == 1 ? "preset" : "presets";
-    return shown == inFolder ? std::to_string(inFolder) + " " + noun
-                             : Tr("common.of2", {{"shown", shown}, {"inFolder", inFolder}, {"noun", noun}});
+    return shown == inFolder ? Tr("mixer.presets", {{"count", inFolder}})
+                             : Tr("tones.presetsShown", {{"shown", shown}, {"count", inFolder}});
 }
 
 const std::vector<Tone3000Category>& Tone3000Categories()
@@ -476,10 +475,10 @@ std::string DescribeTone3000ResultsAge(std::chrono::system_clock::time_point fet
 
     if (minutes < 60)
     {
-        return std::to_string(minutes) + " min ago";
+        return Tr("common.minAgo", {{"minutes", minutes}});
     }
 
     const auto hours = minutes / 60;
-    return hours == 1 ? std::string("over an hour ago") : std::to_string(hours) + " hours ago";
+    return Tr("common.hoursAgo", {{"count", hours}});
 }
 } // namespace guitarfx::uiclient

@@ -1,9 +1,9 @@
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 
 #include <mutex>
 #include <unordered_map>
 
-namespace guitarfx::uiclient
+namespace guitarfx
 {
 /// Strings.generated.cpp.
 extern const StringEntry kEnglishStrings[];
@@ -182,4 +182,4 @@ std::string FormatString(const StringEntry& entry, const TrArg* args, std::size_
     out += text.substr(at);
     return out;
 }
-} // namespace guitarfx::uiclient
+} // namespace guitarfx

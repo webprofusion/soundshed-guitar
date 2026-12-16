@@ -680,14 +680,14 @@ Ptr ModelsIrsPage::BuildChips()
 
     for (const auto& tag : mFilter.tags)
     {
-        add("tag: " + tag, [this, tag] { mFilter.tags = mi::ToggledTag(mFilter.tags, tag); });
+        add(Tr("library.tag", {{"tag", tag}}), [this, tag] { mFilter.tags = mi::ToggledTag(mFilter.tags, tag); });
     }
 
     if (library)
     {
         if (mFilter.creator != "all")
         {
-            add("by: " + mFilter.creator, [this] { mFilter.creator = "all"; });
+            add(Tr("library.by", {{"authorUsername", mFilter.creator}}), [this] { mFilter.creator = "all"; });
         }
 
         if (mFilter.usage != "all")
@@ -840,7 +840,7 @@ Ptr ModelsIrsPage::BuildPath()
     {
         if (index.missingLocations > 0 && mFolderStatus != "missing")
         {
-            problem(mi::Grouped(index.missingLocations) + " not found", "missing",
+            problem(Tr("library.notFound3", {{"count", mi::Grouped(index.missingLocations)}}), "missing",
                     Tr("library.filesTheIndexKnowsThat"));
         }
 

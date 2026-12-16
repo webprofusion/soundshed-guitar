@@ -141,7 +141,7 @@ void Shell::ConfirmDeleteLibraryEntries(std::vector<std::pair<std::string, std::
     }
 
     const bool one = entries.size() == 1;
-    const std::string what = one ? "\"" + name + "\"" : std::to_string(entries.size()) + " entries";
+    const std::string what = one ? "\"" + name + "\"" : Tr("library.entries", {{"count", entries.size()}});
     // The engine leaves alone what a preset or a blend uses, and says how many it removed and
     // skipped (resourceCleanupResult, shown as it arrives).
     OpenConfirm(

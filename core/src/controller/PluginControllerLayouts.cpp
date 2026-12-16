@@ -16,6 +16,7 @@
 #include "controller/internal/LayoutSupport.h"
 #include "util/Base64.h"
 #include "util/PathEncoding.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -34,13 +35,13 @@ void PluginController::HandleDeleteLayoutRequest(const nlohmann::json& payload)
 
     if (effectType.empty())
     {
-        ReportErrorToUI("Delete layout failed", "Missing effect type");
+        ReportErrorToUI(Tr("engine.deleteLayoutFailed"), Tr("engine.missingEffectType"));
         return;
     }
 
     if (layoutId.empty())
     {
-        ReportErrorToUI("Delete layout failed", "Missing layoutId");
+        ReportErrorToUI(Tr("engine.deleteLayoutFailed"), Tr("engine.missingLayoutid"));
         return;
     }
 
@@ -78,7 +79,7 @@ void PluginController::HandleDeleteLayoutRequest(const nlohmann::json& payload)
 
     if (!Store().Remove(storage::ItemType::kLayout, layoutId))
     {
-        ReportErrorToUI("Delete layout failed", "The layout could not be removed from the library");
+        ReportErrorToUI(Tr("engine.deleteLayoutFailed"), Tr("engine.theLayoutCouldNotBe"));
         LoadLayoutLibrary(); // the UI dropped it already; put it back
         return;
     }
@@ -165,7 +166,7 @@ void PluginController::HandleSaveEffectLayoutRequest(const nlohmann::json& paylo
 
     if (effectType.empty() || layoutIt == payload.end() || !layoutIt->is_object())
     {
-        reportFailure("Missing effect type or layout data");
+        reportFailure(Tr("engine.missingEffectTypeOrLayout"));
         return;
     }
 
@@ -181,7 +182,7 @@ void PluginController::HandleSaveEffectLayoutRequest(const nlohmann::json& paylo
 
     if (!SaveLayoutToFile(layoutId, layoutJson))
     {
-        reportFailure("The layout could not be written to the library");
+        reportFailure(Tr("engine.theLayoutCouldNotBeWritten"));
         return;
     }
 
@@ -238,7 +239,7 @@ void PluginController::HandleSaveEffectLayoutRequest(const nlohmann::json& paylo
 
     if (!SaveEffectLayoutsSettings(mFileSystem, settings))
     {
-        reportFailure("The layout index could not be written");
+        reportFailure(Tr("engine.theLayoutIndexCouldNot"));
         LoadLayoutLibrary();
         return;
     }
@@ -300,23 +301,26 @@ void PluginController::HandleExportEffectLayoutRequest(const nlohmann::json& pay
 
     if (zipBytes.empty())
     {
-        SendMessageToUI(nlohmann::json{{"type", "layoutExportFailed"}, {"message", "Missing export data"}}.dump());
+        SendMessageToUI(
+            nlohmann::json{{"type", "layoutExportFailed"}, {"message", Tr("engine.missingExportData")}}.dump());
         return;
     }
 
     mHost.SaveFileAsync(
-        BrowseFileType::ArchiveFile, "Export Effect Layout", suggestedName,
+        BrowseFileType::ArchiveFile, Tr("engine.exportEffectLayout"), suggestedName,
         [this, zipBytes = std::move(zipBytes)](const BrowseFileResult& result) {
             if (!result.success)
             {
-                SendMessageToUI(nlohmann::json{{"type", "layoutExportFailed"}, {"message", "Export cancelled"}}.dump());
+                SendMessageToUI(nlohmann::json{
+                    {"type", "layoutExportFailed"}, {"message", Tr("engine.exportCancelled")}, {"canceled", true}}
+                                    .dump());
                 return;
             }
 
             if (!WriteFile(result.path, zipBytes))
             {
                 SendMessageToUI(
-                    nlohmann::json{{"type", "layoutExportFailed"}, {"message", "Failed to write file"}}.dump());
+                    nlohmann::json{{"type", "layoutExportFailed"}, {"message", Tr("engine.failedToWriteFile")}}.dump());
                 return;
             }
 
@@ -332,15 +336,18 @@ void PluginController::HandleImportEffectLayoutRequest(const nlohmann::json& pay
 
     if (layoutId.empty())
     {
-        SendMessageToUI(nlohmann::json{{"type", "layoutImportFailed"}, {"message", "Missing layoutId"}}.dump());
+        SendMessageToUI(
+            nlohmann::json{{"type", "layoutImportFailed"}, {"message", Tr("engine.missingLayoutid")}}.dump());
         return;
     }
 
     mHost.BrowseFileAsync(
-        BrowseFileType::ArchiveFile, "Import Effect Layout", [this, layoutId](const BrowseFileResult& result) {
+        BrowseFileType::ArchiveFile, Tr("engine.importEffectLayout"), [this, layoutId](const BrowseFileResult& result) {
             if (!result.success)
             {
-                SendMessageToUI(nlohmann::json{{"type", "layoutImportFailed"}, {"message", "Import cancelled"}}.dump());
+                SendMessageToUI(nlohmann::json{
+                    {"type", "layoutImportFailed"}, {"message", Tr("engine.importCancelled")}, {"canceled", true}}
+                                    .dump());
                 return;
             }
 
@@ -349,7 +356,8 @@ void PluginController::HandleImportEffectLayoutRequest(const nlohmann::json& pay
             if (!file)
             {
                 SendMessageToUI(
-                    nlohmann::json{{"type", "layoutImportFailed"}, {"message", "Could not read archive file"}}.dump());
+                    nlohmann::json{{"type", "layoutImportFailed"}, {"message", Tr("engine.couldNotReadArchiveFile")}}
+                        .dump());
                 return;
             }
 
@@ -358,7 +366,7 @@ void PluginController::HandleImportEffectLayoutRequest(const nlohmann::json& pay
             if (size <= 0 || static_cast<std::size_t>(size) > 256u * 1024u * 1024u)
             {
                 SendMessageToUI(
-                    nlohmann::json{{"type", "layoutImportFailed"}, {"message", "Archive file is empty or too large"}}
+                    nlohmann::json{{"type", "layoutImportFailed"}, {"message", Tr("engine.archiveFileIsEmptyOr")}}
                         .dump());
                 return;
             }
@@ -369,7 +377,8 @@ void PluginController::HandleImportEffectLayoutRequest(const nlohmann::json& pay
             if (!file.read(reinterpret_cast<char*>(zipBytes.data()), size))
             {
                 SendMessageToUI(
-                    nlohmann::json{{"type", "layoutImportFailed"}, {"message", "Could not read archive file"}}.dump());
+                    nlohmann::json{{"type", "layoutImportFailed"}, {"message", Tr("engine.couldNotReadArchiveFile")}}
+                        .dump());
                 return;
             }
 
@@ -439,12 +448,12 @@ void PluginController::HandleBrowseLayoutImageRequest(const nlohmann::json& payl
     // legacy shared folder, which the loader only reads for old layouts' sake.
     if (layoutId.empty())
     {
-        ReportErrorToUI("Image import failed", "Missing layoutId");
+        ReportErrorToUI(Tr("engine.imageImportFailed"), Tr("engine.missingLayoutid"));
         return;
     }
 
     mHost.BrowseFileAsync(
-        BrowseFileType::ImageFile, "Select Image",
+        BrowseFileType::ImageFile, Tr("engine.selectImage"),
         [this, purpose, layerIndex, paramKey, layoutId, pickerId](const BrowseFileResult& result) {
             if (!result.success)
             {
@@ -456,7 +465,7 @@ void PluginController::HandleBrowseLayoutImageRequest(const nlohmann::json& payl
 
             if (mimeType.empty())
             {
-                ReportErrorToUI("Image import failed", "Layouts take PNG, JPEG, GIF, WebP or SVG images");
+                ReportErrorToUI(Tr("engine.imageImportFailed"), Tr("engine.layoutsTakePngJpegGif"));
                 return;
             }
 
@@ -465,7 +474,7 @@ void PluginController::HandleBrowseLayoutImageRequest(const nlohmann::json& payl
 
             if (!sizeEc && size > kMaxLayoutImageBytes)
             {
-                ReportErrorToUI("Image import failed", "The image is larger than 64 MB");
+                ReportErrorToUI(Tr("engine.imageImportFailed"), Tr("engine.theImageIsLargerThan"));
                 return;
             }
 
@@ -546,7 +555,7 @@ void PluginController::HandleBrowseLayoutImageRequest(const nlohmann::json& payl
             catch (const std::exception& e)
             {
                 AppendSessionLog("Failed to copy layout image: " + std::string(e.what()));
-                ReportErrorToUI("Image import failed", "Failed to copy image file");
+                ReportErrorToUI(Tr("engine.imageImportFailed"), Tr("engine.failedToCopyImageFile"));
             }
         });
 }
@@ -561,7 +570,7 @@ void PluginController::HandleSaveLayoutImageRequest(const nlohmann::json& payloa
     if (imageId.empty() || fileName.empty() || dataEncoded.empty() || layoutId.empty())
     {
         AppendSessionLog("SaveLayoutImage: missing required fields");
-        ReportErrorToUI("Image import failed", "The layout's image was incomplete");
+        ReportErrorToUI(Tr("engine.imageImportFailed"), Tr("engine.theLayoutsImageWasIncomplete"));
         return;
     }
 
@@ -570,7 +579,7 @@ void PluginController::HandleSaveLayoutImageRequest(const nlohmann::json& payloa
     if (!IsSafeLayoutImageFileName(fileName, imageId))
     {
         AppendSessionLog("SaveLayoutImage: refused the file name " + fileName);
-        ReportErrorToUI("Image import failed", "The layout's image has a file name that cannot be used");
+        ReportErrorToUI(Tr("engine.imageImportFailed"), Tr("engine.theLayoutsImageHasA"));
         return;
     }
 
@@ -581,7 +590,7 @@ void PluginController::HandleSaveLayoutImageRequest(const nlohmann::json& payloa
     {
         AppendSessionLog("SaveLayoutImage: refused " + fileName + " (" + std::to_string(decodedBytes.size()) +
                          " bytes): not an image of its type, or too large");
-        ReportErrorToUI("Image import failed", "The layout's image is not a supported image, or is larger than 64 MB");
+        ReportErrorToUI(Tr("engine.imageImportFailed"), Tr("engine.theLayoutsImageIsNot"));
         return;
     }
 
@@ -610,7 +619,7 @@ void PluginController::HandleSaveLayoutImageRequest(const nlohmann::json& payloa
     else
     {
         AppendSessionLog("SaveLayoutImage: failed to write " + util::PathToUtf8(destPath));
-        ReportErrorToUI("Image import failed", "The layout's image could not be written");
+        ReportErrorToUI(Tr("engine.imageImportFailed"), Tr("engine.theLayoutsImageCouldNot"));
     }
 }
 

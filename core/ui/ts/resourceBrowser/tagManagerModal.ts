@@ -257,7 +257,7 @@ function renderTagManager(): void {
     });
 
   if (statsEl) {
-    statsEl.textContent = tr("library.ofTagsActiveFilter", { total: filtered.length, count: allEntries.length, total2: activeNorms.size, total3: activeNorms.size === 1 ? "" : "s" });
+    statsEl.textContent = `${tr("library.tagsShown", { shown: filtered.length, count: allEntries.length })} · ${tr("library.activeFilters", { count: activeNorms.size })}`;
   }
 
   if (!filtered.length) {

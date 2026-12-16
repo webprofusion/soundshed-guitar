@@ -3,6 +3,7 @@
 #include "dsp/EffectGuids.h"
 #include "dsp/effects/MixerEffect.h"
 #include "presets/PresetTypes.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <optional>
@@ -134,13 +135,12 @@ SplitBranchChange SetSplitBranchCount(SignalGraph& graph, const std::string& spl
 
     if (!splitter || !IsSplitterNode(*splitter))
     {
-        return {false, "That node is not a splitter"};
+        return {false, Tr("engine.thatNodeIsNotA")};
     }
 
     if (count < kMinSplitBranches || count > kMaxSplitBranches)
     {
-        return {false, "A split has " + std::to_string(kMinSplitBranches) + " to " + std::to_string(kMaxSplitBranches) +
-                           " branches"};
+        return {false, Tr("engine.aSplitHasToBranches", {{"min", kMinSplitBranches}, {"max", kMaxSplitBranches}})};
     }
 
     const std::string mixerId = FindSplitJoinMixerId(graph, splitterId);
@@ -148,7 +148,7 @@ SplitBranchChange SetSplitBranchCount(SignalGraph& graph, const std::string& spl
 
     if (!mixer)
     {
-        return {false, "The split's branches do not meet at one mixer"};
+        return {false, Tr("engine.theSplitsBranchesDoNot")};
     }
 
     const int current = CountSplitBranches(graph, splitterId);
@@ -189,7 +189,7 @@ SplitBranchChange SetSplitBranchCount(SignalGraph& graph, const std::string& spl
 
         if (static_cast<int>(freeInputs.size()) < count - current)
         {
-            return {false, "The mixer has no free input for another branch"};
+            return {false, Tr("engine.theMixerHasNoFree")};
         }
 
         for (const int input : freeInputs)
@@ -222,7 +222,7 @@ SplitBranchChange SetSplitBranchCount(SignalGraph& graph, const std::string& spl
 
     if (emptyBranches.size() < toRemove)
     {
-        return {false, "Only an empty branch can be removed: take the effects off a branch first"};
+        return {false, Tr("engine.onlyAnEmptyBranchCan")};
     }
 
     std::sort(emptyBranches.begin(), emptyBranches.end(),
@@ -259,7 +259,7 @@ SplitBranchChange CollapseSplit(SignalGraph& graph, const std::string& splitterI
 
     if (!splitter || !IsSplitterNode(*splitter) || !mixer || !IsMixerNode(*mixer))
     {
-        return {false, "That is not a split"};
+        return {false, Tr("engine.thatIsNotASplit")};
     }
 
     auto& edges = graph.edges;
@@ -295,12 +295,12 @@ SplitBranchChange CollapseSplit(SignalGraph& graph, const std::string& splitterI
 
     if (!splitterIn || !mixerOut || !anyBranch)
     {
-        return {false, "The split is not connected correctly"};
+        return {false, Tr("engine.theSplitIsNotConnected")};
     }
 
     if (occupied.size() > 1)
     {
-        return {false, "More than one branch has effects: remove or move them so only one branch is in use"};
+        return {false, Tr("engine.moreThanOneBranchHas")};
     }
 
     if (occupied.empty())
@@ -339,7 +339,7 @@ SplitBranchChange CollapseSplit(SignalGraph& graph, const std::string& splitterI
             {
                 if (tail)
                 {
-                    return {false, "The split is not connected correctly"};
+                    return {false, Tr("engine.theSplitIsNotConnected")};
                 }
 
                 tail = i;
@@ -348,7 +348,7 @@ SplitBranchChange CollapseSplit(SignalGraph& graph, const std::string& splitterI
 
         if (!tail || reached.contains(splitterId) || reached.contains(mixerId))
         {
-            return {false, "The split is not connected correctly"};
+            return {false, Tr("engine.theSplitIsNotConnected")};
         }
 
         const GraphEdge into = edges[*splitterIn];

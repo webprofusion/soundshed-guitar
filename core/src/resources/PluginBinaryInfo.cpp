@@ -1,6 +1,7 @@
 #include "resources/PluginBinaryInfo.h"
 
 #include "util/PathEncoding.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <array>
@@ -441,14 +442,10 @@ std::string DescribeBinaryMismatch(const BinaryInspection& inspection, const std
         return {};
 
     case BinaryCompatibility::WrongBitness32On64:
-        return "'" + name +
-               "' is a 32-bit plugin, which cannot be loaded in 64-bit Soundshed Guitar. "
-               "Please select the 64-bit version of this plugin instead.";
+        return Tr("engine.isA32BitPlugin", {{"name", name}});
 
     case BinaryCompatibility::WrongBitness64On32:
-        return "'" + name +
-               "' is a 64-bit plugin, which cannot be loaded in 32-bit Soundshed Guitar. "
-               "Please select the 32-bit version of this plugin instead.";
+        return Tr("engine.isA64BitPlugin", {{"name", name}});
 
     case BinaryCompatibility::WrongArchitecture: {
         std::string found;
@@ -463,12 +460,14 @@ std::string DescribeBinaryMismatch(const BinaryInspection& inspection, const std
             found += BinaryArchDisplayName(inspection.architectures[i]);
         }
 
-        return "'" + name + "' is built for " + (found.empty() ? std::string{"a different CPU architecture"} : found) +
-               ", which does not match this host (" + BinaryArchDisplayName(HostBinaryArch()) + ").";
+        return Tr("engine.isBuiltForWhichDoes",
+                  {{"name", name},
+                   {"found", (found.empty() ? std::string{"a different CPU architecture"} : found)},
+                   {"hostBinaryArch", BinaryArchDisplayName(HostBinaryArch())}});
     }
 
     case BinaryCompatibility::NotABinary:
-        return "'" + name + "' is not a valid plugin binary for this platform.";
+        return Tr("engine.isNotAValidPlugin", {{"name", name}});
     }
 
     return {};

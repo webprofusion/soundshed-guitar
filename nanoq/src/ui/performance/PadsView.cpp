@@ -457,7 +457,7 @@ void Shell::AssignSetlistPad(int index, const std::string& dropped)
     };
     const std::string existing =
         index < static_cast<int>(setlist->presetIds.size()) ? setlist->presetIds[static_cast<std::size_t>(index)] : "";
-    const std::string pad = "pad " + std::to_string(index + 1);
+    const std::string pad = Tr("common.pad", {{"index", index + 1}});
 
     if (existing == presetId)
     {

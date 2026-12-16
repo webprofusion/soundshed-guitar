@@ -985,7 +985,7 @@ Ptr Shell::BuildTone3000Discover(float width)
                                  creatorFont, mTheme.TextMuted(), el::rect{x, cy + 1.0f, textRight, cy + 14.0f},
                                  HAlign::Left);
                     });
-                row->Tooltip(t3k::Count(tone.downloads) + " downloads");
+                row->Tooltip(Tr("common.downloads", {{"count", t3k::Count(tone.downloads)}}));
                 row->onClick = [view, i] {
                     if (const auto v = view.lock())
                     {

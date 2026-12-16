@@ -140,7 +140,7 @@ export async function balancePresetSpec(
       }
       const delta = correctionFor(level.integratedLufs, level.peakDbfs);
       if (delta === 0) {
-        entry.note = "held below the target by its peak";
+        entry.note = tr("toneBuilder.heldBelowTheTarget");
         continue;
       }
       applyCorrection(scene, delta, registry);

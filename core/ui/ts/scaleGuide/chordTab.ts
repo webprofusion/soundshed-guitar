@@ -41,7 +41,7 @@ export function currentChord(view: ScaleGuideView): CurrentChord | null {
   }
 
   const shape = view.position > 0 ? (view.shapes?.[view.position - 1] ?? null) : null;
-  return { name: view.title, caption: shape?.caged ? `${shape.caged} shape` : "", rootPitchClass: view.tones[0]?.pitchClass ?? -1, shape };
+  return { name: view.title, caption: shape?.caged ? tr("common.shape3", { caged: shape.caged }) : "", rootPitchClass: view.tones[0]?.pitchClass ?? -1, shape };
 }
 
 export function renderChordTabSvg(shape: ScaleGuideShape, view: ScaleGuideView, chord: Pick<CurrentChord, "name" | "rootPitchClass">): string {
@@ -93,7 +93,7 @@ export function renderChordTabSvg(shape: ScaleGuideShape, view: ScaleGuideView, 
 
   // Highest string first, as the tab reads.
   const spoken = shape.frets
-    .map((fret, string) => `${view.strings[string]?.name ?? ""} ${fret < 0 ? "muted" : fret === 0 ? "open" : `fret ${fret}`}`)
+    .map((fret, string) => `${view.strings[string]?.name ?? ""} ${fret < 0 ? tr("scaleGuide.muted") : fret === 0 ? tr("scaleGuide.open") : tr("scaleGuide.fret", { fret })}`)
     .reverse()
     .join(", ");
   return `<svg class="sg-tab-svg sg-chord-tab-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(tr("scaleGuide.asTab", { name: chord.name, spoken }))}">${parts.join("")}</svg>`;

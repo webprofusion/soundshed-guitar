@@ -1,6 +1,6 @@
 #include "uiclient/ChainHistory.h"
 
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "util/PathEncoding.h"
 
 #include <nlohmann/json.hpp>
@@ -340,7 +340,7 @@ std::string DescribeGraphChange(const SignalGraph* from, const SignalGraph& to, 
         return name + " " + first.params.front().first;
     }
 
-    return name + " settings";
+    return Tr("effects.settings", {{"label", name}});
 }
 
 // ── The A/B pair of stacks ──────────────────────────────────────────────────────

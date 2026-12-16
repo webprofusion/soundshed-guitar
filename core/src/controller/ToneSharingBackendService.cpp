@@ -2,6 +2,7 @@
 #include "config/AppConfig.generated.h"
 
 #include "MessageHandlerRegistry.h"
+#include "i18n/Strings.h"
 
 #include <miniz.h>
 
@@ -313,7 +314,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
             }
             else
             {
-                result["error"] = res.error.empty() ? ("HTTP " + std::to_string(res.status)) : res.error;
+                result["error"] = res.error.empty() ? (Tr("common.http", {{"status", res.status}})) : res.error;
             }
         }
         else if (action == "authRequestCode")
@@ -424,7 +425,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
             }
             else
             {
-                result["error"] = res.error.empty() ? ("HTTP " + std::to_string(res.status)) : res.error;
+                result["error"] = res.error.empty() ? (Tr("common.http", {{"status", res.status}})) : res.error;
             }
         }
         else if (action == "fetchPackDetail")
@@ -511,7 +512,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
         }
         else
         {
-            result["error"] = "Unknown toneSharingAction: " + action;
+            result["error"] = Tr("engine.unknownTonesharingaction", {{"action", action}});
         }
 
         if (!alive->load(std::memory_order_acquire))

@@ -254,7 +254,7 @@ function openLayoutInDesigner(
   const layout = asCopy ? copyOfLayout(entry.layout, effectType, blendId) : entry.layout;
   layoutDesigner.open(effectType, layout, {
     blendId,
-    blendName: blendId ? `blend ${blendId}` : undefined,
+    blendName: blendId ? tr("layouts.blend2", { blendId }) : undefined,
   });
 }
 

@@ -156,8 +156,8 @@ void Shell::OpenInputLevelling(el::rect anchor, bool pickupTab)
         title->Colour(mTheme.DarkOr(el::rgba(220, 227, 243, 173), mTheme.TextSecondary()));
         auto subtitle = std::make_shared<Text>(mTheme,
                                                levelling.trainingActive ? Tr("settings.trainingBypassActive")
-                                               : active != nullptr      ? active->name + " active"
-                                                                        : Tr("settings.noActiveLevelling"),
+                                               : active != nullptr ? Tr("settings.active2", {{"name", active->name}})
+                                                                   : Tr("settings.noActiveLevelling"),
                                                10.0f);
         subtitle->Colour(mTheme.TextMuted()).Alignment(Text::Align::Right);
 

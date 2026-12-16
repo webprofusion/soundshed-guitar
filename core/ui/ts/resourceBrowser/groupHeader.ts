@@ -25,8 +25,7 @@ export interface GroupHeaderParts {
 
 /** "3 models", "1 IR". */
 export function groupCountLabel(count: number, resourceType: string | undefined): string {
-  const noun = resourceType === "ir" ? tr("common.ir") : "model";
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+  return tr(resourceType === "ir" ? "tone3000.irs" : "library.modelCount", { count });
 }
 
 /** The one creator every member names, else "" (a mixed group names nobody). */

@@ -169,5 +169,5 @@ function formatLatencyValue(stats: DSPPerformanceStats | null | undefined): stri
     return tr("common.samplesMs", { latencySamples, latencyMs: latencyMs.toFixed(2) });
   }
 
-  return `${latencySamples} samples`;
+  return tr("effects.samples", { latency: latencySamples });
 }

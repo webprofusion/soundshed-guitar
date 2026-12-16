@@ -27,6 +27,7 @@
 #include "controller/internal/HostedPluginSupport.h"
 #include "dsp/EffectRegistry.h"
 #include "presets/PresetStorage.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <chrono>
@@ -146,7 +147,7 @@ void PluginController::HandleNewPresetRequest(const nlohmann::json& payload)
 {
     if (payload.contains("configuration") && !payload["configuration"].is_string())
     {
-        ReportErrorToUI("Invalid preset configuration", "Expected \"empty\" or \"basic\"");
+        ReportErrorToUI(Tr("engine.invalidPresetConfiguration"), Tr("engine.expectedEmptyOrBasic"));
         return;
     }
 
@@ -154,7 +155,7 @@ void PluginController::HandleNewPresetRequest(const nlohmann::json& payload)
 
     if (configuration != "empty" && configuration != "basic")
     {
-        ReportErrorToUI("Unknown preset configuration", configuration);
+        ReportErrorToUI(Tr("engine.unknownPresetConfiguration"), configuration);
         return;
     }
 

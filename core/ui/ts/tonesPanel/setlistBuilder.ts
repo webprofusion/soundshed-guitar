@@ -40,7 +40,7 @@ import { renderSetlistBankView } from "../setlistPads/view.js";
 import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";
 import { AppSetting } from "../generated/appConfig.js";
-import { trHtml } from "../i18n.js";
+import { tr, trHtml } from "../i18n.js";
 
 export const SETLIST_PANEL_SETTING = AppSetting.tonesLocalSetlistPanel;
 
@@ -48,7 +48,7 @@ const NAME_INPUT_ID = "tones-setlist-name";
 
 /** The builder's help line; Nano Q's TonesSetlist.cpp says the same. */
 export const SETLIST_BUILDER_HINT =
-  "Drag presets from the list onto the numbered pads to set the setlist's order. Drag a pad onto another to move it; × empties it.";
+  tr("setlist.dragPresetsFromTheList");
 
 let root: HTMLElement | null = null;
 let editingSetlistId: string | null = null;

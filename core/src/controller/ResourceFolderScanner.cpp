@@ -16,6 +16,7 @@
 #include "storage/LocalResourceIndex.h"
 #include "util/PathEncoding.h"
 #include "util/Wav.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -111,10 +112,11 @@ void ResourceFolderScanner::HandleListResourceFolderRequest(const nlohmann::json
             {
                 if (mScanGeneration.load(std::memory_order_relaxed) == generation)
                 {
-                    mSendMessage(nlohmann::json{{"type", "resourceFolderListingFailed"},
-                                                {"path", requestedPath},
-                                                {"message", std::string{"Unable to scan folder: "} + exception.what()}}
-                                     .dump());
+                    mSendMessage(
+                        nlohmann::json{{"type", "resourceFolderListingFailed"},
+                                       {"path", requestedPath},
+                                       {"message", Tr("engine.unableToScanFolder", {{"error", exception.what()}})}}
+                            .dump());
                 }
             }
             catch (...)
@@ -123,7 +125,7 @@ void ResourceFolderScanner::HandleListResourceFolderRequest(const nlohmann::json
                 {
                     mSendMessage(nlohmann::json{{"type", "resourceFolderListingFailed"},
                                                 {"path", requestedPath},
-                                                {"message", "Unable to scan folder"}}
+                                                {"message", Tr("engine.unableToScanFolder2")}}
                                      .dump());
                 }
             }
@@ -138,8 +140,9 @@ void ResourceFolderScanner::HandleListResourceFolderRequest(const nlohmann::json
         // into the WebView native-function callback (which would skip its
         // completion handler and can wedge the message pump).
         ReleaseWorker();
-        mSendMessage(nlohmann::json{
-            {"type", "resourceFolderListingFailed"}, {"path", rawPath}, {"message", "Unable to start folder scan"}}
+        mSendMessage(nlohmann::json{{"type", "resourceFolderListingFailed"},
+                                    {"path", rawPath},
+                                    {"message", Tr("engine.unableToStartFolderScan")}}
                          .dump());
     }
 }
@@ -168,7 +171,7 @@ void ResourceFolderScanner::HandleHashResourceFileRequest(const nlohmann::json& 
 
     if (path.empty() || (resourceType != "nam" && resourceType != "ir"))
     {
-        reply("", "Missing file path or resource type");
+        reply("", Tr("engine.missingFilePathOrResource"));
         return;
     }
 
@@ -180,7 +183,8 @@ void ResourceFolderScanner::HandleHashResourceFileRequest(const nlohmann::json& 
             try
             {
                 const auto hash = ContentHashOfFile(resourceType, util::PathFromUtf8(path));
-                reply(hash.value_or(std::string{}), hash ? std::string{} : std::string{"The file could not be hashed"});
+                reply(hash.value_or(std::string{}),
+                      hash ? std::string{} : std::string{Tr("engine.theFileCouldNotBeHashed")});
             }
             catch (const std::exception& exception)
             {
@@ -188,7 +192,7 @@ void ResourceFolderScanner::HandleHashResourceFileRequest(const nlohmann::json& 
             }
             catch (...)
             {
-                reply("", "The file could not be hashed");
+                reply("", Tr("engine.theFileCouldNotBeHashed"));
             }
             ReleaseWorker();
         });
@@ -197,7 +201,7 @@ void ResourceFolderScanner::HandleHashResourceFileRequest(const nlohmann::json& 
     catch (const std::exception&)
     {
         ReleaseWorker();
-        reply("", "Unable to start hashing the file");
+        reply("", Tr("engine.unableToStartHashingThe"));
     }
 }
 
@@ -253,7 +257,8 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         if (!superseded())
         {
             mSendMessage(
-                nlohmann::json{{"type", "resourceFolderListingFailed"}, {"message", "Missing folder path"}}.dump());
+                nlohmann::json{{"type", "resourceFolderListingFailed"}, {"message", Tr("engine.missingFolderPath")}}
+                    .dump());
         }
 
         return;
@@ -266,8 +271,9 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
     {
         if (!superseded())
         {
-            mSendMessage(nlohmann::json{
-                {"type", "resourceFolderListingFailed"}, {"path", requestPath}, {"message", "Folder not found"}}
+            mSendMessage(nlohmann::json{{"type", "resourceFolderListingFailed"},
+                                        {"path", requestPath},
+                                        {"message", Tr("library.folderNotFound")}}
                              .dump());
         }
 
@@ -363,10 +369,11 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
 
         if (!superseded())
         {
-            mSendMessage(nlohmann::json{
-                {"type", "resourceFolderListingFailed"},
-                {"path", requestPath},
-                {"message", detail.empty() ? "Unable to read folder" : "Unable to read folder: " + detail}}
+            mSendMessage(nlohmann::json{{"type", "resourceFolderListingFailed"},
+                                        {"path", requestPath},
+                                        {"message", detail.empty()
+                                                        ? Tr("engine.unableToReadFolder")
+                                                        : Tr("engine.unableToReadFolderBecause", {{"detail", detail}})}}
                              .dump());
         }
 

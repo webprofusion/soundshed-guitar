@@ -151,7 +151,7 @@ export async function lookUpFolderFileOnTone3000(
     }
     const { match } = result;
     matched = { path: file.path, toneId: String(match.tone.id) };
-    const creator = match.tone.user?.username ? ` by ${match.tone.user.username}` : "";
+    const creator = match.tone.user?.username ? tr("common.by4", { username: match.tone.user.username }) : "";
     const reposts = match.others > 0 ? tr("tone3000.otherUploadsShareIt", { count: match.others }) : "";
     showNotification(tr("tone3000.foundOnTone3000"), `"${match.tone.title}"${creator}${reposts}`);
   } catch (error) {

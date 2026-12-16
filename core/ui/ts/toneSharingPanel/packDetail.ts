@@ -50,7 +50,7 @@ export async function renderPackDetail(details: ToneSharingPackDetails): Promise
     descEl.style.display = pack.description ? "" : "none";
   }
 
-  setText("tone-sharing-pack-view-count", `${details.items.length} preset${details.items.length !== 1 ? "s" : ""}`);
+  setText("tone-sharing-pack-view-count", tr("mixer.presets", { count: details.items.length }));
   const actionsEl = element<HTMLElement>("tone-sharing-pack-view-actions");
   if (actionsEl) {
     const adminTools = isToneSharingAdmin()

@@ -1,6 +1,6 @@
 /** The C++ and Rust halves of ui-text.mjs: see there for what a finder returns. */
 
-import { isLabel, isPhrase, lineOf, textOf } from './ui-text.mjs';
+import { isLabel, isPhrase, lineOf, spokenOf } from './ui-text.mjs';
 
 // ── Reading the source ──────────────────────────────────────────────
 
@@ -207,7 +207,7 @@ export function findCppText(source, { labels = null } = {}) {
       if (text !== null) { if (typeof parts[parts.length - 1] === 'string') parts[parts.length - 1] += text; else if (text) parts.push(text); }
       else parts.push({ expr: source.slice(tokens[s].start, tokens[e].end) });
     }
-    const text = textOf(parts);
+    const text = spokenOf(parts);
     const phrase = isPhrase(text);
     if (!phrase && !isLabel(text)) continue;
     const place = placeOf(tokens, b, from, to, false);
@@ -225,7 +225,7 @@ export function findCppText(source, { labels = null } = {}) {
 
 // ── Rust ────────────────────────────────────────────────────────────
 
-const RUST_NOT_TEXT = /^(expect|get|get_mut|contains|starts_with|ends_with|strip_prefix|strip_suffix|split|split_once|find|rfind|eprintln!|println!|panic!|assert!|assert_eq!|assert_ne!|debug_assert!|unreachable!|tr|tr_args|tr_upper|include_str!|include_bytes!|env!|concat!|json!|matches!|send\w*|trim_matches|trim_start_matches|trim_end_matches|replace|replacen|eq_ignore_ascii_case|contains_key|remove|var|create_dir_all|pointer|cfg|doc|bail!|anyhow!|log\w*|trace\w*|write_all|get_bool|get_string|setting\w*|set_setting|parse|from_str)$/;
+const RUST_NOT_TEXT = /^(expect|get|get_mut|contains|starts_with|ends_with|strip_prefix|strip_suffix|split|split_once|find|rfind|eprintln!|println!|panic!|assert!|assert_eq!|assert_ne!|debug_assert!|unreachable!|tr|tr_args|tr_upper|include_str!|include_bytes!|env!|concat!|json!|matches!|send\w*|trim_matches|trim_start_matches|trim_end_matches|replace|replacen|eq_ignore_ascii_case|contains_key|remove|var|create_dir_all|pointer|cfg|doc|bail!|anyhow!|log\w*|trace\w*|write_all|get_bool|get_string|setting|setting_(?:bool|str|f\w+|i\w+|u\w+|num\w*|value)|set_setting|parse|from_str)$/;
 
 /** `format!`'s text and arguments as parts; null when a placeholder is not one this can follow. */
 export function formatParts(text, args) {
@@ -250,12 +250,13 @@ export function formatParts(text, args) {
 }
 
 export function findRustText(source, { labels = null } = {}) {
-  const tests = source.search(/#\[cfg\(test\)\]\s*mod /);
-  const body = tests < 0 ? source : source.slice(0, tests);
+  const body = source;
   const tokens = tokenise(body, true);
   const b = brackets(tokens);
+  const tests = [...source.matchAll(/#\[cfg\(test\)\]\s*(?:pub )?mod \w+ /g)].map((m) => tokens.findIndex((t) => t.start >= m.index + m[0].length));
   const sites = [];
   for (let i = 0; i < tokens.length; i++) {
+    if (tests.includes(i)) { i = b.match[i]; continue; }
     if (tokens[i].t !== 'str') continue;
     const open = b.inside[i];
     const macro = open > 0 && tokens[open - 1]?.v === '!' ? tokens[open - 2]?.v : '';
@@ -283,7 +284,7 @@ export function findRustText(source, { labels = null } = {}) {
       to = close;
       kind = 'rust-format';
     } else if (macro && /^(format|write|writeln|print|println|eprintln)$/.test(macro)) continue;
-    const text = textOf(parts);
+    const text = spokenOf(parts);
     const phrase = isPhrase(text);
     const upper = /^[^a-z]*[A-Z]{2}[^a-z]*$/.test(tokens[i].v.replace(/\{[^}]*\}/g, ''));
     if (!phrase && !isLabel(text)) continue;
@@ -317,4 +318,20 @@ export function nativeTrCalls(source, rust) {
     calls.push({ key: tokens[i + 2].v, given });
   });
   return calls;
+}
+
+// ── The engine ──────────────────────────────────────────────────────
+// Most of its English is for the session log or is a name kept in saved data, so only the places
+// that reach a person count: error reports, the messages sent to a UI and the file dialogs' titles.
+
+const REPORTS = /^(ReportErrorToUI|mReportError|reportError|fail|failOnMain|finishWithError|sendRenderFailure|sendFailure|reportFailure|reply|BrowseFileAsync|SaveFileAsync|ExtractApiErrorMessage|AnnounceLocalResourceSaveFailure|SetError|=error|=detail|=dialogTitle|=message|=mStemStage)/;
+
+/** The text in one of the engine's files that a person sees. */
+export function findEngineText(file, source) {
+  return findCppText(source).filter((site) => {
+    const before = source.slice(Math.max(0, site.start - 60), site.start);
+    return REPORTS.test(site.context ?? '')
+      || /\{\s*"(message|error|detail)",\s*[^"{}]*$/.test(before)
+      || (/return/.test(site.context ?? before) && /net\/Http|PluginBinaryInfo|SplitBranchSupport/.test(file));
+  });
 }

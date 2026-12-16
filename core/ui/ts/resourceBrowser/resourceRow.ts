@@ -360,7 +360,7 @@ function renderBadges(row: ResourceRow, clickableInUse: boolean): string {
       class: "resource-browser-badge resource-browser-badge--clickable",
       "data-row-action": "copies",
       title: tr("library.showTheCopiesOfThis", { copies: row.copies }),
-    }, htmlText(`${row.copies} copies`)));
+    }, htmlText(tr("library.copyCount", { count: row.copies }))));
   }
   if (row.status === "notFound") badges.push(badge(tr("library.notFound"), "warn", tr("library.theFileIsNotWhere")));
   if (row.status === "moved") badges.push(badge(tr("library.moved"), "warn", tr("library.theFileIsGoneFrom")));
@@ -408,7 +408,7 @@ function renderMeta(row: ResourceRow, options: ResourceRowRenderOptions): string
         class: "resource-browser-creator resource-row-creator",
         "data-filter-creator": row.creator,
         title: tr("library.showEverythingBy", { creator: row.creator }),
-      }, htmlText(`by ${row.creator}`))
+      }, htmlText(tr("common.by", { author: row.creator })))
       : "",
     metaSpan(row.architecture, "resource-browser-architecture-badge", tr("common.modelArchitecture")),
     metaSpan(gear, "resource-browser-gear-desc", gear),

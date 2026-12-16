@@ -387,11 +387,13 @@ std::string DescribeDistance(double ms)
 
     if (cm < 10.0)
     {
-        std::snprintf(text, sizeof(text), "B %.1f cm %s", cm, ms < 0.0 ? "closer" : "further away");
+        std::snprintf(text, sizeof(text), "B %.1f cm %s", cm,
+                      ms < 0.0 ? Tr("effects.closer") : Tr("effects.furtherAway"));
     }
     else
     {
-        std::snprintf(text, sizeof(text), "B %ld cm %s", std::lround(cm), ms < 0.0 ? "closer" : "further away");
+        std::snprintf(text, sizeof(text), "B %ld cm %s", std::lround(cm),
+                      ms < 0.0 ? Tr("effects.closer") : Tr("effects.furtherAway"));
     }
 
     return text;

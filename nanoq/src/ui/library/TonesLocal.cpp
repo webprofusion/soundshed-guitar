@@ -92,9 +92,9 @@ class LocalPresetCard final : public Pressable
             std::string(mC.loading ? Tr("library.loading") : (mC.active ? Tr("common.loaded") : "")) +
             (mC.favourite ? Tr("library.favourite2", {{"loading", std::string(mC.active || mC.loading ? ", " : "")}})
                           : std::string()) +
-            (mC.rating > 0
-                 ? (mC.active || mC.loading || mC.favourite ? ", " : "") + std::to_string(mC.rating) + " stars"
-                 : std::string());
+            (mC.rating > 0 ? (mC.active || mC.loading || mC.favourite ? ", " : "") +
+                                 Tr("common.starRating", {{"count", mC.rating}})
+                           : std::string());
         info.selected = mC.active;
         return info;
     }
@@ -557,8 +557,9 @@ void Shell::RefillTonesLocalGrid()
 
                 // As the chooser's, it asks first when the chain playing has unsaved changes; the
                 // page stays put.
-                ConfirmDiscardThen(Tr("common.load2", {{"name", (name.empty() ? std::string("this preset") : name)}}),
-                                   [this, id] { mSession.Commands().LoadPreset(id); });
+                ConfirmDiscardThen(
+                    Tr("common.load2", {{"name", (name.empty() ? std::string(Tr("presets.thisPreset")) : name)}}),
+                    [this, id] { mSession.Commands().LoadPreset(id); });
                 Mark(kPage);
             };
             card->onRate = [this, id](int rating) { mSession.Commands().SetPresetRating(id, rating); };

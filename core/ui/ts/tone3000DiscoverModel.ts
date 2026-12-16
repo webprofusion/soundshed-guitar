@@ -103,17 +103,13 @@ export function describeTone3000Gear(gear: string | null | undefined): string {
   return GEAR_LABELS[key] ?? (key ? key.charAt(0).toUpperCase() + key.slice(1) : tr("common.tone"));
 }
 
-function plural(count: number, noun: string): string {
-  return `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
-}
-
 /** "3 IRs", "1 model · A2": what the tone holds. */
 export function describeTone3000Contents(tone: Tone3000Tone): string {
   const models = tone.models_count ?? 0;
   if (isTone3000IrTone(tone)) {
-    return plural(tone.irs_count || models, "IR");
+    return tr("tone3000.irs", { count: (tone.irs_count || models).toLocaleString() });
   }
-  const parts = [plural(models, "model")];
+  const parts = [tr("library.modelCount", { count: models.toLocaleString() })];
   if ((tone.a2_models_count ?? 0) > 0) {
     parts.push("A2");
   } else if ((tone.a1_models_count ?? 0) > 0) {

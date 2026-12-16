@@ -1,7 +1,7 @@
 // ToneServicePublish.cpp - Publishing presets and authoring packs on Soundshed's tone sharing
 // service (core/ui/ts/toneSharingPanel/ itemUpload.ts, consent.ts, publish.ts, packEditor.ts).
 
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "uiclient/ToneService.h"
 
 #include <chrono>

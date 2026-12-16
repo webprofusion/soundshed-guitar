@@ -1052,7 +1052,7 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
         }
     }
     for p in &s.client.preset_list {
-        let hay = format!("preset {} {} {}", p.name, p.category, p.tags.join(" "));
+        let hay = format!("{} {} {} {}", tr("common.preset"), p.name, p.category, p.tags.join(" "));
         if matches_q(&hay) {
             let pid = p.id.clone();
             push(
@@ -1087,7 +1087,7 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
         }
     }
     for th in THEMES {
-        let hay = format!("theme {} {}", th.label, th.id);
+        let hay = format!("{} {} {}", tr("common.theme"), th.label, th.id);
         if matches_q(&hay) {
             let tid = th.id;
             push(

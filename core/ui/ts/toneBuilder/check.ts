@@ -67,7 +67,7 @@ function scopeWarnings(
 ): void {
   chain.forEach((item, i) => {
     if (isSplit(item)) {
-      item.split.forEach((branch, b) => scopeWarnings(branch, `${where} branch ${b + 1}`, registry, scopeOf, warnings));
+      item.split.forEach((branch, b) => scopeWarnings(branch, tr("toneBuilder.branch", { where, value: b + 1 }), registry, scopeOf, warnings));
       return;
     }
     const effect = effectOrNull(registry, item.fx);

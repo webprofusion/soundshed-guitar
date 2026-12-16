@@ -3,6 +3,7 @@
 // which makes the blocking call in progress return at once.
 
 #include "net/Http.h"
+#include "i18n/Strings.h"
 
 #ifndef NOMINMAX
     #define NOMINMAX
@@ -60,15 +61,15 @@ std::string Describe(DWORD code)
     switch (code)
     {
     case ERROR_WINHTTP_TIMEOUT:
-        return "The request timed out";
+        return Tr("engine.theRequestTimedOut");
     case ERROR_WINHTTP_NAME_NOT_RESOLVED:
-        return "Could not find the server: check the network";
+        return Tr("engine.couldNotFindTheServer");
     case ERROR_WINHTTP_CANNOT_CONNECT:
-        return "Could not connect: check the network";
+        return Tr("engine.couldNotConnectCheckThe");
     case ERROR_WINHTTP_OPERATION_CANCELLED:
-        return "Cancelled";
+        return Tr("toneBuilder.cancelled");
     default:
-        return "Network error " + std::to_string(code);
+        return Tr("engine.networkError2", {{"code", code}});
     }
 }
 
@@ -116,7 +117,7 @@ class WinHttpTransport final : public HttpTransport
 
         if (mSession.handle == nullptr)
         {
-            response.error = "Networking could not start";
+            response.error = Tr("engine.networkingCouldNotStart");
             return response;
         }
 
@@ -129,7 +130,7 @@ class WinHttpTransport final : public HttpTransport
 
         if (!WinHttpCrackUrl(url.c_str(), 0, 0, &parts))
         {
-            response.error = "Not a URL: " + request.url;
+            response.error = Tr("engine.notAUrl", {{"url", request.url}});
             return response;
         }
 
@@ -172,7 +173,7 @@ class WinHttpTransport final : public HttpTransport
             closeRequest();
             WinHttpCloseHandle(connection);
             response.cancelled = true;
-            response.error = "Cancelled";
+            response.error = Tr("toneBuilder.cancelled");
             return response;
         }
 
@@ -278,7 +279,7 @@ class WinHttpTransport final : public HttpTransport
                 response.status = 0;
                 response.body.clear();
                 response.cancelled = true;
-                response.error = "Cancelled";
+                response.error = Tr("toneBuilder.cancelled");
             }
         }
 
@@ -288,7 +289,7 @@ class WinHttpTransport final : public HttpTransport
             response.status = 0;
             response.body.clear();
             response.cancelled = code == ERROR_WINHTTP_OPERATION_CANCELLED || cancel.IsCancelled();
-            response.error = response.cancelled ? std::string("Cancelled") : Describe(code);
+            response.error = response.cancelled ? std::string(Tr("toneBuilder.cancelled")) : Describe(code);
         }
 
         cancel.ClearAbort();

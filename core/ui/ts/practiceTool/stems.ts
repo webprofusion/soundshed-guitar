@@ -454,7 +454,7 @@ function createStemRow(stem: PracticeToolStemChannel): HTMLDivElement {
   slider.min = "0";
   slider.max = "200";
   slider.step = "1";
-  slider.setAttribute("aria-label", `${stem.label} volume`);
+  slider.setAttribute("aria-label", tr("practice.volume", { label: stem.label }));
 
   const val = document.createElement("span");
   val.className = "practice-tool-stem-value";

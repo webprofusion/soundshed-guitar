@@ -34,6 +34,7 @@
 #include "util/Base64.h"
 #include "util/PathEncoding.h"
 #include "util/PathSanitizer.h"
+#include "i18n/Strings.h"
 
 #include <chrono>
 #include <filesystem>
@@ -151,7 +152,7 @@ void PluginController::HandlePreviewPresetRequest(const nlohmann::json& payload)
 {
     if (!payload.contains("preset") || !payload["preset"].is_object())
     {
-        ReportErrorToUI("Preview failed", "No preset to preview");
+        ReportErrorToUI(Tr("common.previewFailed"), Tr("engine.noPresetToPreview"));
         return;
     }
 
@@ -159,7 +160,7 @@ void PluginController::HandlePreviewPresetRequest(const nlohmann::json& payload)
 
     if (!presetOpt)
     {
-        ReportErrorToUI("Preview failed", "The preset could not be read");
+        ReportErrorToUI(Tr("common.previewFailed"), Tr("engine.thePresetCouldNotBe"));
         return;
     }
 
@@ -249,12 +250,12 @@ void PluginController::HandlePreviewPresetArchiveRequest(const nlohmann::json& p
     const std::string itemId = payload.value("itemId", "");
 
     const auto fail = [&](const std::string& detail) {
-        ReportErrorToUI("Preview failed", detail);
+        ReportErrorToUI(Tr("common.previewFailed"), detail);
         SendMessageToUI(nlohmann::json{
             {"type", "presetArchivePreviewFailed"},
             {"requestId", requestId},
             {"itemId", itemId},
-            {"message", "Preview failed"},
+            {"message", Tr("common.previewFailed")},
             {"detail",
              detail}}.dump());
     };
@@ -267,8 +268,9 @@ void PluginController::HandlePreviewPresetArchiveRequest(const nlohmann::json& p
 
     if (!parsed || parsed->presets.empty())
     {
-        fail((title.empty() ? std::string("The download") : "\"" + title + "\"") +
-             " could not be read: " + (error.empty() ? "not a preset archive" : error));
+        fail(Tr("engine.couldNotBeRead2",
+                {{"title", (title.empty() ? std::string(Tr("engine.theDownload")) : "\"" + title + "\"")},
+                 {"error", (error.empty() ? Tr("engine.notAPresetArchive") : error)}}));
         return;
     }
 

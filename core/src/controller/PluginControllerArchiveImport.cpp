@@ -11,6 +11,7 @@
 #include "util/Base64.h"
 #include "util/FileIO.h"
 #include "util/PathEncoding.h"
+#include "i18n/Strings.h"
 
 #include <chrono>
 
@@ -46,7 +47,7 @@ void PluginController::HandleImportPresetArchiveFileRequest(const nlohmann::json
         return;
     }
 
-    mHost.BrowseFileAsync(BrowseFileType::ArchiveFile, "Import Preset",
+    mHost.BrowseFileAsync(BrowseFileType::ArchiveFile, Tr("presets.importPreset"),
                           [this, requestId](const BrowseFileResult& result) {
                               if (result.success)
                               {
@@ -70,12 +71,12 @@ void PluginController::ImportPresetArchiveFile(const std::filesystem::path& path
 
     if (bytes.empty())
     {
-        ReportErrorToUI("Import failed", "Could not read " + fileName);
+        ReportErrorToUI(Tr("common.importFailed"), Tr("app.couldNotRead", {{"title", fileName}}));
         SendMessageToUI(nlohmann::json{{"type", "presetArchivesInstallFailed"},
                                        {"requestId", requestId},
                                        {"entryId", requestId},
-                                       {"message", "Import failed"},
-                                       {"detail", "Could not read " + fileName}}
+                                       {"message", Tr("common.importFailed")},
+                                       {"detail", Tr("app.couldNotRead", {{"title", fileName}})}}
                             .dump());
         return;
     }

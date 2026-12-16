@@ -3,8 +3,8 @@
 
 #include "controller/internal/PresetArchiveSupport.h"
 #include "dsp/FiniteCheck.h"
+#include "i18n/Strings.h"
 #include "models/ContentHash.h"
-#include "uiclient/Strings.h"
 #include "uiclient/ToneSharing.h"
 #include "util/PathEncoding.h"
 #include "util/PathSanitizer.h"
@@ -513,11 +513,11 @@ std::string ToneMetaLine(const Tone& tone, const std::string& resourceType, int 
 
     add(withGear ? tone.gear : std::string());
     const auto& user = tone.creatorUsername.empty() ? tone.creatorName : tone.creatorUsername;
-    add(user.empty() ? std::string() : "by " + user);
+    add(user.empty() ? std::string() : Tr("common.by", {{"author", user}}));
     const bool ir = resourceType == "ir";
     const int count = modelCount >= 0 ? modelCount : (ir && tone.irsCount > 0 ? tone.irsCount : tone.modelsCount);
-    add(std::to_string(count) + (ir ? Tr("common.irCaps") : " model") + (count == 1 ? "" : "s"));
-    add(tone.downloads >= 0 ? FormatCount(tone.downloads) + " downloads" : std::string());
+    add(Tr(ir ? "tone3000.irs" : "library.modelCount", {{"count", count}}));
+    add(tone.downloads >= 0 ? Tr("common.downloads", {{"count", FormatCount(tone.downloads)}}) : std::string());
     add(tone.platform);
     std::string line;
 
@@ -562,7 +562,7 @@ std::string ToneImportedBadge(const ClientState& state, const std::string& resou
         }
     }
 
-    return modelIds.empty() ? std::string() : std::to_string(modelIds.size()) + " imported";
+    return modelIds.empty() ? std::string() : Tr("tone3000.imported2", {{"count", modelIds.size()}});
 }
 
 const LibraryResource* FindImported(const ClientState& state, const std::string& resourceType, const Model& model)

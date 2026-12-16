@@ -79,7 +79,7 @@ function ordinal(n: number): string {
 }
 
 function describeSlot(slot: { barIndex: number; occurrence: number }): string {
-  return `bar ${slot.barIndex + 1}${slot.occurrence > 0 ? tr("practice.time", { occurrence: ordinal(slot.occurrence + 1) }) : ""}`;
+  return tr("practice.bar", { barIndex: slot.barIndex + 1, occurrence: slot.occurrence > 0 ? tr("practice.time", { occurrence: ordinal(slot.occurrence + 1) }) : "" });
 }
 
 function hintText(): string {
@@ -89,7 +89,7 @@ function hintText(): string {
   }
   const binding = getTabBinding();
   const reference = getActiveReference();
-  const referenceName = getReferenceKind() === "youtube" ? "the video" : "the backing track";
+  const referenceName = getReferenceKind() === "youtube" ? tr("practice.theVideo") : tr("practice.theBackingTrack");
   if (!binding) {
     return tr("practice.openOrDropAGuitar");
   }

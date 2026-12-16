@@ -132,18 +132,18 @@ export function isGainStageNode(node: GraphNode): boolean {
 
 function describeGainStage(node: GraphNode): string {
   const type = EffectTypeRegistry.resolve(node.type);
-  if (type === EffectGuids.kAmpBuiltin) return "an amp";
+  if (type === EffectGuids.kAmpBuiltin) return tr("effects.anAmp");
   if (isNamNode(node)) {
     const classes = namClasses(node);
-    if (classes.includes("pedal")) return "a pedal model";
-    if (classes.includes("full-rig")) return "a full-rig model";
-    return "an amp model";
+    if (classes.includes("pedal")) return tr("effects.aPedalModel");
+    if (classes.includes("full-rig")) return tr("effects.aFullRigModel");
+    return tr("effects.anAmpModel");
   }
-  return "a drive";
+  return tr("effects.aDrive");
 }
 
 function describeCabStage(node: GraphNode): string {
-  return isNamNode(node) ? "the full-rig model" : "the cab";
+  return isNamNode(node) ? tr("effects.theFullRigModel") : tr("effects.theCab");
 }
 
 function findIssuesInGraph(graph: SignalGraph, sceneTitle?: string): SignalChainIssue[] {

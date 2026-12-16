@@ -1182,14 +1182,15 @@ Ptr Shell::BuildScaleGuide(float width)
             const auto& shape = model.shapes[i];
             auto box = std::make_shared<ChordBoxView>(
                 mTheme, shape, model.openMidi, model.capo, model.rootPitchClass, settings.leftHanded,
-                shape.caged.empty() ? "" : shape.caged + " shape", "", static_cast<int>(i + 1) == model.position);
+                shape.caged.empty() ? "" : Tr("common.shape3", {{"caged", shape.caged}}), "",
+                static_cast<int>(i + 1) == model.position);
             box->onClick = [this, i, strum, frets = shape.frets] {
                 ChangeScaleGuide([i](sg::Settings& s) { s.position = static_cast<int>(i + 1); });
                 strum(frets);
             };
-            box->AccessName(Tr(
-                "scaleGuide.showItAndHearIt",
-                {{"caged", (shape.caged.empty() ? Tr("common.shape2", {{"value", i + 1}}) : shape.caged + " shape")}}));
+            box->AccessName(Tr("scaleGuide.showItAndHearIt",
+                               {{"caged", (shape.caged.empty() ? Tr("common.shape2", {{"value", i + 1}})
+                                                               : Tr("common.shape3", {{"caged", shape.caged}}))}}));
             boxes.push_back(box);
             boxes.push_back(HGap(8));
         }
@@ -1230,7 +1231,7 @@ Ptr Shell::BuildScaleGuide(float width)
         else if (model.position > 0 && model.position <= static_cast<int>(model.shapes.size()))
         {
             shape = model.shapes[static_cast<std::size_t>(model.position - 1)];
-            caption = shape->caged.empty() ? "" : shape->caged + " shape";
+            caption = shape->caged.empty() ? "" : Tr("common.shape3", {{"caged", shape->caged}});
         }
 
         auto title = std::make_shared<Text>(mTheme, name, 15.0f, Weight::SemiBold);
@@ -1500,8 +1501,8 @@ Ptr Shell::BuildScaleGuide(float width)
     else if (chordMode && model.position > 0 && model.position <= static_cast<int>(model.shapes.size()))
     {
         const auto& caged = model.shapes[static_cast<std::size_t>(model.position - 1)].caged;
-        reference = (caged.empty() ? std::string() : Tr("scaleGuide.theShape", {{"caged", caged}})) +
-                    "Numbers are fingers; \xC3\x97 is a string you don't play.";
+        reference = Tr("scaleGuide.numbersAreFingersIsA",
+                       {{"caged", (caged.empty() ? std::string() : Tr("scaleGuide.theShape", {{"caged", caged}}))}});
     }
     else if (chordMode)
     {
@@ -1959,8 +1960,9 @@ void Shell::SyncScaleGuideListen()
         }
     }
 
-    setReadout(missing.empty() ? Tr("common.play2", {{"title", mScaleGuideView.value("title", "")}})
-                               : mScaleGuideView.value("title", "") + "  missing " + missing,
+    setReadout(missing.empty()
+                   ? Tr("common.play2", {{"title", mScaleGuideView.value("title", "")}})
+                   : Tr("scaleGuide.missing2", {{"title", mScaleGuideView.value("title", "")}, {"missing", missing}}),
                missing.empty() ? Readout::Prompt : Readout::Wrong);
 }
 } // namespace nanoq::ui

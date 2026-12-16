@@ -5,7 +5,7 @@
 #include "uiclient/SplitRouting.h"
 
 #include "dsp/effects/SplitterSupport.h"
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -56,7 +56,7 @@ std::string DescribeSplitRouting(const GraphNode& splitter, int branches)
     const auto it = splitter.params.find(modeSpec.id);
     const auto mode = static_cast<sp::Mode>(
         std::lround(NormaliseParamValue(modeSpec, it != splitter.params.end() ? it->second : modeSpec.defaultValue)));
-    const std::string last = "branch " + std::to_string(count);
+    const std::string last = Tr("settings.branch", {{"char", count}});
 
     switch (mode)
     {

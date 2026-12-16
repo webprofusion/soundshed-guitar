@@ -129,7 +129,7 @@ function actionsMarkup(entry: PageEntry): string {
     ? tr("common.importing4")
     : entry.models === null
       ? tr("common.import2")
-      : tr("tone3000.import", { count: count === 1 ? "1 model" : `${count} models` });
+      : tr("tone3000.import", { count: tr("library.modelCount", { count }) });
   const signedIn = isTone3000SignedIn();
   const favorited = signedIn && isTone3000ToneFavorited(tone.id);
   const favPending = signedIn && isTone3000ToneFavoritePending(tone.id);
@@ -263,7 +263,7 @@ function pageMarkup(entry: PageEntry): string {
   const tone = entry.tone;
   const picture = getTone3000ImageUrl(tone);
   const previous = stack[stack.length - 2];
-  const back = previous ? tr("common.backTo", { cleanCurrent: previous.tone.title?.trim() || "the last tone" }) : hooks?.backLabel() ?? "Back";
+  const back = previous ? tr("common.backTo", { cleanCurrent: previous.tone.title?.trim() || tr("tone3000.theLastTone") }) : hooks?.backLabel() ?? "Back";
   const format = isTone3000IrTone(tone) ? "IR" : "NAM";
   return `
     <div class="t3k-page-bar">

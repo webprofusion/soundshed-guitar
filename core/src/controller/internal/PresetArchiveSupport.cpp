@@ -14,6 +14,7 @@
 #include "util/FileSystem.h"
 #include "util/PathEncoding.h"
 #include "util/PathSanitizer.h"
+#include "i18n/Strings.h"
 
 #include <miniz.h>
 
@@ -416,7 +417,7 @@ std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::f
 
     if (!mz_zip_reader_init_mem(&archive, zipBytes.data(), zipBytes.size(), 0))
     {
-        error = "Invalid zip archive";
+        error = Tr("engine.invalidZipArchive");
         return std::nullopt;
     }
 
@@ -431,7 +432,7 @@ std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::f
 
     if (presetIndex < 0 && presetsIndex < 0)
     {
-        return finishWithError("Archive is missing preset.json or presets.json");
+        return finishWithError(Tr("presets.archiveIsMissingPresetJsonOr"));
     }
 
     auto extractJsonEntry = [&](int index) -> std::optional<nlohmann::json> {
@@ -467,7 +468,7 @@ std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::f
 
     if (!archiveJson || !archiveJson->is_object())
     {
-        return finishWithError(error.empty() ? "Archive JSON is invalid" : error);
+        return finishWithError(error.empty() ? Tr("engine.archiveJsonIsInvalid") : error);
     }
 
     const nlohmann::json& root = *archiveJson;
@@ -504,7 +505,7 @@ std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::f
 
             if (entryIndex < 0 || !mz_zip_reader_file_stat(&archive, static_cast<mz_uint>(entryIndex), &stat))
             {
-                return finishWithError("Archive resource missing: " + entryName);
+                return finishWithError(Tr("engine.archiveResourceMissing", {{"entryName", entryName}}));
             }
 
             resource.size = stat.m_uncomp_size;
@@ -517,7 +518,7 @@ std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::f
 
                 if (!extracted)
                 {
-                    return finishWithError("Archive resource missing: " + entryName);
+                    return finishWithError(Tr("engine.archiveResourceMissing", {{"entryName", entryName}}));
                 }
 
                 const auto* data = static_cast<const std::uint8_t*>(extracted);
@@ -562,7 +563,7 @@ std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::f
 
         if (!presetOpt)
         {
-            error = "Failed to parse preset JSON from archive " + util::PathToUtf8(archivePath.filename());
+            error = Tr("engine.failedToParsePresetJson", {{"filename", util::PathToUtf8(archivePath.filename())}});
             return false;
         }
 
@@ -577,7 +578,7 @@ std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::f
     {
         if (!root.contains("preset") || !root["preset"].is_object())
         {
-            return finishWithError("Archive has no preset data");
+            return finishWithError(Tr("presets.archiveHasNoPresetData"));
         }
 
         if (!appendPreset(root["preset"]))
@@ -589,7 +590,7 @@ std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::f
     {
         if (!root.contains("presets") || !root["presets"].is_array() || root["presets"].empty())
         {
-            return finishWithError("Archive has no presets data");
+            return finishWithError(Tr("presets.archiveHasNoPresetsData"));
         }
 
         for (const auto& presetJson : root["presets"])

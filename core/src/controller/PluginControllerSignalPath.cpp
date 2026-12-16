@@ -22,6 +22,7 @@
 #include "presets/PresetStorage.h"
 #include "resources/ResourceLibrary.h"
 #include "util/PathEncoding.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 
@@ -308,7 +309,8 @@ void PluginController::HandleUpdateSignalPathNodeConfigRequest(const nlohmann::j
         {
             AppendSessionLog("Hosted plugin capture failed presetId=" + presetId + ", nodeId=" + nodeId +
                              ": empty runtime state");
-            ReportErrorToUI("Plugin state capture failed", "No hosted plugin state was available for node " + nodeId);
+            ReportErrorToUI(Tr("engine.pluginStateCaptureFailed"),
+                            Tr("engine.noHostedPluginStateWas", {{"nodeId", nodeId}}));
             return;
         }
 
@@ -709,7 +711,7 @@ void PluginController::HandleBrowseNodeResourceRequest(const nlohmann::json& pay
     const std::string category = payload.value("category", "");
     const bool openPluginEditorAfterLoad = payload.value("openPluginEditorAfterLoad", false);
 
-    mHost.BrowseFileAsync(ResolveBrowseFileType(resourceType), "Select Resource",
+    mHost.BrowseFileAsync(ResolveBrowseFileType(resourceType), Tr("library.selectResource"),
                           [this, nodeId, resourceType, resourceIndex, exposedResourceId, category,
                            openPluginEditorAfterLoad](const BrowseFileResult& result) {
                               if (result.success)
@@ -792,7 +794,7 @@ void PluginController::HandleAddSignalPathNodeRequest(const nlohmann::json& payl
 
     if (effectType.empty() || (insertAfter.empty() && edgeFrom.empty()))
     {
-        ReportErrorToUI("Add node failed", "Missing effectType or insertion target (insertAfter/edge)");
+        ReportErrorToUI(Tr("engine.addNodeFailed"), Tr("engine.missingEffecttypeOrInsertionTarget"));
         return;
     }
 
@@ -800,7 +802,7 @@ void PluginController::HandleAddSignalPathNodeRequest(const nlohmann::json& payl
 
     if (!targetGraph)
     {
-        ReportErrorToUI("Add node failed", "No active preset or composite");
+        ReportErrorToUI(Tr("engine.addNodeFailed"), Tr("engine.noActivePresetOrComposite"));
         return;
     }
 
@@ -828,7 +830,7 @@ void PluginController::HandleAddSignalPathNodeRequest(const nlohmann::json& payl
 
     if (chosenEdgeIt == edges.end())
     {
-        ReportErrorToUI("Add node failed", "Could not find target edge for insertion");
+        ReportErrorToUI(Tr("engine.addNodeFailed"), Tr("engine.couldNotFindTargetEdge"));
         return;
     }
 
@@ -906,7 +908,7 @@ void PluginController::HandleAddSignalPathNodeRequest(const nlohmann::json& payl
 
         if (CompositeGraphCreatesCycle(mActivePreset->id, probeGraph))
         {
-            ReportErrorToUI("Add effect failed", "A composite effect cannot contain itself");
+            ReportErrorToUI(Tr("engine.addEffectFailed"), Tr("engine.aCompositeEffectCannotContain"));
             return;
         }
     }
@@ -1003,7 +1005,7 @@ void PluginController::HandleAddSignalPathNodeRequest(const nlohmann::json& payl
     if (!IsGraphAcyclic(*targetGraph))
     {
         edges = originalEdges;
-        ReportErrorToUI("Reorder node failed", "Operation would create a cycle");
+        ReportErrorToUI(Tr("engine.reorderNodeFailed"), Tr("engine.operationWouldCreateACycle"));
         return;
     }
 
@@ -1023,7 +1025,7 @@ void PluginController::HandleSplitSignalPathEdgeRequest(const nlohmann::json& pa
 
     if (!targetGraph)
     {
-        ReportErrorToUI("Split failed", "No active preset or composite");
+        ReportErrorToUI(Tr("engine.splitFailed"), Tr("engine.noActivePresetOrComposite"));
         return;
     }
 
@@ -1031,7 +1033,7 @@ void PluginController::HandleSplitSignalPathEdgeRequest(const nlohmann::json& pa
 
     if (edgeIt == payload.end() || !edgeIt->is_object())
     {
-        ReportErrorToUI("Split failed", "Missing edge payload");
+        ReportErrorToUI(Tr("engine.splitFailed"), Tr("engine.missingEdgePayload"));
         return;
     }
 
@@ -1042,7 +1044,7 @@ void PluginController::HandleSplitSignalPathEdgeRequest(const nlohmann::json& pa
 
     if (from.empty() || to.empty())
     {
-        ReportErrorToUI("Split failed", "Edge is missing from/to");
+        ReportErrorToUI(Tr("engine.splitFailed"), Tr("engine.edgeIsMissingFromTo"));
         return;
     }
 
@@ -1053,7 +1055,7 @@ void PluginController::HandleSplitSignalPathEdgeRequest(const nlohmann::json& pa
 
     if (targetEdgeIt == edges.end())
     {
-        ReportErrorToUI("Split failed", "Target edge not found");
+        ReportErrorToUI(Tr("engine.splitFailed"), Tr("engine.targetEdgeNotFound"));
         return;
     }
 
@@ -1122,7 +1124,7 @@ void PluginController::HandleCollapseSignalPathSplitRequest(const nlohmann::json
 
     if (!targetGraph)
     {
-        ReportErrorToUI("Collapse split failed", "No active preset or composite");
+        ReportErrorToUI(Tr("engine.collapseSplitFailed"), Tr("engine.noActivePresetOrComposite"));
         return;
     }
 
@@ -1137,7 +1139,7 @@ void PluginController::HandleCollapseSignalPathSplitRequest(const nlohmann::json
 
     if (splitterId.empty() || mixerId.empty())
     {
-        ReportErrorToUI("Collapse split failed", "Missing splitterId/mixerId");
+        ReportErrorToUI(Tr("engine.collapseSplitFailed"), Tr("engine.missingSplitteridMixerid"));
         return;
     }
 
@@ -1146,7 +1148,7 @@ void PluginController::HandleCollapseSignalPathSplitRequest(const nlohmann::json
 
     if (!change.changed)
     {
-        ReportErrorToUI("Collapse split failed", change.error);
+        ReportErrorToUI(Tr("engine.collapseSplitFailed"), change.error);
         return;
     }
 
@@ -1166,7 +1168,7 @@ void PluginController::HandleSetSplitBranchCountRequest(const nlohmann::json& pa
 
     if (!targetGraph)
     {
-        ReportErrorToUI("Change branches failed", "No active preset or composite");
+        ReportErrorToUI(Tr("engine.changeBranchesFailed"), Tr("engine.noActivePresetOrComposite"));
         return;
     }
 
@@ -1176,7 +1178,7 @@ void PluginController::HandleSetSplitBranchCountRequest(const nlohmann::json& pa
     if (splitterIt == payload.end() || !splitterIt->is_string() || countIt == payload.end() ||
         !countIt->is_number_integer())
     {
-        ReportErrorToUI("Change branches failed", "Missing splitterId/count");
+        ReportErrorToUI(Tr("engine.changeBranchesFailed"), Tr("engine.missingSplitteridCount"));
         return;
     }
 
@@ -1184,7 +1186,7 @@ void PluginController::HandleSetSplitBranchCountRequest(const nlohmann::json& pa
 
     if (!change.error.empty())
     {
-        ReportErrorToUI("Change branches failed", change.error);
+        ReportErrorToUI(Tr("engine.changeBranchesFailed"), change.error);
         return;
     }
 
@@ -1215,7 +1217,7 @@ void PluginController::HandleReplaceSignalPathNodeRequest(const nlohmann::json& 
 
     if (nodeId.empty() || newEffectType.empty())
     {
-        ReportErrorToUI("Replace node failed", "Missing nodeId or newEffectType parameter");
+        ReportErrorToUI(Tr("engine.replaceNodeFailed"), Tr("engine.missingNodeidOrNeweffecttypeParameter"));
         return;
     }
 
@@ -1223,7 +1225,7 @@ void PluginController::HandleReplaceSignalPathNodeRequest(const nlohmann::json& 
 
     if (!targetGraph)
     {
-        ReportErrorToUI("Replace node failed", "No active preset or composite");
+        ReportErrorToUI(Tr("engine.replaceNodeFailed"), Tr("engine.noActivePresetOrComposite"));
         return;
     }
 
@@ -1231,7 +1233,7 @@ void PluginController::HandleReplaceSignalPathNodeRequest(const nlohmann::json& 
 
     if (!node)
     {
-        ReportErrorToUI("Replace node failed", "Node not found: " + nodeId);
+        ReportErrorToUI(Tr("engine.replaceNodeFailed"), Tr("presets.nodeNotFound", {{"nodeId", nodeId}}));
         return;
     }
 
@@ -1240,7 +1242,7 @@ void PluginController::HandleReplaceSignalPathNodeRequest(const nlohmann::json& 
 
     if (!newEffectInfoOpt)
     {
-        ReportErrorToUI("Replace node failed", "Unknown effect type: " + newEffectType);
+        ReportErrorToUI(Tr("engine.replaceNodeFailed"), Tr("presets.unknownEffectType", {{"nodeType", newEffectType}}));
         return;
     }
 
@@ -1253,7 +1255,7 @@ void PluginController::HandleReplaceSignalPathNodeRequest(const nlohmann::json& 
 
         if (CompositeGraphCreatesCycle(mActivePreset->id, probeGraph))
         {
-            ReportErrorToUI("Replace node failed", "A composite effect cannot contain itself");
+            ReportErrorToUI(Tr("engine.replaceNodeFailed"), Tr("engine.aCompositeEffectCannotContain"));
             return;
         }
     }
@@ -1360,7 +1362,7 @@ void PluginController::HandleReorderSignalPathNodeRequest(const nlohmann::json& 
 
     if (!targetGraph)
     {
-        ReportErrorToUI("Reorder node failed", "No active preset or composite");
+        ReportErrorToUI(Tr("engine.reorderNodeFailed"), Tr("engine.noActivePresetOrComposite"));
         return;
     }
 
@@ -1368,14 +1370,14 @@ void PluginController::HandleReorderSignalPathNodeRequest(const nlohmann::json& 
 
     if (!node)
     {
-        ReportErrorToUI("Reorder node failed", "Node not found");
+        ReportErrorToUI(Tr("engine.reorderNodeFailed"), Tr("engine.nodeNotFound"));
         return;
     }
 
     if (node->type == "splitter" || node->type == "mixer" || node->type == EffectGuids::kSplitter ||
         node->type == EffectGuids::kMixer)
     {
-        ReportErrorToUI("Reorder node failed", "Cannot move splitter/mixer nodes");
+        ReportErrorToUI(Tr("engine.reorderNodeFailed"), Tr("engine.cannotMoveSplitterMixerNodes"));
         return;
     }
 
@@ -1405,13 +1407,13 @@ void PluginController::HandleReorderSignalPathNodeRequest(const nlohmann::json& 
 
     if (incomingCount == 0 || outgoingCount == 0)
     {
-        ReportErrorToUI("Reorder node failed", "Node is not fully connected (missing input or output connection)");
+        ReportErrorToUI(Tr("engine.reorderNodeFailed"), Tr("engine.nodeIsNotFullyConnected"));
         return;
     }
 
     if (incomingCount > 1 || outgoingCount > 1)
     {
-        ReportErrorToUI("Reorder node failed", "Node has multiple connections. Remove branch effects first.");
+        ReportErrorToUI(Tr("engine.reorderNodeFailed"), Tr("engine.nodeHasMultipleConnectionsRemove"));
         return;
     }
 
@@ -1438,7 +1440,7 @@ void PluginController::HandleReorderSignalPathNodeRequest(const nlohmann::json& 
 
         if (targetEdgeIndex == edgeCount)
         {
-            ReportErrorToUI("Reorder node failed", "Cannot find target edge");
+            ReportErrorToUI(Tr("engine.reorderNodeFailed"), Tr("engine.cannotFindTargetEdge"));
             return;
         }
     }
@@ -1451,7 +1453,7 @@ void PluginController::HandleReorderSignalPathNodeRequest(const nlohmann::json& 
 
         if (!targetGraph->FindNode(targetNodeId))
         {
-            ReportErrorToUI("Reorder node failed", "Target node not found");
+            ReportErrorToUI(Tr("engine.reorderNodeFailed"), Tr("engine.targetNodeNotFound"));
             return;
         }
 
@@ -1466,7 +1468,7 @@ void PluginController::HandleReorderSignalPathNodeRequest(const nlohmann::json& 
 
         if (targetEdgeIndex == edgeCount)
         {
-            ReportErrorToUI("Reorder node failed", "Cannot find target position");
+            ReportErrorToUI(Tr("engine.reorderNodeFailed"), Tr("engine.cannotFindTargetPosition"));
             return;
         }
 
@@ -1531,7 +1533,7 @@ void PluginController::HandleDeleteSignalPathNodeRequest(const nlohmann::json& p
 
     if (!targetGraph)
     {
-        ReportErrorToUI("Delete node failed", "No active preset or composite");
+        ReportErrorToUI(Tr("engine.deleteNodeFailed"), Tr("engine.noActivePresetOrComposite"));
         return;
     }
 
@@ -1539,7 +1541,7 @@ void PluginController::HandleDeleteSignalPathNodeRequest(const nlohmann::json& p
 
     if (!node)
     {
-        ReportErrorToUI("Delete node failed", "Node not found: " + nodeId);
+        ReportErrorToUI(Tr("engine.deleteNodeFailed"), Tr("presets.nodeNotFound", {{"nodeId", nodeId}}));
         return;
     }
 
@@ -1564,7 +1566,7 @@ void PluginController::HandleDeleteSignalPathNodeRequest(const nlohmann::json& p
 
     if (incomingEdges.size() != 1 || outgoingEdges.size() != 1)
     {
-        ReportErrorToUI("Delete node failed", "Node has multiple connections. Remove branch effects first.");
+        ReportErrorToUI(Tr("engine.deleteNodeFailed"), Tr("engine.nodeHasMultipleConnectionsRemove"));
         return;
     }
 

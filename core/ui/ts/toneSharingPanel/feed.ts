@@ -124,7 +124,7 @@ export async function renderFeedRows(rows: ToneSharingRow[], requestVersion = br
               ? [`<span class="tone-sharing-meta-chip">${safeTypeLabel}</span>`]
               : []),
             ...(item.kind === "item"
-              ? [`<span class="tone-sharing-meta-chip">${trHtml("common.downloads", { downloadsCount: formatCompactMetric(itemDownloadCount) })}</span>`]
+              ? [`<span class="tone-sharing-meta-chip">${trHtml("common.downloads", { count: formatCompactMetric(itemDownloadCount) })}</span>`]
               : []),
           ];
           const creatorDisplayName = typeof item.creatorDisplayName === "string" ? item.creatorDisplayName.trim() : "";
@@ -288,7 +288,7 @@ export function updateBrowseFooter(): void {
   button.disabled = browseCollections.loadingMore || !browseCollections.hasMore;
 
   label.textContent = browseCollections.hasMore
-    ? `${loadedCount} loaded`
+    ? tr("toneSharing.loaded", { count: loadedCount })
     : loadedCount > 0
       ? tr("toneSharing.loadedEndOfResults", { loadedCount })
       : "";

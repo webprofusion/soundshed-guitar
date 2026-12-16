@@ -106,7 +106,7 @@ function chordMarkup(chord: HeardChord, recent: readonly string[]): string {
 function keyMarkup(key: HeardKey, mode: ScaleGuideMode): string {
   const fits = key.scaleName ? `<span>${trHtml("scaleGuide.fits", { scaleName: escapeHtml(key.scaleName) })}</span>` : "";
   const or = key.alternative ? `<span class="sg-heard-or">${trHtml("scaleGuide.or", { alternative: escapeHtml(key.alternative) })}</span>` : "";
-  const action = mode === "scale" ? "show its scale" : "show its scale in Scales";
+  const action = mode === "scale" ? tr("scaleGuide.showItsScale") : tr("scaleGuide.showItsScaleInScales");
   return (
     `<span class="sg-heard-key-row">` +
     `<button type="button" class="sg-heard-key" data-sg-heard="key" title="${escapeHtml(`${key.name}: ${action}`)}"><span class="sg-label">${trHtml("common.key")}</span><b>${escapeHtml(key.name)}</b></button>` +

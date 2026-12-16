@@ -6,6 +6,7 @@
  */
 
 #include "PluginController.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -56,7 +57,7 @@ void PluginController::HandleSelectSceneRequest(const nlohmann::json& payload)
 
     if (it == scenes.end())
     {
-        ReportErrorToUI("Scene not found", sceneId);
+        ReportErrorToUI(Tr("engine.sceneNotFound"), sceneId);
         return;
     }
 
@@ -171,7 +172,7 @@ void PluginController::HandleRemoveSceneRequest(const nlohmann::json& payload)
 
     if (scenes.size() <= 1)
     {
-        ReportErrorToUI("Cannot remove scene", "A preset must keep at least one scene");
+        ReportErrorToUI(Tr("engine.cannotRemoveScene"), Tr("engine.aPresetMustKeepAt"));
         return;
     }
 

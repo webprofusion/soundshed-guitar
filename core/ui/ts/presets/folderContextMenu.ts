@@ -99,14 +99,14 @@ export function openPresetFolderMenu(folderId: string, clientX: number, clientY:
   const menu = document.createElement("div");
   menu.className = "preset-folder-menu";
   menu.setAttribute("role", "menu");
-  menu.setAttribute("aria-label", `${folder.name} folder`);
+  menu.setAttribute("aria-label", tr("library.folder3", { name: folder.name }));
   // The compact Controls sheet closes on clicks outside the bar unless they land in one of its popovers.
   menu.setAttribute("data-control-bar-popover", "");
   menu.innerHTML = `
     <div class="preset-folder-menu-title">${escapeHtml(folder.name)}</div>
     <button class="preset-folder-menu-item" type="button" role="menuitem" data-action="createPack"${presetCount === 0 ? " disabled" : ""}>
       <span>${trHtml("common.createPack3")}</span>
-      <span class="preset-folder-menu-hint">${presetCount === 1 ? "1 preset" : `${presetCount} presets`}</span>
+      <span class="preset-folder-menu-hint">${trHtml("mixer.presets", { count: presetCount })}</span>
     </button>
   `;
 

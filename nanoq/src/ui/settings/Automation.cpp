@@ -229,9 +229,11 @@ void Shell::OpenMidiLearnMenu(const MidiLearnTarget& target, el::point at)
                               Tr("midi.moveAMidiControlToMap",
                                  {{"menuLearnLabel", mMenuLearnLabel},
                                   {"activePresetId",
-                                   (forPreset ? " for " + (preset != nullptr ? preset->name : mState.activePresetId)
+                                   (forPreset ? Tr("midi.for2",
+                                                   {{"activePresetId",
+                                                     (preset != nullptr ? preset->name : mState.activePresetId)}})
                                               : std::string())},
-                                  {"toggle", (toggle ? " as a toggle" : "")}}),
+                                  {"toggle", (toggle ? Tr("midi.asAToggle") : "")}}),
                               false);
                 }
             };

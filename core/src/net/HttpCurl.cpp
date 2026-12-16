@@ -5,6 +5,7 @@
 // wait for its next progress callback.
 
 #include "net/Http.h"
+#include "i18n/Strings.h"
 
 #include <curl/curl.h>
 
@@ -32,18 +33,18 @@ std::string Describe(CURLcode code)
     switch (code)
     {
     case CURLE_OPERATION_TIMEDOUT:
-        return "The request timed out";
+        return Tr("engine.theRequestTimedOut");
     case CURLE_COULDNT_RESOLVE_HOST:
     case CURLE_COULDNT_RESOLVE_PROXY:
-        return "Could not find the server: check the network";
+        return Tr("engine.couldNotFindTheServer");
     case CURLE_COULDNT_CONNECT:
-        return "Could not connect: check the network";
+        return Tr("engine.couldNotConnectCheckThe");
     case CURLE_PEER_FAILED_VERIFICATION:
         // Most likely on a Pi: it has no battery-backed clock, so the date is wrong until it
         // reaches a time server.
-        return "Could not verify the server: check the date and time";
+        return Tr("engine.couldNotVerifyTheServer");
     default:
-        return "Network error " + std::to_string(static_cast<int>(code)) + ": " + curl_easy_strerror(code);
+        return Tr("engine.networkError", {{"code", static_cast<int>(code)}, {"code2", curl_easy_strerror(code)}});
     }
 }
 
@@ -120,7 +121,7 @@ class CurlTransport final : public HttpTransport
 
         if (easy == nullptr || multi == nullptr)
         {
-            response.error = "Networking could not start";
+            response.error = Tr("engine.networkingCouldNotStart");
         }
         else
         {
@@ -136,7 +137,7 @@ class CurlTransport final : public HttpTransport
             else
             {
                 response.cancelled = true;
-                response.error = "Cancelled";
+                response.error = Tr("toneBuilder.cancelled");
             }
 
             wake->Forget();
@@ -264,8 +265,8 @@ class CurlTransport final : public HttpTransport
             response.body.clear();
             response.headers.clear();
             response.cancelled = cancel.IsCancelled();
-            response.error = response.cancelled              ? std::string("Cancelled")
-                             : result == CURLE_URL_MALFORMAT ? "Not a URL: " + request.url
+            response.error = response.cancelled              ? std::string(Tr("toneBuilder.cancelled"))
+                             : result == CURLE_URL_MALFORMAT ? Tr("engine.notAUrl", {{"url", request.url}})
                                                              : Describe(result);
             return;
         }

@@ -236,7 +236,7 @@ export function bindBrowseActions(): void {
       try {
         setUploadStatus(tr("toneSharing.deleting", { noun: kind === "item" ? "preset" : "pack" }));
         await deleteAsset(kind, id);
-        setUploadStatus(`${kind === "item" ? tr("common.preset") : tr("common.pack")} deleted.`);
+        setUploadStatus(tr("toneSharing.deleted", { kind: kind === "item" ? tr("common.preset") : tr("common.pack") }));
         await loadMine();
         void loadBrowse({ force: true }).catch(() => {
         });

@@ -238,7 +238,7 @@ export function updateLooperStrip(root: HTMLElement): void {
     time.textContent = recordingFirst
       ? formatTime(status.recordedSec ?? 0)
       : armedWaiting
-        ? `waiting ${formatTime(status.armWaitingSec ?? 0)}`
+        ? tr("looper.waiting", { time: formatTime(status.armWaitingSec ?? 0) })
         : `${formatTime(status.positionSec)} / ${formatTime(status.lengthSec)}`;
   }
 

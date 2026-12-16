@@ -204,8 +204,8 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(setting_toggle_row(
                     "set/auto-upd",
-                    "Check for updates on startup",
-                    "Automatically check for new Soundshed Guitar releases when launching.",
+                    tr("settings.checkForUpdatesOnStartup"),
+                    tr("settings.automaticallyCheckForNewSoundshed"),
                     auto_upd,
                     theme,
                     move |s| {
@@ -304,8 +304,8 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(setting_toggle_row(
                     "set/active-idx",
-                    "Active Local Folder Indexing",
-                    "Continuously monitor added watch folders for new NAM models and IR WAV files.",
+                    tr("settings.activeLocalFolderIndexing"),
+                    tr("settings.continuouslyMonitorAddedWatchFolders"),
                     active_idx,
                     theme,
                     move |s| s.proto.set_app_setting(&mut s.client, app_config::RESOURCES_FOLDER_BROWSER_ACTIVE_INDEXING, json!(!active_idx)),
@@ -715,7 +715,7 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                 let muted = ad.input_muted;
                 dev_card = dev_card.child(setting_toggle_row(
                     "set/ad-mute-in",
-                    "Mute Audio Input",
+                    tr("settings.muteAudioInput"),
                     if ad.feedback_risk { tr("settings.builtInMicSpeakersDetected") } else { tr("settings.temporarilyMuteLiveHardwareAudio") },
                     muted,
                     theme,
@@ -816,8 +816,8 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
             )
             .child(setting_toggle_row(
                 "set/show-ch",
-                "Show Effect Channels Choice",
-                "Display Follow / Mono / Mono L / Mono R channel selector in effect editor headers.",
+                tr("midi.showEffectChannelsChoice"),
+                tr("settings.displayFollowMonoMonoL"),
                 show_ch,
                 theme,
                 move |s| s.proto.set_app_setting(&mut s.client, app_config::AUDIO_SIGNAL_PATH_CHANNEL_MODE_CONTROL, json!(!show_ch)),
@@ -1223,10 +1223,10 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                 col()
                     .w_full()
                     .gap(12.0)
-                    .child(setting_toggle_row("set/mc", "Use Multiple CPU Cores", "Process parallel signal-chain branches across worker threads.", multicore, theme, move |s| {
+                    .child(setting_toggle_row("set/mc", tr("settings.useMultipleCpuCores"), tr("settings.processParallelSignalChainBranches"), multicore, theme, move |s| {
                         s.proto.set_app_setting(&mut s.client, mc_key, json!(!multicore));
                     }))
-                    .child(setting_toggle_row("set/fast-nam", "Fast NAM Engine (Fused SIMD)", "Use optimized fused WaveNet/LSTM SIMD kernels for lower CPU usage.", fast_nam, theme, move |s| {
+                    .child(setting_toggle_row("set/fast-nam", tr("settings.fastNamEngineFusedSimd"), tr("settings.useOptimizedFusedWavenetLstm"), fast_nam, theme, move |s| {
                         s.proto.set_app_setting(&mut s.client, app_config::AUDIO_NAM_FUSED_ENGINE, json!(!fast_nam));
                     }))
                     .child(row().w_full().center_y().child(text(tr("settings.namOversampling")).font(theme.ui_font(12.0, 600.0)).color(theme.text())).child(spacer()).child(os_row))
@@ -1244,7 +1244,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
 
             let mut tails_row = row().gap(6.0).center_y();
             for b in app_config::AUDIO_PRESET_SWITCH_TAIL_BARS_MIN..=app_config::AUDIO_PRESET_SWITCH_TAIL_BARS_MAX {
-                let lbl = if b == 0 { tr("common.off").to_string() } else { format!("{b} bar{}", if b == 1 { "" } else { "s" }) };
+                let lbl = if b == 0 { tr("common.off").to_string() } else { tr_args("looper.bars", &[("count", &b)]) };
                 tails_row = tails_row.child(skinned_button(&format!("set/tail/{b}"), theme, &s.assets, if tail_bars == b { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(&lbl), None, 24.0, 10.0, false, move |s| {
                     s.proto.set_app_setting(&mut s.client, app_config::AUDIO_PRESET_SWITCH_TAIL_BARS, json!(b));
                 }));
@@ -1257,7 +1257,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                     .w_full()
                     .gap(12.0)
                     .child(row().w_full().center_y().child(text(tr("settings.carryDelayReverbTails")).font(theme.ui_font(12.0, 600.0)).color(theme.text())).child(spacer()).child(tails_row))
-                    .child(setting_toggle_row("set/lim", "Output Protection Limiter", "Prevent harsh digital clipping at the master output stage.", limiter, theme, move |s| {
+                    .child(setting_toggle_row("set/lim", tr("settings.outputProtectionLimiter"), tr("settings.preventHarshDigitalClippingAt"), limiter, theme, move |s| {
                         s.proto.set_app_setting(&mut s.client, app_config::AUDIO_DSP_OUTPUT_LIMITER_ENABLED, json!(!limiter));
                     }))
                     .child(
@@ -1285,10 +1285,10 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                                 s.proto.set_app_setting(&mut s.client, app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS, json!(v));
                             })),
                     )
-                    .child(setting_toggle_row("set/mono-full", "Full Level on Mono Outputs", "Preserve unity level when folding stereo to mono.", mono_full, theme, move |s| {
+                    .child(setting_toggle_row("set/mono-full", tr("settings.fullLevelOnMonoOutputs"), tr("settings.preserveUnityLevelWhenFolding"), mono_full, theme, move |s| {
                         s.proto.set_app_setting(&mut s.client, app_config::AUDIO_DSP_MONO_OUTPUT_UNITY, json!(!mono_full));
                     }))
-                    .child(setting_toggle_row("set/nam-cal", "NAM Auto Input Calibration", "Automatically align calibrated NAM captures to your audio interface input level.", nam_cal, theme, move |s| {
+                    .child(setting_toggle_row("set/nam-cal", tr("settings.namAutoInputCalibration"), tr("settings.automaticallyAlignCalibratedNamCaptures"), nam_cal, theme, move |s| {
                         s.proto.set_app_setting(&mut s.client, app_config::AUDIO_NAM_AUTO_INPUT_CALIBRATION, json!(!nam_cal));
                     }))
                     .child(
@@ -1463,7 +1463,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                         },
                     ))
             })
-            .child(setting_toggle_row("set/wheel", "Mouse wheel adjusts controls", "Allow scrolling over knobs and sliders to adjust parameter values.", wheel_adj, theme, move |s| {
+            .child(setting_toggle_row("set/wheel", tr("settings.mouseWheelAdjustsControls"), tr("settings.allowScrollingOverKnobsAnd"), wheel_adj, theme, move |s| {
                 s.proto.set_app_setting(&mut s.client, app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS, json!(!wheel_adj));
             }))
             .child(
@@ -1531,8 +1531,8 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             if show_native_opt {
                 native_col = native_col.child(setting_toggle_row(
                     "set/native-ui",
-                    "Use Native (Nano) Editor",
-                    "Switch between the lightweight Native GPU editor and the WebView editor.",
+                    tr("settings.useNativeNanoEditor"),
+                    tr("settings.switchBetweenTheLightweightNative"),
                     native_ui,
                     theme,
                     move |s| s.proto.set_app_setting(&mut s.client, app_config::UI_NATIVE_EDITOR, json!(!native_ui)),
@@ -1541,8 +1541,8 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             if show_rune_opt {
                 native_col = native_col.child(setting_toggle_row(
                     "set/rune-native-ui",
-                    "Use Rust Rune for Nano UI",
-                    "When Native (Nano) UI is selected, launch the Rust + Rune GPU renderer instead of the C++ Nano Q UI. Audio processing remains inside JUCE.",
+                    tr("settings.useRustRuneForNano"),
+                    tr("settings.whenNativeNanoUiIsSelected"),
                     rune_ui,
                     theme,
                     move |s| s.proto.set_app_setting(&mut s.client, app_config::UI_RUNE_NATIVE_EDITOR, json!(!rune_ui)),
@@ -1600,10 +1600,10 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                 col()
                     .w_full()
                     .gap(10.0)
-                    .child(setting_toggle_row("set/arch-load", "Load Factory Preset Archives on Startup", "Automatically load bundled factory preset archives.", arch_load, theme, move |s| {
+                    .child(setting_toggle_row("set/arch-load", tr("settings.loadFactoryPresetArchivesOn"), tr("settings.automaticallyLoadBundledFactoryPreset"), arch_load, theme, move |s| {
                         s.proto.set_app_setting(&mut s.client, app_config::FACTORY_PRESETS_ARCHIVE_LOADING_ENABLED, json!(!arch_load));
                     }))
-                    .child(setting_toggle_row("set/exp-fx", "Include My Effect Presets in Preset Exports", "Bundle user effect presets when exporting preset archives.", exp_fx, theme, move |s| {
+                    .child(setting_toggle_row("set/exp-fx", tr("settings.includeMyEffectPresetsIn"), tr("settings.bundleUserEffectPresetsWhen"), exp_fx, theme, move |s| {
                         s.proto.set_app_setting(&mut s.client, app_config::FACTORY_PRESETS_EXPORT_INCLUDES_EFFECT_PRESETS, json!(!exp_fx));
                     })),
             ));

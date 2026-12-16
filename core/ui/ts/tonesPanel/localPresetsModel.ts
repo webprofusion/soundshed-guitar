@@ -80,6 +80,5 @@ export function flattenPresetFolders(folders: PresetFolder[], depth = 0): LocalF
 
 /** "12 presets", or "3 of 12 presets" when a search or a tag has narrowed them. */
 export function describePresetCount(shown: number, inFolder: number): string {
-  const noun = inFolder === 1 ? "preset" : "presets";
-  return shown === inFolder ? `${inFolder} ${noun}` : tr("common.of2", { shown, inFolder, noun });
+  return shown === inFolder ? tr("mixer.presets", { count: inFolder }) : tr("tones.presetsShown", { shown, count: inFolder });
 }

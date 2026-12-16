@@ -204,7 +204,7 @@ export class BlendAddModelsDialog {
       this.selectAll.disabled = !addable.length;
     }
     if (this.count) {
-      this.count.textContent = `${this.shown.length} shown`;
+      this.count.textContent = tr("blends.shown", { count: this.shown.length });
     }
     if (this.confirm) {
       this.confirm.disabled = !this.picked.size;

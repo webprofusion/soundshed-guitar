@@ -5,6 +5,7 @@
 #include "util/AudioDecoder.h"
 #include "util/PathSanitizer.h"
 #include "util/Wav.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <array>
@@ -40,7 +41,7 @@ double ResolveDemoRenderSampleRate(const nlohmann::json& payload, double hostSam
 {
     if (hostSampleRate <= 0.0)
     {
-        error = "Audio device sample rate is unavailable";
+        error = Tr("engine.audioDeviceSampleRateIs");
         return 0.0;
     }
 
@@ -53,7 +54,7 @@ double ResolveDemoRenderSampleRate(const nlohmann::json& payload, double hostSam
 
     if (!sampleRateIter->is_number())
     {
-        error = "Render sample rate is invalid";
+        error = Tr("engine.renderSampleRateIsInvalid");
         return 0.0;
     }
 
@@ -66,7 +67,7 @@ double ResolveDemoRenderSampleRate(const nlohmann::json& payload, double hostSam
 
     if (!IsSupportedDemoRenderSampleRate(requestedSampleRate))
     {
-        error = "Unsupported render sample rate";
+        error = Tr("engine.unsupportedRenderSampleRate");
         return 0.0;
     }
 
@@ -206,13 +207,13 @@ std::optional<OfflineRenderBuffer> PrepareOfflineRenderBuffer(const std::vector<
 
     if (!wavData)
     {
-        error = "Unsupported audio format (expected WAV, AIFF, or MP3)";
+        error = Tr("engine.unsupportedAudioFormatExpectedWav");
         return std::nullopt;
     }
 
     if (targetSampleRate <= 0.0)
     {
-        error = "Target sample rate is invalid";
+        error = Tr("engine.targetSampleRateIsInvalid");
         return std::nullopt;
     }
 
@@ -245,7 +246,7 @@ std::optional<OfflineRenderBuffer> PrepareOfflineRenderBuffer(const std::vector<
 
     if (resampled.empty() || resampled.front().empty())
     {
-        error = "Audio buffer is empty";
+        error = Tr("engine.audioBufferIsEmpty");
         return std::nullopt;
     }
 
@@ -255,7 +256,7 @@ std::optional<OfflineRenderBuffer> PrepareOfflineRenderBuffer(const std::vector<
     {
         if (channel.empty())
         {
-            error = "Audio buffer is empty";
+            error = Tr("engine.audioBufferIsEmpty");
             return std::nullopt;
         }
 
@@ -264,7 +265,7 @@ std::optional<OfflineRenderBuffer> PrepareOfflineRenderBuffer(const std::vector<
 
     if (minFrames == 0)
     {
-        error = "Audio buffer is empty";
+        error = Tr("engine.audioBufferIsEmpty");
         return std::nullopt;
     }
 

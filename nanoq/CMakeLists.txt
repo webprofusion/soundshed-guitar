@@ -528,7 +528,7 @@ if(TARGET nanoq_standalone)
     target_sources(nanoq_standalone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/standalone/ClapWrapperDevices.cpp")
     target_include_directories(nanoq_standalone PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../core/src") # uiclient/Strings.h; nanoq_impl brings the library
+        "${CMAKE_CURRENT_SOURCE_DIR}/../core/src") # i18n/Strings.h; nanoq_impl brings the library
 endif()
 q_plug_fix_auv2_plist(nanoq)
 

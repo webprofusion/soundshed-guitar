@@ -186,8 +186,7 @@ function renderDetails(parts: DetailsParts): string {
   }
   if (parts.size) rows.push(detailsRow(tr("common.size"), htmlText(parts.size)));
   if (showTabs) {
-    const summary = `${usageCount} ${usageCount === 1 ? "item" : "items"}`;
-    const btn = `<button${htmlAttrs({ type: "button", class: "models-link-btn resource-browser-usage-jump-btn", "data-details-tab": "used-by" })}>${trHtml("library.view", { summary: htmlText(summary) })}</button>`;
+    const btn = `<button${htmlAttrs({ type: "button", class: "models-link-btn resource-browser-usage-jump-btn", "data-details-tab": "used-by" })}>${trHtml("library.viewItems", { count: usageCount })}</button>`;
     rows.push(detailsRow(tr("library.usedBy2"), btn));
   } else if (parts.usedBy.length) {
     const pills = parts.usedBy.map((name) => `<span class="resource-browser-tag-pill">${htmlText(name)}</span>`).join(" ");

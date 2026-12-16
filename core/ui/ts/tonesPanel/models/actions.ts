@@ -11,7 +11,7 @@ import { showBulkCategoryModal, showSelectionTagsModal } from "../../resourceBro
 import { buildFolderTransferPayload, sendLocalIndexEdit } from "../../resourceBrowser/folderSuperpowers.js";
 import { folderFileTone3000Metadata } from "../../resourceBrowser/folderTone3000.js";
 import { getAllLibraryTagSuggestions } from "../../resourceBrowser/libraryTagActions.js";
-import { describeRows, pluralCount as plural } from "../../resourceBrowser/rowActions.js";
+import { describeRows } from "../../resourceBrowser/rowActions.js";
 import { isRowAvailable, isRowInLibrary, rowLibraryId, type ResourceRow } from "../../resourceBrowser/resourceRow.js";
 
 import { countTags } from "../../resourceBrowser/tagBar.js";
@@ -89,7 +89,7 @@ export function addRowsToLibrary(rows: ResourceRow[], options: { favourite?: boo
     sendAdd(row);
   }
   if (wanted.length && !options.quiet) {
-    showNotification(tr("library.addedToYourLibrary"), wanted.length === 1 ? wanted[0].name : plural(wanted.length, "file"));
+    showNotification(tr("library.addedToYourLibrary"), wanted.length === 1 ? wanted[0].name : tr("library.fileCount", { count: wanted.length }));
   }
   return wanted.length;
 }

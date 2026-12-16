@@ -28,6 +28,7 @@
 #include "util/PathEncoding.h"
 #include "util/PathSanitizer.h"
 #include "util/Wav.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -372,7 +373,7 @@ void PluginController::HandleExportEffectAsIrRequest(const nlohmann::json& paylo
 
     if (!impulse)
     {
-        AnnounceLocalResourceSaveFailure("This effect has no fixed response to capture as an IR", requestId);
+        AnnounceLocalResourceSaveFailure(Tr("engine.thisEffectHasNoFixed"), requestId);
         return;
     }
 
@@ -474,7 +475,7 @@ void PluginController::HandleMatchSimpleCabToIrRequest(const nlohmann::json& pay
 
     if (ref.resourceId.empty())
     {
-        fail("No IR chosen");
+        fail(Tr("engine.noIrChosen"));
         return;
     }
 
@@ -486,7 +487,7 @@ void PluginController::HandleMatchSimpleCabToIrRequest(const nlohmann::json& pay
     // than blaming the file's contents.
     if (!path || path->empty() || !std::filesystem::exists(*path, existsError))
     {
-        fail("The IR's file is missing");
+        fail(Tr("engine.theIrsFileIsMissing"));
         return;
     }
 
@@ -494,7 +495,7 @@ void PluginController::HandleMatchSimpleCabToIrRequest(const nlohmann::json& pay
 
     if (!irwav::LoadAudioFile(*path, ir))
     {
-        fail("The IR could not be read");
+        fail(Tr("engine.theIrCouldNotBe"));
         return;
     }
 
@@ -504,7 +505,7 @@ void PluginController::HandleMatchSimpleCabToIrRequest(const nlohmann::json& pay
 
     if (match.rmsErrorDb < 0.0)
     {
-        fail("The IR is empty");
+        fail(Tr("engine.theIrIsEmpty"));
         return;
     }
 
@@ -566,7 +567,7 @@ void PluginController::HandleAnalyzeIrAlignmentRequest(const nlohmann::json& pay
 
     if (!wantA && !wantB)
     {
-        fail("No IR to analyse");
+        fail(Tr("engine.noIrToAnalyse"));
         return;
     }
 
@@ -585,7 +586,7 @@ void PluginController::HandleAnalyzeIrAlignmentRequest(const nlohmann::json& pay
 
     if ((wantA && !irA) || (wantB && !irB))
     {
-        fail(wantA && !irA ? "IR A could not be read" : "IR B could not be read");
+        fail(wantA && !irA ? Tr("engine.irACouldNotBe") : Tr("engine.irBCouldNotBe"));
         return;
     }
 
@@ -604,7 +605,7 @@ void PluginController::HandleAnalyzeIrAlignmentRequest(const nlohmann::json& pay
 
     if (!analysis.valid)
     {
-        fail("One of the IRs is silent");
+        fail(Tr("engine.oneOfTheIrsIs"));
         return;
     }
 
@@ -665,7 +666,7 @@ void PluginController::HandleGetIrAlignmentResponseRequest(const nlohmann::json&
 
     if (!wantA && !wantB)
     {
-        fail("No IR to analyse");
+        fail(Tr("engine.noIrToAnalyse"));
         return;
     }
 
@@ -682,7 +683,7 @@ void PluginController::HandleGetIrAlignmentResponseRequest(const nlohmann::json&
 
     if (!cab)
     {
-        fail("The IR Cabinet is not available");
+        fail(Tr("engine.theIrCabinetIsNot"));
         return;
     }
 
@@ -712,7 +713,7 @@ void PluginController::HandleGetIrAlignmentResponseRequest(const nlohmann::json&
 
         if (!irA)
         {
-            fail("IR A could not be read");
+            fail(Tr("engine.irACouldNotBe"));
             return;
         }
     }
@@ -724,7 +725,7 @@ void PluginController::HandleGetIrAlignmentResponseRequest(const nlohmann::json&
 
         if (!irB)
         {
-            fail("IR B could not be read");
+            fail(Tr("engine.irBCouldNotBe"));
             return;
         }
     }

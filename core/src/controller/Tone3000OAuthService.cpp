@@ -3,6 +3,7 @@
 #include "BundledApiKeys.h"
 #include "MessageHandlerRegistry.h"
 #include "controller/internal/SettingsKeys.h"
+#include "i18n/Strings.h"
 
 #include <chrono>
 #include <utility>
@@ -196,7 +197,7 @@ void Tone3000OAuthService::StartSignIn(const std::string& apiOriginOverride, con
     const std::string clientId = ResolveClientId();
     if (clientId.empty())
     {
-        SendStatus("error", {{"error", "Tone3000 sign-in is not configured in this build (missing publishable key)."}});
+        SendStatus("error", {{"error", Tr("engine.tone3000SignInIsNot")}});
         return;
     }
 
@@ -272,7 +273,7 @@ void Tone3000OAuthService::StartSignIn(const std::string& apiOriginOverride, con
         {
             if (std::chrono::steady_clock::now() >= deadline)
             {
-                postStatus("error", {{"error", "Tone3000 sign-in timed out."}});
+                postStatus("error", {{"error", Tr("engine.tone3000SignInTimedOut")}});
                 return;
             }
 
@@ -300,7 +301,7 @@ void Tone3000OAuthService::StartSignIn(const std::string& apiOriginOverride, con
 
             if (polled.status == net::Tone3000OAuthPollResult::Status::Expired)
             {
-                postStatus("error", {{"error", "Tone3000 sign-in timed out."}});
+                postStatus("error", {{"error", Tr("engine.tone3000SignInTimedOut")}});
                 return;
             }
 
@@ -339,7 +340,7 @@ void Tone3000OAuthService::StartSignIn(const std::string& apiOriginOverride, con
 
         if (cb.state != pkce.state || cb.code.empty())
         {
-            postStatus("error", {{"error", "Tone3000 sign-in response failed state verification."}});
+            postStatus("error", {{"error", Tr("engine.tone3000SignInResponseFailed")}});
             return;
         }
 
@@ -489,7 +490,7 @@ void Tone3000OAuthService::RefreshSession(const std::string& requestId, const st
                 {
                     mCallbacks.log("Tone3000 OAuth session expired: " + refreshed.error);
                 }
-                SendStatus("expired", {{"error", "Tone3000 session expired. Sign in again to access Favorites."}});
+                SendStatus("expired", {{"error", Tr("engine.tone3000SessionExpiredSignIn")}});
             }
 
             SendRefreshResult(ids, false, refreshed.invalidGrant, {}, refreshed.error);

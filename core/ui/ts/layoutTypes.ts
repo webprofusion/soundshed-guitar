@@ -522,7 +522,7 @@ export function visitLayoutImageRefs(
     const id = owner?.[key];
     if (owner && typeof id === "string" && id) visit(id, (next) => { (owner as Record<keyof T, unknown>)[key] = next; }, where);
   };
-  visitField(layout.knobImage, "imageId", tr("layouts.layoutKnob", { mode: layout.knobImage?.mode === "filmstrip" ? "filmstrip" : "turning face" }));
+  visitField(layout.knobImage, "imageId", tr("layouts.layoutKnob", { mode: layout.knobImage?.mode === "filmstrip" ? tr("layouts.filmstripLower") : tr("layouts.turningFace") }));
   visitField(layout.knobImage, "baseImageId", tr("layouts.layoutKnobBase"));
   visitField(layout.knobImage, "glareImageId", tr("layouts.layoutKnobGlare"));
   visitField(layout.switchImage, "offImageId", tr("layouts.layoutSwitchOff"));
@@ -532,7 +532,7 @@ export function visitLayoutImageRefs(
     const style = control.style;
     const name = control.labelOverride || control.paramKey;
     visitField(style, "knobImageId", tr("layouts.knobFace", { name }));
-    visitField(style?.knobImage, "imageId", `${name}: ${style?.knobImage?.mode === "filmstrip" ? "filmstrip" : "turning face"}`);
+    visitField(style?.knobImage, "imageId", `${name}: ${style?.knobImage?.mode === "filmstrip" ? tr("layouts.filmstripLower") : tr("layouts.turningFace")}`);
     visitField(style?.knobImage, "baseImageId", tr("layouts.knobBase", { name }));
     visitField(style?.knobImage, "glareImageId", tr("layouts.knobGlare", { name }));
     visitField(style?.toggleImage, "onImageId", tr("layouts.on", { name }));

@@ -223,7 +223,7 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
                 }))
                 .child(spacer())
                 .child(if !list.is_empty() {
-                    text(format!("{} results", list.len())).font(theme.ui_font(10.5, 500.0)).color(theme.text_muted())
+                    text(tr_args("jam.results", &[("count", &list.len())])).font(theme.ui_font(10.5, 500.0)).color(theme.text_muted())
                 } else {
                     el()
                 }),
@@ -277,7 +277,7 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
                 .center_y()
                 .child(text(tr("jam.favouriteBackingTracks")).font(theme.title_font(15.0)).color(theme.text()))
                 .child(spacer())
-                .child(text(format!("{} saved", list.len())).font(theme.ui_font(11.0, 500.0)).color(theme.text_muted())),
+                .child(text(tr_args("jam.saved", &[("count", &list.len())])).font(theme.ui_font(11.0, 500.0)).color(theme.text_muted())),
         );
     }
 
@@ -1310,7 +1310,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         if !sg.progression.is_empty() {
             tr_args("jam.nextStepThroughEachChord", &[("progressionNext", &sg.progression_next)])
         } else if sg.position > 0 {
-            "Numbers are fingers; × is a string you don't play.".to_string()
+            tr("jam.numbersAreFingersIsA").to_string()
         } else {
             tr("scaleGuide.pickAShapeToSeeOne").to_string()
         }

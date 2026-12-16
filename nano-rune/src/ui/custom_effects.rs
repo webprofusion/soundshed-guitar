@@ -2773,7 +2773,7 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                         .radius(4.0)
                         .fill(theme.accent_tint())
                         .child(
-                            text(format!("{} models", blend.as_ref().map(|b| b.model_mappings.len()).unwrap_or(0)))
+                            text(tr_args("library.modelCount", &[("count", &(blend.as_ref().map(|b| b.model_mappings.len()).unwrap_or(0)))]))
                                 .font(theme.ui_font(9.0, 700.0))
                                 .color(theme.accent()),
                         ),
@@ -3082,7 +3082,7 @@ fn build_pickup_match_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInf
                 parts.push(format!("{rk:.1} kΩ"));
             }
             if let Some(wm) = wire_m {
-                parts.push(format!("{wm:.0} m wire"));
+                parts.push(tr_args("customEffects.mWire", &[("value", &format!("{:.0}", wm))]));
             }
             if let Some(ld) = lvl_db {
                 parts.push(format!("{ld:+.1} dB"));

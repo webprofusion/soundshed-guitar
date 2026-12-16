@@ -6,8 +6,8 @@
 
 #include "automation/AutomationSlotTable.h"
 #include "dsp/EffectGuids.h"
+#include "i18n/Strings.h"
 #include "uiclient/NodeLabels.h"
-#include "uiclient/Strings.h"
 #include "uiclient/UiCommands.h"
 
 #include <algorithm>

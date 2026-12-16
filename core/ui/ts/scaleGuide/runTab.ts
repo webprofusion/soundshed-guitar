@@ -174,7 +174,7 @@ export function renderRunTabSvg(run: Pick<GuideRun, "notes" | "steps">, view: Sc
     const inner: string[] = [];
 
     if (bar) {
-      const where = bar.run ? `${bar.run}, ${bar.fretFrom === bar.fretTo ? `fret ${bar.fretFrom}` : tr("scaleGuide.frets2", { fretFrom: bar.fretFrom, fretTo: bar.fretTo })}` : "no run in this style";
+      const where = bar.run ? `${bar.run}, ${bar.fretFrom === bar.fretTo ? tr("scaleGuide.fret", { fret: bar.fretFrom }) : tr("scaleGuide.frets2", { fretFrom: bar.fretFrom, fretTo: bar.fretTo })}` : tr("scaleGuide.noRunInThisStyle");
       inner.push(`<title>${escapeHtml(tr("scaleGuide.clickToShowItOn", { name: bar.name, where }))}</title>`);
       inner.push(`<rect class="sg-tab-bar-hit" x="${segment.from - 4}" y="${top + 1}" width="${segment.to - segment.from + 8}" height="${lineHeight - 2}" rx="6"/>`);
 
@@ -213,7 +213,7 @@ export function renderRunTabSvg(run: Pick<GuideRun, "notes" | "steps">, view: Sc
 
       inner.push(`<text class="sg-tab-fret${root}" data-sg-tab-step="${cell.step}" x="${cell.x}" y="${cy + 4.5}" text-anchor="middle">${note.fret}</text>`);
       inner.push(`<text class="sg-tab-interval${root}" x="${cell.x}" y="${top + intervalRow}" text-anchor="middle">${escapeHtml(note.interval)}</text>`);
-      spoken.push(`${note.name} fret ${note.fret} ${STROKE_NAMES[step.stroke]}`);
+      spoken.push(tr("scaleGuide.fret2", { name: note.name, fret: note.fret, stroke: STROKE_NAMES[step.stroke] }));
     }
 
     if (!bar) {

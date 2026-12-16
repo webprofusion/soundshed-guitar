@@ -14,17 +14,28 @@ import { ROOT } from './codegen.mjs';
 const ts = createRequire(path.join(ROOT, 'core', 'ui', 'package.json'))('typescript');
 
 export const textOf = (parts) => parts.map((p) => (typeof p === 'string' ? p : '\uE000')).join('');
+/** The same with a plural chosen in code (`n === 1 ? " bar" : " bars"`) read as its second form. */
+export const spokenOf = (parts) => parts.map((p) => (typeof p === 'string' ? p
+  : /1\w*\s*[?{]\s*["'`]([^"'`]*)["'`]\s*(?::|\}\s*else\s*\{)\s*["'`]([^"'`]*)["'`]/.exec(p.expr)?.slice(1).find((t, i) => i === 1 || t.length > 1) ?? '\uE000')).join('');
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', hellip: '…', mdash: '—', ndash: '–', times: '×', middot: '·', bull: '•', rarr: '→', larr: '←', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', deg: '°', uarr: '↑', darr: '↓', minus: '−', plusmn: '±', copy: '©', infin: '∞', Oslash: 'Ø' };
 export const decodeEntities = (html) => html.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (whole, dec, hex, name) =>
   dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : ENTITIES[name] ?? whole);
 
-/** Reads as a phrase: two words or more, starting as a sentence or label does. */
+/** Small words around a value: "3 models", "by Ann", "waiting 0:04". Units and code do not count. */
+function isCounted(t) {
+  if (!/\uE000/.test(t) || /^(left|top|width|height|opacity): |^\w+\(|[A-Za-z_0-9]\uE000|\uE000[A-Za-z_0-9]|[:=/.#_-]\uE000|\uE000[:=/.#_]|[{}<>;$\\="|[\]]/.test(t)) return false;
+  const words = t.match(/(?<![A-Za-z-])[a-z]{2,}(?![A-Za-z-])/g) ?? [];
+  return words.some((word) => !/^(ms|px|st|kb|mb|cm|mm|sec|min|max|none|solid|dashed|inset|auto|ease|linear|deg|to|at|of|var|rgba?|calc|url|smp|ch|vs)$/.test(word));
+}
+
+/** Reads as a phrase: two words or more, starting as a sentence or label does, or a counted one. */
 export function isPhrase(text) {
   const t = text.trim();
+  if (isCounted(t)) return true;
   if (/\w=(?:["']|$)/.test(t)) return false;
   if (!/[A-Za-z]{2}/.test(t) || !/\s/.test(t)) return false;
-  if (/[{}]|;(?! [A-Za-z])|=>|::|\\|^\S+\/\S+$|^[a-z-]+: /.test(t.replace(/\uE000/g, ''))) return false;
+  if (/[{}]|;(?! [A-Za-z\u00d7\u2014"“])|=>|::|\\|^\S+\/\S+$|^[a-z-]+: /.test(t.replace(/\uE000/g, ''))) return false;
   return /^[\uE000\s"“‘(+\-−–•·\d%]*[A-Z]/.test(t) || (/\uE000/.test(t) && /[a-z]{2,}/.test(t) && !/[=<>_]/.test(t) && !/^[a-z]+\([^)]*\)$/.test(t) && !/^[\uE000\s.,%a-z-]{0,12}$/.test(t.replace(/\b(of|and|in|at|is|on|to)\b/g, 'AAAAAAAAAAAAA')));
 }
 
@@ -242,7 +253,7 @@ export function findTsText(file, source) {
         }
         if (!hasMarkup(parts)) {
           const where = classify(node);
-          const text = textOf(parts);
+          const text = spokenOf(parts);
           if (where && (isPhrase(text) || (where.shown && isLabel(text)))) {
             push(node.getStart(tree), node.getEnd(), where.html ? 'ts-in-html' : 'ts', parts, where.name);
             operands.filter((o) => !isText(o)).forEach(visit);

@@ -736,9 +736,9 @@ export class SpatialPannerInteraction {
 
   private updateAccessibleLabel(): void {
     const p = this.position;
-    const side = Math.abs(p.azimuth) < 1 ? "centre" : p.azimuth > 0 ? "right" : "left";
-    const depth = Math.abs(p.azimuth) > 90 ? "behind" : "in front";
-    const height = Math.abs(p.elevation) < 1 ? "at ear level" : p.elevation > 0 ? "above" : "below";
+    const side = Math.abs(p.azimuth) < 1 ? tr("effects.centreLower") : p.azimuth > 0 ? tr("effects.rightLower") : tr("effects.leftLower");
+    const depth = Math.abs(p.azimuth) > 90 ? tr("effects.behind") : tr("effects.inFront");
+    const height = Math.abs(p.elevation) < 1 ? tr("effects.atEarLevel") : p.elevation > 0 ? tr("effects.above") : tr("effects.below");
     this.canvas.setAttribute(
       "aria-label",
       tr("app.spatialPositionDegreesByDegrees", { azimuth: Math.round(Math.abs(p.azimuth)), side, depth, height, elevation: Math.round(Math.abs(p.elevation)), distance: p.distance.toFixed(2) })

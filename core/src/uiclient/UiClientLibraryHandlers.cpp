@@ -13,8 +13,8 @@
 #include "uiclient/UiClientParsing.h"
 #include "uiclient/ThemeTokens.generated.h"
 
+#include "i18n/Strings.h"
 #include "presets/PresetTypesJson.h"
-#include "uiclient/Strings.h"
 
 #include <algorithm>
 
@@ -426,7 +426,7 @@ void UiClient::RegisterLibraryHandlers()
         // Record button would otherwise wait on it.
         auto& capture = mState.riffs.capture;
 
-        if (m.value("message", "") == "Riff Capture" &&
+        if (m.value("message", "") == Tr("engine.riffCapture") &&
             (capture.phase == RiffCapture::Phase::Armed || capture.phase == RiffCapture::Phase::Recording))
         {
             capture = RiffCapture{};
@@ -484,6 +484,11 @@ void UiClient::RegisterLibraryHandlers()
     });
 
     On("presetExportFailed", [this](const nlohmann::json& m) {
+        if (m.value("canceled", false))
+        {
+            return;
+        }
+
         PostNotification(
             {Notification::Kind::Error, Tr("presets.presetExportFailed"), m.value("message", std::string{})});
     });
@@ -522,6 +527,11 @@ void UiClient::RegisterLibraryHandlers()
     });
 
     On("libraryExportFailed", [this](const nlohmann::json& m) {
+        if (m.value("canceled", false))
+        {
+            return;
+        }
+
         PostNotification({Notification::Kind::Error, Tr("library.libraryExportFailed"), m.value("message", "")});
     });
 

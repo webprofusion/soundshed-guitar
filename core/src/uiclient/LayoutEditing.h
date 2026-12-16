@@ -14,9 +14,9 @@
  * the undo history and the gestures.
  */
 
+#include "i18n/Strings.h"
 #include "uiclient/ClientState.h"
 #include "uiclient/EffectLayoutTypes.h"
-#include "uiclient/Strings.h"
 
 #include <nlohmann/json.hpp>
 

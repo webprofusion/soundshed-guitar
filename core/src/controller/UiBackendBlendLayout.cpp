@@ -6,6 +6,7 @@
 #include "controller/internal/NamResourceMetadata.h"
 #include "controller/internal/ResourceTagSupport.h"
 #include "dsp/EffectGuids.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -354,7 +355,7 @@ void UiBackendBlendLayoutService::HandleBlendToolAction(const nlohmann::json& ms
 
         if (mappings.size() < 2)
         {
-            errors.push_back("A blend needs at least 2 models.");
+            errors.push_back(Tr("engine.aBlendNeedsAtLeast"));
         }
 
         std::map<std::string, int> coordCounts;
@@ -378,7 +379,7 @@ void UiBackendBlendLayoutService::HandleBlendToolAction(const nlohmann::json& ms
 
                 if (!res || (!res->filePath.empty() && !std::filesystem::exists(res->filePath)))
                 {
-                    warnings.push_back("Missing model file: " + mname);
+                    warnings.push_back(Tr("engine.missingModelFile", {{"mname", mname}}));
                 }
             }
 
@@ -398,7 +399,7 @@ void UiBackendBlendLayoutService::HandleBlendToolAction(const nlohmann::json& ms
 
                 if (!key.empty() && ++coordCounts[key] == 2)
                 {
-                    warnings.push_back("Two or more models share identical parameter coordinates.");
+                    warnings.push_back(Tr("engine.twoOrMoreModelsShare"));
                 }
             }
 
@@ -423,7 +424,7 @@ void UiBackendBlendLayoutService::HandleBlendToolAction(const nlohmann::json& ms
                 voicingGroups.push_back({{"voicing", vname}, {"modelIds", ids}});
             }
 
-            warnings.push_back("Multiple amp voicings detected; consider splitting into separate blends.");
+            warnings.push_back(Tr("engine.multipleAmpVoicingsDetectedConsider"));
         }
 
         reply["valid"] = errors.empty();

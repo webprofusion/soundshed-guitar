@@ -241,7 +241,7 @@ class TunerFace final : public el::element, public Drawn, public AccessStatic
         // "C#" read as "C sharp", not "C number".
         if (const auto hash = note.find('#'); hash != std::string::npos)
         {
-            note.replace(hash, 1, " sharp");
+            note.replace(hash, 1, std::string(" ") + Tr("tuner.sharp"));
         }
 
         if (r.inTune)
@@ -250,8 +250,9 @@ class TunerFace final : public el::element, public Drawn, public AccessStatic
         }
 
         const int cents = static_cast<int>(std::lround(std::abs(r.cents)));
-        return note + ", " + std::to_string(cents) + (cents == 1 ? " cent " : " cents ") +
-               (r.cents < 0.0 ? "flat" : "sharp");
+        return Tr(
+            "app.cents",
+            {{"note", note}, {"count", cents}, {"cents", (r.cents < 0.0 ? Tr("tuner.flat") : Tr("tuner.sharp"))}});
     }
 
     [[nodiscard]] std::optional<AccessInfo> DescribeStatic() const override

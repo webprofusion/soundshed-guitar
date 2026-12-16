@@ -8,6 +8,7 @@
 #include "controller/MetronomeService.h"
 #include "util/FileIO.h"
 #include "util/Wav.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -99,7 +100,7 @@ void LooperService::HandleExportLayer(const nlohmann::json& payload)
 
     const std::string name = safeTitle + ".wav";
     std::weak_ptr<bool> alive = mAlive;
-    mHost.SaveFileAsync(BrowseFileType::AudioFile, "Export layer", name,
+    mHost.SaveFileAsync(BrowseFileType::AudioFile, Tr("engine.exportLayer"), name,
                         [this, alive, wet = std::move(wet), rate](const BrowseFileResult& result) {
                             if (alive.expired() || !result.success || result.path.empty())
                             {

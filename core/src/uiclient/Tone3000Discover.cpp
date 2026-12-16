@@ -3,7 +3,7 @@
 // as the web UI's tone3000Api.ts, tone3000DiscoverModel.ts and tone3000TonePageModel.ts.
 
 #include "config/AppConfig.generated.h"
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "uiclient/Tone3000.h"
 #include "uiclient/ToneSharing.h"
 #include "uiclient/TonesBrowse.h"
@@ -79,12 +79,6 @@ std::string StripAt(std::string name)
     name = Trim(name);
     name.erase(0, name.find_first_not_of('@'));
     return Trim(name);
-}
-
-/// "1,234 models", "1 model".
-std::string Plural(std::int64_t count, const std::string& noun)
-{
-    return tone3000::FormatCount(count) + " " + noun + (count == 1 ? "" : "s");
 }
 
 std::string FormatOf(const tone3000::Tone& tone)
@@ -287,10 +281,10 @@ std::string DescribeTone3000Contents(const tone3000::Tone& tone)
 
     if (IsTone3000IrTone(tone))
     {
-        return Plural(tone.irsCount > 0 ? tone.irsCount : models, Tr("common.ir"));
+        return Tr("tone3000.irs", {{"count", tone3000::FormatCount(tone.irsCount > 0 ? tone.irsCount : models)}});
     }
 
-    auto text = Plural(models, "model");
+    auto text = Tr("library.modelCount", {{"count", tone3000::FormatCount(models)}});
 
     if (tone.a2ModelsCount > 0)
     {
@@ -338,7 +332,8 @@ std::string Tone3000BackLabel(const tone3000::Tone* previous, Tone3000Mode mode,
     if (previous)
     {
         const auto title = Trim(previous->title);
-        return Tr("common.backTo", {{"cleanCurrent", (title.empty() ? std::string("the last tone") : title)}});
+        return Tr("common.backTo",
+                  {{"cleanCurrent", (title.empty() ? std::string(Tr("tone3000.theLastTone")) : title)}});
     }
 
     switch (mode)

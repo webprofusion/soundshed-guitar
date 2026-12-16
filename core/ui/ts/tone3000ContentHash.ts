@@ -151,7 +151,7 @@ export async function lookUpOnTone3000(
     }
     applyTone3000Match(resourceType, resource, match);
     matched = { resourceId: resource.id, toneId: String(match.tone.id) };
-    const creator = match.tone.user?.username ? ` by ${match.tone.user.username}` : "";
+    const creator = match.tone.user?.username ? tr("common.by4", { username: match.tone.user.username }) : "";
     const reposts = match.others > 0 ? tr("tone3000.otherUploadsShareIt", { count: match.others }) : "";
     showNotification(tr("tone3000.foundOnTone3000"), `"${match.tone.title}"${creator}${reposts}`);
   } catch (error) {

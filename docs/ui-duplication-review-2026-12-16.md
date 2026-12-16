@@ -186,12 +186,16 @@ Each step stands alone and can be merged separately.
 2. **Done: finish connecting what exists.** Make the generator write C++ and Rust, then move Nano Q and the rest of the web onto it. Delete the copies listed in the entry-by-entry table and the fallbacks in `assets.rs`.
 3. **Done: icons.** One folder, remove `ShellIcons.cpp`, fill in web icons at build time, add the check.
 4. **Done: settings, features, links and licences.** The registry gives the engine and the UIs the same limits, which prevents differences like 1 and 3.
-5. **Text catalogue.** Add `t()` and the tests, then move one area at a time. Start with the features, looper, help and settings text, where the copies are closest. Add a check like the theme ratchet, so the number of typed-in strings can only go down.
-6. **Engine messages and plurals.** Change engine errors to codes with arguments.
+5. **Done: text catalogue.** Add `t()` and the tests, then move one area at a time. Start with the features, looper, help and settings text, where the copies are closest. Add a check like the theme ratchet, so the number of typed-in strings can only go down.
+6. **Done: engine messages and plurals.** The engine takes its text from the same catalogue, rather than sending codes for each UI to word.
 7. **Second language.** Add the made-up test language first, then fonts, then a language picker.
 8. **Shared logic.** Move decisions to the engine as each area is touched. Decide on `SoundshedUiClient` for Rune separately.
 
-**Progress.** Steps 1 to 5 are done. Step 5 moved all the text in one go with a script rather than area by area: about 5,700 texts, one key per distinct wording, and the web's wording where a native UI's was only slightly different. `tools/gen-ui-strings.mjs --check` stops new text being typed in. About 100 entries are still parts of a sentence (" (up to {bytes} MB)"), which a translator can work with but not reorder.
+**Progress.** Steps 1 to 6 are done. Step 5 moved all the text in one go with a script rather than area by area: about 5,700 texts, one key per distinct wording, and the web's wording where a native UI's was only slightly different. `tools/gen-ui-strings.mjs --check` stops new text being typed in. About 100 entries are still parts of a sentence (" (up to {bytes} MB)"), which a translator can work with but not reorder.
+
+Step 6 first meant to replace the engine's error texts with codes. The engine, Nano Q and Rune are in one program with one catalogue, and the web UI always runs inside it, so the engine can word a message itself: the catalogue's C++ moved to `core/src/i18n/` and about 50 engine files use it. Codes would have added a second list to keep in step for no gain. What did need more than words was a file dialog the player closes, which used to look like a failure: those replies now carry `canceled`, and no UI shows them. The same step moved plurals chosen in code ("1 model", "3 models") and small words around a value ("by", "waiting") to the catalogue, now 6,266 entries, and closed a gap in the check that had let 240 of Rune's texts through.
+
+Text that is saved, compared or logged stays in English: parameter names, folder names, tags and the session log.
 
 Steps 1 to 4 are mostly mechanical and remove the drift that has caused visible differences. Step 5 is the largest, since about 1,800 strings are already used by more than one UI, but it can be done gradually.
 

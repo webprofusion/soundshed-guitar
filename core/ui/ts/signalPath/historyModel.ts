@@ -320,7 +320,7 @@ export function describeGraphChange(
   if (first.params.length === 1) {
     return `${label} ${first.params[0].key}`;
   }
-  return `${label} settings`;
+  return tr("effects.settings", { label });
 }
 
 // ── The A/B pair of stacks ─────────────────────────────────────────────────
@@ -492,6 +492,6 @@ export class ChainHistory {
     if (slot.index < 0) {
       return "empty";
     }
-    return `${slot.index} edit${slot.index === 1 ? "" : "s"}`;
+    return tr("effects.editCount", { count: slot.index });
   }
 }

@@ -1,5 +1,5 @@
+#include "i18n/Strings.h"
 #include "uiclient/ScaleGuide.h"
-#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cctype>

@@ -163,12 +163,12 @@ function renderPack(entry: PackEntry, highlighted: boolean): string {
   const first = entry.rows[0];
   const resourceType = first?.resourceType ?? "nam";
   const kind = packResourceKind(entry.rows);
-  const countText = kind === "mixed" ? `${entry.rows.length} items` : groupCountLabel(entry.rows.length, resourceType);
+  const countText = kind === "mixed" ? tr("library.itemCount", { count: entry.rows.length }) : groupCountLabel(entry.rows.length, resourceType);
   const creator = sharedCreator(entry.rows.map((row) => row.creator));
   const header = renderGroupHeader({
     key: entry.packKey,
     title: entry.title,
-    meta: [countText, creator ? `by ${creator}` : ""],
+    meta: [countText, creator ? tr("common.by", { author: creator }) : ""],
     open: entry.open,
     thumbAttr: first?.resource ? libraryThumbnailAttr(resourceType, first.resource) : "",
     thumbSlot: libraryThumbnailSlot(resourceType, first?.resource),

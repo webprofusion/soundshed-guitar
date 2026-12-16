@@ -3,8 +3,8 @@
  * the MIDI Log (Topic::Automation).
  */
 
+#include "i18n/Strings.h"
 #include "uiclient/Automation.h"
-#include "uiclient/Strings.h"
 #include "uiclient/UiClient.h"
 
 #include <chrono>

@@ -158,7 +158,7 @@ export function renderProblems(notFound: number, offline: number, active: "not-f
     title,
   }, htmlText(`⚠ ${label}`));
   return [
-    notFound > 0 ? chip("not-found", `${count(notFound)} not found`, tr("library.showTheEntriesWhoseFile")) : "",
+    notFound > 0 ? chip("not-found", tr("library.notFound3", { count: count(notFound) }), tr("library.showTheEntriesWhoseFile")) : "",
     offline > 0 ? chip("offline", tr("library.driveNotConnected"), tr("library.showTheEntriesOnA")) : "",
   ].join("");
 }

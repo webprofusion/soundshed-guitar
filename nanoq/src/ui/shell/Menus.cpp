@@ -450,8 +450,7 @@ void Shell::ImportPresetArchive(const std::string& path)
         if (it->second.status == guitarfx::uiclient::ToneInstall::Status::Installed)
         {
             const auto count = it->second.presetIds.size();
-            ShowToast(Tr("common.presetImported"),
-                      std::to_string(count) + (count == 1 ? " preset added" : " presets added"), false);
+            ShowToast(Tr("common.presetImported"), Tr("tones.presetsAdded", {{"count", count}}), false);
         }
 
         // Not from inside the callback that holds it.

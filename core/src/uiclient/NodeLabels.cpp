@@ -6,8 +6,8 @@
 
 #include "dsp/EffectGuids.h"
 #include "dsp/FiniteCheck.h"
+#include "i18n/Strings.h"
 #include "uiclient/ChainLayout.h"
-#include "uiclient/Strings.h"
 #include "util/PathEncoding.h"
 
 #include <algorithm>

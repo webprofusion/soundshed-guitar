@@ -62,7 +62,7 @@ fn describe_t3k_contents(tone: &Tone3000Tone) -> String {
         tr_args("tone3000.irs", &[("count", &c)])
     } else {
         let c = tone.models_count.max(tone.models.len()).max(1);
-        format!("{c} model{}", if c == 1 { "" } else { "s" })
+        tr_args("library.modelCount", &[("count", &c)])
     }
 }
 
@@ -804,7 +804,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                                 el()
                             }),
                     )
-                    .child(text(format!("{} tone{}", format_thousands(c.tones_count), if c.tones_count == 1 { "" } else { "s" })).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()))
+                    .child(text(tr_args("tone3000.tones", &[("count", &format_thousands(c.tones_count))])).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()))
                     .child(text(format!("↓ {}", format_compact_count(c.downloads_count))).font(theme.ui_font(10.5, 600.0)).color(theme.text_secondary())),
             );
             shown += 1;
@@ -1493,7 +1493,7 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                             .radius(12.0)
                             .fill(theme.accent_tint())
                             .border(1.0, set_alpha(theme.accent(), 0.5))
-                            .child(text(format!("{pct}% match")).font(theme.ui_font(10.0, 700.0)).color(theme.accent())),
+                            .child(text(tr_args("tone3000.match2", &[("pct", &pct)])).font(theme.ui_font(10.0, 700.0)).color(theme.accent())),
                     )
                     .child(skinned_button(&format!("t3k/sim-prev/{}", item.model_id), theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some(tr("common.preview")), None, 26.0, 10.5, murl.is_empty(), move |s| {
                         let nid = compat_node_id(s, "nam");
@@ -2009,7 +2009,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                     .child(skinned_button(&format!("t3k/prev/{}", m.id), theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some(tr("common.preview")), None, 24.0, 10.0, murl.is_empty(), move |s| {
                         let nid = compat_node_id(s, rtype);
                         if nid.is_empty() {
-                            let slot = if rtype.eq_ignore_ascii_case("ir") { "a cab (IR)" } else { "an amp (NAM)" };
+                            let slot = if rtype.eq_ignore_ascii_case("ir") { tr("tone3000.aCabIr") } else { tr("tone3000.anAmpNam") };
                             s.client.set_toast(tr_args("tone3000.addToTheChainTo", &[("slot", &slot), ("mname", &mname)]));
                             return;
                         }

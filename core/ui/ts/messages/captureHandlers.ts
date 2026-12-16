@@ -252,7 +252,8 @@ export function onDemoAudioRenderSaved(payload: IncomingPayload): void {
 }
 
 export function onDemoAudioRenderFailed(payload: IncomingPayload): void {
-  const info = payload as { message?: string };
+  const info = payload as { message?: string; canceled?: boolean };
+  if (info.canceled) return;
   appendLog(`demo audio render failed ← ${info.message ?? "unknown"}`);
   showNotification(tr("app.demoAudioRenderFailed"), info.message ?? "");
 }

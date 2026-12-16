@@ -29,19 +29,8 @@ constexpr float kMessageHeight = 150.0f;
 
 std::string CountOf(std::size_t count, const std::string& type)
 {
-    const auto number = mi::Grouped(static_cast<std::int64_t>(count));
-
-    if (type == "ir")
-    {
-        return number + (count == 1 ? Tr("common.irCaps") : Tr("library.irs"));
-    }
-
-    if (type == "nam")
-    {
-        return number + (count == 1 ? " model" : " models");
-    }
-
-    return number + (count == 1 ? " item" : " items");
+    const char* key = type == "ir" ? "tone3000.irs" : type == "nam" ? "library.modelCount" : "library.itemCount";
+    return Tr(key, {{"count", mi::Grouped(static_cast<std::int64_t>(count))}});
 }
 } // namespace
 

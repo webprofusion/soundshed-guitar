@@ -12,14 +12,12 @@ import { formatBytes } from "./helpers.js";
 import type { ResourceRow } from "./resourceRow.js";
 import { tr } from "../i18n.js";
 
-export const pluralCount = (count: number, one: string, many = `${one}s`): string => `${count.toLocaleString("en-GB")} ${count === 1 ? one : many}`;
-
 /** "3 models", "2 IRs", "5 models and IRs". */
 export function describeRows(rows: ResourceRow[]): string {
   const models = rows.filter((row) => row.resourceType === "nam").length;
   const irs = rows.length - models;
-  if (!irs) return pluralCount(models, "model");
-  if (!models) return pluralCount(irs, "IR");
+  if (!irs) return tr("library.modelCount", { count: models.toLocaleString("en-GB") });
+  if (!models) return tr("tone3000.irs", { count: irs.toLocaleString("en-GB") });
   return tr("library.modelsAndIrs", { count: rows.length.toLocaleString("en-GB") });
 }
 
@@ -55,7 +53,7 @@ export async function deleteRows(rows: ResourceRow[]): Promise<boolean> {
   }
   const what = deletable.length === 1 ? `"${deletable[0].name}"` : describeRows(deletable);
   const lines = [tr("library.deleteFromYourLibrary", { what })];
-  if (kept > 0) lines.push(tr("library.inUseWillBeKept", { kept: pluralCount(kept, "entry", "entries") }));
+  if (kept > 0) lines.push(tr("library.inUseWillBeKept", { count: kept.toLocaleString("en-GB") }));
   lines.push(stored > 0
     ? tr("library.filesStoredByTheApp", { stored: formatBytes(stored) })
     : tr("library.filesInYourOwnFolders"));

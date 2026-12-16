@@ -298,6 +298,7 @@ struct LayoutState
         bool ok = false;
         std::string path;
         std::string message;
+        bool canceled = false; // the file dialog was closed
     };
 
     ExportReply lastExport;
@@ -311,6 +312,7 @@ struct LayoutState
         int importedImages = 0;
         int skippedImages = 0;
         std::string message;
+        bool canceled = false; // the file dialog was closed
     };
 
     ImportReply lastImport;

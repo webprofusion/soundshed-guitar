@@ -551,7 +551,7 @@ export class Tone3000AudioSearchPanel {
     if (!this.fileMetaEl || !this.loadedAudio) return;
     const { name, buffer, durationSec } = this.loadedAudio;
     const khz = (buffer.sampleRate / 1000).toFixed(1).replace(/\.0$/, "");
-    const ch = buffer.numberOfChannels === 1 ? "mono" : `${buffer.numberOfChannels}ch`;
+    const ch = buffer.numberOfChannels === 1 ? tr("common.monoLower") : `${buffer.numberOfChannels}ch`;
     this.fileMetaEl.textContent = `${name} · ${formatTimeSec(durationSec)} · ${khz} kHz ${ch}`;
   }
 

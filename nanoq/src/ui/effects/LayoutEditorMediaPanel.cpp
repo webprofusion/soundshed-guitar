@@ -512,14 +512,13 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
 
                 if (asset.decodedBytes > 0)
                 {
-                    facts += (facts.empty() ? "" : " \xC2\xB7 ") + layout_edit::FormatByteSize(asset.decodedBytes) +
-                             " decoded";
+                    facts += (facts.empty() ? "" : " \xC2\xB7 ") +
+                             Tr("layouts.decoded", {{"size", layout_edit::FormatByteSize(asset.decodedBytes)}});
                 }
 
                 if (!img->renditions.empty())
                 {
-                    facts += " \xC2\xB7 " + std::to_string(img->renditions.size()) +
-                             (img->renditions.size() == 1 ? " copy" : " copies");
+                    facts += Tr("layouts.copies2", {{"count", img->renditions.size()}});
                 }
 
                 if (!facts.empty())

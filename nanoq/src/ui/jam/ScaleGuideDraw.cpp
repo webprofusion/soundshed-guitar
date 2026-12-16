@@ -1196,7 +1196,7 @@ void ProgressionTabView::draw(const el::context& ctx)
 
         if (bar.count == 0)
         {
-            FillText(cnv, "no run", small, mTheme.TextMuted(),
+            FillText(cnv, Tr("scaleGuide.noRun"), small, mTheme.TextMuted(),
                      {b.left + segment.from, intervalY - 8.0f, b.left + segment.to, intervalY + 8.0f}, HAlign::Centre);
         }
 

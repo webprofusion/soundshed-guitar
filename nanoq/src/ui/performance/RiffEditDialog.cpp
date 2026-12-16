@@ -359,8 +359,8 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
                 const int bars = ComputeBars(spanSec, draft->tempoBpm, draft->timeSigNum, draft->timeSigDen);
                 startText->Set(Tr("riffs.start", {{"marks", guitarfx::uiclient::FormatRiffSeconds(startSec)}}));
                 endText->Set(Tr("riffs.end", {{"marks", guitarfx::uiclient::FormatRiffSeconds(endSec)}}));
-                std::snprintf(buf, sizeof(buf), "%.2f s \xC2\xB7 %d bar%s", spanSec, bars, bars == 1 ? "" : "s");
-                summaryText->Set(buf);
+                std::snprintf(buf, sizeof(buf), "%.2f s \xC2\xB7 ", spanSec);
+                summaryText->Set(buf + Tr("looper.bars", {{"count", bars}}));
 
                 previewBtn->Set(previewing() ? Tr("common.stop") : Tr("common.play")).Enabled(!draft->takeId.empty());
                 repeatCheck->Set(draft->repeat);

@@ -2141,7 +2141,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(text(tr_upper("common.tags")).font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.modal_text_secondary()))
                 .child(spacer())
                 .child(
-                    text(format!("{} selected", s.save_preset_selected_tags.len()))
+                    text(tr_args("library.selected3", &[("selected", &s.save_preset_selected_tags.len())]))
                         .font(theme.ui_font(9.5, 600.0))
                         .color(theme.modal_text_muted()),
                 ),

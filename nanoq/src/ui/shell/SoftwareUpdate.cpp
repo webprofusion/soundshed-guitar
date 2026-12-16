@@ -277,7 +277,7 @@ void Shell::OpenUpdateDialog()
     {
         const std::string product = UpdateProductName(mState);
         const std::string current =
-            mState.environment.version.empty() ? "an older version" : mState.environment.version;
+            mState.environment.version.empty() ? Tr("app.anOlderVersion") : mState.environment.version;
         auto p =
             std::make_shared<Paragraph>(mTheme,
                                         Tr("app.isAvailableYouAreRunning2",

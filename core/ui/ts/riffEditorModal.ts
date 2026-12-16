@@ -167,7 +167,7 @@ function updateTrimReadout(): void {
   if (startEl) startEl.textContent = `${startSec.toFixed(2)}s`;
   if (endEl) endEl.textContent = `${endSec.toFixed(2)}s`;
   if (summaryEl) {
-    summaryEl.textContent = `${spanSec.toFixed(2)}s · ${bars} ${bars === 1 ? "bar" : "bars"}`;
+    summaryEl.textContent = `${spanSec.toFixed(2)}s · ${tr("looper.bars", { count: bars })}`;
   }
   if (resetBtn) {
     resetBtn.disabled = range.start <= 1e-6 && range.end >= 1 - 1e-6;

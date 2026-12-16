@@ -16,6 +16,7 @@
 #include "util/PathEncoding.h"
 #include "util/PathSanitizer.h"
 #include "util/Wav.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -30,7 +31,7 @@ void PluginController::HandleUpdateRiffRequest(const nlohmann::json& payload)
 
     if (riffId.empty())
     {
-        ReportErrorToUI("Riff Library", "Missing riffId for update");
+        ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.missingRiffidForUpdate"));
         return;
     }
 
@@ -45,7 +46,7 @@ void PluginController::HandleUpdateRiffRequest(const nlohmann::json& payload)
         if (!mRiffLibraryIndex.is_object() || !mRiffLibraryIndex.contains("riffs") ||
             !mRiffLibraryIndex["riffs"].is_array())
         {
-            ReportErrorToUI("Riff Library", "Riff library is empty");
+            ReportErrorToUI(Tr("jam.riffLibrary"), Tr("engine.riffLibraryIsEmpty"));
             return;
         }
 
@@ -315,7 +316,7 @@ void PluginController::HandleUpdateRiffRequest(const nlohmann::json& payload)
 
         if (!found)
         {
-            ReportErrorToUI("Riff Library", "Riff not found");
+            ReportErrorToUI(Tr("jam.riffLibrary"), Tr("riffs.riffNotFound"));
             return;
         }
 
@@ -346,7 +347,7 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
 
     if (takeId.empty())
     {
-        sendFailure("Missing takeId");
+        sendFailure(Tr("engine.missingTakeid"));
         return;
     }
 
@@ -354,7 +355,7 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
 
     if (!take)
     {
-        sendFailure("Take not found");
+        sendFailure(Tr("engine.takeNotFound"));
         return;
     }
 
@@ -362,7 +363,7 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
 
     if (filePath.empty() || !std::filesystem::exists(filePath))
     {
-        sendFailure("Take WAV file is missing");
+        sendFailure(Tr("engine.takeWavFileIsMissing"));
         return;
     }
 
@@ -385,7 +386,7 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
 
         if (renderSampleRate <= 0.0)
         {
-            sendFailure(sampleRateError.empty() ? "Render sample rate is invalid" : sampleRateError);
+            sendFailure(sampleRateError.empty() ? Tr("engine.renderSampleRateIsInvalid") : sampleRateError);
             return;
         }
 
@@ -403,14 +404,14 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
         suggestedName = safeTitle + "-di.wav";
     }
 
-    const std::string dialogTitle = mode == "rendered" ? "Export Rendered Riff" : "Export Riff DI";
+    const std::string dialogTitle = mode == "rendered" ? Tr("engine.exportRenderedRiff") : Tr("engine.exportRiffDi");
     mHost.SaveFileAsync(
         BrowseFileType::AudioFile, dialogTitle, suggestedName,
         [this, mode, filePath, takeId, riffTitle, trimRange, renderSampleRate,
          sendFailure](const BrowseFileResult& result) {
             if (!result.success || result.path.empty())
             {
-                sendFailure("Export cancelled", true);
+                sendFailure(Tr("engine.exportCancelled"), true);
                 return;
             }
 
@@ -418,7 +419,7 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
 
             if (bytes.empty())
             {
-                sendFailure("Take WAV file could not be read");
+                sendFailure(Tr("engine.takeWavFileCouldNot"));
                 return;
             }
 
@@ -428,7 +429,7 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
 
                 if (!decoded || decoded->channelSamples.empty() || decoded->channelSamples.front().empty())
                 {
-                    sendFailure("Unable to decode take WAV file");
+                    sendFailure(Tr("engine.unableToDecodeTakeWav"));
                     return;
                 }
 
@@ -454,7 +455,7 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
                 if (outRate <= 0.0 ||
                     !util::WriteStereo16BitWav(result.path, left, right, static_cast<int>(std::llround(outRate))))
                 {
-                    sendFailure("Failed to write DI WAV file");
+                    sendFailure(Tr("engine.failedToWriteDiWav"));
                     return;
                 }
 
@@ -471,7 +472,7 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
 
             if (mSignalTest->IsActive())
             {
-                sendFailure("Signal path test is currently running");
+                sendFailure(Tr("engine.signalPathTestIsCurrently"));
                 return;
             }
 
@@ -479,7 +480,7 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
 
             if (restoreSampleRate <= 0.0)
             {
-                sendFailure("Audio device sample rate is unavailable");
+                sendFailure(Tr("engine.audioDeviceSampleRateIs"));
                 return;
             }
 
@@ -489,7 +490,7 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
 
             if (!prepared)
             {
-                sendFailure(error.empty() ? "Unable to prepare riff take audio" : error);
+                sendFailure(error.empty() ? Tr("engine.unableToPrepareRiffTake") : error);
                 return;
             }
 
@@ -509,14 +510,14 @@ void PluginController::HandleExportRiffTakeRequest(const nlohmann::json& payload
             if (!RenderBufferThroughMixer(mPresetMixer, mDSPMutex, *prepared, hostBlockSize, restoreSampleRate,
                                           hostBlockSize, GetEffectiveTempoBpm(), renderedLeft, renderedRight))
             {
-                sendFailure("Failed to render riff audio");
+                sendFailure(Tr("engine.failedToRenderRiffAudio"));
                 return;
             }
 
             if (!util::WriteStereo16BitWav(result.path, renderedLeft, renderedRight,
                                            static_cast<int>(std::llround(renderSampleRate))))
             {
-                sendFailure("Failed to write rendered WAV file");
+                sendFailure(Tr("engine.failedToWriteRenderedWav"));
                 return;
             }
 

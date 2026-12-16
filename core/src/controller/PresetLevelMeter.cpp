@@ -12,6 +12,7 @@
 #include "dsp/FiniteCheck.h"
 #include "dsp/RealtimeParallel.h"
 #include "dsp/SignalGraphExecutor.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -47,7 +48,7 @@ std::optional<ExecutorLevels> RenderExecutorLevels(SignalGraphExecutor& executor
 {
     if (input.empty() || sampleRate <= 0.0 || blockSize <= 0)
     {
-        error = "Nothing to render";
+        error = Tr("engine.nothingToRender");
         return std::nullopt;
     }
 
@@ -70,7 +71,7 @@ std::optional<ExecutorLevels> RenderExecutorLevels(SignalGraphExecutor& executor
     {
         if (cancel && cancel->load(std::memory_order_relaxed))
         {
-            error = "Measurement cancelled";
+            error = Tr("engine.measurementCancelled");
             return std::nullopt;
         }
 
@@ -92,7 +93,7 @@ std::optional<ExecutorLevels> RenderExecutorLevels(SignalGraphExecutor& executor
         {
             if (!IsFinite(outL[i]) || !IsFinite(outR[i]))
             {
-                error = "The preset produced non-finite output";
+                error = Tr("engine.thePresetProducedNonFinite");
                 return std::nullopt;
             }
 
@@ -215,7 +216,7 @@ void PresetLevelMeter::HandleMeasurePresetLevelRequest(const nlohmann::json& pay
     }
     catch (const std::exception& e)
     {
-        failure = {{"message", std::string("Could not build the preset: ") + e.what()}};
+        failure = {{"message", Tr("engine.couldNotBuildThePreset", {{"error", e.what()}})}};
         job.reset();
     }
 
@@ -223,7 +224,7 @@ void PresetLevelMeter::HandleMeasurePresetLevelRequest(const nlohmann::json& pay
     {
         if (!failure.contains("message"))
         {
-            failure["message"] = "Could not build the preset";
+            failure["message"] = Tr("engine.couldNotBuildThePreset2");
         }
 
         fail(std::move(failure));
@@ -242,7 +243,7 @@ void PresetLevelMeter::HandleMeasurePresetLevelRequest(const nlohmann::json& pay
         if (mQueue.size() >= kMaxQueued)
         {
             // Let `job` go after the lock; its graph is freed here, on the message thread.
-            fail({{"message", "Too many level measurements are waiting; try again when they finish"}});
+            fail({{"message", Tr("engine.tooManyLevelMeasurementsAre")}});
             return;
         }
 
@@ -287,7 +288,7 @@ void PresetLevelMeter::WorkerLoop()
         {
             Post({{"type", "presetLevelMeasureFailed"},
                   {"requestId", job.requestId},
-                  {"message", std::string("Measurement failed: ") + e.what()}});
+                  {"message", Tr("engine.measurementFailed", {{"error", e.what()}})}});
         }
 
         // The graph goes here, on this thread: the controller built it with nothing that must be
@@ -303,7 +304,7 @@ const std::vector<float>* PresetLevelMeter::LoadClip(const PresetLevelJob& job, 
 
     if (ec)
     {
-        error = "The demo clip could not be read";
+        error = Tr("engine.theDemoClipCouldNot");
         return nullptr;
     }
 
@@ -319,7 +320,7 @@ const std::vector<float>* PresetLevelMeter::LoadClip(const PresetLevelJob& job, 
 
     if (bytes.empty())
     {
-        error = "The demo clip could not be read";
+        error = Tr("engine.theDemoClipCouldNot");
         return nullptr;
     }
 
@@ -329,7 +330,7 @@ const std::vector<float>* PresetLevelMeter::LoadClip(const PresetLevelJob& job, 
     {
         if (error.empty())
         {
-            error = "The demo clip could not be decoded";
+            error = Tr("engine.theDemoClipCouldNotBe");
         }
 
         return nullptr;
@@ -357,7 +358,7 @@ void PresetLevelMeter::Run(PresetLevelJob& job)
 
     if (!clip || !job.executor)
     {
-        fail(error.empty() ? "Nothing to measure" : error);
+        fail(error.empty() ? Tr("engine.nothingToMeasure") : error);
         return;
     }
 

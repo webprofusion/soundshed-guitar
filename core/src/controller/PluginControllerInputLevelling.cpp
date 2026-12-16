@@ -17,6 +17,7 @@
 #include "controller/internal/ControllerUtils.h"
 #include "controller/internal/SettingsKeys.h"
 #include "dsp/FiniteCheck.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -247,7 +248,7 @@ void PluginController::HandleSaveInputLevellingProfile(const nlohmann::json& pay
 
     if (name.empty())
     {
-        fail("nameRequired", "Input levelling profile name required");
+        fail("nameRequired", Tr("settings.inputLevellingProfileNameRequired"));
         return;
     }
 
@@ -257,13 +258,13 @@ void PluginController::HandleSaveInputLevellingProfile(const nlohmann::json& pay
 
     if (!captured)
     {
-        fail("noPeak", "No training level captured. Play your guitar first.");
+        fail("noPeak", Tr("engine.noTrainingLevelCapturedPlay"));
         return;
     }
 
     if (hold.Clipped())
     {
-        fail("clipped", "Input clipped during training. Reduce interface gain and capture again.");
+        fail("clipped", Tr("engine.inputClippedDuringTrainingReduce"));
         return;
     }
 

@@ -403,7 +403,7 @@ function updateTrimLabels(): void {
   const barsDisplay = document.getElementById("riff-capture-bars-display");
   if (barsDisplay) {
     const hasAudio = Boolean(uiState.riffCapture?.hasAudio);
-    barsDisplay.textContent = hasAudio ? `${computeBarsFromTrimWindow()} bars` : "— bars";
+    barsDisplay.textContent = hasAudio ? tr("looper.bars", { count: computeBarsFromTrimWindow() }) : tr("riffs.barsNone");
   }
 }
 

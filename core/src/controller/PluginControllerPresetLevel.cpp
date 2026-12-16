@@ -19,6 +19,7 @@
 #include "presets/PresetStorage.h"
 #include "resources/ResourceLibrary.h"
 #include "util/PathEncoding.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -108,7 +109,7 @@ std::optional<PresetLevelJob> PluginController::BuildPresetLevelJob(const nlohma
 
         if (!preset)
         {
-            return fail("The preset could not be read");
+            return fail(Tr("engine.thePresetCouldNotBe"));
         }
 
         if (presetId.empty())
@@ -128,12 +129,12 @@ std::optional<PresetLevelJob> PluginController::BuildPresetLevelJob(const nlohma
         if (!preset)
         {
             failure["presetId"] = presetId;
-            return fail("Preset '" + presetId + "' not found");
+            return fail(Tr("engine.presetNotFound3", {{"presetId", presetId}}));
         }
     }
     else
     {
-        return fail("Send a preset or a presetId to measure");
+        return fail(Tr("engine.sendAPresetOrA"));
     }
 
     failure["presetId"] = presetId;
@@ -144,7 +145,7 @@ std::optional<PresetLevelJob> PluginController::BuildPresetLevelJob(const nlohma
 
     if (!sceneId.empty() && FindPresetScene(*preset, sceneId) == nullptr)
     {
-        return fail("Scene '" + sceneId + "' not found in preset '" + presetId + "'");
+        return fail(Tr("engine.sceneNotFoundInPreset", {{"sceneId", sceneId}, {"presetId", presetId}}));
     }
 
     const std::string resolvedSceneId = PreparePresetForEngine(*preset, sceneId, GlobalSignalChainConfig{});
@@ -155,7 +156,7 @@ std::optional<PresetLevelJob> PluginController::BuildPresetLevelJob(const nlohma
     {
         if (IsHostedPluginNode(node))
         {
-            return fail("Presets with third-party plugins cannot be measured offline");
+            return fail(Tr("engine.presetsWithThirdPartyPlugins"));
         }
     }
 
@@ -164,8 +165,7 @@ std::optional<PresetLevelJob> PluginController::BuildPresetLevelJob(const nlohma
     if (!missing.empty())
     {
         failure["missingResources"] = missing;
-        return fail(std::to_string(missing.size()) + (missing.size() == 1 ? " resource is" : " resources are") +
-                    " missing, so the preset would not sound as it should");
+        return fail(Tr("engine.resourcesAreMissingSoThe", {{"count", missing.size()}}));
     }
 
     // The clip, by id, from the bundled demo folder.
@@ -182,7 +182,7 @@ std::optional<PresetLevelJob> PluginController::BuildPresetLevelJob(const nlohma
     // A re-tone plays the player's own DI, not a clip.
     if (!forPlayer && (clipFile.empty() || !std::filesystem::is_regular_file(clipFile, ec)))
     {
-        return fail("Unknown demo clip: " + clipId);
+        return fail(Tr("engine.unknownDemoClip", {{"clipId", clipId}}));
     }
 
     PresetLevelJob job;
@@ -206,12 +206,12 @@ std::optional<PresetLevelJob> PluginController::BuildPresetLevelJob(const nlohma
 
     if (!job.executor->IsValid())
     {
-        return fail("The preset's signal graph is not valid");
+        return fail(Tr("engine.thePresetsSignalGraphIs"));
     }
 
     if (job.executor->AnyNodeRequiresMainThreadLoad())
     {
-        return fail("Presets with third-party plugins cannot be measured offline");
+        return fail(Tr("engine.presetsWithThirdPartyPlugins"));
     }
 
     job.executor->Prepare(job.sampleRate, job.blockSize);

@@ -376,7 +376,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
         const originLabel = group.origins.size === 1
           ? Array.from(group.origins)[0]
           : tr("library.mixed");
-        const modelCountLabel = `${group.count} models`;
+        const modelCountLabel = tr("library.modelCount", { count: group.count });
         const usedCount = group.items.filter((item) => usedResources.has(`${item.type}:${item.id}`)).length;
         const usedBadge = usedCount > 0
           ? `<span class="equipment-library-used" title="${trHtml("library.usedByPresetsOrBlends", { usedCount })}">${renderIcon("ui-link", "equipment-library-used-icon")}</span>`

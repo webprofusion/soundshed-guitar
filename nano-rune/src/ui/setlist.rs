@@ -146,7 +146,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .child(pads_dd),
             )
             .child(
-                text("Drag presets from the list onto the numbered pads to set the setlist's order. Drag a pad onto another to move it; × empties it.")
+                text(tr("setlist.dragPresetsFromTheList"))
                     .font(theme.ui_font(11.0, 400.0))
                     .color(theme.text_secondary())
                     .wrap(),
@@ -539,7 +539,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         let bname_del = bank.name.clone();
         let filled = bank.slots.iter().filter(|x| !x.trim().is_empty()).count();
         let summary = if builder {
-            if filled > 0 { format!("{filled} {}", if filled == 1 { "preset" } else { "presets" }) } else { tr("setlist.dragPresetsOntoThePads").to_string() }
+            if filled > 0 { tr_args("mixer.presets", &[("count", &filled)]) } else { tr("setlist.dragPresetsOntoThePads").to_string() }
         } else if filled > 0 {
             tr_args("setlist.ofPathsVisible", &[("count", &(pad_count.min(bank.slots.len()))), ("total", &bank.slots.len())])
         } else {

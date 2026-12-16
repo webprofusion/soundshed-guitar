@@ -25,6 +25,7 @@
 #include "controller/internal/NamResourceMetadata.h"
 #include "dsp/EffectRegistry.h"
 #include "presets/PresetStorage.h"
+#include "i18n/Strings.h"
 
 #include <set>
 
@@ -286,7 +287,7 @@ void PluginController::HandleApplyEffectPresetRequest(const nlohmann::json& payl
 
     if (!found)
     {
-        ReportErrorToUI("Effect preset not found", "No saved preset with id " + presetId + " for this effect");
+        ReportErrorToUI(Tr("engine.effectPresetNotFound"), Tr("engine.noSavedPresetWithId", {{"presetId", presetId}}));
         return;
     }
 

@@ -56,7 +56,8 @@ export function onGeneratedCustomEffectBundleExportSaved(payload: IncomingPayloa
 }
 
 export function onGeneratedCustomEffectBundleExportFailed(payload: IncomingPayload): void {
-  const exportPayload = payload as { message?: string };
+  const exportPayload = payload as { message?: string; canceled?: boolean };
+  if (exportPayload.canceled) return;
   showNotification(tr("effects.customEffectBundleExportFailed"), exportPayload.message ?? "");
 }
 

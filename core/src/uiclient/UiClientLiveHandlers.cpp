@@ -3,7 +3,7 @@
  * audio device page, and demo playback.
  */
 
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "uiclient/UiClient.h"
 #include "uiclient/UiClientParsing.h"
 #include "uiclient/VisualizerBackground.h"
@@ -303,6 +303,11 @@ void UiClient::RegisterLiveHandlers()
     });
 
     On("demoAudioRenderFailed", [this](const nlohmann::json& m) {
+        if (m.value("canceled", false))
+        {
+            return;
+        }
+
         PostNotification({Notification::Kind::Error, Tr("app.renderFailed"), m.value("message", "")});
     });
 

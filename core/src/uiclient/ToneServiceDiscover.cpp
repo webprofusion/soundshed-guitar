@@ -2,7 +2,7 @@
 // this week's trending tones, the most downloaded creators, and searches with every option (a
 // creator's tones, a row's page size). The rest of ToneService is in ToneService.cpp.
 
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "uiclient/ToneService.h"
 
 namespace guitarfx::uiclient

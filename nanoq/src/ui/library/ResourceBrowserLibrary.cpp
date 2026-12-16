@@ -1438,12 +1438,12 @@ Ptr PickerLibraryPane::BuildChips()
 
     for (const auto& tag : mFilter.tags)
     {
-        add("tag: " + tag, [this, tag] { mFilter.tags = mi::ToggledTag(mFilter.tags, tag); });
+        add(Tr("library.tag", {{"tag", tag}}), [this, tag] { mFilter.tags = mi::ToggledTag(mFilter.tags, tag); });
     }
 
     if (library && mFilter.creator != "all")
     {
-        add("by: " + mFilter.creator, [this] { mFilter.creator = "all"; });
+        add(Tr("library.by", {{"authorUsername", mFilter.creator}}), [this] { mFilter.creator = "all"; });
     }
 
     if (library && mResourceType != "ir" && mFilter.architecture != "all")

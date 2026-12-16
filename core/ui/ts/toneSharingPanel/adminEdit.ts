@@ -70,7 +70,7 @@ export async function confirmAndDelete(target: AdminTarget, title: string): Prom
   }
   setUploadStatus(tr("toneSharing.deleting", { noun }));
   await deleteAsset(target.kind, target.id);
-  setUploadStatus(`${target.kind === "item" ? tr("common.preset") : tr("common.pack")} deleted.`);
+  setUploadStatus(tr("toneSharing.deleted", { kind: target.kind === "item" ? tr("common.preset") : tr("common.pack") }));
   if (target.kind === "pack" && openPackViewId() === target.id) {
     clearPackDetail();
   }
@@ -463,7 +463,7 @@ export async function saveAdminEdit(): Promise<void> {
       await setFeatured(current, featured);
     }
 
-    setUploadStatus(`${current.kind === "item" ? tr("common.preset") : tr("common.pack")} updated.`);
+    setUploadStatus(tr("toneSharing.updated", { kind: current.kind === "item" ? tr("common.preset") : tr("common.pack") }));
     setBusy(false);
     closeAdminEditModal(true);
     await refreshAfterAdminChange();

@@ -1,9 +1,9 @@
 #include "uiclient/FxLibrary.h"
 
 #include "dsp/EffectGuids.h"
+#include "i18n/Strings.h"
 #include "uiclient/FxMarks.h"
 #include "uiclient/PresetBrowse.h"
-#include "uiclient/Strings.h"
 
 #include <algorithm>
 

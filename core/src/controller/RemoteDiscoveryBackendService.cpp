@@ -3,6 +3,7 @@
 
 #include "MessageHandlerRegistry.h"
 #include "controller/internal/SettingsKeys.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -272,7 +273,7 @@ void RemoteDiscoveryBackendService::HandleTone3000Action(const nlohmann::json& m
 
             if (!reply["ok"].get<bool>())
             {
-                reply["error"] = res.error.empty() ? ("HTTP " + std::to_string(res.status)) : res.error;
+                reply["error"] = res.error.empty() ? (Tr("common.http", {{"status", res.status}})) : res.error;
             }
         }
         else if (action == "discover")
@@ -291,7 +292,8 @@ void RemoteDiscoveryBackendService::HandleTone3000Action(const nlohmann::json& m
 
             if (!reply["ok"].get<bool>())
             {
-                reply["error"] = trendRes.error.empty() ? ("HTTP " + std::to_string(trendRes.status)) : trendRes.error;
+                reply["error"] =
+                    trendRes.error.empty() ? (Tr("common.http", {{"status", trendRes.status}})) : trendRes.error;
             }
         }
         else if (action == "favorites")
@@ -307,8 +309,8 @@ void RemoteDiscoveryBackendService::HandleTone3000Action(const nlohmann::json& m
             if (!reply["ok"].get<bool>())
             {
                 reply["error"] = oauthToken.empty()
-                                     ? "Sign in to TONE3000 in Settings to view favourites"
-                                     : (res.error.empty() ? ("HTTP " + std::to_string(res.status)) : res.error);
+                                     ? Tr("engine.signInToTone3000In")
+                                     : (res.error.empty() ? (Tr("common.http", {{"status", res.status}})) : res.error);
             }
         }
         else if (action == "getToneModels")
@@ -341,7 +343,7 @@ void RemoteDiscoveryBackendService::HandleTone3000Action(const nlohmann::json& m
         }
         else
         {
-            reply["error"] = "Unknown tone3000Action: " + action;
+            reply["error"] = Tr("engine.unknownTone3000action", {{"action", action}});
         }
 
         if (!alive->load(std::memory_order_acquire))
@@ -475,7 +477,7 @@ void RemoteDiscoveryBackendService::HandleJamBackingAction(const nlohmann::json&
 
         if (apiKey.empty())
         {
-            reply["error"] = "YouTube API key not configured";
+            reply["error"] = Tr("engine.youtubeApiKeyNotConfigured");
         }
         else if (!query.empty())
         {
@@ -553,7 +555,7 @@ void RemoteDiscoveryBackendService::HandleJamBackingAction(const nlohmann::json&
             }
             else
             {
-                reply["error"] = res.error.empty() ? ("HTTP " + std::to_string(res.status)) : res.error;
+                reply["error"] = res.error.empty() ? (Tr("common.http", {{"status", res.status}})) : res.error;
             }
         }
 

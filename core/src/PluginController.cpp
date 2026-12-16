@@ -51,6 +51,7 @@
 #include <utility>
 
 #include "GuitarFXConfig.h"
+#include "i18n/Strings.h"
 
 using namespace guitarfx::controller_detail;
 
@@ -163,11 +164,12 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
     mRiffRecorder = std::make_unique<RiffRecorder>();
     CreateLooper(sendToUI);
     mPracticeTool->RegisterMessageHandlers(mMessageHandlers);
-    RegisterPracticeTabMessages(
-        mMessageHandlers, {[this](std::function<void(const BrowseFileResult&)> done) {
-                               mHost.BrowseFileAsync(BrowseFileType::TablatureFile, "Open Tablature", std::move(done));
-                           },
-                           [this]() -> storage::JsonStore& { return Store(); }, sendToUI, onError});
+    RegisterPracticeTabMessages(mMessageHandlers,
+                                {[this](std::function<void(const BrowseFileResult&)> done) {
+                                     mHost.BrowseFileAsync(BrowseFileType::TablatureFile, Tr("engine.openTablature"),
+                                                           std::move(done));
+                                 },
+                                 [this]() -> storage::JsonStore& { return Store(); }, sendToUI, onError});
     mTone3000OAuth = std::make_unique<Tone3000OAuthService>(Tone3000OAuthService::Callbacks{
         [this](std::function<void()> fn) {
             std::weak_ptr<const bool> alive = mAliveForPostedTasks;

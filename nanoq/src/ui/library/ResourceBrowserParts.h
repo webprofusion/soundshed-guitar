@@ -192,8 +192,7 @@ inline std::string GroupMetaLine(const std::vector<std::string>& creators, std::
         }
     }
 
-    const std::string noun = resourceType == "ir" ? Tr("common.ir") : "model";
-    auto text = std::to_string(count) + " " + noun + (count == 1 ? "" : "s");
+    auto text = Tr(resourceType == "ir" ? "tone3000.irs" : "library.modelCount", {{"count", count}});
     return !shared.empty() && !mixed ? Tr("common.by3", {{"shared", shared}, {"value", text}}) : text;
 }
 
@@ -205,7 +204,7 @@ inline std::string Describe(const nlohmann::json& metadata, const std::string& c
 
     if (!creator.empty())
     {
-        parts.push_back("by " + creator);
+        parts.push_back(Tr("common.by", {{"author", creator}}));
     }
 
     if (auto arch = MetaText(metadata, "architectureVersion"); !arch.empty() && arch != "custom")

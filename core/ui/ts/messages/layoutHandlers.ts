@@ -50,7 +50,7 @@ export function onLayoutSaveFailed(payload: IncomingPayload): void {
   const failPayload = payload as { layoutId?: string; message?: string };
   appendLog(`Layout save failed${failPayload.layoutId ? ` (${failPayload.layoutId})` : ""}: ${failPayload.message ?? "unknown error"}`);
   if (!layoutDesigner.handleSaveResult({ layoutId: failPayload.layoutId, ok: false, message: failPayload.message })) {
-    showNotification(tr("layouts.layoutNotSaved", { message: failPayload.message ?? "the engine could not write it" }));
+    showNotification(tr("layouts.layoutNotSaved", { message: failPayload.message ?? tr("layouts.engineCouldNotWriteIt") }));
   }
 }
 
@@ -153,7 +153,8 @@ export function onLayoutExportSaved(payload: IncomingPayload): void {
 }
 
 export function onLayoutExportFailed(payload: IncomingPayload): void {
-  const failPayload = payload as { message?: string };
+  const failPayload = payload as { message?: string; canceled?: boolean };
+  if (failPayload.canceled) return;
   showNotification(failPayload.message ?? tr("layouts.layoutExportFailed"));
   appendLog(`Layout export failed: ${failPayload.message ?? "unknown error"}`);
 }

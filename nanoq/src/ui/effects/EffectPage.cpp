@@ -2964,6 +2964,6 @@ void Shell::OpenEffectPresets()
                          }});
     }
 
-    OpenMenu(type->name + " presets", std::move(items));
+    OpenMenu(Tr("mixer.presets", {{"count", type->name}}), std::move(items));
 }
 } // namespace nanoq::ui

@@ -384,7 +384,7 @@ function renderMatches(): string {
         <li>
           <div class="tone-builder-match-info">
             <span class="tone-builder-match-title">${escapeHtml(match.title)}</span>
-            <span class="tone-builder-muted">${match.kind === "pack" ? trHtml("common.pack") : trHtml("common.preset")}${match.creator ? ` by ${escapeHtml(match.creator)}` : ""}</span>
+            <span class="tone-builder-muted">${match.kind === "pack" ? trHtml("common.pack") : trHtml("common.preset")}${match.creator ? trHtml("common.by4", { username: escapeHtml(match.creator) }) : ""}</span>
             ${match.description ? `<span class="tone-builder-muted tone-builder-match-desc">${escapeHtml(match.description.slice(0, 160))}</span>` : ""}
           </div>
           <div class="tone-builder-match-actions">
@@ -432,7 +432,7 @@ const THINKING_LEVELS: Array<{ id: ThinkingLevel; label: string; hint: string }>
 
 function publishSummary(published: ToneBuilderPublishResult): string {
   if (published.alreadyPublished) return tr("toneBuilder.alreadyPublishedOnToneSharing");
-  return tr("toneBuilder.publishedOnToneSharingAs", { count: published.itemIds.length, packId: published.packId ? " in a pack" : "" });
+  return tr("toneBuilder.publishedOnToneSharingAs", { count: published.itemIds.length, packId: published.packId ? tr("toneBuilder.inAPack") : "" });
 }
 
 /** Most of the demo DI is enough to judge a scene's level, and keeps a pack of scenes quick. */

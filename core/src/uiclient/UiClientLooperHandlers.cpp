@@ -4,9 +4,9 @@
  * messages/looperHandlers.ts use them.
  */
 
+#include "i18n/Strings.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/Looper.h"
-#include "uiclient/Strings.h"
 #include "uiclient/UiClient.h"
 #include "uiclient/UiCommands.h"
 

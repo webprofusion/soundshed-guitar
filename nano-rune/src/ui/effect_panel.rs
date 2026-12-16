@@ -1462,7 +1462,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 let tid_toggle = tone.id.clone();
                 let need_models = tone.models.is_empty();
                 let meta = [
-                    if tone.creator.is_empty() { String::new() } else { format!("by {}", tone.creator) },
+                    if tone.creator.is_empty() { String::new() } else { tr_args("common.by", &[("author", &tone.creator)]) },
                     tone.gear.clone(),
                     if tone.downloads > 0 { tr_args("effects.dls", &[("downloads", &tone.downloads)]) } else { String::new() },
                 ]

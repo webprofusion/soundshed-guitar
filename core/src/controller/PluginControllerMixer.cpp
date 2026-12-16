@@ -13,6 +13,7 @@
 #include "controller/internal/PresetArchiveSupport.h"
 #include "controller/internal/SettingsKeys.h"
 #include "presets/PresetStorage.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 
@@ -119,8 +120,7 @@ bool PluginController::AddActivePresetById(const std::string& presetId)
 
     if (!IsFactoryPresetArchiveLoadingEnabled() && mTrackedFactoryArchivePresetIds.contains(resolvedPresetId))
     {
-        ReportErrorToUI("Cannot add preset to mixer",
-                        "Factory preset archive loading is disabled in Advanced settings");
+        ReportErrorToUI(Tr("engine.cannotAddPresetToMixer"), Tr("engine.factoryPresetArchiveLoadingIs"));
         return false;
     }
 
@@ -155,7 +155,7 @@ bool PluginController::AddActivePresetById(const std::string& presetId)
         return AddActivePreset(*presetOpt, resolvedPresetId, presetOpt->name);
     }
 
-    ReportErrorToUI("Cannot add preset to mixer", "Preset '" + presetId + "' not found");
+    ReportErrorToUI(Tr("engine.cannotAddPresetToMixer"), Tr("engine.presetNotFound3", {{"presetId", presetId}}));
     return false;
 }
 
@@ -176,7 +176,7 @@ bool PluginController::ApplyActivePresetById(const std::string& presetId)
 
     if (!presetOpt)
     {
-        ReportErrorToUI("Cannot load preset", "Preset '" + presetId + "' not found");
+        ReportErrorToUI(Tr("engine.cannotLoadPreset"), Tr("engine.presetNotFound3", {{"presetId", presetId}}));
         return false;
     }
 

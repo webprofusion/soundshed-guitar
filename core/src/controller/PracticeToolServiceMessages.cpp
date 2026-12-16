@@ -12,6 +12,7 @@
 #include "MessageHandlerRegistry.h"
 #include "util/Base64.h"
 #include "util/PathEncoding.h"
+#include "i18n/Strings.h"
 
 namespace guitarfx
 {
@@ -42,7 +43,7 @@ void PracticeToolService::HandleLoadFileRequest(const nlohmann::json& payload)
 
     if (path.empty())
     {
-        mReportError("Unable to load audio file", "No file path provided");
+        mReportError(Tr("engine.unableToLoadAudioFile"), Tr("engine.noFilePathProvided"));
         return;
     }
 
@@ -52,7 +53,7 @@ void PracticeToolService::HandleLoadFileRequest(const nlohmann::json& payload)
 void PracticeToolService::RegisterMessageHandlers(MessageHandlerRegistry& registry)
 {
     registry.Register("browsePracticeToolFile", [this](const nlohmann::json&) {
-        mHost.BrowseFileAsync(BrowseFileType::AudioFile, "Select Backing Track",
+        mHost.BrowseFileAsync(BrowseFileType::AudioFile, Tr("engine.selectBackingTrack"),
                               [this](const BrowseFileResult& result) {
                                   if (!result.success)
                                   {
@@ -78,7 +79,7 @@ void PracticeToolService::RegisterMessageHandlers(MessageHandlerRegistry& regist
 
         if (dataEncoded.empty())
         {
-            mReportError("Unable to load audio file", "Dropped file payload did not include data");
+            mReportError(Tr("engine.unableToLoadAudioFile"), Tr("engine.droppedFilePayloadDidNot"));
             return;
         }
 
@@ -86,7 +87,7 @@ void PracticeToolService::RegisterMessageHandlers(MessageHandlerRegistry& regist
 
         if (decodedBytes.empty())
         {
-            mReportError("Unable to load audio file", "Unable to decode dropped file data");
+            mReportError(Tr("engine.unableToLoadAudioFile"), Tr("engine.unableToDecodeDroppedFile"));
             return;
         }
 

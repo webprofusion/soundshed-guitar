@@ -1,5 +1,6 @@
 #include "resources/CustomEffectLibrary.h"
 #include "util/FileIO.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -134,7 +135,7 @@ std::optional<CustomEffectLibraryEntry> DeserializeCustomEffectLibraryEntry(cons
     {
         if (error)
         {
-            *error = "Entry must be a JSON object";
+            *error = Tr("engine.entryMustBeAJson");
         }
 
         return std::nullopt;
@@ -185,7 +186,7 @@ std::optional<CustomEffectLibraryEntry> DeserializeCustomEffectLibraryEntry(cons
     {
         if (error)
         {
-            *error = "Entry is missing required id/name/baseEffectType/moduleResourceType/moduleResourceId fields";
+            *error = Tr("engine.entryIsMissingRequiredId");
         }
 
         return std::nullopt;

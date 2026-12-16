@@ -4,7 +4,7 @@
 
 #include "uiclient/Looper.h"
 
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "uiclient/UiShared.generated.h"
 
 #include <algorithm>
@@ -78,7 +78,7 @@ std::string LooperTimeText(const LooperState& looper, double positionSec)
 
 std::string LooperBarText(const LooperState& looper)
 {
-    const std::string layers = std::to_string(looper.layerCount) + (looper.layerCount == 1 ? " layer" : " layers");
+    const std::string layers = Tr("looper.layers2", {{"count", looper.layerCount}});
 
     if (looper.bars > 0 && looper.barIndex > 0)
     {

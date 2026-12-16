@@ -493,7 +493,7 @@ void Shell::DeleteLayoutDraft()
         return;
     }
 
-    const auto name = st->draft.value("name", std::string("this layout"));
+    const auto name = st->draft.value("name", std::string(Tr("layouts.thisLayout")));
     OpenConfirm(Tr("common.delete4", {{"name", name}}), Tr("layouts.theLayoutIsRemovedFrom"),
                 Tr("layouts.deleteLayout"), [this] {
                     const auto st = mLayoutEditor;

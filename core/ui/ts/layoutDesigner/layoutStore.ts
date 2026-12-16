@@ -235,7 +235,7 @@ export class LayoutStore {
     this.host.setSaving(false);
 
     if (!result.ok) {
-      showNotification(tr("layouts.layoutNotSaved", { message: result.message || "the engine could not write it" }));
+      showNotification(tr("layouts.layoutNotSaved", { message: result.message || tr("layouts.engineCouldNotWriteIt") }));
       return true;
     }
 
@@ -519,10 +519,10 @@ export class LayoutStore {
       if (prepared.unmatchedControls) {
         notes.push(tr("layouts.controlsDontMatchThisEffect", { count: prepared.unmatchedControls }));
       }
-      showNotification(notes.length ? `Layout imported; ${notes.join(", ")}` : tr("common.layoutImported"));
+      showNotification(notes.length ? tr("layouts.importedWithNotes", { notes: notes.join(", ") }) : tr("common.layoutImported"));
     } catch (err) {
       console.error("[LayoutDesigner] Import failed:", err);
-      showNotification(tr("common.importFailed2", { error: err instanceof Error ? err.message : "unknown error" }));
+      showNotification(tr("common.importFailed2", { error: err instanceof Error ? err.message : tr("common.unknownErrorLower") }));
     }
   }
 

@@ -361,7 +361,7 @@ void Shell::SyncLayoutEditor()
         {
             ShowToast(Tr("layouts.layoutExported"), exp.path, false);
         }
-        else if (exp.message != "Export cancelled")
+        else if (!exp.canceled)
         {
             ShowToast(Tr("common.exportFailed"), exp.message.empty() ? Tr("layouts.couldNotExportLayout") : exp.message,
                       true);
@@ -421,7 +421,7 @@ void Shell::SyncLayoutEditor()
                     detail += " \xC2\xB7 ";
                 }
 
-                detail += std::to_string(imp.skippedImages) + " skipped";
+                detail += Tr("layouts.skipped", {{"count", imp.skippedImages}});
             }
 
             if (prepared.unmatchedControls > 0)
@@ -436,7 +436,7 @@ void Shell::SyncLayoutEditor()
 
             ShowToast(Tr("common.layoutImported"), detail, false);
         }
-        else if (imp.message != "Import cancelled")
+        else if (!imp.canceled)
         {
             ShowToast(Tr("common.importFailed"),
                       imp.message.empty() ? Tr("layouts.couldNotImportLayoutArchive") : imp.message, true);

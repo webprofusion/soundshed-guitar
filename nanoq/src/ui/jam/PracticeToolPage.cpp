@@ -1205,7 +1205,7 @@ Ptr Shell::BuildPracticeTool(float width)
     if (selected != projects.end())
     {
         const auto& p = *selected;
-        hint = p.fileTitle + " \xC2\xB7 " + std::to_string(p.loops.size()) + (p.loops.size() == 1 ? " loop" : " loops");
+        hint = Tr("practice.loops", {{"fileTitle", p.fileTitle}, {"count", p.loops.size()}});
 
         if (!p.youtubeVideoId.empty() && p.filePath.empty())
         {

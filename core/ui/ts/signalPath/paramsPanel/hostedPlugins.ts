@@ -245,7 +245,7 @@ export function bindHostedPluginListControls(node: GraphNode): void {
       removeBtn.addEventListener("click", (event) => {
         event.stopPropagation();
         const resourceId = removeBtn.dataset.resourceId;
-        const resourceName = removeBtn.dataset.resourceName || "this plugin";
+        const resourceName = removeBtn.dataset.resourceName || tr("effects.thisPlugin");
         if (!resourceId) {
           return;
         }

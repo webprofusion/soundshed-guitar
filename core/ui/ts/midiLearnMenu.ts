@@ -282,7 +282,7 @@ function handleMidiLearnChange(armedSlotId: string | null, capture: MidiLearnCap
   }
   if (capture?.slotId === listening.slotId) {
     const scope = listening.presetName ? ` for ${listening.presetName}` : "";
-    const how = listening.toggle ? " as a toggle" : "";
+    const how = listening.toggle ? tr("midi.asAToggle") : "";
     showNotification(tr("midi.mappedTo", { capture: describeMidiMap(capture), label: listening.label, scope, how }));
   }
   if (armedSlotId !== listening.slotId) {

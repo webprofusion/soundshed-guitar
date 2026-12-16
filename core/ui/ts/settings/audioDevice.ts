@@ -187,7 +187,7 @@ export function sampleRateOptions(state: AudioDeviceState): SelectOption[] {
 export function bufferSizeOptions(state: AudioDeviceState): SelectOption[] {
   return withCurrent(state.bufferSizes, state.bufferSize).map((size) => ({
     value: String(size),
-    label: state.sampleRate > 0 ? tr("common.samplesMs", { latencySamples: size, latencyMs: formatMs(size, state.sampleRate) }) : `${size} samples`,
+    label: state.sampleRate > 0 ? tr("common.samplesMs", { latencySamples: size, latencyMs: formatMs(size, state.sampleRate) }) : tr("effects.samples", { latency: size }),
   }));
 }
 

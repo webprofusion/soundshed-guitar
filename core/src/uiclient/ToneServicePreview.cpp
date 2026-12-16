@@ -11,7 +11,7 @@
 #include "uiclient/ToneService.h"
 
 #include "controller/internal/PresetArchiveSupport.h"
-#include "uiclient/Strings.h"
+#include "i18n/Strings.h"
 #include "util/Base64.h"
 #include "util/PathEncoding.h"
 

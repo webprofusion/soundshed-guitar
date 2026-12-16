@@ -510,7 +510,7 @@ function describeSelectedNode(slot: AutomationSlot): string {
   const preset = slot.presetId === uiState.activePresetId ? getActivePresetForRender() : null;
   const graphs = preset ? [preset.graph, ...(preset.scenes ?? []).map((scene) => scene.graph)] : [];
   const node = graphs.map((graph) => graph?.nodes.find((candidate) => candidate.id === nodeId)).find(Boolean);
-  return node ? getNodeDisplayName(node) : `node ${nodeId}`;
+  return node ? getNodeDisplayName(node) : tr("midi.node", { nodeId });
 }
 
 /** The mode picker beside a MIDI mapping. */

@@ -85,7 +85,7 @@ function describeDistance(ms: number): string {
   if (cm < 0.05) {
     return tr("effects.bWhereItWasCaptured");
   }
-  return tr("effects.bCm", { value: cm < 10 ? cm.toFixed(1) : Math.round(cm), value2: ms < 0 ? "closer" : "further away" });
+  return tr("effects.bCm", { value: cm < 10 ? cm.toFixed(1) : Math.round(cm), value2: ms < 0 ? tr("effects.closer") : tr("effects.furtherAway") });
 }
 
 /** One IR's response on its own, for a cab with only that slot filled. */

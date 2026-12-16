@@ -6,8 +6,8 @@
 
 #include "uiclient/LayoutEditing.h"
 
+#include "i18n/Strings.h"
 #include "uiclient/LayoutEditingDetail.h"
-#include "uiclient/Strings.h"
 
 #include <algorithm>
 #include <cmath>

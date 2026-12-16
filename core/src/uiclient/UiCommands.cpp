@@ -7,9 +7,9 @@
 #include "uiclient/VisualizerBackground.h"
 
 #include "dsp/FiniteCheck.h"
+#include "i18n/Strings.h"
 #include "presets/PresetStorage.h"
 #include "presets/PresetTypesJson.h"
-#include "uiclient/Strings.h"
 #include "util/Base64.h"
 #include "util/FileIO.h"
 #include "util/PathEncoding.h"

@@ -152,7 +152,7 @@ void Shell::LoadTones(bool more)
         if (!response.ok)
         {
             mTonesError = Tr("common.loadFailed",
-                             {{"message", (response.error.empty() ? std::string("tone sharing could not be reached")
+                             {{"message", (response.error.empty() ? std::string(Tr("toneSharing.couldNotBeReached"))
                                                                   : response.error)}});
             Mark(kPage);
             return true;
@@ -713,9 +713,8 @@ Ptr Shell::BuildTonesCommunity()
             const auto source = entry.source == "toneSharingApi" ? std::string(Tr("common.toneSharing")) : entry.source;
             const auto presets = entry.presetIds.size();
             details.push_back({source + (when.empty() ? "" : " \xC2\xB7 " + when),
-                               std::to_string(presets) + (presets == 1 ? " preset" : " presets") + " \xC2\xB7 " +
-                                   std::to_string(entry.resourceCount) +
-                                   (entry.resourceCount == 1 ? " resource" : " resources")});
+                               Tr("mixer.presets", {{"count", presets}}) + " \xC2\xB7 " +
+                                   Tr("toneSharing.resourceCount", {{"count", entry.resourceCount}})});
         }
 
         const int columns = std::max(1, static_cast<int>((contentWidth + kCardGap) / (kPackCardWidth + kCardGap)));
@@ -1006,7 +1005,8 @@ void Shell::DeleteMyTone(const tones::Tone& tone)
     const bool pack = tone.IsPack();
     OpenConfirm(
         pack ? Tr("library.deletePack") : Tr("common.deletePreset"),
-        Tr("toneSharing.deleteThisCannotBeUndone", {{"kind", (pack ? "pack" : "preset")}, {"title", tone.title}}),
+        Tr("toneSharing.deleteThisCannotBeUndone",
+           {{"kind", (pack ? Tr("toneSharing.packLower") : Tr("toneSharing.presetLower"))}, {"title", tone.title}}),
         Tr("common.delete"), [this, pack, id = tone.id] {
             mSession.Tones().Delete(
                 pack ? tones::PackPath(id) : tones::ItemPath(id), [this, pack](const tones::Response& r) {
