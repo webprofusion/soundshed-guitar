@@ -31,10 +31,11 @@
 #include <shellapi.h>
 #include <shobjidl.h>
 #ifdef SOUNDSHED_RUNE_WEBVIEW2
-#include <wrl.h>
-#include <WebView2.h>
-#include <WebView2EnvironmentOptions.h>
+#include "Win32YouTubeWebView.h"
 #endif
+#else
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 namespace
@@ -229,7 +230,131 @@ void OpenExternalUrl(const std::string& url)
     ShellExecuteW(nullptr, L"open", w.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 #else
-void OpenExternalUrl(const std::string&) {}
+std::string EscapeAppleScript(const std::string& raw)
+{
+    std::string out;
+    out.reserve(raw.size() + 8);
+    for (char c : raw)
+    {
+        if (c == '"' || c == '\\')
+        {
+            out.push_back('\\');
+        }
+        if (c != '\n' && c != '\r')
+        {
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
+#if defined(__APPLE__)
+std::string RunPosixCapture(const std::vector<std::string>& args)
+{
+    if (args.empty())
+    {
+        return {};
+    }
+    int fds[2]{-1, -1};
+    if (pipe(fds) != 0)
+    {
+        return {};
+    }
+    const pid_t pid = fork();
+    if (pid == 0)
+    {
+        close(fds[0]);
+        dup2(fds[1], STDOUT_FILENO);
+        close(fds[1]);
+        std::vector<char*> argv;
+        argv.reserve(args.size() + 1);
+        for (const auto& a : args)
+        {
+            argv.push_back(const_cast<char*>(a.c_str()));
+        }
+        argv.push_back(nullptr);
+        execv(argv[0], argv.data());
+        _exit(127);
+    }
+    close(fds[1]);
+    std::string out;
+    if (pid > 0)
+    {
+        char buf[512];
+        ssize_t n = 0;
+        while ((n = read(fds[0], buf, sizeof(buf))) > 0)
+        {
+            out.append(buf, static_cast<size_t>(n));
+        }
+        int status = 0;
+        waitpid(pid, &status, 0);
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        {
+            out.clear();
+        }
+    }
+    close(fds[0]);
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
+    {
+        out.pop_back();
+    }
+    return out;
+}
+
+guitarfx::BrowseFileResult RunMacOpenDialog(guitarfx::BrowseFileType type, const std::string& title)
+{
+    guitarfx::BrowseFileResult result;
+    const std::string prompt = EscapeAppleScript(title.empty() ? "Select File" : title);
+    std::string script = (type == guitarfx::BrowseFileType::Folder)
+                             ? ("POSIX path of (choose folder with prompt \"" + prompt + "\")")
+                             : ("POSIX path of (choose file with prompt \"" + prompt + "\")");
+    const std::string chosen = RunPosixCapture({"/usr/bin/osascript", "-e", script});
+    if (!chosen.empty())
+    {
+        result.success = true;
+        result.path = guitarfx::util::PathFromUtf8(chosen);
+    }
+    return result;
+}
+
+guitarfx::BrowseFileResult RunMacSaveDialog(guitarfx::BrowseFileType /*type*/, const std::string& title,
+                                            const std::string& defaultName)
+{
+    guitarfx::BrowseFileResult result;
+    const std::string prompt = EscapeAppleScript(title.empty() ? "Save File" : title);
+    std::string script = "POSIX path of (choose file name with prompt \"" + prompt + "\"";
+    if (!defaultName.empty())
+    {
+        script += " default name \"" + EscapeAppleScript(defaultName) + "\"";
+    }
+    script += ")";
+    const std::string chosen = RunPosixCapture({"/usr/bin/osascript", "-e", script});
+    if (!chosen.empty())
+    {
+        result.success = true;
+        result.path = guitarfx::util::PathFromUtf8(chosen);
+    }
+    return result;
+}
+#endif
+
+void OpenExternalUrl(const std::string& url)
+{
+    if (url.rfind("https://", 0) != 0 && url.rfind("http://", 0) != 0)
+    {
+        return;
+    }
+    const pid_t pid = fork();
+    if (pid == 0)
+    {
+#if defined(__APPLE__)
+        execl("/usr/bin/open", "open", url.c_str(), static_cast<char*>(nullptr));
+#else
+        execlp("xdg-open", "xdg-open", url.c_str(), static_cast<char*>(nullptr));
+#endif
+        _exit(127);
+    }
+}
 #endif
 } // namespace
 
@@ -475,6 +600,15 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
                 Post([cb = std::move(cb), res]() { cb(res); });
             }
         }).detach();
+#elif defined(__APPLE__)
+        auto alive = mAlive;
+        std::thread([this, alive, type, title, cb = std::move(callback)]() mutable {
+            const auto res = RunMacOpenDialog(type, title);
+            if (alive->load(std::memory_order_acquire) && !mStopping.load(std::memory_order_acquire))
+            {
+                Post([cb = std::move(cb), res]() { cb(res); });
+            }
+        }).detach();
 #else
         Post([cb = std::move(callback)] { cb({}); });
 #endif
@@ -491,6 +625,15 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
         auto alive = mAlive;
         std::thread([this, alive, type, title, defaultName, cb = std::move(callback)]() mutable {
             const auto res = RunWin32SaveDialog(type, title, defaultName);
+            if (alive->load(std::memory_order_acquire) && !mStopping.load(std::memory_order_acquire))
+            {
+                Post([cb = std::move(cb), res]() { cb(res); });
+            }
+        }).detach();
+#elif defined(__APPLE__)
+        auto alive = mAlive;
+        std::thread([this, alive, type, title, defaultName, cb = std::move(callback)]() mutable {
+            const auto res = RunMacSaveDialog(type, title, defaultName);
             if (alive->load(std::memory_order_acquire) && !mStopping.load(std::memory_order_acquire))
             {
                 Post([cb = std::move(cb), res]() { cb(res); });
@@ -760,7 +903,8 @@ public:
             {
                 return;
             }
-            mYouTubePlayer = std::make_unique<Win32YouTubeWebView>(host, GetUserDataPath() / "RuneWebView2");
+            mYouTubePlayer = std::make_unique<soundshed::Win32YouTubeWebView>(
+                host, GetUserDataPath() / "RuneWebView2", [](const std::string& u) { OpenExternalUrl(u); }, true);
         }
         mYouTubePlayer->Update(url, x, y, w, h, visible);
 #else
@@ -803,148 +947,7 @@ private:
         return s.found;
     }
 
-    class Win32YouTubeWebView
-    {
-    public:
-        Win32YouTubeWebView(HWND parent, const std::filesystem::path& dataFolder) : mParent(parent)
-        {
-            using Microsoft::WRL::Callback;
-            SetWindowLongPtrW(mParent, GWL_STYLE, GetWindowLongPtrW(mParent, GWL_STYLE) | WS_CLIPCHILDREN);
-            const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-            mUninit = (co == S_OK || co == S_FALSE);
-
-            auto opts = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
-            opts->put_AdditionalBrowserArguments(L"--autoplay-policy=no-user-gesture-required");
-
-            std::error_code ec;
-            std::filesystem::create_directories(dataFolder, ec);
-
-            auto alive = mAlive;
-            const HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
-                nullptr, dataFolder.wstring().c_str(), opts.Get(),
-                Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-                    [this, alive](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
-                        if (!*alive || FAILED(res) || env == nullptr)
-                        {
-                            return S_OK;
-                        }
-                        env->CreateCoreWebView2Controller(
-                            mParent,
-                            Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                                [this, alive](HRESULT made, ICoreWebView2Controller* ctrl) -> HRESULT {
-                                    if (!*alive)
-                                    {
-                                        if (ctrl != nullptr)
-                                            ctrl->Close();
-                                        return S_OK;
-                                    }
-                                    if (FAILED(made) || ctrl == nullptr)
-                                    {
-                                        return S_OK;
-                                    }
-                                    mController = ctrl;
-                                    mController->get_CoreWebView2(&mWebView);
-                                    if (mWebView != nullptr)
-                                    {
-                                        Microsoft::WRL::ComPtr<ICoreWebView2Settings> settings;
-                                        if (SUCCEEDED(mWebView->get_Settings(&settings)) && settings != nullptr)
-                                        {
-                                            settings->put_AreDefaultContextMenusEnabled(FALSE);
-                                            settings->put_AreDevToolsEnabled(FALSE);
-                                            settings->put_IsStatusBarEnabled(FALSE);
-                                        }
-                                        EventRegistrationToken tok{};
-                                        mWebView->add_NewWindowRequested(
-                                            Callback<ICoreWebView2NewWindowRequestedEventHandler>(
-                                                [](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
-                                                    LPWSTR uri = nullptr;
-                                                    if (SUCCEEDED(args->get_Uri(&uri)) && uri != nullptr)
-                                                    {
-                                                        OpenExternalUrl(WideToUtf8(uri));
-                                                        CoTaskMemFree(uri);
-                                                    }
-                                                    args->put_Handled(TRUE);
-                                                    return S_OK;
-                                                })
-                                                .Get(),
-                                            &tok);
-                                    }
-                                    ApplyState();
-                                    return S_OK;
-                                })
-                                .Get());
-                        return S_OK;
-                    })
-                    .Get());
-            (void)hr;
-        }
-
-        ~Win32YouTubeWebView()
-        {
-            *mAlive = false;
-            if (mController != nullptr)
-            {
-                mController->Close();
-                mController.Reset();
-            }
-            mWebView.Reset();
-            if (mUninit)
-            {
-                CoUninitialize();
-            }
-        }
-
-        void Update(const std::string& url, float x, float y, float w, float h, bool visible)
-        {
-            mUrl = url;
-            mX = x;
-            mY = y;
-            mW = w;
-            mH = h;
-            mVisible = visible && !url.empty();
-            ApplyState();
-        }
-
-    private:
-        void ApplyState()
-        {
-            if (mController == nullptr || mWebView == nullptr)
-            {
-                return;
-            }
-            const float dpi = static_cast<float>(GetDpiForWindow(mParent)) / 96.0f;
-            const float scale = dpi > 0.5f ? dpi : 1.0f;
-            RECT bounds{};
-            bounds.left = static_cast<LONG>(mX * scale);
-            bounds.top = static_cast<LONG>(mY * scale);
-            bounds.right = static_cast<LONG>((mX + std::max(1.0f, mW)) * scale);
-            bounds.bottom = static_cast<LONG>((mY + std::max(1.0f, mH)) * scale);
-            mController->put_Bounds(bounds);
-            mController->put_IsVisible(mVisible ? TRUE : FALSE);
-
-            const std::string target = mUrl.empty() ? "about:blank" : mUrl;
-            if (target != mNavigatedUrl)
-            {
-                mNavigatedUrl = target;
-                mWebView->Navigate(Utf8ToWide(target).c_str());
-            }
-        }
-
-        HWND mParent = nullptr;
-        bool mUninit = false;
-        std::shared_ptr<bool> mAlive = std::make_shared<bool>(true);
-        Microsoft::WRL::ComPtr<ICoreWebView2Controller> mController;
-        Microsoft::WRL::ComPtr<ICoreWebView2> mWebView;
-        std::string mUrl;
-        std::string mNavigatedUrl;
-        float mX = 0.0f;
-        float mY = 0.0f;
-        float mW = 360.0f;
-        float mH = 202.0f;
-        bool mVisible = false;
-    };
-
-    std::unique_ptr<Win32YouTubeWebView> mYouTubePlayer;
+    std::unique_ptr<soundshed::Win32YouTubeWebView> mYouTubePlayer;
 #endif
     std::mutex mOutboxMutex;
     std::deque<std::string> mOutbox;

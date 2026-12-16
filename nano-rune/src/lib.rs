@@ -29,6 +29,7 @@ pub fn setup_app(s: &mut AppState, waker: Waker) {
     if let Some(b) = &mut s.proto.bridge {
         b.set_waker(waker);
     }
+    s.proto.send("uiVisibility", serde_json::json!({ "visible": true }));
 }
 
 /// Runs when the engine sends something, on input, and at the latest `poll_interval` after the

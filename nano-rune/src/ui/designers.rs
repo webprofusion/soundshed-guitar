@@ -1,11 +1,13 @@
 #![allow(dead_code)]
 
 use crate::app_state::AppState;
+use crate::layouts::{LayoutOverlay, LayoutTextLabel};
+use crate::model::Page;
 use crate::model_ext::{
-    BlendModelMapping, CompositeExposedParam, CompositeExposedResource,
+    BlendDefinition, BlendModelMapping, CompositeExposedParam, CompositeExposedResource,
 };
 use crate::theme::{Theme, argb, set_alpha};
-use crate::ui::widgets::{ButtonLook, icon_el, skinned_button, toggle_switch};
+use crate::ui::widgets::{ButtonLook, h_slider, icon_el, skinned_button, toggle_switch};
 use rune::{Color, Cursor, Drag, El, Phase, ScrollSpec, SurfaceFit, TextEdit, Tx, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
@@ -72,11 +74,27 @@ pub fn open_layout_designer_for(
                     .find_map(|b| if b.bg_type == "color" && !b.value.is_empty() { Some(b.value.as_str()) } else { None })
                     .unwrap_or("#181B22"),
             );
+            s.layout_designer_bg_grad = TextEdit::new(
+                l.backgrounds
+                    .iter()
+                    .find_map(|b| if b.bg_type == "gradient" && !b.value.is_empty() { Some(b.value.as_str()) } else { None })
+                    .unwrap_or(""),
+            );
             s.layout_designer_controls = l
                 .controls
                 .iter()
                 .map(|c| (c.param_key.clone(), c.x, c.y, c.control_type.clone()))
                 .collect();
+            s.layout_designer_overlays = l.overlays.clone();
+            s.layout_designer_text_labels = l.text_labels.clone();
+            s.layout_designer_shadow_enabled = l.control_shadow.as_ref().is_some_and(|sh| sh.enabled);
+            s.layout_designer_scaling_mode = l.scaling.mode.clone();
+            s.layout_designer_preview = false;
+            s.layout_designer_zoom = 1.0;
+            s.layout_designer_selected_kind = "control".to_string();
+            s.layout_designer_img_picker_open = false;
+            s.layout_designer_saving = false;
+            s.layout_designer_save_error.clear();
             s.layout_designer_base_json = if l.raw_json.is_object() { Some(l.raw_json.clone()) } else { None };
             s.layout_designer_open = true;
             s.proto.send("requestLayoutImages", json!({}));
@@ -97,9 +115,20 @@ pub fn open_layout_designer_for(
     s.layout_designer_w = 560.0;
     s.layout_designer_h = 300.0;
     s.layout_designer_bg_hex = TextEdit::new("#181B22");
+    s.layout_designer_bg_grad = TextEdit::new("");
     s.layout_designer_bg_image_id.clear();
     s.layout_designer_use_default = false;
+    s.layout_designer_preview = false;
+    s.layout_designer_zoom = 1.0;
+    s.layout_designer_shadow_enabled = false;
+    s.layout_designer_scaling_mode = "fit-width".to_string();
     s.layout_designer_controls.clear();
+    s.layout_designer_overlays.clear();
+    s.layout_designer_text_labels.clear();
+    s.layout_designer_selected_kind = "control".to_string();
+    s.layout_designer_img_picker_open = false;
+    s.layout_designer_saving = false;
+    s.layout_designer_save_error.clear();
 
     if let Some(info) = s.client.find_effect_type(effect_type) {
         for (i, p) in info.parameters.iter().filter(|p| !p.advanced).take(10).enumerate() {
@@ -131,6 +160,8 @@ pub fn open_composite_editor_for_active(s: &mut AppState, existing_id: &str) {
         s.composite_editor_name = TextEdit::new(&comp.name);
         s.composite_editor_category = comp.category;
         s.composite_editor_desc = TextEdit::new(&comp.description);
+        s.composite_editor_author = TextEdit::new(&comp.author);
+        s.composite_editor_tags = TextEdit::new(&comp.tags.join(", "));
         s.composite_editor_params = comp.exposed_params;
         s.composite_editor_resources = comp.exposed_resources;
     } else {
@@ -138,9 +169,13 @@ pub fn open_composite_editor_for_active(s: &mut AppState, existing_id: &str) {
         s.composite_editor_name = TextEdit::new(&format!("{title} Composite"));
         s.composite_editor_category = "channel".to_string();
         s.composite_editor_desc = TextEdit::new("");
+        s.composite_editor_author = TextEdit::new("");
+        s.composite_editor_tags = TextEdit::new("");
         s.composite_editor_params.clear();
         s.composite_editor_resources.clear();
     }
+    s.composite_editor_selected_param = None;
+    s.composite_editor_selected_res = None;
     s.composite_editor_open = true;
 }
 
@@ -176,117 +211,299 @@ fn auto_parse_param_tokens(name: &str) -> Vec<(String, f64)> {
     out
 }
 
+fn detect_voicing_groups(mappings: &[BlendModelMapping]) -> std::collections::BTreeMap<String, Vec<BlendModelMapping>> {
+    let keywords = ["clean", "crunch", "lead", "high", "low", "bright", "dark", "rhythm", "od", "boost"];
+    let mut groups: std::collections::BTreeMap<String, Vec<BlendModelMapping>> = std::collections::BTreeMap::new();
+    for m in mappings {
+        let lower = m.name.to_lowercase();
+        let found = keywords
+            .iter()
+            .find(|&&kw| lower.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == kw))
+            .copied()
+            .unwrap_or("default");
+        groups.entry(found.to_string()).or_default().push(m.clone());
+    }
+    groups
+}
+
+fn export_blend_as_namz(s: &mut AppState) {
+    let mut b = s.blend_editor_draft.clone();
+    b.name = s.blend_editor_name.text.trim().to_string();
+    if b.name.is_empty() {
+        b.name = "blend".to_string();
+    }
+    let mut res_meta = Vec::new();
+    let mut res_files: Vec<(String, Vec<u8>)> = Vec::new();
+    for m in &b.model_mappings {
+        if let Some(lr) = s.client.find_library_resource("nam", &m.resource_id) {
+            let fname = std::path::Path::new(&lr.file_path)
+                .file_name()
+                .and_then(|x| x.to_str())
+                .unwrap_or("model.nam")
+                .to_string();
+            res_meta.push(json!({
+                "id": lr.id,
+                "name": lr.name,
+                "fileName": fname,
+                "hash": lr.content_hash,
+                "category": lr.category,
+            }));
+            if !lr.file_path.is_empty() {
+                if let Ok(bytes) = std::fs::read(&lr.file_path) {
+                    res_files.push((format!("resources/{fname}"), bytes));
+                }
+            }
+        }
+    }
+    let mappings_json: Vec<serde_json::Value> = b
+        .model_mappings
+        .iter()
+        .map(|m| {
+            json!({
+                "resourceId": m.resource_id,
+                "name": m.name,
+                "parameterId": m.parameter_id,
+                "parameterValue": m.parameter_value,
+                "parameters": m.parameters,
+                "levelTrimDb": m.level_trim_db,
+            })
+        })
+        .collect();
+    let doc = json!({
+        "formatVersion": 1,
+        "blend": {
+            "id": b.id,
+            "name": b.name,
+            "mode": b.mode,
+            "axis": b.axis,
+            "modelMappings": mappings_json,
+        },
+        "resources": res_meta,
+    });
+    let doc_bytes = serde_json::to_vec_pretty(&doc).unwrap_or_default();
+    let mut entries: Vec<(&str, &[u8])> = Vec::with_capacity(1 + res_files.len());
+    entries.push(("blend.json", &doc_bytes));
+    for (p, data) in &res_files {
+        entries.push((p.as_str(), data.as_slice()));
+    }
+    let zip_bytes = crate::protocol_ext::write_namz_archive(&entries);
+    let safe_name: String = b
+        .name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    s.proto.save_blend_archive(&format!("{safe_name}.namz"), &zip_bytes);
+}
+
 pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     if !s.blend_editor_open {
         return el();
     }
     let draft = &s.blend_editor_draft;
+    let is_sweep = draft.axis.eq_ignore_ascii_case("sweep");
 
-    let active_axis = if s.blend_new_param_key.is_empty() {
-        "gain".to_string()
+    // Columns active in the multi-column matrix table
+    let mut cols: Vec<String> = if is_sweep {
+        vec!["blend".to_string()]
     } else {
-        s.blend_new_param_key.clone()
+        let mut c = s.blend_editor_columns.clone();
+        for m in &draft.model_mappings {
+            for k in m.parameters.keys() {
+                if !c.contains(k) {
+                    c.push(k.clone());
+                }
+            }
+        }
+        if c.is_empty() {
+            c.push("gain".to_string());
+        }
+        c
     };
-    let mut axis_row = row().w_full().gap(4.0).center_y().wrap()
-        .child(text("EDIT AXIS:").font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.modal_text_muted()));
-    for spec in &s.assets.shared.blend_param_specs {
-        let ax = spec.id.clone();
-        let on = active_axis == ax;
-        axis_row = axis_row.child(skinned_button(
-            &format!("be/ax/{ax}"),
-            theme,
-            &s.assets,
-            if on { ButtonLook::Active } else { ButtonLook::Tool },
-            None,
-            Some(&spec.label),
-            None,
-            20.0,
-            9.0,
-            false,
-            move |s| s.blend_new_param_key = ax.clone(),
-        ));
+    if cols.len() > 6 {
+        cols.truncate(6);
     }
 
-    let mapping_len = draft.model_mappings.len();
-    let mut mapped_col = col().w_full().gap(6.0);
-    for (idx, m) in draft.model_mappings.iter().enumerate() {
-        let ax_v = m
-            .parameters
-            .get(&active_axis)
-            .copied()
-            .unwrap_or(if active_axis == "gain" { m.parameter_value } else { 0.5 });
-        let trim_v = m.level_trim_db;
-        let ax_d = active_axis.clone();
-        let ax_u = active_axis.clone();
-        let all_axes: String = m
-            .parameters
-            .iter()
-            .map(|(k, v)| format!("{k}:{:.1}", v * 10.0))
-            .collect::<Vec<_>>()
-            .join(" ");
-        mapped_col = mapped_col.child(
-            row()
-                .key(format!("be/m/{idx}"))
-                .w_full()
-                .px(8.0)
-                .py(6.0)
-                .gap(6.0)
-                .center_y()
-                .radius(6.0)
-                .fill(theme.modal_bg_raised())
-                .border(1.0, theme.modal_border())
-                .child(skinned_button(&format!("be/up/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("↑"), Some(18.0), 20.0, 9.0, idx == 0, move |s| {
-                    if idx > 0 && idx < s.blend_editor_draft.model_mappings.len() {
-                        s.blend_editor_draft.model_mappings.swap(idx, idx - 1);
+    let mut axis_row = row().w_full().gap(4.0).center_y().wrap()
+        .child(text(if is_sweep { "SWEEP ORDER:" } else { "COLUMNS:" }).font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.modal_text_muted()));
+    if !is_sweep {
+        for spec in &s.assets.shared.blend_param_specs {
+            let ax = spec.id.clone();
+            let on = cols.contains(&ax);
+            axis_row = axis_row.child(skinned_button(
+                &format!("be/ax/{ax}"),
+                theme,
+                &s.assets,
+                if on { ButtonLook::Active } else { ButtonLook::Tool },
+                None,
+                Some(&if on { format!("{} ×", spec.label) } else { format!("+ {}", spec.label) }),
+                None,
+                20.0,
+                9.0,
+                false,
+                move |s| {
+                    if let Some(pos) = s.blend_editor_columns.iter().position(|x| x == &ax) {
+                        if s.blend_editor_columns.len() > 1 {
+                            s.blend_editor_columns.remove(pos);
+                            for mm in &mut s.blend_editor_draft.model_mappings {
+                                mm.parameters.remove(&ax);
+                            }
+                        }
+                    } else {
+                        s.blend_editor_columns.push(ax.clone());
+                        s.blend_new_param_key = ax.clone();
+                        for mm in &mut s.blend_editor_draft.model_mappings {
+                            mm.parameters.entry(ax.clone()).or_insert(0.5);
+                        }
                     }
-                }))
-                .child(skinned_button(&format!("be/dn/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("↓"), Some(18.0), 20.0, 9.0, idx + 1 >= mapping_len, move |s| {
-                    if idx + 1 < s.blend_editor_draft.model_mappings.len() {
-                        s.blend_editor_draft.model_mappings.swap(idx, idx + 1);
-                    }
-                }))
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(1.0)
-                        .child(text(m.name.as_str()).font(theme.ui_font(11.0, 600.0)).color(theme.modal_text()).truncate())
-                        .child(text(all_axes).font(theme.ui_font(8.5, 400.0)).color(theme.modal_text_muted()).truncate()),
-                )
-                .child(text(format!("{active_axis}: {:.1}", ax_v * 10.0)).font(theme.ui_font(9.5, 600.0)).color(theme.accent()))
-                .child(skinned_button(&format!("be/v-/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("-"), Some(20.0), 20.0, 10.0, false, move |s| {
-                    if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
-                        let cur = mm.parameters.get(&ax_d).copied().unwrap_or(mm.parameter_value);
-                        let nv = (cur - 0.1).clamp(0.0, 1.0);
-                        if ax_d == "gain" { mm.parameter_value = nv; }
-                        mm.parameters.insert(ax_d.clone(), nv);
-                    }
-                }))
-                .child(skinned_button(&format!("be/v+/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(20.0), 20.0, 10.0, false, move |s| {
-                    if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
-                        let cur = mm.parameters.get(&ax_u).copied().unwrap_or(mm.parameter_value);
-                        let nv = (cur + 0.1).clamp(0.0, 1.0);
-                        if ax_u == "gain" { mm.parameter_value = nv; }
-                        mm.parameters.insert(ax_u.clone(), nv);
-                    }
-                }))
-                .child(text(format!("Trim: {trim_v:+.1} dB")).font(theme.ui_font(9.5, 500.0)).color(theme.modal_text_secondary()))
-                .child(skinned_button(&format!("be/t-/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("-"), Some(20.0), 20.0, 10.0, false, move |s| {
-                    if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
-                        mm.level_trim_db = (mm.level_trim_db - 0.5).clamp(-24.0, 24.0);
-                    }
-                }))
-                .child(skinned_button(&format!("be/t+/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(20.0), 20.0, 10.0, false, move |s| {
-                    if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
-                        mm.level_trim_db = (mm.level_trim_db + 0.5).clamp(-24.0, 24.0);
-                    }
-                }))
-                .child(skinned_button(&format!("be/rm/{idx}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(20.0), 20.0, 10.0, false, move |s| {
-                    if idx < s.blend_editor_draft.model_mappings.len() {
-                        s.blend_editor_draft.model_mappings.remove(idx);
-                    }
-                })),
+                },
+            ));
+        }
+    } else {
+        axis_row = axis_row.child(
+            text("Models are interpolated in top-to-bottom sweep order across a single 0–10 Sweep knob.")
+                .font(theme.ui_font(10.0, 400.0))
+                .color(theme.modal_text_muted()),
         );
+    }
+
+    // Inline live warnings + Split by voicing detection
+    let mut inline_warns: Vec<String> = Vec::new();
+    if draft.model_mappings.len() < 2 {
+        inline_warns.push("Add at least 2 models to create a blend.".to_string());
+    }
+    if !is_sweep && draft.model_mappings.len() >= 2 {
+        let mut seen_coords: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut dup_found = false;
+        for m in &draft.model_mappings {
+            let key: String = cols
+                .iter()
+                .map(|c| format!("{:.2}", m.parameters.get(c).copied().unwrap_or(m.parameter_value)))
+                .collect::<Vec<_>>()
+                .join("|");
+            if !seen_coords.insert(key) {
+                dup_found = true;
+            }
+        }
+        if dup_found {
+            inline_warns.push("Two or more models share identical coordinates — adjust values or click Auto-Fill.".to_string());
+        }
+    }
+    let voicing_groups = detect_voicing_groups(&draft.model_mappings);
+    let can_split_voicing = voicing_groups.len() >= 2 && voicing_groups.values().filter(|v| v.len() >= 2).count() >= 1;
+
+    // Matrix header + per-model rows
+    let mapping_len = draft.model_mappings.len();
+    let mut header_r = row()
+        .w_full()
+        .px(8.0)
+        .py(3.0)
+        .gap(6.0)
+        .center_y()
+        .child(text("MODEL").font(theme.ui_font(8.5, 700.0)).color(theme.modal_text_muted()).grow(1.0));
+    for c_key in &cols {
+        header_r = header_r.child(
+            text(c_key.to_uppercase())
+                .font(theme.ui_font(8.5, 700.0))
+                .color(theme.accent())
+                .w(78.0),
+        );
+    }
+    header_r = header_r
+        .child(text("TRIM (dB)").font(theme.ui_font(8.5, 700.0)).color(theme.modal_text_muted()).w(86.0))
+        .child(el().w(24.0));
+
+    let mut mapped_col = col().w_full().gap(4.0).child(header_r);
+    for (idx, m) in draft.model_mappings.iter().enumerate() {
+        let trim_v = m.level_trim_db;
+        let mut r_el = row()
+            .key(format!("be/m/{idx}"))
+            .w_full()
+            .px(8.0)
+            .py(5.0)
+            .gap(6.0)
+            .center_y()
+            .radius(6.0)
+            .fill(theme.modal_bg_raised())
+            .border(1.0, theme.modal_border())
+            .child(skinned_button(&format!("be/up/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("↑"), Some(18.0), 20.0, 9.0, idx == 0, move |s| {
+                if idx > 0 && idx < s.blend_editor_draft.model_mappings.len() {
+                    s.blend_editor_draft.model_mappings.swap(idx, idx - 1);
+                }
+            }))
+            .child(skinned_button(&format!("be/dn/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("↓"), Some(18.0), 20.0, 9.0, idx + 1 >= mapping_len, move |s| {
+                if idx + 1 < s.blend_editor_draft.model_mappings.len() {
+                    s.blend_editor_draft.model_mappings.swap(idx, idx + 1);
+                }
+            }))
+            .child(text(m.name.as_str()).font(theme.ui_font(11.0, 600.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0));
+
+        for c_key in &cols {
+            let v = if is_sweep {
+                if mapping_len > 1 { idx as f64 / (mapping_len - 1) as f64 } else { 0.5 }
+            } else {
+                m.parameters
+                    .get(c_key)
+                    .copied()
+                    .unwrap_or(if c_key == "gain" { m.parameter_value } else { 0.5 })
+            };
+            let ck_d = c_key.clone();
+            let ck_u = c_key.clone();
+            r_el = r_el.child(
+                row()
+                    .w(78.0)
+                    .gap(2.0)
+                    .center_y()
+                    .child(if is_sweep {
+                        text(format!("{:.1}", v * 10.0)).font(theme.ui_font(10.0, 600.0)).color(theme.accent())
+                    } else {
+                        row()
+                            .gap(2.0)
+                            .center_y()
+                            .child(skinned_button(&format!("be/v-/{idx}/{c_key}"), theme, &s.assets, ButtonLook::Tool, None, Some("-"), Some(18.0), 18.0, 9.0, false, move |s| {
+                                if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
+                                    let cur = mm.parameters.get(&ck_d).copied().unwrap_or(mm.parameter_value);
+                                    let nv = ((cur - 0.05).clamp(0.0, 1.0) * 100.0).round() / 100.0;
+                                    if ck_d == "gain" { mm.parameter_value = nv; }
+                                    mm.parameters.insert(ck_d.clone(), nv);
+                                }
+                            }))
+                            .child(text(format!("{:.1}", v * 10.0)).font(theme.ui_font(10.0, 600.0)).color(theme.accent()).w(26.0))
+                            .child(skinned_button(&format!("be/v+/{idx}/{c_key}"), theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(18.0), 18.0, 9.0, false, move |s| {
+                                if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
+                                    let cur = mm.parameters.get(&ck_u).copied().unwrap_or(mm.parameter_value);
+                                    let nv = ((cur + 0.05).clamp(0.0, 1.0) * 100.0).round() / 100.0;
+                                    if ck_u == "gain" { mm.parameter_value = nv; }
+                                    mm.parameters.insert(ck_u.clone(), nv);
+                                }
+                            }))
+                    }),
+            );
+        }
+
+        r_el = r_el
+            .child(
+                row()
+                    .w(86.0)
+                    .gap(2.0)
+                    .center_y()
+                    .child(skinned_button(&format!("be/t-/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("-"), Some(18.0), 18.0, 9.0, false, move |s| {
+                        if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
+                            mm.level_trim_db = (mm.level_trim_db - 0.5).clamp(-24.0, 24.0);
+                        }
+                    }))
+                    .child(text(format!("{trim_v:+.1}")).font(theme.ui_font(9.5, 500.0)).color(theme.modal_text_secondary()).w(36.0))
+                    .child(skinned_button(&format!("be/t+/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(18.0), 18.0, 9.0, false, move |s| {
+                        if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
+                            mm.level_trim_db = (mm.level_trim_db + 0.5).clamp(-24.0, 24.0);
+                        }
+                    })),
+            )
+            .child(skinned_button(&format!("be/rm/{idx}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(20.0), 20.0, 10.0, false, move |s| {
+                if idx < s.blend_editor_draft.model_mappings.len() {
+                    s.blend_editor_draft.model_mappings.remove(idx);
+                }
+            }));
+        mapped_col = mapped_col.child(r_el);
     }
     if draft.model_mappings.is_empty() {
         mapped_col = mapped_col.child(
@@ -296,18 +513,104 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    // Searchable NAM library list to add models (full library, no 40-item cap)
+    // Live Try Audition Strip (preview blend weights & send live node params if active node uses this blend)
+    let try_strip = if s.blend_editor_try_active && !draft.model_mappings.is_empty() {
+        let mut sliders = row().w_full().gap(10.0).wrap().center_y();
+        for c_key in &cols {
+            let tv = s.blend_editor_try_values.get(c_key).copied().unwrap_or(0.5);
+            let ck = c_key.clone();
+            sliders = sliders.child(
+                row().gap(6.0).center_y()
+                    .child(text(format!("{}: {:.1}", c_key.to_uppercase(), tv * 10.0)).font(theme.ui_font(9.5, 700.0)).color(theme.accent()))
+                    .child(h_slider(&format!("be/try/{c_key}"), theme, 110.0, tv.clamp(0.0, 1.0) as f32, 0.5, move |s, n| {
+                        s.blend_editor_try_values.insert(ck.clone(), n as f64);
+                        if let Some(p) = &s.client.active_preset {
+                            if let Some(node) = p.graph.nodes.iter().find(|nd| nd.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_AMP_NAM_BLEND)) {
+                                let nid = node.id.clone();
+                                s.proto.set_node_param(&mut s.client, &nid, &ck, n as f64);
+                            }
+                        }
+                    })),
+            );
+        }
+        // Compute inverse-distance blend weights readout
+        let mut weights: Vec<(String, f64)> = draft
+            .model_mappings
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let d2: f64 = cols
+                    .iter()
+                    .map(|c| {
+                        let tv = s.blend_editor_try_values.get(c).copied().unwrap_or(0.5);
+                        let mv = if is_sweep {
+                            if mapping_len > 1 { i as f64 / (mapping_len - 1) as f64 } else { 0.5 }
+                        } else {
+                            m.parameters.get(c).copied().unwrap_or(m.parameter_value)
+                        };
+                        (tv - mv).powi(2)
+                    })
+                    .sum();
+                let w = if draft.mode == "snap" {
+                    if d2 < 1e-6 { 1e6 } else { 1.0 / (d2 + 1e-6) }
+                } else {
+                    1.0 / (d2.sqrt() + 0.05)
+                };
+                (m.name.clone(), w)
+            })
+            .collect();
+        let wsum: f64 = weights.iter().map(|(_, w)| *w).sum::<f64>().max(1e-9);
+        weights.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        let top_mix: String = weights
+            .iter()
+            .take(3)
+            .map(|(nm, w)| format!("{nm}: {:.0}%", (w / wsum) * 100.0))
+            .collect::<Vec<_>>()
+            .join("  ·  ");
+        col()
+            .w_full()
+            .px(10.0)
+            .py(7.0)
+            .gap(6.0)
+            .radius(6.0)
+            .fill(theme.accent_tint())
+            .border(1.0, set_alpha(theme.accent(), 0.45))
+            .child(sliders)
+            .child(text(format!("Active mix: {top_mix}")).font(theme.ui_font(9.5, 500.0)).color(theme.modal_text_secondary()).truncate())
+    } else {
+        el()
+    };
+
+    // Pack filter options + searchable NAM library list
     let q = s.blend_editor_search.text.trim().to_lowercase();
+    let pack_filter = s.blend_editor_pack_filter.clone();
+    let mut packs: Vec<String> = Vec::new();
+    let mut filtered_nams: Vec<(String, String)> = Vec::new();
     let mut nam_list = col().w_full().gap(3.0);
     if let Some(nams) = s.client.resources.get("nam") {
         for r in nams {
-            if !q.is_empty() && !r.name.to_lowercase().contains(&q) && !r.gear.to_lowercase().contains(&q) {
+            let folder = std::path::Path::new(&r.file_path)
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string();
+            if !folder.is_empty() && !packs.contains(&folder) {
+                packs.push(folder.clone());
+            }
+            if !pack_filter.is_empty() && !folder.eq_ignore_ascii_case(&pack_filter) {
+                continue;
+            }
+            if !q.is_empty() && !r.name.to_lowercase().contains(&q) && !r.gear.to_lowercase().contains(&q) && !folder.to_lowercase().contains(&q) {
                 continue;
             }
             let already = draft.model_mappings.iter().any(|m| m.resource_id == r.id);
+            if !already {
+                filtered_nams.push((r.id.clone(), r.name.clone()));
+            }
             let rid = r.id.clone();
             let rname = r.name.clone();
-            let ax_add = active_axis.clone();
+            let ax_add = cols.first().cloned().unwrap_or_else(|| "gain".to_string());
             nam_list = nam_list.child(
                 row()
                     .key(format!("be/add/{}", r.id))
@@ -319,6 +622,11 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .radius(5.0)
                     .fill(theme.input())
                     .child(text(r.name.as_str()).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
+                    .child(if !folder.is_empty() {
+                        text(folder).font(theme.ui_font(9.0, 400.0)).color(theme.modal_text_muted())
+                    } else {
+                        el()
+                    })
                     .child(skinned_button(&format!("be/addb/{}", r.id), theme, &s.assets, if already { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-plus"), Some(if already { "Added" } else { "Add" }), None, 22.0, 9.5, already, move |s| {
                         let parsed = auto_parse_param_tokens(&rname);
                         let mut params = std::collections::BTreeMap::new();
@@ -326,6 +634,9 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         for (k, v) in parsed {
                             if k == "gain" {
                                 pval = v;
+                            }
+                            if !s.blend_editor_columns.contains(&k) {
+                                s.blend_editor_columns.push(k.clone());
                             }
                             params.insert(k, v);
                         }
@@ -344,6 +655,21 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
             );
         }
     }
+    packs.sort();
+    let mut pack_chips = row().w_full().gap(4.0).wrap().center_y();
+    if !packs.is_empty() {
+        pack_chips = pack_chips.child(skinned_button("be/pk/all", theme, &s.assets, if pack_filter.is_empty() { ButtonLook::Active } else { ButtonLook::Tool }, None, Some("All Folders"), None, 20.0, 9.0, false, |s| {
+            s.blend_editor_pack_filter.clear();
+        }));
+        for pk in packs.iter().take(8) {
+            let p_c = pk.clone();
+            let active = pack_filter.eq_ignore_ascii_case(pk);
+            pack_chips = pack_chips.child(skinned_button(&format!("be/pk/{pk}"), theme, &s.assets, if active { ButtonLook::Active } else { ButtonLook::Tool }, None, Some(pk.as_str()), None, 20.0, 9.0, false, move |s| {
+                s.blend_editor_pack_filter = p_c.clone();
+            }));
+        }
+    }
+
     let existing_blend_id = s
         .client
         .ext
@@ -354,10 +680,10 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("blend-ed/card")
-        .w(680.0)
-        .max_h((s.viewport[1] - 48.0).max(400.0))
+        .w(780.0)
+        .max_h((s.viewport[1] - 40.0).max(440.0))
         .padding(18.0)
-        .gap(10.0)
+        .gap(9.0)
         .radius(12.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
@@ -370,6 +696,12 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .child(text("NAM Blend Editor").font(theme.title_font(15.0)).color(theme.modal_text()))
                 .child(spacer())
+                .child(skinned_button("be/try-tog", theme, &s.assets, if s.blend_editor_try_active { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-play"), Some("Try Blend"), None, 24.0, 10.0, draft.model_mappings.is_empty(), |s| {
+                    s.blend_editor_try_active = !s.blend_editor_try_active;
+                }))
+                .child(skinned_button("be/export-namz", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Export .namz"), None, 24.0, 10.0, draft.model_mappings.is_empty(), |s| {
+                    export_blend_as_namz(s);
+                }))
                 .child(skinned_button("be/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
                     s.blend_editor_open = false;
                 })),
@@ -377,10 +709,11 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             row()
                 .w_full()
-                .gap(8.0)
+                .gap(6.0)
                 .center_y()
+                .wrap()
                 .child(
-                    row().grow(1.0).h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                    row().grow(1.0).min_w(180.0).h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
                         text_input(&s.blend_editor_name, theme.ui_font(12.0, 600.0))
                             .label("Blend name")
                             .color(theme.modal_text())
@@ -389,6 +722,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .on_edit(|s: &mut AppState| &mut s.blend_editor_name),
                     ),
                 )
+                .child(skinned_button("be/axis-p", theme, &s.assets, if !is_sweep { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Parameters"), None, 26.0, 10.0, false, |s| s.blend_editor_draft.axis = "params".to_string()))
+                .child(skinned_button("be/axis-s", theme, &s.assets, if is_sweep { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Sweep"), None, 26.0, 10.0, false, |s| s.blend_editor_draft.axis = "sweep".to_string()))
                 .child(skinned_button("be/mode-i", theme, &s.assets, if draft.mode == "interpolate" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Interpolate"), None, 26.0, 10.0, false, |s| s.blend_editor_draft.mode = "interpolate".to_string()))
                 .child(skinned_button("be/mode-s", theme, &s.assets, if draft.mode == "snap" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Snap"), None, 26.0, 10.0, false, |s| s.blend_editor_draft.mode = "snap".to_string()))
                 .child(skinned_button("be/match-lvl", theme, &s.assets, ButtonLook::Edged, None, Some("Match Levels"), None, 26.0, 10.0, draft.model_mappings.len() < 2, |s| {
@@ -406,6 +741,9 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         if !parsed.is_empty() {
                             for (k, v) in parsed {
                                 if k == "gain" { m.parameter_value = v; }
+                                if !s.blend_editor_columns.contains(&k) {
+                                    s.blend_editor_columns.push(k.clone());
+                                }
                                 m.parameters.insert(k, v);
                             }
                         } else {
@@ -417,6 +755,54 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 })),
         )
         .child(axis_row)
+        .child(try_strip)
+        .child(if !inline_warns.is_empty() || can_split_voicing {
+            let mut wrow = row()
+                .w_full()
+                .px(8.0)
+                .py(5.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(set_alpha(theme.warning(), 0.14))
+                .border(1.0, set_alpha(theme.warning(), 0.45));
+            let msg = if !inline_warns.is_empty() {
+                inline_warns.join(" · ")
+            } else {
+                format!("Detected {} voicing groups ({}) — you can split them into separate blends.", voicing_groups.len(), voicing_groups.keys().cloned().collect::<Vec<_>>().join(", "))
+            };
+            wrow = wrow.child(text(msg).font(theme.ui_font(10.0, 600.0)).color(theme.warning()).grow(1.0).min_w(0.0).wrap());
+            if can_split_voicing {
+                let groups_c = voicing_groups.clone();
+                let base_name = s.blend_editor_name.text.trim().to_string();
+                let mode_c = draft.mode.clone();
+                let axis_c = draft.axis.clone();
+                wrow = wrow.child(skinned_button("be/split-voice", theme, &s.assets, ButtonLook::Edged, None, Some("Split by Voicing"), None, 22.0, 9.5, false, move |s| {
+                    let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(1);
+                    let mut created = 0usize;
+                    for (voicing, list) in &groups_c {
+                        if list.len() < 2 {
+                            continue;
+                        }
+                        let b = BlendDefinition {
+                            id: format!("blend-{ts}-{voicing}"),
+                            name: format!("{} ({})", if base_name.is_empty() { "Blend" } else { base_name.as_str() }, voicing),
+                            mode: mode_c.clone(),
+                            axis: axis_c.clone(),
+                            model_mappings: list.clone(),
+                            factory: false,
+                            ..Default::default()
+                        };
+                        s.proto.save_blend_definition(&b);
+                        created += 1;
+                    }
+                    s.client.set_toast(format!("Split into {created} voicing blend(s)"));
+                }));
+            }
+            wrow
+        } else {
+            el()
+        })
         .child(if let Some(bt) = &s.client.ext.blend_tool_result {
             let act = bt.get("action").and_then(|v| v.as_str()).unwrap_or("");
             if act == "matchLevels" {
@@ -461,30 +847,78 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
             el()
         })
         .child(text(format!("MAPPED MODELS ({})", draft.model_mappings.len())).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-        .child(col().w_full().max_h(180.0).scroll(ScrollSpec::default()).child(mapped_col))
+        .child(col().w_full().max_h(190.0).scroll(ScrollSpec::default()).child(mapped_col))
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(
             row()
                 .w_full()
-                .h(28.0)
-                .px(8.0)
                 .gap(6.0)
                 .center_y()
-                .radius(6.0)
-                .fill(theme.input())
-                .border(1.0, theme.modal_border())
-                .child(icon_el(&s.assets, "ui-search", 12.0, theme.modal_text_muted()))
                 .child(
-                    text_input(&s.blend_editor_search, theme.ui_font(11.5, 400.0))
-                        .label("Search NAM models to add")
-                        .placeholder("Search NAM library to add models…", theme.modal_text_muted())
-                        .color(theme.modal_text())
+                    row()
                         .grow(1.0)
                         .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.blend_editor_search),
-                ),
+                        .h(28.0)
+                        .px(8.0)
+                        .gap(6.0)
+                        .center_y()
+                        .radius(6.0)
+                        .fill(theme.input())
+                        .border(1.0, theme.modal_border())
+                        .child(icon_el(&s.assets, "ui-search", 12.0, theme.modal_text_muted()))
+                        .child(
+                            text_input(&s.blend_editor_search, theme.ui_font(11.5, 400.0))
+                                .label("Search NAM models to add")
+                                .placeholder("Search NAM library to add models…", theme.modal_text_muted())
+                                .color(theme.modal_text())
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .on_edit(|s: &mut AppState| &mut s.blend_editor_search),
+                        ),
+                )
+                .child({
+                    let to_add = filtered_nams.clone();
+                    let ax_all = cols.first().cloned().unwrap_or_else(|| "gain".to_string());
+                    skinned_button("be/add-all", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some(&format!("Select All ({})", to_add.len())), None, 26.0, 9.5, to_add.is_empty(), move |s| {
+                        let base_n = s.blend_editor_draft.model_mappings.len();
+                        for (i, (rid, rname)) in to_add.iter().enumerate() {
+                            if s.blend_editor_draft.model_mappings.iter().any(|m| &m.resource_id == rid) {
+                                continue;
+                            }
+                            let parsed = auto_parse_param_tokens(rname);
+                            let mut params = std::collections::BTreeMap::new();
+                            let mut pval = ((base_n + i) as f64 * 0.2).clamp(0.0, 1.0);
+                            for (k, v) in parsed {
+                                if k == "gain" { pval = v; }
+                                if !s.blend_editor_columns.contains(&k) { s.blend_editor_columns.push(k.clone()); }
+                                params.insert(k, v);
+                            }
+                            if params.is_empty() {
+                                params.insert(ax_all.clone(), pval);
+                            }
+                            s.blend_editor_draft.model_mappings.push(BlendModelMapping {
+                                resource_id: rid.clone(),
+                                name: rname.clone(),
+                                parameter_id: ax_all.clone(),
+                                parameter_value: pval,
+                                parameters: params,
+                                level_trim_db: 0.0,
+                            });
+                        }
+                    })
+                })
+                .child(if s.client.ext.feature_enabled("tone3000") {
+                    skinned_button("be/t3k", theme, &s.assets, ButtonLook::Edged, Some("ui-search"), Some("TONE3000…"), None, 26.0, 9.5, false, |s| {
+                        s.blend_editor_open = false;
+                        s.page = Page::Tones;
+                        s.tones_tab = 2;
+                    })
+                } else {
+                    el()
+                }),
         )
-        .child(col().w_full().grow(1.0).min_h(100.0).scroll(ScrollSpec::default()).child(nam_list))
+        .child(pack_chips)
+        .child(col().w_full().grow(1.0).min_h(90.0).scroll(ScrollSpec::default()).child(nam_list))
         .child(
             row()
                 .w_full()
@@ -543,6 +977,28 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         }));
     }
 
+    // Duplicate ID validation
+    let mut dup_err: Option<String> = None;
+    let mut seen_pids = std::collections::HashSet::new();
+    for ep in &s.composite_editor_params {
+        let id = ep.param_id.trim().to_lowercase();
+        if id.is_empty() || !seen_pids.insert(id.clone()) {
+            dup_err = Some(format!("Duplicate or empty exposed parameter ID: '{}'", ep.param_id));
+            break;
+        }
+    }
+    if dup_err.is_none() {
+        let mut seen_rids = std::collections::HashSet::new();
+        for er in &s.composite_editor_resources {
+            let id = er.resource_id.trim().to_lowercase();
+            if id.is_empty() || !seen_rids.insert(id.clone()) {
+                dup_err = Some(format!("Duplicate or empty exposed resource ID: '{}'", er.resource_id));
+                break;
+            }
+        }
+    }
+
+    // Available chain parameters & resources to expose (including optional advanced params + IR Cab slot B)
     let mut params_list = col().w_full().gap(4.0);
     let mut res_list = col().w_full().gap(4.0);
     if let Some(p) = &s.client.active_preset {
@@ -553,7 +1009,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
             let dname = s.client.node_display_name(node);
             if let Some(info) = s.client.find_effect_type(&node.node_type) {
                 for pr in &info.parameters {
-                    if pr.advanced {
+                    if pr.advanced && !s.composite_editor_show_advanced {
                         continue;
                     }
                     let exposed = s
@@ -567,6 +1023,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     let max_v = pr.max_value;
                     let def_v = pr.default_value;
                     let unit = pr.unit.clone();
+                    let curve = if pr.log_taper { "log" } else { "linear" }.to_string();
                     params_list = params_list.child(
                         row()
                             .key(format!("ce/p/{}/{}", node.id, pr.key))
@@ -577,10 +1034,13 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .center_y()
                             .radius(5.0)
                             .fill(if exposed { theme.accent_tint() } else { theme.input() })
-                            .child(text(label.clone()).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
+                            .child(text(if pr.advanced { format!("{label} (adv)") } else { label.clone() }).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
                             .child(skinned_button(&format!("ce/ptog/{}/{}", node.id, pr.key), theme, &s.assets, if exposed { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(if exposed { "Exposed" } else { "Expose" }), None, 22.0, 9.5, false, move |s| {
                                 if let Some(pos) = s.composite_editor_params.iter().position(|ep| ep.node_id == nid && ep.node_param_key == pk) {
                                     s.composite_editor_params.remove(pos);
+                                    if s.composite_editor_selected_param == Some(pos) {
+                                        s.composite_editor_selected_param = None;
+                                    }
                                 } else {
                                     s.composite_editor_params.push(CompositeExposedParam {
                                         param_id: format!("{}_{}", nid, pk),
@@ -591,54 +1051,151 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                         max_value: Some(max_v),
                                         default_value: Some(def_v),
                                         unit: unit.clone(),
-                                        curve: "linear".to_string(),
+                                        curve: curve.clone(),
                                     });
+                                    s.composite_editor_selected_param = Some(s.composite_editor_params.len() - 1);
                                 }
                             })),
                     );
                 }
                 if info.requires_resource || !info.resource_type.is_empty() {
                     let rtype = if info.resource_type.is_empty() { "nam".to_string() } else { info.resource_type.clone() };
-                    let exposed = s.composite_editor_resources.iter().any(|er| er.node_id == node.id);
-                    let nid = node.id.clone();
-                    let label = format!("{dname} ({})", rtype.to_uppercase());
-                    res_list = res_list.child(
-                        row()
-                            .key(format!("ce/r/{}", node.id))
-                            .w_full()
-                            .px(8.0)
-                            .py(4.0)
-                            .gap(8.0)
-                            .center_y()
-                            .radius(5.0)
-                            .fill(if exposed { theme.accent_tint() } else { theme.input() })
-                            .child(text(label.clone()).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
-                            .child(skinned_button(&format!("ce/rtog/{}", node.id), theme, &s.assets, if exposed { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(if exposed { "Exposed" } else { "Expose" }), None, 22.0, 9.5, false, move |s| {
-                                if let Some(pos) = s.composite_editor_resources.iter().position(|er| er.node_id == nid) {
-                                    s.composite_editor_resources.remove(pos);
-                                } else {
-                                    s.composite_editor_resources.push(CompositeExposedResource {
-                                        resource_id: format!("res_{nid}"),
-                                        display_name: label.clone(),
-                                        node_id: nid.clone(),
-                                        resource_type: rtype.clone(),
-                                        resource_index: 0,
-                                        allow_browse_file: true,
-                                    });
-                                }
-                            })),
-                    );
+                    let slot_count: i32 = if node.node_type.eq_ignore_ascii_case(crate::model::GUID_IR_CAB) { 2 } else { 1 };
+                    for slot_i in 0..slot_count {
+                        let exposed = s.composite_editor_resources.iter().any(|er| er.node_id == node.id && er.resource_index == slot_i);
+                        let nid = node.id.clone();
+                        let rt_c = rtype.clone();
+                        let slot_lbl = if slot_count > 1 {
+                            format!("{dname} {} Slot {}", rtype.to_uppercase(), if slot_i == 0 { "A" } else { "B" })
+                        } else {
+                            format!("{dname} ({})", rtype.to_uppercase())
+                        };
+                        res_list = res_list.child(
+                            row()
+                                .key(format!("ce/r/{}/{slot_i}", node.id))
+                                .w_full()
+                                .px(8.0)
+                                .py(4.0)
+                                .gap(8.0)
+                                .center_y()
+                                .radius(5.0)
+                                .fill(if exposed { theme.accent_tint() } else { theme.input() })
+                                .child(text(slot_lbl.clone()).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
+                                .child(skinned_button(&format!("ce/rtog/{}/{slot_i}", node.id), theme, &s.assets, if exposed { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(if exposed { "Exposed" } else { "Expose" }), None, 22.0, 9.5, false, move |s| {
+                                    if let Some(pos) = s.composite_editor_resources.iter().position(|er| er.node_id == nid && er.resource_index == slot_i) {
+                                        s.composite_editor_resources.remove(pos);
+                                        if s.composite_editor_selected_res == Some(pos) {
+                                            s.composite_editor_selected_res = None;
+                                        }
+                                    } else {
+                                        s.composite_editor_resources.push(CompositeExposedResource {
+                                            resource_id: if slot_i == 0 { format!("res_{nid}") } else { format!("res_{nid}_b") },
+                                            display_name: slot_lbl.clone(),
+                                            node_id: nid.clone(),
+                                            resource_type: rt_c.clone(),
+                                            resource_index: slot_i,
+                                            allow_browse_file: true,
+                                        });
+                                        s.composite_editor_selected_res = Some(s.composite_editor_resources.len() - 1);
+                                    }
+                                })),
+                        );
+                    }
                 }
             }
         }
     }
 
+    // Exposed parameters editor (reorder, taper curve, range, allowBrowseFile)
+    let ep_len = s.composite_editor_params.len();
+    let mut exposed_editor = col().w_full().gap(4.0);
+    for (ei, ep) in s.composite_editor_params.iter().enumerate() {
+        let min_v = ep.min_value.unwrap_or(0.0);
+        let max_v = ep.max_value.unwrap_or(1.0);
+        let def_v = ep.default_value.unwrap_or((min_v + max_v) * 0.5);
+        let cur_curve = ep.curve.clone();
+        exposed_editor = exposed_editor.child(
+            row()
+                .key(format!("ce/ep/{ei}"))
+                .w_full()
+                .px(8.0)
+                .py(5.0)
+                .gap(5.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.modal_bg_raised())
+                .border(1.0, theme.modal_border())
+                .child(skinned_button(&format!("ce/ep-up/{ei}"), theme, &s.assets, ButtonLook::Tool, None, Some("↑"), Some(18.0), 18.0, 9.0, ei == 0, move |s| {
+                    if ei > 0 && ei < s.composite_editor_params.len() {
+                        s.composite_editor_params.swap(ei, ei - 1);
+                    }
+                }))
+                .child(skinned_button(&format!("ce/ep-dn/{ei}"), theme, &s.assets, ButtonLook::Tool, None, Some("↓"), Some(18.0), 18.0, 9.0, ei + 1 >= ep_len, move |s| {
+                    if ei + 1 < s.composite_editor_params.len() {
+                        s.composite_editor_params.swap(ei, ei + 1);
+                    }
+                }))
+                .child(
+                    col().grow(1.0).min_w(0.0).gap(1.0)
+                        .child(text(format!("{} [{}]", ep.display_name, ep.param_id)).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text()).truncate())
+                        .child(text(format!("Range: {min_v:.2}..{max_v:.2} (def {def_v:.2}{})", if ep.unit.is_empty() { String::new() } else { format!(" {}", ep.unit) })).font(theme.ui_font(9.0, 400.0)).color(theme.modal_text_muted())),
+                )
+                .child(skinned_button(&format!("ce/ep-c/{ei}"), theme, &s.assets, ButtonLook::Edged, None, Some(&format!("Taper: {cur_curve}")), None, 20.0, 9.0, false, move |s| {
+                    if let Some(p) = s.composite_editor_params.get_mut(ei) {
+                        p.curve = match p.curve.as_str() {
+                            "linear" => "log".to_string(),
+                            "log" => "exp".to_string(),
+                            _ => "linear".to_string(),
+                        };
+                    }
+                }))
+                .child(skinned_button(&format!("ce/ep-rm/{ei}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 9.0, false, move |s| {
+                    if ei < s.composite_editor_params.len() {
+                        s.composite_editor_params.remove(ei);
+                    }
+                })),
+        );
+    }
+    for (ri, er) in s.composite_editor_resources.iter().enumerate() {
+        let browse = er.allow_browse_file;
+        exposed_editor = exposed_editor.child(
+            row()
+                .key(format!("ce/er/{ri}"))
+                .w_full()
+                .px(8.0)
+                .py(5.0)
+                .gap(6.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.modal_bg_raised())
+                .border(1.0, theme.modal_border())
+                .child(text(format!("{} [{} · slot {}]", er.display_name, er.resource_id, er.resource_index)).font(theme.ui_font(10.5, 600.0)).color(theme.accent()).grow(1.0).truncate())
+                .child(skinned_button(&format!("ce/er-br/{ri}"), theme, &s.assets, if browse { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(if browse { "Browse: On" } else { "Browse: Off" }), None, 20.0, 9.0, false, move |s| {
+                    if let Some(r) = s.composite_editor_resources.get_mut(ri) {
+                        r.allow_browse_file = !r.allow_browse_file;
+                    }
+                }))
+                .child(skinned_button(&format!("ce/er-rm/{ri}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 9.0, false, move |s| {
+                    if ri < s.composite_editor_resources.len() {
+                        s.composite_editor_resources.remove(ri);
+                    }
+                })),
+        );
+    }
+
+    let parse_tags = |raw: &str| -> Vec<String> {
+        raw.split(',')
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect()
+    };
+
     let card = col()
         .key("comp-ed/card")
-        .w(620.0)
-        .max_h((s.viewport[1] - 48.0).max(400.0))
+        .w(680.0)
+        .max_h((s.viewport[1] - 40.0).max(440.0))
         .padding(18.0)
-        .gap(10.0)
+        .gap(9.0)
         .radius(12.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
@@ -648,52 +1205,110 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
+                .gap(8.0)
                 .child(text("Composite Effect Editor").font(theme.title_font(15.0)).color(theme.modal_text()))
                 .child(spacer())
+                .child(if !s.composite_editor_id.is_empty() && s.client.ext.feature_enabled("effectLayouts") {
+                    let cid = format!("composite:{}", s.composite_editor_id);
+                    let cname = format!("{} Layout", s.composite_editor_name.text.trim());
+                    skinned_button("ce/design-layout", theme, &s.assets, ButtonLook::Edged, Some("ui-theme"), Some("Design Layout…"), None, 24.0, 10.0, false, move |s| {
+                        s.composite_editor_open = false;
+                        open_layout_designer_for(s, &cid, "", "", &cname);
+                    })
+                } else {
+                    el()
+                })
                 .child(skinned_button("ce/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
                     s.composite_editor_open = false;
                 })),
         )
         .child(
-            row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                text_input(&s.composite_editor_name, theme.ui_font(12.0, 600.0))
-                    .label("Composite effect name")
-                    .color(theme.modal_text())
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .on_edit(|s: &mut AppState| &mut s.composite_editor_name),
-            ),
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(
+                    row().grow(1.5).min_w(0.0).h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                        text_input(&s.composite_editor_name, theme.ui_font(12.0, 600.0))
+                            .label("Composite effect name")
+                            .color(theme.modal_text())
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .on_edit(|s: &mut AppState| &mut s.composite_editor_name),
+                    ),
+                )
+                .child(
+                    row().grow(1.0).min_w(0.0).h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                        text_input(&s.composite_editor_author, theme.ui_font(11.0, 400.0))
+                            .label("Author")
+                            .placeholder("Author…", theme.modal_text_muted())
+                            .color(theme.modal_text())
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .on_edit(|s: &mut AppState| &mut s.composite_editor_author),
+                    ),
+                ),
         )
         .child(cat_row)
         .child(
-            row().w_full().h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                text_input(&s.composite_editor_desc, theme.ui_font(11.5, 400.0))
-                    .label("Description")
-                    .placeholder("Describe this composite effect…", theme.modal_text_muted())
-                    .color(theme.modal_text())
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .on_edit(|s: &mut AppState| &mut s.composite_editor_desc),
-            ),
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(
+                    row().grow(1.5).min_w(0.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                        text_input(&s.composite_editor_desc, theme.ui_font(11.5, 400.0))
+                            .label("Description")
+                            .placeholder("Describe this composite effect…", theme.modal_text_muted())
+                            .color(theme.modal_text())
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .on_edit(|s: &mut AppState| &mut s.composite_editor_desc),
+                    ),
+                )
+                .child(
+                    row().grow(1.0).min_w(0.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                        text_input(&s.composite_editor_tags, theme.ui_font(11.0, 400.0))
+                            .label("Tags (comma separated)")
+                            .placeholder("Tags (comma separated)…", theme.modal_text_muted())
+                            .color(theme.modal_text())
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .on_edit(|s: &mut AppState| &mut s.composite_editor_tags),
+                    ),
+                ),
         )
-        .child(text(format!("EXPOSED PARAMETERS ({}) & RESOURCES ({})", s.composite_editor_params.len(), s.composite_editor_resources.len())).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-        .child(col().w_full().grow(1.0).min_h(140.0).gap(6.0).scroll(ScrollSpec::default()).child(params_list).child(res_list))
+        .child(if let Some(err) = &dup_err {
+            el().w_full().px(8.0).py(5.0).radius(6.0).fill(set_alpha(theme.error(), 0.14)).border(1.0, set_alpha(theme.error(), 0.5))
+                .child(text(err.as_str()).font(theme.ui_font(10.5, 600.0)).color(theme.error()))
+        } else {
+            el()
+        })
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(text(format!("EXPOSED ({} PARAMS · {} RESOURCES)", s.composite_editor_params.len(), s.composite_editor_resources.len())).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
+                .child(spacer())
+                .child(skinned_button("ce/adv-tog", theme, &s.assets, if s.composite_editor_show_advanced { ButtonLook::Active } else { ButtonLook::Tool }, None, Some("Show Advanced Params"), None, 20.0, 9.0, false, |s| {
+                    s.composite_editor_show_advanced = !s.composite_editor_show_advanced;
+                })),
+        )
+        .child(col().w_full().grow(1.0).min_h(160.0).gap(6.0).scroll(ScrollSpec::default()).child(exposed_editor).child(el().w_full().h(1.0).fill(theme.modal_border())).child(params_list).child(res_list))
         .child(
             row()
                 .w_full()
                 .justify_end()
                 .gap(8.0)
-                .child(skinned_button("ce/cancel-edit", theme, &s.assets, ButtonLook::Edged, None, Some("Close"), None, 28.0, 11.0, false, |s| {
-                    // Sync draft edits back to the active composite editing session without discarding the session.
+                .child(skinned_button("ce/cancel-edit", theme, &s.assets, ButtonLook::Edged, None, Some("Close"), None, 28.0, 11.0, false, move |s| {
                     if s.client.ext.composite_edit.active {
                         let name = s.composite_editor_name.text.trim().to_string();
                         if !name.is_empty() {
+                            let tags = parse_tags(&s.composite_editor_tags.text);
                             s.client.ext.composite_edit.name = name.clone();
                             s.proto.update_active_composite_spec(
                                 &name,
                                 &s.composite_editor_category,
                                 s.composite_editor_desc.text.trim(),
-                                &[],
+                                &tags,
                                 &s.composite_editor_params,
                                 &s.composite_editor_resources,
                             );
@@ -701,19 +1316,21 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     }
                     s.composite_editor_open = false;
                 }))
-                .child(skinned_button("ce/save-new", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Save as New"), None, 28.0, 11.0, s.composite_editor_name.text.trim().is_empty(), |s| {
+                .child(skinned_button("ce/save-new", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Save as New"), None, 28.0, 11.0, s.composite_editor_name.text.trim().is_empty() || dup_err.is_some(), move |s| {
                     let name = s.composite_editor_name.text.trim().to_string();
                     let cat = s.composite_editor_category.clone();
                     let desc = s.composite_editor_desc.text.trim().to_string();
-                    s.proto.save_active_as_composite(true, "", &name, &cat, &desc, &[], &s.composite_editor_params, &s.composite_editor_resources);
+                    let tags = parse_tags(&s.composite_editor_tags.text);
+                    s.proto.save_active_as_composite(true, "", &name, &cat, &desc, &tags, &s.composite_editor_params, &s.composite_editor_resources);
                     s.composite_editor_open = false;
                 }))
-                .child(skinned_button("ce/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Composite"), None, 28.0, 11.0, s.composite_editor_name.text.trim().is_empty(), |s| {
+                .child(skinned_button("ce/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Composite"), None, 28.0, 11.0, s.composite_editor_name.text.trim().is_empty() || dup_err.is_some(), move |s| {
                     let id = s.composite_editor_id.clone();
                     let name = s.composite_editor_name.text.trim().to_string();
                     let cat = s.composite_editor_category.clone();
                     let desc = s.composite_editor_desc.text.trim().to_string();
-                    s.proto.save_active_as_composite(id.is_empty(), &id, &name, &cat, &desc, &[], &s.composite_editor_params, &s.composite_editor_resources);
+                    let tags = parse_tags(&s.composite_editor_tags.text);
+                    s.proto.save_active_as_composite(id.is_empty(), &id, &name, &cat, &desc, &tags, &s.composite_editor_params, &s.composite_editor_resources);
                     s.composite_editor_open = false;
                 })),
         );
@@ -851,6 +1468,16 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
     } else if !hex_val.is_empty() {
         bgs.insert(0, json!({ "layerIndex": 0, "type": "color", "value": hex_val, "opacity": 1.0 }));
     }
+    let grad_val = s.layout_designer_bg_grad.text.trim();
+    if !grad_val.is_empty() {
+        if let Some(bg_g) = bgs.iter_mut().find(|b| b.get("type").and_then(|x| x.as_str()) == Some("gradient")) {
+            bg_g["value"] = json!(grad_val);
+        } else {
+            bgs.push(json!({ "layerIndex": bgs.len(), "type": "gradient", "value": grad_val, "opacity": 0.85 }));
+        }
+    } else {
+        bgs.retain(|b| b.get("type").and_then(|x| x.as_str()) != Some("gradient"));
+    }
     if !s.layout_designer_bg_image_id.is_empty() {
         if let Some(bg_i) = bgs.iter_mut().find(|b| b.get("type").and_then(|x| x.as_str()) == Some("image")) {
             bg_i["value"] = json!(s.layout_designer_bg_image_id);
@@ -885,6 +1512,18 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
                 patched["type"] = json!(kind);
                 patched["position"] = json!({ "x": *x, "y": *y });
                 patched
+            } else if pk.starts_with("__resource__:") {
+                let rtype = pk.trim_start_matches("__resource__:");
+                json!({
+                    "paramKey": pk,
+                    "bindingType": "resource",
+                    "type": "resource",
+                    "resourceType": if rtype.is_empty() { "nam" } else { rtype },
+                    "resourceIndex": 0,
+                    "position": { "x": *x, "y": *y },
+                    "size": { "width": 200, "height": 28 },
+                    "style": { "labelPosition": "none", "showValue": false }
+                })
             } else {
                 json!({
                     "paramKey": pk,
@@ -897,12 +1536,50 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
             }
         })
         .collect();
-    // Preserve non-parameter (e.g. resource selector) controls that aren't edited in the simple canvas list
     for (idx, orig) in existing_controls.into_iter().enumerate() {
         if !used_existing[idx] && orig.get("bindingType").and_then(|v| v.as_str()) == Some("resource") {
             controls.push(orig);
         }
     }
+
+    let overlays_json: Vec<serde_json::Value> = s
+        .layout_designer_overlays
+        .iter()
+        .map(|ov| {
+            json!({
+                "id": ov.id,
+                "position": { "x": ov.x, "y": ov.y },
+                "size": { "width": ov.width, "height": ov.height },
+                "style": {
+                    "visibilityMode": ov.visibility_mode,
+                    "toggleBypassOnClick": ov.toggle_bypass_on_click,
+                    "backgroundColor": ov.background_color,
+                    "backgroundOpacity": ov.background_opacity,
+                    "borderColor": ov.border_color,
+                    "borderWidth": ov.border_width,
+                    "borderRadius": ov.border_radius,
+                    "imageId": ov.image_id,
+                    "imageFit": ov.image_fit,
+                }
+            })
+        })
+        .collect();
+
+    let labels_json: Vec<serde_json::Value> = s
+        .layout_designer_text_labels
+        .iter()
+        .map(|tl| {
+            json!({
+                "id": tl.id,
+                "text": tl.text,
+                "position": { "x": tl.x, "y": tl.y },
+                "fontSize": tl.font_size,
+                "fontWeight": if tl.bold { "bold" } else { "normal" },
+                "color": tl.color,
+                "textAlign": tl.align,
+            })
+        })
+        .collect();
 
     if let Some(obj) = root.as_object_mut() {
         obj.insert("effectType".into(), json!(s.layout_designer_effect_type));
@@ -913,6 +1590,10 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
         obj.insert("useDefaultControls".into(), json!(s.layout_designer_use_default));
         obj.insert("backgrounds".into(), json!(bgs));
         obj.insert("controls".into(), json!(controls));
+        obj.insert("overlays".into(), json!(overlays_json));
+        obj.insert("textLabels".into(), json!(labels_json));
+        obj.insert("controlShadow".into(), json!({ "enabled": s.layout_designer_shadow_enabled, "offsetY": 4, "blur": 8, "color": "#000000", "opacity": 0.45 }));
+        obj.insert("scaling".into(), json!({ "mode": s.layout_designer_scaling_mode, "minScale": 0.5, "maxScale": 1.5, "align": "center" }));
     }
     root
 }
@@ -930,118 +1611,460 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         return el();
     }
     let bg_col = crate::ui::layout_view::parse_css_color(s.layout_designer_bg_hex.text.trim()).unwrap_or_else(|| theme.surface());
-    let cw = s.layout_designer_w.clamp(280.0, 660.0);
-    let ch = s.layout_designer_h.clamp(180.0, 340.0);
+    let zoom = s.layout_designer_zoom.clamp(0.5, 1.5);
+    let raw_w = s.layout_designer_w.clamp(280.0, 900.0);
+    let raw_h = s.layout_designer_h.clamp(180.0, 520.0);
+    let cw = (raw_w * zoom).clamp(200.0, 680.0);
+    let ch = (raw_h * zoom).clamp(130.0, 340.0);
+    let eff_scale = (cw / raw_w).min(ch / raw_h);
     let snap_grid = s.layout_designer_snap_grid;
 
-    let mut stage = el()
-        .key("ld/canvas")
-        .size(cw, ch)
-        .radius(10.0)
-        .clip_rounded(10.0)
-        .fill(bg_col)
-        .border(1.5, theme.modal_border());
+    let stage_box = if s.layout_designer_preview {
+        // Live Control Preview: render real interactive layout view using the current draft JSON
+        let draft_json = build_designer_layout_json(s);
+        let parsed = crate::layouts::parse_layout_library(&json!({
+            "byEffectType": {
+                "preview": [{ "layoutId": s.layout_designer_id, "layout": draft_json }]
+            }
+        }));
+        let preview_layout = parsed.by_effect_type.get("preview").and_then(|v| v.first()).map(|e| e.layout.clone());
+        let target_node = s
+            .client
+            .active_preset
+            .as_ref()
+            .and_then(|p| {
+                p.graph
+                    .find_node(&s.selected_node_id)
+                    .filter(|n| n.node_type.eq_ignore_ascii_case(&s.layout_designer_effect_type))
+                    .or_else(|| p.graph.nodes.iter().find(|n| n.node_type.eq_ignore_ascii_case(&s.layout_designer_effect_type)))
+            });
+        if let (Some(lay), Some(node), Some(info)) = (preview_layout, target_node, s.client.find_effect_type(&s.layout_designer_effect_type)) {
+            crate::ui::layout_view::build_custom_layout_view(s, node, info, &lay, cw, theme, None)
+        } else {
+            el().size(cw, ch).center().radius(10.0).fill(bg_col).border(1.5, theme.modal_border())
+                .child(text("Add this effect to the active chain to interact with live preview.").font(theme.ui_font(11.0, 500.0)).color(theme.modal_text_muted()))
+        }
+    } else {
+        let mut stage = el()
+            .key("ld/canvas")
+            .size(cw, ch)
+            .radius(10.0)
+            .clip_rounded(10.0)
+            .fill(bg_col)
+            .border(1.5, theme.modal_border());
 
-    if !s.layout_designer_bg_image_id.is_empty() {
-        if let Some(path) = s.proto.resolve_layout_image(&s.layout_designer_bg_image_id) {
-            if let Some(px) = s.assets.image_abs_sized(&path, cw.max(ch)) {
-                stage = stage.child(el().absolute(0.0, 0.0).size(cw, ch).pixels_fit(&px, SurfaceFit::Fill));
+        // Optional gradient layer preview
+        let grad_raw = s.layout_designer_bg_grad.text.trim();
+        if !grad_raw.is_empty() {
+            let mut found = Vec::new();
+            for tok in grad_raw.split(|c: char| c == ',' || c == '(' || c == ')' || c == ' ') {
+                if let Some(c) = crate::ui::layout_view::parse_css_color(tok) {
+                    found.push(c);
+                }
+            }
+            if found.len() >= 2 {
+                stage = stage.child(el().absolute(0.0, 0.0).size(cw, ch).gradient(set_alpha(found[0], 0.85), set_alpha(found[1], 0.85)));
             }
         }
-    }
 
-    if s.layout_designer_use_default {
-        stage = stage.child(
-            el().absolute(0.0, 0.0)
-                .size(cw, ch)
-                .center()
-                .child(
-                    el().px(14.0)
-                        .py(8.0)
-                        .radius(6.0)
-                        .fill(argb(0xBB10131A))
-                        .child(text("Default Controls Backdrop Mode").font(theme.ui_font(12.0, 600.0)).color(Color::WHITE)),
-                ),
-        );
-    } else {
-        for (idx, (pk, x, y, kind)) in s.layout_designer_controls.iter().enumerate() {
-            let sel = s.layout_designer_selected_idx == Some(idx);
-            let orig_x = *x;
-            let orig_y = *y;
-            let max_x = (cw - 64.0).max(8.0);
-            let max_y = (ch - 56.0).max(8.0);
-            let tile = col()
-                .key(format!("ld/ctrl/{idx}"))
-                .absolute((*x).clamp(4.0, max_x), (*y).clamp(4.0, max_y))
-                .size(64.0, 56.0)
-                .center()
-                .gap(2.0)
-                .radius(8.0)
-                .fill(if sel { set_alpha(theme.accent(), 0.28) } else { argb(0xCC161A22) })
-                .border(if sel { 2.0 } else { 1.0 }, if sel { theme.accent() } else { set_alpha(Color::WHITE, 0.3) })
+        if !s.layout_designer_bg_image_id.is_empty() {
+            if let Some(path) = s.proto.resolve_layout_image(&s.layout_designer_bg_image_id) {
+                if let Some(px) = s.assets.image_abs_sized(&path, cw.max(ch)) {
+                    stage = stage.child(el().absolute(0.0, 0.0).size(cw, ch).pixels_fit(&px, SurfaceFit::Fill));
+                }
+            }
+        }
+
+        // Overlays (draggable)
+        for (oi, ov) in s.layout_designer_overlays.iter().enumerate() {
+            let sel = s.layout_designer_selected_kind == "overlay" && s.layout_designer_selected_idx == Some(oi);
+            let orig_x = ov.x;
+            let orig_y = ov.y;
+            let ow = (ov.width * eff_scale).max(16.0);
+            let oh = (ov.height * eff_scale).max(16.0);
+            let fill_c = crate::ui::layout_view::parse_css_color(&ov.background_color)
+                .map(|c| set_alpha(c, ov.background_opacity.clamp(0.12, 1.0)))
+                .unwrap_or_else(|| set_alpha(theme.info_col(), 0.25));
+            let mut ov_el = el()
+                .key(format!("ld/ov/{oi}"))
+                .absolute((ov.x * eff_scale).clamp(0.0, (cw - ow).max(0.0)), (ov.y * eff_scale).clamp(0.0, (ch - oh).max(0.0)))
+                .size(ow, oh)
+                .radius(ov.border_radius * eff_scale)
+                .fill(fill_c)
+                .border(if sel { 2.0 } else { 1.0 }, if sel { theme.accent() } else { set_alpha(Color::WHITE, 0.4) })
                 .cursor(Cursor::Grab)
                 .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
                     Phase::Down => {
-                        s.layout_designer_selected_idx = Some(idx);
+                        s.layout_designer_selected_kind = "overlay".to_string();
+                        s.layout_designer_selected_idx = Some(oi);
                         d.set_data_xy([orig_x, orig_y]);
-                        push_ld_undo(s);
                     }
                     Phase::Move => {
                         let [sx, sy] = d.data_xy();
-                        if let Some(c) = s.layout_designer_controls.get_mut(idx) {
-                            let raw_x = sx + d.dx;
-                            let raw_y = sy + d.dy;
-                            let nx = if snap_grid { (raw_x / 8.0).round() * 8.0 } else { raw_x.round() };
-                            let ny = if snap_grid { (raw_y / 8.0).round() * 8.0 } else { raw_y.round() };
-                            c.1 = nx.clamp(4.0, max_x);
-                            c.2 = ny.clamp(4.0, max_y);
+                        if let Some(o) = s.layout_designer_overlays.get_mut(oi) {
+                            let rx = sx + d.dx / eff_scale.max(0.1);
+                            let ry = sy + d.dy / eff_scale.max(0.1);
+                            o.x = if snap_grid { (rx / 8.0).round() * 8.0 } else { rx.round() }.clamp(0.0, (raw_w - o.width).max(0.0));
+                            o.y = if snap_grid { (ry / 8.0).round() * 8.0 } else { ry.round() }.clamp(0.0, (raw_h - o.height).max(0.0));
                         }
                     }
                     Phase::Up => {}
-                })
-                .child(text(pk.as_str()).font(theme.ui_font(9.5, 700.0)).color(Color::WHITE).truncate())
-                .child(text(kind.as_str()).font(theme.ui_font(8.0, 500.0)).color(theme.accent()));
-            stage = stage.child(tile);
+                });
+            if ov.toggle_bypass_on_click {
+                ov_el = ov_el.center().child(text("BYPASS").font(theme.ui_font(8.0, 700.0)).color(Color::WHITE));
+            }
+            stage = stage.child(ov_el);
         }
-    }
 
-    // Inspector for selected control
-    let inspector = if let Some(idx) = s.layout_designer_selected_idx {
-        if let Some((pk, x, y, kind)) = s.layout_designer_controls.get(idx).cloned() {
-            row()
-                .w_full()
-                .gap(6.0)
-                .center_y()
-                .wrap()
-                .child(text(format!("Selected: {pk} ({:.0}, {:.0})", x, y)).font(theme.ui_font(11.0, 600.0)).color(theme.accent()))
-                .child(skinned_button("ld/type-k", theme, &s.assets, if kind == "knob" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Knob"), None, 22.0, 9.5, false, move |s| { push_ld_undo(s); if let Some(c) = s.layout_designer_controls.get_mut(idx) { c.3 = "knob".into(); } }))
-                .child(skinned_button("ld/type-s", theme, &s.assets, if kind == "slider" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Slider"), None, 22.0, 9.5, false, move |s| { push_ld_undo(s); if let Some(c) = s.layout_designer_controls.get_mut(idx) { c.3 = "slider".into(); } }))
-                .child(skinned_button("ld/type-t", theme, &s.assets, if kind == "toggle" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Toggle"), None, 22.0, 9.5, false, move |s| { push_ld_undo(s); if let Some(c) = s.layout_designer_controls.get_mut(idx) { c.3 = "toggle".into(); } }))
-                .child(skinned_button("ld/type-d", theme, &s.assets, if kind == "dropdown" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Dropdown"), None, 22.0, 9.5, false, move |s| { push_ld_undo(s); if let Some(c) = s.layout_designer_controls.get_mut(idx) { c.3 = "dropdown".into(); } }))
-                .child(spacer())
-                .child(skinned_button("ld/rm-ctrl", theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), Some("Remove"), None, 22.0, 9.5, false, move |s| {
-                    push_ld_undo(s);
-                    if idx < s.layout_designer_controls.len() {
-                        s.layout_designer_controls.remove(idx);
-                    }
-                    s.layout_designer_selected_idx = None;
-                }))
+        if s.layout_designer_use_default {
+            stage = stage.child(
+                el().absolute(0.0, 0.0)
+                    .size(cw, ch)
+                    .center()
+                    .child(
+                        el().px(14.0)
+                            .py(8.0)
+                            .radius(6.0)
+                            .fill(argb(0xBB10131A))
+                            .child(text("Default Controls Backdrop Mode").font(theme.ui_font(12.0, 600.0)).color(Color::WHITE)),
+                    ),
+            );
         } else {
-            el()
+            for (idx, (pk, x, y, kind)) in s.layout_designer_controls.iter().enumerate() {
+                let sel = s.layout_designer_selected_kind == "control" && s.layout_designer_selected_idx == Some(idx);
+                let orig_x = *x;
+                let orig_y = *y;
+                let max_x = (raw_w - 64.0).max(8.0);
+                let max_y = (raw_h - 56.0).max(8.0);
+                let tile = col()
+                    .key(format!("ld/ctrl/{idx}"))
+                    .absolute((*x * eff_scale).clamp(2.0, (cw - 56.0).max(2.0)), (*y * eff_scale).clamp(2.0, (ch - 48.0).max(2.0)))
+                    .size((64.0 * eff_scale).max(46.0), (54.0 * eff_scale).max(40.0))
+                    .center()
+                    .gap(2.0)
+                    .radius(8.0)
+                    .fill(if sel { set_alpha(theme.accent(), 0.28) } else { argb(0xCC161A22) })
+                    .border(if sel { 2.0 } else { 1.0 }, if sel { theme.accent() } else { set_alpha(Color::WHITE, 0.3) })
+                    .cursor(Cursor::Grab)
+                    .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
+                        Phase::Down => {
+                            s.layout_designer_selected_kind = "control".to_string();
+                            s.layout_designer_selected_idx = Some(idx);
+                            d.set_data_xy([orig_x, orig_y]);
+                            push_ld_undo(s);
+                        }
+                        Phase::Move => {
+                            let [sx, sy] = d.data_xy();
+                            if let Some(c) = s.layout_designer_controls.get_mut(idx) {
+                                let raw_x = sx + d.dx / eff_scale.max(0.1);
+                                let raw_y = sy + d.dy / eff_scale.max(0.1);
+                                let nx = if snap_grid { (raw_x / 8.0).round() * 8.0 } else { raw_x.round() };
+                                let ny = if snap_grid { (raw_y / 8.0).round() * 8.0 } else { raw_y.round() };
+                                c.1 = nx.clamp(4.0, max_x);
+                                c.2 = ny.clamp(4.0, max_y);
+                            }
+                        }
+                        Phase::Up => {}
+                    })
+                    .child(text(pk.trim_start_matches("__resource__:").to_string()).font(theme.ui_font(9.0, 700.0)).color(Color::WHITE).truncate())
+                    .child(text(kind.as_str()).font(theme.ui_font(7.5, 500.0)).color(theme.accent()));
+                stage = stage.child(tile);
+            }
         }
-    } else {
-        text(if snap_grid {
-            "Drag controls on the canvas (8px grid snap ON), or click a control to change its widget type."
-        } else {
-            "Drag controls freely on the canvas (grid snap OFF), or click a control to change its widget type."
-        })
-        .font(theme.ui_font(10.5, 400.0))
-        .color(theme.modal_text_muted())
+
+        // Text Labels (draggable)
+        for (li, tl) in s.layout_designer_text_labels.iter().enumerate() {
+            let sel = s.layout_designer_selected_kind == "label" && s.layout_designer_selected_idx == Some(li);
+            let orig_x = tl.x;
+            let orig_y = tl.y;
+            let ink = crate::ui::layout_view::parse_css_color(&tl.color).unwrap_or(Color::WHITE);
+            let t_copy = tl.text.clone();
+            stage = stage.child(
+                el().key(format!("ld/lbl/{li}"))
+                    .absolute((tl.x * eff_scale).clamp(2.0, (cw - 24.0).max(2.0)), (tl.y * eff_scale).clamp(2.0, (ch - 18.0).max(2.0)))
+                    .px(4.0)
+                    .py(2.0)
+                    .radius(4.0)
+                    .border(if sel { 1.5 } else { 0.0 }, theme.accent())
+                    .cursor(Cursor::Grab)
+                    .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
+                        Phase::Down => {
+                            s.layout_designer_selected_kind = "label".to_string();
+                            s.layout_designer_selected_idx = Some(li);
+                            s.layout_designer_label_text_edit = TextEdit::new(&t_copy);
+                            d.set_data_xy([orig_x, orig_y]);
+                        }
+                        Phase::Move => {
+                            let [sx, sy] = d.data_xy();
+                            if let Some(l) = s.layout_designer_text_labels.get_mut(li) {
+                                let rx = sx + d.dx / eff_scale.max(0.1);
+                                let ry = sy + d.dy / eff_scale.max(0.1);
+                                l.x = if snap_grid { (rx / 8.0).round() * 8.0 } else { rx.round() }.clamp(0.0, raw_w - 20.0);
+                                l.y = if snap_grid { (ry / 8.0).round() * 8.0 } else { ry.round() }.clamp(0.0, raw_h - 16.0);
+                            }
+                        }
+                        Phase::Up => {}
+                    })
+                    .child(text(tl.text.as_str()).font(theme.ui_font((tl.font_size * eff_scale).clamp(8.0, 36.0), if tl.bold { 700.0 } else { 500.0 })).color(ink)),
+            );
+        }
+        stage
     };
 
-    // Add unplaced parameters
-    let mut add_bar = row().w_full().gap(4.0).wrap();
+    // Alignment toolbar (Left / Center / Right / Top / Middle / Bottom) for selected element
+    let align_bar = if s.layout_designer_selected_idx.is_some() {
+        let align_btn = |key: &str, lbl: &str, op: &'static str| {
+            skinned_button(key, theme, &s.assets, ButtonLook::Tool, None, Some(lbl), None, 20.0, 9.0, false, move |s| {
+                let Some(idx) = s.layout_designer_selected_idx else { return; };
+                let w = s.layout_designer_w;
+                let h = s.layout_designer_h;
+                match s.layout_designer_selected_kind.as_str() {
+                    "overlay" => if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
+                        match op {
+                            "l" => o.x = 12.0,
+                            "c" => o.x = ((w - o.width) * 0.5).max(0.0),
+                            "r" => o.x = (w - o.width - 12.0).max(0.0),
+                            "t" => o.y = 12.0,
+                            "m" => o.y = ((h - o.height) * 0.5).max(0.0),
+                            _ => o.y = (h - o.height - 12.0).max(0.0),
+                        }
+                    },
+                    "label" => if let Some(l) = s.layout_designer_text_labels.get_mut(idx) {
+                        match op {
+                            "l" => l.x = 16.0,
+                            "c" => l.x = w * 0.5,
+                            "r" => l.x = (w - 60.0).max(0.0),
+                            "t" => l.y = 14.0,
+                            "m" => l.y = h * 0.5,
+                            _ => l.y = (h - 28.0).max(0.0),
+                        }
+                    },
+                    _ => if idx < s.layout_designer_controls.len() {
+                        push_ld_undo(s);
+                        if let Some(c) = s.layout_designer_controls.get_mut(idx) {
+                            match op {
+                                "l" => c.1 = 16.0,
+                                "c" => c.1 = ((w - 64.0) * 0.5).max(4.0),
+                                "r" => c.1 = (w - 80.0).max(4.0),
+                                "t" => c.2 = 16.0,
+                                "m" => c.2 = ((h - 56.0) * 0.5).max(4.0),
+                                _ => c.2 = (h - 72.0).max(4.0),
+                            }
+                        }
+                    },
+                }
+            })
+        };
+        row().gap(3.0).center_y()
+            .child(text("ALIGN:").font(theme.ui_font(8.5, 700.0)).color(theme.modal_text_muted()))
+            .child(align_btn("ld/al-l", "L", "l"))
+            .child(align_btn("ld/al-c", "C", "c"))
+            .child(align_btn("ld/al-r", "R", "r"))
+            .child(align_btn("ld/al-t", "T", "t"))
+            .child(align_btn("ld/al-m", "M", "m"))
+            .child(align_btn("ld/al-b", "B", "b"))
+    } else {
+        el()
+    };
+
+    // Context Inspector for selected element (control | overlay | label)
+    let inspector = match (s.layout_designer_selected_kind.as_str(), s.layout_designer_selected_idx) {
+        ("overlay", Some(idx)) if idx < s.layout_designer_overlays.len() => {
+            let ov = s.layout_designer_overlays[idx].clone();
+            let o_len = s.layout_designer_overlays.len();
+            row()
+                .w_full()
+                .gap(5.0)
+                .center_y()
+                .wrap()
+                .child(text(format!("Overlay ({:.0},{:.0} {:.0}×{:.0})", ov.x, ov.y, ov.width, ov.height)).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
+                .child(skinned_button("ld/ov-vis", theme, &s.assets, ButtonLook::Edged, None, Some(&format!("Vis: {}", ov.visibility_mode)), None, 22.0, 9.0, false, move |s| {
+                    if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
+                        o.visibility_mode = match o.visibility_mode.as_str() {
+                            "always" => "enabled".to_string(),
+                            "enabled" => "bypassed".to_string(),
+                            _ => "always".to_string(),
+                        };
+                    }
+                }))
+                .child(skinned_button("ld/ov-bp", theme, &s.assets, if ov.toggle_bypass_on_click { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Click Bypass"), None, 22.0, 9.0, false, move |s| {
+                    if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
+                        o.toggle_bypass_on_click = !o.toggle_bypass_on_click;
+                    }
+                }))
+                .child(skinned_button("ld/ov-w+", theme, &s.assets, ButtonLook::Tool, None, Some("W+"), None, 20.0, 9.0, false, move |s| if let Some(o) = s.layout_designer_overlays.get_mut(idx) { o.width = (o.width + 16.0).min(600.0); }))
+                .child(skinned_button("ld/ov-w-", theme, &s.assets, ButtonLook::Tool, None, Some("W-"), None, 20.0, 9.0, false, move |s| if let Some(o) = s.layout_designer_overlays.get_mut(idx) { o.width = (o.width - 16.0).max(16.0); }))
+                .child(skinned_button("ld/ov-h+", theme, &s.assets, ButtonLook::Tool, None, Some("H+"), None, 20.0, 9.0, false, move |s| if let Some(o) = s.layout_designer_overlays.get_mut(idx) { o.height = (o.height + 16.0).min(400.0); }))
+                .child(skinned_button("ld/ov-h-", theme, &s.assets, ButtonLook::Tool, None, Some("H-"), None, 20.0, 9.0, false, move |s| if let Some(o) = s.layout_designer_overlays.get_mut(idx) { o.height = (o.height - 16.0).max(16.0); }))
+                .child(skinned_button("ld/ov-up", theme, &s.assets, ButtonLook::Tool, None, Some("Z↑"), None, 20.0, 9.0, idx + 1 >= o_len, move |s| {
+                    if idx + 1 < s.layout_designer_overlays.len() { s.layout_designer_overlays.swap(idx, idx + 1); s.layout_designer_selected_idx = Some(idx + 1); }
+                }))
+                .child(skinned_button("ld/ov-dn", theme, &s.assets, ButtonLook::Tool, None, Some("Z↓"), None, 20.0, 9.0, idx == 0, move |s| {
+                    if idx > 0 { s.layout_designer_overlays.swap(idx, idx - 1); s.layout_designer_selected_idx = Some(idx - 1); }
+                }))
+                .child(align_bar)
+                .child(spacer())
+                .child(skinned_button("ld/ov-rm", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), Some("Remove"), None, 22.0, 9.0, false, move |s| {
+                    if idx < s.layout_designer_overlays.len() { s.layout_designer_overlays.remove(idx); }
+                    s.layout_designer_selected_idx = None;
+                }))
+        }
+        ("label", Some(idx)) if idx < s.layout_designer_text_labels.len() => {
+            let tl = s.layout_designer_text_labels[idx].clone();
+            row()
+                .w_full()
+                .gap(5.0)
+                .center_y()
+                .wrap()
+                .child(text("Label:").font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
+                .child(
+                    row().w(140.0).h(24.0).px(6.0).center_y().radius(5.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                        text_input(&s.layout_designer_label_text_edit, theme.ui_font(10.5, 500.0))
+                            .label("Label text")
+                            .color(theme.modal_text())
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .on_edit(|s: &mut AppState| &mut s.layout_designer_label_text_edit)
+                            .on_submit(move |s: &mut AppState, _| {
+                                if let Some(l) = s.layout_designer_text_labels.get_mut(idx) {
+                                    l.text = s.layout_designer_label_text_edit.text.clone();
+                                }
+                            })
+                            .on_focus_lost(move |s: &mut AppState, _| {
+                                if let Some(l) = s.layout_designer_text_labels.get_mut(idx) {
+                                    l.text = s.layout_designer_label_text_edit.text.clone();
+                                }
+                            }),
+                    ),
+                )
+                .child(skinned_button("ld/lb-sz-", theme, &s.assets, ButtonLook::Tool, None, Some("A-"), None, 20.0, 9.0, false, move |s| if let Some(l) = s.layout_designer_text_labels.get_mut(idx) { l.font_size = (l.font_size - 2.0).max(8.0); }))
+                .child(text(format!("{:.0}px", tl.font_size)).font(theme.ui_font(9.5, 600.0)).color(theme.modal_text_secondary()))
+                .child(skinned_button("ld/lb-sz+", theme, &s.assets, ButtonLook::Tool, None, Some("A+"), None, 20.0, 9.0, false, move |s| if let Some(l) = s.layout_designer_text_labels.get_mut(idx) { l.font_size = (l.font_size + 2.0).min(48.0); }))
+                .child(skinned_button("ld/lb-b", theme, &s.assets, if tl.bold { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("B"), None, 20.0, 9.5, false, move |s| if let Some(l) = s.layout_designer_text_labels.get_mut(idx) { l.bold = !l.bold; }))
+                .child(skinned_button("ld/lb-al", theme, &s.assets, ButtonLook::Edged, None, Some(&format!("Align: {}", tl.align)), None, 20.0, 9.0, false, move |s| {
+                    if let Some(l) = s.layout_designer_text_labels.get_mut(idx) {
+                        l.align = match l.align.as_str() {
+                            "left" => "center".to_string(),
+                            "center" => "right".to_string(),
+                            _ => "left".to_string(),
+                        };
+                    }
+                }))
+                .child(align_bar)
+                .child(spacer())
+                .child(skinned_button("ld/lb-rm", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), Some("Remove"), None, 22.0, 9.0, false, move |s| {
+                    if idx < s.layout_designer_text_labels.len() { s.layout_designer_text_labels.remove(idx); }
+                    s.layout_designer_selected_idx = None;
+                }))
+        }
+        (_, Some(idx)) if idx < s.layout_designer_controls.len() => {
+            let (pk, x, y, kind) = s.layout_designer_controls[idx].clone();
+            let c_len = s.layout_designer_controls.len();
+            row()
+                .w_full()
+                .gap(5.0)
+                .center_y()
+                .wrap()
+                .child(text(format!("{pk} ({:.0}, {:.0})", x, y)).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
+                .child(skinned_button("ld/type-k", theme, &s.assets, if kind == "knob" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Knob"), None, 20.0, 9.0, false, move |s| { push_ld_undo(s); if let Some(c) = s.layout_designer_controls.get_mut(idx) { c.3 = "knob".into(); } }))
+                .child(skinned_button("ld/type-s", theme, &s.assets, if kind == "slider" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Slider"), None, 20.0, 9.0, false, move |s| { push_ld_undo(s); if let Some(c) = s.layout_designer_controls.get_mut(idx) { c.3 = "slider".into(); } }))
+                .child(skinned_button("ld/type-t", theme, &s.assets, if kind == "toggle" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Toggle"), None, 20.0, 9.0, false, move |s| { push_ld_undo(s); if let Some(c) = s.layout_designer_controls.get_mut(idx) { c.3 = "toggle".into(); } }))
+                .child(skinned_button("ld/type-d", theme, &s.assets, if kind == "dropdown" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Dropdown"), None, 20.0, 9.0, false, move |s| { push_ld_undo(s); if let Some(c) = s.layout_designer_controls.get_mut(idx) { c.3 = "dropdown".into(); } }))
+                .child(skinned_button("ld/c-zup", theme, &s.assets, ButtonLook::Tool, None, Some("Z↑"), None, 20.0, 9.0, idx + 1 >= c_len, move |s| {
+                    push_ld_undo(s);
+                    if idx + 1 < s.layout_designer_controls.len() { s.layout_designer_controls.swap(idx, idx + 1); s.layout_designer_selected_idx = Some(idx + 1); }
+                }))
+                .child(skinned_button("ld/c-zdn", theme, &s.assets, ButtonLook::Tool, None, Some("Z↓"), None, 20.0, 9.0, idx == 0, move |s| {
+                    push_ld_undo(s);
+                    if idx > 0 { s.layout_designer_controls.swap(idx, idx - 1); s.layout_designer_selected_idx = Some(idx - 1); }
+                }))
+                .child(align_bar)
+                .child(spacer())
+                .child(skinned_button("ld/rm-ctrl", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), Some("Remove"), None, 20.0, 9.0, false, move |s| {
+                    push_ld_undo(s);
+                    if idx < s.layout_designer_controls.len() { s.layout_designer_controls.remove(idx); }
+                    s.layout_designer_selected_idx = None;
+                }))
+        }
+        _ => text(if snap_grid {
+            "Drag controls, overlays, or labels (8px grid snap ON). Click any element to inspect & align."
+        } else {
+            "Drag elements freely (grid snap OFF). Click any element to inspect & align."
+        })
+        .font(theme.ui_font(10.0, 400.0))
+        .color(theme.modal_text_muted()),
+    };
+
+    // Add elements & unplaced parameters bar
+    let mut add_bar = row().w_full().gap(4.0).wrap().center_y()
+        .child(skinned_button("ld/add-lbl", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some("Text Label"), None, 20.0, 9.0, false, |s| {
+            let n = s.layout_designer_text_labels.len();
+            s.layout_designer_text_labels.push(LayoutTextLabel {
+                id: format!("lbl-{n}"),
+                text: "Title".to_string(),
+                x: 24.0,
+                y: 20.0 + (n as f32 * 22.0),
+                font_size: 16.0,
+                bold: true,
+                color: "#ffffff".to_string(),
+                align: "left".to_string(),
+            });
+            s.layout_designer_selected_kind = "label".to_string();
+            s.layout_designer_selected_idx = Some(n);
+            s.layout_designer_label_text_edit = TextEdit::new("Title");
+        }))
+        .child(skinned_button("ld/add-rect", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some("Rect Overlay"), None, 20.0, 9.0, false, |s| {
+            let n = s.layout_designer_overlays.len();
+            s.layout_designer_overlays.push(LayoutOverlay {
+                id: format!("ov-{n}"),
+                x: 24.0,
+                y: 24.0,
+                width: 140.0,
+                height: 64.0,
+                visibility_mode: "always".to_string(),
+                toggle_bypass_on_click: false,
+                background_color: "#222733".to_string(),
+                background_opacity: 0.55,
+                border_color: "#60a5fa".to_string(),
+                border_width: 1.0,
+                border_radius: 8.0,
+                image_id: String::new(),
+                image_fit: "contain".to_string(),
+            });
+            s.layout_designer_selected_kind = "overlay".to_string();
+            s.layout_designer_selected_idx = Some(n);
+        }))
+        .child(skinned_button("ld/add-bypass", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some("Bypass Footswitch"), None, 20.0, 9.0, false, |s| {
+            let n = s.layout_designer_overlays.len();
+            s.layout_designer_overlays.push(LayoutOverlay {
+                id: format!("bypass-{n}"),
+                x: (s.layout_designer_w * 0.5 - 32.0).max(8.0),
+                y: (s.layout_designer_h - 72.0).max(8.0),
+                width: 64.0,
+                height: 64.0,
+                visibility_mode: "always".to_string(),
+                toggle_bypass_on_click: true,
+                background_color: "#ef4444".to_string(),
+                background_opacity: 0.25,
+                border_color: "#ef4444".to_string(),
+                border_width: 1.5,
+                border_radius: 32.0,
+                image_id: String::new(),
+                image_fit: "contain".to_string(),
+            });
+            s.layout_designer_selected_kind = "overlay".to_string();
+            s.layout_designer_selected_idx = Some(n);
+        }));
     if let Some(info) = s.client.find_effect_type(&s.layout_designer_effect_type) {
+        if info.requires_resource || !info.resource_type.is_empty() {
+            let rkey = format!("__resource__:{}", if info.resource_type.is_empty() { "nam" } else { info.resource_type.as_str() });
+            if !s.layout_designer_controls.iter().any(|c| c.0 == rkey) {
+                add_bar = add_bar.child(skinned_button("ld/add-res", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some("Resource Picker"), None, 20.0, 9.0, false, move |s| {
+                    push_ld_undo(s);
+                    s.layout_designer_controls.push((rkey.clone(), 24.0, 16.0, "resource".to_string()));
+                }));
+            }
+        }
         for p in &info.parameters {
             if !s.layout_designer_controls.iter().any(|c| c.0 == p.key) {
                 let pk = p.key.clone();
@@ -1054,12 +2077,79 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         }
     }
 
+    // Image Library Picker drawer (when toggled open)
+    let img_picker = if s.layout_designer_img_picker_open {
+        let cats = ["all", "backgrounds", "knobs", "switches", "overlays", "general"];
+        let mut cat_bar = row().w_full().gap(4.0).center_y().wrap()
+            .child(text("IMAGE LIBRARY").font(theme.ui_font(9.0, 700.0)).color(theme.accent()));
+        for c in cats {
+            let active = s.layout_designer_img_cat == c;
+            cat_bar = cat_bar.child(skinned_button(&format!("ld/ic/{c}"), theme, &s.assets, if active { ButtonLook::Active } else { ButtonLook::Tool }, None, Some(c), None, 18.0, 8.5, false, move |s| {
+                s.layout_designer_img_cat = c.to_string();
+            }));
+        }
+        cat_bar = cat_bar.child(spacer())
+            .child(skinned_button("ld/ic-up", theme, &s.assets, ButtonLook::Primary, Some("ui-folder"), Some("Upload New…"), None, 20.0, 9.0, false, |s| {
+                let lid = s.layout_designer_id.clone();
+                let tgt = s.layout_designer_img_target.clone();
+                s.proto.browse_layout_image(&lid, &tgt);
+            }))
+            .child(skinned_button("ld/ic-clr", theme, &s.assets, ButtonLook::Tool, None, Some("Clear Bg"), None, 20.0, 9.0, s.layout_designer_bg_image_id.is_empty(), |s| {
+                s.layout_designer_bg_image_id.clear();
+            }));
+        let mut thumbs = row().w_full().gap(6.0).wrap();
+        for img in s.client.ext.layout_images.iter().filter(|im| s.layout_designer_img_cat == "all" || im.category.eq_ignore_ascii_case(&s.layout_designer_img_cat)).take(24) {
+            let iid = img.id.clone();
+            let iid_cat = img.id.clone();
+            let active = s.layout_designer_bg_image_id == img.id;
+            let px_opt = s.proto.resolve_layout_image(&img.id).and_then(|p| s.assets.image_abs_sized(&p, 72.0));
+            let next_cat = if img.category == "backgrounds" { "general" } else { "backgrounds" };
+            let mut tile = col()
+                .key(format!("ld/img/{}", img.id))
+                .w(88.0)
+                .padding(4.0)
+                .gap(3.0)
+                .radius(6.0)
+                .fill(if active { theme.accent_tint() } else { theme.input() })
+                .border(1.0, if active { theme.accent() } else { theme.modal_border() })
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    if s.layout_designer_img_target == "overlay" && s.layout_designer_selected_kind == "overlay" {
+                        if let Some(oi) = s.layout_designer_selected_idx {
+                            if let Some(ov) = s.layout_designer_overlays.get_mut(oi) {
+                                ov.image_id = iid.clone();
+                            }
+                        }
+                    } else {
+                        s.layout_designer_bg_image_id = iid.clone();
+                    }
+                });
+            if let Some(px) = px_opt {
+                tile = tile.child(el().w(80.0).h(42.0).radius(4.0).clip_rounded(4.0).pixels_fit(&px, SurfaceFit::Fill));
+            }
+            tile = tile.child(text(if img.file_name.is_empty() { img.id.as_str() } else { img.file_name.as_str() }).font(theme.ui_font(8.5, 500.0)).color(theme.modal_text()).truncate());
+            if !img.credit.is_empty() || !img.license.is_empty() {
+                tile = tile.child(text(format!("{} {}", img.license, img.credit)).font(theme.ui_font(7.5, 400.0)).color(theme.modal_text_muted()).truncate());
+            } else if !img.factory {
+                tile = tile.child(skinned_button(&format!("ld/imgcat/{}", img.id), theme, &s.assets, ButtonLook::Tool, None, Some(&img.category), None, 16.0, 7.5, false, move |s| {
+                    s.proto.set_layout_image_category(&iid_cat, next_cat);
+                }));
+            }
+            thumbs = thumbs.child(tile);
+        }
+        col().w_full().max_h(150.0).padding(8.0).gap(6.0).radius(8.0).fill(theme.modal_bg_raised()).border(1.0, theme.modal_border())
+            .child(cat_bar)
+            .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(thumbs))
+    } else {
+        el()
+    };
+
     let card = col()
         .key("ld/card")
-        .w(740.0)
-        .max_h((s.viewport[1] - 40.0).max(460.0))
-        .padding(18.0)
-        .gap(10.0)
+        .w(820.0)
+        .max_h((s.viewport[1] - 32.0).max(480.0))
+        .padding(16.0)
+        .gap(8.0)
         .radius(12.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
@@ -1069,20 +2159,39 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
-                .gap(8.0)
+                .gap(6.0)
                 .child(text("Custom Effect Layout Designer").font(theme.title_font(15.0)).color(theme.modal_text()))
+                .child(skinned_button("ld/mode-prev", theme, &s.assets, if s.layout_designer_preview { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-play"), Some(if s.layout_designer_preview { "Live Preview" } else { "Preview" }), None, 24.0, 9.5, false, |s| {
+                    s.layout_designer_preview = !s.layout_designer_preview;
+                }))
+                .child(skinned_button("ld/z-", theme, &s.assets, ButtonLook::Tool, None, Some("-"), Some(20.0), 22.0, 9.5, zoom <= 0.5, |s| s.layout_designer_zoom = (s.layout_designer_zoom - 0.25).max(0.5)))
+                .child(text(format!("{:.0}%", zoom * 100.0)).font(theme.ui_font(9.5, 600.0)).color(theme.modal_text_secondary()))
+                .child(skinned_button("ld/z+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(20.0), 22.0, 9.5, zoom >= 1.5, |s| s.layout_designer_zoom = (s.layout_designer_zoom + 0.25).min(1.5)))
                 .child(spacer())
+                .child(skinned_button("ld/dup", theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some("Duplicate"), None, 24.0, 9.5, false, |s| {
+                    let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(1);
+                    s.layout_designer_id = format!("layout-{ts}");
+                    s.layout_designer_name = TextEdit::new(&format!("{} (Copy)", s.layout_designer_name.text.trim()));
+                    s.client.set_toast("Duplicated draft as new layout ID".to_string());
+                }))
+                .child(skinned_button("ld/reset", theme, &s.assets, ButtonLook::Tool, None, Some("Reset"), None, 24.0, 9.5, false, |s| {
+                    push_ld_undo(s);
+                    let et = s.layout_designer_effect_type.clone();
+                    let bid = s.layout_designer_blend_id.clone();
+                    let nm = s.layout_designer_name.text.clone();
+                    open_layout_designer_for(s, &et, &bid, "", &nm);
+                }))
                 .child(skinned_button("ld/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| s.layout_designer_open = false)),
         )
         .child(
             row()
                 .w_full()
-                .gap(8.0)
+                .gap(6.0)
                 .center_y()
                 .wrap()
                 .child(
-                    row().w(220.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.layout_designer_name, theme.ui_font(11.5, 600.0))
+                    row().w(170.0).h(26.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                        text_input(&s.layout_designer_name, theme.ui_font(11.0, 600.0))
                             .label("Layout name")
                             .color(theme.modal_text())
                             .grow(1.0)
@@ -1091,64 +2200,78 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     ),
                 )
                 .child(
-                    row().w(96.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.layout_designer_bg_hex, theme.ui_font(11.0, 500.0))
-                            .label("Bg color hex")
+                    row().w(84.0).h(26.0).px(6.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                        text_input(&s.layout_designer_bg_hex, theme.ui_font(10.5, 500.0))
+                            .label("Bg hex")
                             .color(theme.modal_text())
                             .grow(1.0)
                             .min_w(0.0)
                             .on_edit(|s: &mut AppState| &mut s.layout_designer_bg_hex),
                     ),
                 )
-                .child(skinned_button("ld/bg-img", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Bg Image…"), None, 26.0, 10.0, false, |s| {
-                    let lid = s.layout_designer_id.clone();
-                    s.proto.browse_layout_image(&lid, "background");
-                }))
-                .child(if let Some(last_img) = s.client.ext.layout_images.last() {
-                    let iid = last_img.id.clone();
-                    let active = s.layout_designer_bg_image_id == iid;
-                    skinned_button("ld/use-last-img", theme, &s.assets, if active { ButtonLook::Active } else { ButtonLook::Tool }, None, Some(if active { "Clear Image" } else { "Use Picked Image" }), None, 26.0, 9.5, false, move |s| {
-                        if s.layout_designer_bg_image_id == iid {
-                            s.layout_designer_bg_image_id.clear();
-                        } else {
-                            s.layout_designer_bg_image_id = iid.clone();
-                        }
-                    })
-                } else {
-                    el()
-                })
                 .child(
-                    row().gap(6.0).center_y()
+                    row().w(140.0).h(26.0).px(6.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                        text_input(&s.layout_designer_bg_grad, theme.ui_font(10.0, 400.0))
+                            .label("Gradient")
+                            .placeholder("Gradient (#111, #333)…", theme.modal_text_muted())
+                            .color(theme.modal_text())
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .on_edit(|s: &mut AppState| &mut s.layout_designer_bg_grad),
+                    ),
+                )
+                .child(skinned_button("ld/img-lib", theme, &s.assets, if s.layout_designer_img_picker_open { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-folder"), Some("Images…"), None, 24.0, 9.5, false, |s| {
+                    s.layout_designer_img_picker_open = !s.layout_designer_img_picker_open;
+                    s.proto.send("requestLayoutImages", json!({}));
+                }))
+                .child(skinned_button("ld/shadow", theme, &s.assets, if s.layout_designer_shadow_enabled { ButtonLook::Active } else { ButtonLook::Tool }, None, Some("Shadow"), None, 24.0, 9.5, false, |s| {
+                    s.layout_designer_shadow_enabled = !s.layout_designer_shadow_enabled;
+                }))
+                .child(skinned_button("ld/scale-m", theme, &s.assets, ButtonLook::Tool, None, Some(&s.layout_designer_scaling_mode), None, 24.0, 9.0, false, |s| {
+                    s.layout_designer_scaling_mode = match s.layout_designer_scaling_mode.as_str() {
+                        "fit-width" => "fit".to_string(),
+                        "fit" => "fixed".to_string(),
+                        _ => "fit-width".to_string(),
+                    };
+                }))
+                .child(
+                    row().gap(4.0).center_y()
                         .child(toggle_switch("ld/def-ctrl", theme, s.layout_designer_use_default, false, |s| {
                             s.layout_designer_use_default = !s.layout_designer_use_default;
                         }))
-                        .child(text("Default Controls").font(theme.ui_font(10.5, 500.0)).color(theme.modal_text_secondary())),
+                        .child(text("Default Ctrls").font(theme.ui_font(9.5, 500.0)).color(theme.modal_text_secondary())),
                 )
-                .child(skinned_button("ld/snap", theme, &s.assets, if snap_grid { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Snap 8px"), None, 24.0, 9.5, false, |s| {
+                .child(skinned_button("ld/snap", theme, &s.assets, if snap_grid { ButtonLook::Active } else { ButtonLook::Tool }, None, Some("8px"), None, 22.0, 9.0, false, |s| {
                     s.layout_designer_snap_grid = !s.layout_designer_snap_grid;
                 }))
-                .child(skinned_button("ld/undo", theme, &s.assets, ButtonLook::Tool, Some("ui-undo"), None, Some(24.0), 24.0, 11.0, s.layout_designer_undo.is_empty(), |s| {
+                .child(skinned_button("ld/undo", theme, &s.assets, ButtonLook::Tool, Some("ui-undo"), None, Some(22.0), 22.0, 10.5, s.layout_designer_undo.is_empty(), |s| {
                     if let Some(prev) = s.layout_designer_undo.pop() {
                         s.layout_designer_redo.push(s.layout_designer_controls.clone());
                         s.layout_designer_controls = prev;
                     }
                 }))
-                .child(skinned_button("ld/redo", theme, &s.assets, ButtonLook::Tool, Some("ui-redo"), None, Some(24.0), 24.0, 11.0, s.layout_designer_redo.is_empty(), |s| {
+                .child(skinned_button("ld/redo", theme, &s.assets, ButtonLook::Tool, Some("ui-redo"), None, Some(22.0), 22.0, 10.5, s.layout_designer_redo.is_empty(), |s| {
                     if let Some(next) = s.layout_designer_redo.pop() {
                         s.layout_designer_undo.push(s.layout_designer_controls.clone());
                         s.layout_designer_controls = next;
                     }
                 }))
-                .child(text(format!("W:{:.0}", s.layout_designer_w)).font(theme.ui_font(10.0, 600.0)).color(theme.modal_text_muted()))
-                .child(skinned_button("ld/w-", theme, &s.assets, ButtonLook::Tool, None, Some("-"), Some(18.0), 20.0, 9.5, s.layout_designer_w <= 280.0, |s| s.layout_designer_w = (s.layout_designer_w - 40.0).max(280.0)))
-                .child(skinned_button("ld/w+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(18.0), 20.0, 9.5, s.layout_designer_w >= 880.0, |s| s.layout_designer_w = (s.layout_designer_w + 40.0).min(880.0)))
-                .child(text(format!("H:{:.0}", s.layout_designer_h)).font(theme.ui_font(10.0, 600.0)).color(theme.modal_text_muted()))
-                .child(skinned_button("ld/h-", theme, &s.assets, ButtonLook::Tool, None, Some("-"), Some(18.0), 20.0, 9.5, s.layout_designer_h <= 180.0, |s| s.layout_designer_h = (s.layout_designer_h - 20.0).max(180.0)))
-                .child(skinned_button("ld/h+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(18.0), 20.0, 9.5, s.layout_designer_h >= 520.0, |s| s.layout_designer_h = (s.layout_designer_h + 20.0).min(520.0))),
+                .child(text(format!("{:.0}×{:.0}", s.layout_designer_w, s.layout_designer_h)).font(theme.ui_font(9.5, 600.0)).color(theme.modal_text_muted()))
+                .child(skinned_button("ld/w-", theme, &s.assets, ButtonLook::Tool, None, Some("W-"), None, 20.0, 8.5, s.layout_designer_w <= 280.0, |s| s.layout_designer_w = (s.layout_designer_w - 40.0).max(280.0)))
+                .child(skinned_button("ld/w+", theme, &s.assets, ButtonLook::Tool, None, Some("W+"), None, 20.0, 8.5, s.layout_designer_w >= 880.0, |s| s.layout_designer_w = (s.layout_designer_w + 40.0).min(880.0)))
+                .child(skinned_button("ld/h-", theme, &s.assets, ButtonLook::Tool, None, Some("H-"), None, 20.0, 8.5, s.layout_designer_h <= 180.0, |s| s.layout_designer_h = (s.layout_designer_h - 20.0).max(180.0)))
+                .child(skinned_button("ld/h+", theme, &s.assets, ButtonLook::Tool, None, Some("H+"), None, 20.0, 8.5, s.layout_designer_h >= 520.0, |s| s.layout_designer_h = (s.layout_designer_h + 20.0).min(520.0))),
         )
-        .child(el().w_full().center().child(stage))
+        .child(img_picker)
+        .child(el().w_full().center().child(stage_box))
         .child(inspector)
         .child(add_bar)
+        .child(if !s.layout_designer_save_error.is_empty() {
+            el().w_full().px(8.0).py(5.0).radius(6.0).fill(set_alpha(theme.error(), 0.14)).border(1.0, theme.error())
+                .child(text(format!("Save failed: {}", s.layout_designer_save_error)).font(theme.ui_font(10.5, 600.0)).color(theme.error()))
+        } else {
+            el()
+        })
         .child(
             row()
                 .w_full()
@@ -1162,18 +2285,38 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     let lid = s.layout_designer_id.clone();
                     s.proto.import_effect_layout(&lid);
                 }))
+                .child({
+                    let del_et = s.layout_designer_effect_type.clone();
+                    let del_lid = s.layout_designer_id.clone();
+                    let del_bid = s.layout_designer_blend_id.clone();
+                    let del_nm = s.layout_designer_name.text.clone();
+                    skinned_button("ld/del-lay", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), Some("Delete"), None, 28.0, 10.5, del_lid.is_empty(), move |s| {
+                        s.layout_designer_open = false;
+                        s.ask_confirm(
+                            "Delete Custom Layout?",
+                            format!("Delete custom layout \"{del_nm}\"?"),
+                            "Delete",
+                            crate::app_state::ConfirmAction::DeleteLayout(del_et.clone(), del_lid.clone(), del_bid.clone()),
+                        );
+                    })
+                })
                 .child(spacer())
-                .child(skinned_button("ld/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Close"), None, 28.0, 11.0, false, |s| s.layout_designer_open = false))
-                .child(skinned_button("ld/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Layout"), None, 28.0, 11.0, s.layout_designer_name.text.trim().is_empty(), |s| {
+                .child(skinned_button("ld/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Close"), None, 28.0, 11.0, false, |s| {
+                    s.layout_designer_saving = false;
+                    s.layout_designer_open = false;
+                }))
+                .child(skinned_button("ld/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(if s.layout_designer_saving { "Saving…" } else { "Save Layout" }), None, 28.0, 11.0, s.layout_designer_saving || s.layout_designer_name.text.trim().is_empty(), |s| {
                     let lj = build_designer_layout_json(s);
                     let bid_opt = if s.layout_designer_blend_id.is_empty() { None } else { Some(s.layout_designer_blend_id.as_str()) };
+                    s.layout_designer_save_error.clear();
+                    s.layout_designer_saving = true;
+                    s.client.ext.layout_save_status = None;
                     s.proto.patch_effect_layout(
                         &s.layout_designer_effect_type,
                         &s.layout_designer_id,
                         bid_opt,
                         lj,
                     );
-                    s.layout_designer_open = false;
                 })),
         );
 
@@ -1183,7 +2326,11 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| s.layout_designer_open = false)
+        .on_press(|s: &mut AppState| {
+            if !s.layout_designer_saving {
+                s.layout_designer_open = false;
+            }
+        })
         .child(card)
 }
 
@@ -1243,17 +2390,49 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ),
         )
         .child(
+            row().w_full().h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                text_input(&s.wasm_designer_tags, theme.ui_font(11.0, 400.0))
+                    .label("Tags (comma separated)")
+                    .placeholder("Tags (e.g. fuzz, vintage, modulation)…", theme.modal_text_muted())
+                    .color(theme.modal_text())
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .on_edit(|s: &mut AppState| &mut s.wasm_designer_tags),
+            ),
+        )
+        .child(
             row()
                 .w_full()
-                .justify_end()
+                .center_y()
                 .gap(8.0)
+                .child(skinned_button("wd/imp", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Import Bundle…"), None, 26.0, 10.0, false, |s| {
+                    let nid = s.wasm_designer_node_id.clone();
+                    s.proto.import_generated_custom_effect(&nid);
+                }))
+                .child(skinned_button("wd/exp", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Export Bundle…"), None, 26.0, 10.0, s.wasm_designer_name.text.trim().is_empty(), |s| {
+                    let name = s.wasm_designer_name.text.trim().to_string();
+                    let tags: Vec<String> = s.wasm_designer_tags.text.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+                    let manifest = json!({
+                        "formatVersion": 1,
+                        "name": name,
+                        "category": s.wasm_designer_category,
+                        "description": s.wasm_designer_desc.text.trim(),
+                        "tags": tags,
+                    });
+                    let m_bytes = serde_json::to_vec_pretty(&manifest).unwrap_or_default();
+                    let zip_bytes = crate::protocol_ext::write_namz_archive(&[("manifest.json", &m_bytes)]);
+                    let safe: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
+                    s.proto.export_generated_custom_effect_bundle(&format!("{safe}.custom-effect.zip"), &zip_bytes);
+                }))
+                .child(spacer())
                 .child(skinned_button("wd/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 28.0, 11.0, false, |s| s.wasm_designer_open = false))
                 .child(skinned_button("wd/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save to Library"), None, 28.0, 11.0, s.wasm_designer_name.text.trim().is_empty(), |s| {
                     let nid = s.wasm_designer_node_id.clone();
                     let name = s.wasm_designer_name.text.trim().to_string();
                     let cat = s.wasm_designer_category.clone();
                     let desc = s.wasm_designer_desc.text.trim().to_string();
-                    s.proto.save_current_custom_effect(&nid, &name, &cat, &desc, &[]);
+                    let tags: Vec<String> = s.wasm_designer_tags.text.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+                    s.proto.save_current_custom_effect(&nid, &name, &cat, &desc, &tags);
                     s.wasm_designer_open = false;
                 })),
         );

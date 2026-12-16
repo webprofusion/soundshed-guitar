@@ -302,8 +302,6 @@ pub struct AppState {
     pub layout_picker_open: bool,
     pub layout_picker_scope: String, // "effectType"|"preset"|"keyword"
     pub layout_picker_keyword: TextEdit,
-    pub confirm_delete_preset_id: Option<String>,
-    pub confirm_delete_scene_id: Option<String>,
     pub preset_details_id: Option<String>,
     pub theme_flyout_open: bool,
     pub controls_sheet_open: bool,
@@ -507,11 +505,20 @@ pub struct AppState {
     pub blend_editor_draft: crate::model_ext::BlendDefinition,
     pub blend_editor_name: TextEdit,
     pub blend_editor_search: TextEdit,
+    pub blend_editor_columns: Vec<String>,
+    pub blend_editor_pack_filter: String,
+    pub blend_editor_try_active: bool,
+    pub blend_editor_try_values: std::collections::BTreeMap<String, f64>,
     pub composite_editor_open: bool,
     pub composite_editor_id: String,
     pub composite_editor_name: TextEdit,
     pub composite_editor_category: String,
     pub composite_editor_desc: TextEdit,
+    pub composite_editor_author: TextEdit,
+    pub composite_editor_tags: TextEdit,
+    pub composite_editor_show_advanced: bool,
+    pub composite_editor_selected_param: Option<usize>,
+    pub composite_editor_selected_res: Option<usize>,
     pub composite_editor_params: Vec<crate::model_ext::CompositeExposedParam>,
     pub composite_editor_resources: Vec<crate::model_ext::CompositeExposedResource>,
     pub layout_designer_open: bool,
@@ -522,15 +529,30 @@ pub struct AppState {
     pub layout_designer_w: f32,
     pub layout_designer_h: f32,
     pub layout_designer_bg_hex: TextEdit,
+    pub layout_designer_bg_grad: TextEdit,
     pub layout_designer_bg_image_id: String,
     pub layout_designer_use_default: bool,
+    pub layout_designer_preview: bool,
+    pub layout_designer_zoom: f32,
+    pub layout_designer_shadow_enabled: bool,
+    pub layout_designer_scaling_mode: String,
     pub layout_designer_controls: Vec<(String, f32, f32, String)>, // (paramKey, x, y, type)
+    pub layout_designer_overlays: Vec<crate::layouts::LayoutOverlay>,
+    pub layout_designer_text_labels: Vec<crate::layouts::LayoutTextLabel>,
+    pub layout_designer_selected_kind: String, // "control" | "overlay" | "label"
     pub layout_designer_selected_idx: Option<usize>,
+    pub layout_designer_img_picker_open: bool,
+    pub layout_designer_img_target: String, // "background" | "knob" | "overlay"
+    pub layout_designer_img_cat: String,
+    pub layout_designer_saving: bool,
+    pub layout_designer_save_error: String,
+    pub layout_designer_label_text_edit: TextEdit,
     pub wasm_designer_open: bool,
     pub wasm_designer_node_id: String,
     pub wasm_designer_name: TextEdit,
     pub wasm_designer_category: String,
     pub wasm_designer_desc: TextEdit,
+    pub wasm_designer_tags: TextEdit,
     pub midi_add_target_open: bool,
     pub midi_add_target_scope: String, // "global" | "preset"
     pub midi_add_target_search: TextEdit,
@@ -611,7 +633,6 @@ pub struct AppState {
     pub jam_riff_repeat: bool,
     pub setlist_effects_edit_mode: bool,
     pub setlist_dragging_pad: Option<usize>,
-    pub dragging_preset_id: Option<String>,
     pub tuner_ref_editing: bool,
     pub tuner_ref_edit: TextEdit,
     pub metronome_bpm_editing: bool,
@@ -764,8 +785,6 @@ impl AppState {
             layout_picker_open: false,
             layout_picker_scope: "effectType".to_string(),
             layout_picker_keyword: TextEdit::new(""),
-            confirm_delete_preset_id: None,
-            confirm_delete_scene_id: None,
             preset_details_id: None,
             theme_flyout_open: false,
             controls_sheet_open: false,
@@ -939,11 +958,20 @@ impl AppState {
             blend_editor_draft: crate::model_ext::BlendDefinition::default(),
             blend_editor_name: TextEdit::new("My NAM Blend"),
             blend_editor_search: TextEdit::new(""),
+            blend_editor_columns: vec!["gain".to_string()],
+            blend_editor_pack_filter: String::new(),
+            blend_editor_try_active: false,
+            blend_editor_try_values: std::collections::BTreeMap::new(),
             composite_editor_open: false,
             composite_editor_id: String::new(),
             composite_editor_name: TextEdit::new("My Composite Effect"),
             composite_editor_category: "channel".to_string(),
             composite_editor_desc: TextEdit::new(""),
+            composite_editor_author: TextEdit::new(""),
+            composite_editor_tags: TextEdit::new(""),
+            composite_editor_show_advanced: false,
+            composite_editor_selected_param: None,
+            composite_editor_selected_res: None,
             composite_editor_params: Vec::new(),
             composite_editor_resources: Vec::new(),
             layout_designer_open: false,
@@ -954,15 +982,30 @@ impl AppState {
             layout_designer_w: 560.0,
             layout_designer_h: 320.0,
             layout_designer_bg_hex: TextEdit::new("#181B22"),
+            layout_designer_bg_grad: TextEdit::new(""),
             layout_designer_bg_image_id: String::new(),
             layout_designer_use_default: false,
+            layout_designer_preview: false,
+            layout_designer_zoom: 1.0,
+            layout_designer_shadow_enabled: false,
+            layout_designer_scaling_mode: "fit-width".to_string(),
             layout_designer_controls: Vec::new(),
+            layout_designer_overlays: Vec::new(),
+            layout_designer_text_labels: Vec::new(),
+            layout_designer_selected_kind: "control".to_string(),
             layout_designer_selected_idx: None,
+            layout_designer_img_picker_open: false,
+            layout_designer_img_target: "background".to_string(),
+            layout_designer_img_cat: "all".to_string(),
+            layout_designer_saving: false,
+            layout_designer_save_error: String::new(),
+            layout_designer_label_text_edit: TextEdit::new(""),
             wasm_designer_open: false,
             wasm_designer_node_id: String::new(),
             wasm_designer_name: TextEdit::new("Custom WASM Effect"),
             wasm_designer_category: "utility".to_string(),
             wasm_designer_desc: TextEdit::new(""),
+            wasm_designer_tags: TextEdit::new(""),
             midi_add_target_open: false,
             midi_add_target_scope: "global".to_string(),
             midi_add_target_search: TextEdit::new(""),
@@ -1034,7 +1077,6 @@ impl AppState {
             jam_riff_repeat: true,
             setlist_effects_edit_mode: false,
             setlist_dragging_pad: None,
-            dragging_preset_id: None,
             tuner_ref_editing: false,
             tuner_ref_edit: TextEdit::new("440.0"),
             metronome_bpm_editing: false,
@@ -1203,6 +1245,11 @@ impl AppState {
             || self.riff_library_path_edit.focused
             || self.settings_col_search.focused
             || self.settings_col_namz_path.focused
+            || self.composite_editor_author.focused
+            || self.composite_editor_tags.focused
+            || self.layout_designer_bg_grad.focused
+            || self.layout_designer_label_text_edit.focused
+            || self.wasm_designer_tags.focused
             || self.effect_preset_save_name.focused
             || self.layout_picker_keyword.focused
             || self.multi_rig_save_name.focused
@@ -1548,8 +1595,6 @@ impl AppState {
         self.looper_options_open = false;
         self.layout_picker_open = false;
         self.editing_knob = None;
-        self.confirm_delete_preset_id = None;
-        self.confirm_delete_scene_id = None;
         self.confirm_modal = None;
         self.command_palette_open = false;
         self.audio_dropdown_open = None;
@@ -2341,6 +2386,20 @@ impl AppState {
         }
         if let Some(cache_val) = self.client.ext.backing_search_cache_pending.take() {
             self.proto.set_app_setting(&mut self.client, "jam.searchCache", cache_val);
+        }
+        if self.layout_designer_saving {
+            if let Some(res) = self.client.ext.layout_save_status.take() {
+                self.layout_designer_saving = false;
+                match res {
+                    Ok(_) => {
+                        self.layout_designer_save_error.clear();
+                        self.layout_designer_open = false;
+                    }
+                    Err(err) => {
+                        self.layout_designer_save_error = err;
+                    }
+                }
+            }
         }
         self.sync_scale_guide_listen();
         // Keep the looper title field in sync whenever a saved loop project loads or resets.

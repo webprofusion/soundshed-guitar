@@ -416,20 +416,6 @@ impl ProtocolClient {
                 }
                 false
             }
-            "demoPlaybackState" | "demoState" => {
-                if let Some(playing) = m.get("playing").and_then(|v| v.as_bool()) {
-                    state.demo_playing = playing;
-                }
-                if let Some(repeat) = m.get("loop").or_else(|| m.get("repeat")).and_then(|v| v.as_bool()) {
-                    state.demo_repeat = repeat;
-                }
-                if let Some(id) = m.get("clipId").and_then(|v| v.as_str()) {
-                    if !id.is_empty() {
-                        state.active_demo_clip_id = id.to_string();
-                    }
-                }
-                true
-            }
             "notification" => {
                 if let Some(msg) = m.get("message").and_then(|v| v.as_str()) {
                     state.set_toast(msg);

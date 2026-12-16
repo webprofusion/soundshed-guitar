@@ -550,8 +550,7 @@ fn build_effect_header(
         })
         .child(canvas_live(&rail).size(88.0, 7.0));
 
-    let show_channels = s.client.ext.setting_bool("audio.signalPath.channelModeControl", false)
-        || s.client.ext.setting_bool("ui.showEffectChannelsChoice", false);
+    let show_channels = s.client.ext.setting_bool("audio.signalPath.channelModeControl", false);
     let nid_ch = node.id.clone();
     let cur_ch = node.channel_mode.clone();
 
@@ -3474,16 +3473,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     .child(skinned_button(&format!("lp/rule-rm/{ri}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 9.0, false, move |s| {
                         let mut cur = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
                         cur.retain(|x| !(x.lookup_key == rk && x.scope == rsc && x.keyword == rkw && x.preset_id == rpid));
-                        let arr: Vec<serde_json::Value> = cur
-                            .iter()
-                            .map(|x| json!({
-                                "lookupKey": x.lookup_key,
-                                "layoutId": x.layout_id,
-                                "scope": x.scope,
-                                "keyword": x.keyword,
-                                "presetId": x.preset_id,
-                            }))
-                            .collect();
+                        let arr: Vec<serde_json::Value> = cur.iter().map(|x| x.to_json()).collect();
                         s.proto.set_app_setting(&mut s.client, "ui.effectLayoutPreferences", json!(arr));
                     })),
             );

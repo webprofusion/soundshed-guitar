@@ -2058,6 +2058,8 @@ pub struct ExtendedState {
     pub composites: Vec<CompositeDefinition>,
     pub custom_effects: Vec<CustomEffectEntry>,
     pub layout_images: Vec<LayoutImageRef>,
+    /// Result of most recent async layout save (`Ok(layoutId)` / `Err(message)`).
+    pub layout_save_status: Option<Result<String, String>>,
     pub simple_cab_match: Option<SimpleCabMatchResult>,
     pub t3k_tones: Vec<Tone3000Tone>,
     pub t3k_loading: bool,
@@ -2226,6 +2228,7 @@ impl Default for ExtendedState {
             composites: Vec::new(),
             custom_effects: Vec::new(),
             layout_images: Vec::new(),
+            layout_save_status: None,
             simple_cab_match: None,
             t3k_tones: Vec::new(),
             t3k_loading: false,

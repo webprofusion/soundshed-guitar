@@ -19,9 +19,7 @@
     #include <windowsx.h>
     #include <shellapi.h>
     #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
-        #include <wrl.h>
-        #include <WebView2.h>
-        #include <WebView2EnvironmentOptions.h>
+        #include "../../nano-rune/bridge/Win32YouTubeWebView.h"
     #endif
 #endif
 
@@ -222,140 +220,30 @@ struct RuneUiEditor::Impl
     bool trackingMouse = false;
     bool releasingCapture = false;
     #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
-    Microsoft::WRL::ComPtr<ICoreWebView2Controller> ytController;
-    Microsoft::WRL::ComPtr<ICoreWebView2> ytWebView;
-    bool ytInitStarted = false;
-    std::string ytUrl;
-    std::string ytNavigatedUrl;
-    float ytX = 0.0f;
-    float ytY = 0.0f;
-    float ytW = 360.0f;
-    float ytH = 202.0f;
-    bool ytVisible = false;
-
-    void applyYouTubeWebViewState()
-    {
-        if (ytController == nullptr || ytWebView == nullptr || childHwnd == nullptr)
-        {
-            return;
-        }
-
-        const float dpi = static_cast<float>(GetDpiForWindow(childHwnd)) / 96.0f;
-        const float scale = dpi > 0.5f ? dpi : 1.0f;
-        RECT bounds{};
-        bounds.left = static_cast<LONG>(ytX * scale);
-        bounds.top = static_cast<LONG>(ytY * scale);
-        bounds.right = static_cast<LONG>((ytX + std::max(1.0f, ytW)) * scale);
-        bounds.bottom = static_cast<LONG>((ytY + std::max(1.0f, ytH)) * scale);
-        ytController->put_Bounds(bounds);
-        ytController->put_IsVisible((ytVisible && !ytUrl.empty()) ? TRUE : FALSE);
-        const std::string target = ytUrl.empty() ? "about:blank" : ytUrl;
-
-        if (target != ytNavigatedUrl)
-        {
-            ytNavigatedUrl = target;
-            ytWebView->Navigate(juce::String::fromUTF8(target.c_str()).toWideCharPointer());
-        }
-    }
+    std::unique_ptr<soundshed::Win32YouTubeWebView> ytPlayer;
 
     void updateYouTubePlayer(const std::string& url, float x, float y, float w, float h, bool visible)
     {
-        ytUrl = url;
-        ytX = x;
-        ytY = y;
-        ytW = w;
-        ytH = h;
-        ytVisible = visible;
-
-        if (ytController != nullptr)
+        if (!ytPlayer)
         {
-            applyYouTubeWebViewState();
-            return;
-        }
-
-        if (ytInitStarted || url.empty() || childHwnd == nullptr)
-        {
-            return;
-        }
-
-        ytInitStarted = true;
-        auto opts = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
-        opts->put_AdditionalBrowserArguments(L"--autoplay-policy=no-user-gesture-required");
-        const auto dataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-                                 .getChildFile("Soundshed Guitar")
-                                 .getChildFile("RuneWebView2");
-        dataDir.createDirectory();
-        auto aliveFlag = alive;
-        CreateCoreWebView2EnvironmentWithOptions(
-            nullptr, dataDir.getFullPathName().toWideCharPointer(), opts.Get(),
-            Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-                [this, aliveFlag](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
-                    if (!aliveFlag->load(std::memory_order_acquire) || FAILED(res) || env == nullptr ||
-                        childHwnd == nullptr)
+            if (url.empty() || childHwnd == nullptr)
+            {
+                return;
+            }
+            const auto dataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                                     .getChildFile("Soundshed Guitar")
+                                     .getChildFile("RuneWebView2");
+            ytPlayer = std::make_unique<soundshed::Win32YouTubeWebView>(
+                childHwnd, guitarfx::util::PathFromUtf8(dataDir.getFullPathName().toStdString()),
+                [](const std::string& u) {
+                    if (u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0)
                     {
-                        return S_OK;
+                        juce::URL(juce::String::fromUTF8(u.c_str())).launchInDefaultBrowser();
                     }
-
-                    env->CreateCoreWebView2Controller(
-                        childHwnd,
-                        Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                            [this, aliveFlag](HRESULT made, ICoreWebView2Controller* ctrl) -> HRESULT {
-                                if (!aliveFlag->load(std::memory_order_acquire))
-                                {
-                                    if (ctrl != nullptr)
-                                    {
-                                        ctrl->Close();
-                                    }
-
-                                    return S_OK;
-                                }
-
-                                if (FAILED(made) || ctrl == nullptr)
-                                {
-                                    return S_OK;
-                                }
-
-                                ytController = ctrl;
-                                ytController->get_CoreWebView2(&ytWebView);
-
-                                if (ytWebView != nullptr)
-                                {
-                                    Microsoft::WRL::ComPtr<ICoreWebView2Settings> settings;
-
-                                    if (SUCCEEDED(ytWebView->get_Settings(&settings)) && settings != nullptr)
-                                    {
-                                        settings->put_AreDefaultContextMenusEnabled(FALSE);
-                                        settings->put_AreDevToolsEnabled(FALSE);
-                                        settings->put_IsStatusBarEnabled(FALSE);
-                                    }
-
-                                    EventRegistrationToken tok{};
-                                    ytWebView->add_NewWindowRequested(
-                                        Microsoft::WRL::Callback<ICoreWebView2NewWindowRequestedEventHandler>(
-                                            [](ICoreWebView2*,
-                                               ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
-                                                LPWSTR uri = nullptr;
-
-                                                if (SUCCEEDED(args->get_Uri(&uri)) && uri != nullptr)
-                                                {
-                                                    juce::URL(juce::String(uri)).launchInDefaultBrowser();
-                                                    CoTaskMemFree(uri);
-                                                }
-
-                                                args->put_Handled(TRUE);
-                                                return S_OK;
-                                            })
-                                            .Get(),
-                                        &tok);
-                                }
-
-                                applyYouTubeWebViewState();
-                                return S_OK;
-                            })
-                            .Get());
-                    return S_OK;
-                })
-                .Get());
+                },
+                false);
+        }
+        ytPlayer->Update(url, x, y, w, h, visible);
     }
     #endif
 #endif
@@ -1085,8 +973,10 @@ void RuneUiEditor::attachToPeer()
         if (mPeer != nullptr)
         {
             Impl::ensureWindowClass();
-            const float scale = static_cast<float>(std::max(1.0, mPeer->getPlatformScaleFactor()));
-            const auto area = (mPeer->getAreaCoveredBy(*this).toFloat() * scale).getSmallestIntegerContainer();
+            const float compScale = static_cast<float>(juce::Component::getApproximateScaleFactorForComponent(this));
+            const float peerScale = static_cast<float>(mPeer->getPlatformScaleFactor());
+            const float scale = std::max(1.0f, compScale > 0.1f ? compScale : peerScale);
+            const auto area = (mPeer->getAreaCoveredBy(*this).toFloat() * peerScale).getSmallestIntegerContainer();
             const int w = std::max(1, area.getWidth());
             const int h = std::max(1, area.getHeight());
 
@@ -1166,15 +1056,7 @@ void RuneUiEditor::detachFromPeer()
 
 #if JUCE_WINDOWS
     #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
-
-    if (mImpl->ytController != nullptr)
-    {
-        mImpl->ytController->Close();
-        mImpl->ytController.Reset();
-    }
-
-    mImpl->ytWebView.Reset();
-    mImpl->ytInitStarted = false;
+    mImpl->ytPlayer.reset();
     #endif
 
     if (mImpl->childHwnd != nullptr)
@@ -1197,8 +1079,10 @@ void RuneUiEditor::placeChildWindow()
         return;
     }
 
-    const float scale = static_cast<float>(std::max(1.0, mPeer->getPlatformScaleFactor()));
-    const auto area = (mPeer->getAreaCoveredBy(*this).toFloat() * scale).getSmallestIntegerContainer();
+    const float compScale = static_cast<float>(juce::Component::getApproximateScaleFactorForComponent(this));
+    const float peerScale = static_cast<float>(mPeer->getPlatformScaleFactor());
+    const float scale = std::max(1.0f, compScale > 0.1f ? compScale : peerScale);
+    const auto area = (mPeer->getAreaCoveredBy(*this).toFloat() * peerScale).getSmallestIntegerContainer();
     const int w = std::max(1, area.getWidth());
     const int h = std::max(1, area.getHeight());
     SetWindowPos(mImpl->childHwnd, nullptr, area.getX(), area.getY(), w, h,

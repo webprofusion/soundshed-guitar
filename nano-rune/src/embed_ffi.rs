@@ -337,7 +337,8 @@ pub unsafe extern "C" fn rune_ui_wheel(
     }));
 }
 
-fn map_vk_to_key(vk: u32, mods: Mods) -> Option<Key> {
+fn map_vk_to_key(vk: u32, mods: Mods, is_key_up: bool) -> Option<Key> {
+    let allow_printable = is_key_up || mods.ctrl || mods.alt;
     match vk {
         0x08 => Some(Key::Backspace),
         0x09 => Some(Key::Tab),
@@ -357,24 +358,24 @@ fn map_vk_to_key(vk: u32, mods: Mods) -> Option<Key> {
         // Numpad +/- for zoom shortcuts when Ctrl is held
         0x6B if mods.ctrl => Some(Key::Text("+".to_string())),
         0x6D if mods.ctrl => Some(Key::Text("-".to_string())),
-        // Ctrl/Alt shortcut keys (letters/digits/punctuation) when WM_CHAR won't emit printable text
-        0x20 if mods.ctrl || mods.alt => Some(Key::Text(" ".to_string())),
-        0x30..=0x39 if mods.ctrl || mods.alt => Some(Key::Text(((vk as u8) as char).to_string())),
-        0x41..=0x5A if mods.ctrl || mods.alt => {
+        // Printable keys on Ctrl/Alt chords (WM_KEYDOWN) AND on WM_KEYUP (so WM_CHAR presses release cleanly)
+        0x20 if allow_printable => Some(Key::Text(" ".to_string())),
+        0x30..=0x39 if allow_printable => Some(Key::Text(((vk as u8) as char).to_string())),
+        0x41..=0x5A if allow_printable => {
             let ch = ((vk as u8) as char).to_ascii_lowercase();
             Some(Key::Text(ch.to_string()))
         }
-        0xBA if mods.ctrl || mods.alt => Some(Key::Text(";".to_string())),
-        0xBB if mods.ctrl || mods.alt => Some(Key::Text("=".to_string())),
-        0xBC if mods.ctrl || mods.alt => Some(Key::Text(",".to_string())),
-        0xBD if mods.ctrl || mods.alt => Some(Key::Text("-".to_string())),
-        0xBE if mods.ctrl || mods.alt => Some(Key::Text(".".to_string())),
-        0xBF if mods.ctrl || mods.alt => Some(Key::Text("/".to_string())),
-        0xC0 if mods.ctrl || mods.alt => Some(Key::Text("`".to_string())),
-        0xDB if mods.ctrl || mods.alt => Some(Key::Text("[".to_string())),
-        0xDC if mods.ctrl || mods.alt => Some(Key::Text("\\".to_string())),
-        0xDD if mods.ctrl || mods.alt => Some(Key::Text("]".to_string())),
-        0xDE if mods.ctrl || mods.alt => Some(Key::Text("'".to_string())),
+        0xBA if allow_printable => Some(Key::Text(";".to_string())),
+        0xBB if allow_printable => Some(Key::Text("=".to_string())),
+        0xBC if allow_printable => Some(Key::Text(",".to_string())),
+        0xBD if allow_printable => Some(Key::Text("-".to_string())),
+        0xBE if allow_printable => Some(Key::Text(".".to_string())),
+        0xBF if allow_printable => Some(Key::Text("/".to_string())),
+        0xC0 if allow_printable => Some(Key::Text("`".to_string())),
+        0xDB if allow_printable => Some(Key::Text("[".to_string())),
+        0xDC if allow_printable => Some(Key::Text("\\".to_string())),
+        0xDD if allow_printable => Some(Key::Text("]".to_string())),
+        0xDE if allow_printable => Some(Key::Text("'".to_string())),
         _ => None,
     }
 }
@@ -393,7 +394,7 @@ pub unsafe extern "C" fn rune_ui_key(
     let _ = catch_unwind(AssertUnwindSafe(|| {
         let inst = unsafe { &mut *inst };
         let mods = decode_mods(mods_bits);
-        let Some(key) = map_vk_to_key(vk, mods) else {
+        let Some(key) = map_vk_to_key(vk, mods, down == 0) else {
             return;
         };
         let ev = KeyEvent { key, mods };

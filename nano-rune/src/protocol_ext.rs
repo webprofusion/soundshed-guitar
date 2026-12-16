@@ -1854,11 +1854,21 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             true
         }
         "layoutSaved" => {
+            let lid = m.get("layoutId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            state.ext.layout_save_status = Some(Ok(lid));
             state.set_toast("Custom layout saved".to_string());
             true
         }
-        "layoutSaveFailed" | "layoutImportFailed" | "layoutExportFailed" | "blendExportFailed" | "resourceImportFailed" | "toneSharingPackDeleteFailed" | "riffExportFailed" | "resourceDeleteFailed" => {
+        "generatedCustomEffectBundleExported" => {
+            let p = m.get("path").and_then(|v| v.as_str()).unwrap_or("bundle");
+            state.set_toast(format!("Exported custom effect bundle: {p}"));
+            true
+        }
+        "layoutSaveFailed" | "layoutImportFailed" | "layoutExportFailed" | "blendExportFailed" | "generatedCustomEffectBundleExportFailed" | "resourceImportFailed" | "toneSharingPackDeleteFailed" | "riffExportFailed" | "resourceDeleteFailed" => {
             let msg = m.get("detail").or_else(|| m.get("message")).or_else(|| m.get("error")).and_then(|v| v.as_str()).unwrap_or("Operation failed");
+            if msg_type == "layoutSaveFailed" {
+                state.ext.layout_save_status = Some(Err(msg.to_string()));
+            }
             state.set_toast(msg);
             true
         }
@@ -4662,18 +4672,6 @@ impl ProtocolClient {
         self.set_app_setting(state, "practiceTool.loops", Value::Object(map));
     }
 
-    pub fn save_practice_links(&self, state: &mut ClientState) {
-        let links: Vec<Value> = state
-            .ext
-            .practice
-            .links
-            .iter()
-            .enumerate()
-            .map(|(i, (title, url))| json!({ "id": format!("lnk-{i}"), "title": title, "url": url }))
-            .collect();
-        self.set_app_setting(state, "practiceTool.links", Value::Array(links));
-    }
-
     // ── Setlist Pad Count & Effects Mode Persistence ─────────────────────
     pub fn set_pad_count(&self, state: &mut ClientState, count: usize) {
         let c = match count {
@@ -5361,6 +5359,32 @@ impl ProtocolClient {
         self.send("browseLayoutImage", json!({ "layoutId": layout_id, "purpose": purpose }));
     }
 
+    pub fn set_layout_image_category(&self, image_id: &str, category: &str) {
+        self.send("setLayoutImageCategory", json!({ "imageId": image_id, "category": category }));
+    }
+
+    pub fn set_layout_image_credit(&self, image_id: &str, license: &str, credit: &str) {
+        self.send("setLayoutImageCredit", json!({ "imageId": image_id, "license": license, "credit": credit }));
+    }
+
+    pub fn save_blend_archive(&self, file_name: &str, zip_bytes: &[u8]) {
+        self.send("saveBlendArchive", json!({
+            "fileName": file_name,
+            "data": encode_base64(zip_bytes),
+        }));
+    }
+
+    pub fn import_generated_custom_effect(&self, node_id: &str) {
+        self.send("importGeneratedCustomEffect", json!({ "nodeId": node_id }));
+    }
+
+    pub fn export_generated_custom_effect_bundle(&self, file_name: &str, zip_bytes: &[u8]) {
+        self.send("exportGeneratedCustomEffectBundle", json!({
+            "fileName": file_name,
+            "data": encode_base64(zip_bytes),
+        }));
+    }
+
     pub fn scale_guide_play_note(&self, midi: i32, volume: f64) {
         self.send("scaleGuide", json!({ "action": "playNote", "midi": midi, "volume": volume }));
     }
@@ -5741,16 +5765,6 @@ fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut C
         if !st.is_empty() {
             state.ext.practice.tab_staves = st.to_string();
         }
-    }
-    if let Some(links) = settings.get("practiceTool.links").and_then(|v| v.as_array()) {
-        state.ext.practice.links = links
-            .iter()
-            .filter_map(|lv| {
-                let url = lv.get("url").and_then(|x| x.as_str())?.to_string();
-                let title = lv.get("title").and_then(|x| x.as_str()).unwrap_or(&url).to_string();
-                Some((title, url))
-            })
-            .collect();
     }
     if let Some(bg) = settings.get("ui.visualizerBackground.image").and_then(|v| v.as_str()) {
         if bg.is_empty() || is_valid_ui_background_url(bg) {

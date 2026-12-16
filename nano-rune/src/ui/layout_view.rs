@@ -6,7 +6,9 @@
 #![allow(dead_code)]
 
 use crate::app_state::AppState;
-use crate::layouts::{EffectLayout, LayoutControl, LayoutImageStrip, compute_layout_scale};
+use crate::layouts::{
+    EffectLayout, LayoutControl, LayoutControlShadow, LayoutImageStrip, compute_layout_scale,
+};
 use crate::model::*;
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::widgets::{
@@ -161,28 +163,42 @@ pub fn build_custom_layout_view(
             "image" => {
                 if let Some(abs_path) = s.proto.resolve_layout_image(&bg.value) {
                     if let Some(px) = s.assets.image_abs_sized(&abs_path, 1400.0) {
-                        let fit = match bg.size.as_str() {
-                            "contain" => SurfaceFit::Fit,
-                            "stretch" => SurfaceFit::Fill,
-                            _ => SurfaceFit::Fill,
-                        };
-                        let img_scale = if bg.size == "custom" && bg.scale > 0.05 {
-                            bg.scale
-                        } else {
-                            1.0
-                        };
-                        let iw = canvas_w * img_scale;
-                        let ih = canvas_h * img_scale;
                         let ox = bg.offset_x * scale;
                         let oy = bg.offset_y * scale;
-                        stage = stage.child(
-                            el().key(format!("cl-bg/{bg_idx}"))
-                                .absolute(ox, oy)
-                                .w(iw)
-                                .h(ih)
-                                .opacity(opacity)
-                                .pixels_fit(&px, fit),
-                        );
+                        if bg.size.eq_ignore_ascii_case("tile") {
+                            let tile_scale = if bg.scale > 0.05 { bg.scale } else { 1.0 };
+                            let rep_x = (canvas_w / (256.0 * tile_scale * scale).max(24.0)).max(1.0);
+                            let rep_y = (canvas_h / (256.0 * tile_scale * scale).max(24.0)).max(1.0);
+                            stage = stage.child(
+                                el().key(format!("cl-bg/{bg_idx}"))
+                                    .absolute(0.0, 0.0)
+                                    .w(canvas_w)
+                                    .h(canvas_h)
+                                    .opacity(opacity)
+                                    .pixels_wrap(&px, [-ox / canvas_w.max(1.0), -oy / canvas_h.max(1.0), rep_x, rep_y], PixelsWrap::Repeat),
+                            );
+                        } else {
+                            let fit = match bg.size.as_str() {
+                                "contain" => SurfaceFit::Fit,
+                                "stretch" => SurfaceFit::Fill,
+                                _ => SurfaceFit::Fill,
+                            };
+                            let img_scale = if bg.size == "custom" && bg.scale > 0.05 {
+                                bg.scale
+                            } else {
+                                1.0
+                            };
+                            let iw = canvas_w * img_scale;
+                            let ih = canvas_h * img_scale;
+                            stage = stage.child(
+                                el().key(format!("cl-bg/{bg_idx}"))
+                                    .absolute(ox, oy)
+                                    .w(iw)
+                                    .h(ih)
+                                    .opacity(opacity)
+                                    .pixels_fit(&px, fit),
+                            );
+                        }
                     }
                 }
             }
@@ -258,27 +274,96 @@ pub fn build_custom_layout_view(
 
     // Layer 2: Controls (either `useDefaultControls` flow block OR explicit positioned controls)
     if layout.use_default_controls {
-        if let Some(def_el) = default_controls_el {
-            let (ox, oy) = layout.default_controls_offset;
-            let (sx, _sy) = layout.default_controls_scale;
-            let area_w = layout
-                .default_controls_area
-                .map(|(w, _)| w)
-                .unwrap_or((layout.width - ox).max(200.0));
-            let area_h = layout
-                .default_controls_area
-                .map(|(_, h)| h)
-                .unwrap_or((layout.height - oy).max(160.0));
-            let scaled_w = (area_w * scale * sx.clamp(0.5, 1.5)).min(canvas_w - ox * scale).max(160.0);
-            let scaled_h = (area_h * scale).min(canvas_h - oy * scale).max(120.0);
+        let (ox, oy) = layout.default_controls_offset;
+        let (sx, sy) = layout.default_controls_scale;
+        let area_w = layout
+            .default_controls_area
+            .map(|(w, _)| w)
+            .unwrap_or((layout.width - ox).max(200.0));
+        let area_h = layout
+            .default_controls_area
+            .map(|(_, h)| h)
+            .unwrap_or((layout.height - oy).max(160.0));
+        let scaled_w = (area_w * scale * sx.clamp(0.5, 1.5)).min(canvas_w - ox * scale).max(160.0);
+        let scaled_h = (area_h * scale * sy.clamp(0.5, 1.5)).min(canvas_h - oy * scale).max(100.0);
+        let has_layout_skins = layout.knob_image.is_some()
+            || layout.switch_image.is_some()
+            || layout.slider_image.is_some()
+            || layout.control_shadow.as_ref().is_some_and(|sh| sh.enabled);
+
+        if has_layout_skins {
+            // Inject layout-level knob/switch/slider images & shadows onto default parameter controls
+            let visible_params: Vec<&EffectParamInfo> = info
+                .parameters
+                .iter()
+                .filter(|p| {
+                    if layout.default_controls_main_only && p.advanced {
+                        return false;
+                    }
+                    if !p.visible_when_key.is_empty() && !p.visible_when_values.is_empty() {
+                        let cur = node.param(&p.visible_when_key, 0.0).round() as i32;
+                        if !p.visible_when_values.contains(&cur) {
+                            return false;
+                        }
+                    }
+                    true
+                })
+                .collect();
+            let count = visible_params.len().max(1);
+            let fit_factor = if layout.fit_default_controls {
+                let cols_est = (scaled_w / 76.0).floor().max(1.0);
+                let rows_est = (count as f32 / cols_est).ceil().max(1.0);
+                (scaled_h / (rows_est * 86.0)).clamp(0.55, 1.0)
+            } else {
+                1.0
+            };
+            let eff_scale = scale * sx.min(sy).clamp(0.5, 1.5) * fit_factor;
+            let mut flow = row()
+                .key("cl-default-skinned")
+                .w(scaled_w)
+                .gap((10.0 * eff_scale).max(4.0))
+                .wrap()
+                .justify_center()
+                .items_end();
+            for (pi, p) in visible_params.iter().enumerate() {
+                let ctype = if p.control == "toggle" {
+                    "toggle"
+                } else if p.control == "dropdown" || p.control == "enum" || !p.labels.is_empty() {
+                    "dropdown"
+                } else if p.control == "slider" {
+                    "slider"
+                } else {
+                    "knob"
+                };
+                let synth = LayoutControl {
+                    param_key: p.key.clone(),
+                    binding_type: "parameter".to_string(),
+                    control_type: ctype.to_string(),
+                    ..Default::default()
+                };
+                if let Some(ctrl_el) = build_layout_control_inner(s, node, info, layout, &synth, eff_scale, pi, &eff_theme, false) {
+                    flow = flow.child(ctrl_el);
+                }
+            }
             stage = stage.child(
                 col()
                     .key("cl-default-controls")
                     .absolute((ox * scale).max(0.0), (oy * scale).max(0.0))
                     .w(scaled_w)
                     .h(scaled_h)
-                    .child(def_el),
+                    .justify_center()
+                    .child(flow),
             );
+        } else if let Some(def_el) = default_controls_el {
+            let mut wrap = col()
+                .key("cl-default-controls")
+                .absolute((ox * scale).max(0.0), (oy * scale).max(0.0))
+                .w(scaled_w)
+                .h(scaled_h);
+            if layout.fit_default_controls {
+                wrap = wrap.justify_center();
+            }
+            stage = stage.child(wrap.child(def_el));
         }
     } else {
         for (c_idx, ctrl) in layout.controls.iter().enumerate() {
@@ -288,18 +373,34 @@ pub fn build_custom_layout_view(
         }
     }
 
-    // Layer 3: Text Labels
+    // Layer 3: Text Labels (respecting align: left | center | right)
     for (tl_idx, tl) in layout.text_labels.iter().enumerate() {
         let col_ink = parse_css_color(&tl.color).unwrap_or(eff_theme.text());
         let fsz = (tl.font_size * scale).clamp(8.0, 48.0);
         let weight = if tl.bold { 700.0 } else { 500.0 };
-        stage = stage.child(
-            text(tl.text.as_str())
-                .key(format!("cl-lbl/{}/{tl_idx}", tl.id))
-                .font(eff_theme.ui_font(fsz, weight))
-                .color(col_ink)
-                .absolute(tl.x * scale, tl.y * scale),
-        );
+        let tx = tl.x * scale;
+        let ty = tl.y * scale;
+        let lbl_el = text(tl.text.as_str())
+            .key(format!("cl-lbl/{}/{tl_idx}", tl.id))
+            .font(eff_theme.ui_font(fsz, weight))
+            .color(col_ink);
+        let positioned = match tl.align.as_str() {
+            "center" => {
+                let half = (tx.min(canvas_w - tx)).max(40.0);
+                row()
+                    .absolute((tx - half).max(0.0), ty)
+                    .w(half * 2.0)
+                    .justify_center()
+                    .child(lbl_el)
+            }
+            "right" => row()
+                .absolute(0.0, ty)
+                .w(tx.max(20.0))
+                .justify_end()
+                .child(lbl_el),
+            _ => lbl_el.absolute(tx, ty),
+        };
+        stage = stage.child(positioned);
     }
 
     // Layer 4: Clickable bypass overlays (e.g. pedal footswitch hitbox on Chaos Engine)
@@ -314,6 +415,91 @@ pub fn build_custom_layout_view(
     }
 }
 
+fn resolve_shadow<'a>(ctrl: &'a LayoutControl, layout: &'a EffectLayout) -> Option<&'a LayoutControlShadow> {
+    if ctrl.style.cast_shadow == Some(false) {
+        return None;
+    }
+    if let Some(sh) = &ctrl.style.control_shadow {
+        return sh.enabled.then_some(sh);
+    }
+    if let Some(sh) = &layout.control_shadow {
+        return sh.enabled.then_some(sh);
+    }
+    if ctrl.style.cast_shadow == Some(true) {
+        static DEFAULT_SH: std::sync::OnceLock<LayoutControlShadow> = std::sync::OnceLock::new();
+        return Some(DEFAULT_SH.get_or_init(|| LayoutControlShadow { enabled: true, ..Default::default() }));
+    }
+    None
+}
+
+fn apply_control_shadow(el_in: El, ctrl: &LayoutControl, layout: &EffectLayout, scale: f32) -> El {
+    let Some(sh) = resolve_shadow(ctrl, layout) else {
+        return el_in;
+    };
+    let base_col = parse_css_color(&sh.color).unwrap_or(argb(0xFF000000));
+    let col = set_alpha(base_col, sh.opacity.clamp(0.05, 1.0));
+    let y = (sh.offset_y * scale).max(0.0);
+    let blur = (sh.blur * scale).max(1.0);
+    el_in.shadow(y, blur, col)
+}
+
+fn wrap_with_label_and_value(
+    widget: El,
+    label: &str,
+    label_pos: &str,
+    lbl_fsz: f32,
+    lbl_col: Color,
+    val_txt: Option<&str>,
+    val_fsz: f32,
+    val_col: Color,
+    theme: &Theme,
+    abs_pos: Option<(f32, f32)>,
+) -> El {
+    let lbl_el = || text(label).font(theme.ui_font(lbl_fsz, 600.0)).color(lbl_col);
+    let val_el = |vt: &str| text(vt).font(theme.ui_font(val_fsz, 500.0)).color(val_col);
+    let mut out = match label_pos {
+        "left" if !label.is_empty() => {
+            let mut inner = col().items_center().gap(2.0).child(widget);
+            if let Some(vt) = val_txt {
+                inner = inner.child(val_el(vt));
+            }
+            row().center_y().gap(5.0).child(lbl_el()).child(inner)
+        }
+        "right" if !label.is_empty() => {
+            let mut inner = col().items_center().gap(2.0).child(widget);
+            if let Some(vt) = val_txt {
+                inner = inner.child(val_el(vt));
+            }
+            row().center_y().gap(5.0).child(inner).child(lbl_el())
+        }
+        "top" => {
+            let mut c = col().items_center().gap(3.0);
+            if !label.is_empty() {
+                c = c.child(lbl_el());
+            }
+            c = c.child(widget);
+            if let Some(vt) = val_txt {
+                c = c.child(val_el(vt));
+            }
+            c
+        }
+        _ => {
+            let mut c = col().items_center().gap(3.0).child(widget);
+            if !label.is_empty() && label_pos != "none" {
+                c = c.child(lbl_el());
+            }
+            if let Some(vt) = val_txt {
+                c = c.child(val_el(vt));
+            }
+            c
+        }
+    };
+    if let Some((x, y)) = abs_pos {
+        out = out.absolute(x, y);
+    }
+    out
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_layout_control(
     s: &AppState,
@@ -325,6 +511,22 @@ fn build_layout_control(
     idx: usize,
     theme: &Theme,
 ) -> Option<El> {
+    build_layout_control_inner(s, node, info, layout, ctrl, scale, idx, theme, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_layout_control_inner(
+    s: &AppState,
+    node: &GraphNode,
+    info: &EffectTypeInfo,
+    layout: &EffectLayout,
+    ctrl: &LayoutControl,
+    scale: f32,
+    idx: usize,
+    theme: &Theme,
+    positioned: bool,
+) -> Option<El> {
+    let abs_pos = positioned.then_some((ctrl.x * scale, ctrl.y * scale));
     let cx = ctrl.x * scale;
     let cy = ctrl.y * scale;
 
@@ -582,15 +784,19 @@ fn build_layout_control(
                 })
             };
 
-            let mut box_el = col().absolute(cx, cy).items_center().gap(3.0);
-            if !label.is_empty() && ctrl.style.label_position == "top" {
-                box_el = box_el.child(text(label.as_str()).font(theme.ui_font(lbl_fsz, 600.0)).color(lbl_col));
-            }
-            box_el = box_el.child(with_midi_learn(sw_el, midi_target, midi_label));
-            if !label.is_empty() && ctrl.style.label_position != "top" {
-                box_el = box_el.child(text(label.as_str()).font(theme.ui_font(lbl_fsz, 600.0)).color(lbl_col));
-            }
-            Some(box_el)
+            let sw_el = apply_control_shadow(sw_el, ctrl, layout, scale);
+            Some(wrap_with_label_and_value(
+                with_midi_learn(sw_el, midi_target, midi_label),
+                &label,
+                &ctrl.style.label_position,
+                lbl_fsz,
+                lbl_col,
+                None,
+                val_fsz,
+                val_col,
+                theme,
+                abs_pos,
+            ))
         }
         "dropdown" => {
             let sel_i = (val.round() as i32 - param.min_value.round() as i32)
@@ -599,38 +805,40 @@ fn build_layout_control(
             let nid = node.id.clone();
             let pk = param.key.clone();
             let w = (ctrl.width.unwrap_or(120.0) * scale).max(76.0);
-            let mut box_el = col().absolute(cx, cy).gap(3.0);
-            if !label.is_empty() {
-                box_el = box_el.child(text(label).font(theme.ui_font(lbl_fsz, 600.0)).color(lbl_col));
-            }
-            box_el = box_el.child(with_midi_learn(
-                row()
-                    .key(format!("cl-dd/{}/{idx}", param.key))
-                    .role("combobox")
-                    .focusable(true)
-                    .w(w)
-                    .h(26.0)
-                    .px(8.0)
-                    .gap(4.0)
-                    .center_y()
-                    .radius(5.0)
-                    .fill(set_alpha(theme.input(), 0.9))
-                    .border(1.0, theme.border())
-                    .hover_border(theme.accent())
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| {
-                        s.close_all_popovers();
-                        s.enum_menu = Some(EnumMenuState {
-                            node_id: nid.clone(),
-                            param_key: pk.clone(),
-                        });
-                    })
-                    .child(text(cur_text).font(theme.ui_font(10.5, 500.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
-                    .child(icon_el(&s.assets, "ui-chevron-down", 9.0, theme.text_muted())),
-                midi_target,
-                midi_label,
-            ));
-            Some(box_el)
+            let dd_el = apply_control_shadow(
+                with_midi_learn(
+                    row()
+                        .key(format!("cl-dd/{}/{idx}", param.key))
+                        .role("combobox")
+                        .focusable(true)
+                        .w(w)
+                        .h(26.0)
+                        .px(8.0)
+                        .gap(4.0)
+                        .center_y()
+                        .radius(5.0)
+                        .fill(set_alpha(theme.input(), 0.9))
+                        .border(1.0, theme.border())
+                        .hover_border(theme.accent())
+                        .cursor(Cursor::Pointer)
+                        .on_press(move |s: &mut AppState| {
+                            s.close_all_popovers();
+                            s.enum_menu = Some(EnumMenuState {
+                                node_id: nid.clone(),
+                                param_key: pk.clone(),
+                            });
+                        })
+                        .child(text(cur_text).font(theme.ui_font(10.5, 500.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
+                        .child(icon_el(&s.assets, "ui-chevron-down", 9.0, theme.text_muted())),
+                    midi_target,
+                    midi_label,
+                ),
+                ctrl,
+                layout,
+                scale,
+            );
+            let lpos = if ctrl.style.label_position.is_empty() { "top" } else { ctrl.style.label_position.as_str() };
+            Some(wrap_with_label_and_value(dd_el, &label, lpos, lbl_fsz, lbl_col, None, val_fsz, val_col, theme, abs_pos))
         }
         "slider" => {
             let norm = norm_from_value(param, val) as f32;
@@ -639,52 +847,108 @@ fn build_layout_control(
             let nid = node.id.clone();
             let p_clone = param.clone();
             let val_txt = format_param_value(param, val);
-            let mut box_el = col().absolute(cx, cy).items_center().gap(3.0);
-            if !label.is_empty() {
-                box_el = box_el.child(text(label).font(theme.ui_font(lbl_fsz, 600.0)).color(lbl_col));
+            let sl_img = ctrl.style.slider_image.as_ref().or(layout.slider_image.as_ref());
+            let is_vert = sl_img.is_some_and(|si| si.orientation.eq_ignore_ascii_case("vertical"));
+            let sw = if is_vert { (ctrl.width.unwrap_or(28.0) * scale).max(18.0) } else { len };
+            let sh = if is_vert { len } else { (ctrl.height.unwrap_or(18.0) * scale).max(14.0) };
+
+            let mut sl_el = el()
+                .key(format!("cl-sl/{}/{idx}", param.key))
+                .role("slider")
+                .focusable(true)
+                .size(sw, sh)
+                .cursor(if is_vert { Cursor::ResizeNs } else { Cursor::ResizeEw })
+                .on_drag(move |s: &mut AppState, drag: &mut Drag, tx: &mut Tx| match drag.phase {
+                    Phase::Down => {
+                        if drag.clicks >= 2 {
+                            let v = value_from_norm(&p_clone, def_norm as f64);
+                            s.proto.set_node_param(&mut s.client, &nid, &p_clone.key, v);
+                            s.request_response_if_needed();
+                            drag.data = -1.0;
+                        } else {
+                            drag.data = norm;
+                        }
+                    }
+                    Phase::Move => {
+                        if drag.data < 0.0 {
+                            return;
+                        }
+                        let fine = tx.mods().shift || drag.press_mods().shift;
+                        let denom = if fine { len.max(1.0) * 5.0 } else { len.max(1.0) };
+                        let delta = if is_vert { -drag.dy / denom } else { drag.dx / denom };
+                        let next = (drag.data + delta).clamp(0.0, 1.0);
+                        let v = value_from_norm(&p_clone, next as f64);
+                        s.proto.set_node_param(&mut s.client, &nid, &p_clone.key, v);
+                        s.request_response_if_needed();
+                    }
+                    Phase::Up => {}
+                });
+
+            let mut drew_custom_sl = false;
+            if let Some(si) = sl_img {
+                if let Some(strip) = &si.strip {
+                    let frame = ((norm.clamp(0.0, 1.0) * (strip.frames.saturating_sub(1)) as f32).round()) as usize;
+                    let uv = strip_frame_uv(strip, frame);
+                    if let Some(abs) = s.proto.resolve_layout_image(&strip.image_id) {
+                        if let Some(px) = s.assets.image_abs_sized(&abs, 1024.0) {
+                            sl_el = sl_el.pixels_wrap(&px, uv, PixelsWrap::Extend);
+                            drew_custom_sl = true;
+                        }
+                    }
+                } else {
+                    if !si.track_image_id.is_empty() {
+                        if let Some(abs) = s.proto.resolve_layout_image(&si.track_image_id) {
+                            if let Some(px) = s.assets.image_abs_sized(&abs, 512.0) {
+                                sl_el = sl_el.child(el().absolute(0.0, 0.0).size(sw, sh).pixels_fit(&px, SurfaceFit::Fill));
+                                drew_custom_sl = true;
+                            }
+                        }
+                    }
+                    if !si.thumb_image_id.is_empty() {
+                        if let Some(abs) = s.proto.resolve_layout_image(&si.thumb_image_id) {
+                            if let Some(px) = s.assets.image_abs_sized(&abs, 256.0) {
+                                let thumb_sz = if is_vert { sw.min(28.0) } else { sh.min(28.0) }.max(14.0);
+                                let (tx_pos, ty_pos) = if is_vert {
+                                    ((sw - thumb_sz) * 0.5, (1.0 - norm.clamp(0.0, 1.0)) * (sh - thumb_sz))
+                                } else {
+                                    (norm.clamp(0.0, 1.0) * (sw - thumb_sz), (sh - thumb_sz) * 0.5)
+                                };
+                                sl_el = sl_el.child(
+                                    el().absolute(tx_pos, ty_pos)
+                                        .size(thumb_sz, thumb_sz)
+                                        .pixels_fit(&px, SurfaceFit::Fit),
+                                );
+                                drew_custom_sl = true;
+                            }
+                        }
+                    }
+                }
             }
-            box_el = box_el.child(with_midi_learn(
-                el().key(format!("cl-sl/{}/{idx}", param.key))
-                    .role("slider")
-                    .focusable(true)
-                    .w(len)
-                    .h(14.0)
+            if !drew_custom_sl {
+                sl_el = sl_el
                     .radius(7.0)
                     .fill(theme.input())
                     .border(1.0, theme.border())
-                    .cursor(Cursor::ResizeEw)
-                    .on_drag(move |s: &mut AppState, drag: &mut Drag, tx: &mut Tx| match drag.phase {
-                        Phase::Down => {
-                            if drag.clicks >= 2 {
-                                let v = value_from_norm(&p_clone, def_norm as f64);
-                                s.proto.set_node_param(&mut s.client, &nid, &p_clone.key, v);
-                                s.request_response_if_needed();
-                                drag.data = -1.0;
-                            } else {
-                                drag.data = norm;
-                            }
-                        }
-                        Phase::Move => {
-                            if drag.data < 0.0 {
-                                return;
-                            }
-                            let fine = tx.mods().shift || drag.press_mods().shift;
-                            let denom = if fine { len.max(1.0) * 5.0 } else { len.max(1.0) };
-                            let next = (drag.data + drag.dx / denom).clamp(0.0, 1.0);
-                            let v = value_from_norm(&p_clone, next as f64);
-                            s.proto.set_node_param(&mut s.client, &nid, &p_clone.key, v);
-                            s.request_response_if_needed();
-                        }
-                        Phase::Up => {}
-                    })
-                    .child(el().w(len * norm).h(14.0).radius(7.0).fill(theme.accent())),
-                midi_target,
-                midi_label,
-            ));
-            if ctrl.style.show_value {
-                box_el = box_el.child(text(val_txt).font(theme.ui_font(val_fsz, 500.0)).color(val_col));
+                    .child(if is_vert {
+                        let fh = sh * norm.clamp(0.0, 1.0);
+                        el().absolute(0.0, sh - fh).size(sw, fh).radius(7.0).fill(theme.accent())
+                    } else {
+                        el().w(sw * norm.clamp(0.0, 1.0)).h(sh).radius(7.0).fill(theme.accent())
+                    });
             }
-            Some(box_el)
+            let sl_el = apply_control_shadow(with_midi_learn(sl_el, midi_target, midi_label), ctrl, layout, scale);
+            Some(wrap_with_label_and_value(
+                sl_el,
+                &label,
+                &ctrl.style.label_position,
+                lbl_fsz,
+                lbl_col,
+                ctrl.style.show_value.then_some(val_txt.as_str()),
+                val_fsz,
+                val_col,
+                theme,
+                abs_pos,
+            ))
         }
         _ => {
             // Knob (default): support custom knobImage / filmstrip / base+glare with GPU rotation
@@ -807,23 +1071,31 @@ fn build_layout_control(
                     midi_target,
                     midi_label,
                 );
-                let mut box_el = col().absolute(cx, cy).items_center().gap(3.0);
-                if !label.is_empty() && ctrl.style.label_position == "top" {
-                    box_el = box_el.child(text(label.as_str()).font(theme.ui_font(lbl_fsz, 600.0)).color(lbl_col));
-                }
-                box_el = box_el.child(interactive_dial);
-                if !label.is_empty() && ctrl.style.label_position != "top" {
-                    box_el = box_el.child(text(label.as_str()).font(theme.ui_font(lbl_fsz, 600.0)).color(lbl_col));
-                }
-                if ctrl.style.show_value {
-                    box_el = box_el.child(text(val_txt).font(theme.ui_font(val_fsz, 500.0)).color(val_col));
-                }
-                Some(box_el)
+                let interactive_dial = apply_control_shadow(interactive_dial, ctrl, layout, scale);
+                Some(wrap_with_label_and_value(
+                    interactive_dial,
+                    &label,
+                    &ctrl.style.label_position,
+                    lbl_fsz,
+                    lbl_col,
+                    ctrl.style.show_value.then_some(val_txt.as_str()),
+                    val_fsz,
+                    val_col,
+                    theme,
+                    abs_pos,
+                ))
             } else {
-                Some(
-                    el().absolute(cx, cy)
-                        .child(param_knob_sized(s, &node.id, param, &label, val, diam, theme)),
-                )
+                let knob_el = apply_control_shadow(
+                    param_knob_sized(s, &node.id, param, &label, val, diam, theme),
+                    ctrl,
+                    layout,
+                    scale,
+                );
+                if let Some((x, y)) = abs_pos {
+                    Some(el().absolute(x, y).child(knob_el))
+                } else {
+                    Some(knob_el)
+                }
             }
         }
     }
