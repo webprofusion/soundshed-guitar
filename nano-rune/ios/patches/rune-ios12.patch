@@ -570,10 +570,35 @@ index ba41a6312..d6c04a420 100644
                  encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset_instanceCount_baseVertex_baseInstance(
                      self.state.raw_primitive_type,
 diff --git a/vendor/wgpu-hal/src/metal/device.rs b/vendor/wgpu-hal/src/metal/device.rs
-index fd9428d03..d1d202fa8 100644
+index fd9428d03..06a568481 100644
 --- a/vendor/wgpu-hal/src/metal/device.rs
 +++ b/vendor/wgpu-hal/src/metal/device.rs
-@@ -1502,6 +1502,7 @@ impl crate::Device for super::Device {
+@@ -602,7 +602,10 @@ impl crate::Device for super::Device {
+             })
+         })
+     }
+-    unsafe fn destroy_buffer(&self, _buffer: super::Buffer) {
++    unsafe fn destroy_buffer(&self, buffer: super::Buffer) {
++        if buffer.size >= super::retire::LARGE {
++            super::retire::later(super::retire::Retired::Buffer(buffer));
++        }
+         self.counters.buffers.sub(1);
+     }
+ 
+@@ -714,7 +717,11 @@ impl crate::Device for super::Device {
+         })
+     }
+ 
+-    unsafe fn destroy_texture(&self, _texture: super::Texture) {
++    unsafe fn destroy_texture(&self, texture: super::Texture) {
++        let size = texture.copy_size;
++        if u64::from(size.width) * u64::from(size.height) * 4 >= super::retire::LARGE {
++            super::retire::later(super::retire::Retired::Texture(texture));
++        }
+         self.counters.textures.sub(1);
+     }
+ 
+@@ -1502,6 +1509,7 @@ impl crate::Device for super::Device {
              let vs_info;
              let ts_info;
              let ms_info;
@@ -581,7 +606,7 @@ index fd9428d03..d1d202fa8 100644
  
              // Create the pipeline descriptor and do vertex/mesh pipeline specific setup
              let descriptor = match desc.vertex_processor {
-@@ -1628,6 +1629,11 @@ impl crate::Device for super::Device {
+@@ -1628,6 +1636,11 @@ impl crate::Device for super::Device {
                              } else {
                                  unsafe { buffer_desc.setStride(vb.array_stride as _) };
                                  buffer_desc.setStepFunction(conv::map_step_mode(vb.step_mode));
@@ -593,7 +618,7 @@ index fd9428d03..d1d202fa8 100644
                              }
  
                              for at in vb.attributes {
-@@ -1878,6 +1884,7 @@ impl crate::Device for super::Device {
+@@ -1878,6 +1891,7 @@ impl crate::Device for super::Device {
  
              Ok(super::RenderPipeline {
                  raw,
@@ -602,10 +627,18 @@ index fd9428d03..d1d202fa8 100644
                  fs_info,
                  ts_info,
 diff --git a/vendor/wgpu-hal/src/metal/mod.rs b/vendor/wgpu-hal/src/metal/mod.rs
-index f764e30fc..8d553eec9 100644
+index f764e30fc..ee2840195 100644
 --- a/vendor/wgpu-hal/src/metal/mod.rs
 +++ b/vendor/wgpu-hal/src/metal/mod.rs
-@@ -344,6 +344,8 @@ struct PrivateCapabilities {
+@@ -25,6 +25,7 @@ mod command;
+ mod conv;
+ mod device;
+ mod library_from_metallib;
++mod retire;
+ mod surface;
+ mod time;
+ 
+@@ -344,6 +345,8 @@ struct PrivateCapabilities {
      timestamp_query_support: TimestampQuerySupport,
      supports_memoryless_storage: bool,
      mesh_shaders: bool,
@@ -614,7 +647,7 @@ index f764e30fc..8d553eec9 100644
  }
  
  #[derive(Debug)]
-@@ -1244,6 +1246,22 @@ pub struct RenderPipeline {
+@@ -1244,6 +1247,22 @@ pub struct RenderPipeline {
          Retained<ProtocolObject<dyn MTLDepthStencilState>>,
          wgt::DepthBiasState,
      )>,
@@ -637,7 +670,7 @@ index f764e30fc..8d553eec9 100644
  }
  
  #[cfg(send_sync)]
-@@ -1420,6 +1438,11 @@ struct CommandState {
+@@ -1420,6 +1439,11 @@ struct CommandState {
  
      vertex_buffer_size_map: FastHashMap<u32, wgt::BufferSize>,
  
@@ -649,3 +682,45 @@ index f764e30fc..8d553eec9 100644
      immediates: Vec<u32>,
  
      /// Timer query that should be executed when the next pass starts.
+diff --git a/vendor/wgpu-hal/src/metal/retire.rs b/vendor/wgpu-hal/src/metal/retire.rs
+new file mode 100644
+index 000000000..af7985664
+--- /dev/null
++++ b/vendor/wgpu-hal/src/metal/retire.rs
+@@ -0,0 +1,36 @@
++//! Frees large buffers and textures away from the thread that submits frames.
++//!
++//! wgpu-core drops what a finished submission used inside the next `Queue::submit`. Giving the
++//! memory back to the kernel there can take an A7 (iPad mini 2) 100 ms for one large resource, so
++//! the last reference goes to a thread of its own.
++
++use std::sync::{mpsc, OnceLock};
++
++/// Smaller resources, in bytes, are freed where they are dropped.
++pub(super) const LARGE: u64 = 256 * 1024;
++
++pub(super) enum Retired {
++    Buffer(#[allow(dead_code, reason = "held to be dropped")] super::Buffer),
++    Texture(#[allow(dead_code, reason = "held to be dropped")] super::Texture),
++}
++
++/// Drops `resource` soon, on another thread; here if there is none.
++pub(super) fn later(resource: Retired) {
++    static THREAD: OnceLock<Option<mpsc::Sender<Retired>>> = OnceLock::new();
++    let thread = THREAD.get_or_init(|| {
++        let (send, receive) = mpsc::channel::<Retired>();
++        std::thread::Builder::new()
++            .name("wgpu-metal-free".into())
++            .spawn(move || {
++                for resource in receive {
++                    objc2::rc::autoreleasepool(|_| drop(resource));
++                }
++            })
++            .ok()
++            .map(|_| send)
++    });
++    // A failed send hands the resource back inside its error, which drops it here.
++    if let Some(thread) = thread {
++        let _ = thread.send(resource);
++    }
++}

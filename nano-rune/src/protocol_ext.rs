@@ -4208,7 +4208,7 @@ impl ProtocolClient {
         self.send(msg_type, payload);
     }
 
-    pub fn scale_guide_view(&self, sg: &ScaleGuideState) {
+    fn scale_guide_request(sg: &ScaleGuideState) -> Value {
         let mut req = json!({
             "mode": sg.mode,
             "key": sg.key_pitch_class(),
@@ -4227,7 +4227,21 @@ impl ProtocolClient {
         if sg.progression.is_empty() {
             req.as_object_mut().map(|m| m.remove("progression"));
         }
+        req
+    }
+
+    pub fn scale_guide_view(&self, sg: &ScaleGuideState) {
+        let req = Self::scale_guide_request(sg);
+        self.scale_guide_asked.replace(req.clone());
         self.send("scaleGuide", json!({ "action": "view", "request": req }));
+    }
+
+    /// Asks for the view unless the last one asked for is the same: the engine works it out from
+    /// the request alone, so the answer is still good.
+    pub fn scale_guide_view_if_changed(&self, sg: &ScaleGuideState) {
+        if *self.scale_guide_asked.borrow() != Self::scale_guide_request(sg) {
+            self.scale_guide_view(sg);
+        }
     }
 
     pub fn scale_guide_play(&self, sg: &ScaleGuideState) {

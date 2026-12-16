@@ -267,7 +267,7 @@ pub fn apply_control_box(mut node: El, b: &ControlBox, radius_override: Option<f
         if b.fill_top == b.fill_bottom {
             node = node.fill(top);
         } else {
-            node = node.fill(top).gradient(top, bot);
+            node = node.gradient(top, bot);
         }
     }
 

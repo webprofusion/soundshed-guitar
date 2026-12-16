@@ -2,14 +2,15 @@
 
 use crate::app_state::{AppState, DropdownItem, DropdownMenu, KnobValueEdit};
 use crate::assets::Assets;
-use crate::model::{EffectParamInfo, format_param_value, norm_from_value, value_from_norm};
+use crate::model::{EffectParamInfo, LevelReading, TelemetryState, format_param_value, norm_from_value, value_from_norm};
 use crate::theme::{
     Backdrop, KeySkin, Theme, apply_control_box, argb, backdrop_layers, mix, set_alpha, visible,
 };
 use rune::tok::motion;
 use rune::{
+    Align,
     Color, Cursor, Drag, El, Key, LineCap, Path, Phase, ScrollSpec, Shape, SurfaceFit, TextEdit, Tx,
-    canvas, col, el, row, text, text_input,
+    canvas, canvas_live, col, el, row, text, text_input,
 };
 use std::rc::Rc;
 use std::f32::consts::PI;
@@ -101,17 +102,6 @@ where
         ButtonLook::Unsaved | ButtonLook::Danger => None,
     };
 
-    let mut btn = row()
-        .key(key)
-        .role("button")
-        .h(h)
-        .center()
-        .gap(5.0)
-        .px(if label_text.is_some() { 10.0 } else { 0.0 });
-    if let Some(width) = w {
-        btn = btn.w(width);
-    }
-
     let ink = match look {
         ButtonLook::Unsaved => theme.preset_unsaved_ink(),
         ButtonLook::Danger => theme.error(),
@@ -152,12 +142,29 @@ where
     };
 
     // Apply box chrome
-    let use_skin = skin_key.is_some_and(|(ks, _)| ks.drawn && !matches!(look, ButtonLook::Tool));
-    if use_skin {
-        let (ks, bd) = skin_key.unwrap();
-        let r = ks.box_.radius.min(h * 0.5);
-        btn = apply_control_box(btn, &ks.box_, Some(r));
-        for layer in backdrop_layers(bd, r, |rel| assets.image(rel)) {
+    let skin = skin_key
+        .filter(|(ks, _)| ks.drawn && !matches!(look, ButtonLook::Tool))
+        .map(|(ks, bd)| (&ks.box_, bd, ks.box_.radius.min(h * 0.5)));
+    let layers = skin.map_or_else(Vec::new, |(_, bd, r)| backdrop_layers(bd, r, |rel| assets.image(rel)));
+    let label = label_text.map(|lbl| text(lbl).font(theme.ui_font(10.5, 600.0).tracking(0.5)).color(ink));
+    // A label on a plain box is one element, not a box around a text: a page shows dozens of them.
+    let (btn, label) = match label {
+        Some(label) if icon_name.is_none() && layers.is_empty() => {
+            (label.align(Align::Center).align_y(Align::Center), None)
+        }
+        label => (row().center().gap(5.0), label),
+    };
+    let mut btn = btn
+        .key(key)
+        .role("button")
+        .h(h)
+        .px(if label_text.is_some() { 10.0 } else { 0.0 });
+    if let Some(width) = w {
+        btn = btn.w(width);
+    }
+    if let Some((box_, _, r)) = skin {
+        btn = apply_control_box(btn, box_, Some(r));
+        for layer in layers {
             btn = btn.child(layer);
         }
     } else {
@@ -215,12 +222,8 @@ where
     if let Some(ic) = icon_name {
         btn = btn.child(icon_el(assets, ic, icon_size, ink));
     }
-    if let Some(lbl) = label_text {
-        btn = btn.child(
-            text(lbl)
-                .font(theme.ui_font(10.5, 600.0).tracking(0.5))
-                .color(ink),
-        );
+    if let Some(label) = label {
+        btn = btn.child(label);
     }
 
     if disabled {
@@ -947,16 +950,17 @@ pub fn param_knob_sized(
     })
 }
 
-/// Level meter: Studio 1973 analog VU needle gauge when `skin.gauge_face` is set, else segmented LED bar.
+/// Level meter: Studio 1973 analog VU needle gauge when `skin.gauge_face` is set, else segmented
+/// LED bar. `pick` says whose level it shows; it follows the engine without a view build.
 pub fn level_meter(
     key: &str,
     theme: &Theme,
-    assets: &Assets,
-    peak_db: f64,
-    clipped: bool,
+    s: &AppState,
+    pick: fn(&TelemetryState) -> LevelReading,
     height: f32,
 ) -> El {
-    let norm = (((peak_db as f32) + 60.0) / 60.0).clamp(0.0, 1.0);
+    let norm = |r: &LevelReading| (((r.peak_db as f32) + 60.0) / 60.0).clamp(0.0, 1.0);
+    let levels = &s.client.telemetry;
 
     if !theme.skin.gauge_face.is_empty() {
         let gw = theme.skin.gauge_width.max(68.0);
@@ -968,42 +972,43 @@ pub fn level_meter(
             .fill(argb(0xFF1A120A))
             .border(1.0, theme.border_medium())
             .clip_rounded(5.0);
-        if let Some(px) = assets.image(theme.skin.gauge_face) {
+        if let Some(px) = s.assets.image(theme.skin.gauge_face) {
             gauge = gauge.child(el().size(gw, gh).absolute(0.0, 0.0).pixels_fit(&px, SurfaceFit::Fill));
         }
         // Needle pivoting from bottom-centre
-        let pivot = [gw * 0.5, gh * 1.06];
-        let angle_deg = -44.0 + norm * 88.0;
-        let rad = angle_deg * PI / 180.0;
-        let len = gh * 0.86;
-        let tip = [pivot[0] + rad.sin() * len, pivot[1] - rad.cos() * len];
-        let needle_col = if clipped { theme.error() } else { argb(0xFF1D150D) };
-        let needle = Shape::new()
-            .view_box(gw, gh)
-            .line(pivot, tip, 1.4, LineCap::Round, needle_col);
-        return gauge.child(canvas(needle).size(gw, gh).absolute(0.0, 0.0));
+        let error = theme.error();
+        let needle = s.live_levels.shape(key, levels, move |t, sh| {
+            let r = pick(t);
+            let pivot = [gw * 0.5, gh * 1.06];
+            let angle_deg = -44.0 + norm(&r) * 88.0;
+            let rad = angle_deg * PI / 180.0;
+            let len = gh * 0.86;
+            let tip = [pivot[0] + rad.sin() * len, pivot[1] - rad.cos() * len];
+            let needle_col = if r.clipped { error } else { argb(0xFF1D150D) };
+            sh.view_box(gw, gh).line(pivot, tip, 1.4, LineCap::Round, needle_col)
+        });
+        return gauge.child(canvas_live(&needle).size(gw, gh).absolute(0.0, 0.0));
     }
 
     // Standard vertical segmented LED ladder
     let w = 22.0;
     let h = height;
-    let segments = 14usize;
-    let lit = (norm * segments as f32).round() as usize;
-    let bg = theme.input();
     let green = theme.success();
     let yellow = theme.warning();
     let red = theme.error();
     let off = set_alpha(theme.text(), 0.12);
-
-    let shape = {
-        let mut sh = Shape::new().view_box(w, h);
+    let ladder = s.live_levels.shape(key, levels, move |t, sh| {
+        let r = pick(t);
+        let segments = 14usize;
+        let lit = (norm(&r) * segments as f32).round() as usize;
         let pad = 3.0;
         let inner_h = h - pad * 2.0;
         let seg_h = (inner_h / segments as f32) - 1.5;
+        let mut sh = sh.view_box(w, h);
         for i in 0..segments {
             let y = h - pad - (i as f32 + 1.0) * (inner_h / segments as f32);
             let frac = i as f32 / segments as f32;
-            let is_top_clip = i + 1 == segments && clipped;
+            let is_top_clip = i + 1 == segments && r.clipped;
             let col = if is_top_clip {
                 red
             } else if i < lit {
@@ -1020,14 +1025,14 @@ pub fn level_meter(
             sh = sh.line([4.0, y + seg_h * 0.5], [w - 4.0, y + seg_h * 0.5], seg_h.max(2.0), LineCap::Butt, col);
         }
         sh
-    };
+    });
 
     el().key(key)
         .size(w, h)
         .radius(4.0)
-        .fill(bg)
+        .fill(theme.input())
         .border(1.0, theme.border())
-        .child(canvas(shape).size(w, h))
+        .child(canvas_live(&ladder).size(w, h))
 }
 
 // ── Dropdown (the WebView's `<select>`) and segmented control ─────────────────────
@@ -1446,24 +1451,22 @@ where
         let on = active == Some(idx);
         let f = pick.clone();
         seg = seg.child(
-            row()
+            text(lbl.as_str())
+                .font(theme.ui_font(11.5, if on { 600.0 } else { 500.0 }))
+                .color(if on { theme.text() } else { theme.text_secondary() })
+                .align(Align::Center)
+                .align_y(Align::Center)
                 .key(format!("{key}/{idx}"))
                 .role("button")
                 .focusable(true)
                 .h(h - 6.0)
                 .px(10.0)
-                .center()
                 .radius(5.0)
                 .fill(if on { theme.accent_tint() } else { Color::TRANSPARENT })
                 .border(1.0, if on { theme.accent() } else { Color::TRANSPARENT })
                 .hover_fill(if on { theme.accent_tint() } else { set_alpha(theme.text(), 0.07) })
                 .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| f(s, idx))
-                .child(
-                    text(lbl.as_str())
-                        .font(theme.ui_font(11.5, if on { 600.0 } else { 500.0 }))
-                        .color(if on { theme.text() } else { theme.text_secondary() }),
-                ),
+                .on_press(move |s: &mut AppState| f(s, idx)),
         );
     }
     seg
@@ -1475,7 +1478,12 @@ pub fn pill_tab<F>(key: &str, theme: &Theme, label: &str, active: bool, on_press
 where
     F: Fn(&mut AppState) + 'static,
 {
-    pill_tab_with(key, theme, text(label).font(theme.ui_font(12.5, 500.0)).color(if active { theme.text() } else { theme.text_secondary() }), active, on_press)
+    let label = text(label)
+        .font(theme.ui_font(12.5, 500.0))
+        .color(if active { theme.text() } else { theme.text_secondary() })
+        .align(Align::Center)
+        .align_y(Align::Center);
+    pill_tab_box(label, key, theme, active, on_press)
 }
 
 /// [`pill_tab`] around any content (the TONE3000 logo).
@@ -1483,19 +1491,22 @@ pub fn pill_tab_with<F>(key: &str, theme: &Theme, content: El, active: bool, on_
 where
     F: Fn(&mut AppState) + 'static,
 {
-    row()
-        .key(key)
+    pill_tab_box(row().gap(6.0).center().child(content), key, theme, active, on_press)
+}
+
+fn pill_tab_box<F>(tab: El, key: &str, theme: &Theme, active: bool, on_press: F) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    tab.key(key)
         .role("tab")
         .focusable(true)
         .h(28.0)
         .px(11.0)
-        .gap(6.0)
-        .center()
         .radius(8.0)
         .fill(if active { theme.button_bg() } else { Color::TRANSPARENT })
         .border(if active { 2.0 } else { 1.0 }, if active { theme.accent() } else { Color::TRANSPARENT })
         .hover_fill(theme.button_bg())
         .cursor(Cursor::Pointer)
         .on_press(on_press)
-        .child(content)
 }

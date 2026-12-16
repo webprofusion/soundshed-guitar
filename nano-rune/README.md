@@ -157,33 +157,87 @@ SSG_IOS_SIGN_ID="Apple Development: …" SSG_IOS_PROFILE=<profile>.mobileprovisi
    every iOS build. The first configure fetches the core's dependencies.
 2. `cargo` builds `soundshed-nano-rune` for `x86_64-apple-ios` (Intel Simulator),
    `aarch64-apple-ios-sim` (Apple silicon Simulator) or `aarch64-apple-ios` (device). `embed_ffi`
-   (the JUCE embedding) is left out on iOS.
+   (the JUCE embedding) is left out on Apple platforms. Rune comes from a patched copy of the pinned
+   revision (`ios/build-rune`, fetched and patched by the script, passed to cargo as a command-line
+   `[patch]`, with `Cargo.lock` restored afterwards). `ios/patches/rune-embed-host.patch` makes
+   its iOS host present nothing when a frame would match what is already on screen, adds `Tx::rehearse`
+   (below), and keeps up to 2 MB of text layouts not on screen instead of 384 KB.
 3. The script assembles `nano-rune/ios/out/<sim|device>/Soundshed Nano Rune.app` (bundle id
    `com.soundshed.nanorune`): the executable, the bridge in `Frameworks/` (where `find_bridge_dll`
    looks), the UI's runtime files in `ui/` (where `resolve_ui_asset_root` looks), and an
    Info.plist whose scene manifest names Rune's `RuneIosSceneDelegate`. Without that entry the
-   app launches to a black screen.
+   app launches to a black screen. The launch screen is Nano Q's
+   (`nanoq/ios/app/LaunchScreen.storyboard`).
 
 **iOS 12 (iPad mini 2 and its generation):** `nano-rune/ios/build.sh device legacy` builds with a 12.0
 minimum in trees of its own (`build-device-legacy`, `target/ios-legacy`, `out/device-legacy`). The
 core gets `std::filesystem` built in (`ios/cmake/IosFilesystemBackDeploy.cmake`). The Info.plist has
 no scene manifest, so Rune opens its own `UIWindow` (iOS 12 has no scenes), and `build.rs` weak-links
 the Apple frameworks, because Rune imports symbols from iOS 13–15. Rune itself targets iOS 15, so
-the legacy build compiles a patched copy of the pinned Rune revision instead
-(`ios/build-rune-ios12`, fetched and patched by the script, passed to cargo as a command-line
-`[patch]`, with `Cargo.lock` restored afterwards). `ios/patches/rune-ios12.patch` looks up the iOS
+the legacy build uses a Rune copy of its own (`ios/build-rune-ios12`) with two more patches on top of
+the one above. `ios/patches/rune-ios12.patch` looks up the iOS
 13+ constants and functions at run time (a weak-linked constant that iOS 12 lacks reads as a null
 pointer and crashes), and checks `respondsToSelector:` before the newer selectors it found unguarded
 (`UIPress.key`, `setCornerCurve:`, the iOS 14 save picker). Missing features (Button Shapes, Low Data
 Mode, F-keys, continuous corners) read as off. The patch also covers Rune's vendored `wgpu-hal`: the
 A7 and A8 can't draw from a base vertex or first instance (Metal throws `APINotSupported`), so its
 Metal backend moves the vertex buffer offsets for those draws instead. A shader that reads
-`instance_index` still counts from zero there. When the Rune rev in `Cargo.toml` changes, the patch
-may need refreshing: edit the copy (`git add -N` any new file), then save it with
-`git -C nano-rune/ios/build-rune-ios12 diff > nano-rune/ios/patches/rune-ios12.patch` before the next
-legacy build, which resets a copy that doesn't match the patch. Install with
+`instance_index` still counts from zero there. Large buffers and textures are freed on a thread of
+their own (`metal/retire.rs`), because freeing one could hold the main thread for 100 ms. Install with
 `ios-deploy --id <udid> --bundle "nano-rune/ios/out/device-legacy/Soundshed Nano Rune.app"`.
 This is best effort: code that reaches an iOS 13+ API the patch doesn't cover still fails there.
+
+**Old GPUs:** `ios/patches/rune-old-gpu.patch` is what makes the UI usable on an A7. Rune's Metal backend
+needs iOS 16, so here it draws through wgpu, where one general shader drew every shape. On an iPad mini 2
+that took over 300 ms for a whole window; with the patch it takes 27 to 40 ms. The patch gives each kind of
+shape a shader of its own, with small ones for what covers the most pixels
+(`crates/rune-render/src/variant/tile_fast.rs`: rects, images, shadows, gradients, dashed borders), and
+fills the masks of new glyphs with a shader that has only the glyph code. It also skips the middle of
+shadows that an opaque gradient hides, and redraws part of the window wherever it can. Pictures go
+straight into shared memory from the upload thread (`crates/rune-gpu/src/shared_image.rs`) instead of
+through a staging buffer of up to 8 MB. The shaders compile in the background after launch, largest shapes first, and
+frames use each one as soon as it is ready. Measured results are in
+`docs/nano-q-vs-rune-benchmark-2026-12-15.md`.
+
+To check the picture, build the `sim` app and the `sim legacy` one, launch each with
+`SIMCTL_CHILD_RUNE_GPU_BACKEND=wgpu` and compare screenshots: the first draws with Rune's own shaders and the
+second with the patch's. One app with the variable changed is no check, because without iOS 16's Metal
+backend Rune falls back to wgpu and draws both the same way. The Simulator says nothing about speed on an A7.
+
+**First visits to a page:** the first time a page opens, all its text is shaped and every new glyph gets a
+mask, which an A7 takes about twice as long over as over the next visit. So once the app has been still for
+1.5 s, `src/rehearsal.rs` has Rune lay out the pages not yet opened (`Tx::rehearse`), one at a time, and upload
+what they need without showing them. It starts again when the theme, zoom or window size changes, because the
+glyphs do too. While a page is being rehearsed `AppState::page` is that page, so `poll_app` does nothing until
+it is over: code that reacts to `page` must run from there, not from a view. The larger text budget is part of
+this: with 384 KB, the last pages rehearsed pushed out the first.
+
+**Keeping pages light:** on an A7 the time to open a page follows the number of elements in it. Build long
+lists with `virtual_rows`, and give a label its own box (`text(..).px(..).fill(..).align(Align::Center)
+.align_y(Align::Center)`) instead of putting it in one. "Your Presets" goes further: it opens with only the
+rows in view, and `AppState::preset_rows_ahead` has it build the next ones 150 ms later.
+
+**Memory allocation:** the iOS app's global allocator (`src/small_alloc.rs`) is the system's, with a cache of
+freed blocks of up to 1 KB for the main thread, 2 MB at most. Other threads and the engine don't use the cache.
+
+**Refreshing the Rune patches:** when the Rune rev in `Cargo.toml` changes they may no longer apply.
+Edit the copy (`git add -N` any new file) and save its diff before the next build, which resets a copy
+that doesn't match the patches. The iOS 12 copy has all three applied. No file is in more than one, so
+save each by its own files:
+
+```bash
+git -C nano-rune/ios/build-rune diff > nano-rune/ios/patches/rune-embed-host.patch
+C=nano-rune/ios/build-rune-ios12
+git -C $C diff -- crates/rune/src/{render,runtime,window} crates/rune-{render,gpu} \
+    > nano-rune/ios/patches/rune-old-gpu.patch
+git -C $C diff -- vendor crates/rune/src ':!crates/rune/src/'{render,runtime,window,el} \
+    ':!crates/rune/src/platform/embed'{,.rs,_frame.rs} > nano-rune/ios/patches/rune-ios12.patch
+```
+
+**Meters and other level displays:** the engine reports levels many times a second. Bind a meter to
+`AppState::live_levels` (`src/live_levels.rs`), which repaints it without building the view. A view that
+reads the numbers itself goes through `AppState::levels()` or `dsp_perf()`, which keeps it rebuilding
+while it is on screen.
 
 The profile lives in the app container (`$HOME/Library/Soundshed Guitar`). Audio is the bridge's
 silent pump: there is no device I/O on iOS yet, so this build is for UI work. The shell pads its

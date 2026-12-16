@@ -8,7 +8,7 @@ use crate::ui::widgets::{
     tag_pill_input, toggle_switch,
 };
 use rune::{
-    Color, Cursor, Drag, El, LineCap, Phase, ScrollSpec, Shape, SurfaceFit, Tx, canvas, col, el, row, spacer,
+    Align, Color, Cursor, Drag, El, LineCap, Phase, ScrollSpec, Shape, SurfaceFit, Tx, canvas, col, el, row, spacer,
     text, text_input,
 };
 use serde_json::json;
@@ -28,14 +28,16 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     // The WebView's Jam rail (`.jam-section-btn`): a flat list, the open entry ringed, then a hint.
     let nav = |idx: usize, label: &'static str| {
         let active = s.jam_section == idx;
-        row()
+        text(label)
+            .font(theme.ui_font(12.5, 500.0))
+            .color(theme.text())
+            .align_y(Align::Center)
             .key(format!("jam/nav/{idx}"))
             .role("tab")
             .focusable(true)
             .w_full()
             .h(34.0)
             .px(12.0)
-            .center_y()
             .radius(6.0)
             .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
             .border(1.0, if active { set_alpha(theme.accent(), 0.7) } else { Color::TRANSPARENT })
@@ -44,12 +46,11 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
             .on_press(move |s: &mut AppState| {
                 s.jam_section = idx;
                 if idx == 2 {
-                    s.proto.scale_guide_view(&s.client.ext.scale_guide);
+                    s.proto.scale_guide_view_if_changed(&s.client.ext.scale_guide);
                 } else if idx == 3 {
                     s.proto.send("getRiffLibrary", json!({}));
                 }
             })
-            .child(text(label).font(theme.ui_font(12.5, 500.0)).color(theme.text()))
     };
 
     let show_bt = s.client.ext.feature_enabled("jam");
@@ -70,13 +71,16 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     // One hint for the whole rail, as the WebView shows (`.jam-sidebar-hint`).
     let hint = "Find a backing track, pin favourites, and keep a floating YouTube player open while using the rest of the app.";
     sidebar = sidebar.child(
-        col().w_full()
+        text(hint)
+            .font(theme.ui_font(11.5, 400.0))
+            .color(theme.text_secondary())
+            .wrap()
+            .w_full()
             .mt(12.0)
             .padding(10.0)
             .radius(8.0)
             .fill(theme.card())
-            .border(1.0, theme.border())
-            .child(text(hint).font(theme.ui_font(11.5, 400.0)).color(theme.text_secondary()).w_full().wrap()),
+            .border(1.0, theme.border()),
     );
 
     let eff_sec = match s.jam_section {
@@ -1091,11 +1095,15 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         let midi = d.midi;
         let vol = sg.play_volume;
         fretboard = fretboard.child(
-            el().key(format!("sg/dot/{}/{}", d.string, d.fret))
+            text(label)
+                .font(theme.ui_font(if dot_d < 18.0 { 7.5 } else { 8.5 }, 800.0))
+                .color(if dim { set_alpha(theme.text_muted(), 0.8) } else { argb(0xFF12141A) })
+                .key(format!("sg/dot/{}/{}", d.string, d.fret))
                 .absolute(x - dot_d * 0.5, y - dot_d * 0.5)
                 .size(dot_d, dot_d)
                 .radius(dot_d * 0.5)
-                .center()
+                .align(Align::Center)
+                .align_y(Align::Center)
                 .fill(fill)
                 .border(
                     if dim { 0.0 } else if is_playing_note || is_heard_live { 2.5 } else { 1.4 },
@@ -1104,8 +1112,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     s.proto.scale_guide_play_note(midi, vol);
-                })
-                .child(text(label).font(theme.ui_font(if dot_d < 18.0 { 7.5 } else { 8.5 }, 800.0)).color(if dim { set_alpha(theme.text_muted(), 0.8) } else { argb(0xFF12141A) })),
+                }),
         );
     }
 

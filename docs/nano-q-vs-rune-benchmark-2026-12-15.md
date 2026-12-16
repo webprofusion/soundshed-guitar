@@ -1,7 +1,9 @@
 # Nano Q and Rune: performance benchmark
 
 2026-12-15, at fdb28cf6. The Rune host was fixed later that day in 306ec350: see
-[After the host fix](#after-the-host-fix). The rest of this page describes both UIs before it.
+[After the host fix](#after-the-host-fix). [iOS Simulator](#ios-simulator) and [iPad mini 2](#ipad-mini-2)
+have later measurements on iOS.
+The rest of this page describes both UIs on Windows before the fix.
 
 ## Result
 
@@ -128,6 +130,154 @@ At idle Rune draws about 20 frames a second, one for each batch of engine messag
 Checked in the running app: notifications time out, hover and page changes draw, a minimised window draws
 nothing, and it is correct again when restored. Not checked: a silent engine, since it sends about 22
 messages a second even with no audio device.
+
+## iOS Simulator
+
+Measured later the same day on an iPad Air 13-inch (M3) Simulator, iOS 26.3, on an Intel Mac, with Release
+builds of both apps. Read these as **Rune against Rune** first: in the Simulator Nano Q draws on the CPU
+(Quartz), where a device uses Metal, so its drawing costs here are much higher than on an iPad. These
+figures leave out the GPU altogether, and they misled us: the Rune build that looks faster here took over
+a quarter of a second to draw a window on an iPad mini 2.
+
+Three changes to Rune came out of it:
+
+- **Meters repaint without building the view.** `live_levels.rs` binds meters, signal lights, cables and
+  level labels to values that repaint by themselves. Before, every level message rebuilt the whole view.
+- **No GPU frame when nothing changed.** Rune's iOS host drew a frame for every wake. A patch to Rune
+  (`nano-rune/ios/patches/rune-embed-host.patch`) compares with what is on screen first, as Rune's
+  Android host already does.
+- **The effect panel borrows the resource list** instead of copying it on every build.
+
+Main thread as a share of one core, and the time one burst of its work takes:
+
+| | Nano Q | Rune before (306ec350) | Rune after |
+|---|---|---|---|
+| Idle | 1.1% | 4.4% | 0.8% |
+| Audio playing | 80%, p95 42 ms | 4.5% | 3.1%, p95 3.8 ms |
+| Dragging a knob | 17.6%, p95 31 ms | 7.0% | 3.2%, p95 6.0 ms |
+| Selecting four effects | 8.6%, p95 94 ms | 5.7% | 3.2%, p95 10.6 ms |
+| Switching page four times | 23%, p95 57 ms | 7.3% | 10.9%, p95 8.9 ms |
+| Dragging the community list: frame spacing p50 / p95 | 8.2 / 33.5 ms | not measured | 11.4 / 21.0 ms |
+| Dragging the community list: longest burst | 104 ms | not measured | 7.6 ms |
+| Cold launch to the full UI, median of 10 | 2.1 s | not measured the same way | 1.3 s |
+| Memory footprint | 217 MB | not measured | 60-62 MB |
+
+- The two page-switch runs for Rune are not comparable: the second was spaced out by screenshots, so more
+  animation frames fell inside it.
+- Launches alternated between the apps and were timed from screen recordings. Rune took 0.79-1.59 s and
+  Nano Q 1.95-2.32 s, leaving out one Nano Q run that the timer misread as 0.15 s (it is in the median).
+- The memory figures are single readings. Nano Q's was taken with the community list loaded, Rune's was not.
+- Nano Q animates a light along the signal cables and Rune only tints them, which is part of the playback
+  difference.
+
+Main thread figures say nothing about the GPU's time. The next section has that for an old iPad.
+
+Seen in Nano Q along the way, not investigated: a scroll that starts on a community card opens that card when
+it ends, and with the microphone denied its input meter stays at about 21 dB after playback stops, so the app
+keeps drawing.
+
+## iPad mini 2
+
+Rune, measured on the device the same day (A7, 2048x1536, iOS 12.5.8, legacy Release build). A temporary
+benchmark inside the app redrew the whole window for 2 s at a time and read the GPU's own start and end times.
+Nano Q's figures are older ones from the same iPad model, in `docs/plans/nano-q-ios.md`. They were timed
+another way and on other screens, so compare them roughly.
+
+Rune's Metal backend needs iOS 16, so on this iPad it draws through wgpu. There it drew every shape with one
+general shader, and the A7 is slow at that. `nano-rune/ios/patches/rune-old-gpu.patch` adds a small shader for
+each kind of shape (see `nano-rune/README.md`).
+
+| Whole window, Play page | Nano Q | Rune, one general shader | Rune, with the patch |
+|---|---|---|---|
+| GPU | 50-80 ms | 322 ms | 39 ms |
+| Main thread | about 48 ms (31 recording, 17 submitting) | 4 ms | 5-6 ms |
+| Frames per second, redrawing continuously | not measured | 5.7 | 35 |
+
+Rune's main thread time is for drawing an unchanged view again, so it leaves out building one.
+
+The same build in normal use, scrolling and switching pages for about half a minute. Each figure is an average
+over about a second:
+
+| | Nano Q | Rune, with the patch |
+|---|---|---|
+| Small redraws (under 10% of the window), GPU | not split out; 52 ms in all | 6-16 ms |
+| Small redraws, main thread | 13 ms recording | 4-16 ms |
+| Larger redraws (27-75% of the window), GPU | not measured | 18-49 ms |
+| Larger redraws, main thread | not measured | 6-44 ms |
+| Larger redraws, frames per second | not measured | 12-56, mostly 29 or more |
+
+- The slowest larger redraws (12 and 25 frames a second) were over two seconds in a row, and took about 40 ms on
+  the main thread, half of it or more building the view.
+- Opening a page with new pictures stalled in that build: two page changes ran at 10 frames a second for about
+  a second, with longest main thread bursts of 174 and 294 ms. The main thread was freeing large upload buffers
+  and textures. The patches now write pictures straight into shared memory and free large ones on another
+  thread. The next section is measured with that.
+- The audio engine was not driving a real device, as it does in Nano Q.
+
+### The same script in both apps
+
+Both apps then ran one script on the same iPad: the Stage theme, zoom 1.25 and the same factory presets, opening
+each page and loading four presets, all of it twice. Temporary code inside each app timed it the same way. One
+run of each build, on screen, with nobody touching the iPad.
+
+| Average | Nano Q | Rune, first build | Rune now |
+|---|---|---|---|
+| Redrawing the whole window, unchanged view | 25 fps | 40 fps | 41 fps |
+| Redrawing the whole window, view rebuilt | 25 fps | 44 fps | 44 fps |
+| Opening a page, first visit (five pages) | 76 ms | 57 ms | 35 ms |
+| Opening a page, second visit | 65 ms | 33 ms | 24 ms |
+| Loading a preset, first time (four presets) | 289 ms | 66 ms | 67 ms |
+| Loading a preset, second time | 90 ms | 61 ms | 64 ms |
+| GPU time for opening a page, first visit | 22 ms | 92 ms | 30 ms |
+| GPU time for opening a page, second visit | 23 ms | 29 ms | 29 ms |
+
+Opening times run from the command until the app has handed its first new frame to the GPU, so they leave out
+the GPU's own time, which has rows of its own. Nano Q's first presets include one of 872 ms; the other three took
+72 to 109 ms. Nano Q records the whole window again either way, so its first two rows are the same work.
+
+| Opening | Nano Q, first / second visit | Rune now, first / second visit |
+|---|---|---|
+| Tones | 51 / 40 ms | 53 / 20 ms |
+| Jam | 37 / 51 ms | 37 / 19 ms |
+| Setlist | 80 / 52 ms | 23 / 22 ms |
+| Settings | 114 / 88 ms | 26 / 24 ms |
+| Play | 97 / 92 ms | 35 / 34 ms |
+
+- **Tones and Jam were the last pages slower than Nano Q**, at 107 and 66 ms in the first build. On
+  the first visit Jam now matches it and Tones is 2 ms behind; both are faster on the second. Nano Q's first
+  frame of Tones is not the finished page: it drew ten, over 2.5 s with the main thread 19% busy. Rune draws the
+  page in one.
+- **The GPU times are a rough guide only.** They add up command buffers that overlap, and may include waiting, so
+  they don't say when a frame reaches the screen. By this count Rune takes longer on every page but Play, most of
+  all on the first visits to Tones (41 ms against 17) and Jam (18 against 8). When frames appear wasn't measured.
+- **The iPad slows itself down.** The same visit to Tones takes 16 ms of layout and drawing after a rest and about
+  45 ms after sustained load. The first visits come straight after six seconds of redrawing the whole window.
+
+What made opening a page faster, after the shaders:
+
+- Pages not yet opened are laid out and uploaded while the app is still (`src/rehearsal.rs`), with room for
+  2 MB of text layouts so that the last page does not push out the first. The scale guide's data is asked for then too.
+- New glyphs are filled by a shader that has only the glyph code.
+- "Your Presets" builds the rows in view first and the next ones a moment later, and fits its columns to the
+  width by Nano Q's rule. Before, it built every card, in three columns however narrow.
+- Buttons, tabs, stars and scale dots are one element each, not a box around a text. Layout and drawing cost
+  about the same for every element, whatever it shows.
+
+Two later changes have not been timed on the iPad, so the tables leave them out:
+
+- The main thread keeps small freed blocks for its next allocations (`src/small_alloc.rs`, iOS only). With the
+  cache switched on and off in one build, in an iPad mini Simulator, layout and drawing took 1.65 ms against
+  1.98 for Settings, about 5% less for Jam and Setlist, and about the same for Tones and Play.
+- A folder in "Your Presets" builds its rename and delete buttons only when pointed at or selected. With the six
+  factory folders that is about 24 fewer elements, out of some 330. Its effect on speed was not measured alone.
+
+Link-time optimisation made no clear difference in the Simulator and took 24 minutes to build, so it is not used.
+
+Rune's longest pause in the script was 54 ms, and Nano Q's was 806 ms. Rune's shaders were ready 2.1 s after the
+first launch following an install, and 0.8 s after each of the next two, because iOS keeps the compiled ones.
+
+The faster shaders draw the same picture. In the Simulator the Play page in the Stage theme, 2048x2732 pixels, came
+out the same with the patch as with Rune's own shaders, apart from the clock in the status bar and 5 other pixels.
 
 ## Limits
 

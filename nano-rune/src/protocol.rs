@@ -9,12 +9,19 @@ pub struct ProtocolClient {
     pub bridge: Option<EngineTransport>,
     pub roster_seq: i64,
     pub roster_keys: Vec<(String, String)>, // (owner::nodeId, nodeId)
+    /// The Scale Guide view last asked for.
+    pub(crate) scale_guide_asked: std::cell::RefCell<Value>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrainResult {
     pub state_changed: bool,
     pub telemetry_changed: bool,
+    /// Input, output and node levels, loudness or DSP load: shown by `AppState::live_levels`.
+    pub levels_changed: bool,
+    /// A message came that was neither levels nor another high-frequency tick, whether or not it
+    /// changed anything visible.
+    pub other_messages: bool,
 }
 
 impl ProtocolClient {
@@ -23,6 +30,7 @@ impl ProtocolClient {
             bridge,
             roster_seq: -1,
             roster_keys: Vec::new(),
+            scale_guide_asked: Default::default(),
         }
     }
 
@@ -57,11 +65,12 @@ impl ProtocolClient {
     /// Returns `true` if any visible state changed.
     pub fn drain(&mut self, state: &mut ClientState) -> bool {
         let r = self.drain_with_kind(state);
-        r.state_changed || r.telemetry_changed
+        r.state_changed || r.telemetry_changed || r.levels_changed
     }
 
-    /// Like `drain`, but separates real UI state mutations from high-frequency metering ticks
-    /// (`sld`, `spectrum`, `nodeSpectrum`, `dspPerformance`) so complex modals can throttle telemetry repaints.
+    /// Like `drain`, but separates real UI state mutations from levels (`sld`, `sldL`,
+    /// `dspPerformance`), most of which need no view build, and from other high-frequency ticks,
+    /// whose repaints are throttled.
     pub fn drain_with_kind(&mut self, state: &mut ClientState) -> DrainResult {
         let Some(b) = &self.bridge else {
             return DrainResult::default();
@@ -74,13 +83,12 @@ impl ProtocolClient {
         for raw in msgs {
             if let Ok(val) = serde_json::from_str::<Value>(&raw) {
                 let mt = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                // Shown through `AppState::live_levels`, or read through `levels` / `dsp_perf`.
+                let is_levels = matches!(mt, "sld" | "sldL" | "dspPerformance");
                 let is_telem = matches!(
                     mt,
-                    "sld"
-                        | "sldS"
-                        | "sldL"
+                    "sldS"
                         | "sldA"
-                        | "dspPerformance"
                         | "tunerUpdate"
                         | "spatialPosition"
                         | "audioDeviceLevels"
@@ -88,8 +96,11 @@ impl ProtocolClient {
                         | "inputLevellingTraining"
                         | "riffCaptureProgress"
                 );
+                res.other_messages |= !is_levels && !is_telem;
                 if self.apply_message(&val, state) {
-                    if is_telem {
+                    if is_levels {
+                        res.levels_changed = true;
+                    } else if is_telem {
                         res.telemetry_changed = true;
                     } else {
                         res.state_changed = true;

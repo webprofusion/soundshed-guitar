@@ -12,7 +12,7 @@ use crate::theme::{
 };
 use crate::ui::widgets::{ButtonLook, dressed, dropdown, icon_el, rotary_knob_editable, skinned_button};
 use rune::{
-    Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, SurfaceFit, canvas, col, el, row, spacer,
+    Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, SurfaceFit, canvas, canvas_live, col, el, row, spacer,
     text, text_input,
 };
 use serde_json::json;
@@ -649,40 +649,33 @@ fn build_connector(
 
     let is_drop_hover = s.drag_hover_target.as_deref() == Some(key.as_str());
     // GPU-driven live signal-flow modulation: cables glow warm accent proportional to upstream RMS > -54 dBFS
-    let upstream_rms = if edge.from == INPUT_NODE_ID {
-        s.client.telemetry.input.rms_db
-    } else {
-        s.client
-            .telemetry
-            .nodes
-            .get(&edge.from)
-            .map(|r| r.rms_db)
-            .unwrap_or(-120.0)
-    };
-    let flow_energy = (((upstream_rms + 54.0) / 48.0).clamp(0.0, 1.0)) as f32;
-    let draw_col = if is_drop_hover {
-        theme.accent()
-    } else if flow_energy > 0.04 {
-        crate::theme::mix(cable_col, theme.accent(), (flow_energy * 0.85).clamp(0.0, 0.85))
-    } else {
-        cable_col
-    };
-    let stroke_w = if is_drop_hover {
-        3.0
-    } else if flow_energy > 0.04 {
-        1.8 + flow_energy * 1.1
-    } else {
-        1.8
-    };
+    let accent_col = theme.accent();
+    let upstream = edge.from.clone();
     let arrow = Path::new()
         .move_to([w - 6.0, mid - 4.0])
         .line_to([w - 1.5, mid])
         .line_to([w - 6.0, mid + 4.0]);
-
-    let sh = Shape::new()
-        .view_box(w, h)
-        .line([0.0, mid], [w - 2.0, mid], stroke_w, LineCap::Butt, draw_col)
-        .stroke_path(&arrow, stroke_w, LineCap::Round, draw_col);
+    let cable = s.live_levels.shape(&key, &s.client.telemetry, move |t, sh| {
+        let upstream_rms = if upstream == INPUT_NODE_ID {
+            t.input.rms_db
+        } else {
+            t.nodes.get(&upstream).map(|r| r.rms_db).unwrap_or(-120.0)
+        };
+        let flow_energy = (((upstream_rms + 54.0) / 48.0).clamp(0.0, 1.0)) as f32;
+        let (draw_col, stroke_w) = if is_drop_hover {
+            (accent_col, 3.0)
+        } else if flow_energy > 0.04 {
+            (
+                crate::theme::mix(cable_col, accent_col, (flow_energy * 0.85).clamp(0.0, 0.85)),
+                1.8 + flow_energy * 1.1,
+            )
+        } else {
+            (cable_col, 1.8)
+        };
+        sh.view_box(w, h)
+            .line([0.0, mid], [w - 2.0, mid], stroke_w, LineCap::Butt, draw_col)
+            .stroke_path(&arrow, stroke_w, LineCap::Round, draw_col)
+    });
 
     let edge_clone = edge.clone();
     let edge_accept = edge.clone();
@@ -739,7 +732,7 @@ fn build_connector(
             s.drag_hover_target = None;
             s.proto.reorder_node_to_edge(&mut s.client, &drag.node_id, &edge_drop);
         })
-        .child(canvas(sh).size(w, h))
+        .child(canvas_live(&cable).size(w, h))
         .child(plus_dot);
 
     if is_drop_hover {
@@ -991,27 +984,26 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
     let is_drop_hover = s.drag_hover_target.as_deref() == Some(node_drop_key.as_str());
 
     // Telemetry LED state
-    let reading = if is_input {
-        s.client.telemetry.input
-    } else if is_output {
-        s.client.telemetry.output
-    } else {
-        s.client
-            .telemetry
-            .nodes
-            .get(node_id)
-            .copied()
-            .unwrap_or_default()
-    };
-    let led_col = if !enabled {
-        Color::TRANSPARENT
-    } else if reading.clipped {
-        theme.error()
-    } else if reading.peak_db > -60.0 {
-        theme.success()
-    } else {
-        set_alpha(theme.text_muted(), 0.45)
-    };
+    let led_col = enabled.then(|| {
+        let (clip, on, idle) = (theme.error(), theme.success(), set_alpha(theme.text_muted(), 0.45));
+        let id = node_id.to_string();
+        s.live_levels.color(&format!("led/{node_id}"), &s.client.telemetry, move |t| {
+            let reading = if is_input {
+                t.input
+            } else if is_output {
+                t.output
+            } else {
+                t.nodes.get(&id).copied().unwrap_or_default()
+            };
+            if reading.clipped {
+                clip
+            } else if reading.peak_db > -60.0 {
+                on
+            } else {
+                idle
+            }
+        })
+    });
 
     let node_skin = if selected {
         &theme.skin.nodes.selected
@@ -1083,11 +1075,12 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
                     apply_node_drop_on_node(s, &drag.node_id, drag.visual_index, &drop_nid, visual_index);
                 });
         }
-        if visible_color(led_col) {
+        if let Some(led) = &led_col {
             tile = tile.child(
                 el().size(5.0, 5.0)
                     .radius(2.5)
-                    .fill(led_col)
+                    .fill(led.get())
+                    .live_fill(led)
                     .absolute(ICON_CARD_SZ - 9.0, ICON_CARD_SZ - 9.0),
             );
         }
@@ -1215,11 +1208,12 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
     }
 
     // Signal LED dot at bottom-right
-    if visible_color(led_col) {
+    if let Some(led) = &led_col {
         card = card.child(
             el().size(6.0, 6.0)
                 .radius(3.0)
-                .fill(led_col)
+                .fill(led.get())
+                .live_fill(led)
                 .absolute(card_w - 12.0, card_h - 12.0),
         );
     }
@@ -2284,10 +2278,6 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.effect_picker = None)
         .child(modal)
-}
-
-fn visible_color(c: Color) -> bool {
-    c.a > 0.01
 }
 
 /// Multi-Rig Mixer tab strip shown when >=2 presets are active (`signalPath/mixer.ts`).

@@ -4,7 +4,13 @@ use soundshed_nano_rune_ui::assets::EMBEDDED_FONTS;
 use soundshed_nano_rune_ui::model::{self, DensityMode};
 use soundshed_nano_rune_ui::{on_key_app as on_key, poll_app as poll, setup_app as setup, ui};
 
+#[cfg(target_os = "ios")]
+#[global_allocator]
+static ALLOC: soundshed_nano_rune_ui::small_alloc::SmallAlloc = soundshed_nano_rune_ui::small_alloc::SmallAlloc;
+
 fn main() {
+    #[cfg(target_os = "ios")]
+    soundshed_nano_rune_ui::small_alloc::SmallAlloc::cache_this_thread();
     rune::run(AppSpec::<AppState> {
         title: "Soundshed Nano (Rune)",
         size: (1280.0, 820.0),

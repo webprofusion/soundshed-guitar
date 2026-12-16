@@ -1,0 +1,384 @@
+diff --git a/crates/rune-text/src/layout/cache_evict.rs b/crates/rune-text/src/layout/cache_evict.rs
+index abadbf8ab..2d3e18523 100644
+--- a/crates/rune-text/src/layout/cache_evict.rs
++++ b/crates/rune-text/src/layout/cache_evict.rs
+@@ -92,24 +92,27 @@ impl LayoutCxScratch {
+ /// `map_bytes()`) kept after the commit that used them, evicted via 2-segment scan-resistant SLRU
+ /// (`~80%` protected / `~20%` probationary). Native desktop budgets `5 MiB` (matching the prior
+ /// `6 MiB` total ceiling once `LayoutPool` (`512 KiB`), `elisions` (`256 KiB`), and `runs`
+-/// (`256 KiB`) are included); `wasm32`, `ios`, and `android` budget `384 KiB` for mobile/Safari
+-/// headroom. Live entries used in the current commit (or still held by mounted nodes) are never
+-/// evicted regardless of budget, and `TextSystem::rest` still evicts every stale entry to 0 on idle.
++/// (`256 KiB`) are included); `wasm32` and `android` budget `384 KiB` for mobile/Safari headroom.
++/// `ios` budgets `2 MiB`: a full-window iPad page holds more than `384 KiB` of text, so switching
++/// between two of them shaped both anew every time. `trim_memory` still frees it on a warning. Live
++/// entries used in the current commit (or still held by mounted nodes) are never evicted regardless of budget, and `TextSystem::rest` still evicts every stale entry to 0 on idle.
+ #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+ pub(crate) const STALE_BYTES: usize = 5 << 20;
+-#[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))]
++#[cfg(any(target_arch = "wasm32", target_os = "android"))]
+ pub(crate) const STALE_BYTES: usize = 384 << 10;
++#[cfg(target_os = "ios")]
++pub(crate) const STALE_BYTES: usize = 2 << 20;
+ 
+ /// Stale byte budget for middle/tail-elided single-line labels (`TextSystem::elisions`).
+-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
++#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+ pub(crate) const STALE_ELISION_BYTES: usize = 256 << 10;
+-#[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))]
++#[cfg(any(target_arch = "wasm32", target_os = "android"))]
+ pub(crate) const STALE_ELISION_BYTES: usize = 96 << 10;
+ 
+ /// Stale byte budget for inline `RunLayout` entries (`TextSystem::runs`).
+-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
++#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+ pub(crate) const STALE_RUN_BYTES: usize = 256 << 10;
+-#[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))]
++#[cfg(any(target_arch = "wasm32", target_os = "android"))]
+ pub(crate) const STALE_RUN_BYTES: usize = 96 << 10;
+ 
+ /// Shared stale byte floor for `layouts` + `paragraphs` during an explicit post-close cold trim
+diff --git a/crates/rune/Cargo.toml b/crates/rune/Cargo.toml
+index 8c9f05cc6..1e8713d57 100644
+--- a/crates/rune/Cargo.toml
++++ b/crates/rune/Cargo.toml
+@@ -462,6 +462,9 @@ required-features = ["media"]
+ [[test]]
+ name = "integration"
+ 
++[[test]]
++name = "embed_rehearse"
++
+ [[test]]
+ name = "pixel_stability"
+ 
+diff --git a/crates/rune/src/el/tx.rs b/crates/rune/src/el/tx.rs
+index 8f15eae54..b7bcdb739 100644
+--- a/crates/rune/src/el/tx.rs
++++ b/crates/rune/src/el/tx.rs
+@@ -25,6 +25,7 @@ mod pick;
+ mod press;
+ mod quit;
+ mod rects;
++mod rehearse;
+ mod scroll;
+ #[cfg(any(test, feature = "test-support"))]
+ mod test_support;
+diff --git a/crates/rune/src/el/tx/rehearse.rs b/crates/rune/src/el/tx/rehearse.rs
+new file mode 100644
+index 000000000..6af2460b5
+--- /dev/null
++++ b/crates/rune/src/el/tx/rehearse.rs
+@@ -0,0 +1,34 @@
++//! `Tx::rehearse`: a view the window isn't showing, drawn once where nobody sees it.
++
++use crate::Tx;
++
++/// The state change that shows the view to rehearse, and the one that puts the state back.
++#[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
++pub(crate) struct Rehearsal<S: 'static> {
++    pub(crate) enter: fn(&mut S),
++    pub(crate) leave: fn(&mut S),
++}
++
++thread_local! {
++    static REHEARSE: std::cell::RefCell<Option<Box<dyn std::any::Any>>> = const { std::cell::RefCell::new(None) };
++}
++
++impl Tx {
++    /// Asks an embedded layer's host to rehearse a view in its next quiet frame: run `enter`, lay
++    /// the window out and send its new glyphs and images to the GPU, then run `leave`, all before
++    /// anything is presented and before any input is handled. What it shaped, rasterized and
++    /// uploaded stays cached, so showing that view later costs what showing it again does. `poll`
++    /// may run between the two. One request is held, the latest. Hosts other than
++    /// [`LayerHost`](crate::embed::LayerHost) drop it.
++    pub fn rehearse<S: 'static>(&mut self, enter: fn(&mut S), leave: fn(&mut S)) {
++        REHEARSE.with_borrow_mut(|r| *r = Some(Box::new(Rehearsal { enter, leave })));
++    }
++
++    /// Takes the request if it is for a window of state `S`.
++    #[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
++    pub(crate) fn take_rehearsal<S: 'static>() -> Option<Rehearsal<S>> {
++        REHEARSE.with_borrow_mut(|r| {
++            r.as_ref()?.is::<Rehearsal<S>>().then(|| r.take())??.downcast().ok().map(|r| *r)
++        })
++    }
++}
+diff --git a/crates/rune/src/platform/embed.rs b/crates/rune/src/platform/embed.rs
+index c6e945eed..bf22e2a8b 100644
+--- a/crates/rune/src/platform/embed.rs
++++ b/crates/rune/src/platform/embed.rs
+@@ -9,7 +9,7 @@ use std::sync::Arc;
+ use crate::compose::Compositor;
+ use crate::frame::compositor::{self, CompositorArgs};
+ use crate::frame::clock::FrameClock;
+-use crate::frame::host_step::{self, Acquire};
++use crate::frame::host_step::{self, Acquire, StepInfo};
+ use crate::platform::embed_frame::{self, EmbedDamage, EmbedDamageTarget, EmbedSurface, EmbedSurfaceEvent, EmbedSurfaceHealth, FrameSummary};
+ use crate::render::{Gpu, Renderer};
+ use crate::runtime::{AppDriver, Runtime, RuntimeCore, Waker};
+@@ -70,6 +70,13 @@ struct AttachedSurface {
+     copy_src: crate::window::MetalCopySrc,
+ }
+ 
++fn presented_surface(attached: &AttachedSurface) -> crate::window::PresentedSurface {
++    crate::window::PresentedSurface {
++        swap: crate::window::surface_generation(&attached.surface),
++        ..Default::default()
++    }
++}
++
+ struct LayerHostCore {
+     gpu: Arc<Gpu>,
+     surface: Option<AttachedSurface>,
+@@ -516,6 +523,8 @@ impl<S: 'static> LayerHost<S> {
+     /// (`UIApplicationDidReceiveMemoryWarningNotification` on iOS). Never acquires a swapchain
+     /// drawable or blocks on the GPU.
+     pub fn trim_memory(&mut self, all: bool) {
++        // Run on the way to the background, where the system may drop the layer's contents.
++        self.core.damage.forget_presented();
+         let rt = self.rt.core_mut();
+         if all {
+             rt.drop_images();
+@@ -551,7 +560,12 @@ impl<S: 'static> LayerHost<S> {
+         }
+         _ = self.receive_clipboard();
+         _ = self.receive_frame_captures();
+-        let out: EmbedFrame = embed_frame::run_embed_frame_at(self, target).into();
++        #[cfg_attr(not(target_vendor = "apple"), allow(unused_mut))]
++        let mut out: EmbedFrame = embed_frame::run_embed_frame_at(self, target).into();
++        #[cfg(target_vendor = "apple")]
++        if self.rehearse(!out.drew && !out.animating) {
++            out = embed_frame::run_embed_frame_at(self, target).into();
++        }
+         self.flush_clipboard();
+         out
+     }
+@@ -576,6 +590,22 @@ impl<S: 'static> EmbedSurface for LayerHost<S> {
+     fn steps_before_acquire(&self) -> bool {
+         self.core.gpu.backend() == wgpu::Backend::Metal
+     }
++    /// A wake whose poll changed nothing (a timer, an engine message behind a live value) leaves
++    /// the screen as it is: present nothing for it.
++    fn skips_unchanged_before_acquire(&self) -> bool {
++        self.compositor.is_none() && !self.core.gpu.is_lost()
++    }
++    fn is_unchanged(&mut self, info: &StepInfo) -> bool {
++        let shaders_changed = host_step::flush_element_shader_statuses(
++            &mut self.core.renderer, &self.core.gpu, self.rt.core_mut(),
++        );
++        if shaders_changed || self.core.renderer.async_pipelines_pending() {
++            return false;
++        }
++        let Some(attached) = &self.core.surface else { return false };
++        let surface = presented_surface(attached);
++        self.core.damage.is_unchanged(self.rt.core(), &attached.config, surface, info.animating)
++    }
+     fn scope_frame_stages(&mut self) -> crate::frame::stage::StageScopeGuard {
+         let seq = (!self.suspended() && self.observability.wants_stages()).then(|| {
+             let seq = self.stage_seq;
+@@ -644,7 +674,15 @@ impl<S: 'static> EmbedSurface for LayerHost<S> {
+     }
+ 
+     fn submit_and_present(&mut self, prepared: PreparedEmbedFrame) -> Instant {
+-        self.core.submit_and_present(prepared, self.frame_capture.sink())
++        let submitted = self.core.submit_and_present(prepared, self.frame_capture.sink());
++        if let Some(attached) = &self.core.surface
++            && self.compositor.is_none()
++            && !self.core.gpu.is_lost()
++        {
++            let surface = presented_surface(attached);
++            self.core.damage.note_presented(self.rt.core(), &attached.config, surface);
++        }
++        submitted
+     }
+ 
+     fn clock_and_rt_mut(&mut self) -> (&mut FrameClock, &mut RuntimeCore) {
+@@ -664,6 +702,8 @@ use options::select_embed_alpha_mode;
+ #[cfg(target_vendor = "apple")]
+ mod apple;
+ #[cfg(target_vendor = "apple")]
++mod rehearse;
++#[cfg(target_vendor = "apple")]
+ pub use apple::prewarm;
+ 
+ #[cfg(target_os = "android")]
+diff --git a/crates/rune/src/platform/embed/rehearse.rs b/crates/rune/src/platform/embed/rehearse.rs
+new file mode 100644
+index 000000000..8fb10437f
+--- /dev/null
++++ b/crates/rune/src/platform/embed/rehearse.rs
+@@ -0,0 +1,42 @@
++//! Rehearsing a view (`Tx::rehearse`): stepping and uploading a frame that is never presented.
++
++use super::*;
++
++/// Frames a rehearsal steps at most: the view's first, and one for what its layout changed.
++const REHEARSE_STEPS: usize = 2;
++
++impl<S: 'static> LayerHost<S> {
++    /// Runs the rehearsal the app asked for, if `quiet` (the frame just run drew nothing, with
++    /// nothing moving) and no input waits or finger is down. Returns whether it ran: the caller then runs the frame
++    /// that shows the app's own view again.
++    pub(super) fn rehearse(&mut self, quiet: bool) -> bool {
++        if !quiet || self.suspended() || self.core.gpu.is_lost() || self.rt.core().has_pending_input() || self.rt.core().touching() {
++            return false;
++        }
++        let Some(rehearsal) = crate::Tx::take_rehearsal::<S>() else { return false };
++        let Some(size) = self.core.surface.as_ref().map(|a| (a.config.width, a.config.height)) else { return false };
++        self.rt.update(|s, tx| {
++            tx.instant();
++            (rehearsal.enter)(s);
++        });
++        for _ in 0..REHEARSE_STEPS {
++            let now = crate::time::now();
++            self.with_driver(|clock, rt, app| embed_frame::step_and_flush_at(clock, rt, app, now, now, false, false));
++            if !self.rt.core().stale() {
++                break;
++            }
++        }
++        let LayerHostCore { gpu, renderer, damage, .. } = &mut self.core;
++        let rt = self.rt.core_mut();
++        host_step::prepare_gpu_resources(renderer, gpu, rt, size, true);
++        renderer.prepare(&gpu.device, &gpu.queue, &mut rt.text.atlas, &rt.instances, size);
++        renderer.core.submit_uploads();
++        // The renderer now holds this view's instances, not those of the picture on screen.
++        damage.reset();
++        self.rt.update(|s, tx| {
++            tx.instant();
++            (rehearsal.leave)(s);
++        });
++        true
++    }
++}
+diff --git a/crates/rune/src/platform/embed_frame.rs b/crates/rune/src/platform/embed_frame.rs
+index 1882b7f69..6a7821adf 100644
+--- a/crates/rune/src/platform/embed_frame.rs
++++ b/crates/rune/src/platform/embed_frame.rs
+@@ -599,6 +599,9 @@ pub(crate) struct EmbedDamage {
+     planned_damage_pct: u8,
+     planned_whole_why: Option<&'static str>,
+     last_report: EmbedDamageReport,
++    /// What [`super::embed::LayerHost`] last put on screen, so a frame that would draw the same
++    /// can be skipped. Dropped with the baseline.
++    presented: Option<crate::window::Presented>,
+     #[cfg(test)]
+     last_drawn: Option<Result<crate::render::KeptDraw, &'static str>>,
+ }
+@@ -612,6 +615,45 @@ impl EmbedDamage {
+     pub(crate) fn reset(&mut self) {
+         self.damage.reset();
+         self.armed = false;
++        crate::window::Presented::invalidate(&mut self.presented);
++    }
++
++    /// Drops the record of what is on screen, so the next frame draws.
++    pub(crate) fn forget_presented(&mut self) {
++        crate::window::Presented::invalidate(&mut self.presented);
++    }
++
++    /// Records the frame `rt` just presented to `config`'s surface.
++    pub(crate) fn note_presented(
++        &mut self,
++        rt: &RuntimeCore,
++        config: &wgpu::SurfaceConfiguration,
++        surface: crate::window::PresentedSurface,
++    ) {
++        crate::window::Presented::record_surface(&mut self.presented, rt, config, surface, false);
++    }
++
++    /// Whether the frame `rt` just stepped draws what is already on screen, with nothing moving
++    /// or waiting, so it needs no drawable. The conditions are Android's
++    /// (`android_frame_is_unchanged`).
++    pub(crate) fn is_unchanged(
++        &self,
++        rt: &RuntimeCore,
++        config: &wgpu::SurfaceConfiguration,
++        surface: crate::window::PresentedSurface,
++        animating: bool,
++    ) -> bool {
++        !animating
++            && !rt.stale()
++            && !rt.has_pull_video_surface()
++            && !rt.has_uncomposited_retained_frame()
++            && !rt.has_busy_retained_layers()
++            && !rt.has_dirty_versioned_shape()
++            && !rt.paint.has_compositor_markers()
++            && self
++                .presented
++                .as_ref()
++                .is_some_and(|p| p.unchanged_surface(rt, config, surface, animating, None))
+     }
+ 
+     /// Samples dirty image pages before GPU upload clears them, prepares GPU resources, and plans
+diff --git a/crates/rune/tests/embed_rehearse.rs b/crates/rune/tests/embed_rehearse.rs
+new file mode 100644
+index 000000000..1181e5f88
+--- /dev/null
++++ b/crates/rune/tests/embed_rehearse.rs
+@@ -0,0 +1,65 @@
++//! `Tx::rehearse` on an embedded `CAMetalLayer` host.
++#![cfg(target_os = "macos")]
++#![allow(unsafe_code)] // Makes a `CAMetalLayer` to host in.
++
++use std::sync::Arc;
++use std::sync::atomic::{AtomicUsize, Ordering};
++
++use objc2::{msg_send, rc::Retained, runtime::{AnyClass, AnyObject}};
++
++use rune::embed::LayerHost;
++use rune::{AppSpec, Cx, El, col, text};
++
++static OTHER_BUILDS: AtomicUsize = AtomicUsize::new(0);
++
++#[derive(Default)]
++struct Pages { other: bool }
++
++fn view(s: &Pages, _: &mut Cx<Pages>) -> El {
++    if s.other {
++        OTHER_BUILDS.fetch_add(1, Ordering::Relaxed);
++        col().size(300.0, 80.0).child(text("XYZ quartz 789"))
++    } else {
++        col().size(300.0, 80.0).child(text("home"))
++    }
++}
++
++#[test]
++fn a_rehearsed_view_presents_nothing_and_shows_later_with_no_new_glyphs() {
++    // SAFETY: `CAMetalLayer` is a QuartzCore class whose `+new` returns a retained instance.
++    let layer: Retained<AnyObject> = unsafe { msg_send![AnyClass::get(c"CAMetalLayer").expect("QuartzCore"), new] };
++    let spec = AppSpec::new("embed-rehearse", (300.0, 80.0), Pages::default, view);
++    // SAFETY: `layer` is a valid retained `CAMetalLayer` owned by this test and outlives `host`.
++    let host = unsafe {
++        LayerHost::from_core_animation_layer(
++            Retained::as_ptr(&layer) as *mut std::ffi::c_void, &spec, Pages::default(), (300.0, 80.0), 2.0, true, Arc::new(|| {}),
++        )
++    };
++    let Ok(mut host) = host else { return };
++    assert!(host.frame().drew);
++    let glyphs = |host: &LayerHost<Pages>| host.runtime().text.atlas.glyph_entries();
++    let home = glyphs(&host);
++    let shows_other = |host: &LayerHost<Pages>| host.runtime().state.other;
++
++    host.runtime_mut().update(|_, tx| tx.rehearse::<Pages>(|s| s.other = true, |s| s.other = false));
++    // The frame that asked may draw, and shaders may still be settling; the next quiet one rehearses.
++    for _ in 0..200 {
++        host.frame();
++        if OTHER_BUILDS.load(Ordering::Relaxed) > 0 { break; }
++        std::thread::sleep(std::time::Duration::from_millis(10));
++    }
++    assert!(OTHER_BUILDS.load(Ordering::Relaxed) > 0, "the other view was never rehearsed");
++    assert!(!shows_other(&host), "the state is put back before the frame ends");
++    let rehearsed = glyphs(&host);
++    assert!(rehearsed > home, "the rehearsal places the other view's glyphs");
++
++    let builds = OTHER_BUILDS.load(Ordering::Relaxed);
++    host.frame();
++    assert_eq!(OTHER_BUILDS.load(Ordering::Relaxed), builds, "one request rehearses once");
++
++    host.runtime_mut().update(|s, _| s.other = true);
++    assert!(host.frame().drew);
++    assert_eq!(glyphs(&host), rehearsed, "showing it for real places no glyph");
++    drop(host);
++    drop(layer);
++}

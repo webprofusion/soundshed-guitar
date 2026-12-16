@@ -345,7 +345,7 @@ fn build_layout_control(
             .unwrap_or_else(|| format!("Select {}…", rtype.to_uppercase()));
         let w = (ctrl.width.unwrap_or(220.0) * scale).max(130.0);
         let h = (28.0 * scale).max(22.0);
-        let res_list = s.client.resources.get(&rtype).cloned().unwrap_or_default();
+        let res_list = s.client.resources.get(&rtype).map(Vec::as_slice).unwrap_or_default();
         let cur_pos = res_list.iter().position(|r| r.id == cur_id);
         let prev_id = if !res_list.is_empty() {
             let i = cur_pos.map(|p| if p == 0 { res_list.len() - 1 } else { p - 1 }).unwrap_or(0);

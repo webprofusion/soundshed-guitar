@@ -2,15 +2,19 @@ pub mod app_state;
 pub mod assets;
 pub mod bridge;
 pub mod chain_layout;
-// The JUCE-embedding C ABI (a desktop editor inside the plugin window); iOS runs the UI as its own app.
-#[cfg(not(target_os = "ios"))]
+// The JUCE-embedding C ABI (a desktop editor inside the plugin window). Not on Apple: iOS runs the
+// UI as its own app, and Rune embeds in a Metal layer there, not in the window handle this uses.
+#[cfg(not(target_vendor = "apple"))]
 pub mod embed_ffi;
 pub mod layouts;
+pub mod live_levels;
 pub mod model;
 pub mod model_ext;
 pub mod practice_projects;
 pub mod protocol;
 pub mod protocol_ext;
+pub mod rehearsal;
+pub mod small_alloc;
 pub mod theme;
 pub mod ui;
 
@@ -31,7 +35,16 @@ pub fn setup_app(s: &mut AppState, waker: Waker) {
 /// last time: frames are drawn on demand, so nothing else would run the app's own timers (toasts,
 /// lease renewals, delayed saves) while the engine is quiet.
 pub fn poll_app(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
+    // A page being rehearsed isn't open: polling would load its feeds and save it as the last one.
+    if s.rehearsal.running() {
+        tx.wake_after_key(POLL_WAKE, s.poll_interval());
+        return false;
+    }
     let repaint = s.poll_engine();
+    #[cfg(target_os = "ios")]
+    if s.rehearsal_due(repaint) {
+        tx.rehearse::<AppState>(|s| s.page = s.rehearsal.enter(s.page), |s| s.page = s.rehearsal.leave(s.page));
+    }
     tx.wake_after_key(POLL_WAKE, s.poll_interval());
     repaint
 }

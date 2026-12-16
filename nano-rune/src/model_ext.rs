@@ -2669,14 +2669,14 @@ pub fn in_resource_category(r: &crate::model::LibraryResource, cat: &str) -> boo
 }
 
 /// The resources prev/next step through on a slot: its category's, or every one if that is empty.
-pub fn resource_slot_nav_list(
-    list: &[crate::model::LibraryResource],
+pub fn resource_slot_nav_list<'a>(
+    list: &'a [crate::model::LibraryResource],
     hint: Option<&str>,
     current_id: &str,
-) -> Vec<crate::model::LibraryResource> {
+) -> Vec<&'a crate::model::LibraryResource> {
     let cat = resource_slot_category(list, hint, current_id);
-    let filtered: Vec<_> = list.iter().filter(|r| in_resource_category(r, &cat)).cloned().collect();
-    if filtered.is_empty() { list.to_vec() } else { filtered }
+    let filtered: Vec<_> = list.iter().filter(|r| in_resource_category(r, &cat)).collect();
+    if filtered.is_empty() { list.iter().collect() } else { filtered }
 }
 
 #[cfg(test)]
@@ -2737,7 +2737,7 @@ mod resource_category_tests {
     #[test]
     fn prev_next_steps_through_the_slots_category() {
         let list = vec![res("a", "amp"), res("p", "pedal"), res("f", "full-rig"), res("b", "Amp")];
-        let ids = |v: Vec<LibraryResource>| v.into_iter().map(|r| r.id).collect::<Vec<_>>();
+        let ids = |v: Vec<&LibraryResource>| v.into_iter().map(|r| r.id.clone()).collect::<Vec<_>>();
         assert_eq!(ids(resource_slot_nav_list(&list, Some("amp"), "a")), ["a", "b"]);
         // A loaded resource from another category keeps its own category in view.
         assert_eq!(ids(resource_slot_nav_list(&list, Some("amp"), "p")), ["p"]);

@@ -1,0 +1,1893 @@
+diff --git a/crates/rune-gpu/src/lib.rs b/crates/rune-gpu/src/lib.rs
+index 2e112ffd3..4ef42623e 100644
+--- a/crates/rune-gpu/src/lib.rs
++++ b/crates/rune-gpu/src/lib.rs
+@@ -48,6 +48,8 @@ pub mod purgeable;
+ mod query_check;
+ #[cfg(any(test, all(target_vendor = "apple", feature = "metal-backend")))]
+ mod ray_query;
++#[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
++mod shared_image;
+ #[cfg(any(test, all(target_vendor = "apple", feature = "metal-backend")))]
+ mod shared_texture;
+ #[cfg(any(test, all(target_vendor = "apple", feature = "metal-backend")))]
+@@ -80,6 +82,37 @@ pub fn uses_shared_textures(device: &wgpu::Device) -> bool {
+     }
+ }
+ 
++/// Whether [`create_shared_image_texture`] makes textures on `device`: wgpu's Metal backend on an
++/// iOS device.
++#[doc(hidden)]
++#[cfg_attr(not(all(target_vendor = "apple", feature = "metal-backend")), allow(unused_variables))]
++pub fn makes_shared_image_textures(device: &wgpu::Device) -> bool {
++    #[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
++    {
++        shared_image::supported(device)
++    }
++    #[cfg(not(all(target_vendor = "apple", feature = "metal-backend")))]
++    {
++        false
++    }
++}
++
++/// An image texture that [`write_shared_texture_disjoint`] fills on the CPU, where
++/// [`makes_shared_image_textures`] is true and `desc` is a plain sampled RGBA8 texture. `None`
++/// elsewhere, for the caller to make it with `Device::create_texture`.
++#[doc(hidden)]
++#[cfg_attr(not(all(target_vendor = "apple", feature = "metal-backend")), allow(unused_variables))]
++pub fn create_shared_image_texture(device: &wgpu::Device, desc: &wgpu::TextureDescriptor<'_>) -> Option<wgpu::Texture> {
++    #[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
++    {
++        shared_image::create(device, desc)
++    }
++    #[cfg(not(all(target_vendor = "apple", feature = "metal-backend")))]
++    {
++        None
++    }
++}
++
+ /// Writes texels into a disjoint, never-yet-sampled region of a `Shared` texture directly via
+ /// `replaceRegion` on physical Apple Silicon native Metal with zero GPU wait and zero
+ /// `MTLBlitCommandEncoder` (#6505). Returns `false` on all other backends so callers fall back
+@@ -97,6 +130,7 @@ pub fn write_shared_texture_disjoint(
+     #[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
+     {
+         metal::write_shared_texture_disjoint(texture, mip_level, origin, data, layout, size)
++            || shared_image::write(texture, mip_level, origin, data, layout, size)
+     }
+     #[cfg(not(all(target_vendor = "apple", feature = "metal-backend")))]
+     {
+diff --git a/crates/rune-gpu/src/shared_image.rs b/crates/rune-gpu/src/shared_image.rs
+new file mode 100644
+index 000000000..913cc7739
+--- /dev/null
++++ b/crates/rune-gpu/src/shared_image.rs
+@@ -0,0 +1,142 @@
++//! Image textures the CPU writes in place on wgpu's Metal backend.
++//!
++//! Every iOS GPU shares memory with the CPU, so an image's texels can go straight into an
++//! `MTLStorageMode::Shared` texture from the thread that decoded them. Through wgpu alone they
++//! would go into a staging buffer, then a blit on the queue that also draws, and then that buffer
++//! would be freed by the UI thread's next submit: on an A7 one large picture held frames for
++//! 100 ms or more. Rune's own Metal backend writes this way already; this is for the iOS versions
++//! it doesn't run on.
++//!
++//! Off on the Simulator, whose textures are always `Private`. macOS builds only run it in tests.
++
++use objc2::{Message, rc::Retained, runtime::ProtocolObject};
++use objc2_metal::{
++    MTLDevice, MTLOrigin, MTLPixelFormat, MTLRegion, MTLResource, MTLSize, MTLStorageMode, MTLTexture,
++    MTLTextureDescriptor, MTLTextureType, MTLTextureUsage,
++};
++use std::ptr::NonNull;
++use wgpu::hal::api::Metal;
++
++const ENABLED: bool = cfg!(all(target_os = "ios", not(target_abi = "sim")));
++/// Intel Macs have no `Shared` textures; `Managed` ones take the same writes.
++const STORAGE: MTLStorageMode = if cfg!(target_os = "macos") { MTLStorageMode::Managed } else { MTLStorageMode::Shared };
++const TEXEL: usize = 4;
++
++/// Whether [`create`] makes textures on `device`.
++#[allow(unsafe_code)]
++pub(crate) fn supported(device: &wgpu::Device) -> bool {
++    // SAFETY: a read-only check for wgpu's Metal backend.
++    ENABLED && unsafe { device.as_hal::<Metal>() }.is_some()
++}
++
++/// A texture as `desc` asks for, for [`write`] to fill before anything samples it. `None` on
++/// other devices and for anything but a single-sample 2D RGBA8 texture that is only sampled.
++pub(crate) fn create(device: &wgpu::Device, desc: &wgpu::TextureDescriptor<'_>) -> Option<wgpu::Texture> {
++    if ENABLED { make(device, desc) } else { None }
++}
++
++#[allow(unsafe_code)]
++fn make(device: &wgpu::Device, desc: &wgpu::TextureDescriptor<'_>) -> Option<wgpu::Texture> {
++    let format = match desc.format {
++        wgpu::TextureFormat::Rgba8UnormSrgb => MTLPixelFormat::RGBA8Unorm_sRGB,
++        wgpu::TextureFormat::Rgba8Unorm => MTLPixelFormat::RGBA8Unorm,
++        _ => return None,
++    };
++    let only_sampled = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC;
++    let size = desc.size;
++    if desc.dimension != wgpu::TextureDimension::D2
++        || desc.sample_count != 1
++        || size.depth_or_array_layers != 1
++        || !only_sampled.contains(desc.usage)
++        || size.width == 0
++        || size.height == 0
++        || size.width.max(size.height) > device.limits().max_texture_dimension_2d
++        || desc.mip_level_count == 0
++        || desc.mip_level_count > size.max_mips(desc.dimension)
++    {
++        return None;
++    }
++    // SAFETY: the sizes and mip count are within the device's limits, checked above.
++    let raw = {
++        let hal = unsafe { device.as_hal::<Metal>() }?;
++        let d = MTLTextureDescriptor::new();
++        d.setTextureType(MTLTextureType::Type2D);
++        d.setPixelFormat(format);
++        d.setUsage(MTLTextureUsage::ShaderRead);
++        d.setStorageMode(STORAGE);
++        unsafe {
++            d.setWidth(size.width as usize);
++            d.setHeight(size.height as usize);
++            d.setMipmapLevelCount(desc.mip_level_count as usize);
++        }
++        hal.raw_device().newTextureWithDescriptor(&d)?
++    };
++    // SAFETY: `raw` was made on this device to `desc`. Metal hands out new textures zeroed, so it
++    // holds nothing stale, and wgpu won't clear it over what `write` puts there.
++    Some(unsafe {
++        let hal = <Metal as wgpu::hal::Api>::Device::texture_from_raw(
++            raw,
++            desc.format,
++            MTLTextureType::Type2D,
++            1,
++            desc.mip_level_count,
++            wgpu::hal::CopyExtent { width: size.width, height: size.height, depth: 1 },
++            None,
++        );
++        device.create_texture_from_hal::<Metal>(hal, desc, wgpu::TextureUses::RESOURCE)
++    })
++}
++
++/// Writes RGBA8 texels into `size` at `origin` of a texture [`create`] made. The caller guarantees
++/// no GPU work samples that region. False, writing nothing, for any other texture, or a region or
++/// layout that doesn't fit.
++#[allow(unsafe_code)]
++pub(crate) fn write(
++    texture: &wgpu::Texture,
++    mip: u32,
++    origin: wgpu::Origin3d,
++    data: &[u8],
++    layout: wgpu::TexelCopyBufferLayout,
++    size: wgpu::Extent3d,
++) -> bool {
++    if !ENABLED && !cfg!(test) {
++        return false;
++    }
++    // Keeps the Metal texture, not wgpu's lock on it: a large write takes milliseconds, and a
++    // frame submitted meanwhile may need that lock.
++    // SAFETY: `raw_handle` is the live texture behind `texture`.
++    let raw: Retained<ProtocolObject<dyn MTLTexture>> = {
++        let Some(hal) = (unsafe { texture.as_hal::<Metal>() }) else { return false };
++        hal.raw_handle().retain()
++    };
++    let texels = matches!(texture.format(), wgpu::TextureFormat::Rgba8UnormSrgb | wgpu::TextureFormat::Rgba8Unorm);
++    if raw.storageMode() != STORAGE || !texels || mip >= texture.mip_level_count() || origin.z != 0 || size.depth_or_array_layers != 1 {
++        return false;
++    }
++    if size.width == 0 || size.height == 0 {
++        return true;
++    }
++    let fits = |at: u32, len: u32, side: u32| at.checked_add(len).is_some_and(|end| end <= (side >> mip).max(1));
++    if !fits(origin.x, size.width, texture.width()) || !fits(origin.y, size.height, texture.height()) {
++        return false;
++    }
++    let packed = size.width as usize * TEXEL;
++    let row = layout.bytes_per_row.map_or(packed, |r| r as usize);
++    let need = (size.height as usize - 1).checked_mul(row).and_then(|n| n.checked_add(packed));
++    let Some(bytes) = usize::try_from(layout.offset).ok().and_then(|at| data.get(at..)) else { return false };
++    if row < packed || !row.is_multiple_of(TEXEL) || need.is_none_or(|need| bytes.len() < need) {
++        return false;
++    }
++    let region = MTLRegion {
++        origin: MTLOrigin { x: origin.x as usize, y: origin.y as usize, z: 0 },
++        size: MTLSize { width: size.width as usize, height: size.height as usize, depth: 1 },
++    };
++    let bytes = NonNull::new(bytes.as_ptr().cast_mut()).expect("a slice's pointer is not null").cast::<core::ffi::c_void>();
++    // SAFETY: the region is inside the mip, and `bytes` holds every row of it, both checked above.
++    unsafe { raw.replaceRegion_mipmapLevel_withBytes_bytesPerRow(region, mip as usize, bytes, row) };
++    true
++}
++
++#[cfg(all(test, target_os = "macos"))]
++#[path = "shared_image_tests.rs"]
++mod tests;
+diff --git a/crates/rune-gpu/src/shared_image_tests.rs b/crates/rune-gpu/src/shared_image_tests.rs
+new file mode 100644
+index 000000000..32da5d8a9
+--- /dev/null
++++ b/crates/rune-gpu/src/shared_image_tests.rs
+@@ -0,0 +1,99 @@
++use super::{make, write};
++
++fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
++    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
++        backends: wgpu::Backends::METAL,
++        ..wgpu::InstanceDescriptor::new_without_display_handle()
++    });
++    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).ok()?;
++    pollster::block_on(adapter.request_device(&Default::default())).ok()
++}
++
++fn desc(format: wgpu::TextureFormat, width: u32, height: u32, mips: u32) -> wgpu::TextureDescriptor<'static> {
++    wgpu::TextureDescriptor {
++        label: None,
++        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
++        mip_level_count: mips,
++        sample_count: 1,
++        dimension: wgpu::TextureDimension::D2,
++        format,
++        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
++        view_formats: &[],
++    }
++}
++
++fn layout(row: u32) -> wgpu::TexelCopyBufferLayout {
++    wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None }
++}
++
++/// What the GPU reads from one mip, rows packed.
++fn read(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture, mip: u32) -> Vec<u8> {
++    let (w, h) = ((texture.width() >> mip).max(1), (texture.height() >> mip).max(1));
++    let row = (w * 4).next_multiple_of(256);
++    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
++        label: None,
++        size: u64::from(row * h),
++        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
++        mapped_at_creation: false,
++    });
++    let mut encoder = device.create_command_encoder(&Default::default());
++    encoder.copy_texture_to_buffer(
++        wgpu::TexelCopyTextureInfo { texture, mip_level: mip, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
++        wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: layout(row) },
++        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
++    );
++    queue.submit([encoder.finish()]);
++    buffer.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
++    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
++    let bytes = buffer.slice(..).get_mapped_range().unwrap();
++    bytes.chunks(row as usize).flat_map(|r| r[..w as usize * 4].to_vec()).collect()
++}
++
++#[test]
++fn the_gpu_reads_every_mip_the_cpu_wrote() {
++    let Some((device, queue)) = device() else { return };
++    let texture = make(&device, &desc(wgpu::TextureFormat::Rgba8UnormSrgb, 37, 20, 3)).unwrap();
++    let mips: Vec<Vec<u8>> = (0..3u32)
++        .map(|m| (0..(37u32 >> m) * (20 >> m) * 4).map(|i| (i * 7 + m * 31) as u8).collect())
++        .collect();
++    for (m, bytes) in mips.iter().enumerate() {
++        let (w, h) = (37u32 >> m, 20u32 >> m);
++        let size = wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 };
++        assert!(write(&texture, m as u32, wgpu::Origin3d::ZERO, bytes, layout(w * 4), size));
++    }
++    for (m, bytes) in mips.iter().enumerate() {
++        assert_eq!(&read(&device, &queue, &texture, m as u32), bytes, "mip {m}");
++    }
++}
++
++#[test]
++fn a_part_write_leaves_the_rest_zero() {
++    let Some((device, queue)) = device() else { return };
++    let texture = make(&device, &desc(wgpu::TextureFormat::Rgba8Unorm, 8, 8, 1)).unwrap();
++    let size = wgpu::Extent3d { width: 2, height: 3, depth_or_array_layers: 1 };
++    // Rows of four texels, of which two are written.
++    assert!(write(&texture, 0, wgpu::Origin3d { x: 5, y: 4, z: 0 }, &[9; 48], layout(16), size));
++    let got = read(&device, &queue, &texture, 0);
++    for (i, texel) in got.chunks(4).enumerate() {
++        let inside = (5..7).contains(&(i % 8)) && (4..7).contains(&(i / 8));
++        assert_eq!(texel, if inside { [9; 4] } else { [0; 4] }, "texel {i}");
++    }
++}
++
++#[test]
++fn writes_that_do_not_fit_are_refused() {
++    let Some((device, _queue)) = device() else { return };
++    let texture = make(&device, &desc(wgpu::TextureFormat::Rgba8Unorm, 8, 8, 2)).unwrap();
++    let size = |width, height| wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
++    let at = |x, y| wgpu::Origin3d { x, y, z: 0 };
++    let data = [0u8; 8 * 8 * 4];
++    assert!(!write(&texture, 0, at(1, 0), &data, layout(32), size(8, 8)), "past the right edge");
++    assert!(!write(&texture, 1, at(0, 0), &data, layout(32), size(8, 8)), "larger than the mip");
++    assert!(!write(&texture, 2, at(0, 0), &data, layout(32), size(1, 1)), "no such mip");
++    assert!(!write(&texture, 0, at(0, 0), &data[..255], layout(32), size(8, 8)), "too few bytes");
++    assert!(!write(&texture, 0, at(0, 0), &data, layout(16), size(8, 1)), "rows overlap");
++    let plain = device.create_texture(&desc(wgpu::TextureFormat::Rgba8Unorm, 8, 8, 1));
++    assert!(!write(&plain, 0, at(0, 0), &data, layout(32), size(8, 8)), "wgpu's own texture");
++    let target = wgpu::TextureDescriptor { usage: wgpu::TextureUsages::RENDER_ATTACHMENT, ..desc(wgpu::TextureFormat::Rgba8Unorm, 8, 8, 1) };
++    assert!(make(&device, &target).is_none(), "a render target");
++}
+diff --git a/crates/rune-render/build.rs b/crates/rune-render/build.rs
+index 2ef1cd7d4..a75aec48d 100644
+--- a/crates/rune-render/build.rs
++++ b/crates/rune-render/build.rs
+@@ -384,17 +384,17 @@ fn main() {
+          /// Surface alpha shader (`surface_alpha.wgsl`), embedded once.\n\
+          pub(crate) const SURFACE_ALPHA: &str = include_str!(concat!(env!(\"OUT_DIR\"), \"/surface_alpha.wgsl\"));\n\
+          /// Specialized fast-path `Kind::Image` shader (`image_fast.wgsl`), embedded on pinned-pipeline and test targets.\n\
+-         #[cfg(any(target_os = \"windows\", target_os = \"android\", target_os = \"linux\", test, feature = \"test-hooks\"))]\n\
++         #[cfg(any(target_os = \"windows\", target_os = \"android\", target_os = \"linux\", target_os = \"ios\", test, feature = \"test-hooks\"))]\n\
+          pub(crate) const IMAGE_FAST: &str = include_str!(concat!(env!(\"OUT_DIR\"), \"/image_fast.wgsl\"));\n\
+          /// Specialized 24 B compact gray-glyph shader body (`glyph_compact.wgsl`), embedded on all targets.\n\
+          pub(crate) const GLYPH_COMPACT: &str = include_str!(concat!(env!(\"OUT_DIR\"), \"/glyph_compact.wgsl\"));\n\
+          /// Standalone SIMD32 unfaded 24 B compact gray-glyph shader (`glyph_compact_unfaded.wgsl`), embedded on all targets.\n\
+          pub(crate) const GLYPH_COMPACT_UNFADED: &str = include_str!(concat!(env!(\"OUT_DIR\"), \"/glyph_compact_unfaded.wgsl\"));\n\
+          /// Write-only flat opaque `Kind::Rect` shader (`rect_opaque.wgsl`), embedded on pinned-pipeline and test targets.\n\
+-         #[cfg(any(target_os = \"windows\", target_os = \"android\", target_os = \"linux\", test, feature = \"test-hooks\"))]\n\
++         #[cfg(any(target_os = \"windows\", target_os = \"android\", target_os = \"linux\", target_os = \"ios\", test, feature = \"test-hooks\"))]\n\
+          pub(crate) const RECT_OPAQUE: &str = include_str!(concat!(env!(\"OUT_DIR\"), \"/rect_opaque.wgsl\"));\n\
+          /// Fast solid/circular-rounded `Kind::Rect` shader (`rect_fast.wgsl`), embedded on pinned-pipeline and test targets.\n\
+-         #[cfg(any(target_os = \"windows\", target_os = \"android\", target_os = \"linux\", test, feature = \"test-hooks\"))]\n\
++         #[cfg(any(target_os = \"windows\", target_os = \"android\", target_os = \"linux\", target_os = \"ios\", test, feature = \"test-hooks\"))]\n\
+          pub(crate) const RECT_FAST: &str = include_str!(concat!(env!(\"OUT_DIR\"), \"/rect_fast.wgsl\"));\n\
+          /// Specialized 24 B compact LCD-glyph shader body (`glyph_compact_lcd.wgsl`), embedded on all targets.\n\
+          pub(crate) const GLYPH_COMPACT_LCD: &str = include_str!(concat!(env!(\"OUT_DIR\"), \"/glyph_compact_lcd.wgsl\"));\n\
+diff --git a/crates/rune-render/src/damaged/draw_armed.rs b/crates/rune-render/src/damaged/draw_armed.rs
+index 98b2045e9..8cc7435c2 100644
+--- a/crates/rune-render/src/damaged/draw_armed.rs
++++ b/crates/rune-render/src/damaged/draw_armed.rs
+@@ -271,7 +271,11 @@ impl Renderer {
+                     pass.set_pipeline(clear_pipeline);
+                     pass.draw(0..3, 0..1);
+                 } else {
+-                    pass.set_pipeline(self.draw_pipeline(self.format, None));
++                    // Write-only where it can be: the general shader's clear can cost more than what it redraws.
++                    let write_only = (clear[3] == 1.0 && size == self.target_frame(None).1)
++                        .then(|| self.pinned.as_deref()?.get(variant::PINNED_SLOT_RECT_OPAQUE)?.as_ref())
++                        .flatten();
++                    pass.set_pipeline(write_only.unwrap_or_else(|| self.draw_pipeline(self.format, None)));
+                     pass.set_bind_group(0, &self.bind_group, &[]);
+                     pass.set_vertex_buffer(0, quads.expect("checked").slice(..));
+                     pass.draw(0..4, n as u32..n as u32 + 1);
+diff --git a/crates/rune-render/src/damaged/retained/policy.rs b/crates/rune-render/src/damaged/retained/policy.rs
+index afdd45e01..6585af5ab 100644
+--- a/crates/rune-render/src/damaged/retained/policy.rs
++++ b/crates/rune-render/src/damaged/retained/policy.rs
+@@ -165,6 +165,11 @@ impl RetainedDamagePolicy {
+     /// Selects the retained-damage policy for `adapter` (or [`Self::platform_default`] when
+     /// detached).
+     pub fn for_adapter(adapter: Option<&wgpu::Adapter>) -> Self {
++        // iOS before 16 (A7 to A10): like the low-fill-rate GPUs, a whole frame costs many times
++        // the pass that restores the last one, so any partial area is worth keeping it for.
++        if cfg!(target_os = "ios") && rune_gpu::backend::current() == rune_gpu::GpuBackend::Wgpu {
++            return Self::LowFillRateUma;
++        }
+         if USE_TBDR_RETAINED_GATE {
+             return Self::AppleTbdr;
+         }
+diff --git a/crates/rune-render/src/draw.rs b/crates/rune-render/src/draw.rs
+index 38f0f36f7..67477d8ea 100644
+--- a/crates/rune-render/src/draw.rs
++++ b/crates/rune-render/src/draw.rs
+@@ -401,6 +401,14 @@ impl Renderer {
+                             (Some(p), RunPipeline::PinnedImage) => p.get(variant::PINNED_SLOT_IMAGE).and_then(Option::as_ref).unwrap_or(&self.pipeline),
+                             (Some(p), RunPipeline::PinnedImageFast) => p.get(variant::PINNED_SLOT_IMAGE_FAST).and_then(Option::as_ref).unwrap_or(&self.pipeline),
+                             (Some(p), RunPipeline::PinnedTriangle) => p.get(variant::PINNED_SLOT_TRIANGLE).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                            (Some(p), RunPipeline::PinnedInset) => p.get(variant::PINNED_SLOT_INSET).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                            (Some(p), RunPipeline::PinnedGradient) => p.get(variant::PINNED_SLOT_GRADIENT).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                            (Some(p), RunPipeline::PinnedSegment) => p.get(variant::PINNED_SLOT_SEGMENT).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                            (Some(p), RunPipeline::PinnedRadial) => p.get(variant::PINNED_SLOT_RADIAL).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                            (Some(p), RunPipeline::PinnedShadowFast) => p.get(variant::PINNED_SLOT_SHADOW_FAST).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                            (Some(p), RunPipeline::PinnedLinearFast) => p.get(variant::PINNED_SLOT_LINEAR_FAST).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                            (Some(p), RunPipeline::PinnedRadialFast) => p.get(variant::PINNED_SLOT_RADIAL_FAST).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                            (Some(p), RunPipeline::PinnedDashed) => p.get(variant::PINNED_SLOT_DASHED).and_then(Option::as_ref).unwrap_or(&self.pipeline),
+                             (Some(_), RunPipeline::General) => &self.pipeline,
+                             (Some(_), RunPipeline::Lcd) => resolve_lcd(&run),
+                         };
+@@ -424,7 +432,7 @@ impl Renderer {
+                             }
+                         }
+                         local_draws = local_draws.saturating_add(1);
+-                        raw_pass.draw(0..4, run);
++                        raw_pass.draw(0..slot.vertices(), run);
+                     }
+                     runs::ScheduledDrawPayload::Compact {
+                         wide_start,
+diff --git a/crates/rune-render/src/draw/runs.rs b/crates/rune-render/src/draw/runs.rs
+index 2cedbc93b..d1a49fdff 100644
+--- a/crates/rune-render/src/draw/runs.rs
++++ b/crates/rune-render/src/draw/runs.rs
+@@ -30,6 +30,8 @@ pub const MIN_OPAQUE_RECT_RUN: usize = MIN_RUN;
+ pub const MAX_IMAGE_SPAN_RUNS: usize = 256;
+ const IMAGE_RUN_BUDGET: usize = 10;
+ const MIN_VULKAN_RUN: usize = 2;
++/// Upper bound on runs under [`SpanRunPolicy::Split`].
++const MAX_SPLIT_RUNS: usize = 1024;
+ /// Minimum device-pixel area (`64 × 64 px`) for a `Kind::Image` or `Kind::Rect` instance to
+ /// qualify as a fill-rate-heavy tile (excludes tiny inline emoji/icons and small overlay chips).
+ pub const LARGE_IMAGE_MIN_AREA: f32 = 4096.0;
+@@ -52,6 +54,9 @@ pub enum SpanRunPolicy {
+     /// Vulkan backend: allow up to [`MAX_IMAGE_SPAN_RUNS`] (`256`) runs and [`MIN_VULKAN_RUN`]
+     /// (`2`) instances per run when `PINNED_SLOT_GLYPH_ATLAS` or large tiles are active.
+     VulkanWide,
++    /// iOS on wgpu's Metal backend (A7 to A10): every run draws with its own pipeline, up to
++    /// [`MAX_SPLIT_RUNS`]. There a switch costs far less than the general shader's pixels.
++    Split,
+ }
+ 
+ impl SpanRunPolicy {
+@@ -111,6 +116,24 @@ pub enum RunKind {
+     /// `Kind::Triangle` (`variant::PINNED_SLOT_TRIANGLE`): routes to `PinnedTriangle` when built
+     /// and the contiguous triangle run reaches [`MIN_TRIANGLE_PINNED_RUN`].
+     Triangle,
++    /// `Kind::Inset` (`variant::PINNED_SLOT_INSET`).
++    Inset,
++    /// `Kind::Gradient` (`variant::PINNED_SLOT_GRADIENT`).
++    Gradient,
++    /// `Kind::Segment` (`variant::PINNED_SLOT_SEGMENT`).
++    Segment,
++    /// `Kind::Radial` (`variant::PINNED_SLOT_RADIAL`).
++    Radial,
++    /// `Kind::Shadow` a small shader can draw ([`is_fast_tile`], `variant::PINNED_SLOT_SHADOW_FAST`).
++    ShadowFast,
++    /// `Kind::Gradient` that [`is_fast_tile`] (`variant::PINNED_SLOT_LINEAR_FAST`).
++    GradientFast,
++    /// A straight angled `Kind::Radial` that [`is_fast_tile`] (`variant::PINNED_SLOT_LINEAR_FAST`).
++    AngledFast,
++    /// A circular or elliptical `Kind::Radial` that [`is_fast_tile`] (`variant::PINNED_SLOT_RADIAL_FAST`).
++    RadialFast,
++    /// `Kind::Dashed` (`variant::PINNED_SLOT_DASHED`).
++    Dashed,
+     /// Any other known non-glyph `Kind` (never writes `lcd_cov`): uses single-source `self.pipeline`.
+     Other,
+     /// Unrecognised / non-integer `params[1]`: conservatively routes to the pass's fallback pipeline.
+@@ -130,10 +153,29 @@ pub enum RunPipeline {
+     PinnedImage,
+     PinnedImageFast,
+     PinnedTriangle,
++    PinnedInset,
++    PinnedGradient,
++    PinnedSegment,
++    PinnedRadial,
++    PinnedShadowFast,
++    PinnedLinearFast,
++    PinnedRadialFast,
++    PinnedDashed,
+     General,
+     Lcd,
+ }
+ 
++impl RunPipeline {
++    /// Vertices each instance draws with: a quad's strip, or a frame around a clear middle.
++    #[inline]
++    pub const fn vertices(self) -> u32 {
++        match self {
++            Self::PinnedShadowFast | Self::PinnedRadialFast | Self::PinnedDashed => variant::FRAME_VERTICES,
++            _ => 4,
++        }
++    }
++}
++
+ const _: () = {
+     assert!(std::mem::size_of::<RunKind>() == 1);
+     assert!(
+@@ -234,6 +276,31 @@ pub fn is_fast_rect(inst: &Instance) -> bool {
+         && inst.clip.iter().all(|&v| v.is_finite())
+ }
+ 
++/// Whether `variant/tile_fast.rs` can draw `inst`: an outer shadow, a borderless vertical gradient
++/// or a straight angled or radial gradient segment with circular corners, no feather, and a plain
++/// clip (`fade == [0; 4]`).
++#[inline]
++pub fn is_fast_tile(inst: &Instance) -> bool {
++    let shape = match inst.kind() {
++        Some(Kind::Shadow) => true,
++        Some(Kind::Gradient) => inst.params[0] == 0.0 && inst.params[2] == 0.0,
++        // `uv[2] < 0` is conic; `uv[2] == 0` with `uv[3] != 0` slants.
++        Some(Kind::Radial) => {
++            inst.params[2] == 0.0 && ((inst.uv[2] > 0.0 && inst.uv[3] > 0.0) || (inst.uv[2] == 0.0 && inst.uv[3] == 0.0))
++        }
++        _ => false,
++    };
++    shape
++        && inst.fade == [0; 4]
++        && inst.radii.iter().all(|&r| r.is_finite() && r >= 0.0)
++        && inst.rect[2] >= 0.0
++        && inst.rect[3] >= 0.0
++        && [&inst.rect, &inst.clip, &inst.uv, &inst.params, &inst.fill, &inst.border]
++            .into_iter()
++            .flatten()
++            .all(|v| v.is_finite())
++}
++
+ /// Tail check for [`is_opaque_flat_rect`] assuming [`is_fast_rect`] already holds.
+ #[inline]
+ fn is_opaque_flat_rect_tail(inst: &Instance) -> bool {
+@@ -348,7 +415,7 @@ impl RunKind {
+                     Self::RectFast
+                 }
+             }
+-            Some(Kind::Shadow) => Self::Shadow,
++            Some(Kind::Shadow) => if is_fast_tile(instance) { Self::ShadowFast } else { Self::Shadow },
+             Some(Kind::Glyph) => {
+                 if instance.is_lcd_glyph() {
+                     if instance.radii[3] > 0.0
+@@ -372,14 +439,18 @@ impl RunKind {
+                 (false, false) => Self::Image,
+             },
+             Some(Kind::Triangle) => Self::Triangle,
++            Some(Kind::Inset) => Self::Inset,
++            Some(Kind::Gradient) => if is_fast_tile(instance) { Self::GradientFast } else { Self::Gradient },
++            Some(Kind::Segment) => Self::Segment,
++            Some(Kind::Radial) => match (is_fast_tile(instance), instance.uv[2] > 0.0) {
++                (true, true) => Self::RadialFast,
++                (true, false) => Self::AngledFast,
++                (false, _) => Self::Radial,
++            },
++            Some(Kind::Dashed) => Self::Dashed,
+             Some(
+-                Kind::Inset
+-                | Kind::Gradient
+-                | Kind::Segment
+-                | Kind::Layer
++                Kind::Layer
+                 | Kind::LayerEnd
+-                | Kind::Dashed
+-                | Kind::Radial
+                 | Kind::Effect
+                 | Kind::BackdropBlur,
+             ) => Self::Other,
+@@ -408,7 +479,11 @@ impl RunKind {
+             } else {
+                 RunPipeline::General
+             },
+-            Self::Shadow => if pinned[variant::PINNED_SLOT_SHADOW] { RunPipeline::PinnedShadow } else { RunPipeline::General },
++            Self::ShadowFast if pinned[variant::PINNED_SLOT_SHADOW_FAST] => RunPipeline::PinnedShadowFast,
++            Self::GradientFast | Self::AngledFast if pinned[variant::PINNED_SLOT_LINEAR_FAST] => RunPipeline::PinnedLinearFast,
++            Self::RadialFast if pinned[variant::PINNED_SLOT_RADIAL_FAST] => RunPipeline::PinnedRadialFast,
++            Self::Dashed => if pinned[variant::PINNED_SLOT_DASHED] { RunPipeline::PinnedDashed } else { RunPipeline::General },
++            Self::Shadow | Self::ShadowFast => if pinned[variant::PINNED_SLOT_SHADOW] { RunPipeline::PinnedShadow } else { RunPipeline::General },
+             Self::AtlasGlyph => if pinned[variant::PINNED_SLOT_GLYPH_ATLAS] {
+                 RunPipeline::PinnedGlyphAtlas
+             } else if pinned[variant::PINNED_SLOT_GLYPH] {
+@@ -433,6 +508,10 @@ impl RunKind {
+             },
+             Self::Image | Self::ImageLarge => if pinned[variant::PINNED_SLOT_IMAGE] { RunPipeline::PinnedImage } else { RunPipeline::General },
+             Self::Triangle => if pinned[variant::PINNED_SLOT_TRIANGLE] { RunPipeline::PinnedTriangle } else { RunPipeline::General },
++            Self::Inset => if pinned[variant::PINNED_SLOT_INSET] { RunPipeline::PinnedInset } else { RunPipeline::General },
++            Self::Gradient | Self::GradientFast => if pinned[variant::PINNED_SLOT_GRADIENT] { RunPipeline::PinnedGradient } else { RunPipeline::General },
++            Self::Segment => if pinned[variant::PINNED_SLOT_SEGMENT] { RunPipeline::PinnedSegment } else { RunPipeline::General },
++            Self::Radial | Self::RadialFast | Self::AngledFast => if pinned[variant::PINNED_SLOT_RADIAL] { RunPipeline::PinnedRadial } else { RunPipeline::General },
+             Self::Other => RunPipeline::General,
+             Self::Unknown => fallback_pipeline(lcd_pass),
+         }
+@@ -609,6 +688,11 @@ pub fn few_pipeline_runs(
+     let len = span.len();
+     let (start, end) = ((span.start as usize).min(kinds.len()), (span.end as usize).min(kinds.len()));
+     match policy {
++        SpanRunPolicy::Split => {
++            coalesced_pipeline_runs(kinds, span, pinned, lcd_pass)
++                .take(MAX_SPLIT_RUNS + 1)
++                .count() <= MAX_SPLIT_RUNS
++        }
+         SpanRunPolicy::Standard => {
+             let runs = coalesced_pipeline_runs(kinds, span, pinned, lcd_pass)
+                 .take(MAX_RUNS + 1)
+@@ -724,7 +808,7 @@ pub fn emit_span_draws(
+     }
+     let max_draws = match policy {
+         SpanRunPolicy::Standard => MAX_RUNS,
+-        SpanRunPolicy::VulkanWide => MAX_IMAGE_SPAN_RUNS,
++        SpanRunPolicy::VulkanWide | SpanRunPolicy::Split => MAX_IMAGE_SPAN_RUNS,
+     };
+     let fallback = span_fallback(kinds, span.clone(), lcd_pass);
+     for tier in [HybridTier::Full, HybridTier::LongGlyphs, HybridTier::FillHeavy, HybridTier::ImagesOnly] {
+diff --git a/crates/rune-render/src/draw/runs/hoist.rs b/crates/rune-render/src/draw/runs/hoist.rs
+index 4f3dd6008..ee1fe6767 100644
+--- a/crates/rune-render/src/draw/runs/hoist.rs
++++ b/crates/rune-render/src/draw/runs/hoist.rs
+@@ -78,6 +78,14 @@ impl HoistKey {
+             | RunPipeline::PinnedImage
+             | RunPipeline::PinnedImageFast
+             | RunPipeline::PinnedTriangle
++            | RunPipeline::PinnedInset
++            | RunPipeline::PinnedGradient
++            | RunPipeline::PinnedSegment
++            | RunPipeline::PinnedRadial
++            | RunPipeline::PinnedShadowFast
++            | RunPipeline::PinnedLinearFast
++            | RunPipeline::PinnedRadialFast
++            | RunPipeline::PinnedDashed
+             | RunPipeline::General => None,
+         }
+     }
+@@ -188,6 +196,15 @@ const fn hoist_group(kind: RunKind) -> Option<u8> {
+         | RunKind::Image
+         | RunKind::ImageLarge
+         | RunKind::Triangle
++        | RunKind::Inset
++        | RunKind::Gradient
++        | RunKind::Segment
++        | RunKind::Radial
++        | RunKind::ShadowFast
++        | RunKind::GradientFast
++        | RunKind::AngledFast
++        | RunKind::RadialFast
++        | RunKind::Dashed
+         | RunKind::Other
+         | RunKind::Unknown => None,
+     }
+diff --git a/crates/rune-render/src/fill.rs b/crates/rune-render/src/fill.rs
+index 7244d08ca..b4a200726 100644
+--- a/crates/rune-render/src/fill.rs
++++ b/crates/rune-render/src/fill.rs
+@@ -94,9 +94,25 @@ impl FillPass {
+         if let Some((_, pipeline)) = dxbc::uber_pinned_slot(device, variant::PINNED_SLOT_GLYPH, &make) {
+             return pipeline;
+         }
++        // iOS before 16, on wgpu's Metal backend: the first visit to a screen fills a mask for every
++        // glyph new to it, and an A7 shades those several times slower with the general shader.
++        #[cfg(target_os = "ios")]
++        if !rune_gpu::backend::native(device)
++            && let Some(pipeline) = Self::glyph_pipeline(device, &make)
++        {
++            return pipeline;
++        }
+         make(shader)
+     }
+ 
++    /// The fill pipeline from the shader pinned to glyphs: the general shader's own glyph code, so
++    /// the same masks, without the other kinds' code and registers.
++    #[cfg(any(target_os = "ios", test))]
++    fn glyph_pipeline(device: &wgpu::Device, make: impl Fn(&dxbc::Shaders) -> wgpu::RenderPipeline) -> Option<wgpu::RenderPipeline> {
++        let wgsl = variant::pinned_wgsl(Kind::Glyph.as_u32())?;
++        variant::compile(device, &wgsl, make).ok().map(|(_, pipeline)| pipeline)
++    }
++
+     pub fn new(device: &wgpu::Device, layout: &wgpu::PipelineLayout, shader: &dxbc::Shaders, bindings: FillBindings<'_>) -> FillPass {
+         let pipeline = Self::build_pipeline(device, layout, shader);
+         Self::from_pipeline(device, pipeline, bindings)
+diff --git a/crates/rune-render/src/fill_tests.rs b/crates/rune-render/src/fill_tests.rs
+index 6425a0036..c3328b02c 100644
+--- a/crates/rune-render/src/fill_tests.rs
++++ b/crates/rune-render/src/fill_tests.rs
+@@ -153,4 +153,72 @@ fn fill_pass_packs_projections_caches_views_shrinks_and_reports_zero_used_when_i
+     assert_eq!(fill.instances.capacity(), FILL_INSTANCE_FLOOR);
+     assert_eq!(fill.buffer_breakdown(), (expected_proj_bytes, 1, FILL_INSTANCE_MIN_BYTES, 1));
+     assert_eq!(fill.buffer_residency_usage(), (expected_proj_bytes + FILL_INSTANCE_MIN_BYTES, 0, 2));
+-}
+\ No newline at end of file
++}
++/// Fills the masks of some text with `renderer`'s fill pipeline, or with the glyph-only one, and
++/// reads page 0 back with how far it is from the CPU's masks.
++#[cfg(not(target_arch = "wasm32"))]
++fn filled_page(device: &wgpu::Device, queue: &wgpu::Queue, glyph_only: bool) -> Option<(FillDrift, Vec<u8>)> {
++    use rune_core::TextStyle;
++    use rune_text::{FontSmoothing, TextSystem, outline::Support};
++    let mut renderer = Renderer::new(device, OFFSCREEN_FORMAT);
++    let mut ts = TextSystem::default();
++    ts.set_font_smoothing(FontSmoothing::WindfoilChromium);
++    ts.atlas.outlines.set_support(Support::Drawn);
++    let place = |ts: &mut TextSystem, text: &str, size: f32, weight: f32| {
++        let text = ts.layout_rich(text, &[], TextStyle::new(size, weight), 2.5, None);
++        ts.glyphs_for_layout(&text, 2.5, [0.0, 0.0], true, &mut Vec::new());
++    };
++    // The first outlines make the renderer take Windfoil and pages the GPU can fill.
++    place(&mut ts, "a", 12.0, 400.0);
++    renderer.prepare(device, queue, &mut ts.atlas, &[], (64, 64));
++    let layout = renderer.layout.clone();
++    let variant::Uber::Windfoil { fill, .. } = &mut renderer.uber else { return None };
++    if glyph_only {
++        let make = |s: &dxbc::Shaders| {
++            super::pipelines::fullscreen::fullscreen_pipeline(
++                device,
++                super::pipelines::fullscreen::FullscreenPipeline::shaders("atlas fill", &layout, s, wgpu::TextureFormat::R8Unorm)
++                    .uber(&[Some(metallib::uber_vertex_layout())], metallib::uber_primitive()),
++            )
++        };
++        fill.pipeline = FillPass::glyph_pipeline(device, make).expect("the glyph-only fill shader compiles");
++    }
++    for (size, weight) in [(9.0, 400.0), (13.0, 400.0), (16.0, 700.0), (34.0, 600.0)] {
++        place(&mut ts, "Sphinx of black quartz, judge my vow 0123456789 &@%#?!", size, weight);
++    }
++    renderer.prepare(device, queue, &mut ts.atlas, &[], (64, 64));
++    let drift = renderer.fill_drift(device, queue, &ts.atlas);
++    let page = &renderer.atlas;
++    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
++        label: None,
++        size: u64::from(ATLAS_SIZE) * u64::from(page.height()),
++        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
++        mapped_at_creation: false,
++    });
++    let mut encoder = device.create_command_encoder(&Default::default());
++    encoder.copy_texture_to_buffer(
++        page.as_image_copy(),
++        wgpu::TexelCopyBufferInfo {
++            buffer: &buffer,
++            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(ATLAS_SIZE), rows_per_image: None },
++        },
++        page.size(),
++    );
++    queue.submit([encoder.finish()]);
++    let slice = buffer.slice(..);
++    slice.map_async(wgpu::MapMode::Read, |_| {});
++    rune_gpu::health::poll(device, wgpu::PollType::wait_indefinitely()).expect("poll");
++    let bytes = slice.get_mapped_range().expect("mapped").to_vec();
++    Some((drift, bytes))
++}
++
++#[cfg(not(target_arch = "wasm32"))]
++#[test]
++fn glyph_only_fill_shader_fills_the_same_masks() {
++    let Some((device, queue)) = test_device_and_queue() else { return };
++    let Some((general, want)) = filled_page(&device, &queue, false) else { return };
++    let (pinned, got) = filled_page(&device, &queue, true).expect("same uber");
++    assert!(general.masks > 100 && want.iter().any(|&b| b > 0), "the text must fill masks: {general:?}");
++    assert_eq!(general.masks, pinned.masks);
++    assert!(want == got, "general {general:?}, glyph-only {pinned:?}");
++}
+diff --git a/crates/rune-render/src/pipelines.rs b/crates/rune-render/src/pipelines.rs
+index 44c82e0d3..1cb5fc639 100644
+--- a/crates/rune-render/src/pipelines.rs
++++ b/crates/rune-render/src/pipelines.rs
+@@ -237,7 +237,12 @@ impl Renderer {
+             #[cfg(any(test, feature = "test-hooks"))]
+             compact_glyphs_enabled: true,
+             count: 0,
+-            span_run_policy: crate::draw::SpanRunPolicy::for_backend(adapter_info.backend),
++            span_run_policy: if cfg!(target_os = "ios") && !rune_gpu::backend::native(device) {
++                // A pipeline switch costs an A7 or A8 far less than the general shader does.
++                crate::draw::SpanRunPolicy::Split
++            } else {
++                crate::draw::SpanRunPolicy::for_backend(adapter_info.backend)
++            },
+             layers: super::layers::Layers::with_spare_policy(
+                 super::layers::SparePolicy::for_adapter_info(&adapter_info),
+             ),
+diff --git a/crates/rune-render/src/pipelines/descriptors.rs b/crates/rune-render/src/pipelines/descriptors.rs
+index 019892d89..6add2db2c 100644
+--- a/crates/rune-render/src/pipelines/descriptors.rs
++++ b/crates/rune-render/src/pipelines/descriptors.rs
+@@ -86,7 +86,7 @@ impl Renderer {
+     ) -> wgpu::Texture {
+         #[cfg(any(test, feature = "test-hooks"))]
+         crate::upload::worker::note_texture_created();
+-        device.create_texture(&wgpu::TextureDescriptor {
++        let desc = wgpu::TextureDescriptor {
+             label: Some("image standalone texture"),
+             size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+             mip_level_count: mip_level_count.max(1),
+@@ -95,7 +95,8 @@ impl Renderer {
+             format,
+             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+             view_formats: plain_view_formats(device, format),
+-        })
++        };
++        rune_gpu::create_shared_image_texture(device, &desc).unwrap_or_else(|| device.create_texture(&desc))
+     }
+ 
+     /// Dedicated block-compressed image texture (`ASTC` or `BC7`) holding loaded mip levels.
+diff --git a/crates/rune-render/src/pose/encode.rs b/crates/rune-render/src/pose/encode.rs
+index f381c9bc8..3df090424 100644
+--- a/crates/rune-render/src/pose/encode.rs
++++ b/crates/rune-render/src/pose/encode.rs
+@@ -461,6 +461,14 @@ impl Renderer {
+                             .get(variant::PINNED_SLOT_TRIANGLE)
+                             .and_then(Option::as_ref)
+                             .unwrap_or(&self.pipeline),
++                        (Some(p), RunPipeline::PinnedInset) => p.get(variant::PINNED_SLOT_INSET).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                        (Some(p), RunPipeline::PinnedGradient) => p.get(variant::PINNED_SLOT_GRADIENT).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                        (Some(p), RunPipeline::PinnedSegment) => p.get(variant::PINNED_SLOT_SEGMENT).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                        (Some(p), RunPipeline::PinnedRadial) => p.get(variant::PINNED_SLOT_RADIAL).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                        (Some(p), RunPipeline::PinnedShadowFast) => p.get(variant::PINNED_SLOT_SHADOW_FAST).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                        (Some(p), RunPipeline::PinnedLinearFast) => p.get(variant::PINNED_SLOT_LINEAR_FAST).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                        (Some(p), RunPipeline::PinnedRadialFast) => p.get(variant::PINNED_SLOT_RADIAL_FAST).and_then(Option::as_ref).unwrap_or(&self.pipeline),
++                        (Some(p), RunPipeline::PinnedDashed) => p.get(variant::PINNED_SLOT_DASHED).and_then(Option::as_ref).unwrap_or(&self.pipeline),
+                         (Some(_), RunPipeline::General) => &self.pipeline,
+                         (Some(_), RunPipeline::Lcd) => resolve_lcd(&run),
+                     };
+@@ -469,7 +477,7 @@ impl Renderer {
+                         bound = Some(pipeline);
+                     }
+                     self.frame_draw_counters.add_draws(1);
+-                    pass.draw(0..4, run);
++                    pass.draw(0..slot.vertices(), run);
+                 },
+             );
+         }
+diff --git a/crates/rune-render/src/upload/worker.rs b/crates/rune-render/src/upload/worker.rs
+index 6cbf07c2d..6ca6eaa8e 100644
+--- a/crates/rune-render/src/upload/worker.rs
++++ b/crates/rune-render/src/upload/worker.rs
+@@ -551,8 +551,9 @@ impl GpuImageUploader for ImageUploadWorker {
+                 return false;
+             }
+             st.queue.push_back(payload);
++            // One fewer than the cores, so uploads never take the one the UI thread needs.
+             let max_workers = MAX_UPLOAD_WORKERS
+-                .min(std::thread::available_parallelism().map_or(1, |n| n.get()))
++                .min(std::thread::available_parallelism().map_or(1, |n| n.get()).saturating_sub(1))
+                 .max(1);
+             if st.active_workers < max_workers {
+                 st.active_workers += 1;
+diff --git a/crates/rune-render/src/upload/worker/encode.rs b/crates/rune-render/src/upload/worker/encode.rs
+index a1f45344c..f0a220630 100644
+--- a/crates/rune-render/src/upload/worker/encode.rs
++++ b/crates/rune-render/src/upload/worker/encode.rs
+@@ -32,7 +32,10 @@ pub(super) fn upload_batch(
+     if batch.is_empty() {
+         return;
+     }
+-    if rune_gpu::uses_shared_textures(device) || any_half_write_hook(worker.device_key(), batch) {
++    if rune_gpu::uses_shared_textures(device)
++        || rune_gpu::makes_shared_image_textures(device)
++        || any_half_write_hook(worker.device_key(), batch)
++    {
+         for payload in batch {
+             if !worker.is_live() || !payload.is_alive() {
+                 payload.cancel(worker.device_key());
+@@ -192,20 +195,27 @@ fn write_rgba_region(
+ ) {
+     #[cfg(any(test, feature = "test-hooks"))]
+     super::note_texture_write();
++    let origin = wgpu::Origin3d { x: 0, y, z: 0 };
++    let layout = wgpu::TexelCopyBufferLayout {
++        offset: 0,
++        bytes_per_row: Some(width * 4),
++        rows_per_image: Some(height),
++    };
++    let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
++    // Nothing samples the texture until its payload is published, after the last write.
++    if rune_gpu::write_shared_texture_disjoint(texture, mip_level, origin, bytes, layout, size) {
++        return;
++    }
+     queue.write_texture(
+         wgpu::TexelCopyTextureInfo {
+             texture,
+             mip_level,
+-            origin: wgpu::Origin3d { x: 0, y, z: 0 },
++            origin,
+             aspect: wgpu::TextureAspect::All,
+         },
+         bytes,
+-        wgpu::TexelCopyBufferLayout {
+-            offset: 0,
+-            bytes_per_row: Some(width * 4),
+-            rows_per_image: Some(height),
+-        },
+-        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
++        layout,
++        size,
+     );
+ }
+ 
+diff --git a/crates/rune-render/src/variant.rs b/crates/rune-render/src/variant.rs
+index 6e6793235..04d91d452 100644
+--- a/crates/rune-render/src/variant.rs
++++ b/crates/rune-render/src/variant.rs
+@@ -12,6 +12,8 @@
+ pub(crate) mod coord;
+ pub(crate) mod lcd;
+ pub mod pinned;
++#[cfg(any(target_os = "ios", test))]
++mod tile_fast;
+ 
+ pub use lcd::Lcd;
+ pub use pinned::PinnedState;
+@@ -76,7 +78,7 @@ pub const PINNED: [u32; 3] = [Kind::Rect.as_u32(), Kind::Shadow.as_u32(), Kind::
+ /// 4=ImageFast, 5=GlyphAtlas (outline-free Classic), 6=Layer (outline-free Classic composite),
+ /// 7=Triangle (Windfoil DX12), 8=RectOpaque (write-only `blend: None`), 9=RectFast (blended
+ /// plain/circular-rounded rect).
+-pub const PINNED_SLOTS: usize = 10;
++pub const PINNED_SLOTS: usize = 18;
+ pub const PINNED_SLOT_RECT: usize = 0;
+ pub const PINNED_SLOT_SHADOW: usize = 1;
+ pub const PINNED_SLOT_GLYPH: usize = 2;
+@@ -87,6 +89,21 @@ pub const PINNED_SLOT_LAYER: usize = 6;
+ pub const PINNED_SLOT_TRIANGLE: usize = 7;
+ pub const PINNED_SLOT_RECT_OPAQUE: usize = 8;
+ pub const PINNED_SLOT_RECT_FAST: usize = 9;
++/// Outline-free Classic pinned to inset shadows, vertical gradients, segments and radial, conic
++/// or angled gradients. Built on iOS's wgpu Metal backend only; elsewhere they draw `General`.
++pub const PINNED_SLOT_INSET: usize = 10;
++pub const PINNED_SLOT_GRADIENT: usize = 11;
++pub const PINNED_SLOT_SEGMENT: usize = 12;
++pub const PINNED_SLOT_RADIAL: usize = 13;
++/// The small shaders of `variant/tile_fast.rs`, for `draw::runs::is_fast_tile` shapes, and dashed
++/// borders. Built where the four above are.
++pub const PINNED_SLOT_SHADOW_FAST: usize = 14;
++pub const PINNED_SLOT_LINEAR_FAST: usize = 15;
++pub const PINNED_SLOT_RADIAL_FAST: usize = 16;
++pub const PINNED_SLOT_DASHED: usize = 17;
++/// Vertices of the strips `PINNED_SLOT_SHADOW_FAST`, `_RADIAL_FAST` and `_DASHED` draw: a frame
++/// around a clear middle.
++pub const FRAME_VERTICES: u32 = 10;
+ 
+ /// DX12 precompiled pinned fragment entry pairing its runtime pipeline slot with its shader
+ /// `Kind` discriminant, whether it compiles from outline-free Classic WGSL, and its `.dxbc`
+@@ -146,15 +163,15 @@ const _: () = {
+ };
+ 
+ /// Specialized fast-path `Kind::Image` WGSL (`src/shaders/image_fast.wgsl`).
+-#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", any(test, feature = "test-hooks")))]
++#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "ios", any(test, feature = "test-hooks")))]
+ pub fn image_fast_wgsl() -> &'static str { super::uber_wgsl::IMAGE_FAST }
+ 
+ /// Write-only flat opaque `Kind::Rect` WGSL (`src/shaders/rect_opaque.wgsl`).
+-#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", any(test, feature = "test-hooks")))]
++#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "ios", any(test, feature = "test-hooks")))]
+ pub fn rect_opaque_wgsl() -> &'static str { super::uber_wgsl::RECT_OPAQUE }
+ 
+ /// Fast solid and circular-rounded `Kind::Rect` WGSL (`src/shaders/rect_fast.wgsl`).
+-#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", any(test, feature = "test-hooks")))]
++#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "ios", any(test, feature = "test-hooks")))]
+ pub fn rect_fast_wgsl() -> &'static str { super::uber_wgsl::RECT_FAST }
+ 
+ /// Whether Vulkan pinned pipelines compile asynchronously for this adapter (hardware Vulkan on
+@@ -180,6 +197,85 @@ pub fn pinned_classic_wgsl(kind: u32) -> Option<String> {
+     (classic.matches(PINNED_OFF).count() == 1).then(|| classic.replacen(PINNED_OFF, &format!("const PINNED_KIND: f32 = {kind}.0;"), 1))
+ }
+ 
++/// [`pinned_classic_wgsl`] for iOS before 16 (A7 to A10), shading only the pixels that show. The
++/// picture is the general shader's: each change drops pixels that shader leaves untouched, or
++/// takes a shorter way to the same value. `None` when the shader no longer has the lines replaced.
++///
++/// - An angled gradient's stop segment along one axis draws its own band, not the whole box.
++/// - A hard inset shadow moved along one axis (a highlight or shade line) draws that edge only.
++/// - An image tile drawn pixel for pixel reads one texel, not four of which three weigh nothing.
++/// - A shadow much softer than its corners is the product of two box integrals. The corners
++///   change it by less than one level of eight bits.
++#[cfg(any(target_os = "ios", test))]
++pub fn pinned_tile_wgsl(kind: u32) -> Option<String> {
++    const VS_AT: &str = "let rotated_quad = (kind > 1.5";
++    const VS_TRIM: &str = "\
++    if (kind > 10.5 && kind < 11.5 && i.uv.z == 0.0 && i.uv.w == 0.0 && (i.uv.x == 0.0 || i.uv.y == 0.0)) {
++        let axis = select(0, 1, i.uv.x == 0.0);
++        let slope = i.uv[axis];
++        if (abs(slope) > 1e-6) {
++            let mid = i.rect[axis] + i.rect[axis + 2] * 0.5;
++            let open0 = i.params.x >= 1.5;
++            let open1 = i.params.w >= 1.5;
++            let e0 = mid + (i.params.x - 2.5) / slope;
++            let e1 = mid + (i.params.w - 2.5) / slope;
++            if (slope > 0.0) {
++                if (open0) { lo[axis] = max(lo[axis], e0 - 1.0); }
++                if (open1) { hi[axis] = min(hi[axis], e1 + 1.0); }
++            } else {
++                if (open0) { hi[axis] = min(hi[axis], e0 + 1.0); }
++                if (open1) { lo[axis] = max(lo[axis], e1 - 1.0); }
++            }
++            hi = max(hi, lo);
++        }
++    }
++    if (kind > 2.5 && kind < 3.5 && i.params.z < 0.3 && i.params.x == 0.0 && (i.uv.x == 0.0 || i.uv.y == 0.0)) {
++        let axis = select(0, 1, i.uv.x == 0.0);
++        let shift = i.uv[axis];
++        let r = max(max(abs(i.radii.x), abs(i.radii.y)), max(abs(i.radii.z), abs(i.radii.w)));
++        let band = abs(shift) + 1.53 * r + 2.0;
++        if (shift >= 0.0) {
++            hi[axis] = min(hi[axis], i.rect[axis] + band);
++        } else {
++            lo[axis] = max(lo[axis], i.rect[axis] + i.rect[axis + 2] - band);
++        }
++        hi = max(hi, lo);
++    }
++    ";
++    const PARAMS_AT: &str = "o.params = i.params;";
++    const PARAMS: &str = "\
++o.params = i.params;
++    if (kind > 6.5 && kind < 7.5 && i.params.w > 1.5 && all(i.uv.zw == i.border.zw)
++        && all(i.border.xy == floor(i.border.xy)) && all(i.border.zw == floor(i.border.zw))) {
++        let flags = u32(max(i.params.z, 0.0) + 0.5);
++        o.params.z = f32(flags | 4u);
++    }";
++    const SHADOW_AT: &str = "col = i.fill * shadow(screen - center, half, sigma, radii);";
++    const SHADOW: &str = "\
++let soft_r = max(max(radii.x, radii.y), max(radii.z, radii.w)) / sigma;
++        if (soft_r * soft_r * i.fill.a <= 0.08) {
++            let q = screen - center;
++            let k = sqrt(0.5) / sigma;
++            let ex = erf2((vec2<f32>(q.x) + vec2<f32>(-half.x, half.x)) * k);
++            let ey = erf2((vec2<f32>(q.y) + vec2<f32>(-half.y, half.y)) * k);
++            col = i.fill * (0.25 * (ex.y - ex.x) * (ey.y - ey.x));
++        } else {
++            col = i.fill * shadow(q_or_screen - center, half, sigma, radii);
++        }";
++    let mut wgsl = pinned_classic_wgsl(kind)?;
++    for (at, with) in [
++        (VS_AT, [VS_TRIM, VS_AT].concat()),
++        (PARAMS_AT, PARAMS.to_owned()),
++        (SHADOW_AT, SHADOW.replace("q_or_screen", "screen")),
++    ] {
++        if wgsl.matches(at).count() != 1 {
++            return None;
++        }
++        wgsl = wgsl.replacen(at, &with, 1);
++    }
++    Some(wgsl)
++}
++
+ /// BLAKE3 of the WGSL for one [`DxbcPinnedSpec`] (`pinned_classic_wgsl` when `spec.classic`, else
+ /// `pinned_wgsl`, with `\r\n` normalised to `\n`).
+ pub fn pinned_spec_wgsl_blake3(spec: DxbcPinnedSpec) -> Option<String> {
+@@ -698,7 +794,7 @@ impl Renderer {
+ }
+ 
+ /// `wgsl`'s module and pipeline, compiled now, or the error the device reported.
+-fn compile(device: &wgpu::Device, wgsl: &str, make_pipeline: impl FnOnce(&dxbc::Shaders) -> wgpu::RenderPipeline) -> Result<(dxbc::Shaders, wgpu::RenderPipeline), String> {
++pub(crate) fn compile(device: &wgpu::Device, wgsl: &str, make_pipeline: impl FnOnce(&dxbc::Shaders) -> wgpu::RenderPipeline) -> Result<(dxbc::Shaders, wgpu::RenderPipeline), String> {
+     super::shader_check::checked_sync(device, || {
+         let shader = dxbc::Shaders::from_wgsl(device, Some("uber"), wgsl);
+         let pipeline = make_pipeline(&shader);
+diff --git a/crates/rune-render/src/variant/pinned.rs b/crates/rune-render/src/variant/pinned.rs
+index dcf2830aa..c9e51aa81 100644
+--- a/crates/rune-render/src/variant/pinned.rs
++++ b/crates/rune-render/src/variant/pinned.rs
+@@ -19,11 +19,11 @@ use std::sync::{
+ use std::thread::JoinHandle;
+ 
+ use super::super::Renderer;
+-#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux"))]
++#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "ios"))]
+ use super::super::Blend;
+ #[cfg(target_os = "windows")]
+ use super::super::dxbc;
+-#[cfg(any(target_os = "android", target_os = "linux"))]
++#[cfg(any(target_os = "android", target_os = "linux", target_os = "ios"))]
+ use super::super::Kind;
+ #[cfg(not(target_arch = "wasm32"))]
+ use super::coord::{PinnedCoordinator, SharedJob};
+@@ -31,21 +31,22 @@ use super::coord::{PinnedCoordinator, SharedJob};
+ use super::coord::{PinnedKey, PinnedWork, PublishOutcome, SubmitOutcome};
+ #[cfg(any(target_os = "windows", all(any(test, feature = "test-hooks"), not(target_arch = "wasm32"))))]
+ use super::DXBC_PINNED;
+-#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", all(any(test, feature = "test-hooks"), not(target_arch = "wasm32"))))]
++#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "ios", all(any(test, feature = "test-hooks"), not(target_arch = "wasm32"))))]
+ use super::PINNED_SLOTS;
+ #[cfg(target_os = "windows")]
+ use super::Source;
+-#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux"))]
++#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "ios"))]
+ use super::{
+     PINNED_SLOT_IMAGE_FAST, PINNED_SLOT_RECT_FAST, PINNED_SLOT_RECT_OPAQUE, Uber, compile,
+     image_fast_wgsl, rect_fast_wgsl, rect_opaque_wgsl,
+ };
+-#[cfg(any(target_os = "android", target_os = "linux"))]
++#[cfg(any(target_os = "android", target_os = "linux", target_os = "ios"))]
+ use super::{
+     PINNED_SLOT_GLYPH, PINNED_SLOT_GLYPH_ATLAS, PINNED_SLOT_IMAGE, PINNED_SLOT_LAYER,
+     PINNED_SLOT_RECT, PINNED_SLOT_SHADOW, pinned_classic_wgsl, pinned_wgsl,
+-    should_build_vulkan_pinned,
+ };
++#[cfg(any(target_os = "android", target_os = "linux"))]
++use super::should_build_vulkan_pinned;
+ 
+ #[cfg(not(target_arch = "wasm32"))]
+ #[cfg_attr(
+@@ -211,6 +212,7 @@ impl PinnedState {
+         target_os = "windows",
+         target_os = "android",
+         target_os = "linux",
++        target_os = "ios",
+         all(any(test, feature = "test-hooks"), not(target_arch = "wasm32"))
+     ))]
+     pub fn spawn(
+@@ -256,6 +258,7 @@ impl PinnedState {
+     target_os = "windows",
+     target_os = "android",
+     target_os = "linux",
++    target_os = "ios",
+     all(any(test, feature = "test-hooks"), not(target_arch = "wasm32"))
+ ))]
+ pub fn compile_slots<T>(
+@@ -284,7 +287,7 @@ impl Renderer {
+     /// concurrent renderers requesting the same `(format, precompiled)` share one in-flight build
+     /// and distinct keys serialize onto one on-demand `rune-pinned-pipelines` worker thread.
+     #[cfg_attr(target_os = "windows", allow(unsafe_code))]
+-    #[cfg_attr(not(any(target_os = "windows", target_os = "android", target_os = "linux")), allow(unused_variables))]
++    #[cfg_attr(not(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "ios")), allow(unused_variables))]
+     pub fn start_pinned(&mut self, device: &wgpu::Device) {
+         self.pinned = None;
+         self.pinned_building.cancel_active();
+@@ -431,6 +434,17 @@ impl Renderer {
+                 }
+             }
+         }
++        // iOS before 16, on wgpu's Metal backend: an A7 takes several times as long to shade a pixel
++        // with the general shader as with the one its kind needs. Built for this renderer alone.
++        #[cfg(target_os = "ios")]
++        if matches!(self.uber, Uber::Windfoil { .. }) && self.vertex_entry == "vs"
++            && !rune_gpu::backend::native(device)
++        {
++            let (device, layout, format) = (device.clone(), self.layout.clone(), self.format);
++            if self.pinned_building.spawn(format, move |cancel, sent| make_pinned_tiles(&device, &layout, format, &cancel, &sent)) {
++                return;
++            }
++        }
+         self.pinned = Some(Vec::new());
+     }
+ 
+@@ -484,6 +498,15 @@ impl Renderer {
+ 
+             match polled {
+                 PollOutcome::LocalReady(pinned) => {
++                    // iOS's thread sends what it has so far after each pipeline, then hangs up.
++                    #[cfg(target_os = "ios")]
++                    if let Some(ActivePinned::Local(job)) = &self.pinned_building.active {
++                        let newest = job.done.try_iter().last().unwrap_or(pinned);
++                        if job.format == self.format {
++                            self.pinned = Some(newest);
++                        }
++                        return;
++                    }
+                     let Some(ActivePinned::Local(job)) = self.pinned_building.active.take() else { return; };
+                     if job.format == self.format {
+                         self.pinned = Some(pinned);
+@@ -493,7 +516,9 @@ impl Renderer {
+                 }
+                 PollOutcome::LocalDisconnected => {
+                     let Some(ActivePinned::Local(job)) = self.pinned_building.active.take() else { return; };
+-                    self.pinned = Some(Vec::new());
++                    if !cfg!(target_os = "ios") || self.pinned.is_none() {
++                        self.pinned = Some(Vec::new());
++                    }
+                     self.pinned_building.draining.push(job.thread);
+                     self.pinned_building.reap_finished();
+                 }
+@@ -700,6 +725,78 @@ fn make_pinned_vulkan(
+     Some(if pinned.iter().any(Option::is_some) { pinned } else { Vec::new() })
+ }
+ 
++/// Builds the pinned pipelines for iOS before 16 (`Renderer::start_pinned`'s thread), the shapes
++/// that cover most of a window first. An A7 takes about half a second over each, so what there is
++/// so far is sent after every one, and a frame draws with that.
++#[cfg(target_os = "ios")]
++fn make_pinned_tiles(
++    device: &wgpu::Device,
++    layout: &wgpu::PipelineLayout,
++    format: wgpu::TextureFormat,
++    cancel: &AtomicBool,
++    sent: &mpsc::Sender<Vec<Option<wgpu::RenderPipeline>>>,
++) {
++    use super::{
++        PINNED_SLOT_DASHED, PINNED_SLOT_GRADIENT, PINNED_SLOT_INSET, PINNED_SLOT_LINEAR_FAST, PINNED_SLOT_RADIAL,
++        PINNED_SLOT_RADIAL_FAST, PINNED_SLOT_SEGMENT, PINNED_SLOT_SHADOW_FAST, PINNED_SLOT_TRIANGLE, pinned_tile_wgsl,
++        tile_fast,
++    };
++    const ORDER: [usize; PINNED_SLOTS] = [
++        PINNED_SLOT_RECT_OPAQUE,
++        PINNED_SLOT_RECT_FAST,
++        PINNED_SLOT_SHADOW_FAST,
++        PINNED_SLOT_RADIAL_FAST,
++        PINNED_SLOT_LINEAR_FAST,
++        PINNED_SLOT_IMAGE_FAST,
++        PINNED_SLOT_INSET,
++        PINNED_SLOT_IMAGE,
++        PINNED_SLOT_DASHED,
++        PINNED_SLOT_SEGMENT,
++        PINNED_SLOT_GLYPH_ATLAS,
++        PINNED_SLOT_RECT,
++        PINNED_SLOT_SHADOW,
++        PINNED_SLOT_GRADIENT,
++        PINNED_SLOT_RADIAL,
++        PINNED_SLOT_TRIANGLE,
++        PINNED_SLOT_LAYER,
++        PINNED_SLOT_GLYPH,
++    ];
++    let tile = |kind: Kind| pinned_tile_wgsl(kind.as_u32()).or_else(|| pinned_classic_wgsl(kind.as_u32()));
++    let mut pinned: Vec<Option<wgpu::RenderPipeline>> = vec![None; PINNED_SLOTS];
++    for slot in ORDER {
++        if cancel.load(Ordering::Acquire) {
++            return;
++        }
++        let (label, wgsl) = match slot {
++            PINNED_SLOT_RECT_OPAQUE => ("rect opaque", Some(rect_opaque_wgsl().to_owned())),
++            PINNED_SLOT_RECT_FAST => ("rect fast", Some(tile_fast::rect_wgsl().unwrap_or_else(|| rect_fast_wgsl().to_owned()))),
++            PINNED_SLOT_SHADOW_FAST => ("shadow fast", tile_fast::shadow_wgsl()),
++            PINNED_SLOT_RADIAL_FAST => ("radial fast", Some(tile_fast::radial_wgsl())),
++            PINNED_SLOT_LINEAR_FAST => ("linear fast", Some(tile_fast::linear_wgsl())),
++            PINNED_SLOT_IMAGE_FAST => ("image fast", Some(tile_fast::image_wgsl().unwrap_or_else(|| image_fast_wgsl().to_owned()))),
++            PINNED_SLOT_INSET => ("inset", tile(Kind::Inset)),
++            PINNED_SLOT_IMAGE => ("image", tile(Kind::Image)),
++            PINNED_SLOT_DASHED => ("dashed", tile_fast::dashed_wgsl()),
++            PINNED_SLOT_SEGMENT => ("segment", tile(Kind::Segment)),
++            PINNED_SLOT_GLYPH_ATLAS => ("glyph atlas", pinned_classic_wgsl(Kind::Glyph.as_u32())),
++            PINNED_SLOT_RECT => ("rect", pinned_classic_wgsl(Kind::Rect.as_u32())),
++            PINNED_SLOT_SHADOW => ("shadow", tile(Kind::Shadow)),
++            PINNED_SLOT_GRADIENT => ("gradient", tile(Kind::Gradient)),
++            PINNED_SLOT_RADIAL => ("radial", tile(Kind::Radial)),
++            PINNED_SLOT_TRIANGLE => ("triangle", tile(Kind::Triangle)),
++            PINNED_SLOT_LAYER => ("layer", pinned_classic_wgsl(Kind::Layer.as_u32())),
++            _ => ("glyph", pinned_wgsl(Kind::Glyph.as_u32())),
++        };
++        let blend = (slot != PINNED_SLOT_RECT_OPAQUE).then(|| super::super::blend_state(Blend::SourceOver));
++        pinned[slot] = wgsl.and_then(|wgsl| {
++            compile(device, &wgsl, |s| Renderer::pipeline_with_blend(device, layout, s, format, "vs", label, blend)).ok()
++        }).map(|(_, p)| p);
++        if sent.send(pinned.clone()).is_err() {
++            return;
++        }
++    }
++}
++
+ #[cfg(all(test, not(target_arch = "wasm32")))]
+ #[path = "pinned_tests.rs"]
+ mod tests;
+diff --git a/crates/rune-render/src/variant/tile_fast.rs b/crates/rune-render/src/variant/tile_fast.rs
+new file mode 100644
+index 000000000..d23e6f87e
+--- /dev/null
++++ b/crates/rune-render/src/variant/tile_fast.rs
+@@ -0,0 +1,365 @@
++//! Small shaders for iOS before 16 (A7 to A10, wgpu's Metal backend), for the shapes a window
++//! spends most of its pixels on: outer shadows, vertical and straight angled gradients, radial
++//! gradients, plain rects and opaque images. Each takes the general shader's picture a shorter way:
++//!
++//! - The vertex shader works out where the shape and its clip cover a pixel whole, and the fragment
++//!   shader skips both their distances there.
++//! - A shadow with its middle left clear draws as a frame of ten vertices around that middle
++//!   ([`FRAME_VERTICES`]), and takes the product of two box integrals wherever no rounded corner is
++//!   within reach.
++//!
++//! They draw what `draw::runs::is_fast_tile` allows: no soft or rounded clip, circular corners.
++use super::*;
++
++/// The point `vi` of a strip of [`FRAME_VERTICES`] around the clear middle `h0..h1` of the quad
++/// `lo..hi`. With no such middle the strip closes at the quad's centre.
++const FRAME: &str = "
++fn frame_point(vi: u32, lo: vec2<f32>, hi: vec2<f32>, h0: vec2<f32>, h1: vec2<f32>) -> vec2<f32> {
++    let k = (vi >> 1u) & 3u;
++    let far = vec2<bool>(k == 1u || k == 2u, k >= 2u);
++    var a = lo;
++    var b = hi;
++    if ((vi & 1u) == 1u) {
++        let open = all(h1 > h0);
++        a = clamp(select((lo + hi) * 0.5, h0, open), lo, hi);
++        b = clamp(select((lo + hi) * 0.5, h1, open), a, hi);
++    }
++    return select(a, b, far);
++}
++";
++
++const HEAD: &str = "
++struct Globals {
++    viewport: vec2<f32>,
++    pad: vec2<f32>,
++    flags: vec4<f32>,
++};
++
++@group(0) @binding(0) var<uniform> g: Globals;
++@group(0) @binding(3) var<uniform> projection: vec4<f32>;
++
++struct In {
++    @builtin(vertex_index) vi: u32,
++    @location(0) rect: vec4<f32>,
++    @location(1) radii: vec4<f32>,
++    @location(2) fill: vec4<f32>,
++    @location(3) border: vec4<f32>,
++    @location(4) params: vec4<f32>,
++    @location(5) uv: vec4<f32>,
++    @location(6) clip: vec4<f32>,
++};
++
++struct Out {
++    @builtin(position) pos: vec4<f32>,
++    @location(0) @interpolate(flat) center_half: vec4<f32>,
++    @location(1) @interpolate(flat) radii: vec4<f32>,
++    @location(2) @interpolate(flat) c0: vec4<f32>,
++    @location(3) @interpolate(flat) c1: vec4<f32>,
++    @location(4) @interpolate(flat) params: vec4<f32>,
++    @location(5) @interpolate(flat) uv: vec4<f32>,
++    @location(6) @interpolate(flat) clip: vec4<f32>,
++    // Where shape and clip cover every pixel whole, as `[x0, y0, -x1, -y1]`.
++    @location(7) @interpolate(flat) core: vec4<f32>,
++};
++
++fn to_clip(screen: vec2<f32>) -> vec4<f32> {
++    let size_px = select(g.viewport, projection.zw, projection.z > 0.0);
++    let local = screen - projection.xy;
++    return vec4<f32>(local.x / size_px.x * 2.0 - 1.0, 1.0 - local.y / size_px.y * 2.0, 0.0, 1.0);
++}
++
++fn sd_rounded_fast(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
++    let side = select(radii.xw, radii.yz, p.x > 0.0);
++    let r = select(side.x, side.y, p.y > 0.0);
++    let q = abs(p) - half + vec2<f32>(r);
++    return min(max(q.x, q.y), 0.0) + length(max(q, vec2<f32>(0.0))) - r;
++}
++
++fn clip_cov(screen: vec2<f32>, clip: vec4<f32>) -> f32 {
++    let a = clamp(vec4<f32>(screen - clip.xy, clip.zw - screen) + 0.5, vec4<f32>(0.0), vec4<f32>(1.0));
++    return a.x * a.y * a.z * a.w;
++}
++";
++
++/// A vertical or straight angled gradient, or one stop segment of it: `t = dot(screen, uv.xy) + uv.z`.
++const LINEAR_VS: &str = "
++@vertex
++fn vs(i: In) -> Out {
++    let corner = vec2<f32>(f32(i.vi & 1u), f32(i.vi >> 1u));
++    var lo = max(i.rect.xy - vec2<f32>(1.0), i.clip.xy - vec2<f32>(1.0));
++    var hi = min(i.rect.xy + i.rect.zw + vec2<f32>(1.0), i.clip.zw + vec2<f32>(1.0));
++    let half = i.rect.zw * 0.5;
++    let center = i.rect.xy + half;
++    let vertical = i.params.y < 5.0;
++    var o: Out;
++    o.c0 = i.fill;
++    if (vertical) {
++        let k = 1.0 / max(i.rect.w, 1.0);
++        o.c1 = i.uv;
++        o.uv = vec4<f32>(0.0, k, -i.rect.y * k, 0.0);
++        o.params = vec4<f32>(0.0, 1.0, -1e9, 1e9);
++    } else {
++        let open0 = i.params.x >= 1.5;
++        let open1 = i.params.w >= 1.5;
++        let t0 = select(i.params.x, i.params.x - 2.0, open0);
++        let t1 = select(i.params.w, i.params.w - 2.0, open1);
++        o.c1 = i.border;
++        o.uv = vec4<f32>(i.uv.xy, 0.5 - dot(center, i.uv.xy), 0.0);
++        o.params = vec4<f32>(t0, 1.0 / max(t1 - t0, 1e-6), select(-1e9, t0, open0), select(1e9, t1, open1));
++        if (i.uv.x == 0.0 || i.uv.y == 0.0) {
++            let axis = select(0, 1, i.uv.x == 0.0);
++            let slope = i.uv[axis];
++            if (abs(slope) > 1e-6) {
++                let e0 = center[axis] + (t0 - 0.5) / slope;
++                let e1 = center[axis] + (t1 - 0.5) / slope;
++                if (slope > 0.0) {
++                    if (open0) { lo[axis] = max(lo[axis], e0 - 1.0); }
++                    if (open1) { hi[axis] = min(hi[axis], e1 + 1.0); }
++                } else {
++                    if (open0) { hi[axis] = min(hi[axis], e0 + 1.0); }
++                    if (open1) { lo[axis] = max(lo[axis], e1 - 1.0); }
++                }
++            }
++        }
++    }
++    if (any(i.clip.zw <= i.clip.xy)) { hi = lo; }
++    hi = max(hi, lo);
++    let r = max(max(i.radii.x, i.radii.y), max(i.radii.z, i.radii.w)) + 0.5;
++    o.pos = to_clip(select(lo, hi, corner > vec2<f32>(0.5)));
++    o.center_half = vec4<f32>(center, half);
++    o.radii = min(i.radii, vec4<f32>(min(half.x, half.y)));
++    o.clip = i.clip;
++    o.core = vec4<f32>(max(i.rect.xy + r, i.clip.xy + 0.5), max(-(i.rect.xy + i.rect.zw) + r, -i.clip.zw + 0.5));
++    return o;
++}
++";
++
++const LINEAR_FS: &str = "
++@fragment
++fn fs(i: Out) -> @location(0) vec4<f32> {
++    let screen = i.pos.xy + projection.xy;
++    let t = dot(screen, i.uv.xy) + i.uv.z;
++    if (t < i.params.z || t >= i.params.w) { return vec4<f32>(0.0); }
++    let col = mix(i.c0, i.c1, clamp((t - i.params.x) * i.params.y, 0.0, 1.0));
++    if (all(vec4<f32>(screen, -screen) >= i.core)) { return col; }
++    let d = sd_rounded_fast(screen - i.center_half.xy, i.center_half.zw, i.radii);
++    return col * (clamp(0.5 - d, 0.0, 1.0) * clip_cov(screen, i.clip));
++}
++";
++
++/// A radial gradient's stop segment, `uv` its centre and one over its radii. A segment clear at
++/// its start (a vignette) leaves out the box inside its inner ellipse.
++const RADIAL_VS: &str = "
++@vertex
++fn vs(i: In) -> Out {
++    var lo = max(i.rect.xy - vec2<f32>(1.0), i.clip.xy - vec2<f32>(1.0));
++    var hi = min(i.rect.xy + i.rect.zw + vec2<f32>(1.0), i.clip.zw + vec2<f32>(1.0));
++    if (any(i.clip.zw <= i.clip.xy)) { hi = lo; }
++    hi = max(hi, lo);
++    let half = i.rect.zw * 0.5;
++    let open0 = i.params.x >= 1.5;
++    let open1 = i.params.w >= 1.5;
++    let t0 = select(i.params.x, i.params.x - 2.0, open0);
++    let t1 = select(i.params.w, i.params.w - 2.0, open1);
++    let middle = i.rect.xy + i.uv.xy;
++    let inside = select(0.0, 0.7071 * t0, open0 || all(i.fill == vec4<f32>(0.0)));
++    let reach = i.uv.zw * inside - vec2<f32>(1.0);
++    let r = max(max(i.radii.x, i.radii.y), max(i.radii.z, i.radii.w)) + 0.5;
++    var o: Out;
++    o.pos = to_clip(frame_point(i.vi, lo, hi, middle - reach, middle + reach));
++    o.center_half = vec4<f32>(i.rect.xy + half, half);
++    o.radii = min(i.radii, vec4<f32>(min(half.x, half.y)));
++    o.c0 = i.fill;
++    o.c1 = i.border;
++    o.params = vec4<f32>(t0, 1.0 / max(t1 - t0, 1e-6), select(-1e9, t0, open0), select(1e9, t1, open1));
++    o.uv = vec4<f32>(middle, 1.0 / i.uv.zw);
++    o.clip = i.clip;
++    o.core = vec4<f32>(max(i.rect.xy + r, i.clip.xy + 0.5), max(-(i.rect.xy + i.rect.zw) + r, -i.clip.zw + 0.5));
++    return o;
++}
++";
++
++const RADIAL_FS: &str = "
++@fragment
++fn fs(i: Out) -> @location(0) vec4<f32> {
++    let screen = i.pos.xy + projection.xy;
++    let t = length((screen - i.uv.xy) * i.uv.zw);
++    if (t < i.params.z || t >= i.params.w) { return vec4<f32>(0.0); }
++    let col = mix(i.c0, i.c1, clamp((t - i.params.x) * i.params.y, 0.0, 1.0));
++    if (all(vec4<f32>(screen, -screen) >= i.core)) { return col; }
++    let d = sd_rounded_fast(screen - i.center_half.xy, i.center_half.zw, i.radii);
++    return col * (clamp(0.5 - d, 0.0, 1.0) * clip_cov(screen, i.clip));
++}
++";
++
++/// An outer shadow: `uv` its band or clear middle, as in shader.wgsl; `core` is the clip's.
++const SHADOW_VS: &str = "
++@vertex
++fn vs(i: In) -> Out {
++    let sigma = max(i.params.z, 0.01);
++    let grow = vec2<f32>(i.params.z * 3.0 + 1.0);
++    let end = i.rect.xy + i.rect.zw;
++    var lo = i.rect.xy - grow;
++    var hi = end + grow;
++    if (i.uv.z < 0.0) {
++        lo = max(lo, i.rect.xy + i.uv.xy);
++        hi = min(hi, i.rect.xy + vec2<f32>(-i.uv.z, i.uv.w));
++    }
++    lo = max(lo, i.clip.xy - vec2<f32>(1.0));
++    hi = min(hi, i.clip.zw + vec2<f32>(1.0));
++    if (any(i.clip.zw <= i.clip.xy)) { hi = lo; }
++    hi = max(hi, lo);
++    let half = i.rect.zw * 0.5;
++    let holed = i.uv.z > 0.0;
++    var h0 = vec2<f32>(0.0);
++    var h1 = vec2<f32>(0.0);
++    if (holed) {
++        let inset = vec2<f32>(i.radii.w * 0.5 + 1.5);
++        h0 = i.rect.xy + i.uv.xy + inset;
++        h1 = i.rect.xy + i.uv.xy + i.uv.zw - inset;
++    }
++    let radii = min(select(i.radii, i.radii.xxxx, holed), vec4<f32>(min(half.x, half.y)));
++    let r = max(max(radii.x, radii.y), max(radii.z, radii.w));
++    let soft_r = r / sigma;
++    var o: Out;
++    o.pos = to_clip(frame_point(i.vi, lo, hi, h0, h1));
++    o.center_half = vec4<f32>(i.rect.xy + half, half);
++    o.radii = radii;
++    o.c0 = i.fill;
++    // A corner reaches this far in along each edge; a shadow much softer than its corners never
++    // shows them (less than a level of eight bits).
++    let near = select(half - vec2<f32>(r + 3.0 * sigma), vec2<f32>(1e9), soft_r * soft_r * i.fill.a <= 0.1);
++    o.c1 = vec4<f32>(near, i.radii.w, 0.0);
++    o.params = vec4<f32>(sigma, sqrt(0.5) / sigma, 0.0, 0.0);
++    o.uv = vec4<f32>(i.rect.xy + i.uv.xy + i.uv.zw * 0.5, select(vec2<f32>(0.0), i.uv.zw * 0.5, holed));
++    o.clip = i.clip;
++    o.core = vec4<f32>(i.clip.xy + 0.5, -i.clip.zw + 0.5);
++    return o;
++}
++";
++
++const SHADOW_FS: &str = "
++@fragment
++fn fs(i: Out) -> @location(0) vec4<f32> {
++    let screen = i.pos.xy + projection.xy;
++    let q = screen - i.center_half.xy;
++    let half = i.center_half.zw;
++    var v: f32;
++    if (any(abs(q) <= i.c1.xy)) {
++        let ex = erf2((vec2<f32>(q.x) + vec2<f32>(-half.x, half.x)) * i.params.y);
++        let ey = erf2((vec2<f32>(q.y) + vec2<f32>(-half.y, half.y)) * i.params.y);
++        v = 0.25 * (ex.y - ex.x) * (ey.y - ey.x);
++    } else {
++        v = shadow(q, half, i.params.x, i.radii);
++    }
++    if (i.uv.z > 0.0) {
++        v = v * clamp(0.5 + sd_rounded_fast(screen - i.uv.xy, i.uv.zw, vec4<f32>(i.c1.z)), 0.0, 1.0);
++    }
++    if (!all(vec4<f32>(screen, -screen) >= i.core)) { v = v * clip_cov(screen, i.clip); }
++    return i.c0 * v;
++}
++";
++
++/// Vertical gradients and straight angled gradients' segments.
++pub fn linear_wgsl() -> String {
++    [HEAD, LINEAR_VS, LINEAR_FS].concat()
++}
++
++/// Radial gradients' segments, drawn with [`FRAME_VERTICES`].
++pub fn radial_wgsl() -> String {
++    [HEAD, FRAME, RADIAL_VS, RADIAL_FS].concat()
++}
++
++/// Outer shadows, drawn with [`FRAME_VERTICES`]. Its blur is the general shader's own text.
++pub fn shadow_wgsl() -> Option<String> {
++    let classic = crate::uber_wgsl::classic();
++    let from = classic.find("fn gaussian(")?;
++    let to = from + classic[from..].find("// Coverage of a stroke segment")?;
++    Some([HEAD, FRAME, &classic[from..to], SHADOW_VS, SHADOW_FS].concat())
++}
++
++/// `rect_fast.wgsl`, skipping the rounded box and the clip where both cover a pixel whole.
++pub fn rect_wgsl() -> Option<String> {
++    replace_each(rect_fast_wgsl().to_owned(), &[
++        ("@location(5) @interpolate(flat) clip: vec4<f32>,\n};", "\
++@location(5) @interpolate(flat) clip: vec4<f32>,
++    @location(6) @interpolate(flat) core: vec4<f32>,
++};"),
++        ("    o.clip = i.clip;\n", "\
++    o.clip = i.clip;
++    let inset = max(max(i.radii.x, i.radii.y), max(i.radii.z, i.radii.w)) + i.params.x + max(i.params.z, 0.5);
++    o.core = vec4<f32>(max(i.rect.xy + inset, i.clip.xy + 0.5), max(-(i.rect.xy + i.rect.zw) + inset, -i.clip.zw + 0.5));
++"),
++        ("    var clip_a = 0.0;\n", "\
++    if (all(vec4<f32>(screen, -screen) >= i.core)) {
++        if (g.flags.y > 0.5 && projection.z == 0.0 && i.params.x == 0.0 && i.fill.a > 0.0 && i.fill.a < 1.0) {
++            return round(clamp(i.fill, vec4<f32>(0.0), vec4<f32>(1.0)) * 255.0) / 255.0;
++        }
++        return i.fill;
++    }
++    var clip_a = 0.0;
++"),
++    ])
++}
++
++/// `image_fast.wgsl`, with one tap at an interpolated place in the part of an opaque image that
++/// nothing clips, rounds or clamps.
++pub fn image_wgsl() -> Option<String> {
++    replace_each(image_fast_wgsl().to_owned(), &[
++        ("@location(6) @interpolate(flat) img_meta: vec3<f32>,\n};", "\
++@location(6) @interpolate(flat) img_meta: vec3<f32>,
++    @location(7) @interpolate(flat) core: vec4<f32>,
++    @location(8) tap: vec2<f32>,
++};"),
++        ("    o.clip = i.clip;\n", "\
++    o.clip = i.clip;
++    let texel = i.rect.zw / i.uv.zw;
++    let r = max(max(i.radii.x, i.radii.y), max(i.radii.z, i.radii.w)) + 0.5;
++    let first = i.rect.xy + max(vec2<f32>(r), texel * 0.5);
++    let last = i.rect.xy + min(i.rect.zw - r, texel * (trunc(i.uv.zw) - 0.5));
++    o.core = vec4<f32>(max(first, i.clip.xy + 0.5), max(-last, -i.clip.zw + 0.5));
++    if (is_opaque < 0.5 || has_clip_r > 0.5 || g.flags.x <= 0.5 || g.pad.x <= 0.5 || any(i.uv.zw < vec2<f32>(1.0))) {
++        o.core = vec4<f32>(1e9);
++    }
++    o.tap = lo_f + (screen - i.rect.xy) * i.uv.zw / i.rect.zw;
++"),
++        ("    let screen = i.pos.xy + projection.xy;\n", "\
++    let tapped = textureSample(images_plain, image_sampler, i.tap / vec2<f32>(textureDimensions(images_plain)));
++    let screen = i.pos.xy + projection.xy;
++    if (all(vec4<f32>(screen, -screen) >= i.core)) { return tapped * i.img_meta.x; }
++"),
++    ])
++}
++
++/// Dashed borders, drawn with [`FRAME_VERTICES`]: the general shader's, without the box inside the
++/// ring. A text decoration line (`uv.w`) draws whole.
++pub fn dashed_wgsl() -> Option<String> {
++    let wgsl = replace_each(pinned_classic_wgsl(Kind::Dashed.as_u32())?, &[
++        ("let p = select(lo, hi, corner > vec2<f32>(0.5));", "\
++var h0 = vec2<f32>(0.0);
++    var h1 = vec2<f32>(0.0);
++    if (i.uv.w <= 0.5) {
++        let r = max(max(abs(i.radii.x), abs(i.radii.y)), max(abs(i.radii.z), abs(i.radii.w)));
++        let inset = vec2<f32>(i.params.x + r * 0.5 + max(i.params.z, 0.5) + 1.5);
++        h0 = i.rect.xy + inset;
++        h1 = i.rect.xy + i.rect.zw - inset;
++    }
++    let p = frame_point(i.vi, lo, hi, h0, h1);"),
++    ])?;
++    Some([wgsl.as_str(), FRAME].concat())
++}
++
++/// `wgsl` with each text, which must be there exactly once, replaced.
++fn replace_each(mut wgsl: String, changes: &[(&str, &str)]) -> Option<String> {
++    for (at, with) in changes {
++        if wgsl.matches(at).count() != 1 {
++            return None;
++        }
++        wgsl = wgsl.replacen(at, with, 1);
++    }
++    Some(wgsl)
++}
++
++#[cfg(test)]
++#[path = "tile_fast_tests.rs"]
++mod tests;
+diff --git a/crates/rune-render/src/variant/tile_fast_tests.rs b/crates/rune-render/src/variant/tile_fast_tests.rs
+new file mode 100644
+index 000000000..93bcd960a
+--- /dev/null
++++ b/crates/rune-render/src/variant/tile_fast_tests.rs
+@@ -0,0 +1,63 @@
++use super::*;
++use crate::draw::{RunKind, RunPipeline};
++
++/// None of iOS's shaders is compiled elsewhere, and a text they replace in the general shader can
++/// move: each must still be there, parse and validate.
++#[test]
++fn ios_tile_shaders_validate() {
++    let mut shaders = vec![
++        ("rect", rect_wgsl()),
++        ("image", image_wgsl()),
++        ("shadow", shadow_wgsl()),
++        ("linear", Some(linear_wgsl())),
++        ("radial", Some(radial_wgsl())),
++        ("dashed", dashed_wgsl()),
++    ];
++    for kind in [Kind::Shadow, Kind::Inset, Kind::Gradient, Kind::Segment, Kind::Triangle, Kind::Image, Kind::Radial] {
++        shaders.push(("tile", pinned_tile_wgsl(kind.as_u32())));
++    }
++    for (name, wgsl) in shaders {
++        let wgsl = wgsl.unwrap_or_else(|| panic!("{name}: the general shader no longer has a text this replaces"));
++        let module = naga::front::wgsl::parse_str(&wgsl).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&wgsl)));
++        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::default())
++            .validate(&module)
++            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
++    }
++}
++
++#[test]
++fn only_plain_shapes_take_the_small_shaders() {
++    let shape = |kind: Kind| Instance {
++        rect: [10.0, 10.0, 100.0, 50.0],
++        radii: [8.0; 4],
++        fill: [0.5; 4],
++        border: [0.0; 4],
++        params: [0.0, kind.as_u32() as f32, 0.0, 1.0],
++        uv: [0.0; 4],
++        clip: [0.0, 0.0, 200.0, 200.0],
++        fade: [0; 4],
++    };
++    let all = [true; PINNED_SLOTS];
++    let none_fast = std::array::from_fn(|i| !(PINNED_SLOT_SHADOW_FAST..=PINNED_SLOT_RADIAL_FAST).contains(&i));
++    let radial = Instance { uv: [50.0, 25.0, 60.0, 60.0], ..shape(Kind::Radial) };
++    let angled = Instance { uv: [0.01, 0.0, 0.0, 0.0], ..shape(Kind::Radial) };
++    for (inst, fast, general) in [
++        (shape(Kind::Shadow), RunPipeline::PinnedShadowFast, RunPipeline::PinnedShadow),
++        (shape(Kind::Gradient), RunPipeline::PinnedLinearFast, RunPipeline::PinnedGradient),
++        (angled, RunPipeline::PinnedLinearFast, RunPipeline::PinnedRadial),
++        (radial, RunPipeline::PinnedRadialFast, RunPipeline::PinnedRadial),
++    ] {
++        assert_eq!(RunKind::of(&inst).pipeline(all, false), fast);
++        assert_eq!(RunKind::of(&inst).pipeline(none_fast, false), general);
++        assert_eq!(RunKind::of(&inst).pipeline([false; PINNED_SLOTS], false), RunPipeline::General);
++        // A soft or rounded clip, or continuous corners.
++        assert_eq!(RunKind::of(&Instance { fade: [0, 0, 0, 1], ..inst }).pipeline(all, false), general);
++        assert_eq!(RunKind::of(&Instance { radii: [-8.0; 4], ..inst }).pipeline(all, false), general);
++    }
++    // A bordered gradient, a conic one and a slanted one.
++    let bordered = Instance { params: [2.0, Kind::Gradient.as_u32() as f32, 0.0, 1.0], ..shape(Kind::Gradient) };
++    assert_eq!(RunKind::of(&bordered).pipeline(all, false), RunPipeline::PinnedGradient);
++    for uv in [[50.0, 25.0, -1.0, 0.0], [0.01, 0.0, 0.0, 0.2]] {
++        assert_eq!(RunKind::of(&Instance { uv, ..radial }).pipeline(all, false), RunPipeline::PinnedRadial);
++    }
++}
+diff --git a/crates/rune/src/render/abi_tests.rs b/crates/rune/src/render/abi_tests.rs
+index 37c5e355e..abcfacf3d 100644
+--- a/crates/rune/src/render/abi_tests.rs
++++ b/crates/rune/src/render/abi_tests.rs
+@@ -518,6 +518,17 @@ fn from_f32_and_bounds_handle_edge_floats_and_nans() {
+     }
+ }
+ 
++/// The slots every platform has had (the first ten), with iOS's own off.
++const fn slots(first: [bool; 10]) -> [bool; super::variant::PINNED_SLOTS] {
++    let mut mask = [false; super::variant::PINNED_SLOTS];
++    let mut i = 0;
++    while i < first.len() {
++        mask[i] = first[i];
++        i += 1;
++    }
++    mask
++}
++
+ #[test]
+ fn pipeline_runs_matches_reference_across_valid_unknown_and_out_of_bounds_spans() {
+     use super::draw::{RunKind, RunPipeline, pipeline_runs};
+@@ -540,11 +551,11 @@ fn pipeline_runs_matches_reference_across_valid_unknown_and_out_of_bounds_spans(
+     ];
+     for lcd in [false, true] {
+         for pinned in [
+-            [true, true, true, true, true, true, false, true, true, true],
+-            [true, true, true, true, true, false, false, false, false, true],
+-            [true, true, false, true, false, true, false, true, true, false],
+-            [true, false, false, false, false, false, false, false, false, false],
+-            [false, false, false, false, false, false, false, false, false, false],
++            slots([true, true, true, true, true, true, false, true, true, true]),
++            slots([true, true, true, true, true, false, false, false, false, true]),
++            slots([true, true, false, true, false, true, false, true, true, false]),
++            slots([true, false, false, false, false, false, false, false, false, false]),
++            slots([false, false, false, false, false, false, false, false, false, false]),
+         ] {
+             for span in [0..0, 0..1, 0..9, 2..7, 3..6, 7..13, 9..13, 11..11] {
+                 let got: Vec<_> = pipeline_runs(&kinds, span.clone(), pinned, lcd).collect();
+diff --git a/crates/rune/src/render/draw_tests.rs b/crates/rune/src/render/draw_tests.rs
+index 377dc8cf2..d92a05a15 100644
+--- a/crates/rune/src/render/draw_tests.rs
++++ b/crates/rune/src/render/draw_tests.rs
+@@ -36,9 +36,20 @@ fn outline_glyph(mode: f32) -> Instance {
+     }
+ }
+ 
++/// The slots every platform has had (the first ten), with iOS's own off.
++const fn slots(first: [bool; 10]) -> [bool; super::variant::PINNED_SLOTS] {
++    let mut mask = [false; super::variant::PINNED_SLOTS];
++    let mut i = 0;
++    while i < first.len() {
++        mask[i] = first[i];
++        i += 1;
++    }
++    mask
++}
++
+ const MASK_NONE: [bool; super::variant::PINNED_SLOTS] = [false; super::variant::PINNED_SLOTS];
+-const MASK_DX12: [bool; super::variant::PINNED_SLOTS] = [true, true, true, false, false, false, false, false, false, false];
+-const MASK_VULKAN: [bool; super::variant::PINNED_SLOTS] = [true, true, true, true, true, true, true, false, false, false];
++const MASK_DX12: [bool; super::variant::PINNED_SLOTS] = slots([true, true, true, false, false, false, false, false, false, false]);
++const MASK_VULKAN: [bool; super::variant::PINNED_SLOTS] = slots([true, true, true, true, true, true, true, false, false, false]);
+ 
+ fn collect_draws_with(
+     kinds: &[RunKind],
+@@ -192,7 +203,7 @@ fn partial_or_absent_pinned_pipelines_coalesce_cleanly_in_lcd_and_plain_frames()
+     let len = kinds.len() as u32;
+ 
+     // Only Rect and Shadow pinned: AtlasGlyph + Other merge into one General batch; LcdGlyph stays Lcd.
+-    let (split, draws) = collect_draws(&kinds, 0..len, Some([true, true, false, false, false, false, false, false, false, false]), true, false);
++    let (split, draws) = collect_draws(&kinds, 0..len, Some(slots([true, true, false, false, false, false, false, false, false, false])), true, false);
+     assert!(split);
+     assert_eq!(draws, vec![
+         (0..10, RunPipeline::PinnedRect), (10..20, RunPipeline::PinnedShadow),
+@@ -200,7 +211,7 @@ fn partial_or_absent_pinned_pipelines_coalesce_cleanly_in_lcd_and_plain_frames()
+     ]);
+ 
+     // Only Rect pinned: Shadow + AtlasGlyph + Other merge into one General batch.
+-    let (split, draws) = collect_draws(&kinds, 0..len, Some([true, false, false, false, false, false, false, false, false, false]), true, false);
++    let (split, draws) = collect_draws(&kinds, 0..len, Some(slots([true, false, false, false, false, false, false, false, false, false])), true, false);
+     assert!(split);
+     assert_eq!(draws, vec![
+         (0..10, RunPipeline::PinnedRect), (10..40, RunPipeline::General), (40..50, RunPipeline::Lcd),
+@@ -269,7 +280,7 @@ fn single_run_other_unknown_and_empty_spans_route_correctly() {
+         assert_eq!(collect_draws(&kinds, 0..1, Some(MASK_DX12), false, false), (true, vec![(0..1, plain_expected)]));
+     }
+ 
+-    // All non-pinned known kinds coalesce into a single `General` draw on both passes.
++    // Kinds with no pipeline of their own here coalesce into a single `General` draw on both passes.
+     let other_kinds: Vec<RunKind> = [
+         KIND_INSET, KIND_GRADIENT, KIND_SEGMENT, KIND_LAYER,
+         KIND_LAYER_END, KIND_DASHED, KIND_RADIAL, KIND_EFFECT, KIND_BACKDROP_BLUR,
+@@ -278,7 +289,6 @@ fn single_run_other_unknown_and_empty_spans_route_correctly() {
+     .map(|k| RunKind::of(&inst(k)))
+     .collect();
+     let len = other_kinds.len() as u32;
+-    assert!(other_kinds.iter().all(|&k| k == RunKind::Other));
+     assert_eq!(collect_draws(&other_kinds, 0..len, Some(MASK_DX12), true, false), (true, vec![(0..len, RunPipeline::General)]));
+     assert_eq!(collect_draws(&other_kinds, 0..len, Some(MASK_DX12), false, false), (true, vec![(0..len, RunPipeline::General)]));
+ 
+@@ -314,7 +324,7 @@ fn prepare_rebatches_when_glyph_lcd_classification_changes() {
+     renderer.prepare(device, queue, &mut text.atlas, &instances, size);
+     assert_eq!(
+         renderer.kinds,
+-        vec![RunKind::RectOpaqueFlat, RunKind::Shadow, RunKind::AtlasGlyph, RunKind::LcdGlyph, RunKind::OutlineGlyph],
++        vec![RunKind::RectOpaqueFlat, RunKind::ShadowFast, RunKind::AtlasGlyph, RunKind::LcdGlyph, RunKind::OutlineGlyph],
+     );
+ 
+     // Toggle atlas LCD flag (`radii[0]`) with identical `params` (`write_span` path).
+@@ -453,8 +463,8 @@ fn fast_image_classification_covers_flags_wrap_corners_fade_and_area() {
+ fn pinned_image_and_glyph_routing_and_fallback_chain() {
+     for (mask, fast_expected, general_expected) in [
+         (MASK_VULKAN, RunPipeline::PinnedImageFast, RunPipeline::PinnedImage),
+-        ([true, true, true, true, false, true, false, false, false, false], RunPipeline::PinnedImage, RunPipeline::PinnedImage),
+-        ([true, true, true, false, true, true, false, false, false, false], RunPipeline::PinnedImageFast, RunPipeline::General),
++        (slots([true, true, true, true, false, true, false, false, false, false]), RunPipeline::PinnedImage, RunPipeline::PinnedImage),
++        (slots([true, true, true, false, true, true, false, false, false, false]), RunPipeline::PinnedImageFast, RunPipeline::General),
+         (MASK_DX12, RunPipeline::General, RunPipeline::General),
+     ] {
+         for kind in [RunKind::FastImage, RunKind::FastImageLarge] {
+@@ -470,9 +480,9 @@ fn pinned_image_and_glyph_routing_and_fallback_chain() {
+     // OutlineGlyph never takes PinnedGlyphAtlas.
+     for (mask, atlas_expected, outline_expected) in [
+         (MASK_VULKAN, RunPipeline::PinnedGlyphAtlas, RunPipeline::PinnedGlyph),
+-        ([true, true, false, true, true, true, false, false, false, false], RunPipeline::PinnedGlyphAtlas, RunPipeline::General),
++        (slots([true, true, false, true, true, true, false, false, false, false]), RunPipeline::PinnedGlyphAtlas, RunPipeline::General),
+         (MASK_DX12, RunPipeline::PinnedGlyph, RunPipeline::PinnedGlyph),
+-        ([true, true, false, false, false, false, false, false, false, false], RunPipeline::General, RunPipeline::General),
++        (slots([true, true, false, false, false, false, false, false, false, false]), RunPipeline::General, RunPipeline::General),
+     ] {
+         assert_eq!(RunKind::AtlasGlyph.pipeline(mask, false), atlas_expected);
+         assert_eq!(RunKind::AtlasGlyph.pipeline(mask, true), atlas_expected);
+@@ -917,7 +927,7 @@ fn dense_settings_sheet_over_image_grid_preserves_pinned_and_image_fast_via_hybr
+     assert!(hs_draws.iter().filter(|(_, p)| *p == RunPipeline::PinnedRect).count() >= 30, "solo Rects stay PinnedRect");
+ 
+     // Layer-only pinned slot does not trigger span splitting in `draw_instances`.
+-    let layer_only = Some([false, false, false, false, false, false, true, false, false, false]);
++    let layer_only = Some(slots([false, false, false, false, false, false, true, false, false, false]));
+     assert_eq!(collect_draws(&panel_controls, 0..4, layer_only, false, false), (false, vec![(0..4, RunPipeline::General)]));
+ 
+     // Extreme tail (120 alternating RectLarge input boxes + labels after 16 grid photos): even when
+diff --git a/crates/rune/src/render/draw_triangle_pinned_tests.rs b/crates/rune/src/render/draw_triangle_pinned_tests.rs
+index 1abb0160e..bc47f627b 100644
+--- a/crates/rune/src/render/draw_triangle_pinned_tests.rs
++++ b/crates/rune/src/render/draw_triangle_pinned_tests.rs
+@@ -6,10 +6,21 @@ use super::draw::{
+ };
+ use super::{Instance, KIND_SEGMENT, KIND_TRIANGLE, NO_CLIP};
+ 
++/// The slots every platform has had (the first ten), with iOS's own off.
++const fn slots(first: [bool; 10]) -> [bool; super::variant::PINNED_SLOTS] {
++    let mut mask = [false; super::variant::PINNED_SLOTS];
++    let mut i = 0;
++    while i < first.len() {
++        mask[i] = first[i];
++        i += 1;
++    }
++    mask
++}
++
+ const MASK_NONE: [bool; super::variant::PINNED_SLOTS] = [false; super::variant::PINNED_SLOTS];
+-const MASK_DX12: [bool; super::variant::PINNED_SLOTS] = [true, true, true, false, false, false, false, false, false, false];
+-const MASK_DX12_TRI: [bool; super::variant::PINNED_SLOTS] = [true, true, true, false, false, false, false, true, false, false];
+-const MASK_VULKAN: [bool; super::variant::PINNED_SLOTS] = [true, true, true, true, true, true, true, false, false, false];
++const MASK_DX12: [bool; super::variant::PINNED_SLOTS] = slots([true, true, true, false, false, false, false, false, false, false]);
++const MASK_DX12_TRI: [bool; super::variant::PINNED_SLOTS] = slots([true, true, true, false, false, false, false, true, false, false]);
++const MASK_VULKAN: [bool; super::variant::PINNED_SLOTS] = slots([true, true, true, true, true, true, true, false, false, false]);
+ 
+ fn inst(kind: f32) -> Instance {
+     Instance {
+@@ -49,7 +60,7 @@ fn collect_draws(
+ fn pinned_triangle_routing_fallback_and_mixed_run_order() {
+     assert_eq!(
+         (RunKind::of(&inst(KIND_TRIANGLE)), RunKind::of(&inst(KIND_SEGMENT)), RunKind::of(&inst(6.1))),
+-        (RunKind::Triangle, RunKind::Other, RunKind::Unknown),
++        (RunKind::Triangle, RunKind::Segment, RunKind::Unknown),
+     );
+ 
+     // Slot 7 (`PINNED_SLOT_TRIANGLE`) routes `Triangle` to `PinnedTriangle`; slot 6 (`Layer`) alone does not.
+diff --git a/crates/rune/src/runtime/paint/build/primitives.rs b/crates/rune/src/runtime/paint/build/primitives.rs
+index 089617ff4..829980cf0 100644
+--- a/crates/rune/src/runtime/paint/build/primitives.rs
++++ b/crates/rune/src/runtime/paint/build/primitives.rs
+@@ -159,7 +159,10 @@ impl RuntimeCore {
+         let has_shadows = has_box_shadows || (n.vis.shadow_outside && !stuck_shadows.1.is_empty());
+         let casts = has_shadows && native_material.is_none() && wayland_blur_hole.is_none() && windows_blur_hole.is_none() && blur_hole.is_none() && (n.material.is_none() || n.vis.shadow_outside);
+         let fill_a = if casts { resolved_fill.a } else { 0.0 };
+-        let solid = casts && fill_a >= 1.0;
++        // An opaque vertical gradient hides what is under it as an opaque fill does.
++        let solid_gradient = casts && fill_replace_w == 0.0
++            && n.vis.gradient.as_deref().is_some_and(|g| (0..2).all(|k| self.color(n.id, P_GRADIENT[k], g[k]).a >= 1.0));
++        let solid = casts && (fill_a >= 1.0 || solid_gradient);
+         // A solid box hides the middle of its shadows (bands.rs). Dimmed (`El::dim`), translucent,
+         // or `El::shadow_outside` boxes leave the middle clear like CSS `box-shadow`; plain
+         // unfilled boxes keep the full rect so they can act as shadow-only glows (#596).
+@@ -175,9 +178,9 @@ impl RuntimeCore {
+         let box_rect = [r[0], r[1], w, h];
+         let box_shape = if n.vis_flags.continuous_corners() { radii.map(|v| -v) } else { radii };
+         let round_opaque = shadow_paint::own_round_preserves_opaque_caster(box_rect, box_shape, pcold.rounded, rounded);
+-        let opaque = solid && o >= 1.0 && slant == 0.0 && n.vis.gradient.is_none() && n.vis.radial.is_none() && !n.vis.has_surface()
++        let opaque = solid && o >= 1.0 && slant == 0.0 && (n.vis.gradient.is_none() || solid_gradient) && n.vis.radial.is_none() && !n.vis.has_surface()
+             && fade == [0.0; 4] && round_opaque && matrix_opaque;
+-        let see_through = casts && fill_a < 1.0 && (fill_a > 0.0 || n.vis.shadow_outside);
++        let see_through = casts && !solid && fill_a < 1.0 && (fill_a > 0.0 || n.vis.shadow_outside);
+         let dim_hole = (slant == 0.0 && ((solid && o < 1.0) || see_through)).then(|| crate::system_material::clamp_radius(radii, w, h) * if n.vis_flags.continuous_corners() { -1.0 } else { 1.0 });
+         let cast = shadow_paint::Caster {
+             rect: box_rect, radii, shape: box_shape,
+@@ -332,7 +335,9 @@ impl RuntimeCore {
+                             let cy = center[1] * h;
+                             let rx = (radius[0] * k_px).max(1e-3);
+                             let ry = (radius[1] * k_px).max(1e-3);
+-                            if seg + 1 < segs {
++                            // The last segment fills the rest of the box with its last colour, so it
++                            // is bounded too when that is transparent.
++                            if seg + 1 < segs || c1[3] <= 0.0005 {
+                                 let mut lx0 = (cx - t1_val * rx - pad).floor().max(0.0);
+                                 let mut ly0 = (cy - t1_val * ry - pad).floor().max(0.0);
+                                 let mut lx1 = (cx + t1_val * rx + pad).ceil().min(w);
+diff --git a/crates/rune/src/window/surface/damage.rs b/crates/rune/src/window/surface/damage.rs
+index 2ba0d9139..a4b53ce6d 100644
+--- a/crates/rune/src/window/surface/damage.rs
++++ b/crates/rune/src/window/surface/damage.rs
+@@ -35,8 +35,9 @@ use diff::{
+ #[cfg(test)]
+ use diff::{changed, changed_general, changed_with_prefix, middle_union};
+ 
+-/// Above this share of the window, a frame draws all of it.
+-const MOST: f32 = 0.6;
++/// Above this share of the window, a frame draws all of it. iOS's older GPUs gain by a partial draw
++/// until little is left out.
++const MOST: f32 = if cfg!(target_os = "ios") { 0.85 } else { 0.6 };
+ /// Past this many added or removed instances in the trimmed middle slice, `changed` skips
+ /// per-instance order checking and bounds the middle slice as one union rectangle (stopping early
+ /// and falling back to the whole frame as soon as the union exceeds `MOST` or hits an unsafe layer

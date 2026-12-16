@@ -16,7 +16,7 @@ use crate::ui::widgets::{
     ButtonLook, dressed, dropdown, icon_el, param_knob, segmented, skinned_button, toggle_switch,
     with_midi_learn,
 };
-use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, LineCap, ScrollSpec, SurfaceFit, Tx, canvas_live, col, el, row, spacer, text, text_input};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -348,16 +348,32 @@ fn build_effect_header(
     let subtitle = format!("{} · {}", cat_alias.to_uppercase(), info.name.to_uppercase());
 
     // Live signal LED (bright red/orange when active like nq-ref-dark.png, or green when audio flowing)
-    let reading = s.client.telemetry.nodes.get(&node.id).copied().unwrap_or_default();
-    let led_col = if !node.enabled {
-        set_alpha(theme.text_muted(), 0.3)
-    } else if reading.clipped {
-        theme.error()
-    } else if reading.peak_db > -60.0 {
-        theme.success()
-    } else {
-        set_alpha(theme.accent(), 0.7)
+    let led_col = {
+        let (off, clip, on, idle) = (
+            set_alpha(theme.text_muted(), 0.3),
+            theme.error(),
+            theme.success(),
+            set_alpha(theme.accent(), 0.7),
+        );
+        let (node_id, enabled) = (node.id.clone(), node.enabled);
+        move |t: &TelemetryState| {
+            let reading = t.nodes.get(&node_id).copied().unwrap_or_default();
+            if !enabled {
+                off
+            } else if reading.clipped {
+                clip
+            } else if reading.peak_db > -60.0 {
+                on
+            } else {
+                idle
+            }
+        }
     };
+    let led_glow = {
+        let led_col = led_col.clone();
+        s.live_levels.color("eff/led-glow", &s.client.telemetry, move |t| set_alpha(led_col(t), 0.7))
+    };
+    let led_fill = s.live_levels.color("eff/led", &s.client.telemetry, led_col);
 
     let nid_toggle = node.id.clone();
     let nid_replace = node.id.clone();
@@ -438,8 +454,10 @@ fn build_effect_header(
         .child(
             el().size(9.0, 9.0)
                 .radius(4.5)
-                .fill(led_col)
-                .shadow(0.0, 7.0, set_alpha(led_col, 0.7)),
+                .fill(led_fill.get())
+                .live_fill(&led_fill)
+                .shadow(0.0, 7.0, led_glow.get())
+                .live_shadow(&led_glow),
         )
         .child(
             col()
@@ -481,13 +499,26 @@ fn build_effect_header(
         );
 
     // Center live peak meter rail (WebView `.default-effect-shell-rail`)
-    let peak_norm = ((reading.peak_db + 48.0) / 48.0).clamp(0.0, 1.0) as f32;
-    let rail_col = if reading.clipped {
-        theme.error()
-    } else if reading.peak_db > -6.0 {
-        theme.warning()
-    } else {
-        theme.success()
+    let rail = {
+        let (clip, hot, ok) = (theme.error(), theme.warning(), theme.success());
+        let id = node.id.clone();
+        s.live_levels.shape("eff/peak-rail", &s.client.telemetry, move |t, sh| {
+            let reading = t.nodes.get(&id).copied().unwrap_or_default();
+            let w = 88.0 * ((reading.peak_db + 48.0) / 48.0).clamp(0.0, 1.0) as f32;
+            let sh = sh.view_box(88.0, 7.0);
+            if w <= 0.0 {
+                return sh;
+            }
+            let col = if reading.clipped {
+                clip
+            } else if reading.peak_db > -6.0 {
+                hot
+            } else {
+                ok
+            };
+            let x1 = (w - 3.5).max(3.5);
+            sh.line([3.5, 3.5], [x1, 3.5], 7.0, LineCap::Round, col)
+        })
     };
     let nid_watch = node.id.clone();
     let peak_rail = el()
@@ -504,7 +535,7 @@ fn build_effect_header(
                 s.proto.watch_loudness("preset", &nid_watch);
             }
         })
-        .child(el().w(88.0 * peak_norm).h(7.0).radius(3.5).fill(rail_col));
+        .child(canvas_live(&rail).size(88.0, 7.0));
 
     let show_channels = s.client.ext.setting_bool("audio.signalPath.channelModeControl", false)
         || s.client.ext.setting_bool("ui.showEffectChannelsChoice", false);
@@ -719,23 +750,23 @@ fn build_resource_slots(
             .unwrap_or_else(|| format!("Select {}...", label.to_lowercase()));
 
         // Prev/next step through the slot's category (pedal, amp, full rig, cab, reverb), as the WebView does.
-        let all_list = s.client.resources.get(&rtype).cloned().unwrap_or_default();
+        let all_list = s.client.resources.get(&rtype).map(Vec::as_slice).unwrap_or_default();
         let hint = s.client.active_preset.as_ref().and_then(|p| {
             crate::model_ext::resource_slot_category_hint(&p.graph, node, &info.category, &rtype)
         });
-        let slot_category = crate::model_ext::resource_slot_category(&all_list, hint, &cur_id);
-        let list = crate::model_ext::resource_slot_nav_list(&all_list, hint, &cur_id);
+        let slot_category = crate::model_ext::resource_slot_category(all_list, hint, &cur_id);
+        let list = crate::model_ext::resource_slot_nav_list(all_list, hint, &cur_id);
         let has_list = !list.is_empty();
+        let pos = list.iter().position(|r| r.id == cur_id).unwrap_or(0);
+        let step = |by: usize| list.get((pos + by) % list.len().max(1)).map(|r| r.id.clone());
+        let prev_id = step(list.len().saturating_sub(1));
+        let next_id = step(1);
 
         let nid_prev = node.id.clone();
         let rt_prev = rtype.clone();
-        let cid_prev = cur_id.clone();
-        let list_prev = list.clone();
 
         let nid_next = node.id.clone();
         let rt_next = rtype.clone();
-        let cid_next = cur_id.clone();
-        let list_next = list;
 
         let nid_open = node.id.clone();
         let rt_open = rtype.clone();
@@ -772,11 +803,8 @@ fn build_resource_slots(
                         14.0,
                         !has_list,
                         move |s| {
-                            if !list_prev.is_empty() {
-                                let pos = list_prev.iter().position(|r| r.id == cid_prev).unwrap_or(0);
-                                let prev_i = (pos + list_prev.len() - 1) % list_prev.len();
-                                let new_id = list_prev[prev_i].id.clone();
-                                s.proto.set_node_resource(&mut s.client, &nid_prev, &rt_prev, &new_id, idx);
+                            if let Some(new_id) = &prev_id {
+                                s.proto.set_node_resource(&mut s.client, &nid_prev, &rt_prev, new_id, idx);
                                 s.request_response_if_needed();
                             }
                         },
@@ -829,11 +857,8 @@ fn build_resource_slots(
                         14.0,
                         !has_list,
                         move |s| {
-                            if !list_next.is_empty() {
-                                let pos = list_next.iter().position(|r| r.id == cid_next).unwrap_or(0);
-                                let next_i = (pos + 1) % list_next.len();
-                                let new_id = list_next[next_i].id.clone();
-                                s.proto.set_node_resource(&mut s.client, &nid_next, &rt_next, &new_id, idx);
+                            if let Some(new_id) = &next_id {
+                                s.proto.set_node_resource(&mut s.client, &nid_next, &rt_next, new_id, idx);
                                 s.request_response_if_needed();
                             }
                         },
@@ -2424,8 +2449,8 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
 
 /// Inline DSP Status Drawer below effect shell header (`dspStatusReadout.ts`).
 fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
-    let reading = s.client.telemetry.nodes.get(&node.id).copied().unwrap_or_default();
-    let dp = &s.client.ext.dsp_perf;
+    let reading = s.levels().nodes.get(&node.id).copied().unwrap_or_default();
+    let dp = s.dsp_perf();
     let l = &dp.node_loudness;
     let scoped_key = format!("{}::{}", s.client.active_preset_id, node.id);
     let proc_us = dp

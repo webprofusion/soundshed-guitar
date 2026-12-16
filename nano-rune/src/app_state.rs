@@ -9,7 +9,7 @@ use rune::TextEdit;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug)]
 pub enum PendingPresetAction {
@@ -239,6 +239,14 @@ pub struct AppState {
     pub client: ClientState,
     pub proto: ProtocolClient,
     pub assets: Assets,
+    /// Meters and signal lights that repaint without a view build.
+    pub live_levels: crate::live_levels::LiveLevels,
+    /// Lays out the pages not opened yet while the app is still.
+    pub rehearsal: crate::rehearsal::Rehearsal,
+    /// When the preset list was opened, while it shows.
+    preset_list_opened: Option<Instant>,
+    /// Whether the preset list builds rows past the ones in view; see `update_preset_rows_ahead`.
+    pub preset_rows_ahead: bool,
     /// The last automation key passed on and when, to tell an OS auto-repeat from a new press.
     pub last_automation_key: Option<(String, std::time::Instant)>,
     /// Set while a knob's wheel or arrow-key nudge runs, so a stepped parameter moves a whole step.
@@ -413,7 +421,7 @@ pub struct AppState {
     /// each time it comes into view (by the Jam tab, the sidebar or a restored view alike).
     pub scale_guide_was_visible: bool,
     /// The view last saved to the host, so a change is sent once.
-    pub last_view_saved: Option<serde_json::Value>,
+    last_view_saved: Option<SavedRuneView>,
 
     // Drag-to-reorder state on signal chain & scenes
     pub dragging_node_id: Option<String>,
@@ -431,7 +439,9 @@ pub struct AppState {
 
     // Last node for which we requested a frequency response / IR alignment
     pub last_response_node_id: String,
-    pub last_response_sig: String,
+    pub last_response_sig: u64,
+    /// The preset or the library may have changed since the last look for missing files.
+    missing_check_due: bool,
     pub last_ir_align_sig: String,
     pub lease_last_renew: Instant,
     pub gate_learn_applied_sig: String,
@@ -512,6 +522,8 @@ pub struct AppState {
     pub tones_local_tag_filter: String,
     pub tones_local_new_folder: TextEdit,
     pub tones_local_renaming_folder: Option<String>,
+    /// The preset folder under the pointer, which shows its rename and delete buttons.
+    pub tones_local_hover_folder: Option<String>,
     pub tones_local_rename_edit: TextEdit,
     pub tones_lib_tag_filter: String,
     pub tones_lib_expanded_id: Option<String>,
@@ -649,6 +661,10 @@ impl AppState {
             client,
             proto,
             assets,
+            live_levels: Default::default(),
+            rehearsal: Default::default(),
+            preset_list_opened: None,
+            preset_rows_ahead: false,
             last_automation_key: None,
             knob_nudge: false,
             scale_guide_listen_sent: None,
@@ -807,7 +823,8 @@ impl AppState {
             last_telemetry_paint: Instant::now(),
             last_input_mode_rect: None,
             last_response_node_id: String::new(),
-            last_response_sig: String::new(),
+            last_response_sig: 0,
+            missing_check_due: true,
             last_ir_align_sig: String::new(),
             lease_last_renew: Instant::now(),
             gate_learn_applied_sig: String::new(),
@@ -881,6 +898,7 @@ impl AppState {
             tones_local_tag_filter: String::new(),
             tones_local_new_folder: TextEdit::new(""),
             tones_local_renaming_folder: None,
+            tones_local_hover_folder: None,
             tones_local_rename_edit: TextEdit::new(""),
             tones_lib_tag_filter: String::new(),
             tones_lib_expanded_id: None,
@@ -931,6 +949,49 @@ impl AppState {
         app.sync_ui_view_state();
         app.maybe_check_for_updates();
         app
+    }
+
+    /// The engine's levels, for a view that has to be rebuilt when they change. A meter should
+    /// bind to `live_levels` instead.
+    pub fn levels(&self) -> &crate::model::TelemetryState {
+        self.live_levels.note_view_read();
+        &self.client.telemetry
+    }
+
+    /// The engine's performance and loudness figures, for a view; see [`Self::levels`].
+    pub fn dsp_perf(&self) -> &crate::model_ext::DspPerfState {
+        self.live_levels.note_view_read();
+        &self.client.ext.dsp_perf
+    }
+
+    /// Opening the preset list builds only the rows in view, so it shows sooner. A moment later
+    /// the rows just past them are built too, so a fling doesn't outrun them. Returns whether
+    /// that moment is now.
+    fn update_preset_rows_ahead(&mut self, now: Instant) -> bool {
+        if self.page != Page::Tones || self.tones_tab != 1 {
+            self.preset_list_opened = None;
+            self.preset_rows_ahead = false;
+            return false;
+        }
+        let opened = *self.preset_list_opened.get_or_insert(now);
+        if self.preset_rows_ahead || now.duration_since(opened) < Duration::from_millis(150) {
+            return false;
+        }
+        self.preset_rows_ahead = true;
+        true
+    }
+
+    /// Whether to rehearse the next page now, `changed` being what the last poll reported.
+    pub fn rehearsal_due(&mut self, changed: bool) -> bool {
+        let look = crate::rehearsal::Look(self.client.theme.clone(), self.client.zoom, self.viewport);
+        let busy = changed || !self.client.have_state || self.is_heavy_modal_open();
+        let due = self.rehearsal.due(look, self.page, busy, Instant::now());
+        // Jam can open on the Scale Guide, which is empty until the engine has worked it out. Ask
+        // now, so the page is rehearsed, and first shown, as it will be.
+        if due {
+            self.proto.scale_guide_view_if_changed(&self.client.ext.scale_guide);
+        }
+        due
     }
 
     pub fn theme(&self) -> Theme {
@@ -1029,11 +1090,15 @@ impl AppState {
             }
             changed = true;
         }
+        if !self.missing_check_due {
+            return changed;
+        }
         // Before the library arrives every reference looks missing.
         if self.client.resources.values().all(|v| v.is_empty()) || self.confirm_modal.is_some() {
             return changed;
         }
         let Some(raw) = self.client.active_preset.as_ref().and_then(|p| p.raw.as_ref()) else { return changed };
+        self.missing_check_due = false;
         let missing: Vec<_> = crate::model_ext::find_missing_resources(raw, &self.client.resources)
             .into_iter()
             .filter(|m| !self.client.ext.missing_reported.contains(&format!("{}:{}", m.resource_type, m.id)))
@@ -1430,22 +1495,18 @@ impl AppState {
             .as_ref()
             .and_then(|p| p.graph.find_node(&self.selected_node_id))
             .map(|n| {
-                let mut s = format!("{}|{}|", n.id, n.node_type);
+                // A hash, not text: this runs for every message of levels.
+                use std::hash::{DefaultHasher, Hash, Hasher};
+                let mut h = DefaultHasher::new();
+                (&n.id, &n.node_type).hash(&mut h);
                 for (k, v) in &n.params {
-                    s.push_str(&format!("{k}={v:.3};"));
+                    // To a thousandth: smaller changes don't show in the curve.
+                    (k, (*v * 1000.0).round() as i64).hash(&mut h);
                 }
-                if let Some(r) = n.resource_at(0) {
-                    s.push_str(&r.resource_id);
-                    s.push('|');
-                    s.push_str(&r.file_path);
+                for i in 0..2 {
+                    n.resource_at(i).map(|r| (&r.resource_id, &r.file_path)).hash(&mut h);
                 }
-                s.push('|');
-                if let Some(r1) = n.resource_at(1) {
-                    s.push_str(&r1.resource_id);
-                    s.push('|');
-                    s.push_str(&r1.file_path);
-                }
-                s
+                h.finish()
             })
             .unwrap_or_default();
         if sig != self.last_response_sig || self.selected_node_id != self.last_response_node_id {
@@ -1705,7 +1766,7 @@ impl AppState {
     /// This UI's view as the host keeps it (under `uiViewState.rune`): the page and the tabs
     /// within it, so a restart or a reopened editor comes back where the user was. Settings is
     /// not a page to come back to: the page under it is saved instead.
-    fn current_ui_view(&self) -> serde_json::Value {
+    fn current_ui_view(&self) -> SavedRuneView {
         let page = if self.page == Page::Settings { self.page_before_settings } else { self.page };
         SavedRuneView {
             page: Some(page),
@@ -1714,7 +1775,6 @@ impl AppState {
             jam_practice_tab: Some(self.jam_practice_tab),
             settings_tab: Some(self.settings_tab),
         }
-        .to_json()
     }
 
     /// The startup update check, as the web UI makes it: once, after the settings have arrived,
@@ -1768,8 +1828,8 @@ impl AppState {
             return changed;
         }
         let view = self.current_ui_view();
-        if self.last_view_saved.as_ref() != Some(&view) {
-            self.proto.send("uiViewStateChanged", serde_json::json!({ "patch": { "rune": view } }));
+        if self.last_view_saved != Some(view) {
+            self.proto.send("uiViewStateChanged", serde_json::json!({ "patch": { "rune": view.to_json() } }));
             self.last_view_saved = Some(view);
         }
         changed
@@ -1785,6 +1845,10 @@ impl AppState {
     pub fn poll_engine(&mut self) -> bool {
         let drain = self.proto.drain_with_kind(&mut self.client);
         let mut should_repaint = drain.state_changed;
+        self.missing_check_due |= drain.other_messages;
+        if self.update_preset_rows_ahead(Instant::now()) {
+            should_repaint = true;
+        }
         self.sync_scale_guide_listen();
         self.autoload_community_feed();
         self.autoload_tone3000_discover();
@@ -1865,7 +1929,7 @@ impl AppState {
         self.apply_pending_practice_project();
         let sg_visible = self.page == Page::Jam && self.jam_section == 2;
         if sg_visible && !self.scale_guide_was_visible {
-            self.proto.scale_guide_view(&self.client.ext.scale_guide);
+            self.proto.scale_guide_view_if_changed(&self.client.ext.scale_guide);
         }
         self.scale_guide_was_visible = sg_visible;
 
@@ -1935,7 +1999,11 @@ impl AppState {
         }
 
         // Throttle high-frequency telemetry-only repaints (~24 Hz) and skip them behind heavy modals
-        if drain.telemetry_changed && !should_repaint {
+        if drain.levels_changed {
+            self.live_levels.update(&self.client.telemetry);
+        }
+        let view_shows_change = drain.telemetry_changed || (drain.levels_changed && self.live_levels.read_by_view());
+        if view_shows_change && !should_repaint {
             let needs_live_telem = self.tuner_modal_open
                 || self.global_eq_open
                 || self.input_levelling_flyout_open
@@ -1962,7 +2030,7 @@ impl AppState {
         // Trigger local index queries when Tones -> Library or Resource Picker (Index tab) filters change
         self.sync_local_index_query_if_needed();
 
-        if drain.state_changed || drain.telemetry_changed {
+        if drain.state_changed || drain.telemetry_changed || drain.levels_changed {
             self.ensure_valid_selection();
             self.request_response_if_needed();
             // Auto-apply Gate Learn threshold when engine reports "done" (guarded against preset switch)

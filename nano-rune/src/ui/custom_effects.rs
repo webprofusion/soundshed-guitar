@@ -113,7 +113,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
     let ir_b = node.resource_at(1).map(|r| r.resource_id.clone()).unwrap_or_default();
     let has_a = !ir_a.is_empty();
     let has_b = !ir_b.is_empty();
-    let ir_list: Vec<LibraryResource> = s.client.resources.get("ir").cloned().unwrap_or_default();
+    let ir_list: &[LibraryResource] = s.client.resources.get("ir").map(Vec::as_slice).unwrap_or_default();
 
     let share_a = if !has_a {
         "Empty".to_string()
@@ -449,7 +449,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
     // Quick IR Slot List Drawer (assign any library IR directly to Slot A or Slot B)
     if s.ir_slot_drawer_open && !ir_list.is_empty() {
         let mut rows = col().w_full().max_h(180.0).scroll(rune::ScrollSpec::default()).gap(3.0);
-        for ir in &ir_list {
+        for ir in ir_list {
             let is_a = ir.id == ir_a;
             let is_b = ir.id == ir_b;
             let nid_a = node.id.clone();
@@ -1507,7 +1507,7 @@ fn spectrogram_heat_color(t: f32) -> Color {
 
 fn build_signal_analyzer_panel(s: &AppState, _node: &GraphNode, theme: &Theme) -> El {
     let az = &s.client.ext.analyzer;
-    let l = &s.client.ext.dsp_perf.node_loudness;
+    let l = &s.dsp_perf().node_loudness;
     let mom_str = if az.loudness_valid && az.momentary_lufs > -119.0 {
         format!("{:.1} LUFS", az.momentary_lufs)
     } else {
@@ -1523,7 +1523,7 @@ fn build_signal_analyzer_panel(s: &AppState, _node: &GraphNode, theme: &Theme) -
     } else {
         LoudnessReading::fmt_lufs(l.integrated)
     };
-    let channels = az.active_channels.max(s.client.telemetry.input.channel_count).max(2);
+    let channels = az.active_channels.max(s.levels().input.channel_count).max(2);
 
     let tile = |lbl: &str, val: String| {
         col()

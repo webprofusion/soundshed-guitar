@@ -7,7 +7,7 @@ use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::setlist;
 use crate::ui::tones_t3k::{build_tone3000_tab, format_compact_count};
 use crate::ui::widgets::{ButtonLook, dropdown, icon_el, pill_tab, pill_tab_with, segmented, skinned_button};
-use rune::{Color, Cursor, El, Key, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
+use rune::{Align, Color, Cursor, El, GrowthSpec, Key, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 /// Deterministic HSL(hue, 62%, 55%) accent colour matching `core/ui/ts/utils.ts::idAccentColor`.
@@ -857,6 +857,137 @@ pub fn folder_path_for(folders: &[crate::model_ext::PresetFolder], pid: &str) ->
     None
 }
 
+/// One preset of the "Your Presets" grid.
+fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetSummary) -> El {
+    let active = p.id == s.client.active_preset_id;
+    let fav = s.client.favorite_preset_ids.contains(&p.id);
+    let rating = s.client.ext.preset_ratings.get(&p.id).copied().unwrap_or(0);
+    let accent = id_accent_color(&p.id);
+    let pid_load = p.id.clone();
+    let pid_fav = p.id.clone();
+    let pid_det = p.id.clone();
+
+    let mut stars = row().gap(2.0);
+    for st in 1..=5 {
+        let pid_r = p.id.clone();
+        stars = stars.child(
+            text("★")
+                .font(theme.ui_font(13.0, 600.0))
+                .color(if st <= rating { theme.warning() } else { set_alpha(theme.text_muted(), 0.55) })
+                .size(15.0, 18.0)
+                .align(Align::Center)
+                .align_y(Align::Center)
+                .cursor(Cursor::Pointer)
+                .help(format!("Rate {st} star{}", if st == 1 { "" } else { "s" }))
+                .on_press(move |s: &mut AppState| {
+                    s.proto.set_preset_rating(&mut s.client, &pid_r, if rating == st { 0 } else { st });
+                }),
+        );
+    }
+
+    let pid_card = p.id.clone();
+    let described = p.description.trim();
+    let subtitle = folder_path_for(&s.client.ext.preset_folders, &p.id)
+        .unwrap_or_else(|| if p.source == "factory" { "Factory".to_string() } else { "User".to_string() });
+    let mut tag_pills = row().gap(4.0).wrap();
+    for tg in p.tags.iter().take(4) {
+        if !tg.trim().is_empty() {
+            tag_pills = tag_pills.child(
+                text(tg.trim())
+                    .font(theme.ui_font(9.0, 500.0))
+                    .color(theme.text_secondary())
+                    .px(6.0)
+                    .py(1.0)
+                    .radius(4.0)
+                    .fill(set_alpha(theme.text(), 0.07)),
+            );
+        }
+    }
+    col()
+        .key(format!("tl/card/{}", p.id))
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(118.0)
+        .radius(8.0)
+        .clip_rounded(8.0)
+        .fill(theme.card())
+        .border(if active { 1.5 } else { 1.0 }, if active { theme.accent() } else { theme.border() })
+        .hover_border(theme.accent())
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut AppState| {
+            if !s.client.active_preset_dirty {
+                s.page = Page::Chain;
+            }
+            s.request_preset_action(PendingPresetAction::LoadPreset(pid_card.clone()));
+        })
+        // Drag the card onto a pad of the setlist builder beside it.
+        .drag_payload(crate::app_state::PresetDrag { preset_id: p.id.clone(), name: p.name.clone() })
+        .drag_preview_label(p.name.clone())
+        .on_payload_drag_start({
+            let d = crate::app_state::PresetDrag { preset_id: p.id.clone(), name: p.name.clone() };
+            move |s: &mut AppState, _p, _tx| s.dragging_preset = Some(d.clone())
+        })
+        .on_payload_drag_end(|s: &mut AppState, _o, _tx| {
+            s.dragging_preset = None;
+        })
+        .help(if p.description.is_empty() { p.name.clone() } else { p.description.clone() })
+        // The content's insets, with the 3 pt accent bar laid over the top one.
+        .px(12.0)
+        .pt(12.0)
+        .pb(10.0)
+        .gap(4.0)
+        // Deterministic top accent bar matching localPresets.ts (`--tone-card-accent`)
+        .child(el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(3.0).fill(accent))
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(6.0)
+                .child(text(p.name.as_str()).font(theme.title_font(13.5)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
+                .child(
+                    el().size(22.0, 22.0)
+                        .center()
+                        .cursor(Cursor::Pointer)
+                        .help(if fav { "Remove from favourites" } else { "Add to favourites" })
+                        .on_press(move |s: &mut AppState| s.proto.set_preset_favorite(&mut s.client, &pid_fav, !fav))
+                        .child(icon_el(&s.assets, if fav { "ui-heart-filled" } else { "ui-heart" }, 13.0, if fav { theme.preset_favorite() } else { theme.text_secondary() })),
+                ),
+        )
+        .children((!described.is_empty()).then(|| {
+            el().w_full()
+                .max_h(30.0)
+                .clip_rounded(0.0)
+                .child(text(described).font(theme.ui_font(10.5, 400.0)).color(theme.text_secondary()).w_full().wrap())
+        }))
+        .child(
+            text(subtitle)
+                .font(theme.ui_font(10.5, 400.0))
+                .color(theme.text_muted())
+                .truncate()
+                .mt(if described.is_empty() { 4.0 } else { 0.0 }),
+        )
+        .child(if !p.tags.is_empty() { tag_pills } else { el() })
+        .child(spacer())
+        .child(
+            row()
+                .w_full()
+                .pt(4.0)
+                .center_y()
+                .gap(8.0)
+                .child(stars)
+                .child(spacer())
+                .child(skinned_button(&format!("tl/det/{}", p.id), theme, &s.assets, ButtonLook::Tool, None, Some("Details"), None, 26.0, 10.5, false, move |s| {
+                    s.open_preset_details(&pid_det);
+                }))
+                .child(skinned_button(&format!("tl/load/{}", p.id), theme, &s.assets, if active { ButtonLook::Edged } else { ButtonLook::Primary }, None, Some(if active { "Loaded" } else { "Load" }), Some(68.0), 26.0, 10.5, false, move |s| {
+                    if !s.client.active_preset_dirty {
+                        s.page = Page::Chain;
+                    }
+                    s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
+                })),
+        )
+}
+
 fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     let query = s.tones_local_search.text.to_lowercase();
     let factory_on = s.client.ext.feature_enabled("factoryPresetPacks");
@@ -979,7 +1110,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
             rb.cmp(&ra).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
     } else {
-        filtered.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        filtered.sort_by_cached_key(|p| p.name.to_lowercase());
     }
 
     let make_fld = |id: String, name: String, count: usize, depth: usize, deletable: bool| {
@@ -1057,6 +1188,17 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
             .child(text(name).font(theme.ui_font(12.0, 500.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
             .child(text(format!("{count}")).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()));
         if deletable {
+            let id_hover = id.clone();
+            r = r.on_hover_change(move |s: &mut AppState, inside, _tx| {
+                if inside {
+                    s.tones_local_hover_folder = Some(id_hover.clone());
+                } else if s.tones_local_hover_folder.as_ref() == Some(&id_hover) {
+                    s.tones_local_hover_folder = None;
+                }
+            });
+        }
+        // Only one row can show its tools, so the others don't build them.
+        if deletable && (active || s.tones_local_hover_folder.as_ref() == Some(&id)) {
             r = r
                 .child(skinned_button(&format!("tl/fren/{id}"), theme, &s.assets, ButtonLook::Tool, Some("ui-pencil"), None, Some(18.0), 18.0, 8.5, false, move |s| {
                     s.tones_local_renaming_folder = Some(id_ren.clone());
@@ -1275,148 +1417,47 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     };
     let page_start = cur_preset_page * PRESET_PAGE_SIZE;
 
-    let cols = if s.tones_local_setlist_open && s.viewport[0] < 1300.0 { 2 } else { 3 };
-    let mut cards: Vec<El> = Vec::new();
-    for p in filtered.iter().skip(page_start).take(PRESET_PAGE_SIZE) {
-        let active = p.id == s.client.active_preset_id;
-        let fav = s.client.favorite_preset_ids.contains(&p.id);
-        let rating = s.client.ext.preset_ratings.get(&p.id).copied().unwrap_or(0);
-        let accent = id_accent_color(&p.id);
-        let pid_load = p.id.clone();
-        let pid_fav = p.id.clone();
-        let pid_det = p.id.clone();
-
-        let mut stars = row().gap(2.0);
-        for st in 1..=5 {
-            let pid_r = p.id.clone();
-            stars = stars.child(
-                el().size(15.0, 18.0)
-                    .center()
-                    .cursor(Cursor::Pointer)
-                    .help(format!("Rate {st} star{}", if st == 1 { "" } else { "s" }))
-                    .on_press(move |s: &mut AppState| {
-                        s.proto.set_preset_rating(&mut s.client, &pid_r, if rating == st { 0 } else { st });
-                    })
-                    .child(text("★").font(theme.ui_font(13.0, 600.0)).color(if st <= rating { theme.warning() } else { set_alpha(theme.text_muted(), 0.55) })),
-            );
-        }
-
-        let pid_card = p.id.clone();
-        let subtitle = folder_path_for(&s.client.ext.preset_folders, &p.id)
-            .unwrap_or_else(|| if p.source == "factory" { "Factory".to_string() } else { "User".to_string() });
-        let mut tag_pills = row().gap(4.0).wrap();
-        for tg in p.tags.iter().take(4) {
-            if !tg.trim().is_empty() {
-                tag_pills = tag_pills.child(
-                    el().px(6.0)
-                        .py(1.0)
-                        .radius(4.0)
-                        .fill(set_alpha(theme.text(), 0.07))
-                        .child(text(tg.trim()).font(theme.ui_font(9.0, 500.0)).color(theme.text_secondary())),
-                );
-            }
-        }
-        cards.push(
-            col()
-                .key(format!("tl/card/{}", p.id))
-                .grow(1.0)
-                .min_w(0.0)
-                .min_h(118.0)
-                .radius(8.0)
-                .clip_rounded(8.0)
-                .fill(theme.card())
-                .border(if active { 1.5 } else { 1.0 }, if active { theme.accent() } else { theme.border() })
-                .hover_border(theme.accent())
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    if !s.client.active_preset_dirty {
-                        s.page = Page::Chain;
-                    }
-                    s.request_preset_action(PendingPresetAction::LoadPreset(pid_card.clone()));
-                })
-                // Drag the card onto a pad of the setlist builder beside it.
-                .drag_payload(crate::app_state::PresetDrag { preset_id: p.id.clone(), name: p.name.clone() })
-                .drag_preview_label(p.name.clone())
-                .on_payload_drag_start({
-                    let d = crate::app_state::PresetDrag { preset_id: p.id.clone(), name: p.name.clone() };
-                    move |s: &mut AppState, _p, _tx| s.dragging_preset = Some(d.clone())
-                })
-                .on_payload_drag_end(|s: &mut AppState, _o, _tx| {
-                    s.dragging_preset = None;
-                })
-                .help(if p.description.is_empty() { p.name.clone() } else { p.description.clone() })
-                // Deterministic top accent bar matching localPresets.ts (`--tone-card-accent`)
-                .child(el().w_full().h(3.0).fill(accent))
-                .child(
-                    col()
-                        .w_full()
-                        .grow(1.0)
-                        .px(12.0)
-                        .pt(9.0)
-                        .pb(10.0)
-                        .gap(4.0)
-                        .child(
-                            row()
-                                .w_full()
-                                .center_y()
-                                .gap(6.0)
-                                .child(text(p.name.as_str()).font(theme.title_font(13.5)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
-                                .child(
-                                    el().size(22.0, 22.0)
-                                        .center()
-                                        .cursor(Cursor::Pointer)
-                                        .help(if fav { "Remove from favourites" } else { "Add to favourites" })
-                                        .on_press(move |s: &mut AppState| s.proto.set_preset_favorite(&mut s.client, &pid_fav, !fav))
-                                        .child(icon_el(&s.assets, if fav { "ui-heart-filled" } else { "ui-heart" }, 13.0, if fav { theme.preset_favorite() } else { theme.text_secondary() })),
-                                ),
-                        )
-                        .child(if !p.description.trim().is_empty() {
-                            el().w_full()
-                                .max_h(30.0)
-                                .clip_rounded(0.0)
-                                .child(text(p.description.trim()).font(theme.ui_font(10.5, 400.0)).color(theme.text_secondary()).w_full().wrap())
-                        } else {
-                            el()
-                        })
-                        .child(text(subtitle).font(theme.ui_font(10.5, 400.0)).color(theme.text_muted()).truncate())
-                        .child(if !p.tags.is_empty() { tag_pills } else { el() })
-                        .child(spacer())
-                        .child(
-                            row()
-                                .w_full()
-                                .pt(4.0)
-                                .center_y()
-                                .gap(8.0)
-                                .child(stars)
-                                .child(spacer())
-                                .child(skinned_button(&format!("tl/det/{}", p.id), theme, &s.assets, ButtonLook::Tool, None, Some("Details"), None, 26.0, 10.5, false, move |s| {
-                                    s.open_preset_details(&pid_det);
-                                }))
-                                .child(skinned_button(&format!("tl/load/{}", p.id), theme, &s.assets, if active { ButtonLook::Edged } else { ButtonLook::Primary }, None, Some(if active { "Loaded" } else { "Load" }), Some(68.0), 26.0, 10.5, false, move |s| {
-                                    if !s.client.active_preset_dirty {
-                                        s.page = Page::Chain;
-                                    }
-                                    s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
-                                })),
-                        ),
-                ),
-        );
-    }
-
+    // Cards keep Nano Q's least width, so their buttons fit: a small iPad gets fewer columns.
+    let wide = s.is_wide();
+    let setlist_shown = s.tones_local_setlist_open && s.viewport[0] >= 900.0;
+    let beside = if wide { 0.0 } else { 61.0 } + 221.0 + 28.0 + if setlist_shown { 311.0 } else { 0.0 };
+    let fitting = ((s.viewport[0] - beside + 10.0) / (if wide { 230.0 } else { 190.0 } + 10.0)) as usize;
+    let cols = fitting.clamp(1, if s.tones_local_setlist_open && s.viewport[0] < 1300.0 { 2 } else { 3 });
+    // Only the rows in view are built at first, then half a screen either side of them: with every
+    // card built, even 21 presets doubled the work of opening Tones.
+    let (ahead, edge) = if s.preset_rows_ahead { (0.5, 0.25) } else { (0.06, 0.02) };
+    let shown: std::rc::Rc<[usize]> = filtered
+        .iter()
+        .skip(page_start)
+        .take(PRESET_PAGE_SIZE)
+        .filter_map(|p| s.client.preset_list.iter().position(|q| std::ptr::eq(q, *p)))
+        .collect();
     let mut grid = col().w_full().gap(10.0);
-    let mut iter = cards.into_iter();
-    loop {
-        let mut r = row().w_full().gap(10.0);
-        let mut n = 0;
-        for _ in 0..cols {
-            if let Some(c) = iter.next() {
-                r = r.child(c);
-                n += 1;
-            }
-        }
-        if n == 0 { break; }
-        for _ in n..cols { r = r.child(el().grow(1.0).min_w(0.0)); }
-        grid = grid.child(r);
+    if !shown.is_empty() {
+        let theme = *theme;
+        grid = grid.child(
+            col()
+                .key("tl/rows")
+                .w_full()
+                .gap(10.0)
+                .growth(GrowthSpec::default())
+                .virtual_rows(
+                    shown.len().div_ceil(cols),
+                    136.0,
+                    |_: &AppState, i| format!("tl/row/{i}").into(),
+                    move |s: &AppState, i| {
+                        let mut r = row().w_full().gap(10.0);
+                        for n in i * cols..(i + 1) * cols {
+                            r = r.child(match shown.get(n).and_then(|&at| s.client.preset_list.get(at)) {
+                                Some(p) => preset_card(s, &theme, p),
+                                None => el().grow(1.0).min_w(0.0),
+                            });
+                        }
+                        r
+                    },
+                )
+                .virtual_overscan(ahead, edge),
+        );
     }
     if total_preset_pages > 1 {
         grid = grid.child(

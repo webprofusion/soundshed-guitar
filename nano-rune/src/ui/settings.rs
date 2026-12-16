@@ -889,7 +889,7 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
             col()
                 .w_full()
                 .gap(8.0)
-                .child(text(format!("Sample Rate: {:.0} Hz · Block Size: {} samples · Mode: {}", s.client.telemetry.sample_rate.max(48000.0), s.client.ext.dsp_perf.block_size.max(512), s.client.ext.input_mode.effective_mode)).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
+                .child(text(format!("Sample Rate: {:.0} Hz · Block Size: {} samples · Mode: {}", s.levels().sample_rate.max(48000.0), s.dsp_perf().block_size.max(512), s.client.ext.input_mode.effective_mode)).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
                 .child(text("The host chooses the audio device. The standalone app has its own device settings here.").font(theme.ui_font(10.5, 400.0)).color(theme.text_muted())),
         ));
     }
@@ -933,7 +933,7 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
 // ── Tab 2: DSP Performance (Diagnostics / Processing / Levels & Switching) ─────
 
 fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
-    let dp = &s.client.ext.dsp_perf;
+    let dp = s.dsp_perf();
     let lat_ms = if dp.sample_rate > 0.0 {
         (dp.total_latency_samples as f64 / dp.sample_rate) * 1000.0
     } else {
@@ -1001,7 +1001,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
             let post_us = dp.node_times_us.get("globalPost").or_else(|| dp.node_times_us.get("global::post")).copied().unwrap_or(0.0);
             let post_lat = dp.node_latency_samples.get("globalPost").or_else(|| dp.node_latency_samples.get("global::post")).copied().unwrap_or(0);
             if pre_us > 0.0 || pre_lat > 0 {
-                table = table.child(make_perf_row("Global Pre (Gate / Transpose / Pickup)".to_string(), format!("{:.1} dBFS", s.client.telemetry.input.peak_db), pre_us, pre_lat, 0));
+                table = table.child(make_perf_row("Global Pre (Gate / Transpose / Pickup)".to_string(), format!("{:.1} dBFS", s.levels().input.peak_db), pre_us, pre_lat, 0));
             }
             if let Some(preset) = &s.client.active_preset {
                 for node in &preset.graph.nodes {
@@ -1012,13 +1012,13 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                     let us = dp.node_times_us.get(&scoped).or_else(|| dp.node_times_us.get(&node.id)).copied().unwrap_or(0.0);
                     let lat = dp.node_latency_samples.get(&scoped).or_else(|| dp.node_latency_samples.get(&node.id)).copied().unwrap_or(0);
                     let clips = dp.clip_counts.get(&scoped).or_else(|| dp.clip_counts.get(&node.id)).copied().unwrap_or(0);
-                    let lvl = s.client.telemetry.nodes.get(&node.id).copied().unwrap_or_default();
+                    let lvl = s.levels().nodes.get(&node.id).copied().unwrap_or_default();
                     let name = s.client.node_display_name(node);
                     table = table.child(make_perf_row(name, format!("{:.1} dBFS", lvl.peak_db), us, lat, clips));
                 }
             }
             if post_us > 0.0 || post_lat > 0 {
-                table = table.child(make_perf_row("Global Post (EQ / Doubler / Limiter)".to_string(), format!("{:.1} dBFS", s.client.telemetry.output.peak_db), post_us, post_lat, 0));
+                table = table.child(make_perf_row("Global Post (EQ / Doubler / Limiter)".to_string(), format!("{:.1} dBFS", s.levels().output.peak_db), post_us, post_lat, 0));
             }
 
             // Visual DSP real-time budget bar
@@ -1037,13 +1037,13 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
             };
 
             let designed_pk = s.client.active_preset.as_ref().and_then(|p| p.designed_peak_input_dbfs);
-            let headroom = -s.client.telemetry.output.peak_db;
+            let headroom = -s.levels().output.peak_db;
             let sig_diag = row()
                 .w_full()
                 .gap(10.0)
                 .wrap()
-                .child(text(format!("In Peak: {:.1} dBFS (RMS {:.1})", s.client.telemetry.input.peak_db, s.client.telemetry.input.rms_db)).font(theme.ui_font(10.5, 600.0)).color(theme.text_secondary()))
-                .child(text(format!("Out Peak: {:.1} dBFS (Headroom {:.1} dB)", s.client.telemetry.output.peak_db, headroom.clamp(0.0, 120.0))).font(theme.ui_font(10.5, 600.0)).color(theme.text_secondary()))
+                .child(text(format!("In Peak: {:.1} dBFS (RMS {:.1})", s.levels().input.peak_db, s.levels().input.rms_db)).font(theme.ui_font(10.5, 600.0)).color(theme.text_secondary()))
+                .child(text(format!("Out Peak: {:.1} dBFS (Headroom {:.1} dB)", s.levels().output.peak_db, headroom.clamp(0.0, 120.0))).font(theme.ui_font(10.5, 600.0)).color(theme.text_secondary()))
                 .child(text(format!("10s Raw In Peak: {:.1} dBFS", dp.input_raw_peak_10s)).font(theme.ui_font(10.5, 600.0)).color(theme.text_muted()))
                 .child(if let Some(dpk) = designed_pk {
                     text(format!("Preset Target In: {dpk:.1} dBFS")).font(theme.ui_font(10.5, 600.0)).color(theme.accent())

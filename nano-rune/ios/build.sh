@@ -14,7 +14,7 @@
 #   legacy           Build for iOS 12 (the iPad mini 2 and its generation), in trees of its own
 #                    (build-<platform>-legacy, target/ios-legacy, out/<platform>-legacy): the
 #                    core gets std::filesystem built in (ios/cmake/IosFilesystemBackDeploy.cmake)
-#                    and the Info.plist has no scene manifest, so Rune opens its own UIWindow.
+#                    and a device build has no scene manifest, so Rune opens its own UIWindow.
 #                    Install on an iOS 12 device with ios-deploy (devicectl cannot reach one):
 #                      ios-deploy --id <udid> --bundle "<path to .app>"
 #
@@ -103,38 +103,44 @@ if [[ "$LEGACY" == true ]]; then
     CARGO_TARGET_ROOT="${RUNE_DIR}/target/ios-legacy"
     CARGO_TARGET_DIR_ARGS=(--target-dir "$CARGO_TARGET_ROOT")
 fi
-# Rune itself targets iOS 15. The legacy build uses a copy of the pinned Rune revision with
-# ios/patches/rune-ios12.patch applied (iOS 13+ symbols looked up at run time, newer selectors
-# checked first), patched in on the command line so Cargo.toml and other builds are unchanged.
+# iOS builds use a copy of the pinned Rune revision with patches from ios/patches applied,
+# patched in on the command line so Cargo.toml and other builds are unchanged:
+#   rune-embed-host.patch      Every build. Rune's iOS host presents a GPU frame for every wake;
+#                              this skips the ones that would draw what is already on screen. It
+#                              also adds `Tx::rehearse`, which lays out a page not yet opened.
+#   rune-ios12.patch           The legacy build. Rune itself targets iOS 15: iOS 13+ symbols are
+#                              looked up at run time and newer selectors checked first.
+#   rune-old-gpu.patch         The legacy build, on top of the other two. Draws with small shaders
+#                              of one shape each: the general one takes an A7 several times as long.
 RUNE_REV="$(sed -n 's/^rune = .*rev = "\([0-9a-f]*\)".*/\1/p' "${RUNE_DIR}/Cargo.toml")"
-RUNE_PATCH="${SCRIPT_DIR}/patches/rune-ios12.patch"
-RUNE_COPY="${SCRIPT_DIR}/build-rune-ios12"
-CARGO_PATCH_ARGS=()
+[[ -n "$RUNE_REV" ]] || { echo "✗ No Rune rev found in nano-rune/Cargo.toml" >&2; exit 1; }
+RUNE_COPY="${SCRIPT_DIR}/build-rune"
+RUNE_PATCHES=("${SCRIPT_DIR}/patches/rune-embed-host.patch")
 if [[ "$LEGACY" == true ]]; then
-    [[ -n "$RUNE_REV" ]] || { echo "✗ No Rune rev found in nano-rune/Cargo.toml" >&2; exit 1; }
-    if [[ ! -d "${RUNE_COPY}/.git" ]]; then
-        echo "▶ Fetching Rune ${RUNE_REV:0:9} for the iOS 12 patch…"
-        git init -q "$RUNE_COPY"
+    RUNE_COPY="${SCRIPT_DIR}/build-rune-ios12"
+    RUNE_PATCHES+=("${SCRIPT_DIR}/patches/rune-ios12.patch" "${SCRIPT_DIR}/patches/rune-old-gpu.patch")
+fi
+if [[ ! -d "${RUNE_COPY}/.git" ]]; then
+    git init -q "$RUNE_COPY"
+fi
+# Re-applied only when the copy isn't at this rev with exactly these patches, so Cargo's
+# fingerprints (file times) survive between builds.
+RUNE_STAMP="${RUNE_REV} $(cat "${RUNE_PATCHES[@]}" | shasum -a 256 | cut -d' ' -f1)"
+if [[ "$(cat "${RUNE_COPY}/.git/ssg-patches" 2>/dev/null)" != "$RUNE_STAMP" ]]; then
+    if [[ "$(git -C "$RUNE_COPY" rev-parse -q --verify HEAD)" != "$RUNE_REV" ]]; then
+        echo "▶ Fetching Rune ${RUNE_REV:0:9}…"
         git -C "$RUNE_COPY" fetch -q --depth 1 https://github.com/anomalyco/rune "$RUNE_REV"
-        git -C "$RUNE_COPY" checkout -q FETCH_HEAD
     fi
-    # Re-applied only when the copy isn't at this rev with this patch, so Cargo's fingerprints
-    # (file times) survive between builds.
-    if [[ "$(git -C "$RUNE_COPY" rev-parse HEAD)" != "$RUNE_REV" ]] \
-        || ! git -C "$RUNE_COPY" apply --reverse --check "$RUNE_PATCH" 2>/dev/null; then
-        echo "▶ Applying the iOS 12 patch to Rune…"
-        if [[ "$(git -C "$RUNE_COPY" rev-parse HEAD)" != "$RUNE_REV" ]]; then
-            git -C "$RUNE_COPY" fetch -q --depth 1 https://github.com/anomalyco/rune "$RUNE_REV"
-        fi
-        git -C "$RUNE_COPY" reset -q --hard "$RUNE_REV"
-        git -C "$RUNE_COPY" clean -qfd
-        git -C "$RUNE_COPY" apply "$RUNE_PATCH"
-    fi
+    echo "▶ Patching Rune…"
+    git -C "$RUNE_COPY" reset -q --hard "$RUNE_REV"
+    git -C "$RUNE_COPY" clean -qfd
+    git -C "$RUNE_COPY" apply "${RUNE_PATCHES[@]}"
+    echo "$RUNE_STAMP" > "${RUNE_COPY}/.git/ssg-patches"
+fi
+CARGO_PATCH_ARGS=(--config "patch.\"https://github.com/anomalyco/rune\".rune.path=\"${RUNE_COPY}/crates/rune\"")
+if [[ "$LEGACY" == true ]]; then
     # wgpu-hal too: its Metal backend gets base vertex / first instance emulation for the A7/A8.
-    CARGO_PATCH_ARGS=(
-        --config "patch.\"https://github.com/anomalyco/rune\".rune.path=\"${RUNE_COPY}/crates/rune\""
-        --config "patch.crates-io.wgpu-hal.path=\"${RUNE_COPY}/vendor/wgpu-hal\""
-    )
+    CARGO_PATCH_ARGS+=(--config "patch.crates-io.wgpu-hal.path=\"${RUNE_COPY}/vendor/wgpu-hal\"")
 fi
 APP_PATH="${OUT_DIR}/${APP_NAME}.app"
 CARGO_PROFILE_DIR=release
@@ -168,8 +174,8 @@ if ! rustup target list --installed | grep -qx "$RUST_TARGET"; then
 fi
 echo "▶ Building the Rust UI…"
 export IPHONEOS_DEPLOYMENT_TARGET="$MIN_IOS"
-if [[ "$LEGACY" == true ]]; then
-    # The patch moves Rune's crates from git to a path in Cargo.lock: keep the checked-in one.
+if [[ -f "${RUNE_DIR}/Cargo.lock" ]]; then
+    # The patch moves Rune's crates from git to a path in Cargo.lock: keep the one from Cargo.toml.
     LOCK_BACKUP="$(mktemp)"
     cp "${RUNE_DIR}/Cargo.lock" "$LOCK_BACKUP"
     trap 'cp "$LOCK_BACKUP" "${RUNE_DIR}/Cargo.lock"; rm -f "$LOCK_BACKUP"' EXIT
@@ -198,14 +204,18 @@ done
 # Large local model and IR collections stay out of the app, as in the Windows installer.
 rm -rf "${APP_PATH}/ui/assets/amps" "${APP_PATH}/ui/assets/ir"
 
+# Nano Q's launch screen: the app's dark background, so the first frame follows no white flash.
+xcrun ibtool --compile "${APP_PATH}/LaunchScreen.storyboardc" --target-device ipad --target-device iphone \
+    --minimum-deployment-target "$MIN_IOS" "${REPO_ROOT}/nanoq/ios/app/LaunchScreen.storyboard"
+
 DEVICE_FAMILY_SIM="iphonesimulator"
 [[ "$PLATFORM" == device ]] && DEVICE_FAMILY_SIM="iphoneos"
 # Rune's UIKit host (rune/IOS.md) attaches its RuneView from the scene delegate the manifest
 # names; without it on iOS 13+ UIKit makes a default scene with no view in it and the app stays
 # black. iOS 12 has no scenes: there Rune opens its own UIWindow, which it does only when the
-# manifest is absent.
+# manifest is absent. The Simulator always runs a newer iOS, so its legacy build has one too.
 SCENE_MANIFEST=""
-if [[ "$LEGACY" != true ]]; then
+if [[ "$LEGACY" != true || "$PLATFORM" != device ]]; then
     SCENE_MANIFEST='    <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key><false/>
@@ -240,8 +250,8 @@ cat > "${APP_PATH}/Info.plist" <<PLIST
     <key>LSRequiresIPhoneOS</key><true/>
     <key>MinimumOSVersion</key><string>${MIN_IOS}</string>
     <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
-    <!-- A launch screen entry, or iOS runs the app letterboxed at a legacy size. -->
-    <key>UILaunchScreen</key><dict/>
+    <!-- A launch screen, or iOS runs the app letterboxed at a legacy size. -->
+    <key>UILaunchStoryboardName</key><string>LaunchScreen</string>
     <key>UIRequiresFullScreen</key><true/>
 ${SCENE_MANIFEST}    <!-- 120 Hz on ProMotion iPhones (Rune's CADisplayLink asks for it). -->
     <key>CADisableMinimumFrameDurationOnPhone</key><true/>

@@ -466,7 +466,6 @@ impl Assets {
         let path = self.root.join(rel);
         let loaded = if path.exists() {
             let img = self.cache.file_scaled(&path, size_pt, scale);
-            let _ = img.wait();
             Some(img)
         } else {
             None
@@ -495,7 +494,6 @@ impl Assets {
         let path = Path::new(abs_path);
         let loaded = if path.exists() {
             let img = self.cache.file_scaled(path, max_pt, 1.5);
-            let _ = img.wait();
             Some(img)
         } else {
             None
@@ -521,7 +519,6 @@ impl Assets {
                 return None;
             }
             let img = self.cache.load_scaled(Arc::<[u8]>::from(bytes), max_pt, 1.5);
-            let _ = img.wait();
             Some(img)
         });
         let px = loaded.as_ref().map(|img| img.pixels().clone());
@@ -576,7 +573,6 @@ impl Assets {
                 return None;
             }
             let img = self.cache.load_scaled(Arc::<[u8]>::from(b), max_pt, 1.5);
-            let _ = img.wait();
             Some(img)
         });
         self.remote_images.borrow_mut().insert(url.to_string(), loaded);
@@ -600,7 +596,6 @@ impl Assets {
         let loaded = raw_svg.map(|svg| {
             let white_svg = prepare_tintable_svg(&svg);
             let img = self.cache.svg(Arc::<[u8]>::from(white_svg.into_bytes()), size_pt, 2.0);
-            let _ = img.wait();
             img
         });
         let px = loaded.as_ref().map(|img| img.pixels().clone());

@@ -9,6 +9,7 @@ use rune::{Color, Cursor, Cx, El, HelpLook, ScrollSpec, col, el, row, spacer, te
 use serde_json::json;
 
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
+    s.live_levels.begin_view();
     let theme = s.theme();
     cx.zoom(s.client.zoom);
     cx.web_focus();

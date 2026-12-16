@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction};
+use crate::model::{LevelReading, TelemetryState};
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
 use crate::ui::plots;
 use crate::ui::widgets::{
@@ -8,7 +9,7 @@ use crate::ui::widgets::{
     mini_toggle_switch, record_anchor, rotary_knob_editable, segmented, skinned_button,
     toggle_switch, with_midi_learn,
 };
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use rune::{Align, Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 /// Compact 40 px top bar (identical to `nq-ref-dark.png`: `<`, preset pill + heart + Factory badge, `>`, New, Edit, Save, Random, Share, More, CONTROLS).
@@ -173,15 +174,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .w(meter_col_w)
         .items_center()
         .gap(3.0)
-        .child(meter_readout(theme, s.client.telemetry.input.peak_db, meter_col_w))
-        .child(level_meter(
-            "ctrl/in-meter",
-            theme,
-            &s.assets,
-            s.client.telemetry.input.peak_db,
-            s.client.telemetry.input.clipped,
-            58.0,
-        ))
+        .child(meter_readout("ctrl/in-readout", theme, s, |t| t.input, meter_col_w))
+        .child(level_meter("ctrl/in-meter", theme, s, |t| t.input, 58.0))
         .child(
             record_anchor(
                 row()
@@ -652,15 +646,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .w(meter_col_w)
         .items_center()
         .gap(3.0)
-        .child(meter_readout(theme, s.client.telemetry.output.peak_db, meter_col_w))
-        .child(level_meter(
-            "ctrl/out-meter",
-            theme,
-            &s.assets,
-            s.client.telemetry.output.peak_db,
-            s.client.telemetry.output.clipped,
-            58.0,
-        ))
+        .child(meter_readout("ctrl/out-readout", theme, s, |t| t.output, meter_col_w))
+        .child(level_meter("ctrl/out-meter", theme, s, |t| t.output, 58.0))
         .child(
             row()
                 .center_y()
@@ -924,16 +911,29 @@ where
 
 /// The peak readout over a control-bar meter (`-∞ dB` in silence).
 /// Fixed-width box so live telemetry changes never shift the control bar layout.
-fn meter_readout(theme: &Theme, peak_db: f64, width: f32) -> El {
-    let label = if !peak_db.is_finite() || peak_db <= -90.0 {
-        "-∞ dB".to_string()
-    } else {
-        format!("{peak_db:.1} dB")
-    };
-    el().w(width)
+fn meter_readout(
+    key: &str,
+    theme: &Theme,
+    s: &AppState,
+    pick: fn(&TelemetryState) -> LevelReading,
+    width: f32,
+) -> El {
+    let label = s.live_levels.text(key, &s.client.telemetry, move |t| {
+        let peak_db = pick(t).peak_db;
+        if !peak_db.is_finite() || peak_db <= -90.0 {
+            "-∞ dB".to_string()
+        } else {
+            format!("{peak_db:.1} dB")
+        }
+    });
+    text(&*label.get())
+        .key(key)
+        .w(width)
         .h(13.0)
-        .center()
-        .child(text(label).font(theme.ui_font(9.5, 500.0)).color(theme.text_secondary()))
+        .align(Align::Center)
+        .font(theme.ui_font(9.5, 500.0))
+        .color(theme.text_secondary())
+        .live_text(&label)
 }
 
 /// Compact Controls popover sheet (opened by the `CONTROLS` button in compact mode).
@@ -1894,7 +1894,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .raw_input_peak_hold
         .filter(|(_, t)| t.elapsed().as_secs_f64() < 10.0)
         .map(|(p, _)| p)
-        .unwrap_or(s.client.telemetry.input.peak_db);
+        .unwrap_or(s.levels().input.peak_db);
     let peak_row = row()
         .w_full()
         .px(10.0)
@@ -2924,7 +2924,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(6.0)
                 .child(text("Input Calibration").font(theme.title_font(13.0)).color(theme.modal_text()))
                 .child(spacer())
-                .child(text(format!("Peak {:.1} dBFS", s.client.telemetry.input.peak_db)).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_secondary())),
+                .child(text(format!("Peak {:.1} dBFS", s.levels().input.peak_db)).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_secondary())),
         );
     if pickup_enabled {
         card = card.child(
@@ -3550,8 +3550,8 @@ fn output_status_shows_loudness(items: &[String]) -> bool {
 
 /// Output DSP Status flyout (`outputStatus.ts` + `dspStatusReadout.ts` — customisable tiles).
 pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
-    let o = &s.client.telemetry.output;
-    let dp = &s.client.ext.dsp_perf;
+    let o = &s.levels().output;
+    let dp = s.dsp_perf();
     let l = &dp.output_loudness;
     let lat_ms = if dp.sample_rate > 0.0 {
         (dp.total_latency_samples as f64 / dp.sample_rate) * 1000.0
