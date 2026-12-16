@@ -1437,7 +1437,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 el().w_full()
                     .py(32.0)
                     .center()
-                    .child(text("Searching TONE3000…").font(theme.ui_font(12.0, 500.0)).color(theme.modal_text_muted())),
+                    .child(text("Searching Tone3000…").font(theme.ui_font(12.0, 500.0)).color(theme.modal_text_muted())),
             );
         } else if !s.client.ext.t3k_error.is_empty() {
             rows = rows.child(
@@ -1452,7 +1452,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 el().w_full()
                     .py(32.0)
                     .center()
-                    .child(text("No TONE3000 tones found. Try a different search or filter.").font(theme.ui_font(12.0, 500.0)).color(theme.modal_text_muted())),
+                    .child(text("No Tone3000 tones found. Try a different search or filter.").font(theme.ui_font(12.0, 500.0)).color(theme.modal_text_muted())),
             );
         } else {
             for tone in &s.client.ext.t3k_tones {
@@ -2078,7 +2078,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                         .label("Search resources")
                         .placeholder(
                             if active_tab == 2 {
-                                "Search TONE3000 tones…"
+                                "Search Tone3000 tones…"
                             } else {
                                 "Search models / IRs…"
                             },
@@ -2151,7 +2151,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             if active_tab == 2 { ButtonLook::Active } else { ButtonLook::Edged },
             Some("ui-globe"),
-            Some("TONE3000"),
+            Some("Tone3000"),
             None,
             26.0,
             10.5,
@@ -2549,7 +2549,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 let sort = s.rp_t3k_sort.clone();
                 s.rp_t3k_sig.clear();
                 s.proto.fetch_tone3000(&mut s.client, mode, &q, &sort, &cat);
-            }).help("Refresh TONE3000 results"))
+            }).help("Refresh Tone3000 results"))
     } else {
         el()
     };
@@ -2562,7 +2562,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             .pt(4.0)
             .center_y()
             .gap(8.0)
-            .child(text("Powered by TONE3000").font(theme.ui_font(9.5, 500.0)).color(theme.modal_text_muted()))
+            .child(text("Powered by Tone3000").font(theme.ui_font(9.5, 500.0)).color(theme.modal_text_muted()))
             .child(spacer())
             .child(skinned_button("rp-t3k/prev-pg", theme, &s.assets, ButtonLook::Edged, Some("ui-chevron-left"), Some("Prev"), None, 24.0, 10.0, cur_p <= 1, |s| {
                 if s.client.ext.t3k_page > 1 {

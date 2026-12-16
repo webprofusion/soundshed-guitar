@@ -3559,13 +3559,13 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         if status >= 200 && status < 300 {
             if state.ext.t3k_favorites_ids.contains(tid) {
                 state.ext.t3k_favorites_ids.remove(tid);
-                state.set_toast("Removed from TONE3000 favourites".to_string());
+                state.set_toast("Removed from Tone3000 favourites".to_string());
             } else {
                 state.ext.t3k_favorites_ids.insert(tid.to_string());
-                state.set_toast("Added to TONE3000 favourites".to_string());
+                state.set_toast("Added to Tone3000 favourites".to_string());
             }
         } else {
-            state.set_toast(format!("Could not update TONE3000 favourite (HTTP {status})"));
+            state.set_toast(format!("Could not update Tone3000 favourite (HTTP {status})"));
         }
         return true;
     }
@@ -5515,7 +5515,7 @@ impl ProtocolClient {
             let token = state.ext.setting_str("tone3000.oauthAccessToken", "");
             if token.is_empty() {
                 state.ext.t3k_loading = false;
-                state.ext.t3k_error = "Sign in with TONE3000 in Settings -> General to view favourites.".to_string();
+                state.ext.t3k_error = "Sign in with Tone3000 in Settings -> General to view favourites.".to_string();
                 return;
             }
             let url = format!("{TONE3000_OFFICIAL_API}/tones/favorited?page={page}&page_size=25");
@@ -5640,7 +5640,7 @@ impl ProtocolClient {
     pub fn toggle_tone3000_favorite(&self, state: &mut ClientState, tone_id: &str) {
         let token = state.ext.setting_str("tone3000.oauthAccessToken", "");
         if token.is_empty() {
-            state.set_toast("Sign in with TONE3000 in Settings -> General to favourite tones".to_string());
+            state.set_toast("Sign in with Tone3000 in Settings -> General to favourite tones".to_string());
             return;
         }
         let currently_fav = state.ext.t3k_favorites_ids.contains(tone_id);

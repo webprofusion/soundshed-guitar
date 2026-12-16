@@ -89,7 +89,7 @@ fn creator_label(tone: &Tone3000Tone) -> String {
     } else if !tone.creator.trim().is_empty() {
         tone.creator.clone()
     } else {
-        "TONE3000".to_string()
+        "Tone3000".to_string()
     }
 }
 
@@ -311,7 +311,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                     }
                 }
             })
-            .help("Refresh TONE3000 results"),
+            .help("Refresh Tone3000 results"),
         )
         .child(
             row()
@@ -324,7 +324,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                 .hover_fill(set_alpha(theme.text(), 0.05))
                 .cursor(Cursor::Pointer)
                 .on_press(|s: &mut AppState| s.proto.open_url("https://www.tone3000.com"))
-                .child(text("Powered by TONE3000").font(theme.ui_font(10.0, 600.0)).color(theme.text_muted()))
+                .child(text("Powered by Tone3000").font(theme.ui_font(10.0, 600.0)).color(theme.text_muted()))
                 .child(icon_el(&s.assets, "ui-external", 10.0, theme.text_muted())),
         );
 
@@ -357,7 +357,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             .padding(24.0)
             .center()
             .gap(8.0)
-            .child(text("Discovering popular TONE3000 captures…").font(theme.ui_font(13.0, 500.0)).color(theme.text_muted()));
+            .child(text("Discovering popular Tone3000 captures…").font(theme.ui_font(13.0, 500.0)).color(theme.text_muted()));
     }
 
     if !s.client.ext.t3k_discover_error.is_empty() && trending.is_empty() {
@@ -369,7 +369,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             .items_center()
             .justify_center()
             .gap(10.0)
-            .child(text(format!("Could not load TONE3000 Discover: {}", s.client.ext.t3k_discover_error)).font(theme.ui_font(12.5, 600.0)).color(theme.warning()))
+            .child(text(format!("Could not load Tone3000 Discover: {}", s.client.ext.t3k_discover_error)).font(theme.ui_font(12.5, 600.0)).color(theme.warning()))
             .child(skinned_button("t3k/disc-retry", theme, &s.assets, ButtonLook::Primary, Some("ui-refresh"), Some("Retry"), None, 30.0, 11.5, false, |s| {
                 s.proto.fetch_tone3000_discover(&mut s.client, true);
             }));
@@ -384,7 +384,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             .items_center()
             .justify_center()
             .gap(10.0)
-            .child(text("Discover trending NAM captures, IRs, and top creators on TONE3000.").font(theme.ui_font(12.5, 500.0)).color(theme.text_secondary()))
+            .child(text("Discover trending NAM captures, IRs, and top creators on Tone3000.").font(theme.ui_font(12.5, 500.0)).color(theme.text_secondary()))
             .child(skinned_button("t3k/disc-load", theme, &s.assets, ButtonLook::Primary, None, Some("Load Discover"), None, 30.0, 11.5, false, |s| {
                 s.proto.fetch_tone3000_discover(&mut s.client, true);
             }));
@@ -742,7 +742,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                     .min_w(0.0)
                     .gap(2.0)
                     .child(text("Creators").font(theme.title_font(15.0)).color(theme.text()))
-                    .child(text("Who is behind the most downloaded captures on TONE3000. Choose one to see everything they share.").font(theme.ui_font(11.0, 400.0)).color(theme.text_muted())),
+                    .child(text("Who is behind the most downloaded captures on Tone3000. Choose one to see everything they share.").font(theme.ui_font(11.0, 400.0)).color(theme.text_muted())),
             )
             .child(if visible_creators.len() > per_page {
                 row()
@@ -950,7 +950,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                     .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
                     .child(
                         text_input(&s.tones_t3k_search, theme.ui_font(11.5, 400.0))
-                            .label("Search TONE3000")
+                            .label("Search Tone3000")
                             .placeholder("Search amps, pedals, IRs, gear…", theme.text_muted())
                             .color(theme.text())
                             .grow(1.0)
@@ -1020,7 +1020,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
 
     let mut content = col().w_full().gap(10.0);
     if s.client.ext.t3k_loading {
-        content = content.child(el().w_full().py(40.0).center().child(text("Loading TONE3000 captures…").font(theme.ui_font(12.5, 500.0)).color(theme.text_muted())));
+        content = content.child(el().w_full().py(40.0).center().child(text("Loading Tone3000 captures…").font(theme.ui_font(12.5, 500.0)).color(theme.text_muted())));
     } else if !s.client.ext.t3k_error.is_empty() {
         content = content.child(
             col()
@@ -1030,8 +1030,8 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                 .radius(8.0)
                 .fill(theme.card())
                 .border(1.0, theme.warning())
-                .child(text(format!("TONE3000 notice: {}", s.client.ext.t3k_error)).font(theme.ui_font(12.0, 600.0)).color(theme.warning()))
-                .child(text("Sign in with TONE3000 in Settings → General or retry search.").font(theme.ui_font(11.0, 400.0)).color(theme.text_muted())),
+                .child(text(format!("Tone3000 notice: {}", s.client.ext.t3k_error)).font(theme.ui_font(12.0, 600.0)).color(theme.warning()))
+                .child(text("Sign in with Tone3000 in Settings → General or retry search.").font(theme.ui_font(11.0, 400.0)).color(theme.text_muted())),
         );
     } else if s.client.ext.t3k_tones.is_empty() {
         content = content.child(
@@ -1041,7 +1041,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                 .items_center()
                 .gap(10.0)
                 .child(text(if favorites_mode {
-                    "No favourited tones found on your TONE3000 account."
+                    "No favourited tones found on your Tone3000 account."
                 } else {
                     "No captures matched this search."
                 }).font(theme.ui_font(12.5, 500.0)).color(theme.text_secondary()))
@@ -1667,7 +1667,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                         imported += 1;
                     }
                 }
-                s.client.set_toast(format!("Queued {imported} TONE3000 import{}…", if imported == 1 { "" } else { "s" }));
+                s.client.set_toast(format!("Queued {imported} Tone3000 import{}…", if imported == 1 { "" } else { "s" }));
             },
         ));
     if !is_ir && tone.models.len() > 1 {
@@ -1899,7 +1899,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
     if tone.models.is_empty() {
         models_list = models_list.child(
             text(if s.client.ext.t3k_models_loading_for == tone.id {
-                "Loading models from TONE3000…"
+                "Loading models from Tone3000…"
             } else {
                 "This tone has no downloadable models."
             })

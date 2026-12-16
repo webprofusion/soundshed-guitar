@@ -51,5 +51,10 @@ enum class Feature
 /// The app setting's key, "features.<key>.enabled".
 [[nodiscard]] const char* FeatureSettingKey(Feature feature);
 [[nodiscard]] bool FeatureDefault(Feature feature);
+
+/// The single switch that came before the feature switches.
+inline constexpr const char* kLegacyAdvancedOptionsSetting = "ui.advancedOptionsEnabled";
+/// Whether a feature with no setting of its own reads as that switch, as the web UI's legacyAdvanced.
+[[nodiscard]] bool FeatureFollowsLegacyAdvanced(Feature feature);
 [[nodiscard]] bool IsFeatureEnabled(const ClientState& state, Feature feature);
 } // namespace guitarfx::uiclient

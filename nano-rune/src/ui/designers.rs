@@ -909,7 +909,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     })
                 })
                 .child(if s.client.ext.feature_enabled("tone3000") {
-                    skinned_button("be/t3k", theme, &s.assets, ButtonLook::Edged, Some("ui-search"), Some("TONE3000…"), None, 26.0, 9.5, false, |s| {
+                    skinned_button("be/t3k", theme, &s.assets, ButtonLook::Edged, Some("ui-search"), Some("Tone3000…"), None, 26.0, 9.5, false, |s| {
                         s.blend_editor_open = false;
                         s.page = Page::Tones;
                         s.tones_tab = 2;

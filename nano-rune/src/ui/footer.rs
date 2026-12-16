@@ -814,7 +814,7 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .map(|&r| (r as u32, crate::assets::SharedUiConfig::format_sample_rate(r)))
         .collect();
     let sr_cur = rates.iter().position(|(r, _)| s.client.demo_render_sample_rate as u32 == *r);
-    let cur_lbl = sr_cur.map(|i| rates[i].1.clone()).unwrap_or_else(|| "Auto".to_string());
+    let cur_lbl = sr_cur.map(|i| rates[i].1.clone()).unwrap_or_else(|| crate::assets::SharedUiConfig::format_sample_rate(0));
     let rate_vals: Vec<u32> = rates.iter().map(|(r, _)| *r).collect();
     let sr_row = dropdown(
         "demo-menu/sr",

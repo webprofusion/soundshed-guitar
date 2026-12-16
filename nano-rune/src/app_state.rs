@@ -1334,13 +1334,13 @@ impl AppState {
                 list.push(format!("• and {} more", n - 6));
             }
             let msg = format!(
-                "{} that {} no longer in your library:\n\n{}\n\nDownload {} again from TONE3000?",
-                if n == 1 { "This tone uses a TONE3000 model".to_string() } else { format!("This tone uses {n} TONE3000 models") },
+                "{} that {} no longer in your library:\n\n{}\n\nDownload {} again from Tone3000?",
+                if n == 1 { "This tone uses a Tone3000 model".to_string() } else { format!("This tone uses {n} Tone3000 models") },
                 if n == 1 { "is" } else { "are" },
                 list.join("\n"),
                 if n == 1 { "it" } else { "them" },
             );
-            self.ask_confirm("Missing TONE3000 models", msg, "Download", ConfirmAction::DownloadMissingModels(fetchable));
+            self.ask_confirm("Missing Tone3000 models", msg, "Download", ConfirmAction::DownloadMissingModels(fetchable));
         }
         true
     }

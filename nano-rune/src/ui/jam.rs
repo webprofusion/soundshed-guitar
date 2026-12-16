@@ -18,6 +18,9 @@ fn fmt_mm_ss(sec: f64) -> String {
     format!("{}:{:02}", total / 60, total % 60)
 }
 
+/// The Practice Tool volume fader's top, 150%, as `practiceTool/faders.ts` and `PracticeTool.cpp`.
+const PRACTICE_VOLUME_MAX: f64 = 1.5;
+
 const CHROMATIC: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
@@ -2197,14 +2200,14 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         .iter()
                         .find(|(r, _)| *r == cur_sr)
                         .map(|(_, l)| l.clone())
-                        .unwrap_or_else(|| "Export: Auto".to_string());
+                        .unwrap_or_else(|| "Export: Device rate".to_string());
                     let sr_vals: Vec<i32> = sr_opts.iter().map(|(r, _)| *r).collect();
                     dropdown(
                         "riff/exp-sr",
                         s,
                         theme,
                         &cur_lbl,
-                        Some(134.0),
+                        Some(156.0),
                         28.0,
                         sr_opts.iter().map(|(r, l)| DropdownItem::new(l.clone(), *r == cur_sr)).collect(),
                         move |s, i| {
@@ -3214,8 +3217,8 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     .child(text(format!("{} / {}", fmt_mm_ss(pt.position_sec), fmt_mm_ss(pt.duration_sec))).font(theme.ui_font(11.0, 600.0)).color(theme.text_secondary()))
                     .child(spacer())
                     .child(text("VOL").font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
-                    .child(h_slider("pt/vol", theme, 74.0, (pt.gain / 2.0).clamp(0.0, 1.0) as f32, 0.5, |s, n| {
-                        let g = (n as f64) * 2.0;
+                    .child(h_slider("pt/vol", theme, 74.0, (pt.gain / PRACTICE_VOLUME_MAX).clamp(0.0, 1.0) as f32, (1.0 / PRACTICE_VOLUME_MAX) as f32, |s, n| {
+                        let g = (n as f64) * PRACTICE_VOLUME_MAX;
                         s.client.ext.practice.gain = g;
                         s.proto.set_practice_tool_gain(g);
                     }))

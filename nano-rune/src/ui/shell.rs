@@ -1035,7 +1035,7 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
             s.chain_mixer_view = !s.chain_mixer_view;
         }),
         ("PAGE", "Go to Play / Signal Chain", "Main rig", |s| s.page = Page::Chain),
-        ("PAGE", "Go to Tones (Community, Presets, TONE3000, Library)", "Browse", |s| s.page = Page::Tones),
+        ("PAGE", "Go to Tones (Community, Presets, Tone3000, Library)", "Browse", |s| s.page = Page::Tones),
         ("PAGE", "Go to Jam (Scale Guide, Riffs, Practice Tool)", "Practice", |s| s.page = Page::Jam),
         ("PAGE", "Go to Setlist / Performance Pads", "Stage view", |s| s.page = Page::Setlist),
         ("PAGE", "Go to Settings", "Ctrl+,", |s| {

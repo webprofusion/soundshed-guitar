@@ -413,7 +413,7 @@ impl SharedUiConfig {
 
     pub fn format_sample_rate(sr: i32) -> String {
         match sr {
-            0 => "Auto".to_string(),
+            0 => "Device rate".to_string(),
             44100 => "44.1 kHz".to_string(),
             48000 => "48 kHz".to_string(),
             88200 => "88.2 kHz".to_string(),

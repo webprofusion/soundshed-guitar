@@ -204,15 +204,43 @@ bool FeatureDefault(Feature feature)
     }
 }
 
+bool FeatureFollowsLegacyAdvanced(Feature feature)
+{
+    switch (feature)
+    {
+    case Feature::ExperimentalEffects:
+    case Feature::CustomEffects:
+    case Feature::CompositeEffects:
+    case Feature::EffectLayouts:
+    case Feature::ResourceCleanup:
+    case Feature::FactoryPresetArchives:
+    case Feature::DebugStateCapture:
+    case Feature::EffectsPerformancePads:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool IsFeatureEnabled(const ClientState& state, Feature feature)
 {
     const auto it = state.appSettings.find(FeatureSettingKey(feature));
 
-    if (it == state.appSettings.end() || !it->is_boolean())
+    if (it != state.appSettings.end() && it->is_boolean())
     {
-        return FeatureDefault(feature);
+        return it->get<bool>();
     }
 
-    return it->get<bool>();
+    if (FeatureFollowsLegacyAdvanced(feature))
+    {
+        const auto legacy = state.appSettings.find(kLegacyAdvancedOptionsSetting);
+
+        if (legacy != state.appSettings.end() && legacy->is_boolean())
+        {
+            return legacy->get<bool>();
+        }
+    }
+
+    return FeatureDefault(feature);
 }
 } // namespace guitarfx::uiclient

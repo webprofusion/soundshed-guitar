@@ -164,7 +164,7 @@ where
                 .min_w(0.0)
                 .gap(2.0)
                 .child(text(label).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-                .child(text(hint).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted())),
+                .child(text(hint).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted()).wrap().w_full()),
         )
         .child(toggle_switch(key, theme, checked, true, on_toggle))
 }
@@ -232,8 +232,8 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                     .grow(1.0)
                                     .min_w(0.0)
                                     .gap(2.0)
-                                    .child(text(if oauth.status == "connected" { format!("Connected as {}", oauth.username) } else if oauth.status == "pending" { "Waiting for browser authorization…".to_string() } else { "Not connected to TONE3000".to_string() }).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-                                    .child(text(if !oauth.error.is_empty() { oauth.error.as_str() } else { "Sign in to sync your TONE3000 favourites and download directly into your library." }).font(theme.ui_font(10.0, 400.0)).color(if !oauth.error.is_empty() { theme.error() } else { theme.text_muted() })),
+                                    .child(text(if oauth.status == "connected" { format!("Connected as {}", oauth.username) } else if oauth.status == "pending" { "Waiting for browser authorization…".to_string() } else { "Not connected to Tone3000".to_string() }).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
+                                    .child(text(if !oauth.error.is_empty() { oauth.error.as_str() } else { "Sign in to sync your Tone3000 favourites and download directly into your library." }).font(theme.ui_font(10.0, 400.0)).color(if !oauth.error.is_empty() { theme.error() } else { theme.text_muted() })),
                             )
                             .child(if oauth.status == "connected" {
                                 row()
@@ -250,7 +250,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                     s.proto.send("cancelTone3000OAuth", json!({}));
                                 })
                             } else {
-                                skinned_button("set/t3k-in", theme, &s.assets, ButtonLook::Primary, None, Some("Connect TONE3000"), None, 28.0, 11.0, false, |s| {
+                                skinned_button("set/t3k-in", theme, &s.assets, ButtonLook::Primary, None, Some("Connect Tone3000"), None, 28.0, 11.0, false, |s| {
                                     s.proto.send("startTone3000OAuth", json!({}));
                                 })
                             }),
@@ -1237,7 +1237,6 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
             let nam_cal = s.client.ext.setting_bool("audio.nam.autoInputCalibration", true);
             let tail_bars = s.client.ext.setting_f64("audio.presetSwitch.tailBars", 2.0).round() as i32;
             let ceil_db = s.client.ext.setting_f64("audio.dsp.outputProtectionCeilingDbfs", -1.0);
-            let nominal_db = s.client.ext.setting_f64("audio.dsp.nominalOperatingLevelDbfs", -18.0);
             let iface_dbu = s.client.ext.setting_f64("audio.nam.interfaceCalibrationLevelDbu", 12.0);
 
             let mut tails_row = row().gap(6.0).center_y();
@@ -1281,32 +1280,6 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                             .child(skinned_button("set/ceil-up5", theme, &s.assets, ButtonLook::Edged, None, Some("+0.5"), None, 24.0, 10.0, false, move |s| {
                                 let v = ((ceil_db + 0.5).clamp(-6.0, 0.0) * 10.0).round() / 10.0;
                                 s.proto.set_app_setting(&mut s.client, "audio.dsp.outputProtectionCeilingDbfs", json!(v));
-                            })),
-                    )
-                    .child(
-                        row()
-                            .w_full()
-                            .center_y()
-                            .gap(6.0)
-                            .child(
-                                col().grow(1.0).min_w(0.0).gap(2.0)
-                                    .child(text("Nominal Operating Level").font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-                                    .child(text("Internal reference target for input levelling and preset calibration (default -18 dBFS).").font(theme.ui_font(10.0, 400.0)).color(theme.text_muted())),
-                            )
-                            .child(skinned_button("set/nom-dn", theme, &s.assets, ButtonLook::Edged, None, Some("-1"), None, 24.0, 10.0, false, move |s| {
-                                let v = (nominal_db - 1.0).clamp(-24.0, -6.0).round();
-                                s.proto.set_app_setting(&mut s.client, "audio.dsp.nominalOperatingLevelDbfs", json!(v));
-                            }))
-                            .child(text(format!("{nominal_db:.0} dBFS")).font(theme.ui_font(11.0, 600.0)).color(theme.text()).w(58.0))
-                            .child(skinned_button("set/nom-up", theme, &s.assets, ButtonLook::Edged, None, Some("+1"), None, 24.0, 10.0, false, move |s| {
-                                let v = (nominal_db + 1.0).clamp(-24.0, -6.0).round();
-                                s.proto.set_app_setting(&mut s.client, "audio.dsp.nominalOperatingLevelDbfs", json!(v));
-                            }))
-                            .child(skinned_button("set/nom-18", theme, &s.assets, if (nominal_db + 18.0).abs() < 0.5 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("-18"), None, 24.0, 10.0, false, |s| {
-                                s.proto.set_app_setting(&mut s.client, "audio.dsp.nominalOperatingLevelDbfs", json!(-18.0));
-                            }))
-                            .child(skinned_button("set/nom-12", theme, &s.assets, if (nominal_db + 12.0).abs() < 0.5 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("-12"), None, 24.0, 10.0, false, |s| {
-                                s.proto.set_app_setting(&mut s.client, "audio.dsp.nominalOperatingLevelDbfs", json!(-12.0));
                             })),
                     )
                     .child(setting_toggle_row("set/mono-full", "Full Level on Mono Outputs", "Preserve unity level when folding stereo to mono.", mono_full, theme, move |s| {
@@ -1579,29 +1552,29 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
     } else {
         // All 21 canonical features split into Core (11) & Power (10) using `features.<id>.enabled`
         let core_flags: [(&str, &str, &str); 11] = [
-            ("features.factoryPresetPacks.enabled", "Factory Preset Packs", "Include built-in factory preset packs in the preset library."),
-            ("features.tone3000.enabled", "TONE3000 Browser", "Browse and import neural amp/pedal captures directly from TONE3000."),
-            ("features.resourceLibrary.enabled", "Resource Library", "Dedicated Models & IRs library browser."),
-            ("features.blendTools.enabled", "NAM Blend Tools", "Create and edit multi-model NAM blends."),
-            ("features.riffLibrary.enabled", "Riff Library", "Record, manage, and audition DI guitar riffs."),
-            ("features.toneSharing.enabled", "Community Tone Sharing", "Browse, preview, and publish community presets and packs."),
-            ("features.jam.enabled", "Jam Panel", "Backing tracks, Scale Guide fretboard, Riff Library, and Practice Tool."),
-            ("features.practiceTool.enabled", "Practice Tool", "Slow down, pitch shift, and loop backing audio tracks."),
-            ("features.practiceStems.enabled", "6-Stem AI Separation", "Split practice tracks into Guitar, Drums, Bass, Vocals, Piano, and Other stems."),
-            ("features.multiRig.enabled", "Multi-Rig Mixer", "Layer and blend multiple complete guitar rigs in parallel."),
-            ("features.looper.enabled", "Live Looper", "Docked multi-layer live performance looper with re-amping."),
+            ("features.factoryPresetPacks.enabled", "Factory Preset Packs", "Shows factory presets in the preset chooser. Switch off to hide them without deleting packs or changing the preset currently playing."),
+            ("features.tone3000.enabled", "Tone3000 Integration", "Shows Tone3000 browsing and account controls."),
+            ("features.resourceLibrary.enabled", "Resource Library", "Shows the local model and IR library management tools."),
+            ("features.blendTools.enabled", "Blend Tools", "Enables tone-group blend creation and the blend manager."),
+            ("features.riffLibrary.enabled", "Riff Library", "Shows riff capture, import, and take management workflows."),
+            ("features.toneSharing.enabled", "Tone Sharing", "Shows the tone-sharing panel and publishing workflows."),
+            ("features.jam.enabled", "Jam Panel", "Shows backing-track search and the floating jam player."),
+            ("features.practiceTool.enabled", "Practice Tool", "Shows the Jam panel's local backing-track player with tempo/pitch control and named loop sections."),
+            ("features.practiceStems.enabled", "Practice Stems & Smart Metronome", "Split Practice Tool backing tracks into 6 mixable stems (Drums, Bass, Guitar, Piano, Vocals, Other) using a local neural model (~55 MB one-time download) and sync the app metronome and tempo-aware effects to the track's detected BPM and time signature."),
+            ("features.multiRig.enabled", "Multi-Rig Mixer", "Run two or more presets at once, balance them in the signal path's Mix tab, and save the combination as a Multi-Rig preset. Adds the Add to Mixer action and the Multi-Rig tab in the preset library."),
+            ("features.looper.enabled", "Looper", "Standalone: a phrase looper docked above the footer. Record a loop, layer overdubs on it, and mix, mute or remove each layer. Each layer keeps the tone it was played with. Adds a Loop button to the footer."),
         ];
         let power_flags: [(&str, &str, &str); 10] = [
-            ("features.toneBuilder.enabled", "Tone Builder", "Guided tone creation helpers."),
-            ("features.experimentalEffects.enabled", "Experimental Effects", "Show experimental DSP effects in the FX library."),
-            ("features.pickupMatch.enabled", "Pickup Match", "Guitar pickup tone matching effect and global stage."),
-            ("features.customEffects.enabled", "Custom Effects (WASM)", "Load user WebAssembly DSP effects."),
-            ("features.compositeEffects.enabled", "Composite Effects", "Save and reuse multi-node signal-chain subgraphs as single effects."),
-            ("features.effectLayouts.enabled", "Custom Effect Layouts", "Enable visual skin layouts and the layout designer."),
-            ("features.resourceCleanup.enabled", "Resource Cleanup", "Find and clean up unused or missing model/IR files."),
-            ("features.factoryPresetArchives.enabled", "Factory Preset Archives", "Manage factory preset archive loading and effect preset bundling."),
-            ("features.debugStateCapture.enabled", "Debug State Capture", "Enable engine state snapshot capture in the footer."),
-            ("features.effectsPerformancePads.enabled", "Effects Performance Pads", "Allow toggling individual effects from the Performance Pads view."),
+            ("features.toneBuilder.enabled", "AI Tone Builder", "Adds a Tone Builder button to Tone Sharing: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone."),
+            ("features.experimentalEffects.enabled", "Experimental Effects", "Shows experimental work-in-progress effects in the FX library. These effects may change or be removed over time."),
+            ("features.pickupMatch.enabled", "Pickup Match", "Experimental: makes your guitar's pickup sound like another, a single coil like a humbucker or the other way round, ahead of every preset. Adds a Pickup Match tab to the input meter's flyout (the chevron under the meter). While this is off, Pickup Match is off too."),
+            ("features.customEffects.enabled", "Custom Effects", "Enables the Custom Effect generator, saved custom-effect entries, and node-level designer actions."),
+            ("features.compositeEffects.enabled", "Composite Effects", "Shows composite effect authoring in Settings → Collections."),
+            ("features.effectLayouts.enabled", "Effect Layout Editor", "Shows custom effect layout editing controls and the layout manager."),
+            ("features.resourceCleanup.enabled", "Resource Cleanup Tools", "Enables bulk cleanup of unused imported NAM and IR resources."),
+            ("features.factoryPresetArchives.enabled", "Factory Preset Archive Tools", "Enables factory preset archive authoring controls used during development."),
+            ("features.debugStateCapture.enabled", "Capture Debug State", "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection."),
+            ("features.effectsPerformancePads.enabled", "Effects Performance Pads", "Enables experimental Performance Pad assignments for toggling individual effects. These controls may change or be removed over time."),
         ];
 
         let mut core_col = col().w_full().gap(10.0);
@@ -1611,7 +1584,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             let fid = k.trim_start_matches("features.").trim_end_matches(".enabled");
             let on = s.client.ext.feature_enabled(fid);
             let eff_hint = if fid == "resourceLibrary" && blends_on {
-                "Dedicated Models & IRs library browser (required while NAM Blend Tools is enabled)."
+                "Shows the local model and IR library management tools. Blend Tools needs it."
             } else {
                 hint
             };
@@ -2222,7 +2195,7 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
                 .gap(6.0)
                 .child(link_row("help/site", "Soundshed Guitar Website", "https://guitar.soundshed.com"))
                 .child(link_row("help/docs", "User Guide & Documentation", "https://github.com/webprofusion/soundshed-guitar"))
-                .child(link_row("help/t3k", "TONE3000 Neural Capture Community", "https://www.tone3000.com"))
+                .child(link_row("help/t3k", "Tone3000 Neural Capture Community", "https://www.tone3000.com"))
                 .child(link_row("help/issues", "Report an Issue on GitHub", "https://github.com/webprofusion/soundshed-guitar/issues")),
         ))
         .child(section_card(

@@ -166,8 +166,8 @@ export const SHARED_PRACTICE_FADER_SPECS = {
   },
   "speed": {
     "label": "Speed",
-    "min": 0.5,
-    "max": 1.5,
+    "min": 0.25,
+    "max": 2,
     "default": 1
   },
   "pitch": {

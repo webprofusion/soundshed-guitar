@@ -1496,6 +1496,13 @@ void TestFeatureFlagsAndFxMarks()
     Expect(!IsFeatureEnabled(state, Feature::ToneSharing) && IsFeatureEnabled(state, Feature::PickupMatch),
            "set, it reads as set");
 
+    state.appSettings[kLegacyAdvancedOptionsSetting] = true;
+    Expect(IsFeatureEnabled(state, Feature::CompositeEffects) && !IsFeatureEnabled(state, Feature::ToneBuilder),
+           "unset, a feature from the old advanced options reads as that switch, and a newer one as its default");
+    state.appSettings["features.compositeEffects.enabled"] = false;
+    Expect(!IsFeatureEnabled(state, Feature::CompositeEffects), "its own setting wins over the old switch");
+    state.appSettings.erase(kLegacyAdvancedOptionsSetting);
+
     Expect(FxItemKey("amp_nam") == "amp_nam||", "a plain effect's key, as fxItemKey makes it");
     state.uiSettings["fxFavorites"] = nlohmann::json::array({"a||", 3, "a||", "", "b||"});
     Expect(FxFavoriteKeys(state) == std::vector<std::string>{"a||", "b||"}, "strings only, each once, in order");

@@ -27,6 +27,20 @@ void TestEnableAllocatesAndReports(Session& s)
     Check(state["settings"].value("maxSeconds", 0) == 30, "the state carries the settings");
 }
 
+// The arm threshold takes the whole range the UIs offer (looperLimits in core/ui/data/ui-shared.json).
+void TestArmThresholdRange(Session& s)
+{
+    const auto settle = [&s](double db) {
+        s.Send({{"type", "setLooper"}, {"armThresholdDb", db}});
+        s.Run(0.05);
+        return s.State()["settings"].value("armThresholdDb", 0.0);
+    };
+    Check(settle(-12.0) == -12.0, "the loudest threshold the UIs offer is kept");
+    Check(settle(0.0) == -12.0, "above it is clamped");
+    Check(settle(-80.0) == -80.0, "the quietest is kept");
+    Check(settle(-50.0) == -50.0, "back to the default");
+}
+
 void TestRecordAndStackLayers(Session& s)
 {
     s.playing = true;
@@ -133,6 +147,7 @@ bool Run(const fs::path& sandbox)
     Session session{host, controller};
 
     TestEnableAllocatesAndReports(session);
+    TestArmThresholdRange(session);
     TestRecordAndStackLayers(session);
     TestLayerEditsAndUndo(session);
     TestClearAndSwitchOff(session);

@@ -143,7 +143,7 @@ void ReadSettings(const nlohmann::json& source, LooperService::Settings& setting
     settings.bars = std::clamp(settings.bars, 1, 64);
     settings.countInBars = std::clamp(settings.countInBars, 0, 2);
     settings.armThresholdDb =
-        guitarfx::IsFinite(settings.armThresholdDb) ? std::clamp(settings.armThresholdDb, -80.0, -20.0) : -50.0;
+        guitarfx::IsFinite(settings.armThresholdDb) ? std::clamp(settings.armThresholdDb, -80.0, -12.0) : -50.0;
     settings.alignOffsetMs =
         guitarfx::IsFinite(settings.alignOffsetMs) ? std::clamp(settings.alignOffsetMs, -50.0, 50.0) : 0.0;
 }

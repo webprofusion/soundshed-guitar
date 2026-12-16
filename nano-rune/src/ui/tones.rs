@@ -4027,7 +4027,7 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .radius(6.0)
                 .fill(set_alpha(theme.info_col(), 0.12))
                 .border(1.0, set_alpha(theme.info_col(), 0.35))
-                .child(text("Tip: Connect TONE3000 in Settings if any presets in this pack reference TONE3000 captures.").font(theme.ui_font(10.0, 500.0)).color(theme.info_col()))
+                .child(text("Tip: Connect Tone3000 in Settings if any presets in this pack reference Tone3000 captures.").font(theme.ui_font(10.0, 500.0)).color(theme.info_col()))
         } else {
             el()
         })
