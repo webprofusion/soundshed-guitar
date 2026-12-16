@@ -66,7 +66,7 @@ export function libraryPickerControlsHtml(slot: LibraryPickerSlot): string {
   ].filter(Boolean).join(" ");
   const navButton = (direction: "prev" | "next", enabled: boolean) => {
     const title = direction === "prev" ? "Previous resource" : "Next resource";
-    return `<button type="button" class="preset-action-btn resource-nav-btn resource-nav-${direction}-btn" ${attrs} data-nav-direction="${direction}" title="${title}" aria-label="${title}"${enabled ? "" : " disabled"}>${renderIcon(direction === "prev" ? "arrow-left" : "arrow-right", "resource-nav-icon")}</button>`;
+    return `<button type="button" class="preset-action-btn resource-nav-btn resource-nav-${direction}-btn" ${attrs} data-nav-direction="${direction}" title="${title}" aria-label="${title}"${enabled ? "" : " disabled"}>${renderIcon(direction === "prev" ? "ui-prev" : "ui-next", "resource-nav-icon")}</button>`;
   };
   const filePath = slot.currentFilePath ?? "";
   return `
@@ -82,7 +82,7 @@ export function libraryPickerControlsHtml(slot: LibraryPickerSlot): string {
         aria-haspopup="dialog"
       >${renderResourcePickerLabelContent(slot.labelState)}</button>
       ${slot.navigation ? navButton("next", slot.navigation.canNext) : ""}
-      <button class="resource-clear-btn" ${attrs} title="Clear selected resource"${slot.hasCurrentSelection ? "" : " disabled"}>${renderIcon("close", "resource-clear-icon")}</button>
+      <button class="resource-clear-btn" ${attrs} title="Clear selected resource"${slot.hasCurrentSelection ? "" : " disabled"}>${renderIcon("ui-close", "resource-clear-icon")}</button>
     </div>
     ${filePath ? `<div class="resource-path-info" title="${escapeHtml(filePath)}">${escapeHtml(filePath)}</div>` : ""}
   `;

@@ -7,6 +7,7 @@
  */
 
 import { escapeHtml } from "../utils.js";
+import { uiIcon } from "../uiIcon.js";
 
 export interface GroupHeaderParts {
   /** What a click on the header toggles (`data-pack-key`). */
@@ -49,7 +50,7 @@ export function renderGroupHeader(parts: GroupHeaderParts): string {
         ${meta ? `<span class="resource-browser-pack-meta">${meta}</span>` : ""}
       </span>
       <span class="resource-browser-pack-expand" aria-hidden="true">
-        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        ${uiIcon("ui-caret", { size: 14 })}
       </span>
     </button>`;
 }

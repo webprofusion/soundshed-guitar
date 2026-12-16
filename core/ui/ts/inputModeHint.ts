@@ -7,6 +7,7 @@
  */
 import { inputModeIcon } from "./inputModeIcons.js";
 import { getUiZoom } from "./pointerDrag.js";
+import { uiIcon } from "./uiIcon.js";
 
 export type SuggestedMonoMode = "mono1" | "mono2";
 
@@ -29,8 +30,7 @@ const VIEWPORT_MARGIN = 8;
 const POPOVER_GAP = 6;
 
 const CLOSE_ICON =
-  '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" ' +
-  'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+  uiIcon("ui-close");
 
 let popoverEl: HTMLDivElement | null = null;
 let dismissTimer: ReturnType<typeof setTimeout> | null = null;

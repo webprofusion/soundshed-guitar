@@ -121,7 +121,7 @@ export function buildIrSlotListHtml(node: GraphNode, preset: Preset): string {
   const nodeId = escapeHtml(node.id);
   if (!listOpen) {
     return `<div class="ir-slot-list" data-node-id="${nodeId}">
-      <button type="button" class="ir-slot-list-toggle" aria-expanded="false" title="Show the IR list: drag an IR onto IR A or IR B" aria-label="Show IR list">${renderIcon("list", "ir-slot-list-toggle-icon")}</button>
+      <button type="button" class="ir-slot-list-toggle" aria-expanded="false" title="Show the IR list: drag an IR onto IR A or IR B" aria-label="Show IR list">${renderIcon("ui-list", "ir-slot-list-toggle-icon")}</button>
     </div>`;
   }
 
@@ -135,7 +135,7 @@ export function buildIrSlotListHtml(node: GraphNode, preset: Preset): string {
   return `<div class="ir-slot-list is-open" data-node-id="${nodeId}">
     <div class="ir-slot-list-header">
       <div class="ir-slot-list-sources" role="tablist" aria-label="Whose list">${sources}</div>
-      <button type="button" class="ir-slot-list-toggle is-close" aria-expanded="true" title="Hide the IR list" aria-label="Hide IR list">${renderIcon("close", "ir-slot-list-toggle-icon")}</button>
+      <button type="button" class="ir-slot-list-toggle is-close" aria-expanded="true" title="Hide the IR list" aria-label="Hide IR list">${renderIcon("ui-close", "ir-slot-list-toggle-icon")}</button>
     </div>
     <div class="ir-slot-list-title" title="${escapeHtml(listing.title)}">${escapeHtml(listing.title)} <span class="ir-slot-list-count">${listing.items.length}</span></div>
     <input type="search" class="ir-slot-list-search" placeholder="Filter" aria-label="Filter the IR list" value="${escapeHtml(state.query)}" />

@@ -29,11 +29,14 @@
  * the themes built on one, each theme's palette and then its skin.
  *
  * And the Help page's topics, from data/ui-shared.json: <!--#help-topics-->.
+ *
+ * And the icons, from images/icons/ui: <ssg-icon name="ui-save"></ssg-icon> (shared-icons.js).
  */
 
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { applyIcons } = require('./shared-icons.js');
 const { helpTopicsHtml } = require('./shared-help.js');
 const { loadThemes } = require('./themes-manifest.js');
 
@@ -204,7 +207,7 @@ function applyHelpTopics(html, doc = JSON.parse(fs.readFileSync(SHARED_DATA, 'ut
 function assembleHtml() {
   const inputPath = findTemplate();
   const template = fs.readFileSync(inputPath, 'utf8');
-  return { inputPath, template, html: applyCspScriptHashes(applyModulePreloads(applyThemeStylesheets(applyHelpTopics(processIncludes(template))))) };
+  return { inputPath, template, html: applyCspScriptHashes(applyModulePreloads(applyThemeStylesheets(applyIcons(applyHelpTopics(processIncludes(template)))))) };
 }
 
 function main() {

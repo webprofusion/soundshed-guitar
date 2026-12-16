@@ -11,54 +11,27 @@
           show only the words.
         -->
         <button class="nav-tab nav-rail-stage" type="button" data-compact-destination="chain" title="Signal chain">
-          <svg class="nav-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <rect x="2" y="9" width="5" height="6" rx="1.2" />
-            <rect x="9.5" y="7" width="5" height="10" rx="1.2" />
-            <rect x="17" y="9" width="5" height="6" rx="1.2" />
-            <path d="M7 12h2.5M14.5 12H17" />
-          </svg>
+          <ssg-icon name="ui-chain" class="nav-tab-icon"></ssg-icon>
           <span class="nav-tab-label">Chain</span>
         </button>
         <button class="nav-tab nav-rail-stage" type="button" data-compact-destination="detail" title="Effect controls">
-          <svg class="nav-tab-icon nav-tab-icon-effect" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <circle cx="12" cy="13.5" r="7" />
-            <path d="M12 13.5 16 9.5" />
-            <path d="M12 3v1.5M4.2 6.2l1.1 1.1M19.8 6.2l-1.1 1.1" />
-          </svg>
-          <svg class="nav-tab-icon nav-tab-icon-setlist" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
-            <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
-            <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
-            <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
-          </svg>
+          <ssg-icon name="ui-effect" class="nav-tab-icon nav-tab-icon-effect"></ssg-icon>
+          <ssg-icon name="ui-pads" class="nav-tab-icon nav-tab-icon-setlist"></ssg-icon>
           <span class="nav-tab-label" data-compact-stage-detail-label>Effect</span>
         </button>
         <!-- On the rail Play is shown only when the chain and the effect share the
              stage (data-compact-split): with nothing to take turns between, Chain
              and Effect give way to it, wearing the chain's glyph. -->
         <button class="icon-btn nav-tab" data-panel="visualizer" title="Play">
-          <svg class="nav-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <rect x="2" y="9" width="5" height="6" rx="1.2" />
-            <rect x="9.5" y="7" width="5" height="10" rx="1.2" />
-            <rect x="17" y="9" width="5" height="6" rx="1.2" />
-            <path d="M7 12h2.5M14.5 12H17" />
-          </svg>
+          <ssg-icon name="ui-chain" class="nav-tab-icon"></ssg-icon>
           <span class="nav-tab-label">PLAY</span>
         </button>
         <button class="icon-btn nav-tab" data-panel="sharing" title="Tones">
-          <svg class="nav-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M9 17.5V5.5l11-2v12" />
-            <circle cx="6.5" cy="17.5" r="2.5" />
-            <circle cx="17.5" cy="15.5" r="2.5" />
-          </svg>
+          <ssg-icon name="ui-tones" class="nav-tab-icon"></ssg-icon>
           <span class="nav-tab-label">TONES</span>
         </button>
         <button class="icon-btn nav-tab" data-panel="jam" title="Jam">
-          <svg class="nav-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M4 17v-5a8 8 0 0 1 16 0v5" />
-            <rect x="3" y="14" width="4.5" height="6.5" rx="1.5" />
-            <rect x="16.5" y="14" width="4.5" height="6.5" rx="1.5" />
-          </svg>
+          <ssg-icon name="ui-jam" class="nav-tab-icon"></ssg-icon>
           <span class="nav-tab-label">JAM</span>
         </button>
       </nav>
@@ -68,32 +41,19 @@
            while its feature is on (looper.ts hides it with the footer's Loop). Hidden off the rail,
            where the footer has both. -->
       <button class="icon-btn nav-rail-tool" id="nav-rail-tuner-btn" type="button" title="Tuner" aria-label="Tuner">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M9 3v7a3 3 0 0 0 6 0V3" />
-          <path d="M12 13v8" />
-        </svg>
+        <ssg-icon name="ui-tuner"></ssg-icon>
       </button>
       <button class="icon-btn nav-rail-tool" id="nav-rail-looper-btn" type="button" title="Looper" aria-label="Looper" aria-pressed="false" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M18.5 12a6.5 6.5 0 1 1-2-4.7" />
-          <path d="M17 3.5v4h-4" />
-        </svg>
+        <ssg-icon name="ui-loop"></ssg-icon>
       </button>
       <!-- Shown by updateCheck.ts when the update server names a newer release;
            opens #update-modal. Stays up for the session once shown. -->
       <button class="header-update-btn" id="header-update-btn" type="button" title="A new version is available" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M12 4v11" />
-          <path d="m7 10 5 5 5-5" />
-          <path d="M5 20h14" />
-        </svg>
+        <ssg-icon name="ui-download"></ssg-icon>
         <span class="header-update-label">Update <span id="header-update-version"></span></span>
       </button>
       <button class="icon-btn nav-settings-btn" data-panel="settings" title="Settings" aria-label="Settings">
-        <svg viewBox="0 0 24 24">
-          <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z" stroke="currentColor" stroke-width="1.5" fill="none" />
-          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.86l.03.03a2 2 0 0 1-2.83 2.83l-.03-.03A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.53V21a2 2 0 0 1-4 0v-.07a1.7 1.7 0 0 0-1-1.53 1.7 1.7 0 0 0-1.86.34l-.03.03a2 2 0 1 1-2.83-2.83l.03-.03A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.53-1H3a2 2 0 0 1 0-4h.07a1.7 1.7 0 0 0 1.53-1 1.7 1.7 0 0 0-.34-1.86l-.03-.03a2 2 0 1 1 2.83-2.83l.03-.03A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3.07V3a2 2 0 0 1 4 0v.07a1.7 1.7 0 0 0 1 1.53 1.7 1.7 0 0 0 1.86-.34l.03-.03a2 2 0 1 1 2.83 2.83l-.03.03A1.7 1.7 0 0 0 19.4 9c0 .46.17.9.46 1.24.3.33.74.53 1.21.56H21a2 2 0 0 1 0 4h-.07a1.7 1.7 0 0 0-1.53 1z" stroke="currentColor" stroke-width="1.5" fill="none" />
-        </svg>
+        <ssg-icon name="ui-gear"></ssg-icon>
       </button>
 
     </header>

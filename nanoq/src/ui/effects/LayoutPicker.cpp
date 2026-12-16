@@ -135,7 +135,7 @@ Ptr Shell::BuildLayoutChooser(const guitarfx::GraphNode& node, bool usingLayout,
 
     // The right half opens the picker. From the standard controls it comes up with a layout
     // already chosen, so going back to the layout is the picker's Apply away.
-    auto custom = std::make_shared<IconButton>(mTheme, mIcons, "layout", IconButton::Look::Chip);
+    auto custom = std::make_shared<IconButton>(mTheme, mIcons, "ui-layout", IconButton::Look::Chip);
     custom->Size(26, 26).IconSize(14).Caret(true).Lit(usingLayout).Joined(IconButton::Join::Left);
     custom->AccessName(usingLayout ? "Effect layout: custom layout. Choose effect layout"
                                    : "Effect layout: standard controls. Choose effect layout");
@@ -220,7 +220,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
     };
     const auto describe = [&](LayoutChoice& choice, const LayoutLibraryEntry& entry) {
         choice.Content(EntryName(entry), EntryMeta(entry))
-            .Picture(picture(entry.layout), "layout")
+            .Picture(picture(entry.layout), "ui-layout")
             .Badge(entry.isFactory ? "Factory" : "");
     };
 
@@ -397,7 +397,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
             // its list opening in place under it.
             auto option = std::make_shared<LayoutChoice>(mTheme, mIcons, LayoutChoice::Kind::Option);
             option->Content("Custom layout", std::to_string(entries.size()) + " layouts available")
-                .Picture(nullptr, "layout")
+                .Picture(nullptr, "ui-layout")
                 .Chosen(customChosen);
             option->onClick = choose(shownEntry->layoutId, false);
             add(option, LayoutChoice::kHeight);
@@ -549,7 +549,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
                 "\xE2\x86\x92 " + LayoutDisplayName(mState.layouts.library, node->type, blendId, saved.layoutId),
                 11.0f);
             target->Colour(mTheme.TextSecondary());
-            auto remove = std::make_shared<IconButton>(mTheme, mIcons, "x", IconButton::Look::Ghost);
+            auto remove = std::make_shared<IconButton>(mTheme, mIcons, "ui-close", IconButton::Look::Ghost);
             remove->Size(26, 26).IconSize(12).Ink(mTheme.TextSecondary());
             remove->AccessName("Delete rule");
             remove->Tooltip("Delete rule");

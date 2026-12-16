@@ -1112,8 +1112,8 @@ Ptr Shell::BuildTonesTone3000()
                     {
                         const bool favorited = service.IsTone3000Favorited(tone.id);
                         const bool favPending = service.IsTone3000FavoritePending(tone.id);
-                        auto fav = std::make_shared<IconButton>(mTheme, mIcons, favorited ? "heart-filled" : "heart",
-                                                                IconButton::Look::Boxed);
+                        auto fav = std::make_shared<IconButton>(
+                            mTheme, mIcons, favorited ? "ui-heart-filled" : "ui-heart", IconButton::Look::Boxed);
                         fav->Size(30, 30)
                             .IconSize(14)
                             .Lit(favorited)
@@ -1193,7 +1193,7 @@ Ptr Shell::BuildTonesTone3000()
             FillText(cnv, Ellipsize(cnv, label, bold, r.width() - 12.0f - lead - 32.0f), bold, mTheme.Text(),
                      el::rect{r.left + 12.0f + lead, r.top, r.right - 32.0f, r.bottom}, HAlign::Left);
         });
-        auto clear = std::make_shared<IconButton>(mTheme, mIcons, "x", IconButton::Look::Ghost);
+        auto clear = std::make_shared<IconButton>(mTheme, mIcons, "ui-close", IconButton::Look::Ghost);
         clear->Size(20, 20).IconSize(10);
         clear->AccessName("Show every creator's tones");
         clear->Tooltip("Show every creator's tones");
@@ -1331,7 +1331,7 @@ Ptr Shell::BuildTonesTone3000()
                 {
                     const bool favorited = service.IsTone3000Favorited(tone.id);
                     const bool favPending = service.IsTone3000FavoritePending(tone.id);
-                    auto fav = std::make_shared<IconButton>(mTheme, mIcons, favorited ? "heart-filled" : "heart",
+                    auto fav = std::make_shared<IconButton>(mTheme, mIcons, favorited ? "ui-heart-filled" : "ui-heart",
                                                             IconButton::Look::Boxed);
                     fav->Size(30, 30)
                         .IconSize(14)

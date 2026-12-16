@@ -28,6 +28,7 @@ import {
   type LayoutPreferenceScope,
 } from "./layoutPreferences.js";
 import type { LayoutLibraryEntry } from "./layoutTypes.js";
+import { uiIcon } from "./uiIcon.js";
 
 export interface LayoutPickerContext {
   effectType: string;
@@ -49,20 +50,10 @@ export interface LayoutPickerContext {
 }
 
 /** Pencil glyph for the per-layout edit buttons. */
-const EDIT_ICON_SVG = `
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M4 20h4l10-10-4-4L4 16v4z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round" />
-    <path d="M14 6l4 4" stroke="currentColor" stroke-width="1.6" fill="none" />
-  </svg>
-`;
+const EDIT_ICON_SVG = uiIcon("ui-pencil", { strokeWidth: 1.6 });
 
 /** Two overlapping sheets for the per-layout duplicate buttons. */
-const DUPLICATE_ICON_SVG = `
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <rect x="8" y="8" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.6" fill="none" />
-    <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="1.6" fill="none" />
-  </svg>
-`;
+const DUPLICATE_ICON_SVG = uiIcon("ui-copy");
 
 /** The popover's two sections: choosing a layout, and managing saved rules. */
 type LayoutPickerTab = "layout" | "rules";

@@ -101,7 +101,7 @@ function check(doc) {
   for (const [id, image] of Object.entries(doc.legacyEffectEquipmentImages)) noteImage(image, `legacyEffectEquipmentImages.${id}`);
 
   for (const [icon, where] of icons) {
-    if (!fs.existsSync(path.join(UI, 'images', 'icons', `${icon}.svg`))) problems.push(`${where}: no icon core/ui/images/icons/${icon}.svg`);
+    if (!fs.existsSync(path.join(UI, 'images', 'icons', icon.startsWith('ui-') ? 'ui' : '', `${icon}.svg`))) problems.push(`${where}: no icon core/ui/images/icons/${icon}.svg`);
   }
   for (const [image, where] of images) {
     if (image.startsWith('/') || image.includes('..') || !fs.existsSync(path.join(UI, image))) problems.push(`${where}: no image core/ui/${image}`);

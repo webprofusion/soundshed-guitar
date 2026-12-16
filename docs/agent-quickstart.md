@@ -181,7 +181,7 @@ merging, and verification of both saved data and the audio path.
    responses, TDF-II state, coefficient ramps) rather than another copy of the cookbook. An effect
    with a fixed, linear response should override `GetFrequencyResponse`: the engine can then answer
    `getEffectResponse` for its curve and render it as an IR (`core/src/dsp/EffectAnalysis.h`).
-6. Give it an icon in `core/ui/data/effect-presentation.json` (both UIs read it) and run
+6. Give it an icon in `core/ui/data/effect-presentation.json` (all three UIs read it) and run
    `node tools/gen-effect-presentation.mjs`; `npm run check:presentation` checks the entry.
 7. Update docs/fx-library.md if behavior changes.
 
@@ -241,6 +241,9 @@ merging, and verification of both saved data and the audio path.
 - **Values and text all three UIs use** (preset tags, zoom levels, looper limits and notices, help topics) live in
   `core/ui/data/ui-shared.json`. Edit that, then run `node tools/gen-ui-shared.mjs`, which writes the TypeScript, C++
   and Rust copies. Don't type them into one UI.
+- **Icons all three UIs use** are the SVG files in `core/ui/images/icons/ui` (`ui-*`). Markup names one with
+  `<ssg-icon name="ui-save"></ssg-icon>`, TypeScript with `uiIcon("ui-save")` (then run
+  `node tools/gen-ui-icons.mjs`), Nano Q and Rune with the name alone. Don't type an SVG into a UI.
 - **UI checks (run this before any UI change is done): cd core/ui && npm run verify**
   Runs typecheck, eslint, vitest, the import-cycle gate, the uiState write-ownership
   gate, the protocol check, the effect presentation check, the file-size budget and the

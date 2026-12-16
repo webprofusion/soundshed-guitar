@@ -201,7 +201,7 @@ export function renderPickerFolderEntry(
   const lastVisited = Boolean(rowState.lastVisitedDirPath && normalizeFolderPath(entry.dir.path) === rowState.lastVisitedDirPath);
   return `<div class="resource-browser-folder-entry${lastVisited ? " is-last-visited" : ""}" data-kind="dir" data-path="${escapeHtml(entry.dir.path)}">`
     + `<div class="results-item resource-browser-item resource-browser-folder-dir-row"><div class="results-item-main resource-browser-item-info">`
-    + `<div class="results-item-title resource-browser-item-title">${renderIcon("folder", "resource-browser-icon")}<span>${escapeHtml(entry.dir.name)}</span></div>`
+    + `<div class="results-item-title resource-browser-item-title">${renderIcon("ui-folder", "resource-browser-icon")}<span>${escapeHtml(entry.dir.name)}</span></div>`
     + `</div></div></div>`;
 }
 

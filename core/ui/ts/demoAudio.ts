@@ -9,6 +9,7 @@ import { Features, isFeatureEnabled } from "./featureFlags.js";
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
 import { escapeHtml } from "./utils.js";
 import { SHARED_RENDER_SAMPLE_RATES } from "./generated/uiShared.js";
+import { uiIcon } from "./uiIcon.js";
 
 // Track whether demo audio is currently playing
 let demoAudioPlaying = false;
@@ -358,12 +359,7 @@ function renderFooterDemoAudioControls(): string {
         ${getPlaySvg()}
       </button>
       <button id="footer-demo-audio-repeat" class="footer-btn footer-icon-btn footer-repeat-btn" title="Repeat demo audio" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M7 6h9a4 4 0 0 1 0 8h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M7 6L4 9l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M17 18H8a4 4 0 0 1 0-8h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M17 18l3-3-3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        ${uiIcon("ui-repeat")}
       </button>
       <div class="footer-demo-actions-wrap demo-actions-wrap">
         <button
@@ -376,11 +372,7 @@ function renderFooterDemoAudioControls(): string {
           aria-expanded="false"
           aria-controls="footer-demo-audio-actions-menu"
         >
-          <svg class="footer-more-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <circle cx="6" cy="12" r="1.6" />
-            <circle cx="12" cy="12" r="1.6" />
-            <circle cx="18" cy="12" r="1.6" />
-          </svg>
+          ${uiIcon("ui-more", { className: "footer-more-icon" })}
         </button>
         <div class="demo-audio-actions-menu footer-demo-audio-actions-menu" id="footer-demo-audio-actions-menu" role="menu" aria-hidden="true">
           <label class="demo-render-rate-control" title="Render sample rate">
@@ -408,11 +400,7 @@ function renderFooterDemoAudioControls(): string {
         aria-label="Capture debug state"
         ${debugCaptureHidden}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M8 7.5h2l1.2-1.8a1 1 0 0 1 .83-.45h3.94a1 1 0 0 1 .83.45L18 7.5h1a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="12" cy="13" r="3.25" fill="none" stroke="currentColor" stroke-width="1.6"/>
-          <path d="M12 3.75v2.5M12 19.75v.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-        </svg>
+        ${uiIcon("ui-camera")}
       </button>
     </div>
   `;

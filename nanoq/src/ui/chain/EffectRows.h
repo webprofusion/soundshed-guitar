@@ -229,7 +229,7 @@ class EffectRow final : public Pressable
         // The star (.fx-favorite-toggle): the accent when starred, faint until hovered otherwise.
         if (onStar)
         {
-            mIcons.Draw(cnv, "star", StarRect(b),
+            mIcons.Draw(cnv, "ui-star", StarRect(b),
                         mFavourite ? mTheme.Accent()
                                    : (mHover ? mTheme.TextSecondary() : mTheme.TextMuted().opacity(0.6f)));
         }

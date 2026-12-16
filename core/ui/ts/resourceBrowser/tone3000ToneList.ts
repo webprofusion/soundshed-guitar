@@ -14,6 +14,7 @@ import { TONE3000_IR_GEAR_OPTIONS } from "./slot.js";
 import type { Tone3000BulkImporter } from "./tone3000BulkImport.js";
 import { renderToneDetails, renderToneMetaParts, renderToneModelRow } from "./tone3000Rows.js";
 import type { PreviewLoadingState, PreviewState, ResourceBrowserOptions } from "./types.js";
+import { uiIcon } from "../uiIcon.js";
 
 /** What the list is drawn from: the tab's results, what is expanded, and the preview. */
 export interface Tone3000ToneListView {
@@ -88,7 +89,7 @@ export function renderTone3000ToneList(view: Tone3000ToneListView): string {
             </div>
             ${favButton}
             <button class="resource-browser-tone-expand" type="button" data-tone-id="${escapeHtml(toneId)}" title="${toggleLabel}" aria-label="${toggleLabel}" aria-expanded="${isExpanded ? "true" : "false"}">
-              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              ${uiIcon("ui-caret", { size: 14 })}
             </button>
           </div>
           ${matchedRowHtml}

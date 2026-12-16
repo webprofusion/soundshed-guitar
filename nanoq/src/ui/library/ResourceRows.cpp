@@ -467,11 +467,11 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
     {
         if (entry != nullptr)
         {
-            row->actions.push_back({"check", {}, {}, {}, false, "In library"});
+            row->actions.push_back({"ui-check", {}, {}, {}, false, "In library"});
         }
         else if (available)
         {
-            row->actions.push_back({"plus", "Add to library", [add](el::rect) { add(false); }});
+            row->actions.push_back({"ui-plus", "Add to library", [add](el::rect) { add(false); }});
         }
     }
 
@@ -510,7 +510,7 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
             add(true);
         }
     };
-    ResourceRow::Action favourite{"star", "Favourite", [star](el::rect) { star(); }};
+    ResourceRow::Action favourite{"ui-star", "Favourite", [star](el::rect) { star(); }};
     favourite.lit = [this, target] {
         if (!target->id.empty())
         {

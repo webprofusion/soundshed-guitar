@@ -210,7 +210,7 @@ export function renderFloatingPlayer(): void {
             <div class="jam-floating-player-channel" id="jam-floating-player-channel"></div>
           </div>
           <div class="jam-floating-player-actions">
-            <button type="button" id="jam-player-favorite" class="jam-favorite-toggle">${renderIcon("star", "jam-player-favorite-icon")}</button>
+            <button type="button" id="jam-player-favorite" class="jam-favorite-toggle">${renderIcon("ui-star", "jam-player-favorite-icon")}</button>
             <button type="button" id="jam-player-minimize"></button>
             <button type="button" id="jam-player-close" aria-label="Close player" title="Close player">${getXMarkSvg()}</button>
           </div>

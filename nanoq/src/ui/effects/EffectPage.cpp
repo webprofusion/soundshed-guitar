@@ -2128,7 +2128,7 @@ Ptr Shell::BuildEffectPage()
 
     if (!boundary)
     {
-        auto pencil = std::make_shared<IconButton>(mTheme, mIcons, "pencil");
+        auto pencil = std::make_shared<IconButton>(mTheme, mIcons, "ui-pencil");
         pencil->Size(20, 20).IconSize(11).Ink(mTheme.TextMuted());
         pencil->onClick = [this, nodeId] { RenameNodeWithPrompt(nodeId); };
 

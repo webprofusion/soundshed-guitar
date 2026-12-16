@@ -508,7 +508,7 @@ Ptr Shell::BuildLayoutEditorPanel()
             {
                 MenuItem item;
                 item.label = hex;
-                item.icon = "le-swatch";
+                item.icon = "ui-swatch";
                 const auto c = ParseLayoutColour(hex);
                 item.tint = c ? (0xff000000u | static_cast<std::uint32_t>(c->r) << 16 |
                                  static_cast<std::uint32_t>(c->g) << 8 | static_cast<std::uint32_t>(c->b))
@@ -571,7 +571,7 @@ Ptr Shell::BuildLayoutEditorPanel()
     };
 
     // ── Add ──
-    auto addButton = std::make_shared<IconButton>(mTheme, mIcons, "plus", IconButton::Look::Primary);
+    auto addButton = std::make_shared<IconButton>(mTheme, mIcons, "ui-plus", IconButton::Look::Primary);
     addButton->Size(inner, 30).IconSize(13).Label("Add", 12.0f).Caret(true);
     addButton->AccessName("Add to the layout");
     addButton->onClick = [this, weak = std::weak_ptr<IconButton>(addButton)] {

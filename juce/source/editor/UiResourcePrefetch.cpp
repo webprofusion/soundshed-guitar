@@ -24,7 +24,7 @@ constexpr PrefetchRule kRules[]{
     {"css", "*.css;*.ttf;*.woff2", true},
     {"dist", "*.js", true},
     {"data", "*.json", false},
-    {"images/icons", "*.svg", false},
+    {"images/icons", "*.svg", true},
     {"images", "icon.png", false},
 };
 

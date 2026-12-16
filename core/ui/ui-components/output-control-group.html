@@ -9,9 +9,7 @@
             </label>
           </div>
           <button class="eq-icon-btn panel-switch" data-panel="eq" title="EQ">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 21v-7M12 21V3M20 21v-11" stroke="currentColor" stroke-width="2" fill="none" />
-            </svg>
+            <ssg-icon name="ui-eq-bars"></ssg-icon>
           </button>
         </div>
 
@@ -66,11 +64,8 @@
                 aria-pressed="false"
                 title="Mute output"
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 9v6h4l5 4V5L8 9H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                  <path class="output-quick-mute-wave" d="M16.5 9.5c1.6 1 2.5 2.6 2.5 4.5s-.9 3.5-2.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                  <path class="output-quick-mute-slash" d="M5 5l14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
+                <ssg-icon name="ui-out-speaker" class="output-quick-mute-off"></ssg-icon>
+                <ssg-icon name="ui-out-muted" class="output-quick-mute-on"></ssg-icon>
               </button>
               <!-- The output's DSP status readout (ts/outputStatus.ts), as the input meter has its calibration menu. -->
               <button
@@ -83,9 +78,7 @@
                 aria-controls="output-status-flyout"
                 title="Output DSP status"
               >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M3.5 5.75 8 10.25l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
+                <ssg-icon name="ui-chevron-down"></ssg-icon>
               </button>
               <div id="output-status-flyout" class="output-status-flyout" role="dialog" aria-label="Output DSP status" data-control-bar-popover hidden></div>
             </div>

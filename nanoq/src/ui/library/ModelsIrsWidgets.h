@@ -269,7 +269,7 @@ class PackHeader final : public Pressable
             {
                 cnv.fill_style(mTheme.Input());
                 cnv.fill();
-                mIcons.Draw(cnv, "package", slot.inset(9.0f, 9.0f), mTheme.TextSecondary());
+                mIcons.Draw(cnv, "ui-package", slot.inset(9.0f, 9.0f), mTheme.TextSecondary());
             }
 
             x = slot.right + 12.0f;

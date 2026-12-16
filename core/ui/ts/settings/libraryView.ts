@@ -41,6 +41,7 @@ import {
 } from "./libraryData.js";
 import type { LibraryItem } from "./libraryData.js";
 import { buildUsedResourceSet } from "./resourceUsage.js";
+import { uiIcon } from "../uiIcon.js";
 
 export interface ResourceLibraryElements {
   searchInput: HTMLInputElement | null;
@@ -375,7 +376,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
         const modelCountLabel = `${group.count} models`;
         const usedCount = group.items.filter((item) => usedResources.has(`${item.type}:${item.id}`)).length;
         const usedBadge = usedCount > 0
-          ? `<span class="equipment-library-used" title="${usedCount} used by presets or blends">${renderIcon("link", "equipment-library-used-icon")}</span>`
+          ? `<span class="equipment-library-used" title="${usedCount} used by presets or blends">${renderIcon("ui-link", "equipment-library-used-icon")}</span>`
           : "";
         return `
           <div class="results-item equipment-library-item equipment-library-group" data-group-id="${escapeHtml(group.groupId)}">
@@ -393,7 +394,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
             </div>
             <div class="results-item-actions equipment-library-item-actions">
               ${isFeatureEnabled(Features.BlendTools) ? `<button class="equipment-library-create-blend" data-group-id="${escapeHtml(group.groupId)}">Create Blend</button>` : ""}
-              <button class="equipment-library-delete-group icon-btn danger" data-group-id="${escapeHtml(group.groupId)}" title="Delete Group"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
+              <button class="equipment-library-delete-group icon-btn danger" data-group-id="${escapeHtml(group.groupId)}" title="Delete Group">${uiIcon("ui-trash", { size: 14 })}</button>
             </div>
           </div>
         `;
@@ -599,14 +600,14 @@ export function renderLibraryItemRow(item: LibraryItem, usedResources: Set<strin
     ? `<button class="equipment-library-edit" data-resource-type="${safeType}" data-resource-id="${safeId}">Edit</button>`
     : "";
   const deleteAction = originLabel !== "Built-in"
-    ? `<button class="equipment-library-delete icon-btn danger" data-resource-type="${safeType}" data-resource-id="${safeId}" title="Delete resource" aria-label="Delete resource"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>`
+    ? `<button class="equipment-library-delete icon-btn danger" data-resource-type="${safeType}" data-resource-id="${safeId}" title="Delete resource" aria-label="Delete resource">${uiIcon("ui-trash", { size: 14 })}</button>`
     : "";
   const copyPathAction = originLabel === "Local" && Boolean(item.filePath.trim())
-    ? `<button class="equipment-library-copy-path" data-resource-type="${safeType}" data-resource-id="${safeId}" title="Copy local file path" aria-label="Copy local file path"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>`
+    ? `<button class="equipment-library-copy-path" data-resource-type="${safeType}" data-resource-id="${safeId}" title="Copy local file path" aria-label="Copy local file path">${uiIcon("ui-copy", { size: 14 })}</button>`
     : "";
   const usedKey = `${item.type}:${item.id}`;
   const usedBadge = usedResources.has(usedKey)
-    ? `<span class="equipment-library-used" title="Used by preset">${renderIcon("link", "equipment-library-used-icon")}</span>`
+    ? `<span class="equipment-library-used" title="Used by preset">${renderIcon("ui-link", "equipment-library-used-icon")}</span>`
     : "";
   const dragAttrs = (item.type === "nam" || item.type === "ir")
     ? ` data-resource-drag-item="true" data-resource-type="${safeType}" data-resource-id="${safeId}" data-resource-name="${safeName}"`

@@ -32,6 +32,7 @@ import {
   recordFxRecent,
   toggleFxFavorite,
 } from "./favorites.js";
+import { uiIcon } from "../uiIcon.js";
 
 export const FX_FAVORITES_TAB = "favorites";
 export const FX_RECENT_TAB = "recent";
@@ -58,8 +59,8 @@ export type FxBrowserOptions = {
   onTabChange?: (tab: string) => void;
 };
 
-const STAR_SVG = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
-const CLOCK_SVG = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>`;
+const STAR_SVG = uiIcon("ui-star", { size: 14 });
+const CLOCK_SVG = uiIcon("ui-clock", { size: 16 });
 
 const MARK_TABS: Record<string, { name: string; icon: string; color: string; empty: string }> = {
   [FX_FAVORITES_TAB]: {

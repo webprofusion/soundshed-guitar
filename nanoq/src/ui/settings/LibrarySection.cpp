@@ -847,7 +847,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
     std::vector<Ptr> col;
 
     auto heading = text("Composite: " + preset.name, 13.5f, mTheme.Text(), Weight::SemiBold);
-    auto layoutBtn = std::make_shared<IconButton>(mTheme, mIcons, "layout", IconButton::Look::Boxed);
+    auto layoutBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-layout", IconButton::Look::Boxed);
     layoutBtn->Size(82, 26).Label("Design", 11.0f);
     layoutBtn->Tooltip("Design a custom layout for this composite");
     layoutBtn->onClick = [this] { OpenCompositeLayoutDesigner(); };

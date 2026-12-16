@@ -26,6 +26,7 @@ import { getNodeResourceAtIndex } from "../signalPath/nodeResources.js";
 import { uiState } from "../state.js";
 import type { GraphNode, Preset, PresetScene, SignalGraph } from "../types.js";
 import { escapeHtml, idAccentColor } from "../utils.js";
+import { uiIcon } from "../uiIcon.js";
 
 export type PresetDetailsBadge = {
   label: string;
@@ -415,7 +416,7 @@ function renderResourcesSummary(entries: ResourceSummaryEntry[]): void {
   section.hidden = false;
 }
 
-const REPEAT_ICON_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h9a4 4 0 0 1 0 8h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 6L4 9l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 18H8a4 4 0 0 1 0-8h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 18l3-3-3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const REPEAT_ICON_SVG = uiIcon("ui-repeat");
 
 function renderCompactDemoAudio(
   container: HTMLElement,

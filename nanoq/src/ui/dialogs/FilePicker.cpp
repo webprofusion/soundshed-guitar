@@ -380,7 +380,7 @@ void Shell::OpenFilePicker(FileDialogRequest request)
     cancel->Size(100, kButtonHeight).Label("Cancel", 14.0f);
     cancel->onClick = [this] { CloseFilePicker({}); };
 
-    picker->up = std::make_shared<IconButton>(mTheme, mIcons, "ui-up", IconButton::Look::Boxed);
+    picker->up = std::make_shared<IconButton>(mTheme, mIcons, "ui-arrow-up", IconButton::Look::Boxed);
     picker->up->Size(56, kButtonHeight - 4.0f).IconSize(18);
     picker->up->onClick = [this, weak = std::weak_ptr<FilePickerState>(picker)] {
         if (const auto p = weak.lock())

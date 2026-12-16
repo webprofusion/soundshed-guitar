@@ -28,7 +28,7 @@ inline void DrawTickBox(artist::canvas& cnv, const Theme& theme, Icons& icons, c
 
     if (on)
     {
-        icons.Draw(cnv, "check", box.inset(2.5f, 2.5f), theme.OnAccent());
+        icons.Draw(cnv, "ui-check", box.inset(2.5f, 2.5f), theme.OnAccent());
     }
 }
 

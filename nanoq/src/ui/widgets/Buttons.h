@@ -96,10 +96,10 @@ class IconButton final : public Pressable
             {"ui-trash", "Delete"},
             {"ui-share", "Share"},
             {"ui-edit", "Edit"},
-            {"pencil", "Rename"},
+            {"ui-pencil", "Rename"},
             {"ui-download", "Download"},
             {"ui-upload", "Upload"},
-            {"ui-up", "Up"},
+            {"ui-arrow-up", "Up"},
             {"ui-speaker", "Mute"},
             {"ui-mute", "Unmute"},
             {"ui-tuner", "Tuner"},
@@ -116,8 +116,6 @@ class IconButton final : public Pressable
             {"ui-redo", "Redo"},
             {"ui-copy", "Copy"},
             {"ui-close", "Close"},
-            {"x", "Close"},
-            {"star", "Favourite"},
             {"sliders", "Controls"},
             {"meter", "DSP status"},
         };
@@ -1346,6 +1344,7 @@ class BrandLogo : public Pressable
     void draw(const el::context& ctx) override
     {
         NoteDrawn(ctx);
+
         if (const auto* icon = mIcons.Find(mIconName))
         {
             DrawColourIcon(ctx.canvas, *icon, ctx.bounds, mTheme.Text());

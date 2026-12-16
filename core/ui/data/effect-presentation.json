@@ -138,7 +138,7 @@
     "composite": {
       "name": "Composite Effects",
       "color": "#58a8c8",
-      "icon": "layout"
+      "icon": "ui-layout"
     },
     "channel": {
       "name": "Channel Strip",

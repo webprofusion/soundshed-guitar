@@ -39,8 +39,8 @@
   color: var(--accent-primary);
 }
 
-.tone-sharing-card-btn[data-action="feature"].is-active .tone-sharing-btn-icon path,
-.tone-sharing-card-btn[data-pack-action="feature"].is-active .tone-sharing-btn-icon path {
+.tone-sharing-card-btn[data-action="feature"].is-active .tone-sharing-btn-icon,
+.tone-sharing-card-btn[data-pack-action="feature"].is-active .tone-sharing-btn-icon {
   fill: currentColor;
 }
 
@@ -163,7 +163,7 @@
   color: var(--accent-primary);
 }
 
-.tone-sharing-admin-menu-item[data-action="feature"].is-active .tone-sharing-btn-icon path {
+.tone-sharing-admin-menu-item[data-action="feature"].is-active .tone-sharing-btn-icon {
   fill: currentColor;
 }
 

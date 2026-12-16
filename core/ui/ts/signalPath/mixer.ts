@@ -14,10 +14,11 @@ import { normalizePresetScenes } from "../presetScenes.js";
 import { isMixTabActive, setMixTabActive } from "./state.js";
 import { requestSignalPathRender } from "./render.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
+import { uiIcon } from "../uiIcon.js";
 export const mixerPresetTabCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
 /** The same floppy glyph as the header's Save button. */
-const SAVE_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><polyline points="17 21 17 13 7 13 7 21" /><polyline points="7 3 7 8 15 8" /></svg>`;
+const SAVE_ICON_SVG = uiIcon("ui-save");
 
 export function renderMixerPresetTabs(): void {
   let tabBar = document.getElementById("mixer-preset-tabs");
@@ -246,7 +247,7 @@ export function buildInlineMixerHtml(): string {
     ? `
         <div class="iml-master-actions">
           <button type="button" id="iml-save-multi-rig" class="icon-btn iml-master-action${linked ? " is-update" : ""}" title="${linked ? "Update this Multi-Rig preset" : "Save this mix as a Multi-Rig preset"}" aria-label="${linked ? "Update Multi-Rig preset" : "Save Multi-Rig preset"}">${SAVE_ICON_SVG}</button>
-          <button type="button" id="iml-delete-multi-rig" class="icon-btn iml-master-action"${linked ? "" : " disabled"} title="Delete this Multi-Rig preset" aria-label="Delete Multi-Rig preset">${renderIcon("trash", "iml-master-action-icon")}</button>
+          <button type="button" id="iml-delete-multi-rig" class="icon-btn iml-master-action"${linked ? "" : " disabled"} title="Delete this Multi-Rig preset" aria-label="Delete Multi-Rig preset">${renderIcon("ui-trash", "iml-master-action-icon")}</button>
         </div>`
     : "";
 

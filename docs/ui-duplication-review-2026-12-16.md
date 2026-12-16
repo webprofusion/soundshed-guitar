@@ -2,7 +2,7 @@
 
 What the WebView UI (`core/ui/`), Nano Q (`nanoq/` with `core/src/uiclient/`) and the Rust Rune UI (`nano-rune/`) each keep their own copy of, where those copies have already drifted, and the order to share them in. It covers text (with localisation in mind), icons, settings and constants, and logic.
 
-This is a review of the source at `cd953467`, made by reading the code. Steps 1 and 2 of the recommended order have been done since; the differences section and the `ui-shared.json` table say what changed. The rest describes `cd953467`.
+This is a review of the source at `cd953467`, made by reading the code. Steps 1 to 3 of the recommended order have been done since; the sections below say what changed. The rest describes `cd953467`.
 
 ## Summary
 
@@ -119,24 +119,20 @@ There is no localisation code in the repo yet, so nothing has to be undone.
 
 ## Icons
 
-| Source | Count |
-| --- | --- |
-| Inline SVGs in web markup and TypeScript | 131 fixed drawings, 100 distinct |
-| `images/icons/*.svg` (all three) | 54 files |
-| `images/icons/ui/*.svg` (Rune only) | 71 files |
-| SVG text in Nano Q's `ShellIcons.cpp` | 70 |
+Since step 3, `core/ui/images/icons` is the only source. It holds the effects' artwork, and its `ui` folder holds the interface's own icons, named `ui-*`.
 
-- **62 of the web's 131 inline icons match a file that already exists.** The down arrow appears 11 times across the repo.
-- **Nano Q and the shared folder have 43 names in common.** 36 are the same drawing. Seven differ: `ui-clock`, `ui-download`, `ui-eye`, `ui-folder`, `ui-refresh`, `ui-star` and `ui-star-filled`. For the folder, Nano Q matches the web and the shared file is the odd one out.
-- **The two icon folders overlap.** `arrow-left` and `ui-prev`, `arrow-right` and `ui-next`, `chevron-down` and `ui-caret`, `output` and `ui-out-speaker`, `play` and `ui-play`, and `tuning-fork` and `ui-tuner` are the same drawings. There are also three pencils and three crosses.
-- **Two sets are drawn in code.** Input mode icons exist in `inputModeIcons.ts`, `ShellIcons.cpp` and as `ui-im-*` files. Pickup pictures exist in `pickerIcons.ts` and `EnumPicker.cpp`.
+- **The web** writes `<ssg-icon name="ui-save"></ssg-icon>` in markup, which `assemble-html.js` fills in, and `uiIcon("ui-save")` in TypeScript, which reads `ts/generated/uiIcons.ts`. Icons stay inline, so they cost no extra requests.
+- **Nano Q** reads the files by name. `ShellIcons.cpp` and the pickup pictures drawn in `EnumPicker.cpp` are gone.
+- **Rune** already read the files.
+- **`tools/gen-ui-icons.mjs --check`** runs in `npm run verify` and CI. It fails on a missing or unused icon, on two files with the same drawing, and on an SVG typed into web markup or TypeScript.
 
-Recommendation:
+Before this, the web had 131 inline icons (62 of them copies of a file that existed), Nano Q had 70 in C++, and the two icon folders overlapped. Where the drawings differed, the web's was kept, so some icons changed slightly:
 
-1. Make `images/icons/` the only source. Settle the seven differences using the web's drawing where it has one, and merge the duplicate names.
-2. Delete `ShellIcons.cpp`. Nano Q already reads SVG files by name (`Icons::Find`) and already ships the `images` folder.
-3. In the web, write `<ssg-icon name="ui-save">` in markup and have `assemble-html.js` paste in the file. Generate a module for icons used from TypeScript. Do not load each one by URL: the plugin serves files one at a time on the message thread, so that would slow the launch.
-4. Extend Rune's existing test (`all_referenced_ui_svgs_exist_in_shared_folder`) to a check covering all three, which also fails on two files with the same drawing.
+- The web's trash, close, share, download and similar icons now each have one drawing instead of two or three. Its undo and redo match the native UIs, redrawn because the shared pair was cut off at the bottom.
+- Nano Q's and Rune's stop square is larger, matching the web's. Nano Q's folder-up button is a full arrow.
+- Rune's clock, download, eye, folder, heart, pencil, refresh, star and tick match the web's.
+
+Drawings worked out from data (the fretboard, chord boxes, control shadows) are still code.
 
 ## Settings, constants and names
 
@@ -187,7 +183,7 @@ Each step stands alone and can be merged separately.
 
 1. **Done: fix the differences above, and correct `ui-shared.json`.** Add `check:ui-shared` to `ui-checks.yml`.
 2. **Done: finish connecting what exists.** Make the generator write C++ and Rust, then move Nano Q and the rest of the web onto it. Delete the copies listed in the entry-by-entry table and the fallbacks in `assets.rs`.
-3. **Icons.** One folder, remove `ShellIcons.cpp`, fill in web icons at build time, add the check.
+3. **Done: icons.** One folder, remove `ShellIcons.cpp`, fill in web icons at build time, add the check.
 4. **Settings, features, links and licences.** The registry gives the engine and the UIs the same limits, which prevents differences like 1 and 3.
 5. **Text catalogue.** Add `t()` and the tests, then move one area at a time. Start with the features, looper, help and settings text, where the copies are closest. Add a check like the theme ratchet, so the number of typed-in strings can only go down.
 6. **Engine messages and plurals.** Change engine errors to codes with arguments.

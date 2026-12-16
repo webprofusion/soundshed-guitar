@@ -20,6 +20,7 @@ import {
   resolveBackingTracksTab,
   resolveJamSection,
 } from "./state.js";
+import { uiIcon } from "../uiIcon.js";
 
 function renderSearchStatus(jam: JamState): string {
   if (!isBackingTracksFeatureEnabled()) {
@@ -53,7 +54,7 @@ function renderResultCard(video: JamVideoSummary): string {
           ? `<img class="jam-result-thumb" src="${thumbSrc}" alt="" loading="lazy" />`
           : '<div class="jam-result-thumb-fallback"></div>'}
         <span class="jam-result-play-overlay" aria-hidden="true">
-          <svg viewBox="0 0 16 16" fill="currentColor" width="20" height="20" aria-hidden="true"><polygon points="4,2 13,8 4,14"/></svg>
+          ${uiIcon("ui-play", { size: 20 })}
         </span>
       </button>
       <div class="jam-result-content">

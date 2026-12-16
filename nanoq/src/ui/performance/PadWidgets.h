@@ -222,7 +222,7 @@ class PerformancePad final : public Pressable
                 cnv.stroke_style(mClearHover ? mTheme.Accent() : mTheme.BorderStrong());
                 cnv.line_width(1.0f);
                 cnv.stroke_round_rect(x.inset(0.5f, 0.5f), x.height() * 0.5f);
-                mIcons.Draw(cnv, "x", x.inset(7.0f, 7.0f),
+                mIcons.Draw(cnv, "ui-close", x.inset(7.0f, 7.0f),
                             mClearHover ? mTheme.Text() : mTheme.TextSecondary().opacity(mHover ? 1.0f : 0.7f));
             }
 

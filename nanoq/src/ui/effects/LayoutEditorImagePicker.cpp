@@ -268,7 +268,7 @@ Ptr Shell::BuildLayoutImagePickerRow(const std::string& label, const std::string
 
     if (allowClear && !currentImageId.empty())
     {
-        auto clearBtn = std::make_shared<IconButton>(mTheme, mIcons, "x", IconButton::Look::Boxed);
+        auto clearBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-close", IconButton::Look::Boxed);
         clearBtn->Size(24.0f, 26.0f).IconSize(11.0f);
         clearBtn->AccessName("Clear " + label);
         clearBtn->Tooltip("Clear image");
@@ -390,7 +390,7 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
 
         if (allowClear && !currentImageId.empty())
         {
-            auto noneBtn = std::make_shared<IconButton>(mTheme, mIcons, "x", IconButton::Look::Boxed);
+            auto noneBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-close", IconButton::Look::Boxed);
             noneBtn->Size(130.0f, 28.0f).IconSize(11.0f).Label("No image", 11.5f);
             noneBtn->onClick = [this, onPick] {
                 CloseOverlay();

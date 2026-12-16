@@ -386,7 +386,7 @@ html[data-density="compact"] .preset-toolbar .is-toolbar-overflow {
 }
 
 .preset-favorite-icon {
-  --icon-url: url("/images/icons/heart.svg");
+  --icon-url: url("/images/icons/ui/ui-heart.svg");
   width: 15px;
   height: 15px;
 }
@@ -402,7 +402,7 @@ html[data-density="compact"] .preset-toolbar .is-toolbar-overflow {
 }
 
 .preset-favorite.active .preset-favorite-icon {
-  --icon-url: url("/images/icons/heart-filled.svg");
+  --icon-url: url("/images/icons/ui/ui-heart-filled.svg");
 }
 
 /* Colours come from --preset-nav-* so a light theme can give these dark

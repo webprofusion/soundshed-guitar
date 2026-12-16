@@ -14,9 +14,9 @@
 
 namespace nanoq::ui
 {
-/// A choice's picture by its labelInfo icon name (the web UI's pickerIcons.ts), 32 x 20 fitted
-/// into `r`: the pickups' covers and poles; a dashed outline for a name it does not know.
-void DrawPickerIcon(artist::canvas& cnv, el::rect r, const std::string& name, el::color colour);
+/// A choice's picture by its labelInfo icon name (images/icons/ui/ui-<name>.svg), fitted into `r`: the
+/// pickups' covers and poles; a dashed outline for a name with no picture.
+void DrawPickerIcon(artist::canvas& cnv, Icons& icons, el::rect r, const std::string& name, el::color colour);
 
 /// The current choice (.enum-picker-trigger): its picture, its name over its kind, and a caret.
 class EnumPickerTrigger final : public Pressable

@@ -4,13 +4,15 @@
  * standalone app), and a DAW leaves only the track's own layout and dual mono.
  */
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as InputModeModule from "../ts/inputMode.js";
 
 type Sent = { type: string; [key: string]: unknown };
 
-const INPUT_GROUP = readFileSync(join(__dirname, "..", "ui-components", "input-control-group.html"), "utf8");
+const { applyIcons } = createRequire(import.meta.url)("../scripts/shared-icons.js") as { applyIcons: (html: string) => string };
+const INPUT_GROUP = applyIcons(readFileSync(join(__dirname, "..", "ui-components", "input-control-group.html"), "utf8"));
 
 let inputMode: typeof InputModeModule;
 let sent: Sent[];

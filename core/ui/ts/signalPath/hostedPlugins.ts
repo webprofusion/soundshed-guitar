@@ -455,7 +455,7 @@ export function buildHostedPluginListHtml(node: GraphNode, resourceIndex: number
             title="${favoriteTitle}"
             aria-label="${favoriteTitle}: ${escapeHtml(res.name)}"
             aria-pressed="${isFavorite ? "true" : "false"}"
-          >${renderIcon("star", "plugin-host-favorite-icon")}</button>
+          >${renderIcon("ui-star", "plugin-host-favorite-icon")}</button>
           <button
             type="button"
             class="plugin-host-remove-btn"
@@ -464,7 +464,7 @@ export function buildHostedPluginListHtml(node: GraphNode, resourceIndex: number
             data-resource-name="${escapeHtml(res.name)}"
             title="Remove plugin from library"
             aria-label="Remove ${escapeHtml(res.name)} from library"
-          >${renderIcon("close", "plugin-host-remove-icon")}</button>
+          >${renderIcon("ui-close", "plugin-host-remove-icon")}</button>
         </div>
       </div>
     `;

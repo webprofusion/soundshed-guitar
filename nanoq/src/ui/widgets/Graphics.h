@@ -55,8 +55,9 @@ void DrawIcon(artist::canvas& cnv, const SvgIcon& icon, el::rect bounds, el::col
 /// Draws an icon fitted to `bounds`, centred, preserving each shape's hex `fill` colour (or `fallback`).
 void DrawColourIcon(artist::canvas& cnv, const SvgIcon& icon, el::rect bounds, el::color fallback);
 
-/// The icons by name ("amp", "speaker", ...: the files in images/icons, without the extension),
-/// each read the first time it is asked for.
+/// The icons every UI shares, by file name without the extension: the effects' artwork in images/icons
+/// ("amp", "speaker"...) and the interface's own in images/icons/ui ("ui-save"...), each read the first
+/// time it is asked for. tools/gen-ui-icons.mjs --check fails on a "ui-..." name with no file.
 class Icons
 {
   public:
@@ -69,10 +70,6 @@ class Icons
 
     /// Draws `name` (or, if it is missing, the gear) into `bounds`.
     void Draw(artist::canvas& cnv, const std::string& name, el::rect bounds, el::color colour);
-
-    /// Adds an icon from SVG text under `name`, for the ones the web UI writes inline in its
-    /// markup rather than keeping as files.
-    void Add(const std::string& name, const std::string& svg);
 
   private:
     std::filesystem::path mFolder;

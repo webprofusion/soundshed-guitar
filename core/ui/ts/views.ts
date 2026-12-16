@@ -593,7 +593,7 @@ export function renderPresetDetails(
         ? renderIcon("amp", "attachment-icon-img")
         : attachment.type === "ir"
           ? renderIcon("speaker", "attachment-icon-img")
-          : renderIcon("package", "attachment-icon-img");
+          : renderIcon("ui-package", "attachment-icon-img");
       const label = attachment.type === "audiofx" ? "Amp Model" : attachment.type === "ir" ? "Cabinet IR" : attachment.type;
       const hashShort = attachment.hash ? `${attachment.hash.substring(0, 12)}...` : "N/A";
       return `
@@ -612,7 +612,7 @@ export function renderPresetDetails(
   const fxChainNodes = getPresetSignalChainStages(preset)
     .map((stage) => {
       const icon = stage === "dynamics_gate" || stage === "noise_gate"
-        ? renderIcon("mute", "fx-node-icon-img")
+        ? renderIcon("ui-mute", "fx-node-icon-img")
         : stage === "compressor"
           ? renderIcon("meter", "fx-node-icon-img")
           : stage === "eq"
@@ -649,7 +649,7 @@ export function renderPresetDetails(
 
       <div class="signal-chain-section signal-chain-section-chain">
         <h3 class="section-title">
-          <span class="section-icon">${renderIcon("link", "section-icon-img")}</span>
+          <span class="section-icon">${renderIcon("ui-link", "section-icon-img")}</span>
           Signal Chain
         </h3>
         <div class="fx-chain-flow">
@@ -669,7 +669,7 @@ export function renderPresetDetails(
 
       <div class="signal-chain-section">
         <h3 class="section-title">
-          <span class="section-icon">${renderIcon("package", "section-icon-img")}</span>
+          <span class="section-icon">${renderIcon("ui-package", "section-icon-img")}</span>
           Loaded Components
         </h3>
         <div class="attachments-grid">

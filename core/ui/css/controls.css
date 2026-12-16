@@ -287,27 +287,15 @@ input[type="range"]:focus-visible {
   height: 11px;
 }
 
-.output-quick-mute-wave,
-.output-quick-mute-slash {
-  transition: opacity 120ms ease;
-}
-
-.output-quick-mute-slash {
-  opacity: 0;
+.output-quick-mute-btn:not(.muted) .output-quick-mute-on,
+.output-quick-mute-btn.muted .output-quick-mute-off {
+  display: none;
 }
 
 .output-quick-mute-btn.muted {
   color: #f08a65;
   border-color: color-mix(in srgb, #f08a65 70%, var(--border-light));
   box-shadow: 0 0 0 1px color-mix(in srgb, #f08a65 18%, transparent);
-}
-
-.output-quick-mute-btn.muted .output-quick-mute-wave {
-  opacity: 0.2;
-}
-
-.output-quick-mute-btn.muted .output-quick-mute-slash {
-  opacity: 1;
 }
 
 .mini-toggle-control {

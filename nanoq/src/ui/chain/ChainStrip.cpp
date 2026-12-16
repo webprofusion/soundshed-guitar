@@ -299,7 +299,7 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
             look.name = input ? "Input" : "Output";
             // The web UI's (chainRow.ts renderBoundaryNode): guitar.svg, and for its speaker glyph
             // output.svg (a cone and one wave), in --node-input and --node-output.
-            look.icon = input ? "guitar" : "output";
+            look.icon = input ? "guitar" : "ui-out-speaker";
             look.tint = input ? el::rgba(104, 168, 104, 255) : el::rgba(104, 136, 168, 255);
             look.width = kBoundaryWidth;
             look.canBypass = false;
@@ -1019,7 +1019,7 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
         if (input || output)
         {
             look.name = input ? "Input" : "Output";
-            look.icon = input ? "guitar" : "output";
+            look.icon = input ? "guitar" : "ui-out-speaker";
             look.tint = input ? el::rgba(104, 168, 104, 255) : el::rgba(104, 136, 168, 255);
             look.width = kBoundaryWidth;
             look.canBypass = false;

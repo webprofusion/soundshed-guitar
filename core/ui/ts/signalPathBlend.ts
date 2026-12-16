@@ -464,7 +464,7 @@ export function renderBlendInfoHtml(node: GraphNode, blendState: BlendState): st
   const matchLine = blendState.missing ? summary.details : formatBlendMatchLine(summary);
   const nameTitle = blendState.missing ? name : `${name} · ${modelCount} model${modelCount === 1 ? "" : "s"}`;
   const editBlendButton = isFeatureEnabled(Features.BlendTools) && !blendState.missing
-    ? `<button class="blend-info-edit-btn" data-node-id="${nodeId}" type="button" title="Edit blend" aria-label="Edit blend">${renderIcon("pencil", "blend-info-edit-icon")}</button>`
+    ? `<button class="blend-info-edit-btn" data-node-id="${nodeId}" type="button" title="Edit blend" aria-label="Edit blend">${renderIcon("ui-pencil", "blend-info-edit-icon")}</button>`
     : "";
   const option = (value: BlendMode | "", label: string): string =>
     `<option value="${value}" ${blendState.blendModeOverride === value ? "selected" : ""}>${label}</option>`;

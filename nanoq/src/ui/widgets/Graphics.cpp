@@ -770,7 +770,8 @@ const SvgIcon* Icons::Find(const std::string& name)
     if (it == mIcons.end())
     {
         std::optional<SvgIcon> icon;
-        std::ifstream file(mFolder / (name + ".svg"), std::ios::binary);
+        const auto folder = name.rfind("ui-", 0) == 0 ? mFolder / "ui" : mFolder;
+        std::ifstream file(folder / (name + ".svg"), std::ios::binary);
 
         if (file)
         {
@@ -853,20 +854,6 @@ artist::canvas& MeasureCanvas()
 float MeasureTextWidth(const std::string& text, const el::font_descr& font)
 {
     return el::measure_text(MeasureCanvas(), text, font).x;
-}
-
-void Icons::Add(const std::string& name, const std::string& svg)
-{
-    std::optional<SvgIcon> icon;
-    try
-    {
-        icon = ParseSvgIcon(svg);
-    }
-    catch (...)
-    {
-        icon.reset();
-    }
-    mIcons[name] = std::move(icon);
 }
 
 void Icons::Draw(artist::canvas& cnv, const std::string& name, el::rect bounds, el::color colour)

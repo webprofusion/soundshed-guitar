@@ -13,6 +13,7 @@ import type { Setlist } from "../types.js";
 import { escapeHtml } from "../utils.js";
 import { findPresetName } from "./actions.js";
 import { setlistBankLabel } from "./model.js";
+import { uiIcon } from "../uiIcon.js";
 
 export type SetlistPadsVariant = "performance" | "builder";
 
@@ -25,8 +26,8 @@ export interface SetlistBankViewOptions {
   nameInputId: string;
 }
 
-const SAVE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 4h9l3 3v13H6zM9 4v5h6M9 16h6" /></svg>`;
-const CLEAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 7l10 10M17 7L7 17" /></svg>`;
+const SAVE_ICON = uiIcon("ui-pad-save");
+const CLEAR_ICON = uiIcon("ui-close");
 
 function renderPad(setlist: Setlist, padIndex: number, options: SetlistBankViewOptions): string {
   const slot = setlist.slots[padIndex] ?? null;
@@ -149,12 +150,12 @@ export function renderSetlistBankView(setlist: Setlist | null, options: SetlistB
     <section class="performance-pad-mode performance-pad-mode-setlist" aria-label="Setlist performance pads">
       <div class="performance-bank-strip">
         <button class="performance-bank-btn performance-bank-nav-btn" type="button" data-performance-action="bank-down" aria-label="Previous bank" ${activeIndex <= 0 ? "disabled" : ""}>
-          <svg class="performance-bank-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="12,18 2,6 22,6"/></svg>
+          ${uiIcon("ui-triangle-down", { className: "performance-bank-arrow" })}
           <small>${activeIndex > 0 ? escapeHtml(setlists[activeIndex - 1]?.name ?? "") : "First"}</small>
         </button>
         ${renderCurrentBank(setlist, options)}
         <button class="performance-bank-btn performance-bank-nav-btn" type="button" data-performance-action="bank-up" aria-label="Next bank" ${activeIndex < 0 || activeIndex >= setlists.length - 1 ? "disabled" : ""}>
-          <svg class="performance-bank-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="12,6 22,18 2,18"/></svg>
+          ${uiIcon("ui-triangle-up", { className: "performance-bank-arrow" })}
           <small>${activeIndex >= 0 && activeIndex < setlists.length - 1 ? escapeHtml(setlists[activeIndex + 1]?.name ?? "") : "Last"}</small>
         </button>
       </div>

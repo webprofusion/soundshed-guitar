@@ -234,6 +234,6 @@ export function renderEntry(entry: ListEntry, state: EntryRenderState): string {
   const rowClass = classNames("results-item", "resource-browser-item", "resource-browser-folder-dir-row", state.highlightKey === entry.key && "is-kbd-focused");
   return `<div${htmlAttrs({ class: "resource-browser-folder-entry", "data-kind": "dir", "data-path": entry.dir.path, "data-entry-key": entry.key })}>`
     + `<div${htmlAttrs({ class: rowClass })}><div class="results-item-main resource-browser-item-info">`
-    + `<div class="results-item-title resource-browser-item-title">${renderIcon("folder", "resource-browser-icon")}<span>${htmlText(entry.dir.name)}</span></div>`
+    + `<div class="results-item-title resource-browser-item-title">${renderIcon("ui-folder", "resource-browser-icon")}<span>${htmlText(entry.dir.name)}</span></div>`
     + `</div></div></div>`;
 }

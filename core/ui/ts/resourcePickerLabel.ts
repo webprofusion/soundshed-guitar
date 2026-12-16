@@ -103,10 +103,10 @@ export function getResourcePickerLabelTitle(state: ResourcePickerLabelState): st
  */
 export function renderResourcePickerLabelContent(state: ResourcePickerLabelState): string {
   if (state.displayName) {
-    return `<span class="resource-picker-label-text">${escapeHtml(state.displayName)}</span>${renderIcon("chevron-down", "resource-picker-label-caret")}`;
+    return `<span class="resource-picker-label-text">${escapeHtml(state.displayName)}</span>${renderIcon("ui-caret", "resource-picker-label-caret")}`;
   }
   const hint = getResourcePickerDropHint(state.resourceType);
-  return `${renderIcon("plus", "resource-picker-label-icon")}`
+  return `${renderIcon("ui-plus", "resource-picker-label-icon")}`
     + `<span class="resource-picker-label-body">`
     + `<span class="resource-picker-label-text">${escapeHtml(getResourcePickerPrompt(state.resourceType, state.isOptional))}</span>`
     + `${hint ? `<span class="resource-picker-label-hint">${escapeHtml(hint)}</span>` : ""}`

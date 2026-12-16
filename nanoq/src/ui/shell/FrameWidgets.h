@@ -158,7 +158,7 @@ class PresetPill final : public Pressable
         const el::color soft = skinned ? displayInk.opacity(0.72f) : mTheme.TextSecondary();
         const auto heart = HeartRect(b);
         // The heart in the theme's favourite colour when set or hovered, else soft at .7.
-        mIcons.Draw(cnv, mFavourite ? "heart-filled" : "heart", heart,
+        mIcons.Draw(cnv, mFavourite ? "ui-heart-filled" : "ui-heart", heart,
                     mFavourite || mHoverHeart ? (skinned ? ink : mTheme.PresetFavorite()) : soft.opacity(0.7f));
 
         float right = b.right - 12.0f;

@@ -157,7 +157,7 @@ function renderNodeElement(
       : '<button class="signal-node-delete" type="button" title="Remove" aria-label="Remove">×</button>')
     : "";
   const bypassButton = interactive && isToggleableSignalPathNode(node)
-    ? `<button class="signal-node-bypass${nodeBypassed ? " bypassed" : ""}" type="button" title="${nodeBypassed ? "Enable effect" : "Bypass effect"}" aria-label="${nodeBypassed ? "Enable effect" : "Bypass effect"}" aria-pressed="${String(nodeBypassed)}">${renderIcon("output", "fx-effect-icon signal-node-bypass-icon")}</button>`
+    ? `<button class="signal-node-bypass${nodeBypassed ? " bypassed" : ""}" type="button" title="${nodeBypassed ? "Enable effect" : "Bypass effect"}" aria-label="${nodeBypassed ? "Enable effect" : "Bypass effect"}" aria-pressed="${String(nodeBypassed)}">${renderIcon("ui-out-speaker", "fx-effect-icon signal-node-bypass-icon")}</button>`
     : "";
   const tabIndexAttr = interactive ? ' tabindex="0"' : "";
 

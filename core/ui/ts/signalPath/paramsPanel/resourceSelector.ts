@@ -187,7 +187,7 @@ export function buildNodeResourceSelector(
                   data-exposed-resource-id="${escapeHtml(exposedResource.resourceId)}"
                   title="Clear selected resource"
                   ${hasCurrentSelection ? "" : "disabled"}
-                >${renderIcon("close", "resource-clear-icon")}</button>
+                >${renderIcon("ui-close", "resource-clear-icon")}</button>
               `}
               ${canBrowseFile ? `
                 <button
@@ -198,7 +198,7 @@ export function buildNodeResourceSelector(
                   data-exposed-resource-id="${escapeHtml(exposedResource.resourceId)}"
                   data-accept="${browseAccept}"
                   title="Browse for file..."
-                >${renderIcon(isPluginPicker ? "plus" : "folder", "resource-browse-icon")}</button>
+                >${renderIcon(isPluginPicker ? "ui-plus" : "ui-folder", "resource-browse-icon")}</button>
               ` : ""}
               ${hostedPluginOpenButton}
               ${hostedPluginSelectionLabel}
@@ -338,7 +338,7 @@ export function buildNodeResourceSelector(
                 ${indexAttr}
                 title="Clear selected resource"
                 ${hasCurrentSelection ? "" : "disabled"}
-              >${renderIcon("close", "resource-clear-icon")}</button>
+              >${renderIcon("ui-close", "resource-clear-icon")}</button>
             `}
             <button
                 class="resource-browse-btn"
@@ -347,7 +347,7 @@ export function buildNodeResourceSelector(
                 ${indexAttr}
                 data-accept="${browseAccept}"
                 title="Browse for file..."
-              >${renderIcon(isPluginPicker ? "plus" : "folder", "resource-browse-icon")}</button>
+              >${renderIcon(isPluginPicker ? "ui-plus" : "ui-folder", "resource-browse-icon")}</button>
             ${hostedPluginOpenButton}
             ${hostedPluginSelectionLabel}
             ${isPluginPicker ? buildHostedPluginLoadingIndicatorHtml(node, index) : ""}

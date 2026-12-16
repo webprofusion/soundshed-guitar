@@ -26,13 +26,13 @@ on:
       - "tools/capture-native-controls.mjs"
       - "core/src/uiclient/ThemeControls.generated.h"
       - "core/src/uiclient/UiShared.generated.h"
-      - "nano-rune/src/ui_shared.rs"
+      - "nano-rune/src/**"
+      - "nanoq/src/**"
+      - "tools/gen-ui-icons.mjs"
       - "core/src/dsp/effects/PickupSensing.generated.h"
       - "core/src/dsp/EffectGuids.h"
       - "core/src/uiclient/FeatureFlags.cpp"
       - "core/src/controller/internal/PracticeToolSupport.h"
-      - "nano-rune/src/ui/settings.rs"
-      - "nano-rune/src/model_ext.rs"
       - ".github/workflows/ui-checks.yml"
   pull_request:
     paths:
@@ -49,13 +49,13 @@ on:
       - "tools/capture-native-controls.mjs"
       - "core/src/uiclient/ThemeControls.generated.h"
       - "core/src/uiclient/UiShared.generated.h"
-      - "nano-rune/src/ui_shared.rs"
+      - "nano-rune/src/**"
+      - "nanoq/src/**"
+      - "tools/gen-ui-icons.mjs"
       - "core/src/dsp/effects/PickupSensing.generated.h"
       - "core/src/dsp/EffectGuids.h"
       - "core/src/uiclient/FeatureFlags.cpp"
       - "core/src/controller/internal/PracticeToolSupport.h"
-      - "nano-rune/src/ui/settings.rs"
-      - "nano-rune/src/model_ext.rs"
       - ".github/workflows/ui-checks.yml"
   workflow_dispatch:
 

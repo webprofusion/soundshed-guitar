@@ -86,7 +86,7 @@ class PickupIndicator final : public Pressable
         bool operator==(const Look&) const = default;
     };
 
-    explicit PickupIndicator(const Theme& theme) : mTheme(theme)
+    PickupIndicator(const Theme& theme, Icons& icons) : mTheme(theme), mIcons(icons)
     {
         Enabled(false);
     }
@@ -135,18 +135,19 @@ class PickupIndicator final : public Pressable
         cnv.stroke_style(mTheme.Accent().opacity(0.7f));
         cnv.line_width(1.0f);
         cnv.stroke_round_rect(pill.inset(0.5f, 0.5f), 7.0f);
-        DrawPickerIcon(cnv, pill.inset(3.0f, 1.5f), mLook.icon, mTheme.Accent());
+        DrawPickerIcon(cnv, mIcons, pill.inset(3.0f, 1.5f), mLook.icon, mTheme.Accent());
     }
 
   private:
     const Theme& mTheme;
+    Icons& mIcons;
     Look mLook;
 };
 } // namespace
 
 Ptr Shell::BuildPickupMatchIndicator()
 {
-    auto indicator = std::make_shared<PickupIndicator>(mTheme);
+    auto indicator = std::make_shared<PickupIndicator>(mTheme, mIcons);
     indicator->onClick = [this, i = indicator.get()] { OpenInputLevelling(i->Bounds(), true); };
     mLive.Bind(
         indicator,

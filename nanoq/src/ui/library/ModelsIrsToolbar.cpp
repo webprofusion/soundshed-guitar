@@ -100,7 +100,7 @@ Ptr ModelsIrsPage::BuildToolbar()
     // Implied on Favourites, where it is not shown.
     if (mSource != Source::Favourites)
     {
-        auto star = std::make_shared<IconButton>(theme, s.mIcons, "star", IconButton::Look::Boxed);
+        auto star = std::make_shared<IconButton>(theme, s.mIcons, "ui-star", IconButton::Look::Boxed);
         star->Size(30, 26).Lit(mFilter.favoritesOnly);
         star->Tooltip(mFilter.favoritesOnly ? "Showing favourites only" : "Favourites only");
         star->AccessName("Favourites only");
@@ -746,7 +746,7 @@ Ptr ModelsIrsPage::BuildPath()
         const auto root = Root();
         const auto crumbs =
             root ? mi::Breadcrumb(mFolderPath, *root) : std::vector<std::pair<std::string, std::string>>{};
-        auto up = std::make_shared<IconButton>(theme, s.mIcons, "ui-up", IconButton::Look::Boxed);
+        auto up = std::make_shared<IconButton>(theme, s.mIcons, "ui-arrow-up", IconButton::Look::Boxed);
         up->Size(28, 24);
         up->Tooltip("Up to the folder this is in");
         up->AccessName("Up");

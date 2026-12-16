@@ -833,7 +833,7 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
                                                  : el::rgba(255, 255, 255, 38);
             // Off, it fades with the card, as the web UI's sits inside the faded node.
             corner(p, dim(fill), dim(ring));
-            mIcons.Draw(cnv, "output", p.inset(3.0f, 3.0f),
+            mIcons.Draw(cnv, "ui-out-speaker", p.inset(3.0f, 3.0f),
                         !on           ? ghost(el::rgba(255, 170, 170, 250))
                         : mHoverPower ? el::rgba(196, 255, 216, 250)
                                       : el::rgba(160, 236, 186, 242));

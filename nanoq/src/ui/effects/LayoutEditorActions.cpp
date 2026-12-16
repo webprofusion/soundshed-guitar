@@ -717,7 +717,7 @@ Ptr Shell::BuildLayoutEditorToolbar()
     };
 
     std::vector<Ptr> row{
-        tool("x", "Close the layout designer (Esc)", [this] { CloseLayoutEditor(true); }),
+        tool("ui-close", "Close the layout designer (Esc)", [this] { CloseLayoutEditor(true); }),
         HGap(6),
         FixedWidth(std::clamp(ViewSize().x * 0.3f, 160.0f, 420.0f),
                    Middle(Col({FixedHeight(18, title), FixedHeight(16, subtitle)}))),
@@ -730,7 +730,7 @@ Ptr Shell::BuildLayoutEditorToolbar()
         divider(),
         HGap(4),
         tool(
-            "le-grid", st->grid ? "Grid on: moves snap to it (G)" : "Grid off (G)",
+            "ui-grid", st->grid ? "Grid on: moves snap to it (G)" : "Grid off (G)",
             [this] {
                 if (mLayoutEditor)
                 {
@@ -752,7 +752,7 @@ Ptr Shell::BuildLayoutEditorToolbar()
         HGap(4),
         divider(),
         HGap(4),
-        tool("le-zoom-out", "Zoom out (-)",
+        tool("ui-zoom-out", "Zoom out (-)",
              [this] {
                  if (mLayoutEditor)
                  {
@@ -760,7 +760,7 @@ Ptr Shell::BuildLayoutEditorToolbar()
                  }
              }),
         Middle(zoomLabel),
-        tool("le-zoom-in", "Zoom in (+)",
+        tool("ui-zoom-in", "Zoom in (+)",
              [this] {
                  if (mLayoutEditor)
                  {
@@ -772,7 +772,7 @@ Ptr Shell::BuildLayoutEditorToolbar()
 
     if (st->inLibrary)
     {
-        row.push_back(tool("trash", "Delete this layout", [this] { DeleteLayoutDraft(); }));
+        row.push_back(tool("ui-trash", "Delete this layout", [this] { DeleteLayoutDraft(); }));
         row.push_back(HGap(2));
     }
 

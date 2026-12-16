@@ -289,7 +289,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
                               mSession.Commands().SetInputMode(settings.monoMode, settings.inputChannel,
                                                                settings.dualMono);
                           }};
-            item.icon = "input-" + look.icon;
+            item.icon = "ui-im-" + look.icon;
             item.subtitle = reason.value_or(look.description);
             item.disabled = reason.has_value();
             items.push_back(std::move(item));
@@ -613,7 +613,7 @@ void Shell::ShowOtherInputHint(int activeChannel, int selectedChannel)
 
     const std::string activeNum = activeChannel == 1 ? "2" : "1";
     const std::string selectedNum = selectedChannel == 1 ? "2" : "1";
-    const std::string iconName = activeChannel == 1 ? "input-mono2" : "input-mono1";
+    const std::string iconName = activeChannel == 1 ? "ui-im-mono2" : "ui-im-mono1";
     mOtherInputHintActivePair = std::to_string(selectedChannel) + "->" + std::to_string(activeChannel);
 
     auto icon = std::make_shared<InputHintIcon>(mTheme, mIcons, iconName);

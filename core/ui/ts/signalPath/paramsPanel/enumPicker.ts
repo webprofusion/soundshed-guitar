@@ -89,7 +89,7 @@ function triggerInnerHtml(choice: PickerChoice | undefined): string {
       <span class="enum-picker-trigger-label">${escapeHtml(choice?.label ?? "")}</span>
       ${subtitle ? `<span class="enum-picker-trigger-sub">${escapeHtml(subtitle)}</span>` : ""}
     </span>
-    ${renderIcon("chevron-down", "enum-picker-trigger-chevron")}
+    ${renderIcon("ui-caret", "enum-picker-trigger-chevron")}
   `;
 }
 
@@ -255,7 +255,7 @@ export function openEnumPicker(
               <span class="enum-picker-option-label">${escapeHtml(choice.label)}</span>
               ${choice.info.detail ? `<span class="enum-picker-option-detail">${escapeHtml(choice.info.detail)}</span>` : ""}
             </span>
-            ${selected ? renderIcon("check", "enum-picker-option-check") : ""}
+            ${selected ? renderIcon("ui-check", "enum-picker-option-check") : ""}
           </button>`;
       })
       .join("");

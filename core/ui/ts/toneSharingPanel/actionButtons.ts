@@ -5,29 +5,30 @@
 
 import { escapeHtml } from "../utils.js";
 import type { ToneActionIcon } from "./types.js";
+import { uiIcon } from "../uiIcon.js";
 
 export function toneActionIconMarkup(icon: ToneActionIcon): string {
   switch (icon) {
     case "preview":
-      return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><polygon points="3,2 14,8 3,14"/></svg>`;
+      return uiIcon("ui-play", { className: "tone-sharing-btn-icon" });
     case "download":
-      return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1a1 1 0 011 1v6.172l1.586-1.586a1 1 0 111.414 1.414l-3.293 3.293a1 1 0 01-1.414 0L3.999 8.001a1 1 0 111.414-1.414L7.001 8.172V2A1 1 0 018 1z"/><rect x="2" y="12.5" width="12" height="2" rx="1"/></svg>`;
+      return uiIcon("ui-download", { className: "tone-sharing-btn-icon" });
     case "share":
-      return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12.5" cy="3.5" r="1.8"/><circle cx="3.5" cy="8" r="1.8"/><circle cx="12.5" cy="12.5" r="1.8"/><path d="M5.2 7l5.6-2.7M5.2 9l5.6 2.7"/></svg>`;
+      return uiIcon("ui-share", { className: "tone-sharing-btn-icon" });
     case "view":
-      return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1.3 8s2.3-4.2 6.7-4.2S14.7 8 14.7 8s-2.3 4.2-6.7 4.2S1.3 8 1.3 8z"/><circle cx="8" cy="8" r="2.1"/></svg>`;
+      return uiIcon("ui-eye", { className: "tone-sharing-btn-icon" });
     case "approve":
-      return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.2 8.3 2.7 2.8 6-6.2"/></svg>`;
+      return uiIcon("ui-check", { className: "tone-sharing-btn-icon" });
     case "reject":
-      return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5l-9 9"/></svg>`;
+      return uiIcon("ui-close", { className: "tone-sharing-btn-icon" });
     case "edit":
-      return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 11.8V13.8h2l6.7-6.7-2-2z"/><path d="m9.7 3.1 2 2"/></svg>`;
+      return uiIcon("ui-pencil", { className: "tone-sharing-btn-icon" });
     case "feature":
-      return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg>`;
+      return uiIcon("ui-star", { className: "tone-sharing-btn-icon" });
     case "delete":
-      return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2h11"/><path d="M6 4.2V2.8h4v1.4"/><path d="M4.5 4.2l.7 8.5h5.6l.7-8.5"/></svg>`;
+      return uiIcon("ui-trash", { className: "tone-sharing-btn-icon" });
     case "more":
-      return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="12.8" cy="8" r="1.4"/></svg>`;
+      return uiIcon("ui-more", { className: "tone-sharing-btn-icon" });
   }
 }
 

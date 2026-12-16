@@ -493,7 +493,7 @@ class BrowserRow final : public el::element, public Focusable, public TapTarget
         {
             const float cy = face.top + face.height() * 0.5f;
             mStar = el::rect{right - 16.0f, cy - 8.0f, right, cy + 8.0f};
-            mIcons.Draw(cnv, "star", mStar,
+            mIcons.Draw(cnv, "ui-star", mStar,
                         star > 0 ? mTheme.Accent() : mTheme.TextMuted().opacity(mHover ? 0.8f : 0.4f));
             right = mStar.left - 10.0f;
         }

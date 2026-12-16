@@ -170,7 +170,7 @@ class IrListButton final : public Pressable
         if (mKind == Kind::Toggle || mKind == Kind::Close)
         {
             const auto c = cycfi::artist::center_point(b);
-            mIcons.Draw(cnv, mKind == Kind::Toggle ? "list" : "close",
+            mIcons.Draw(cnv, mKind == Kind::Toggle ? "ui-list" : "ui-close",
                         el::rect{c.x - 7.5f, c.y - 7.5f, c.x + 7.5f, c.y + 7.5f}, ink);
             return;
         }
@@ -337,7 +337,7 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
                 MenuItem browse{"Browse for file...", false, false, [this, nodeId, resourceType, resourceIndex] {
                                     mSession.Commands().BrowseNodeResource(nodeId, resourceType, resourceIndex);
                                 }};
-                browse.icon = "folder";
+                browse.icon = "ui-folder";
                 items.push_back(std::move(browse));
             }
 
@@ -346,7 +346,7 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
     }
 
     auto clear = slate(
-        "x",
+        "ui-close",
         [&commands, nodeId, resourceType, resourceIndex] {
             commands.SetNodeResource(nodeId, resourceType, {}, resourceIndex);
         },
@@ -787,7 +787,7 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
             Mark(kPage);
         };
 
-        auto star = std::make_shared<IconButton>(mTheme, mIcons, "star");
+        auto star = std::make_shared<IconButton>(mTheme, mIcons, "ui-star");
         star->Size(26, 26).IconSize(13).Ink(fav ? mTheme.Accent() : mTheme.TextMuted());
         star->onClick = [this, id = p->id, favourites] {
             auto next = favourites;
@@ -804,7 +804,7 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
         star->AccessName(fav ? "Remove from favourites" : "Add to favourites");
 
         // Out of the library, the file left where it is (.plugin-host-remove-btn).
-        auto remove = std::make_shared<IconButton>(mTheme, mIcons, "x");
+        auto remove = std::make_shared<IconButton>(mTheme, mIcons, "ui-close");
         remove->Size(26, 26).IconSize(11).Ink(mTheme.TextMuted());
         remove->AccessName("Remove " + p->name + " from library");
         remove->onClick = [this, nodeId, id = p->id, pluginName = p->name] {

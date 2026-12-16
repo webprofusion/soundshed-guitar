@@ -5,7 +5,6 @@
 #include "ui/debug/DrawProbe.h"
 #include "ui/input/SystemPreferences.h"
 #include "ui/library/ModelsIrsPage.h"
-#include "ui/shell/ShellIcons.h"
 #include "ui/widgets/Tooltip.h"
 #include "ui/widgets/ControlSkin.h"
 #include "uiclient/FeatureFlags.h"
@@ -33,7 +32,6 @@ Shell::Shell(UiSession& session)
     // The effect icons, colours and artwork: one table for every UI (core/ui/data/effect-presentation.json).
     mPresentation = guitarfx::uiclient::EffectPresentation::Load(session.Link().AssetRoot() / "ui" / "data" /
                                                                  "effect-presentation.json");
-    AddShellIcons(mIcons);
     // A large layout picture's smaller copies, chosen by the device pixels it covers.
     mLayoutImages->UseRenditions(
         [&link = session.Link()](const std::string& imageId, int edge) {

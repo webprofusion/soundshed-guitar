@@ -435,7 +435,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   const shellTitleTooltip = shellUserTitle ? ` title="${escapeHtml(getNodeAutomaticName(node))}"` : "";
   const canRenameNode = node.id !== "__input__" && node.id !== "__output__";
   const shellTitleEditButton = canRenameNode
-    ? `<button class="default-effect-shell-title-edit" type="button" title="Rename" aria-label="Rename effect">${renderIcon("pencil", "default-effect-shell-title-edit-icon")}</button>`
+    ? `<button class="default-effect-shell-title-edit" type="button" title="Rename" aria-label="Rename effect">${renderIcon("ui-pencil", "default-effect-shell-title-edit-icon")}</button>`
     : "";
   const isNeuralModel = isNeuralModelNode(node);
   const shellCategoryLabel = escapeHtml(
@@ -580,7 +580,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   // would otherwise be denied presets despite having plenty to save.
   const hasSavableParams = (typeInfo?.parameters?.length ?? 0) > 0;
   const effectPresetsButton = hasSavableParams
-    ? `<button class="default-effect-shell-chip default-effect-shell-chip-presets" type="button" data-effect-presets-open title="Factory and saved presets for this effect" aria-label="Effect presets" aria-haspopup="dialog" aria-expanded="false"><span>Presets</span>${renderIcon("chevron-down", "default-effect-shell-chip-caret")}</button>`
+    ? `<button class="default-effect-shell-chip default-effect-shell-chip-presets" type="button" data-effect-presets-open title="Factory and saved presets for this effect" aria-label="Effect presets" aria-haspopup="dialog" aria-expanded="false"><span>Presets</span>${renderIcon("ui-caret", "default-effect-shell-chip-caret")}</button>`
     : "";
   const compositeId = isCompositeEffectType(node.type) ? compositeDefinitionId(node.type) : null;
   const editCompositeButton = compositeId && isFeatureEnabled(Features.CompositeEffects)

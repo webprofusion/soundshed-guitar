@@ -20,6 +20,7 @@ import {
   type OtherInputSignalDetectedPayload,
 } from "./inputModeHint.js";
 import { getUiZoom } from "./pointerDrag.js";
+import { uiIcon } from "./uiIcon.js";
 
 type InputModeName = "mono1" | "mono2" | "monoSum" | "stereo" | "dualMono";
 type EffectiveMode = "mono" | "stereo" | "dualMono";
@@ -60,8 +61,7 @@ const DUAL_MONO_SETTING = "inputChannel.dualMono";
 const INPUT_MODE_NAMES: readonly InputModeName[] = ["mono1", "mono2", "monoSum", "stereo", "dualMono"];
 
 const CHECK_ICON =
-  '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" ' +
-  'fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  uiIcon("ui-check");
 
 const VIEWPORT_MARGIN = 8;
 const FLYOUT_GAP = 6;

@@ -375,7 +375,7 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
                           offered.begin(), offered.end(), [&id](const FxLibraryItem& e) { return e.category == id; }));
             const auto* look = (fav || recent) ? nullptr : mPresentation.Category(id);
             auto row = std::make_shared<CategoryRow>(mTheme, mIcons,
-                                                     fav               ? std::string("star")
+                                                     fav               ? std::string("ui-star")
                                                      : recent          ? std::string("ui-clock")
                                                      : look != nullptr ? look->icon
                                                                        : std::string("gear"),

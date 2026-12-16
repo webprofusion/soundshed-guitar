@@ -78,11 +78,6 @@
   height: 100%;
 }
 
-/* An input a mode leaves unused. */
-.input-mode-icon-unused {
-  opacity: 0.4;
-}
-
 /* A child of the body once the page is up, fixed, and placed by positionFlyout() against
    the trigger. */
 .input-mode-flyout {

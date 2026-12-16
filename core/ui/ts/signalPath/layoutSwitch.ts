@@ -58,8 +58,8 @@ export function renderLayoutSwitchButtonHtml(node: GraphNode, blendId: string, u
         title="${escapeHtml(label)} — choose layout"
         aria-label="${escapeHtml(label)}. Choose effect layout"
       >
-        ${renderIcon("layout", "effect-visualization-toolbar-icon layout-switch-icon")}
-        ${renderIcon("chevron-down", "node-layout-split-caret")}
+        ${renderIcon("ui-layout", "effect-visualization-toolbar-icon layout-switch-icon")}
+        ${renderIcon("ui-caret", "node-layout-split-caret")}
       </button>
     </div>
   `;

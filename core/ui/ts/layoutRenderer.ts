@@ -682,7 +682,7 @@ function resourceSlotControlsHtml(node: GraphNode, def: LayoutResourceControlDef
   return `
     <div class="resource-controls">
       <div class="resource-picker-label" ${attrs} title="${escapeHtml(name)}">${escapeHtml(name)}</div>
-      ${(def.allowBrowseFile ?? true) ? `<button class="resource-browse-btn" ${attrs} title="Browse for file...">${renderIcon(def.resourceType === "plugin" ? "plus" : "folder", "resource-browse-icon")}</button>` : ""}
+      ${(def.allowBrowseFile ?? true) ? `<button class="resource-browse-btn" ${attrs} title="Browse for file...">${renderIcon(def.resourceType === "plugin" ? "ui-plus" : "ui-folder", "resource-browse-icon")}</button>` : ""}
     </div>
   `;
 }

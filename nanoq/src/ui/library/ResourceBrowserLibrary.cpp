@@ -1304,7 +1304,7 @@ Ptr PickerLibraryPane::BuildToolbar()
 
     if (mSource != Source::Favourites)
     {
-        auto star = std::make_shared<IconButton>(theme, s.mIcons, "star", IconButton::Look::Boxed);
+        auto star = std::make_shared<IconButton>(theme, s.mIcons, "ui-star", IconButton::Look::Boxed);
         star->Size(30, 26).Lit(mFilter.favoritesOnly);
         star->Tooltip(mFilter.favoritesOnly ? "Showing favourites only" : "Favourites only");
         star->AccessName("Favourites only");
@@ -1501,7 +1501,7 @@ Ptr PickerLibraryPane::BuildPath()
         const bool atRoot = ComparablePath(here) == ComparablePath(root->path);
         const auto parent = mi::ParentFolder(here);
 
-        auto up = std::make_shared<IconButton>(s.mTheme, s.mIcons, "ui-up", IconButton::Look::Boxed);
+        auto up = std::make_shared<IconButton>(s.mTheme, s.mIcons, "ui-arrow-up", IconButton::Look::Boxed);
         up->Size(26, 26).IconSize(13).Disabled(atRoot || parent.empty() || !IsPathWithinRoot(parent, root->path));
         up->Tooltip("Up one folder");
         up->onClick = [this, parent, here] {
