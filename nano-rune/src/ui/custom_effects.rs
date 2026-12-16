@@ -283,7 +283,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         s.close_all_popovers();
-                        s.resource_search = rune::TextEdit::new("");
+                        s.resource_search = crate::text_field::TextEdit::new("");
                         s.resource_picker = Some(ResourcePickerState {
                             node_id: nid_pick.clone(),
                             resource_type: "ir".to_string(),
@@ -722,7 +722,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                                 .on_press(move |s: &mut AppState| {
                                     s.editing_knob = Some(crate::app_state::KnobValueEdit {
                                         key: off_key.clone(),
-                                        edit: rune::TextEdit::new(&raw),
+                                        edit: crate::text_field::TextEdit::new(&raw),
                                     });
                                 })
                                 .child(text(format!("{offset_ms:+.2} ms")).font(theme.ui_font(11.0, 700.0)).color(theme.accent()))
@@ -1277,7 +1277,7 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                 .on_press(move |s: &mut AppState| {
                     s.editing_knob = Some(crate::app_state::KnobValueEdit {
                         key: gain_edit_key.clone(),
-                        edit: rune::TextEdit::new(&raw_g),
+                        edit: crate::text_field::TextEdit::new(&raw_g),
                     });
                 })
                 .child(text(format!("{val:+.1}")).font(theme.ui_font(9.5, 700.0)).color(theme.text_secondary()))
@@ -1351,7 +1351,7 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                     .on_press(move |s: &mut AppState| {
                         s.editing_knob = Some(crate::app_state::KnobValueEdit {
                             key: fk.clone(),
-                            edit: rune::TextEdit::new(&raw_f),
+                            edit: crate::text_field::TextEdit::new(&raw_f),
                         });
                     })
                     .child(
@@ -1431,7 +1431,7 @@ fn build_simple_cab_actions(s: &AppState, node: &GraphNode, theme: &Theme) -> El
             s.client.simple_cab_match_node_id = nid.clone();
             s.resource_picker_for_cab_match = true;
             s.resource_picker_tab = 0;
-            s.resource_search = rune::TextEdit::new("");
+            s.resource_search = crate::text_field::TextEdit::new("");
             s.resource_picker = Some(ResourcePickerState {
                 node_id: nid.clone(),
                 resource_type: "ir".to_string(),
@@ -2816,7 +2816,7 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                                 ..Default::default()
                             }
                         });
-                        s.blend_editor_name = rune::TextEdit::new(&draft.name);
+                        s.blend_editor_name = crate::text_field::TextEdit::new(&draft.name);
                         s.blend_editor_draft = draft;
                         s.blend_editor_open = true;
                     })
@@ -2999,7 +2999,7 @@ fn build_pickup_match_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInf
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     s.close_all_popovers();
-                    s.enum_picker_search = rune::TextEdit::new("");
+                    s.enum_picker_search = crate::text_field::TextEdit::new("");
                     s.enum_picker_group.clear();
                     s.enum_menu = Some(EnumMenuState {
                         node_id: nid.clone(),
@@ -3069,7 +3069,7 @@ fn build_pickup_match_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInf
                     false,
                     move |s| {
                         s.close_all_popovers();
-                        s.enum_picker_search = rune::TextEdit::new("");
+                        s.enum_picker_search = crate::text_field::TextEdit::new("");
                         s.enum_picker_group.clear();
                         s.enum_menu = Some(EnumMenuState {
                             node_id: nid_c.clone(),
@@ -3292,7 +3292,7 @@ fn build_wasm_effect_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
                 }))
                 .child(skinned_button("wasm/save-lib", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save to Library…"), None, 24.0, 10.0, wasm_ref.is_none(), move |s| {
                     s.wasm_designer_node_id = nid_save.clone();
-                    s.wasm_designer_name = rune::TextEdit::new(&disp);
+                    s.wasm_designer_name = crate::text_field::TextEdit::new(&disp);
                     s.wasm_designer_open = true;
                 })),
         );

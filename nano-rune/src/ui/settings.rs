@@ -1890,7 +1890,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                             el()
                         })
                         .child(skinned_button(&format!("col/bedit/{}", b.id), theme, &s.assets, ButtonLook::Primary, Some("ui-edit"), Some("Edit"), None, 24.0, 10.0, false, move |s| {
-                            s.blend_editor_name = rune::TextEdit::new(&b_edit.name);
+                            s.blend_editor_name = crate::text_field::TextEdit::new(&b_edit.name);
                             s.blend_editor_draft = b_edit.clone();
                             s.blend_editor_open = true;
                         }))
@@ -1931,7 +1931,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                 axis: "params".to_string(),
                                 ..Default::default()
                             };
-                            s.blend_editor_name = rune::TextEdit::new("New NAM Blend");
+                            s.blend_editor_name = crate::text_field::TextEdit::new("New NAM Blend");
                             s.blend_editor_open = true;
                         })),
                     )

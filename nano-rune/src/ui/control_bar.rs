@@ -1637,11 +1637,11 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
                 .map(|sum| sum.tags.clone())
                 .unwrap_or_default()
         };
-        s.save_preset_name = rune::TextEdit::new(&name);
+        s.save_preset_name = crate::text_field::TextEdit::new(&name);
         let cat = if p.category.trim().is_empty() { "User" } else { p.category.as_str() };
-        s.save_preset_category = rune::TextEdit::new(cat);
-        s.save_preset_desc = rune::TextEdit::new(&p.description);
-        s.save_preset_tags = rune::TextEdit::new("");
+        s.save_preset_category = crate::text_field::TextEdit::new(cat);
+        s.save_preset_desc = crate::text_field::TextEdit::new(&p.description);
+        s.save_preset_tags = crate::text_field::TextEdit::new("");
         s.save_preset_selected_tags = tag_list
             .into_iter()
             .map(|t| t.trim().to_lowercase())
@@ -2009,7 +2009,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                 let nm = s.preset_new_folder_name.text.trim().to_string();
                                 if !nm.is_empty() {
                                     s.proto.create_preset_folder(&nm, "");
-                                    s.preset_new_folder_name = rune::TextEdit::new("");
+                                    s.preset_new_folder_name = crate::text_field::TextEdit::new("");
                                 }
                             }),
                     ),
@@ -2018,7 +2018,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 let nm = s.preset_new_folder_name.text.trim().to_string();
                 if !nm.is_empty() {
                     s.proto.create_preset_folder(&nm, "");
-                    s.preset_new_folder_name = rune::TextEdit::new("");
+                    s.preset_new_folder_name = crate::text_field::TextEdit::new("");
                 }
             }));
 
@@ -2114,7 +2114,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                     s.save_preset_selected_tags.insert(t);
                                 }
                             }
-                            s.save_preset_tags = rune::TextEdit::new("");
+                            s.save_preset_tags = crate::text_field::TextEdit::new("");
                         }),
                 ),
         )
@@ -2125,7 +2125,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     s.save_preset_selected_tags.insert(t);
                 }
             }
-            s.save_preset_tags = rune::TextEdit::new("");
+            s.save_preset_tags = crate::text_field::TextEdit::new("");
         }));
 
     let tags_section = col()
@@ -3754,7 +3754,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                                 "parameters": s.client.global_chain.pickup_params,
                             }),
                         );
-                        s.pickup_guitar_name = rune::TextEdit::new("");
+                        s.pickup_guitar_name = crate::text_field::TextEdit::new("");
                         s.client.set_toast(format!("Saved guitar '{name}'"));
                     }
                 })),
@@ -3777,8 +3777,8 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             .child(rows)
             .child(skinned_button("il/train", theme, &s.assets, ButtonLook::Primary, None, Some("Train Input Level…"), None, 28.0, 11.5, false, |s| {
                 s.input_levelling_flyout_open = false;
-                s.input_levelling_name = rune::TextEdit::new("");
-                s.input_levelling_desc = rune::TextEdit::new("");
+                s.input_levelling_name = crate::text_field::TextEdit::new("");
+                s.input_levelling_desc = crate::text_field::TextEdit::new("");
                 s.input_levelling_modal_open = true;
                 s.proto.send("startInputLevellingTraining", json!({}));
             }));

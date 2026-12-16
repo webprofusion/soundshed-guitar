@@ -15,6 +15,7 @@ pub mod protocol;
 pub mod protocol_ext;
 pub mod rehearsal;
 pub mod small_alloc;
+pub mod text_field;
 pub mod theme;
 pub mod ui;
 
@@ -324,7 +325,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             s.close_all_popovers();
             s.command_palette_open = opening;
             if opening {
-                s.command_palette_query = rune::TextEdit::new("");
+                s.command_palette_query = crate::text_field::TextEdit::new("");
             }
             true
         }
@@ -505,7 +506,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
                         .map(|sc| (sc.id.clone(), sc.title.clone()))
                 }) {
                     s.scene_rename_id = Some(sid);
-                    s.scene_rename_edit = rune::TextEdit::new(&title);
+                    s.scene_rename_edit = crate::text_field::TextEdit::new(&title);
                     return true;
                 }
             }
@@ -519,7 +520,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
                     .map(|n| s.client.node_display_name(n))
                     .unwrap_or_default();
                 s.effect_rename_node_id = Some(nid);
-                s.effect_rename_edit = rune::TextEdit::new(&cur);
+                s.effect_rename_edit = crate::text_field::TextEdit::new(&cur);
                 return true;
             }
             false

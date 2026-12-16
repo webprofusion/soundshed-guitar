@@ -298,7 +298,7 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
                 })
                 .on_double_press(move |s: &mut AppState| {
                     s.scene_rename_id = Some(sid_rename.clone());
-                    s.scene_rename_edit = rune::TextEdit::new(&title_init);
+                    s.scene_rename_edit = crate::text_field::TextEdit::new(&title_init);
                 });
 
             if !is_renaming && can_remove {
@@ -1656,7 +1656,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 Box::new(move |s| {
                     s.select_node(nid_ren.clone());
                     s.effect_rename_node_id = Some(nid_ren.clone());
-                    s.effect_rename_edit = rune::TextEdit::new(&cur_title);
+                    s.effect_rename_edit = crate::text_field::TextEdit::new(&cur_title);
                 }),
             ))
             .child(item(

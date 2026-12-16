@@ -320,7 +320,7 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
                     .hover_border(theme.accent())
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
-                        s.jam_backing_search = rune::TextEdit::new(q);
+                        s.jam_backing_search = crate::text_field::TextEdit::new(q);
                         s.proto.fetch_backing_tracks(&mut s.client, q);
                     })
                     .child(text(q).font(theme.ui_font(12.0, 600.0)).color(theme.text()).w_full().wrap())
@@ -1490,7 +1490,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                         };
                         let cur = s.sg_custom_prog_chords.text.trim().to_string();
                         let next = if cur.is_empty() { token } else { format!("{cur}, {token}") };
-                        s.sg_custom_prog_chords = rune::TextEdit::new(&next);
+                        s.sg_custom_prog_chords = crate::text_field::TextEdit::new(&next);
                     })),
             )
             .child(
@@ -1568,8 +1568,8 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                                 s.client.ext.scale_guide.progression_step = 0;
                                 sg_commit(s);
                             }
-                            s.sg_custom_prog_name = rune::TextEdit::new("");
-                            s.sg_custom_prog_chords = rune::TextEdit::new("");
+                            s.sg_custom_prog_name = crate::text_field::TextEdit::new("");
+                            s.sg_custom_prog_chords = crate::text_field::TextEdit::new("");
                             s.sg_custom_prog_open = false;
                         },
                     ))
@@ -2002,18 +2002,18 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         .child(skinned_button(&format!("riff/edit/{}", r.id), theme, &s.assets, ButtonLook::Tool, Some("ui-edit"), None, Some(26.0), 26.0, 11.0, false, move |s| {
                             s.client.ext.riffs.capture.editing_riff_id = rid_edit.clone();
                             s.client.ext.riffs.capture.editing_take_id = tid_edit.clone();
-                            s.jam_riff_save_title = rune::TextEdit::new(&title_edit);
-                            s.riff_save_tags = rune::TextEdit::new("");
+                            s.jam_riff_save_title = crate::text_field::TextEdit::new(&title_edit);
+                            s.riff_save_tags = crate::text_field::TextEdit::new("");
                             s.riff_save_tag_list = tags_edit
                                 .split(',')
                                 .map(|x| x.trim().to_string())
                                 .filter(|x| !x.is_empty())
                                 .collect();
-                            s.riff_save_notes = rune::TextEdit::new(&notes_edit);
-                            s.jam_riff_edit_categories = rune::TextEdit::new(&cat_edit);
+                            s.riff_save_notes = crate::text_field::TextEdit::new(&notes_edit);
+                            s.jam_riff_edit_categories = crate::text_field::TextEdit::new(&cat_edit);
                             s.jam_riff_edit_favorite = fav;
                             s.jam_riff_edit_used = used;
-                            s.jam_riff_edit_song = rune::TextEdit::new(&song_edit);
+                            s.jam_riff_edit_song = crate::text_field::TextEdit::new(&song_edit);
                             s.jam_riff_edit_preset_id = pid_edit.clone();
                             s.proto.send("loadRiffTakeForEdit", json!({ "takeId": tid_edit }));
                             s.jam_riff_capture_open = true;
@@ -2091,10 +2091,10 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         .on_press(|s: &mut AppState| {
                             s.client.ext.riffs.capture.editing_riff_id.clear();
                             s.client.ext.riffs.capture.editing_take_id.clear();
-                            s.jam_riff_save_title = rune::TextEdit::new("New Riff");
-                            s.riff_save_tags = rune::TextEdit::new("");
+                            s.jam_riff_save_title = crate::text_field::TextEdit::new("New Riff");
+                            s.riff_save_tags = crate::text_field::TextEdit::new("");
                             s.riff_save_tag_list.clear();
-                            s.riff_save_notes = rune::TextEdit::new("");
+                            s.riff_save_notes = crate::text_field::TextEdit::new("");
                             s.jam_riff_edit_preset_id.clear();
                             s.jam_riff_capture_open = true;
                         })
@@ -2441,11 +2441,11 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     .center_y()
                     .wrap()
                     .child(text("TEMPLATES").font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.text_muted()))
-                    .child(skinned_button("pt/tpl/intro", theme, &s.assets, ButtonLook::Tool, None, Some("Intro"), None, 20.0, 9.0, false, |s| s.practice_loop_name = rune::TextEdit::new("Intro")))
-                    .child(skinned_button("pt/tpl/verse", theme, &s.assets, ButtonLook::Tool, None, Some("Verse"), None, 20.0, 9.0, false, |s| s.practice_loop_name = rune::TextEdit::new("Verse")))
-                    .child(skinned_button("pt/tpl/chorus", theme, &s.assets, ButtonLook::Tool, None, Some("Chorus"), None, 20.0, 9.0, false, |s| s.practice_loop_name = rune::TextEdit::new("Chorus")))
-                    .child(skinned_button("pt/tpl/solo", theme, &s.assets, ButtonLook::Tool, None, Some("Solo"), None, 20.0, 9.0, false, |s| s.practice_loop_name = rune::TextEdit::new("Solo")))
-                    .child(skinned_button("pt/tpl/bridge", theme, &s.assets, ButtonLook::Tool, None, Some("Bridge"), None, 20.0, 9.0, false, |s| s.practice_loop_name = rune::TextEdit::new("Bridge"))),
+                    .child(skinned_button("pt/tpl/intro", theme, &s.assets, ButtonLook::Tool, None, Some("Intro"), None, 20.0, 9.0, false, |s| s.practice_loop_name = crate::text_field::TextEdit::new("Intro")))
+                    .child(skinned_button("pt/tpl/verse", theme, &s.assets, ButtonLook::Tool, None, Some("Verse"), None, 20.0, 9.0, false, |s| s.practice_loop_name = crate::text_field::TextEdit::new("Verse")))
+                    .child(skinned_button("pt/tpl/chorus", theme, &s.assets, ButtonLook::Tool, None, Some("Chorus"), None, 20.0, 9.0, false, |s| s.practice_loop_name = crate::text_field::TextEdit::new("Chorus")))
+                    .child(skinned_button("pt/tpl/solo", theme, &s.assets, ButtonLook::Tool, None, Some("Solo"), None, 20.0, 9.0, false, |s| s.practice_loop_name = crate::text_field::TextEdit::new("Solo")))
+                    .child(skinned_button("pt/tpl/bridge", theme, &s.assets, ButtonLook::Tool, None, Some("Bridge"), None, 20.0, 9.0, false, |s| s.practice_loop_name = crate::text_field::TextEdit::new("Bridge"))),
             );
             for (i, lp) in pt.saved_loops.iter().enumerate() {
                 let start = lp.start_sec;
@@ -2510,7 +2510,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 s.pt_editing_loop_idx = None;
                             } else {
                                 s.pt_editing_loop_idx = Some(i);
-                                s.pt_editing_loop_name = rune::TextEdit::new(&lp_name_init);
+                                s.pt_editing_loop_name = crate::text_field::TextEdit::new(&lp_name_init);
                             }
                         }).help("Rename loop"))
                         .child(skinned_button(&format!("pt/lp-go/{i}"), theme, &s.assets, if is_active { ButtonLook::Active } else { ButtonLook::Primary }, Some(if is_active { "ui-stop" } else { "ui-play" }), Some(if is_active { "Active" } else { "Loop" }), None, 22.0, 10.0, false, move |s| {
@@ -2991,8 +2991,8 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             let title = s.jam_practice_link_title.text.trim().to_string();
                             let title = if title.is_empty() { url.clone() } else { title };
                             s.add_practice_project_link(title, url);
-                            s.jam_practice_link_title = rune::TextEdit::new("");
-                            s.jam_practice_link_url = rune::TextEdit::new("");
+                            s.jam_practice_link_title = crate::text_field::TextEdit::new("");
+                            s.jam_practice_link_url = crate::text_field::TextEdit::new("");
                         }
                     })),
             );
@@ -3719,7 +3719,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .on_press(move |s: &mut AppState| {
                                 s.editing_knob = Some(crate::app_state::KnobValueEdit {
                                     key: bk.clone(),
-                                    edit: rune::TextEdit::new(&cur_b),
+                                    edit: crate::text_field::TextEdit::new(&cur_b),
                                 });
                             })
                             .child(text(format!("{:.0}", c.tempo_bpm)).font(theme.ui_font(12.0, 700.0)).color(theme.accent()))

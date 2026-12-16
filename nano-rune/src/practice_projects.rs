@@ -187,7 +187,7 @@ impl AppState {
             return;
         };
         self.pt_project_sel = id.to_string();
-        self.pt_project_name = rune::TextEdit::new(str_of(&proj, "name"));
+        self.pt_project_name = crate::text_field::TextEdit::new(str_of(&proj, "name"));
         self.pt_project_include_preset = !str_of(&proj, "presetId").is_empty();
         self.proto.set_app_setting(&mut self.client, LAST_PROJECT_KEY, json!(id));
         let path = str_of(&proj, "filePath").to_string();
@@ -258,7 +258,7 @@ impl AppState {
                 let owned = stored(self).iter().any(|p| str_of(p, "id") == self.pt_project_sel && same_path(str_of(p, "filePath"), &self.pt_last_file));
                 if !owned {
                     self.pt_project_sel.clear();
-                    self.pt_project_name = rune::TextEdit::new(&self.client.ext.practice.title);
+                    self.pt_project_name = crate::text_field::TextEdit::new(&self.client.ext.practice.title);
                 }
             }
         }
@@ -350,7 +350,7 @@ mod tests {
     fn project_links_persist_on_the_selected_project() {
         let mut s = AppState::for_tests();
         loaded(&mut s, "C:/Music/song.wav");
-        s.pt_project_name = rune::TextEdit::new("Solo Study");
+        s.pt_project_name = crate::text_field::TextEdit::new("Solo Study");
         s.save_practice_project();
         assert!(!s.pt_project_sel.is_empty());
         s.add_practice_project_link("Lesson".into(), "https://example.com/lesson".into());
@@ -386,7 +386,7 @@ mod tests {
             pt.eq_enabled = true;
             pt.eq_bands_db[1] = 3.0;
         }
-        s.pt_project_name = rune::TextEdit::new("Practice");
+        s.pt_project_name = crate::text_field::TextEdit::new("Practice");
         s.save_practice_project();
         let saved = list(&s);
         assert_eq!(saved.len(), 1);

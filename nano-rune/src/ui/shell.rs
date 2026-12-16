@@ -456,7 +456,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
         |s| {
             s.close_all_popovers();
             s.command_palette_open = true;
-            s.command_palette_query = rune::TextEdit::new("");
+            s.command_palette_query = crate::text_field::TextEdit::new("");
         },
     )
     .help("Quick Jump (Presets, Effects & Tools)")

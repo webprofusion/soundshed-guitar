@@ -228,8 +228,8 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     }))
                     .child(skinned_button("com/new-pack", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some("Pack"), None, 24.0, 10.0, false, |s| {
                         s.ts_pack_edit_id.clear();
-                        s.ts_pack_title = rune::TextEdit::new("");
-                        s.ts_pack_desc = rune::TextEdit::new("");
+                        s.ts_pack_title = crate::text_field::TextEdit::new("");
+                        s.ts_pack_desc = crate::text_field::TextEdit::new("");
                         s.ts_pack_modal_open = true;
                     })),
             )
@@ -245,8 +245,8 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             .as_ref()
                             .map(|u| (u.display_name.clone(), u.bio.clone()))
                             .unwrap_or_else(|| (s.client.ext.community_account_name.clone(), String::new()));
-                        s.ts_profile_name = rune::TextEdit::new(&dn);
-                        s.ts_profile_bio = rune::TextEdit::new(&bio);
+                        s.ts_profile_name = crate::text_field::TextEdit::new(&dn);
+                        s.ts_profile_bio = crate::text_field::TextEdit::new(&bio);
                         s.ts_profile_modal_open = true;
                     }))
                     .child(skinned_button("com/signout", theme, &s.assets, ButtonLook::Tool, None, Some("Sign Out"), None, 24.0, 10.0, false, |s| {
@@ -389,7 +389,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         )
         .child(tags_dd)
         .child(skinned_button("com/search-clear", theme, &s.assets, ButtonLook::Edged, None, Some("Clear"), None, 30.0, 11.0, s.tones_community_search.text.is_empty() && cur_tag.is_empty(), move |s| {
-            s.tones_community_search = rune::TextEdit::new("");
+            s.tones_community_search = crate::text_field::TextEdit::new("");
             s.client.ext.community_tag_filter.clear();
             refetch(s);
         }))
@@ -418,7 +418,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 .child(text(format!("Opened shared link: {dl}")).font(theme.ui_font(11.0, 600.0)).color(theme.accent()).truncate().grow(1.0).min_w(0.0))
                 .child(skinned_button("com/dl-clear", theme, &s.assets, ButtonLook::Edged, Some("ui-close"), Some("Show All"), None, 22.0, 9.5, false, move |s| {
                     s.client.ext.community_deep_link_filter.clear();
-                    s.tones_community_search = rune::TextEdit::new("");
+                    s.tones_community_search = crate::text_field::TextEdit::new("");
                     s.proto.fetch_community(&mut s.client, "items", "");
                 })),
         );
@@ -1309,7 +1309,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
             r = r
                 .child(skinned_button(&format!("tl/fren/{id}"), theme, &s.assets, ButtonLook::Tool, Some("ui-pencil"), None, Some(18.0), 18.0, 8.5, false, move |s| {
                     s.tones_local_renaming_folder = Some(id_ren.clone());
-                    s.tones_local_rename_edit = rune::TextEdit::new(&name_ren);
+                    s.tones_local_rename_edit = crate::text_field::TextEdit::new(&name_ren);
                 }).help("Rename folder").group_opacity(0.0, 1.0))
                 .child(skinned_button(&format!("tl/fdel/{id}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 8.5, false, move |s| {
                     s.ask_confirm(
@@ -1394,7 +1394,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                                             s.tones_local_folder.as_str()
                                         };
                                         s.proto.create_preset_folder(&name, parent);
-                                        s.tones_local_new_folder = rune::TextEdit::new("");
+                                        s.tones_local_new_folder = crate::text_field::TextEdit::new("");
                                     }
                                 }),
                         ),
@@ -1408,7 +1408,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                             s.tones_local_folder.as_str()
                         };
                         s.proto.create_preset_folder(&name, parent);
-                        s.tones_local_new_folder = rune::TextEdit::new("");
+                        s.tones_local_new_folder = crate::text_field::TextEdit::new("");
                     }
                 })),
         );
@@ -2336,7 +2336,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         if let Some(q) = sf_val.get("search").and_then(|v| v.as_str()) {
-                            s.tones_lib_search = rune::TextEdit::new(q);
+                            s.tones_lib_search = crate::text_field::TextEdit::new(q);
                         }
                         if let Some(k) = sf_val.get("kind").and_then(|v| v.as_str()) {
                             s.tones_lib_kind = k.to_string();
@@ -2399,7 +2399,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                             "arch": s.tones_lib_arch,
                             "tag": s.tones_lib_tag_filter,
                         }));
-                        s.tones_lib_saved_filter_name = rune::TextEdit::new("");
+                        s.tones_lib_saved_filter_name = crate::text_field::TextEdit::new("");
                         s.client.set_toast(format!("Saved filter '{name}'"));
                     }
                 })),
@@ -2523,7 +2523,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 s.proto.set_app_setting(&mut s.client, "resources.library.groupPacks", json!(next));
             }
             6 => {
-                s.tones_lib_search = rune::TextEdit::new("");
+                s.tones_lib_search = crate::text_field::TextEdit::new("");
                 s.tones_lib_kind = "all".to_string();
                 s.tones_lib_arch = "any".to_string();
                 s.tones_lib_tag_filter.clear();
@@ -2797,7 +2797,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 }
                 s.proto.batch_update_row_tags(&tl_add, &tf_add, std::slice::from_ref(&tag), &[]);
                 s.client.ext.local_index.last_query_sig.clear();
-                s.tones_lib_bulk_tag = rune::TextEdit::new("");
+                s.tones_lib_bulk_tag = crate::text_field::TextEdit::new("");
                 s.client.set_toast(format!("Added \"{tag}\" to {} item(s)", tl_add.len() + tf_add.len()));
             }))
             .child(skinned_button("tlib/bulk-tag-rm", theme, &s.assets, ButtonLook::Edged, None, Some("Untag"), None, 24.0, 9.5, tag_text.is_empty(), move |s| {
@@ -2807,7 +2807,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 }
                 s.proto.batch_update_row_tags(&tl_rm, &tf_rm, &[], std::slice::from_ref(&tag));
                 s.client.ext.local_index.last_query_sig.clear();
-                s.tones_lib_bulk_tag = rune::TextEdit::new("");
+                s.tones_lib_bulk_tag = crate::text_field::TextEdit::new("");
                 s.client.set_toast(format!("Removed \"{tag}\" from {} item(s)", tl_rm.len() + tf_rm.len()));
             }));
         let sel_nam_ids: Vec<String> = combined
@@ -2907,7 +2907,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         tone_group_title: String::new(),
                         model_mappings: mappings,
                     };
-                    s.blend_editor_name = rune::TextEdit::new(&draft.name);
+                    s.blend_editor_name = crate::text_field::TextEdit::new(&draft.name);
                     s.blend_editor_draft = draft;
                     s.blend_editor_open = true;
                 })
@@ -3438,8 +3438,8 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     false,
                     move |s| {
                         s.tones_lib_editing_id = Some(rkey_edit.clone());
-                        s.tones_lib_edit_name = rune::TextEdit::new(&rname_init);
-                        s.tones_lib_edit_tags = rune::TextEdit::new(&rtags_init);
+                        s.tones_lib_edit_name = crate::text_field::TextEdit::new(&rname_init);
+                        s.tones_lib_edit_tags = crate::text_field::TextEdit::new(&rtags_init);
                     },
                 ));
                 details = details.child(tags_r);
@@ -3579,14 +3579,14 @@ pub fn open_publish_modal(s: &mut AppState) {
         return;
     }
     if let Some(p) = &s.client.active_preset {
-        s.ts_publish_title = rune::TextEdit::new(&p.name);
-        s.ts_publish_desc = rune::TextEdit::new(&p.description);
-        s.ts_publish_tags = rune::TextEdit::new(&p.tags.join(", "));
+        s.ts_publish_title = crate::text_field::TextEdit::new(&p.name);
+        s.ts_publish_desc = crate::text_field::TextEdit::new(&p.description);
+        s.ts_publish_tags = crate::text_field::TextEdit::new(&p.tags.join(", "));
         s.ts_publish_selected_tags = p.tags.clone();
     } else {
-        s.ts_publish_title = rune::TextEdit::new(&s.client.preset_title());
-        s.ts_publish_desc = rune::TextEdit::new("");
-        s.ts_publish_tags = rune::TextEdit::new("");
+        s.ts_publish_title = crate::text_field::TextEdit::new(&s.client.preset_title());
+        s.ts_publish_desc = crate::text_field::TextEdit::new("");
+        s.ts_publish_tags = crate::text_field::TextEdit::new("");
         s.ts_publish_selected_tags.clear();
     }
     s.client.ext.community_publish = crate::model_ext::ToneSharingPublishState::default();

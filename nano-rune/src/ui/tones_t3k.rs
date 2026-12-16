@@ -181,7 +181,7 @@ fn browse_creator(s: &mut AppState, username: String, label: String) {
     s.client.ext.t3k_tone_stack.clear();
     s.tones_t3k_mode = 1;
     s.t3k_creator_filter = Some((username.clone(), label));
-    s.tones_t3k_search = rune::TextEdit::new("");
+    s.tones_t3k_search = crate::text_field::TextEdit::new("");
     s.tones_t3k_sort = "downloads-all-time".to_string();
     s.client.ext.t3k_page = 1;
     s.proto.fetch_tone3000_with_creator(&mut s.client, "search", "", "downloads-all-time", "all", &username);
@@ -192,7 +192,7 @@ fn search_for(s: &mut AppState, query: String, gear: String) {
     s.client.ext.t3k_tone_stack.clear();
     s.tones_t3k_mode = 1;
     s.t3k_creator_filter = None;
-    s.tones_t3k_search = rune::TextEdit::new(&query);
+    s.tones_t3k_search = crate::text_field::TextEdit::new(&query);
     if !gear.is_empty() {
         s.tones_t3k_category = match gear.as_str() {
             "amp-cab" => "full-rig".to_string(),
@@ -481,7 +481,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                             s.t3k_creator_filter = None;
                             s.tones_t3k_sort = "downloads-weekly".to_string();
                             s.tones_t3k_category = "all".to_string();
-                            s.tones_t3k_search = rune::TextEdit::new("");
+                            s.tones_t3k_search = crate::text_field::TextEdit::new("");
                             s.client.ext.t3k_page = 1;
                             s.proto.fetch_tone3000_with_creator(&mut s.client, "search", "", "downloads-weekly", "all", "");
                         })

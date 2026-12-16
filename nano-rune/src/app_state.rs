@@ -5,7 +5,7 @@ use crate::bridge::{EmbeddedHostLink, EngineBridge, EngineTransport};
 use crate::model::*;
 use crate::protocol::ProtocolClient;
 use crate::theme::Theme;
-use rune::TextEdit;
+use crate::text_field::TextEdit;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -247,7 +247,8 @@ impl DropdownMenu {
 
 /// Top-level application state owned by Rune's `Runtime<AppState>`.
 pub struct AppState {
-    pub client: ClientState,
+    /// On the heap for the reason in `text_field`: it is 13 KB.
+    pub client: Box<ClientState>,
     pub proto: ProtocolClient,
     pub assets: Assets,
     /// Meters and signal lights that repaint without a view build.
@@ -626,7 +627,7 @@ pub struct AppState {
     /// Practice Tool project bar: the picked project, the name field, "Preset", and a recall
     /// waiting for its track to load (see practice_projects.rs).
     pub pt_project_sel: String,
-    pub pt_project_name: rune::TextEdit,
+    pub pt_project_name: crate::text_field::TextEdit,
     pub pt_project_include_preset: bool,
     pub pt_pending_project: Option<serde_json::Value>,
     pub pt_last_file: String,
@@ -692,7 +693,7 @@ impl AppState {
     fn from_transport(asset_root: PathBuf, bridge: Option<EngineTransport>, pump_sync: bool) -> Self {
         let has_bridge = bridge.is_some();
         let mut proto = ProtocolClient::new(bridge);
-        let mut client = ClientState::default();
+        let mut client = Box::<ClientState>::default();
 
         if has_bridge {
             proto.start();
@@ -1070,7 +1071,7 @@ impl AppState {
             jam_riff_edit_preset_id: String::new(),
             jam_riff_export_rate: 0,
             pt_project_sel: String::new(),
-            pt_project_name: rune::TextEdit::new(""),
+            pt_project_name: crate::text_field::TextEdit::new(""),
             pt_project_include_preset: false,
             pt_pending_project: None,
             pt_last_file: String::new(),
@@ -3166,6 +3167,19 @@ impl SavedRuneView {
             jam_practice_tab: tab("jamPracticeTab", 3),
             settings_tab: tab("settingsTab", 5),
         })
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[test]
+    fn the_state_stays_small_enough_to_move_at_start_up() {
+        // Rune's start-up holds about seven copies at once, on a 1 MB stack; 58 KB overflowed it.
+        // Put large new fields in a `Box`.
+        let size = std::mem::size_of::<AppState>();
+        assert!(size <= 16 * 1024, "AppState is {size} bytes");
     }
 }
 

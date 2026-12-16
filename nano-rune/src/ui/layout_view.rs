@@ -604,7 +604,7 @@ fn build_layout_control_inner(
                         .cursor(Cursor::Pointer)
                         .on_press(move |s: &mut AppState| {
                             s.close_all_popovers();
-                            s.resource_search = rune::TextEdit::new("");
+                            s.resource_search = crate::text_field::TextEdit::new("");
                             s.resource_picker = Some(ResourcePickerState {
                                 node_id: nid_pick.clone(),
                                 resource_type: rt_pick.clone(),

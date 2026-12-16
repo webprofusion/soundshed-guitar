@@ -580,7 +580,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .cursor(Cursor::Text)
                         .help("Click to type custom A4 reference (e.g. 432)")
                         .on_press(move |s: &mut AppState| {
-                            s.tuner_ref_edit = rune::TextEdit::new(&format!("{cur_rf:.1}"));
+                            s.tuner_ref_edit = crate::text_field::TextEdit::new(&format!("{cur_rf:.1}"));
                             s.tuner_ref_editing = true;
                         })
                         .child(
@@ -982,7 +982,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .help("Click to type exact BPM")
             .on_press(move |s: &mut AppState| {
                 if editable {
-                    s.metronome_bpm_edit = rune::TextEdit::new(&format!("{cur_bpm:.1}"));
+                    s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{cur_bpm:.1}"));
                     s.metronome_bpm_editing = true;
                 }
             })
@@ -1449,8 +1449,8 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                             s.midi_edit_slot_id = None;
                                         } else {
                                             s.midi_edit_slot_id = Some(sid_ed.clone());
-                                            s.midi_edit_label = rune::TextEdit::new(&lbl_ed);
-                                            s.midi_edit_address = rune::TextEdit::new(&addr_ed);
+                                            s.midi_edit_label = crate::text_field::TextEdit::new(&lbl_ed);
+                                            s.midi_edit_address = crate::text_field::TextEdit::new(&addr_ed);
                                         }
                                     },
                                 ).help("Edit target address & label"))
@@ -1661,7 +1661,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     |s| {
                         s.midi_add_target_open = !s.midi_add_target_open;
                         if s.midi_add_target_open {
-                            s.midi_add_target_search = rune::TextEdit::new("");
+                            s.midi_add_target_search = crate::text_field::TextEdit::new("");
                             if s.client.ext.automation.registry.is_empty() {
                                 s.proto.send("getAutomation", json!({}));
                             }
@@ -2820,7 +2820,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         s.looper_layer_rename_id = Some(lid_ren.clone());
-                        s.looper_layer_rename_edit = rune::TextEdit::new(&title_orig);
+                        s.looper_layer_rename_edit = crate::text_field::TextEdit::new(&title_orig);
                     })
                     .child(text(layer.title.as_str()).font(theme.ui_font(11.0, 600.0)).color(theme.text()).grow(1.0).truncate())
                     .child(icon_el(&s.assets, "ui-edit", 10.0, theme.text_muted()))

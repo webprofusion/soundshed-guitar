@@ -91,7 +91,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                 let n = (1..).find(|k| !used.contains(k)).unwrap_or(1);
                 let name = format!("Bank {n}");
                 s.proto.send("createSetlist", json!({ "name": name, "bank": n }));
-                s.setlist_bank_name_edit = rune::TextEdit::new(&name);
+                s.setlist_bank_name_edit = crate::text_field::TextEdit::new(&name);
                 s.setlist_editing_bank = true;
             })
             .child(text("Add bank").font(theme.ui_font(10.5, 700.0)).color(theme.text()));
@@ -191,7 +191,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                         let n = (1..).find(|k| !used.contains(k)).unwrap_or(1);
                         let name = format!("Bank {n}");
                         s.proto.send("createSetlist", json!({ "name": name, "bank": n }));
-                        s.setlist_bank_name_edit = rune::TextEdit::new(&name);
+                        s.setlist_bank_name_edit = crate::text_field::TextEdit::new(&name);
                         s.setlist_editing_bank = true;
                     })
                     .child(text("Add bank").font(theme.ui_font(10.5, 700.0)).color(theme.text()))
@@ -627,7 +627,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             .justify_end()
                             .child(skinned_button(&format!("sl/bedit/{builder}"), theme, &s.assets, ButtonLook::Edged, None, Some("Edit"), None, 20.0, 9.5, false, move |s| {
                                 s.setlist_editing_bank = true;
-                                s.setlist_bank_name_edit = rune::TextEdit::new(&bname_init);
+                                s.setlist_bank_name_edit = crate::text_field::TextEdit::new(&bname_init);
                             })),
                     ),
             )

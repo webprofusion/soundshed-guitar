@@ -8,7 +8,8 @@ use crate::model_ext::{
 };
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::widgets::{ButtonLook, h_slider, icon_el, skinned_button, toggle_switch};
-use rune::{Color, Cursor, Drag, El, Phase, ScrollSpec, SurfaceFit, TextEdit, Tx, col, el, row, spacer, text, text_input};
+use crate::text_field::TextEdit;
+use rune::{Color, Cursor, Drag, El, Phase, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 /// Opens the Custom Layout Designer pre-populated for an effect type (optionally loading an existing layout).

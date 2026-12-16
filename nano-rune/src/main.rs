@@ -129,7 +129,7 @@ fn main() {
                 s.tones_tab = 3;
                 let ids: Vec<String> = s.client.resources.values().flatten().take(3).map(|r| format!("lib:{}", r.id)).collect();
                 s.tones_lib_selected.extend(ids);
-                s.tones_lib_bulk_tag = rune::TextEdit::new("live");
+                s.tones_lib_bulk_tag = soundshed_nano_rune_ui::text_field::TextEdit::new("live");
             }),
             ("jam-practice", |s| {
                 s.client.theme = "dark".to_string();

@@ -1283,7 +1283,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                     s.preset_chooser_folder.as_str()
                                 };
                                 s.proto.create_preset_folder(&name, parent);
-                                s.preset_new_folder_name = rune::TextEdit::new("");
+                                s.preset_new_folder_name = crate::text_field::TextEdit::new("");
                             }
                         }),
                 ),
@@ -1300,7 +1300,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                     s.preset_chooser_folder.as_str()
                 };
                 s.proto.create_preset_folder(&name, parent);
-                s.preset_new_folder_name = rune::TextEdit::new("");
+                s.preset_new_folder_name = crate::text_field::TextEdit::new("");
             }
         }));
 

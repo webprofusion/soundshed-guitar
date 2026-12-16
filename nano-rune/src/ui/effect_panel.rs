@@ -451,7 +451,7 @@ fn build_effect_header(
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         s.effect_rename_node_id = Some(nid_ren_open.clone());
-                        s.effect_rename_edit = rune::TextEdit::new(&disp_for_edit);
+                        s.effect_rename_edit = crate::text_field::TextEdit::new(&disp_for_edit);
                     })
                     .child(icon_el(&s.assets, "ui-pencil", 12.0, theme.text_muted())),
             )
@@ -845,7 +845,7 @@ fn build_resource_slots(
                             .cursor(Cursor::Pointer)
                             .on_press(move |s: &mut AppState| {
                                 s.close_all_popovers();
-                                s.resource_search = rune::TextEdit::new("");
+                                s.resource_search = crate::text_field::TextEdit::new("");
                                 s.resource_picker = Some(ResourcePickerState {
                                     node_id: nid_open.clone(),
                                     resource_type: rt_open.clone(),
@@ -1890,8 +1890,8 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                         s.rp_editing_meta_id = None;
                     } else {
                         s.rp_editing_meta_id = Some(rid_edit.clone());
-                        s.rp_edit_name = rune::TextEdit::new(&rname_init);
-                        s.rp_edit_tags = rune::TextEdit::new(&rtags_init);
+                        s.rp_edit_name = crate::text_field::TextEdit::new(&rname_init);
+                        s.rp_edit_tags = crate::text_field::TextEdit::new(&rtags_init);
                     }
                 })
                 .child(icon_el(&s.assets, "ui-pencil", 11.0, if is_editing { theme.accent() } else { theme.modal_text_muted() }));
@@ -2819,7 +2819,7 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
                                         );
                                     } else {
                                         s.proto.save_effect_preset(&et_sub, &name, &nid_sub);
-                                        s.effect_preset_save_name = rune::TextEdit::new("");
+                                        s.effect_preset_save_name = crate::text_field::TextEdit::new("");
                                     }
                                 }
                             }
@@ -2842,7 +2842,7 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
                     );
                 } else {
                     s.proto.save_effect_preset(&et_save, &name, &nid_save);
-                    s.effect_preset_save_name = rune::TextEdit::new("");
+                    s.effect_preset_save_name = crate::text_field::TextEdit::new("");
                 }
             }
         }));
@@ -3433,7 +3433,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
             for tok in sugg_tokens {
                 let tc = tok.clone();
                 srow = srow.child(skinned_button(&format!("lp/kw/{tok}"), theme, &s.assets, ButtonLook::Tool, None, Some(&tok), None, 20.0, 9.0, false, move |s| {
-                    s.layout_picker_keyword = rune::TextEdit::new(&tc);
+                    s.layout_picker_keyword = crate::text_field::TextEdit::new(&tc);
                 }));
             }
             kw_col = kw_col.child(srow);

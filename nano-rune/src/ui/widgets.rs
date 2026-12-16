@@ -7,9 +7,10 @@ use crate::theme::{
     Backdrop, KeySkin, Theme, apply_control_box, argb, backdrop_layers, mix, set_alpha, visible,
 };
 use rune::tok::motion;
+use crate::text_field::TextEdit;
 use rune::{
     Align,
-    Color, Cursor, Drag, El, Key, LineCap, Path, Phase, ScrollSpec, Shape, SurfaceFit, TextEdit, Tx,
+    Color, Cursor, Drag, El, Key, LineCap, Path, Phase, ScrollSpec, Shape, SurfaceFit, Tx,
     canvas, canvas_live, col, el, row, text, text_input,
 };
 use std::rc::Rc;
@@ -1407,7 +1408,7 @@ where
                         .placeholder(placeholder, theme.modal_text_muted())
                         .color(theme.modal_text())
                         .w_full()
-                        .on_edit(on_edit)
+                        .on_edit(move |s: &mut AppState| &mut **on_edit(s))
                         .on_submit(move |s: &mut AppState, _tx| {
                             let val = cur_txt.trim().to_string();
                             if !val.is_empty() {
