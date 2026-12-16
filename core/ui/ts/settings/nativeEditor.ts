@@ -13,9 +13,10 @@
 import { updateAppSetting } from "../appSettingsStore.js";
 import { uiState } from "../state.js";
 import { getSettingValue } from "./values.js";
+import { AppSetting } from "../generated/appConfig.js";
 
-export const NATIVE_EDITOR_SETTING = "ui.nativeEditor";
-export const RUNE_NATIVE_EDITOR_SETTING = "ui.runeNativeEditor";
+export const NATIVE_EDITOR_SETTING = AppSetting.uiNativeEditor;
+export const RUNE_NATIVE_EDITOR_SETTING = AppSetting.uiRuneNativeEditor;
 
 const STANDALONE_HINT = "Native (Nano) draws the app with the native UI from Soundshed Nano Q: it starts faster and uses less memory, but it is a beta and not everything is there yet.";
 const PLUGIN_HINT = "Native (Nano) draws the plugin window with the native UI from Soundshed Nano Q: it starts faster and uses less memory, but it is a beta and not everything is there yet. A change takes effect when the plugin window is next opened, for every instance.";

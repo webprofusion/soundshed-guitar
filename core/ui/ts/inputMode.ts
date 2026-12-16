@@ -21,6 +21,7 @@ import {
 } from "./inputModeHint.js";
 import { getUiZoom } from "./pointerDrag.js";
 import { uiIcon } from "./uiIcon.js";
+import { AppSetting } from "./generated/appConfig.js";
 
 type InputModeName = "mono1" | "mono2" | "monoSum" | "stereo" | "dualMono";
 type EffectiveMode = "mono" | "stereo" | "dualMono";
@@ -54,9 +55,9 @@ let inputCapabilities: InputCapabilities = {
 };
 
 // Key names must match core/src/controller/internal/InputModeSettings.h.
-const INPUT_CHANNEL_SETTING = "inputChannel.mono";
-const MONO_MODE_SETTING = "inputChannel.monoMode";
-const DUAL_MONO_SETTING = "inputChannel.dualMono";
+const INPUT_CHANNEL_SETTING = AppSetting.inputChannelMono;
+const MONO_MODE_SETTING = AppSetting.inputChannelMonoMode;
+const DUAL_MONO_SETTING = AppSetting.inputChannelDualMono;
 
 const INPUT_MODE_NAMES: readonly InputModeName[] = ["mono1", "mono2", "monoSum", "stereo", "dualMono"];
 

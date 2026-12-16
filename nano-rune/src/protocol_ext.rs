@@ -1,13 +1,14 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::model::*;
 use crate::model_ext::*;
 use crate::protocol::ProtocolClient;
 use serde_json::{Value, json};
 
-pub const TONE_SHARING_API: &str = "https://api-guitar.soundshed.com/v1";
-pub const TONE3000_API: &str = "https://api-guitar.soundshed.com/v1/resourcesearch";
-pub const TONE3000_OFFICIAL_API: &str = "https://www.tone3000.com/api/v1";
+pub const TONE_SHARING_API: &str = app_config::LINK_SOUNDSHED_API;
+pub const TONE3000_API: &str = app_config::LINK_SOUNDSHED_TONE3000_PROXY;
+pub const TONE3000_OFFICIAL_API: &str = app_config::LINK_TONE3000_API;
 pub const SCALE_GUIDE_PREVIEW_ID: &str = "scale-guide";
 
 /// Standard base64 (with padding), for file bytes the engine takes as a message's `data`.
@@ -142,19 +143,19 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
         for (k, v) in settings {
             state.ext.app_settings.insert(k.clone(), v.clone());
         }
-        if let Some(favs) = settings.get("resources.favorites").and_then(|v| v.as_array()) {
+        if let Some(favs) = settings.get(app_config::RESOURCES_FAVORITES).and_then(|v| v.as_array()) {
             state.ext.resource_favorites = favs
                 .iter()
                 .filter_map(|x| x.as_str().map(String::from))
                 .collect();
         }
-        if let Some(pfavs) = settings.get("plugins.hostFavorites").and_then(|v| v.as_array()) {
+        if let Some(pfavs) = settings.get(app_config::PLUGINS_HOST_FAVORITES).and_then(|v| v.as_array()) {
             state.ext.hosted_plugin_favorites = pfavs
                 .iter()
                 .filter_map(|x| x.as_str().map(String::from))
                 .collect();
         }
-        if let Some(roots) = settings.get("resources.folderBrowser.roots").and_then(|v| v.as_array()) {
+        if let Some(roots) = settings.get(app_config::RESOURCES_FOLDER_BROWSER_ROOTS).and_then(|v| v.as_array()) {
             let mut parsed_roots = Vec::new();
             let mut paths = Vec::new();
             for (idx, x) in roots.iter().enumerate() {
@@ -204,18 +205,17 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
             state.ext.folder_roots = parsed_roots;
             state.ext.watch_folders = paths;
         }
-        if let Some(sel) = settings.get("demoAudio.selectedId").and_then(|v| v.as_str()) {
+        if let Some(sel) = settings.get(app_config::DEMO_AUDIO_SELECTED_ID).and_then(|v| v.as_str()) {
             if !sel.trim().is_empty() {
                 state.active_demo_clip_id = sel.to_string();
             }
         }
-        if let Some(sr) = settings.get("demoAudio.renderSampleRate").and_then(|v| v.as_i64()) {
+        if let Some(sr) = settings.get(app_config::DEMO_AUDIO_RENDER_SAMPLE_RATE).and_then(|v| v.as_i64()) {
             state.demo_render_sample_rate = sr as i32;
         }
         let bfavs_opt = settings
-            .get("jam.favorites")
-            .and_then(|v| v.as_array())
-            .or_else(|| settings.get("jam.youtubeFavorites").and_then(|v| v.as_array()));
+            .get(app_config::JAM_FAVORITES)
+            .and_then(|v| v.as_array());
         if let Some(bfavs) = bfavs_opt {
             state.ext.backing_favorites = bfavs
                 .iter()
@@ -1207,7 +1207,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             if let Some(arr) = state
                 .ext
                 .app_settings
-                .get("practiceTool.loops")
+                .get(app_config::PRACTICE_TOOL_LOOPS)
                 .and_then(|v| v.get(&loop_key))
                 .and_then(|v| v.as_array())
             {
@@ -1739,7 +1739,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     } else {
                         state.ext.app_settings.insert(k.to_string(), val.clone());
                     }
-                    if k == "resources.favorites" {
+                    if k == app_config::RESOURCES_FAVORITES {
                         if let Some(arr) = val.as_array() {
                             state.ext.resource_favorites = arr
                                 .iter()
@@ -1887,7 +1887,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         "uiBackgroundImageSelected" => {
             if let Some(url) = m.get("url").or_else(|| m.get("path")).and_then(|v| v.as_str()) {
                 state.ext.visualizer_bg_image = url.to_string();
-                state.ext.app_settings.insert("ui.visualizerBackground.image".to_string(), json!(url));
+                state.ext.app_settings.insert(app_config::UI_VISUALIZER_BACKGROUND_IMAGE.to_string(), json!(url));
                 state.set_toast("Effect panel background updated");
             }
             true
@@ -3051,7 +3051,7 @@ fn resolve_tone_sharing_url(raw: &str) -> String {
         return trimmed.to_string();
     }
     if trimmed.starts_with("/v1/") {
-        return format!("https://api-guitar.soundshed.com{trimmed}");
+        return format!("{}{trimmed}", app_config::LINK_SOUNDSHED_API_ORIGIN);
     }
     if trimmed.starts_with('/') {
         return format!("{TONE_SHARING_API}{trimmed}");
@@ -3215,7 +3215,7 @@ fn parse_tone3000_tone(it: &Value) -> Option<Tone3000Tone> {
         .and_then(|x| x.as_str())
         .filter(|s| !s.trim().is_empty())
         .map(|s| s.trim().to_string())
-        .unwrap_or_else(|| format!("https://www.tone3000.com/tones/{id}"));
+        .unwrap_or_else(|| format!("{}{id}", app_config::LINK_TONE3000_TONES));
     let published_at = it
         .get("created_at")
         .or_else(|| it.get("published_at"))
@@ -4111,7 +4111,7 @@ impl ProtocolClient {
 
     pub fn clear_ui_background_image(&self, state: &mut ClientState) {
         state.ext.visualizer_bg_image.clear();
-        state.ext.app_settings.remove("ui.visualizerBackground.image");
+        state.ext.app_settings.remove(app_config::UI_VISUALIZER_BACKGROUND_IMAGE);
         self.send("clearUiBackgroundImage", json!({}));
     }
 
@@ -4271,7 +4271,7 @@ impl ProtocolClient {
             state.ext.hosted_plugin_favorites.insert(plugin_id.to_string());
         }
         let arr: Vec<String> = state.ext.hosted_plugin_favorites.iter().cloned().collect();
-        self.set_app_setting(state, "plugins.hostFavorites", json!(arr));
+        self.set_app_setting(state, app_config::PLUGINS_HOST_FAVORITES, json!(arr));
     }
 
     /// Adds or removes tags on many rows at once, as the WebView's editRowsTags: library entries by
@@ -4342,7 +4342,7 @@ impl ProtocolClient {
             .iter()
             .map(|r| json!({ "id": r.id, "label": r.label, "path": r.path }))
             .collect();
-        self.set_app_setting(state, "resources.folderBrowser.roots", Value::Array(arr));
+        self.set_app_setting(state, app_config::RESOURCES_FOLDER_BROWSER_ROOTS, Value::Array(arr));
     }
 
     pub fn export_effect_as_ir(&self, effect_type: &str, params: Value, name: &str) {
@@ -4606,7 +4606,7 @@ impl ProtocolClient {
             "arpeggioSlides": sg.arpeggio_slides,
             "playVolume": (sg.play_volume * 100.0).round() as i32,
         });
-        self.set_app_setting(state, "scaleGuide.view", payload);
+        self.set_app_setting(state, app_config::SCALE_GUIDE_VIEW, payload);
     }
 
     pub fn refresh_tone3000_oauth(&self) {
@@ -4648,7 +4648,7 @@ impl ProtocolClient {
         let mut map = state
             .ext
             .app_settings
-            .get("practiceTool.loops")
+            .get(app_config::PRACTICE_TOOL_LOOPS)
             .and_then(|v| v.as_object())
             .cloned()
             .unwrap_or_default();
@@ -4669,7 +4669,7 @@ impl ProtocolClient {
             })
             .collect();
         map.insert(loop_key, Value::Array(arr));
-        self.set_app_setting(state, "practiceTool.loops", Value::Object(map));
+        self.set_app_setting(state, app_config::PRACTICE_TOOL_LOOPS, Value::Object(map));
     }
 
     // ── Setlist Pad Count & Effects Mode Persistence ─────────────────────
@@ -4679,14 +4679,14 @@ impl ProtocolClient {
             _ => 8,
         };
         state.ext.setlists.pad_count = c;
-        self.set_app_setting(state, "performancePads.padCount", json!(c));
+        self.set_app_setting(state, app_config::PERFORMANCE_PADS_PAD_COUNT, json!(c));
     }
 
     pub fn set_pad_mode(&self, state: &mut ClientState, effects_mode: bool) {
         state.ext.setlists.effects_mode = effects_mode;
         self.set_app_setting(
             state,
-            "performancePads.mode",
+            app_config::PERFORMANCE_PADS_MODE,
             json!(if effects_mode { "effects" } else { "setlist" }),
         );
     }
@@ -4709,7 +4709,7 @@ impl ProtocolClient {
                 .collect();
             obj.insert(pid.clone(), Value::Array(arr));
         }
-        self.set_app_setting(state, "performancePads.assignments", Value::Object(obj));
+        self.set_app_setting(state, app_config::PERFORMANCE_PADS_ASSIGNMENTS, Value::Object(obj));
     }
 
     // ── Preset Details, Tone Sharing Auth/Publish/Pack & Tone3000 ────────
@@ -4734,7 +4734,7 @@ impl ProtocolClient {
     }
 
     fn ts_headers(state: &ClientState, json_ct: bool) -> String {
-        let sid = state.ext.setting_str("toneSharing.sessionId", "");
+        let sid = state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "");
         let mut m = serde_json::Map::new();
         if !sid.is_empty() {
             m.insert("x-session-id".into(), json!(sid));
@@ -4746,7 +4746,7 @@ impl ProtocolClient {
     }
 
     pub fn ts_auth_me(&self, state: &mut ClientState) {
-        let sid = state.ext.setting_str("toneSharing.sessionId", "");
+        let sid = state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "");
         if sid.is_empty() {
             state.ext.community_user = None;
             state.ext.community_account_name.clear();
@@ -4776,7 +4776,7 @@ impl ProtocolClient {
     pub fn ts_auth_logout(&self, state: &mut ClientState) {
         let hdrs = Self::ts_headers(state, false);
         self.http_request("ts-auth:logout", "POST", &format!("{TONE_SHARING_API}/auth/logout"), &hdrs, &[], false);
-        self.set_app_setting(state, "toneSharing.sessionId", Value::Null);
+        self.set_app_setting(state, app_config::TONE_SHARING_SESSION_ID, Value::Null);
         state.ext.community_user = None;
         state.ext.community_account_name.clear();
         state.set_toast("Signed out of Tone Sharing".to_string());
@@ -4864,7 +4864,7 @@ impl ProtocolClient {
                     .or_else(|| val.get("sessionId"))
                     .and_then(|s| s.as_str());
                 if let Some(s) = sid.filter(|s| !s.is_empty()) {
-                    self.set_app_setting(state, "toneSharing.sessionId", json!(s));
+                    self.set_app_setting(state, app_config::TONE_SHARING_SESSION_ID, json!(s));
                 }
             }
             return;
@@ -4891,7 +4891,7 @@ impl ProtocolClient {
                 if let Some(uid) = d.get("uploadId").and_then(|x| x.as_str()) {
                     let bytes = decode_base64_bytes(&state.ext.community_publish.public_b64);
                     let mut hm = serde_json::Map::new();
-                    let sid = state.ext.setting_str("toneSharing.sessionId", "");
+                    let sid = state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "");
                     if !sid.is_empty() { hm.insert("x-session-id".into(), json!(sid)); }
                     hm.insert("Content-Type".into(), json!("application/zip"));
                     self.http_request(&format!("ts-pub:put-pub:{uid}"), "PUT", &format!("{TONE_SHARING_API}/uploads/{uid}"), &Value::Object(hm).to_string(), &bytes, false);
@@ -4920,7 +4920,7 @@ impl ProtocolClient {
                 if let Some(uid) = d.get("uploadId").and_then(|x| x.as_str()) {
                     let bytes = decode_base64_bytes(&state.ext.community_publish.private_b64);
                     let mut hm = serde_json::Map::new();
-                    let sid = state.ext.setting_str("toneSharing.sessionId", "");
+                    let sid = state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "");
                     if !sid.is_empty() { hm.insert("x-session-id".into(), json!(sid)); }
                     hm.insert("Content-Type".into(), json!("application/zip"));
                     self.http_request(&format!("ts-pub:put-priv:{uid}"), "PUT", &format!("{TONE_SHARING_API}/uploads/{uid}"), &Value::Object(hm).to_string(), &bytes, false);
@@ -5408,7 +5408,7 @@ impl ProtocolClient {
             state.ext.community_loading = false;
             state.ext.community_error.clear();
             let mut items = Vec::new();
-            if let Some(arr) = state.ext.app_settings.get("toneSharing.installedPacks").and_then(|v| v.as_array()) {
+            if let Some(arr) = state.ext.app_settings.get(app_config::TONE_SHARING_INSTALLED_PACKS).and_then(|v| v.as_array()) {
                 for it in arr {
                     if let Some(id) = it.get("id").and_then(|x| x.as_str()) {
                         items.push(CommunityItem {
@@ -5441,7 +5441,7 @@ impl ProtocolClient {
         state.ext.community_error.clear();
         let page = state.ext.community_page.max(1);
         let (path, hdrs) = if section == "mine" {
-            let sid = state.ext.setting_str("toneSharing.sessionId", "");
+            let sid = state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "");
             let h = if sid.is_empty() {
                 "{}".to_string()
             } else {
@@ -5512,7 +5512,7 @@ impl ProtocolClient {
         state.ext.t3k_loading = true;
         state.ext.t3k_error.clear();
         if mode == "favorites" {
-            let token = state.ext.setting_str("tone3000.oauthAccessToken", "");
+            let token = state.ext.setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "");
             if token.is_empty() {
                 state.ext.t3k_loading = false;
                 state.ext.t3k_error = "Sign in with Tone3000 in Settings -> General to view favourites.".to_string();
@@ -5622,7 +5622,7 @@ impl ProtocolClient {
             payload["verified_only"] = json!(true);
         }
         let body = payload.to_string();
-        let token = state.ext.setting_str("tone3000.oauthAccessToken", "");
+        let token = state.ext.setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "");
         let (url, hdrs) = if !token.is_empty() {
             (
                 format!("{TONE3000_OFFICIAL_API}/models/similar"),
@@ -5638,7 +5638,7 @@ impl ProtocolClient {
     }
 
     pub fn toggle_tone3000_favorite(&self, state: &mut ClientState, tone_id: &str) {
-        let token = state.ext.setting_str("tone3000.oauthAccessToken", "");
+        let token = state.ext.setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "");
         if token.is_empty() {
             state.set_toast("Sign in with Tone3000 in Settings -> General to favourite tones".to_string());
             return;
@@ -5658,7 +5658,7 @@ impl ProtocolClient {
     }
 
     pub fn fetch_backing_tracks(&self, state: &mut ClientState, query: &str) {
-        let api_key = state.ext.setting_str("jam.youtubeApiKey", "");
+        let api_key = state.ext.setting_str(app_config::JAM_YOUTUBE_API_KEY, "");
         if api_key.trim().is_empty() {
             state.ext.backing_loading = false;
             state.ext.backing_error = "Set your YouTube Data API v3 key below (saved to jam.youtubeApiKey) to search backing tracks.".to_string();
@@ -5675,7 +5675,8 @@ impl ProtocolClient {
             format!("{trimmed} backing track")
         };
         let url = format!(
-            "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoSyndicated=true&maxResults=16&q={}&key={}",
+            "{}?part=snippet&type=video&videoEmbeddable=true&videoSyndicated=true&maxResults=16&q={}&key={}",
+            app_config::LINK_YOUTUBE_SEARCH_API,
             url_encode(&normalized),
             url_encode(api_key.trim())
         );
@@ -5729,15 +5730,15 @@ pub fn decode_html_entities(raw: &str) -> String {
 }
 
 fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut ClientState) {
-    if let Some(pc) = settings.get("performancePads.padCount").and_then(|v| v.as_u64()) {
+    if let Some(pc) = settings.get(app_config::PERFORMANCE_PADS_PAD_COUNT).and_then(|v| v.as_u64()) {
         if matches!(pc, 4 | 6 | 8) {
             state.ext.setlists.pad_count = pc as usize;
         }
     }
-    if let Some(pm) = settings.get("performancePads.mode").and_then(|v| v.as_str()) {
+    if let Some(pm) = settings.get(app_config::PERFORMANCE_PADS_MODE).and_then(|v| v.as_str()) {
         state.ext.setlists.effects_mode = pm == "effects" && state.ext.feature_enabled("effectsPerformancePads");
     }
-    if let Some(assign) = settings.get("performancePads.assignments").and_then(|v| v.as_object()) {
+    if let Some(assign) = settings.get(app_config::PERFORMANCE_PADS_ASSIGNMENTS).and_then(|v| v.as_object()) {
         let mut parsed = std::collections::HashMap::new();
         for (pid, arr_v) in assign {
             if let Some(arr) = arr_v.as_array() {
@@ -5758,22 +5759,22 @@ fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut C
         }
         state.ext.setlists.effect_assignments = parsed;
     }
-    if let Some(b) = settings.get("riffLibrary.usePresetOnPlayback").and_then(|v| v.as_bool()) {
+    if let Some(b) = settings.get(app_config::RIFF_LIBRARY_USE_PRESET_ON_PLAYBACK).and_then(|v| v.as_bool()) {
         state.ext.riffs.use_preset_on_playback = b;
     }
-    if let Some(st) = settings.get("practiceTool.tabStaves").and_then(|v| v.as_str()) {
+    if let Some(st) = settings.get(app_config::PRACTICE_TOOL_TAB_STAVES).and_then(|v| v.as_str()) {
         if !st.is_empty() {
             state.ext.practice.tab_staves = st.to_string();
         }
     }
-    if let Some(bg) = settings.get("ui.visualizerBackground.image").and_then(|v| v.as_str()) {
+    if let Some(bg) = settings.get(app_config::UI_VISUALIZER_BACKGROUND_IMAGE).and_then(|v| v.as_str()) {
         if bg.is_empty() || is_valid_ui_background_url(bg) {
             state.ext.visualizer_bg_image = bg.to_string();
         }
-    } else if settings.get("ui.visualizerBackground.image").is_some_and(|v| v.is_null()) {
+    } else if settings.get(app_config::UI_VISUALIZER_BACKGROUND_IMAGE).is_some_and(|v| v.is_null()) {
         state.ext.visualizer_bg_image.clear();
     }
-    if let Some(tok) = settings.get("tone3000.oauthAccessToken").and_then(|v| v.as_str()) {
+    if let Some(tok) = settings.get(app_config::TONE3000_OAUTH_ACCESS_TOKEN).and_then(|v| v.as_str()) {
         if !tok.is_empty() && (state.ext.t3k_oauth.status.is_empty() || state.ext.t3k_oauth.status == "disconnected") {
             state.ext.t3k_oauth.status = "connected".to_string();
         } else if tok.is_empty() && state.ext.t3k_oauth.status == "connected" {
@@ -5781,12 +5782,12 @@ fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut C
             state.ext.t3k_oauth.username.clear();
         }
     }
-    if let Some(u) = settings.get("tone3000.oauthUsername").and_then(|v| v.as_str()) {
+    if let Some(u) = settings.get(app_config::TONE3000_OAUTH_USERNAME).and_then(|v| v.as_str()) {
         if !u.is_empty() {
             state.ext.t3k_oauth.username = u.to_string();
         }
     }
-    if let Some(arr) = settings.get("scaleGuide.progressions").and_then(|v| v.as_array()) {
+    if let Some(arr) = settings.get(app_config::SCALE_GUIDE_PROGRESSIONS).and_then(|v| v.as_array()) {
         state.ext.scale_guide.user_progressions = arr
             .iter()
             .filter_map(|entry| {
@@ -5818,13 +5819,13 @@ fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut C
             })
             .collect();
     }
-    if let Some(fade) = settings.get("ui.visualizerBackground.fade").and_then(|v| v.as_f64()) {
+    if let Some(fade) = settings.get(app_config::UI_VISUALIZER_BACKGROUND_FADE).and_then(|v| v.as_f64()) {
         // Stored as a whole percent 0-90, as the WebView and Nano Q keep it (visualizerBackground.ts).
         // Older Rune builds stored a fraction; one that is not whole still reads as that.
         let pct = if fade > 0.9 || fade.fract() == 0.0 { fade } else { fade * 100.0 };
         state.ext.visualizer_bg_fade = (pct.round().clamp(0.0, 90.0)) / 100.0;
     }
-    if let Some(sgv) = settings.get("scaleGuide.view").and_then(|v| v.as_object()) {
+    if let Some(sgv) = settings.get(app_config::SCALE_GUIDE_VIEW).and_then(|v| v.as_object()) {
         let sg = &mut state.ext.scale_guide;
         if let Some(m) = sgv.get("mode").and_then(|v| v.as_str()) { sg.mode = m.to_string(); }
         // A pitch class 0-11, as the WebView and the engine use it; older Rune builds stored a name.

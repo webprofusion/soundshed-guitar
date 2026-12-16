@@ -76,7 +76,7 @@ export function isAdvancedSubTabEnabled(tabId: string): boolean {
     case "blends":
       return isFeatureEnabled(Features.BlendTools);
     case "layouts":
-      return isFeatureEnabled(Features.EffectLayout);
+      return isFeatureEnabled(Features.EffectLayouts);
     default:
       return true;
   }

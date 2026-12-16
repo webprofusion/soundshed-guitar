@@ -1,3 +1,4 @@
+use soundshed_nano_rune_ui::app_config;
 use rune::AppSpec;
 use soundshed_nano_rune_ui::app_state::AppState;
 use soundshed_nano_rune_ui::assets::EMBEDDED_FONTS;
@@ -219,7 +220,7 @@ fn main() {
                 s.client
                     .ext
                     .app_settings
-                    .insert("features.effectsPerformancePads.enabled".to_string(), serde_json::json!(true));
+                    .insert(app_config::FEATURES_EFFECTS_PERFORMANCE_PADS_ENABLED.to_string(), serde_json::json!(true));
                 s.client.ext.setlists.effects_mode = true;
             }),
             ("jam-riffs", |s| {
@@ -281,7 +282,7 @@ fn main() {
                 s.client.density = DensityMode::Full;
                 s.page = model::Page::Jam;
                 s.jam_section = 0;
-                let api_key = s.client.ext.setting_str("jam.youtubeApiKey", "");
+                let api_key = s.client.ext.setting_str(app_config::JAM_YOUTUBE_API_KEY, "");
                 if !api_key.trim().is_empty() {
                     s.proto.fetch_backing_tracks(&mut s.client, "blues rock backing track");
                     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);

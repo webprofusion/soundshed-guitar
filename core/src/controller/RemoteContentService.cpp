@@ -1,4 +1,5 @@
 #include "controller/RemoteContentService.h"
+#include "config/AppConfig.generated.h"
 
 #include "MessageHandlerRegistry.h"
 #include "controller/internal/SettingsKeys.h"
@@ -17,14 +18,14 @@ namespace guitarfx
 {
 namespace
 {
-constexpr const char* kDefaultApiBaseUrl = "https://api-guitar.soundshed.com/v1";
-constexpr const char* kDefaultTone3000ProxyBase = "https://api-guitar.soundshed.com/v1/resourcesearch";
-constexpr const char* kTone3000OfficialPrefix = "https://www.tone3000.com/api/v1";
+constexpr const char* kDefaultApiBaseUrl = links::kSoundshedApi;
+constexpr const char* kDefaultTone3000ProxyBase = links::kSoundshedTone3000Proxy;
+constexpr const char* kTone3000OfficialPrefix = links::kTone3000Api;
 constexpr const char* kTone3000OfficialAltPrefix = "https://tone3000.com/api/v1";
-constexpr const char* kUpdateCheckEnabledKey = "app.updateCheckEnabled";
-constexpr const char* kInstanceIdKey = "app.instanceId";
-constexpr const char* kToneSharingSessionKey = "toneSharing.sessionId";
-constexpr const char* kTone3000ProxyBaseKey = "tone3000.proxyApiBaseUrl";
+constexpr const char* kUpdateCheckEnabledKey = settings::kAppUpdateCheckEnabled;
+constexpr const char* kInstanceIdKey = settings::kAppInstanceId;
+constexpr const char* kToneSharingSessionKey = settings::kToneSharingSessionId;
+constexpr const char* kTone3000ProxyBaseKey = settings::kTone3000ProxyApiBaseUrl;
 
 std::string Trim(std::string s)
 {

@@ -17,6 +17,8 @@
     #undef RemoveResource
 #endif
 
+#include "config/AppConfig.generated.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cmath>
@@ -25,10 +27,10 @@
 
 namespace guitarfx
 {
-inline constexpr int kNamOversamplingMaxIndex = 5;
-inline constexpr int kNamAntiAliasPhaseMaxIndex = 2;
-inline constexpr int kNamOversamplingIndexDefault = 0;
-inline constexpr int kNamAntiAliasPhaseIndexDefault = 0;
+inline constexpr int kNamOversamplingMaxIndex = settings::kAudioNamOversamplingMax;
+inline constexpr int kNamAntiAliasPhaseMaxIndex = settings::kAudioNamAntiAliasPhaseMax;
+inline constexpr int kNamOversamplingIndexDefault = settings::kAudioNamOversamplingDefault;
+inline constexpr int kNamAntiAliasPhaseIndexDefault = settings::kAudioNamAntiAliasPhaseDefault;
 /// Half-width, in input samples, of the Lanczos kernel the resampler falls back on when the host
 /// rate is not a power-of-two multiple of the model's (44.1 kHz against a 48 kHz model, say). 32
 /// cost 121 ns per host sample there and 12 costs 82, against about 830 for a standard model

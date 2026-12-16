@@ -1,4 +1,5 @@
 #include "controller/ToneSharingBackendService.h"
+#include "config/AppConfig.generated.h"
 
 #include "MessageHandlerRegistry.h"
 
@@ -13,10 +14,10 @@ namespace guitarfx
 {
 namespace
 {
-constexpr const char* kDefaultApiBase = "https://api-guitar.soundshed.com/v1";
-constexpr const char* kApiBaseSettingKey = "toneSharing.apiBaseUrl";
-constexpr const char* kSessionSettingKey = "toneSharing.sessionId";
-constexpr const char* kUserSettingKey = "toneSharing.user";
+constexpr const char* kDefaultApiBase = links::kSoundshedApi;
+constexpr const char* kApiBaseSettingKey = settings::kToneSharingApiBaseUrl;
+constexpr const char* kSessionSettingKey = settings::kToneSharingSessionId;
+constexpr const char* kUserSettingKey = settings::kToneSharingUser;
 
 std::string Trim(std::string s)
 {

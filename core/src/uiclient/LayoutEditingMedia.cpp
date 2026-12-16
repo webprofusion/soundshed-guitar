@@ -6,6 +6,7 @@
  * layoutImageCredits).
  */
 
+#include "config/AppConfig.generated.h"
 #include "uiclient/LayoutEditing.h"
 #include "uiclient/LayoutEditingDetail.h"
 
@@ -546,25 +547,9 @@ void SetSliderStripFrames(json& style, int frames, const std::map<std::string, L
 
 // ── Licences, credits, categories & layout assets ───────────────────────────────────────
 
-const std::vector<ImageLicenseOption>& ImageLicenses()
-{
-    static const std::vector<ImageLicenseOption> kLicenses = {
-        {"CC0-1.0", "CC0 1.0 (Public Domain)"},
-        {"CC-BY-4.0", "CC BY 4.0"},
-        {"CC-BY-SA-4.0", "CC BY-SA 4.0"},
-        {"CC-BY-ND-4.0", "CC BY-ND 4.0"},
-        {"CC-BY-NC-4.0", "CC BY-NC 4.0"},
-        {"CC-BY-NC-SA-4.0", "CC BY-NC-SA 4.0"},
-        {"CC-BY-NC-ND-4.0", "CC BY-NC-ND 4.0"},
-        {"own", "Own work"},
-        {"other", "Other"},
-    };
-    return kLicenses;
-}
-
 bool IsValidImageLicense(const std::string& id)
 {
-    for (const auto& opt : ImageLicenses())
+    for (const auto& opt : licences::kImageLicences)
     {
         if (id == opt.id)
         {

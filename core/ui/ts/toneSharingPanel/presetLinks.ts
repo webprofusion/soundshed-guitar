@@ -8,6 +8,7 @@ import type { Preset } from "../types.js";
 import { apiFetch } from "./api.js";
 import { toneSharingState } from "./state.js";
 import type { InstalledToneSharingLookup } from "./types.js";
+import { AppSetting } from "../generated/appConfig.js";
 
 export function getPresetToneSharingOrigin(preset: Preset | null | undefined): { itemId: string; republishBlocked: boolean } | null {
   if (!preset || !preset.toneSharingOrigin || typeof preset.toneSharingOrigin !== "object") {
@@ -81,7 +82,7 @@ const INSTALLED_ITEM_PREFIX = "tone-sharing-api:item:";
  * engine installs presets without a toneSharingOrigin, so this is how they are found.
  */
 export function installedToneSharingItemId(presetId: string): string | null {
-  const list = (uiState.appSettings as Record<string, unknown> | undefined)?.["toneSharing.installedPacks"];
+  const list = (uiState.appSettings as Record<string, unknown> | undefined)?.[AppSetting.toneSharingInstalledPacks];
   if (!presetId || !Array.isArray(list)) {
     return null;
   }

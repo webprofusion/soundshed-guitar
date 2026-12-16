@@ -11,9 +11,10 @@
 import { updateAppSetting } from "../appSettingsStore.js";
 import { uiState } from "../state.js";
 import { getSettingValue } from "./values.js";
+import { AppSetting } from "../generated/appConfig.js";
 
-export const MULTI_CORE_STANDALONE_SETTING = "audio.processing.multiCore.standalone";
-export const MULTI_CORE_PLUGIN_SETTING = "audio.processing.multiCore.plugin";
+export const MULTI_CORE_STANDALONE_SETTING = AppSetting.audioProcessingMultiCoreStandalone;
+export const MULTI_CORE_PLUGIN_SETTING = AppSetting.audioProcessingMultiCorePlugin;
 
 function isStandalone(): boolean {
   return Boolean(uiState.environment?.standalone);

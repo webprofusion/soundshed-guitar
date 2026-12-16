@@ -11,6 +11,7 @@
  * page, as jam/player.ts embeds it), so a UI shows EmbedUrl in a web view of its own.
  */
 
+#include "config/AppConfig.generated.h"
 #include <nlohmann/json.hpp>
 
 #include <optional>
@@ -19,9 +20,9 @@
 
 namespace guitarfx::uiclient::jam
 {
-inline constexpr const char* kApiKeySetting = "jam.youtubeApiKey";
-inline constexpr const char* kFavoritesSetting = "jam.favorites";
-inline constexpr const char* kSearchCacheSetting = "jam.searchCache";
+inline constexpr const char* kApiKeySetting = settings::kJamYoutubeApiKey;
+inline constexpr const char* kFavoritesSetting = settings::kJamFavorites;
+inline constexpr const char* kSearchCacheSetting = settings::kJamSearchCache;
 inline constexpr const char* kDefaultQuery = "backing track";
 inline constexpr int kSearchMaxResults = 12;
 

@@ -268,13 +268,6 @@ void SetSliderImageField(nlohmann::json& style, const std::string& field, const 
                          const std::map<std::string, LayoutImageRef>& images, int defaultFrames = 64);
 void SetSliderStripFrames(nlohmann::json& style, int frames, const std::map<std::string, LayoutImageRef>& images);
 
-struct ImageLicenseOption
-{
-    const char* id;
-    const char* label;
-};
-
-[[nodiscard]] const std::vector<ImageLicenseOption>& ImageLicenses();
 [[nodiscard]] bool IsValidImageLicense(const std::string& id);
 /// Single-line, collapsed spaces, trimmed, <= 300 UTF-8 bytes (layoutImageCredits.ts cleanCredit).
 [[nodiscard]] std::string CleanCredit(const std::string& text);

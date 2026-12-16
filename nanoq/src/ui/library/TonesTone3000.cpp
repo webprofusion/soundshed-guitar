@@ -14,6 +14,7 @@
 // again. The tab's first request goes out only when it is first shown. Unlike the web UI the
 // results are not kept across a restart.
 
+#include "config/AppConfig.generated.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/presets/PresetDrag.h"
 #include "ui/shell/Shell.h"
@@ -878,7 +879,7 @@ Ptr Shell::BuildTonesTone3000()
         auto brandLabel = std::make_shared<Text>(mTheme, "Powered by", 11.0f);
         brandLabel->Colour(mTheme.TextMuted());
         auto logoClick = std::make_shared<BrandLogo>(mTheme, mIcons, "tone3000-logo", 118.0f, 18.0f, [this] {
-            mSession.Commands().OpenUrl("https://www.tone3000.com");
+            mSession.Commands().OpenUrl(guitarfx::links::kTone3000);
         });
         column.push_back(VGap(10));
         column.push_back(

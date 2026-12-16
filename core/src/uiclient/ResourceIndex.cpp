@@ -1,4 +1,5 @@
 #include "uiclient/ResourceIndex.h"
+#include "config/AppConfig.generated.h"
 
 #include "uiclient/LibraryManager.h"
 
@@ -398,7 +399,7 @@ ResourceFacets LibraryFacets(const std::vector<const LibraryResource*>& resource
 
 bool IsResourceFavorite(const ClientState& state, const std::string& resourceId)
 {
-    const auto it = state.appSettings.find("resources.favorites");
+    const auto it = state.appSettings.find(settings::kResourcesFavorites);
 
     if (it == state.appSettings.end() || !it->is_array())
     {
@@ -753,7 +754,7 @@ std::vector<LibraryEntry> GroupLibraryByPack(const ClientState& state,
 
 bool IsPackGroupingEnabled(const ClientState& state)
 {
-    const auto it = state.appSettings.find("resources.library.groupPacks");
+    const auto it = state.appSettings.find(settings::kResourcesLibraryGroupPacks);
     return it == state.appSettings.end() || !it->is_boolean() || it->get<bool>();
 }
 

@@ -1,6 +1,7 @@
 // The folder half of ModelsIrs.h: the saved folders, paths compared and walked, the order a
 // folder's files are listed in, and what the chain holds.
 
+#include "config/AppConfig.generated.h"
 #include "uiclient/ModelsIrs.h"
 #include "uiclient/NameOrder.h"
 
@@ -35,7 +36,7 @@ std::string Trim(const std::string& text)
 std::vector<SavedFolder> SavedFolders(const nlohmann::json& appSettings)
 {
     std::vector<SavedFolder> out;
-    const auto it = appSettings.find("resources.folderBrowser.roots");
+    const auto it = appSettings.find(settings::kResourcesFolderBrowserRoots);
 
     if (it == appSettings.end() || !it->is_array())
     {

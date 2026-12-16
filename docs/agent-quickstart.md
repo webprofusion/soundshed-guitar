@@ -241,6 +241,10 @@ merging, and verification of both saved data and the audio path.
 - **Values and text all three UIs use** (preset tags, zoom levels, looper limits and notices, help topics) live in
   `core/ui/data/ui-shared.json`. Edit that, then run `node tools/gen-ui-shared.mjs`, which writes the TypeScript, C++
   and Rust copies. Don't type them into one UI.
+- **App settings, feature switches, web addresses and licences** are in `core/ui/data/app-settings.json`,
+  `features.json`, `links.json` and `licences.json`. After a change run `node tools/gen-app-config.mjs`, then use
+  the generated name: `AppSetting.uiDensity`, `settings::kUiDensity`, `app_config::UI_DENSITY`. A typed-in name fails
+  `npm run check:app-config`.
 - **Icons all three UIs use** are the SVG files in `core/ui/images/icons/ui` (`ui-*`). Markup names one with
   `<ssg-icon name="ui-save"></ssg-icon>`, TypeScript with `uiIcon("ui-save")` (then run
   `node tools/gen-ui-icons.mjs`), Nano Q and Rune with the name alone. Don't type an SVG into a UI.

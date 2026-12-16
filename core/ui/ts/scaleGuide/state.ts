@@ -6,8 +6,9 @@
 import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
 import type { AppSettingValue } from "../types.js";
 import type { ArpeggioStyle, ScaleGuideLabels, ScaleGuideMode, ScaleGuideSettings } from "./types.js";
+import { AppSetting } from "../generated/appConfig.js";
 
-export const SCALE_GUIDE_SETTING = "scaleGuide.view";
+export const SCALE_GUIDE_SETTING = AppSetting.scaleGuideView;
 export const MAX_CAPO = 12;
 
 export const DEFAULT_SETTINGS: Readonly<ScaleGuideSettings> = {

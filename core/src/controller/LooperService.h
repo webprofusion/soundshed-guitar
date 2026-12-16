@@ -20,6 +20,7 @@
 // calls between the mixer and the metronome.
 
 #include "controller/RiffTake.h"
+#include "uiclient/UiShared.generated.h"
 #include "dsp/looper/LooperEngine.h"
 
 #include <nlohmann/json.hpp>
@@ -63,7 +64,7 @@ class LooperService
     struct Settings
     {
         bool enabled = false;
-        int maxSeconds = 60; ///< 30, 60, 120 or 300
+        int maxSeconds = 60; ///< one of uiclient::shared::kLooperMaxSecondsOptions
         int memoryBudgetMb = 512;
         double level = 1.0;
         bool startArmed = false; ///< looper.start "armed"
@@ -72,7 +73,7 @@ class LooperService
         int countInBars = 1;
         bool clickWhileRecording = true;
         bool afterRecordOverdub = false; ///< looper.afterRecord "overdub"
-        double armThresholdDb = -50.0;
+        double armThresholdDb = uiclient::shared::kLooperArmThresholdDefault;
         double alignOffsetMs = 0.0;
     };
 

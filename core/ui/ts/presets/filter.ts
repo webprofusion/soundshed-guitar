@@ -20,11 +20,12 @@ import type { Preset } from "../types.js";
 import { renderMixerPanel } from "../views.js";
 import { presetChooserLabel, presetSearchElement } from "./dom.js";
 import { requestPresetUIRender } from "./refresh.js";
+import { AppSetting } from "../generated/appConfig.js";
 
 export type PresetSourceFilter = "all" | "user" | "factory";
 
 /** Persisted app setting key shared between the control bar chooser, Your Presets and Nano Q. */
-export const PRESET_SOURCE_FILTER_SETTING = "presets.sourceFilter";
+export const PRESET_SOURCE_FILTER_SETTING = AppSetting.presetsSourceFilter;
 
 export const activeTagFilters = new Set<string>();
 

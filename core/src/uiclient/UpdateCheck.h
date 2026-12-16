@@ -7,6 +7,7 @@
  * false; the service answers with its newest release, which counts only when it is newer.
  */
 
+#include "config/AppConfig.generated.h"
 #include <array>
 #include <optional>
 #include <string>
@@ -14,8 +15,8 @@
 
 namespace guitarfx::uiclient
 {
-inline constexpr const char* kUpdateCheckEnabledSetting = "app.updateCheckEnabled";
-inline constexpr const char* kInstanceIdSetting = "app.instanceId";
+inline constexpr const char* kUpdateCheckEnabledSetting = settings::kAppUpdateCheckEnabled;
+inline constexpr const char* kInstanceIdSetting = settings::kAppInstanceId;
 
 struct AvailableUpdate
 {

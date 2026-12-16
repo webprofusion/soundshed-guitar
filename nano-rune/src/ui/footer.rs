@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, apply_control_box, argb, backdrop_layers, set_alpha};
@@ -100,7 +101,7 @@ fn demo_clip_choices(s: &AppState) -> Vec<(String, String)> {
 
 fn select_demo_clip(s: &mut AppState, id: String) {
     s.client.active_demo_clip_id = id.clone();
-    s.proto.set_app_setting(&mut s.client, "demoAudio.selectedId", json!(id));
+    s.proto.set_app_setting(&mut s.client, app_config::DEMO_AUDIO_SELECTED_ID, json!(id));
     if s.client.demo_playing {
         s.proto.send("stopDemoAudio", json!({}));
         s.proto.play_demo_source(&mut s.client);
@@ -721,12 +722,12 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         30.0,
         move |s, i| {
             s.client.density = densities[i].0;
-            s.proto.set_app_setting(&mut s.client, "ui.density", json!(densities[i].1));
+            s.proto.set_app_setting(&mut s.client, app_config::UI_DENSITY, json!(densities[i].1));
         },
     );
 
     let show_app_ui = s.client.ext.environment.native_editor && !s.client.ext.environment.native_editor_only;
-    let is_native = s.client.ext.setting_bool("ui.nativeEditor", true);
+    let is_native = s.client.ext.setting_bool(app_config::UI_NATIVE_EDITOR, true);
     let section = |t: &str| text(t).font(theme.ui_font(10.0, 700.0).tracking(1.0)).color(theme.modal_text_secondary());
 
     let card_w = 540.0_f32.min((s.viewport[0] - 24.0).max(320.0));
@@ -773,7 +774,7 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                             if i == 0 {
                                 s.theme_flyout_open = false;
                             }
-                            s.proto.set_app_setting(&mut s.client, "ui.nativeEditor", json!(i == 1));
+                            s.proto.set_app_setting(&mut s.client, app_config::UI_NATIVE_EDITOR, json!(i == 1));
                         },
                     ))
                     .child(
@@ -821,7 +822,7 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         move |s, i| {
             let sr = rates.get(i).map_or(0, |r| r.value);
             s.client.demo_render_sample_rate = sr as _;
-            s.proto.set_app_setting(&mut s.client, "demoAudio.renderSampleRate", json!(sr));
+            s.proto.set_app_setting(&mut s.client, app_config::DEMO_AUDIO_RENDER_SAMPLE_RATE, json!(sr));
         },
     );
 
@@ -956,15 +957,15 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(spacer())
                 .child(skinned_button("opt/d-auto", theme, &s.assets, if s.client.density == DensityMode::Auto { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Auto"), None, 26.0, 11.0, false, |s| {
                     s.client.density = DensityMode::Auto;
-                    s.proto.set_app_setting(&mut s.client, "ui.density", json!("auto"));
+                    s.proto.set_app_setting(&mut s.client, app_config::UI_DENSITY, json!("auto"));
                 }))
                 .child(skinned_button("opt/d-full", theme, &s.assets, if s.client.density == DensityMode::Full { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Full"), None, 26.0, 11.0, false, |s| {
                     s.client.density = DensityMode::Full;
-                    s.proto.set_app_setting(&mut s.client, "ui.density", json!("full"));
+                    s.proto.set_app_setting(&mut s.client, app_config::UI_DENSITY, json!("full"));
                 }))
                 .child(skinned_button("opt/d-cmp", theme, &s.assets, if s.client.density == DensityMode::Compact { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Compact"), None, 26.0, 11.0, false, |s| {
                     s.client.density = DensityMode::Compact;
-                    s.proto.set_app_setting(&mut s.client, "ui.density", json!("compact"));
+                    s.proto.set_app_setting(&mut s.client, app_config::UI_DENSITY, json!("compact"));
                 })),
         );
 

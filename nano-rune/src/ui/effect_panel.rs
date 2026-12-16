@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
 use crate::layouts::{
     LayoutPreferenceRule, STANDARD_LAYOUT_ID, available_layouts_for_node, lookup_keys_for_node,
@@ -128,7 +129,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     let header = build_effect_header(s, node, info, &cat_alias, accent, theme);
 
     // Check if a custom effect layout is active for this node!
-    let pref_rules = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
+    let pref_rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
     let disp_name = s.client.node_display_name(node);
     let active_layout = resolve_layout_for_node(
         &s.client.ext.layout_library,
@@ -550,12 +551,12 @@ fn build_effect_header(
         })
         .child(canvas_live(&rail).size(88.0, 7.0));
 
-    let show_channels = s.client.ext.setting_bool("audio.signalPath.channelModeControl", false);
+    let show_channels = s.client.ext.setting_bool(app_config::AUDIO_SIGNAL_PATH_CHANNEL_MODE_CONTROL, app_config::AUDIO_SIGNAL_PATH_CHANNEL_MODE_CONTROL_DEFAULT);
     let nid_ch = node.id.clone();
     let cur_ch = node.channel_mode.clone();
 
     let available_layouts = available_layouts_for_node(&s.client.ext.layout_library, node);
-    let pref_rules = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
+    let pref_rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
     let active_layout = resolve_layout_for_node(
         &s.client.ext.layout_library,
         &pref_rules,
@@ -3099,7 +3100,7 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
         .client
         .ext
         .app_settings
-        .get("ui.dspStatus.items")
+        .get(app_config::UI_DSP_STATUS_ITEMS)
         .and_then(|v| v.as_array())
         .map(|arr| {
             arr.iter()
@@ -3148,7 +3149,7 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
                     .on_press(move |s: &mut AppState| {
                         let next: Vec<String> = cur_list.iter().filter(|x| *x != &id_rm).cloned().collect();
                         if !next.is_empty() {
-                            s.proto.set_app_setting(&mut s.client, "ui.dspStatus.items", json!(next));
+                            s.proto.set_app_setting(&mut s.client, app_config::UI_DSP_STATUS_ITEMS, json!(next));
                         }
                     })
                     .child(icon_el(&s.assets, "ui-close", 7.0, theme.text_muted())),
@@ -3190,7 +3191,7 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
                     if !next.contains(k) {
                         next.push(k.clone());
                     }
-                    s.proto.set_app_setting(&mut s.client, "ui.dspStatus.items", json!(next));
+                    s.proto.set_app_setting(&mut s.client, app_config::UI_DSP_STATUS_ITEMS, json!(next));
                 }
             },
         ));
@@ -3206,7 +3207,7 @@ fn set_layout_preference_rule(
     preset_id: &str,
     keyword: &str,
 ) {
-    let mut rules = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
+    let mut rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
     rules.retain(|r| {
         if !r.lookup_key.eq_ignore_ascii_case(lookup_key) || r.scope != scope {
             return true;
@@ -3234,7 +3235,7 @@ fn set_layout_preference_rule(
     let arr: Vec<serde_json::Value> = rules.iter().map(|r| r.to_json()).collect();
     s.proto.set_app_setting(
         &mut s.client,
-        "ui.effectLayoutPreferences",
+        app_config::UI_EFFECT_LAYOUT_PREFERENCES,
         serde_json::Value::Array(arr),
     );
 }
@@ -3252,7 +3253,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let info = s.client.find_effect_type(&node.node_type);
     let disp_name = s.client.node_display_name(node);
     let available = available_layouts_for_node(&s.client.ext.layout_library, node);
-    let rules = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
+    let rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
     let active = resolve_layout_for_node(
         &s.client.ext.layout_library,
         &rules,
@@ -3471,10 +3472,10 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     .fill(theme.modal_bg_raised())
                     .child(text(desc).font(theme.ui_font(10.0, 500.0)).color(theme.modal_text_secondary()).grow(1.0).truncate())
                     .child(skinned_button(&format!("lp/rule-rm/{ri}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 9.0, false, move |s| {
-                        let mut cur = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
+                        let mut cur = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
                         cur.retain(|x| !(x.lookup_key == rk && x.scope == rsc && x.keyword == rkw && x.preset_id == rpid));
                         let arr: Vec<serde_json::Value> = cur.iter().map(|x| x.to_json()).collect();
-                        s.proto.set_app_setting(&mut s.client, "ui.effectLayoutPreferences", json!(arr));
+                        s.proto.set_app_setting(&mut s.client, app_config::UI_EFFECT_LAYOUT_PREFERENCES, json!(arr));
                     })),
             );
         }

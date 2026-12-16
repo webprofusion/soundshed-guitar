@@ -1,4 +1,5 @@
 #include "controller/UiBackendBlendLayout.h"
+#include "config/AppConfig.generated.h"
 
 #include "MessageHandlerRegistry.h"
 #include "controller/internal/BlendSupport.h"
@@ -22,7 +23,7 @@ namespace guitarfx
 {
 namespace
 {
-constexpr const char* kLayoutPreferencesSettingKey = "ui.layoutPreferences";
+constexpr const char* kLayoutPreferencesSettingKey = settings::kUiEffectLayoutPreferences;
 
 std::string ToLower(std::string s)
 {

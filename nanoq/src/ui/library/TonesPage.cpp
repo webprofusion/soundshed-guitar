@@ -15,6 +15,7 @@
 // relay first. Publishing, and making packs, are Soundshed Guitar's: Publish and Create Pack say so
 // (SectionNav.cpp).
 
+#include "config/AppConfig.generated.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 #include "ui/shell/FrameParts.h"
@@ -282,7 +283,7 @@ Ptr Shell::BuildTonesCommunity()
     if (!mTonesListRead && mState.appSettings.is_object())
     {
         mTonesListRead = true;
-        const auto layout = mState.appSettings.find("toneSharing.feedLayout");
+        const auto layout = mState.appSettings.find(guitarfx::settings::kToneSharingFeedLayout);
         mTonesList = layout != mState.appSettings.end() && layout->is_string() && *layout == "list";
     }
 
@@ -344,7 +345,7 @@ Ptr Shell::BuildTonesCommunity()
         s->onSelect = [this](int index) {
             mTonesList = index == 1;
             mTonesListRead = true;
-            mSession.Commands().SetSetting("toneSharing.feedLayout", mTonesList ? "list" : "cards");
+            mSession.Commands().SetSetting(guitarfx::settings::kToneSharingFeedLayout, mTonesList ? "list" : "cards");
             mEffectSignature.clear();
             Mark(kPage);
         };

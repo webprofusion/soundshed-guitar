@@ -3,6 +3,7 @@
  */
 
 #include "uiclient/DspStatus.h"
+#include "config/AppConfig.generated.h"
 
 #include "dsp/FiniteCheck.h"
 
@@ -63,7 +64,7 @@ const DspStatusReadout& EffectDspStatus()
 {
     using I = DspStatusItem;
     static const DspStatusReadout readout{
-        "ui.dspStatus.items",
+        settings::kUiDspStatusItems,
         {I::Peak, I::Rms, I::Headroom, I::Momentary, I::ShortTerm, I::Integrated, I::Processing, I::Latency},
         {I::Peak, I::Rms, I::Processing, I::Latency},
         {}};
@@ -74,7 +75,7 @@ const DspStatusReadout& OutputDspStatus()
 {
     using I = DspStatusItem;
     static const DspStatusReadout readout{
-        "ui.outputStatus.items",
+        settings::kUiOutputStatusItems,
         {I::Peak, I::Rms, I::Headroom, I::Momentary, I::ShortTerm, I::Integrated, I::DspLoad, I::DspPeak, I::Processing,
          I::Latency},
         {I::DspLoad, I::DspPeak, I::Latency, I::Peak, I::Rms},

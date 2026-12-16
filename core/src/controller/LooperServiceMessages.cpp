@@ -125,11 +125,10 @@ void ReadSettings(const nlohmann::json& source, LooperService::Settings& setting
         settings.afterRecordOverdub = it->get<std::string>() == "overdub";
     }
 
-    // 30, 60, 120 or 300 seconds: the nearest.
-    static constexpr int kMaxSeconds[] = {30, 60, 120, 300};
+    // The nearest of the lengths the UIs offer.
     int nearest = 60;
 
-    for (const int choice : kMaxSeconds)
+    for (const int choice : uiclient::shared::kLooperMaxSecondsOptions)
     {
         if (std::abs(choice - settings.maxSeconds) < std::abs(nearest - settings.maxSeconds))
         {
@@ -140,12 +139,16 @@ void ReadSettings(const nlohmann::json& source, LooperService::Settings& setting
     settings.maxSeconds = nearest;
     settings.memoryBudgetMb = std::clamp(settings.memoryBudgetMb, 64, 4096);
     settings.level = guitarfx::IsFinite(settings.level) ? std::clamp(settings.level, 0.0, 2.0) : 1.0;
-    settings.bars = std::clamp(settings.bars, 1, 64);
+    settings.bars = std::clamp(settings.bars, 1, uiclient::shared::kLooperMaxBars);
     settings.countInBars = std::clamp(settings.countInBars, 0, 2);
-    settings.armThresholdDb =
-        guitarfx::IsFinite(settings.armThresholdDb) ? std::clamp(settings.armThresholdDb, -80.0, -12.0) : -50.0;
-    settings.alignOffsetMs =
-        guitarfx::IsFinite(settings.alignOffsetMs) ? std::clamp(settings.alignOffsetMs, -50.0, 50.0) : 0.0;
+    settings.armThresholdDb = guitarfx::IsFinite(settings.armThresholdDb)
+                                  ? std::clamp(settings.armThresholdDb, uiclient::shared::kLooperArmThresholdMin,
+                                               uiclient::shared::kLooperArmThresholdMax)
+                                  : uiclient::shared::kLooperArmThresholdDefault;
+    settings.alignOffsetMs = guitarfx::IsFinite(settings.alignOffsetMs)
+                                 ? std::clamp(settings.alignOffsetMs, uiclient::shared::kLooperAlignOffsetMin,
+                                              uiclient::shared::kLooperAlignOffsetMax)
+                                 : 0.0;
 }
 
 nlohmann::json SettingsToJson(const LooperService::Settings& settings)

@@ -3,22 +3,24 @@
  * behind the virtualised folder list.
  */
 
-export const RESOURCE_FAVORITES_SETTING = "resources.favorites";
+import { AppSetting } from "../generated/appConfig.js";
+
+export const RESOURCE_FAVORITES_SETTING = AppSetting.resourcesFavorites;
 
 // The Library tab groups models from one pack unless this is false (absent means on).
-export const LIBRARY_GROUP_PACKS_SETTING = "resources.library.groupPacks";
+export const LIBRARY_GROUP_PACKS_SETTING = AppSetting.resourcesLibraryGroupPacks;
 
-export const FOLDER_ROOTS_SETTING = "resources.folderBrowser.roots";
+export const FOLDER_ROOTS_SETTING = AppSetting.resourcesFolderBrowserRoots;
 
-export const FOLDER_ACTIVE_ROOT_SETTING = "resources.folderBrowser.activeRootId";
+export const FOLDER_ACTIVE_ROOT_SETTING = AppSetting.resourcesFolderBrowserActiveRootId;
 
 // Last browsed folder per effect role (e.g. "ir-cab", "nam-amp") so an IR Cab
 // picker reopens where IR Cab browsing left off, independent of NAM browsing.
-export const FOLDER_LAST_LOCATIONS_SETTING = "resources.folderBrowser.lastLocationByContext";
+export const FOLDER_LAST_LOCATIONS_SETTING = AppSetting.resourcesFolderBrowserLastLocationByContext;
 
 // Default starting folder per effect role (e.g. "nam-amp", "nam-fx", "ir-cab", "ir-reverb").
 // Used when a session has not browsed that role yet, or when clicking Go to Default.
-export const FOLDER_DEFAULT_LOCATIONS_SETTING = "resources.folderBrowser.defaultLocationByContext";
+export const FOLDER_DEFAULT_LOCATIONS_SETTING = AppSetting.resourcesFolderBrowserDefaultLocationByContext;
 
 export const DEFAULT_RESOURCE_CONTEXT_KEY = "default";
 

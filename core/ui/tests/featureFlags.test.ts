@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { uiState } from "../ts/state.js";
 import { FEATURE_GROUPS, Features, isFeatureEnabled } from "../ts/featureFlags.js";
 
+const idsIn = (group: "core" | "power"): string[] =>
+  FEATURE_GROUPS.find(({ id }) => id === group)?.features.map(({ id }) => id) ?? [];
+
 describe("Factory Preset Packs feature flag", () => {
   beforeEach(() => {
     uiState.appSettings = {};
@@ -9,8 +12,8 @@ describe("Factory Preset Packs feature flag", () => {
 
   it("is on by default and listed under Core Features", () => {
     expect(isFeatureEnabled(Features.FactoryPresetPacks)).toBe(true);
-    expect(FEATURE_GROUPS.find((group) => group.id === "core")?.featureIds).toContain(Features.FactoryPresetPacks);
-    expect(FEATURE_GROUPS.find((group) => group.id === "power")?.featureIds).not.toContain(Features.FactoryPresetPacks);
+    expect(idsIn("core")).toContain(Features.FactoryPresetPacks);
+    expect(idsIn("power")).not.toContain(Features.FactoryPresetPacks);
   });
 
   it("does not follow the legacy advanced-options or archive-authoring switches", () => {
@@ -51,8 +54,8 @@ describe("Multi-Rig feature flag", () => {
   it("is listed under Core Features, not Power Features", () => {
     const core = FEATURE_GROUPS.find((group) => group.id === "core");
     const power = FEATURE_GROUPS.find((group) => group.id === "power");
-    expect(core?.featureIds).toContain(Features.MultiRig);
-    expect(power?.featureIds).not.toContain(Features.MultiRig);
+    expect(idsIn("core")).toContain(Features.MultiRig);
+    expect(idsIn("power")).not.toContain(Features.MultiRig);
   });
 });
 
@@ -63,7 +66,7 @@ describe("Pickup Match feature flag", () => {
 
   it("is off by default, as an experimental Power Feature", () => {
     expect(isFeatureEnabled(Features.PickupMatch)).toBe(false);
-    expect(FEATURE_GROUPS.find((group) => group.id === "power")?.featureIds).toContain(Features.PickupMatch);
+    expect(idsIn("power")).toContain(Features.PickupMatch);
   });
 
   it("does not follow the legacy advanced-options switch", () => {
@@ -84,8 +87,8 @@ describe("Blend Tools feature flag", () => {
 
   it("is on by default and listed under Core Features", () => {
     expect(isFeatureEnabled(Features.BlendTools)).toBe(true);
-    expect(FEATURE_GROUPS.find((group) => group.id === "core")?.featureIds).toContain(Features.BlendTools);
-    expect(FEATURE_GROUPS.find((group) => group.id === "power")?.featureIds).not.toContain(Features.BlendTools);
+    expect(idsIn("core")).toContain(Features.BlendTools);
+    expect(idsIn("power")).not.toContain(Features.BlendTools);
   });
 
   it("no longer follows the legacy advanced-options switch", () => {
@@ -106,8 +109,8 @@ describe("Looper feature flag", () => {
 
   it("is on by default and listed under Core Features", () => {
     expect(isFeatureEnabled(Features.Looper)).toBe(true);
-    expect(FEATURE_GROUPS.find((group) => group.id === "core")?.featureIds).toContain(Features.Looper);
-    expect(FEATURE_GROUPS.find((group) => group.id === "power")?.featureIds).not.toContain(Features.Looper);
+    expect(idsIn("core")).toContain(Features.Looper);
+    expect(idsIn("power")).not.toContain(Features.Looper);
   });
 
   it("stays off for a user who switched it off explicitly", () => {

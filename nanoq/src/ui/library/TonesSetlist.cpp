@@ -13,6 +13,7 @@
 //
 // The toolbar's Setlist button shows and hides it (tones.local.setlistPanel, shared with the web).
 
+#include "config/AppConfig.generated.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
@@ -26,7 +27,7 @@ using namespace guitarfx::uiclient;
 
 namespace
 {
-constexpr const char* kSetlistPanelSetting = "tones.local.setlistPanel";
+constexpr const char* kSetlistPanelSetting = guitarfx::settings::kTonesLocalSetlistPanel;
 } // namespace
 
 bool Shell::TonesSetlistShown() const

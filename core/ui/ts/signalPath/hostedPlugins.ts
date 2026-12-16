@@ -21,6 +21,7 @@ import {
 import { getNodeResourceAtIndex, getResourceBaseName, getSelectedSignalPathNode } from "./nodeResources.js";
 import { sendSignalPathNodeConfigUpdate } from "./commands.js";
 import { updateEffectVisualization } from "./visualization.js";
+import { AppSetting } from "../generated/appConfig.js";
 export type HostedPluginLoadFailure = {
   selectionKey: string;
   resourceIndex?: number;
@@ -44,7 +45,7 @@ const hostedPluginPendingLoads = new Map<string, HostedPluginPendingLoad>();
 export /** Safety valve: never keep a loading indicator around longer than this. */
 const HOSTED_PLUGIN_PENDING_LOAD_MAX_AGE_MS = 120000;
 
-export const HOSTED_PLUGIN_FAVORITES_SETTING = "plugins.hostFavorites";
+export const HOSTED_PLUGIN_FAVORITES_SETTING = AppSetting.pluginsHostFavorites;
 
 export type HostedPluginListFilter = "all" | "favorites";
 

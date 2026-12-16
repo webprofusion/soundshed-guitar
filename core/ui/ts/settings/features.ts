@@ -21,13 +21,7 @@ export function initFeatureToggles(): void {
 
   if (!featureGroupsContainer.innerHTML.trim()) {
     featureGroupsContainer.innerHTML = FEATURE_GROUPS.map((group) => {
-      const featureRows = group.featureIds.map((featureId) => {
-        const feature = FEATURE_DEFINITIONS.find((entry) => entry.id === featureId);
-        if (!feature) {
-          return "";
-        }
-
-        return `
+      const featureRows = group.features.map((feature) => `
           <div class="settings-row" data-feature-row="${feature.id}">
             <label for="feature-toggle-${feature.id}">${escapeHtml(feature.label)}</label>
             <label class="toggle-switch">
@@ -36,8 +30,7 @@ export function initFeatureToggles(): void {
             </label>
           </div>
           <div class="settings-hint" data-feature-hint="${feature.id}">${escapeHtml(feature.description)}</div>
-        `;
-      }).join("");
+        `).join("");
 
       return `
         <div class="settings-section" data-feature-group="${group.id}">
@@ -171,8 +164,8 @@ export function syncFeatureVisibility(): void {
   setElementVisibility(compositeTabPanel, isFeatureEnabled(Features.CompositeEffects));
   setElementVisibility(blendsTabButton, isFeatureEnabled(Features.BlendTools));
   setElementVisibility(blendsTabPanel, isFeatureEnabled(Features.BlendTools));
-  setElementVisibility(layoutsTabButton, isFeatureEnabled(Features.EffectLayout));
-  setElementVisibility(layoutsTabPanel, isFeatureEnabled(Features.EffectLayout));
+  setElementVisibility(layoutsTabButton, isFeatureEnabled(Features.EffectLayouts));
+  setElementVisibility(layoutsTabPanel, isFeatureEnabled(Features.EffectLayouts));
 
   setElementVisibility(equipmentLibraryTabButton, advancedLibraryEnabled);
   // Tones stays whatever is switched off: its Community Presets and Tone 3000 tabs follow

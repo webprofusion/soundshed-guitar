@@ -11,11 +11,12 @@ import {
   getTone3000ApiClientConfig,
   TONE3000_OFFICIAL_API_BASE,
 } from "./tone3000Api.js";
+import { AppSetting } from "./generated/appConfig.js";
 
-const TONE3000_OAUTH_ACCESS_TOKEN_SETTING = "tone3000.oauthAccessToken";
-const TONE3000_OAUTH_REFRESH_TOKEN_SETTING = "tone3000.oauthRefreshToken";
-const TONE3000_OAUTH_EXPIRES_AT_SETTING = "tone3000.oauthExpiresAt";
-const TONE3000_OAUTH_USERNAME_SETTING = "tone3000.oauthUsername";
+const TONE3000_OAUTH_ACCESS_TOKEN_SETTING = AppSetting.tone3000OauthAccessToken;
+const TONE3000_OAUTH_REFRESH_TOKEN_SETTING = AppSetting.tone3000OauthRefreshToken;
+const TONE3000_OAUTH_EXPIRES_AT_SETTING = AppSetting.tone3000OauthExpiresAt;
+const TONE3000_OAUTH_USERNAME_SETTING = AppSetting.tone3000OauthUsername;
 const SESSION_REFRESH_LEAD_MS = 60_000;
 const REFRESH_TIMEOUT_MS = 25_000;
 const DEFAULT_MODEL_RESOLUTION_ARCHITECTURE: Tone3000Architecture = "2";

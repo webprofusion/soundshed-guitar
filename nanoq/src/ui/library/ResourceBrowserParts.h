@@ -3,6 +3,7 @@
 // The resource chooser's (ResourceBrowser.cpp) own pieces: its settings, the line under an entry's
 // name, a list row, and which kind of slot it is serving.
 
+#include "config/AppConfig.generated.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
@@ -22,10 +23,11 @@ namespace nanoq::ui::resource_browser
 {
 using namespace guitarfx::uiclient;
 
-inline constexpr const char* kRootsSetting = "resources.folderBrowser.roots";
-inline constexpr const char* kActiveRootSetting = "resources.folderBrowser.activeRootId";
-inline constexpr const char* kLastLocationsSetting = "resources.folderBrowser.lastLocationByContext";
-inline constexpr const char* kDefaultLocationsSetting = "resources.folderBrowser.defaultLocationByContext";
+inline constexpr const char* kRootsSetting = guitarfx::settings::kResourcesFolderBrowserRoots;
+inline constexpr const char* kActiveRootSetting = guitarfx::settings::kResourcesFolderBrowserActiveRootId;
+inline constexpr const char* kLastLocationsSetting = guitarfx::settings::kResourcesFolderBrowserLastLocationByContext;
+inline constexpr const char* kDefaultLocationsSetting =
+    guitarfx::settings::kResourcesFolderBrowserDefaultLocationByContext;
 
 inline std::string RoleContextKey(const std::string& context)
 {

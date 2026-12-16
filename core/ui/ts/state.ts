@@ -3,6 +3,7 @@ import { createEmptyLayoutLibrary } from "./layoutTypes.js";
 import { EffectGuids } from "./effectGuids.js";
 import { normalizePresetScenes } from "./presetScenes.js";
 import { createDefaultPracticeToolEq } from "./practiceTool/eq.js";
+import { AppSetting } from "./generated/appConfig.js";
 
 export const LOG_ENTRY_LIMIT = 200;
 
@@ -176,11 +177,11 @@ export const uiState: UiState = {
   blendLibrary: [],
   customEffectLibrary: [],
   appSettings: {
-    "audio.nam.slimmableSize": 1.0,
-    "audio.nam.oversampling": 0,
-    "audio.nam.antiAliasPhase": 0,
-    "audio.userInputCalibration.profiles": [],
-    "audio.userInputCalibration.activeProfileId": null,
+    [AppSetting.audioNamSlimmableSize]: 1.0,
+    [AppSetting.audioNamOversampling]: 0,
+    [AppSetting.audioNamAntiAliasPhase]: 0,
+    [AppSetting.audioUserInputCalibrationProfiles]: [],
+    [AppSetting.audioUserInputCalibrationActiveProfileId]: null,
     // The click kits come from the engine's own manifest (metronome/kits.json);
     // this setting now only ever holds the user's own added sounds.
   },

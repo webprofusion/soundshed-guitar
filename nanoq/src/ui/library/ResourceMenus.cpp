@@ -1,6 +1,7 @@
 // What a resource library entry offers beyond being chosen: its details, editing them and deleting
 // it, from the chooser's rows and a node's slot, and the prompt they ask in.
 
+#include "config/AppConfig.generated.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
@@ -247,10 +248,10 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
         auto factsText = std::make_shared<Paragraph>(mTheme, facts, inner - 60.0f, 11.0f);
         factsText->Colour(mTheme.TextSecondary());
         auto source = text("sourceUrl");
-        const auto pageUrl =
-            source.rfind("https://www.tone3000.com/", 0) == 0 || source.rfind("https://tone3000.com/", 0) == 0
-                ? source
-                : "https://www.tone3000.com/tones/" + toneId;
+        const auto pageUrl = source.rfind(std::string(guitarfx::links::kTone3000) + "/", 0) == 0 ||
+                                     source.rfind("https://tone3000.com/", 0) == 0
+                                 ? source
+                                 : guitarfx::links::kTone3000Tones + toneId;
         // The one way to its tone: the Tone 3000 tab where the list can open it there, else its page.
         auto page = std::make_shared<Button>(
             mTheme, "Open on Tone3000",

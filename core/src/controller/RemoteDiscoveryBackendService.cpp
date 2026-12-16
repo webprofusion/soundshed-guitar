@@ -1,4 +1,5 @@
 #include "controller/RemoteDiscoveryBackendService.h"
+#include "config/AppConfig.generated.h"
 
 #include "MessageHandlerRegistry.h"
 #include "controller/internal/SettingsKeys.h"
@@ -12,12 +13,12 @@ namespace guitarfx
 {
 namespace
 {
-constexpr const char* kDefaultTone3000ProxyBase = "https://api-guitar.soundshed.com/v1/resourcesearch";
-constexpr const char* kTone3000DirectBase = "https://www.tone3000.com/api/v1";
-constexpr const char* kTone3000ProxyBaseKey = "tone3000.proxyApiBaseUrl";
-constexpr const char* kJamFavoritesKey = "jam.favorites";
-constexpr const char* kJamSearchCacheKey = "jam.searchCache";
-constexpr const char* kJamApiKeySetting = "jam.youtubeApiKey";
+constexpr const char* kDefaultTone3000ProxyBase = links::kSoundshedTone3000Proxy;
+constexpr const char* kTone3000DirectBase = links::kTone3000Api;
+constexpr const char* kTone3000ProxyBaseKey = settings::kTone3000ProxyApiBaseUrl;
+constexpr const char* kJamFavoritesKey = settings::kJamFavorites;
+constexpr const char* kJamSearchCacheKey = settings::kJamSearchCache;
+constexpr const char* kJamApiKeySetting = settings::kJamYoutubeApiKey;
 
 std::string Trim(std::string s)
 {
@@ -478,9 +479,9 @@ void RemoteDiscoveryBackendService::HandleJamBackingAction(const nlohmann::json&
         }
         else if (!query.empty())
         {
-            std::string url =
-                "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=16&q=" +
-                UrlEncode(query) + "&key=" + UrlEncode(apiKey);
+            std::string url = std::string(links::kYoutubeSearchApi) +
+                              "?part=snippet&type=video&videoEmbeddable=true&maxResults=16&q=" + UrlEncode(query) +
+                              "&key=" + UrlEncode(apiKey);
 
             if (!pageToken.empty())
             {

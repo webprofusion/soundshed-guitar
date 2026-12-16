@@ -7,6 +7,7 @@
  */
 
 import { escapeHtml } from "../utils.js";
+import { Links } from "../generated/appConfig.js";
 
 const TONE3000_ORIGIN = /^https:\/\/(www\.)?tone3000\.com\//;
 
@@ -25,7 +26,7 @@ export function tone3000TonePageUrl(metadata: Record<string, string>): string {
     return source;
   }
   const toneId = metadata.toneId?.trim() ?? "";
-  return toneId ? `https://www.tone3000.com/tones/${encodeURIComponent(toneId)}` : "";
+  return toneId ? `${Links.tone3000Tones}${encodeURIComponent(toneId)}` : "";
 }
 
 function httpsOnly(value: string | undefined): string {

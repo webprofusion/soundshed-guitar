@@ -9,6 +9,7 @@
 
 #include "PluginController.h"
 
+#include "config/AppConfig.generated.h"
 #include "controller/LocalFolderIndexer.h"
 #include "controller/internal/ControllerUtils.h"
 #include "controller/internal/IrResourceCategory.h"
@@ -61,7 +62,7 @@ storage::LocalIndexLibraryLookup BuildLibraryLookup(const ResourceLibrary& libra
         lookup.entries.push_back({res.id, res.type, res.category, CollectEffectiveTags(res)});
     }
 
-    if (const auto favorites = appSettings.find("resources.favorites");
+    if (const auto favorites = appSettings.find(settings::kResourcesFavorites);
         favorites != appSettings.end() && favorites->is_array())
     {
         for (const auto& id : *favorites)

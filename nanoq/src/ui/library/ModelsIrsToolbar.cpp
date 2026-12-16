@@ -2,6 +2,7 @@
 // a folder source's path. One grammar for every source: search, Kind, the star, Tags, Sort,
 // Filters and the tools menu.
 
+#include "config/AppConfig.generated.h"
 #include "ui/library/ModelsIrsPage.h"
 
 #include "uiclient/FeatureFlags.h"
@@ -350,7 +351,7 @@ void ModelsIrsPage::OpenFiltersMenu(el::rect anchor)
         third.push_back({"View", false, true, {}});
         MenuItem packs{"Group packs", grouped, false, [this, grouped] {
                            // One setting, the slot dialog's too.
-                           s.mSession.Commands().SetSetting("resources.library.groupPacks", !grouped);
+                           s.mSession.Commands().SetSetting(guitarfx::settings::kResourcesLibraryGroupPacks, !grouped);
                        }};
         packs.tooltip = "Show the models of a pack under one header";
         third.push_back(std::move(packs));

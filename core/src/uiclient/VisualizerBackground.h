@@ -10,6 +10,7 @@
  * own background so the text over it stays readable.
  */
 
+#include "config/AppConfig.generated.h"
 #include <nlohmann/json.hpp>
 
 #include <optional>
@@ -17,12 +18,12 @@
 
 namespace guitarfx::uiclient::visualizer_background
 {
-inline constexpr const char* kImageSetting = "ui.visualizerBackground.image";
-inline constexpr const char* kFadeSetting = "ui.visualizerBackground.fade";
+inline constexpr const char* kImageSetting = settings::kUiVisualizerBackgroundImage;
+inline constexpr const char* kFadeSetting = settings::kUiVisualizerBackgroundFade;
 
 /// Percent the picture is veiled by until the player sets it, and the most it can be.
-inline constexpr int kFadeDefault = 30;
-inline constexpr int kFadeMax = 90;
+inline constexpr int kFadeDefault = settings::kUiVisualizerBackgroundFadeDefault;
+inline constexpr int kFadeMax = settings::kUiVisualizerBackgroundFadeMax;
 inline constexpr int kFadeStep = 5;
 
 /// Whether `url` is one the engine hands out: the setting is shared, so nothing else is drawn.

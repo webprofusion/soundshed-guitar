@@ -6,18 +6,10 @@
  * designer records one in Images in this Layout (layoutAssets.ts).
  */
 
+import { IMAGE_LICENCES } from "./generated/appConfig.js";
+
 /** The licences the designer offers; the engine takes the same ids (IsLayoutImageLicense). */
-export const LAYOUT_IMAGE_LICENSES: ReadonlyArray<{ id: string; label: string }> = [
-  { id: "CC0-1.0", label: "CC0 (public domain)" },
-  { id: "CC-BY-4.0", label: "CC BY 4.0" },
-  { id: "CC-BY-SA-4.0", label: "CC BY-SA 4.0" },
-  { id: "CC-BY-ND-4.0", label: "CC BY-ND 4.0" },
-  { id: "CC-BY-NC-4.0", label: "CC BY-NC 4.0" },
-  { id: "CC-BY-NC-SA-4.0", label: "CC BY-NC-SA 4.0" },
-  { id: "CC-BY-NC-ND-4.0", label: "CC BY-NC-ND 4.0" },
-  { id: "own", label: "My own work" },
-  { id: "other", label: "Other" },
-];
+export const LAYOUT_IMAGE_LICENSES = IMAGE_LICENCES;
 
 /** The longest credit line the engine keeps, in UTF-8 bytes. */
 const MAX_CREDIT_BYTES = 300;

@@ -19,6 +19,7 @@
 
 #include "PluginController.h"
 
+#include "config/AppConfig.generated.h"
 #include "controller/internal/BlendSupport.h"
 #include "controller/internal/ControllerUtils.h"
 #include "controller/internal/PresetArchiveSupport.h"
@@ -41,7 +42,7 @@ namespace guitarfx
 {
 namespace
 {
-constexpr const char* kInstalledPacksSettingKey = "toneSharing.installedPacks";
+constexpr const char* kInstalledPacksSettingKey = settings::kToneSharingInstalledPacks;
 constexpr const char* kInstalledResourceProvider = "presetArchive";
 constexpr const char* kInstalledResourceSubfolder = "preset-imports";
 constexpr const char* kPackFolderIdPrefix = "tone-sharing::";

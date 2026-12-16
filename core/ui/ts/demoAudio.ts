@@ -10,6 +10,7 @@ import { getPlaySvg, getStopSvg } from "./iconAssets.js";
 import { escapeHtml } from "./utils.js";
 import { SHARED_RENDER_SAMPLE_RATES } from "./generated/uiShared.js";
 import { uiIcon } from "./uiIcon.js";
+import { AppSetting } from "./generated/appConfig.js";
 
 // Track whether demo audio is currently playing
 let demoAudioPlaying = false;
@@ -18,8 +19,8 @@ let demoClips: DemoClip[] = [];
 let openDemoActionsButton: HTMLButtonElement | null = null;
 let openDemoActionsMenu: HTMLElement | null = null;
 
-const DEMO_AUDIO_SELECTED_ID_SETTING = "demoAudio.selectedId";
-const DEMO_AUDIO_RENDER_SAMPLE_RATE_SETTING = "demoAudio.renderSampleRate";
+const DEMO_AUDIO_SELECTED_ID_SETTING = AppSetting.demoAudioSelectedId;
+const DEMO_AUDIO_RENDER_SAMPLE_RATE_SETTING = AppSetting.demoAudioRenderSampleRate;
 
 type DemoAudioSource =
   | { id: string; title: string; kind: "builtin" }

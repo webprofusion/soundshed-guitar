@@ -27,9 +27,10 @@ import { updateAppSetting } from "./appSettingsStore.js";
 import { uiState } from "./state.js";
 import { duplicateLayout, layoutLookupKey } from "./layoutTypes.js";
 import type { EffectLayout, LayoutLibraryEntry } from "./layoutTypes.js";
+import { AppSetting } from "./generated/appConfig.js";
 
 /** App-settings key holding the serialized rule list. */
-export const LAYOUT_PREFERENCES_SETTING = "ui.effectLayoutPreferences";
+export const LAYOUT_PREFERENCES_SETTING = AppSetting.uiEffectLayoutPreferences;
 
 /** Sentinel layout id meaning "render the standard auto-generated controls". */
 export const STANDARD_LAYOUT_ID = "__standard__";

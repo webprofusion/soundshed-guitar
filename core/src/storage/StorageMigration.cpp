@@ -1,4 +1,5 @@
 #include "storage/StorageMigration.h"
+#include "config/AppConfig.generated.h"
 
 #include "storage/JsonStore.h"
 #include "util/FileIO.h"
@@ -556,7 +557,7 @@ void RunImport(Importer& importer, const std::filesystem::path& settingsDirector
     if (const auto legacySettings = ReadJson(legacyAppSettingsPath, importer.LogDirectory());
         legacySettings && legacySettings->is_object())
     {
-        const auto configured = StringField(*legacySettings, "riffLibrary.path");
+        const auto configured = StringField(*legacySettings, settings::kRiffLibraryPath);
 
         if (!configured.empty())
         {

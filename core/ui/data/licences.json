@@ -1,0 +1,15 @@
+{
+  "creativeCommons": [
+    { "id": "cc0", "spdx": "CC0-1.0", "label": "CC0 (public domain)", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "policy": "redistributable" },
+    { "id": "cc-by", "spdx": "CC-BY-4.0", "label": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/", "policy": "redistributable" },
+    { "id": "cc-by-sa", "spdx": "CC-BY-SA-4.0", "label": "CC BY-SA 4.0", "url": "https://creativecommons.org/licenses/by-sa/4.0/", "policy": "redistributable" },
+    { "id": "cc-by-nd", "spdx": "CC-BY-ND-4.0", "label": "CC BY-ND 4.0", "url": "https://creativecommons.org/licenses/by-nd/4.0/", "policy": "redistributable-unmodified" },
+    { "id": "cc-by-nc", "spdx": "CC-BY-NC-4.0", "label": "CC BY-NC 4.0", "url": "https://creativecommons.org/licenses/by-nc/4.0/", "policy": "noncommercial" },
+    { "id": "cc-by-nc-sa", "spdx": "CC-BY-NC-SA-4.0", "label": "CC BY-NC-SA 4.0", "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/", "policy": "noncommercial" },
+    { "id": "cc-by-nc-nd", "spdx": "CC-BY-NC-ND-4.0", "label": "CC BY-NC-ND 4.0", "url": "https://creativecommons.org/licenses/by-nc-nd/4.0/", "policy": "noncommercial" }
+  ],
+  "otherImageLicences": [
+    { "id": "own", "label": "My own work" },
+    { "id": "other", "label": "Other" }
+  ]
+}

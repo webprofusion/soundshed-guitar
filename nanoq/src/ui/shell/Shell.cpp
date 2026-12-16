@@ -1,4 +1,5 @@
 #include "ui/shell/Shell.h"
+#include "config/AppConfig.generated.h"
 
 #include "WindowChrome.h"
 #include "dsp/EffectGuids.h"
@@ -179,8 +180,9 @@ void Shell::Subscribe()
     mSubscriptions.push_back(client.Subscribe(Topic::Session, [this, onModelsIrs] {
         std::size_t stamp = 0;
 
-        for (const char* key : {guitarfx::uiclient::library_manager::kSavedFiltersSetting, "resources.favorites",
-                                "resources.folderBrowser.roots", "resources.library.groupPacks"})
+        for (const char* key :
+             {guitarfx::uiclient::library_manager::kSavedFiltersSetting, guitarfx::settings::kResourcesFavorites,
+              guitarfx::settings::kResourcesFolderBrowserRoots, guitarfx::settings::kResourcesLibraryGroupPacks})
         {
             const auto it = mState.appSettings.find(key);
             stamp = stamp * 31 + (it == mState.appSettings.end() ? 0 : std::hash<std::string>{}(it->dump()));
@@ -738,7 +740,7 @@ void Shell::OnTick()
     SyncZoom();
     ShowNativeUiBetaNoticeOnce();
     {
-        const auto wheel = mState.appSettings.find("ui.mouseWheelAdjustsControls");
+        const auto wheel = mState.appSettings.find(guitarfx::settings::kUiMouseWheelAdjustsControls);
         ParamKnob::sWheelAdjusts = wheel == mState.appSettings.end() || !wheel->is_boolean() || wheel->get<bool>();
     }
 

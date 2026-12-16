@@ -12,21 +12,22 @@
  * In a DAW none of this applies: the track's bus decides (MultiPresetMixer::ApplyInputLayout).
  */
 
+#include "config/AppConfig.generated.h"
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 
 namespace guitarfx::controller_detail
 {
-inline constexpr const char* kInputMonoModeSettingKey = "inputChannel.monoMode";
-inline constexpr const char* kInputChannelSettingKey = "inputChannel.mono";
-inline constexpr const char* kInputDualMonoSettingKey = "inputChannel.dualMono";
+inline constexpr const char* kInputMonoModeSettingKey = settings::kInputChannelMonoMode;
+inline constexpr const char* kInputChannelSettingKey = settings::kInputChannelMono;
+inline constexpr const char* kInputDualMonoSettingKey = settings::kInputChannelDualMono;
 
 struct StoredInputMode
 {
-    bool monoMode = true; // so a guitar on input 1 comes through on first launch
-    int inputChannel = 0;
-    bool dualMono = false;
+    bool monoMode = settings::kInputChannelMonoModeDefault; // so a guitar on input 1 comes through on first launch
+    int inputChannel = settings::kInputChannelMonoDefault;
+    bool dualMono = settings::kInputChannelDualMonoDefault;
 };
 
 inline StoredInputMode ReadStoredInputMode(const nlohmann::json& appSettings)
@@ -45,7 +46,8 @@ inline StoredInputMode ReadStoredInputMode(const nlohmann::json& appSettings)
 
     if (const auto it = appSettings.find(kInputChannelSettingKey); it != appSettings.end() && it->is_number_integer())
     {
-        stored.inputChannel = std::clamp(it->get<int>(), 0, 2);
+        stored.inputChannel =
+            std::clamp(it->get<int>(), settings::kInputChannelMonoMin, settings::kInputChannelMonoMax);
     }
 
     if (const auto it = appSettings.find(kInputDualMonoSettingKey); it != appSettings.end() && it->is_boolean())

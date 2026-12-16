@@ -7,6 +7,7 @@ import { normaliseLicenceId, remoteResourceMetadata } from "./remoteResources.js
 import type { Tone3000Architecture, Tone3000License, Tone3000Model, Tone3000Tone } from "./tone3000ApiTypes.js";
 import type { BlendDefinition, LibraryResource } from "./types.js";
 import { fetchAllTone3000ModelPages, sortTone3000ModelsByName } from "./tone3000Api.js";
+import { Links } from "./generated/appConfig.js";
 
 interface JSZipObject {
   name: string;
@@ -99,7 +100,7 @@ export function tone3000ToneFromResource(resource: LibraryResource | undefined):
   }
   const licence = normaliseLicenceId(metadata.licence ?? metadata.license);
   const licenses: Tone3000License[] = ["t3k", "cc-by", "cc-by-sa", "cc-by-nc", "cc-by-nc-sa", "cc-by-nd", "cc-by-nc-nd", "cco"];
-  const sourcePrefix = "https://www.tone3000.com/tones/";
+  const sourcePrefix = Links.tone3000Tones;
   return {
     id: toneId,
     title: metadata.toneTitle?.trim() || metadata.groupName?.trim() || `Tone3000 pack ${toneId}`,
@@ -264,7 +265,7 @@ export function tone3000ResourceMetadata(
   model: { id: string | number; name?: string; modelUrl?: string; architectureVersion?: string },
   entryName?: string,
 ): Record<string, string> {
-  const sourceUrl = `https://www.tone3000.com/tones/${tone.slug ?? tone.id}`;
+  const sourceUrl = `${Links.tone3000Tones}${tone.slug ?? tone.id}`;
   const creatorName = tone.user?.display_name ?? tone.user?.name ?? tone.user?.username ?? "";
   return {
     ...remoteResourceMetadata({

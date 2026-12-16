@@ -8,6 +8,7 @@
 // web UI's midiMapping.ts is the twin of. Keys are run by the engine (automationKey): this file
 // only passes on the ones a slot maps, or every one while a key learn waits.
 
+#include "config/AppConfig.generated.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
@@ -25,12 +26,12 @@ using namespace guitarfx::uiclient;
 namespace
 {
 /// Sent as SysEx whenever the preset changes; absent means on (ControllerDisplayFeed).
-constexpr const char* kControllerDisplaySetting = "midi.controllerDisplay.presetName";
+constexpr const char* kControllerDisplaySetting = guitarfx::settings::kMidiControllerDisplayPresetName;
 /// The setlist's program change out (SetlistMidiOut): on/off (absent off), channel 1-16, and how
 /// the bank is sent.
-constexpr const char* kSetlistOutEnabledSetting = "midi.setlistOut.enabled";
-constexpr const char* kSetlistOutChannelSetting = "midi.setlistOut.channel";
-constexpr const char* kSetlistOutBankSelectSetting = "midi.setlistOut.bankSelect";
+constexpr const char* kSetlistOutEnabledSetting = guitarfx::settings::kMidiSetlistOutEnabled;
+constexpr const char* kSetlistOutChannelSetting = guitarfx::settings::kMidiSetlistOutChannel;
+constexpr const char* kSetlistOutBankSelectSetting = guitarfx::settings::kMidiSetlistOutBankSelect;
 
 const std::pair<const char*, const char*> kBankSelectModes[] = {
     {"msbLsb", "CC0 + CC32"}, {"msb", "CC0 only"}, {"lsb", "CC32 only"}, {"none", "Don't send"}};

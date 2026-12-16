@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::AppState;
 use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
@@ -828,7 +829,7 @@ fn play_split_handle(theme: &Theme) -> El {
                 }
                 Phase::Up => {
                     let h = s.chain_area_height.round() as i64;
-                    s.proto.set_app_setting(&mut s.client, "ui.signalPathHeight", json!(h));
+                    s.proto.set_app_setting(&mut s.client, app_config::UI_SIGNAL_PATH_HEIGHT, json!(h));
                 }
             }
         })

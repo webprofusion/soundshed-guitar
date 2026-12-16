@@ -10,6 +10,7 @@
  * layoutControlImages.ts draw it, layoutKnobImages.ts turns its image knobs.
  */
 
+#include "config/AppConfig.generated.h"
 #include "uiclient/ClientState.h"
 #include "uiclient/EffectLayoutTypes.h"
 
@@ -64,7 +65,7 @@ inline constexpr const char* kLayoutMonospaceFamily = "monospace";
 // ── Choosing a layout (layoutPreferences.ts) ────────────────────────────────────────────
 
 /// The app setting holding the rules, and the layout id that stands for the standard controls.
-inline constexpr const char* kLayoutPreferencesSetting = "ui.effectLayoutPreferences";
+inline constexpr const char* kLayoutPreferencesSetting = settings::kUiEffectLayoutPreferences;
 inline constexpr const char* kStandardLayoutId = "__standard__";
 
 struct LayoutPreferenceRule

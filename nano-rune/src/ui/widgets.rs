@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu, KnobValueEdit};
 use crate::assets::Assets;
 use crate::model::{EffectParamInfo, LevelReading, TelemetryState, format_param_value, norm_from_value, value_from_norm};
@@ -552,7 +553,7 @@ where
             Phase::Up => {}
         })
         .on_wheel(move |s: &mut AppState, wheel, _tx| {
-            if !s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true) {
+            if !s.client.ext.setting_bool(app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS, app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT) {
                 return false;
             }
             let step = if wheel.mods.shift { 0.005 } else { 0.01 };
@@ -736,7 +737,7 @@ where
             }
         })
         .on_wheel(move |s: &mut AppState, wheel, _tx| {
-            if !s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true) {
+            if !s.client.ext.setting_bool(app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS, app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT) {
                 return false;
             }
             let step = if wheel.mods.shift { 0.005 } else { 0.01 };

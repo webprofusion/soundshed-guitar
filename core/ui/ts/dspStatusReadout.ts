@@ -15,6 +15,7 @@
 import { getAppSetting, updateAppSetting } from "./appSettingsStore.js";
 import { getUiZoom } from "./pointerDrag.js";
 import { escapeHtml } from "./utils.js";
+import { AppSetting } from "./generated/appConfig.js";
 
 export type DspStatusItemId =
   | "peak"
@@ -68,14 +69,14 @@ export interface DspStatusReadout {
 
 /** An effect's readout: its own levels, loudness, time and latency. */
 export const EFFECT_DSP_STATUS: DspStatusReadout = {
-  settingKey: "ui.dspStatus.items",
+  settingKey: AppSetting.uiDspStatusItems,
   available: ["peak", "rms", "headroom", "momentary", "shortTerm", "integrated", "processing", "latency"],
   defaults: ["peak", "rms", "processing", "latency"],
 };
 
 /** The output meter's readout: the app's output, and the whole chain's load and latency. */
 export const OUTPUT_DSP_STATUS: DspStatusReadout = {
-  settingKey: "ui.outputStatus.items",
+  settingKey: AppSetting.uiOutputStatusItems,
   available: ["peak", "rms", "headroom", "momentary", "shortTerm", "integrated", "dspLoad", "dspPeak", "processing", "latency"],
   defaults: ["dspLoad", "dspPeak", "latency", "peak", "rms"],
   titles: {

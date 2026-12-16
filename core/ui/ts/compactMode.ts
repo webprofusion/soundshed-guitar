@@ -33,6 +33,7 @@
  */
 
 import { updateAppSetting } from "./appSettingsStore.js";
+import { AppSetting } from "./generated/appConfig.js";
 
 export type Density = "compact" | "full";
 
@@ -52,7 +53,7 @@ export type DensityPreference = "auto" | Density;
  */
 export type CompactLayout = "rail" | "stack";
 
-export const DENSITY_SETTING = "ui.density";
+export const DENSITY_SETTING = AppSetting.uiDensity;
 
 /**
  * Widths at or below this get the compact shell, with a mouse (see

@@ -4,6 +4,7 @@
  * says) and the pixel size read from its header. LayoutSupport.cpp has where the files live.
  */
 
+#include "config/AppConfig.generated.h"
 #include "controller/internal/LayoutSupport.h"
 #include "controller/internal/LayoutText.h"
 
@@ -550,9 +551,7 @@ bool LooksLikeLayoutImage(const std::vector<std::uint8_t>& bytes, const std::fil
 
 bool IsLayoutImageLicense(std::string_view license)
 {
-    static constexpr std::array<std::string_view, 9> kLicenses = {"CC0-1.0",         "CC-BY-4.0",    "CC-BY-SA-4.0",
-                                                                  "CC-BY-ND-4.0",    "CC-BY-NC-4.0", "CC-BY-NC-SA-4.0",
-                                                                  "CC-BY-NC-ND-4.0", "own",          "other"};
-    return std::find(kLicenses.begin(), kLicenses.end(), license) != kLicenses.end();
+    return std::any_of(licences::kImageLicences.begin(), licences::kImageLicences.end(),
+                       [license](const auto& known) { return license == known.id; });
 }
 } // namespace guitarfx::controller_detail

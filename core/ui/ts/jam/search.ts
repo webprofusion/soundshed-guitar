@@ -9,6 +9,7 @@
 
 import type { JamVideoSummary } from "../types.js";
 import { decodeYouTubeText, SEARCH_MAX_RESULTS } from "./state.js";
+import { Links } from "../generated/appConfig.js";
 
 function getBestThumbnail(snippet: Record<string, unknown> | undefined): string {
   const thumbnails = snippet?.thumbnails as Record<string, { url?: string }> | undefined;
@@ -66,7 +67,7 @@ export function describeFetchError(payload: unknown): string {
  * surface it verbatim.
  */
 export async function fetchBackingTracks(query: string, apiKey: string): Promise<JamVideoSummary[]> {
-  const url = new URL("https://www.googleapis.com/youtube/v3/search");
+  const url = new URL(Links.youtubeSearchApi);
   url.searchParams.set("part", "snippet");
   url.searchParams.set("type", "video");
   url.searchParams.set("videoEmbeddable", "true");

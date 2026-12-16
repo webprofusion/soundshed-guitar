@@ -30,6 +30,7 @@ import { runBulkAction, type BulkAction } from "./bulk.js";
 import type { ListEntry } from "./list.js";
 import { kindName, rangeKeys, toggleTag } from "./model.js";
 import type { ModelsPageHost } from "./pageState.js";
+import { Links } from "../../generated/appConfig.js";
 
 const NEAR_END_PX = 900;
 
@@ -116,7 +117,7 @@ function openTone(row: ResourceRow): void {
     openTone3000TonePage(tone ?? {
       id: Number(details?.toneId) || 0,
       title: details?.toneTitle || details?.groupName || `Tone #${details?.toneId}`,
-      url: details?.toneUrl || `https://www.tone3000.com/tones/${encodeURIComponent(details?.toneId ?? "")}`,
+      url: details?.toneUrl || `${Links.tone3000Tones}${encodeURIComponent(details?.toneId ?? "")}`,
     } as Parameters<typeof openTone3000TonePage>[0]);
   });
 }

@@ -9,8 +9,9 @@
 import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
 import { normalizeTagKey } from "../resourceBrowser/tagBar.js";
 import type { AppSettingValue } from "../types.js";
+import { AppSetting } from "../generated/appConfig.js";
 
-export const SAVED_LIBRARY_FILTERS_SETTING = "resources.savedFilters";
+export const SAVED_LIBRARY_FILTERS_SETTING = AppSetting.resourcesSavedFilters;
 const MAX_SAVED_FILTERS = 24;
 const MAX_NAME_LENGTH = 40;
 

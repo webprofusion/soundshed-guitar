@@ -30,7 +30,7 @@ import { requestNodeParamsRefresh, requestSignalPathRender } from "./render.js";
  * any layouts of its own.
  */
 export function renderLayoutSwitchButtonHtml(node: GraphNode, blendId: string, usingCustomLayout: boolean): string {
-  const canDesign = isFeatureEnabled(Features.EffectLayout);
+  const canDesign = isFeatureEnabled(Features.EffectLayouts);
   if (!canDesign && !hasSelectableLayouts(node.type, blendId || undefined)) {
     return "";
   }
@@ -104,7 +104,7 @@ export function bindLayoutSwitchButton(node: GraphNode, preset: Preset): void {
         requestNodeParamsRefresh();
         requestSignalPathRender();
       },
-      onDesignLayout: isFeatureEnabled(Features.EffectLayout)
+      onDesignLayout: isFeatureEnabled(Features.EffectLayouts)
         ? (layoutId, asCopy) => openLayoutDesignerForNode(node, effectType, blendId, layoutId, asCopy)
         : undefined,
     });

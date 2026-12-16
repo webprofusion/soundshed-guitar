@@ -6,6 +6,7 @@
 // them, a split's branch count, and the parameters in groups, each a knob, a switch or a list.
 // A parameter the engine declares with `visibleWhen` shows only while that holds.
 
+#include "config/AppConfig.generated.h"
 #include "ui/effects/EnumPicker.h"
 #include "ui/effects/PanelBackground.h"
 #include "ui/shell/Shell.h"
@@ -551,11 +552,15 @@ std::string Shell::EffectPageSignature() const
     }
 
     const float width = ViewSize().x;
-    std::string s =
-        node->id + "|" + node->type + "|" + NodeDisplayName(mState, *node) + "|" + (node->enabled ? "1" : "0") + "|" +
-        (mShowAdvanced ? "adv" : "main") + "|" + std::to_string(static_cast<int>(width / 24.0f)) + "x" +
-        std::to_string(static_cast<int>(StageHeight() / 24.0f)) + "|" + NodeArchitectureBadge(mState, *node) + "|cm" +
-        node->channelMode + (mState.appSettings.value("audio.signalPath.channelModeControl", false) ? "+" : "-");
+    std::string s = node->id + "|" + node->type + "|" + NodeDisplayName(mState, *node) + "|" +
+                    (node->enabled ? "1" : "0") + "|" + (mShowAdvanced ? "adv" : "main") + "|" +
+                    std::to_string(static_cast<int>(width / 24.0f)) + "x" +
+                    std::to_string(static_cast<int>(StageHeight() / 24.0f)) + "|" +
+                    NodeArchitectureBadge(mState, *node) + "|cm" + node->channelMode +
+                    (mState.appSettings.value(guitarfx::settings::kAudioSignalPathChannelModeControl,
+                                              guitarfx::settings::kAudioSignalPathChannelModeControlDefault)
+                         ? "+"
+                         : "-");
 
     // Split, the editor has what the chain leaves (Rebuild builds the chain first).
     if (PlayStageShown())
@@ -632,8 +637,8 @@ std::string Shell::EffectPageSignature() const
         {
             s += std::string(mState.pluginLoadsPending.count(node->id) > 0 ? "|loading" : "") +
                  (mPluginHostFavouritesOnly ? "|favonly" : "") + "|fav" +
-                 mState.appSettings.value("plugins.hostFavorites", nlohmann::json::array()).dump() + "|fail" +
-                 PluginLoadFailureText(*node);
+                 mState.appSettings.value(guitarfx::settings::kPluginsHostFavorites, nlohmann::json::array()).dump() +
+                 "|fail" + PluginLoadFailureText(*node);
         }
     }
 
@@ -1969,7 +1974,8 @@ Ptr Shell::BuildEffectPage()
 
     // Which channels the effect takes, where Settings shows the choice (paramsPanel/channelMode.ts).
     if (!boundary && !IsSplitterType(node->type) && !IsMixerType(node->type) &&
-        mState.appSettings.value("audio.signalPath.channelModeControl", false))
+        mState.appSettings.value(guitarfx::settings::kAudioSignalPathChannelModeControl,
+                                 guitarfx::settings::kAudioSignalPathChannelModeControlDefault))
     {
         const auto& mode = node->channelMode;
         const char* label = mode == guitarfx::kChannelModeMono        ? "Mono sum"

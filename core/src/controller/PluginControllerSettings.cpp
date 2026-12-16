@@ -10,6 +10,7 @@
 #include "PluginController.h"
 
 #include "BundledApiKeys.h" // generated at configure time
+#include "config/AppConfig.generated.h"
 #include "controller/LooperService.h"
 #include "controller/MetronomeService.h"
 
@@ -880,28 +881,14 @@ bool PluginController::CleanupLegacyAppSettingsOnLoad()
         }
     };
 
-    // Legacy/dead keys no longer read by startup/runtime paths.
-    eraseKeyIfPresent("appSettings");
-    eraseKeyIfPresent("audioSettings");
-    eraseKeyIfPresent("lastPresetJson");
-    eraseKeyIfPresent("parameters");
-    eraseKeyIfPresent("metronomeEnabled");
-    eraseKeyIfPresent("performancePads.open");
-    eraseKeyIfPresent("toneSharing.apiBase");
-    eraseKeyIfPresent("ui.experimentalFeaturesEnabled");
-    eraseKeyIfPresent("audio.processing.namMonoOnly");
-    // Multi-threaded preset processing is unconditional now; the preference is retired.
-    eraseKeyIfPresent("audio.processing.multiThreaded");
-    // Signal diagnostics are always on, so the stored flag was only ever `true`.
-    eraseKeyIfPresent("diagnostics.signalLevelsEnabled");
-    // Mixer-wide auto-levelling is retired; these were only ever written as `false`.
-    eraseKeyIfPresent("autoLevelInput");
-    eraseKeyIfPresent("autoLevelOutput");
-    eraseKeyIfPresent("app.lastUpdateCheck");
+    for (const char* key : settings::kRetired)
+    {
+        eraseKeyIfPresent(key);
+    }
 
     // Tone3000 retired POST /api/v1/auth/session (personal API key auth). Drop the legacy key
     // and ensure public browsing routes through the Soundshed proxy.
-    eraseKeyIfPresent("tone3000.apiKey");
+    eraseKeyIfPresent(settings::kTone3000ApiKey);
 
     if (const auto it = mAppSettings.find(kTone3000UseSoundshedApiSettingKey);
         it != mAppSettings.end() && it->is_boolean() && !it->get<bool>())

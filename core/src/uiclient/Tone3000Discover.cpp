@@ -2,6 +2,7 @@
 // (Tone3000.h's listing fields, creators and paths; TonesBrowse.h's Discover and tone page model),
 // as the web UI's tone3000Api.ts, tone3000DiscoverModel.ts and tone3000TonePageModel.ts.
 
+#include "config/AppConfig.generated.h"
 #include "uiclient/Tone3000.h"
 #include "uiclient/ToneSharing.h"
 #include "uiclient/TonesBrowse.h"
@@ -515,22 +516,13 @@ std::string DescribeTone3000Licence(const std::string& licence)
 
 std::string Tone3000LicenceUrl(const std::string& licence)
 {
-    static const std::array<std::pair<const char*, const char*>, 7> kCreativeCommons{{
-        {"cc0", "https://creativecommons.org/publicdomain/zero/1.0/"},
-        {"cc-by", "https://creativecommons.org/licenses/by/4.0/"},
-        {"cc-by-sa", "https://creativecommons.org/licenses/by-sa/4.0/"},
-        {"cc-by-nd", "https://creativecommons.org/licenses/by-nd/4.0/"},
-        {"cc-by-nc", "https://creativecommons.org/licenses/by-nc/4.0/"},
-        {"cc-by-nc-sa", "https://creativecommons.org/licenses/by-nc-sa/4.0/"},
-        {"cc-by-nc-nd", "https://creativecommons.org/licenses/by-nc-nd/4.0/"},
-    }};
     const auto id = NormaliseTone3000Licence(licence);
 
-    for (const auto& [key, url] : kCreativeCommons)
+    for (const auto& known : licences::kCreativeCommons)
     {
-        if (id == key)
+        if (id == known.id)
         {
-            return url;
+            return known.url;
         }
     }
 

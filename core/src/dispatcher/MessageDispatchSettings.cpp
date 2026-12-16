@@ -1,5 +1,6 @@
 #include "MessageDispatcher.h"
 #include "PluginController.h"
+#include "config/AppConfig.generated.h"
 #include "controller/LocalFolderIndexer.h"
 #include "controller/TelemetryPublisher.h"
 
@@ -78,53 +79,55 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
             c.mAppSettings[key] = msg["value"];
         }
 
-        if (key == "audio.userInputCalibration.profiles" || key == "audio.userInputCalibration.activeProfileId" ||
-            key == "audio.interfaceCalibration.enabled" || key == "audio.interfaceCalibration.referenceDbu")
+        if (key == settings::kAudioUserInputCalibrationProfiles ||
+            key == settings::kAudioUserInputCalibrationActiveProfileId ||
+            key == settings::kAudioInterfaceCalibrationEnabled ||
+            key == settings::kAudioInterfaceCalibrationReferenceDbu)
         {
             c.ApplyUserInputCalibrationSettingsFromAppSettings();
         }
 
-        if (key == "audio.dsp.nominalOperatingLevelDbfs" || key == "audio.dsp.outputProtectionCeilingDbfs" ||
-            key == "audio.dsp.outputLimiterEnabled")
+        if (key == settings::kAudioDspNominalOperatingLevelDbfs ||
+            key == settings::kAudioDspOutputProtectionCeilingDbfs || key == settings::kAudioDspOutputLimiterEnabled)
         {
             c.ApplyDspLevelTargetSettingsFromAppSettings();
             c.mPendingStateBroadcast = true;
         }
 
-        if (key == "audio.presetSwitch.tailBars")
+        if (key == settings::kAudioPresetSwitchTailBars)
         {
             // Sanitises and restores the default on an "unset"; the value itself reaches
             // the mixer at the next preset switch, resolved against the tempo then.
             c.ApplyPresetSwitchSettingsFromAppSettings();
         }
 
-        if (key == "resources.folderBrowser.roots")
+        if (key == settings::kResourcesFolderBrowserRoots)
         {
             c.ScheduleLocalFolderIndexFromSettings();
         }
 
-        if (key == "resources.folderBrowser.roots" || key == "resources.folderBrowser.activeIndexing")
+        if (key == settings::kResourcesFolderBrowserRoots || key == settings::kResourcesFolderBrowserActiveIndexing)
         {
             // The timed passes follow the switch, and the folder list as it now is.
             c.ApplyActiveIndexingSettingFromAppSettings();
         }
 
-        if (key == "audio.processing.multiCore.standalone" || key == "audio.processing.multiCore.plugin")
+        if (key == settings::kAudioProcessingMultiCoreStandalone || key == settings::kAudioProcessingMultiCorePlugin)
         {
             c.ApplyMultiCoreSettingFromAppSettings();
         }
 
-        if (key == "audio.nam.fusedEngine")
+        if (key == settings::kAudioNamFusedEngine)
         {
             c.ApplyNamEngineSettingFromAppSettings();
         }
 
-        if (key == "features.customEffects.enabled" || key == "ui.advancedOptionsEnabled")
+        if (key == settings::kFeaturesCustomEffectsEnabled || key == settings::kUiAdvancedOptionsEnabled)
         {
             c.ApplyCustomEffectsSettingFromAppSettings();
         }
 
-        if (key == "audio.dsp.monoOutputUnity")
+        if (key == settings::kAudioDspMonoOutputUnity)
         {
             // The standalone takes it now; a plugin instance keeps the value it has, and the
             // state broadcast tells the UI which that is.
@@ -137,7 +140,7 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
             c.ApplyNamQualitySettings();
         }
 
-        if (key == "audio.nam.interfaceCalibrationLevelDbu" || key == "audio.nam.autoInputCalibration")
+        if (key == settings::kAudioNamInterfaceCalibrationLevelDbu || key == settings::kAudioNamAutoInputCalibration)
         {
             c.ApplyNamInterfaceCalibrationFromAppSettings();
         }
@@ -232,6 +235,7 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
             // The web UI sends its whole view; the native UIs' own entries ("native" for Nano Q,
             // "rune" for the Rust Rune UI) are kept, so switching editors does not lose them.
             nlohmann::json kept = nlohmann::json::object();
+
             for (const char* key : {"native", "rune"})
             {
                 if (c.mUiViewState.is_object() && c.mUiViewState.contains(key))
@@ -239,6 +243,7 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
                     kept[key] = c.mUiViewState[key];
                 }
             }
+
             c.mUiViewState = msg["viewState"];
 
             for (auto& [key, value] : kept.items())

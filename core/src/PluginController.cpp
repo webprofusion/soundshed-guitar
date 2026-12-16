@@ -15,6 +15,7 @@
  */
 #include "PluginController.h"
 #include "MessageDispatcher.h"
+#include "config/AppConfig.generated.h"
 #include "controller/ControlSurfaceQueue.h"
 #include "controller/ControllerDisplayFeed.h"
 #include "controller/DemoPreviewService.h"
@@ -96,7 +97,7 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
                 return {};
             }
 
-            const auto it = mAppSettings.find("resources.folderBrowser.roots");
+            const auto it = mAppSettings.find(settings::kResourcesFolderBrowserRoots);
 
             if (it == mAppSettings.end())
             {
@@ -374,7 +375,7 @@ void PluginController::ScheduleLocalFolderIndexFromSettings()
         return;
     }
 
-    const auto it = mAppSettings.find("resources.folderBrowser.roots");
+    const auto it = mAppSettings.find(settings::kResourcesFolderBrowserRoots);
 
     if (it == mAppSettings.end() || !it->is_array())
     {

@@ -22,6 +22,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "config/AppConfig.generated.h"
 #include "presets/PresetTypes.h"
 
 namespace guitarfx
@@ -39,7 +40,7 @@ namespace guitarfx::controller_detail
 {
 inline constexpr const char* kFactoryArchiveResourceProvider = "factory-archives";
 inline constexpr int kFactoryArchiveStateSchemaVersion = 1;
-inline constexpr const char* kFactoryArchiveLoadingEnabledSettingKey = "factoryPresets.archiveLoadingEnabled";
+inline constexpr const char* kFactoryArchiveLoadingEnabledSettingKey = settings::kFactoryPresetsArchiveLoadingEnabled;
 inline constexpr const char* kFactoryArchiveStateDocumentId = "factory-archive-state";
 inline constexpr const char* kPresetArchiveSessionRootFolder = "sessions/preset-archive";
 inline constexpr const char* kPresetArchiveSessionResourceProvider = "preset-archive-session";

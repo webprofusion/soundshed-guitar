@@ -42,6 +42,7 @@ import {
 import type { LibraryItem } from "./libraryData.js";
 import { buildUsedResourceSet } from "./resourceUsage.js";
 import { uiIcon } from "../uiIcon.js";
+import { Links } from "../generated/appConfig.js";
 
 export interface ResourceLibraryElements {
   searchInput: HTMLInputElement | null;
@@ -389,7 +390,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
                 <span>${escapeHtml(group.groupId)}</span>
                 <span>${escapeHtml(modelCountLabel)}</span>
                 ${group.items[0]?.metadata?.authorUsername ? `<span>by: ${escapeHtml(group.items[0].metadata.authorUsername)}</span>` : ""}
-                ${(group.items[0]?.metadata?.sourceUrl ?? "").startsWith("https://www.tone3000.com/") ? `<a href="${escapeHtml(group.items[0].metadata!.sourceUrl!)}" target="_blank" rel="noopener noreferrer">↗ tone3000</a>` : ""}
+                ${(group.items[0]?.metadata?.sourceUrl ?? "").startsWith(`${Links.tone3000}/`) ? `<a href="${escapeHtml(group.items[0].metadata!.sourceUrl!)}" target="_blank" rel="noopener noreferrer">↗ tone3000</a>` : ""}
               </div>
             </div>
             <div class="results-item-actions equipment-library-item-actions">

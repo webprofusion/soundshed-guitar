@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
@@ -175,8 +176,8 @@ where
 fn build_general_tab(s: &AppState, theme: &Theme) -> El {
     let info = &s.client.ext.app_info;
     let oauth = &s.client.ext.t3k_oauth;
-    let auto_upd = s.client.ext.setting_bool("app.updateCheckEnabled", true);
-    let active_idx = s.client.ext.setting_bool("resources.folderBrowser.activeIndexing", false);
+    let auto_upd = s.client.ext.setting_bool(app_config::APP_UPDATE_CHECK_ENABLED, app_config::APP_UPDATE_CHECK_ENABLED_DEFAULT);
+    let active_idx = s.client.ext.setting_bool(app_config::RESOURCES_FOLDER_BROWSER_ACTIVE_INDEXING, app_config::RESOURCES_FOLDER_BROWSER_ACTIVE_INDEXING_DEFAULT);
 
     col()
         .w_full()
@@ -207,7 +208,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                     auto_upd,
                     theme,
                     move |s| {
-                        s.proto.set_app_setting(&mut s.client, "app.updateCheckEnabled", json!(!auto_upd));
+                        s.proto.set_app_setting(&mut s.client, app_config::APP_UPDATE_CHECK_ENABLED, json!(!auto_upd));
                         // Turning it on checks now, as the web UI does.
                         if !auto_upd && !s.client.ext.app_info.update_checking && !s.client.ext.app_info.update_checked {
                             s.client.ext.app_info.update_checking = true;
@@ -306,7 +307,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                     "Continuously monitor added watch folders for new NAM models and IR WAV files.",
                     active_idx,
                     theme,
-                    move |s| s.proto.set_app_setting(&mut s.client, "resources.folderBrowser.activeIndexing", json!(!active_idx)),
+                    move |s| s.proto.set_app_setting(&mut s.client, app_config::RESOURCES_FOLDER_BROWSER_ACTIVE_INDEXING, json!(!active_idx)),
                 ))
                 .child(el().w_full().h(1.0).fill(theme.border()))
                 .child(
@@ -369,7 +370,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
 // ── Tab 1: Audio & MIDI (Full Standalone Device Selector + MIDI Devices) ───────
 
 fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
-    let show_ch = s.client.ext.setting_bool("audio.signalPath.channelModeControl", false);
+    let show_ch = s.client.ext.setting_bool(app_config::AUDIO_SIGNAL_PATH_CHANNEL_MODE_CONTROL, app_config::AUDIO_SIGNAL_PATH_CHANNEL_MODE_CONTROL_DEFAULT);
     let ad = &s.client.ext.audio_device;
     let standalone_audio = s.client.ext.environment.audio_device_settings;
 
@@ -818,7 +819,7 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                 "Display Follow / Mono / Mono L / Mono R channel selector in effect editor headers.",
                 show_ch,
                 theme,
-                move |s| s.proto.set_app_setting(&mut s.client, "audio.signalPath.channelModeControl", json!(!show_ch)),
+                move |s| s.proto.set_app_setting(&mut s.client, app_config::AUDIO_SIGNAL_PATH_CHANNEL_MODE_CONTROL, json!(!show_ch)),
             ))
             .child(
                 row()
@@ -1180,38 +1181,38 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
         }
         1 => {
             let mc_key = if s.client.ext.environment.standalone {
-                "audio.processing.multiCore.standalone"
+                app_config::AUDIO_PROCESSING_MULTI_CORE_STANDALONE
             } else {
-                "audio.processing.multiCore.plugin"
+                app_config::AUDIO_PROCESSING_MULTI_CORE_PLUGIN
             };
             let multicore = s.client.ext.setting_bool(mc_key, s.client.ext.environment.standalone);
-            let fast_nam = s.client.ext.setting_bool("audio.nam.fusedEngine", true);
-            let os_idx = s.client.ext.setting_f64("audio.nam.oversampling", 0.0).round() as i32;
-            let aa_idx = s.client.ext.setting_f64("audio.nam.antiAliasPhase", 0.0).round() as i32;
-            let slim = s.client.ext.setting_f64("audio.nam.slimmableSize", 1.0);
+            let fast_nam = s.client.ext.setting_bool(app_config::AUDIO_NAM_FUSED_ENGINE, app_config::AUDIO_NAM_FUSED_ENGINE_DEFAULT);
+            let os_idx = s.client.ext.setting_f64(app_config::AUDIO_NAM_OVERSAMPLING, app_config::AUDIO_NAM_OVERSAMPLING_DEFAULT as f64).round() as i32;
+            let aa_idx = s.client.ext.setting_f64(app_config::AUDIO_NAM_ANTI_ALIAS_PHASE, app_config::AUDIO_NAM_ANTI_ALIAS_PHASE_DEFAULT as f64).round() as i32;
+            let slim = s.client.ext.setting_f64(app_config::AUDIO_NAM_SLIMMABLE_SIZE, app_config::AUDIO_NAM_SLIMMABLE_SIZE_DEFAULT);
 
             let mut os_row = row().gap(6.0).center_y();
             for (idx, lbl) in [(0, "Off"), (1, "2x"), (2, "4x"), (3, "8x"), (4, "16x"), (5, "32x")] {
                 os_row = os_row.child(skinned_button(&format!("set/os/{idx}"), theme, &s.assets, if os_idx == idx { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 26.0, 10.5, false, move |s| {
-                    s.proto.set_app_setting(&mut s.client, "audio.nam.oversampling", json!(idx));
+                    s.proto.set_app_setting(&mut s.client, app_config::AUDIO_NAM_OVERSAMPLING, json!(idx));
                 }));
             }
             let mut aa_row = row().gap(6.0).center_y();
             for (idx, lbl) in [(0, "Minimum Phase"), (1, "Linear Short"), (2, "Linear Long")] {
                 aa_row = aa_row.child(skinned_button(&format!("set/aa/{idx}"), theme, &s.assets, if aa_idx == idx { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 26.0, 10.5, false, move |s| {
-                    s.proto.set_app_setting(&mut s.client, "audio.nam.antiAliasPhase", json!(idx));
+                    s.proto.set_app_setting(&mut s.client, app_config::AUDIO_NAM_ANTI_ALIAS_PHASE, json!(idx));
                 }));
             }
             let mut qual_row = row().gap(8.0).center_y();
             qual_row = qual_row
                 .child(h_slider("set/slim-slider", theme, 160.0, slim.clamp(0.0, 1.0) as f32, 1.0, |s, n| {
                     let v = ((n as f64) * 100.0).round() / 100.0;
-                    s.proto.set_app_setting(&mut s.client, "audio.nam.slimmableSize", json!(v));
+                    s.proto.set_app_setting(&mut s.client, app_config::AUDIO_NAM_SLIMMABLE_SIZE, json!(v));
                 }))
                 .child(text(format!("{:.0}%", slim * 100.0)).font(theme.ui_font(11.0, 600.0)).color(theme.text()).w(38.0));
             for (q, lbl) in [(0.25, "25%"), (0.5, "50%"), (0.75, "75%"), (1.0, "100%")] {
                 qual_row = qual_row.child(skinned_button(&format!("set/slim/{lbl}"), theme, &s.assets, if (slim - q).abs() < 0.03 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 24.0, 10.0, false, move |s| {
-                    s.proto.set_app_setting(&mut s.client, "audio.nam.slimmableSize", json!(q));
+                    s.proto.set_app_setting(&mut s.client, app_config::AUDIO_NAM_SLIMMABLE_SIZE, json!(q));
                 }));
             }
 
@@ -1225,7 +1226,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                         s.proto.set_app_setting(&mut s.client, mc_key, json!(!multicore));
                     }))
                     .child(setting_toggle_row("set/fast-nam", "Fast NAM Engine (Fused SIMD)", "Use optimized fused WaveNet/LSTM SIMD kernels for lower CPU usage.", fast_nam, theme, move |s| {
-                        s.proto.set_app_setting(&mut s.client, "audio.nam.fusedEngine", json!(!fast_nam));
+                        s.proto.set_app_setting(&mut s.client, app_config::AUDIO_NAM_FUSED_ENGINE, json!(!fast_nam));
                     }))
                     .child(row().w_full().center_y().child(text("NAM Oversampling").font(theme.ui_font(12.0, 600.0)).color(theme.text())).child(spacer()).child(os_row))
                     .child(row().w_full().center_y().child(text("Anti-Aliasing Filter").font(theme.ui_font(12.0, 600.0)).color(theme.text())).child(spacer()).child(aa_row))
@@ -1233,18 +1234,18 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
             )
         }
         _ => {
-            let limiter = s.client.ext.setting_bool("audio.dsp.outputLimiterEnabled", false);
-            let mono_full = s.client.ext.setting_bool("audio.dsp.monoOutputUnity", false);
-            let nam_cal = s.client.ext.setting_bool("audio.nam.autoInputCalibration", true);
-            let tail_bars = s.client.ext.setting_f64("audio.presetSwitch.tailBars", 2.0).round() as i32;
-            let ceil_db = s.client.ext.setting_f64("audio.dsp.outputProtectionCeilingDbfs", -1.0);
-            let iface_dbu = s.client.ext.setting_f64("audio.nam.interfaceCalibrationLevelDbu", 12.0);
+            let limiter = s.client.ext.setting_bool(app_config::AUDIO_DSP_OUTPUT_LIMITER_ENABLED, app_config::AUDIO_DSP_OUTPUT_LIMITER_ENABLED_DEFAULT);
+            let mono_full = s.client.ext.setting_bool(app_config::AUDIO_DSP_MONO_OUTPUT_UNITY, app_config::AUDIO_DSP_MONO_OUTPUT_UNITY_DEFAULT);
+            let nam_cal = s.client.ext.setting_bool(app_config::AUDIO_NAM_AUTO_INPUT_CALIBRATION, app_config::AUDIO_NAM_AUTO_INPUT_CALIBRATION_DEFAULT);
+            let tail_bars = s.client.ext.setting_f64(app_config::AUDIO_PRESET_SWITCH_TAIL_BARS, app_config::AUDIO_PRESET_SWITCH_TAIL_BARS_DEFAULT as f64).round() as i32;
+            let ceil_db = s.client.ext.setting_f64(app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS, app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_DEFAULT);
+            let iface_dbu = s.client.ext.setting_f64(app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU, app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_DEFAULT);
 
             let mut tails_row = row().gap(6.0).center_y();
-            for b in 0..=4 {
+            for b in app_config::AUDIO_PRESET_SWITCH_TAIL_BARS_MIN..=app_config::AUDIO_PRESET_SWITCH_TAIL_BARS_MAX {
                 let lbl = if b == 0 { "Off".to_string() } else { format!("{b} bar{}", if b == 1 { "" } else { "s" }) };
                 tails_row = tails_row.child(skinned_button(&format!("set/tail/{b}"), theme, &s.assets, if tail_bars == b { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(&lbl), None, 24.0, 10.0, false, move |s| {
-                    s.proto.set_app_setting(&mut s.client, "audio.presetSwitch.tailBars", json!(b));
+                    s.proto.set_app_setting(&mut s.client, app_config::AUDIO_PRESET_SWITCH_TAIL_BARS, json!(b));
                 }));
             }
 
@@ -1256,7 +1257,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                     .gap(12.0)
                     .child(row().w_full().center_y().child(text("Carry Delay & Reverb Tails").font(theme.ui_font(12.0, 600.0)).color(theme.text())).child(spacer()).child(tails_row))
                     .child(setting_toggle_row("set/lim", "Output Protection Limiter", "Prevent harsh digital clipping at the master output stage.", limiter, theme, move |s| {
-                        s.proto.set_app_setting(&mut s.client, "audio.dsp.outputLimiterEnabled", json!(!limiter));
+                        s.proto.set_app_setting(&mut s.client, app_config::AUDIO_DSP_OUTPUT_LIMITER_ENABLED, json!(!limiter));
                     }))
                     .child(
                         row()
@@ -1266,28 +1267,28 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                             .child(text("Output Protection Ceiling").font(theme.ui_font(12.0, 600.0)).color(theme.text()))
                             .child(spacer())
                             .child(skinned_button("set/ceil-dn5", theme, &s.assets, ButtonLook::Edged, None, Some("-0.5"), None, 24.0, 10.0, false, move |s| {
-                                let v = ((ceil_db - 0.5).clamp(-6.0, 0.0) * 10.0).round() / 10.0;
-                                s.proto.set_app_setting(&mut s.client, "audio.dsp.outputProtectionCeilingDbfs", json!(v));
+                                let v = ((ceil_db - 0.5).clamp(app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MIN, app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MAX) * 10.0).round() / 10.0;
+                                s.proto.set_app_setting(&mut s.client, app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS, json!(v));
                             }))
                             .child(skinned_button("set/ceil-dn1", theme, &s.assets, ButtonLook::Edged, None, Some("-0.1"), None, 24.0, 10.0, false, move |s| {
-                                let v = ((ceil_db - 0.1).clamp(-6.0, 0.0) * 10.0).round() / 10.0;
-                                s.proto.set_app_setting(&mut s.client, "audio.dsp.outputProtectionCeilingDbfs", json!(v));
+                                let v = ((ceil_db - 0.1).clamp(app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MIN, app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MAX) * 10.0).round() / 10.0;
+                                s.proto.set_app_setting(&mut s.client, app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS, json!(v));
                             }))
                             .child(text(format!("{ceil_db:.1} dBFS")).font(theme.ui_font(11.0, 600.0)).color(theme.text()).w(62.0))
                             .child(skinned_button("set/ceil-up1", theme, &s.assets, ButtonLook::Edged, None, Some("+0.1"), None, 24.0, 10.0, false, move |s| {
-                                let v = ((ceil_db + 0.1).clamp(-6.0, 0.0) * 10.0).round() / 10.0;
-                                s.proto.set_app_setting(&mut s.client, "audio.dsp.outputProtectionCeilingDbfs", json!(v));
+                                let v = ((ceil_db + 0.1).clamp(app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MIN, app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MAX) * 10.0).round() / 10.0;
+                                s.proto.set_app_setting(&mut s.client, app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS, json!(v));
                             }))
                             .child(skinned_button("set/ceil-up5", theme, &s.assets, ButtonLook::Edged, None, Some("+0.5"), None, 24.0, 10.0, false, move |s| {
-                                let v = ((ceil_db + 0.5).clamp(-6.0, 0.0) * 10.0).round() / 10.0;
-                                s.proto.set_app_setting(&mut s.client, "audio.dsp.outputProtectionCeilingDbfs", json!(v));
+                                let v = ((ceil_db + 0.5).clamp(app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MIN, app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MAX) * 10.0).round() / 10.0;
+                                s.proto.set_app_setting(&mut s.client, app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS, json!(v));
                             })),
                     )
                     .child(setting_toggle_row("set/mono-full", "Full Level on Mono Outputs", "Preserve unity level when folding stereo to mono.", mono_full, theme, move |s| {
-                        s.proto.set_app_setting(&mut s.client, "audio.dsp.monoOutputUnity", json!(!mono_full));
+                        s.proto.set_app_setting(&mut s.client, app_config::AUDIO_DSP_MONO_OUTPUT_UNITY, json!(!mono_full));
                     }))
                     .child(setting_toggle_row("set/nam-cal", "NAM Auto Input Calibration", "Automatically align calibrated NAM captures to your audio interface input level.", nam_cal, theme, move |s| {
-                        s.proto.set_app_setting(&mut s.client, "audio.nam.autoInputCalibration", json!(!nam_cal));
+                        s.proto.set_app_setting(&mut s.client, app_config::AUDIO_NAM_AUTO_INPUT_CALIBRATION, json!(!nam_cal));
                     }))
                     .child(
                         row()
@@ -1297,13 +1298,13 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                             .child(text("Interface Calibration Level").font(theme.ui_font(12.0, 600.0)).color(theme.text()))
                             .child(spacer())
                             .child(skinned_button("set/cal-dn", theme, &s.assets, ButtonLook::Edged, None, Some("-0.5"), None, 24.0, 10.0, false, move |s| {
-                                let v = (iface_dbu - 0.5).clamp(0.0, 24.0);
-                                s.proto.set_app_setting(&mut s.client, "audio.nam.interfaceCalibrationLevelDbu", json!(v));
+                                let v = (iface_dbu - 0.5).clamp(app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_MIN, app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_MAX);
+                                s.proto.set_app_setting(&mut s.client, app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU, json!(v));
                             }))
                             .child(text(format!("{iface_dbu:.1} dBu")).font(theme.ui_font(11.0, 600.0)).color(theme.text()))
                             .child(skinned_button("set/cal-up", theme, &s.assets, ButtonLook::Edged, None, Some("+0.5"), None, 24.0, 10.0, false, move |s| {
-                                let v = (iface_dbu + 0.5).clamp(0.0, 24.0);
-                                s.proto.set_app_setting(&mut s.client, "audio.nam.interfaceCalibrationLevelDbu", json!(v));
+                                let v = (iface_dbu + 0.5).clamp(app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_MIN, app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_MAX);
+                                s.proto.set_app_setting(&mut s.client, app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU, json!(v));
                             })),
                     ),
             )
@@ -1334,16 +1335,16 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
     };
 
     let body = if s.settings_ui_subtab == 0 {
-        let wheel_adj = s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true);
-        let native_ui = s.client.ext.setting_bool("ui.nativeEditor", false);
+        let wheel_adj = s.client.ext.setting_bool(app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS, app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT);
+        let native_ui = s.client.ext.setting_bool(app_config::UI_NATIVE_EDITOR, false);
         // Unset means off, as the host reads it (PluginProcessorAdapter::wantsRuneNativeEditor).
-        let rune_ui = s.client.ext.setting_bool("ui.runeNativeEditor", false);
+        let rune_ui = s.client.ext.setting_bool(app_config::UI_RUNE_NATIVE_EDITOR, app_config::UI_RUNE_NATIVE_EDITOR_DEFAULT);
         let show_native_opt = s.client.ext.environment.native_editor;
         let show_rune_opt = s.client.ext.environment.rune_native_editor;
         let bg_img = if !s.client.ext.visualizer_bg_image.is_empty() {
             s.client.ext.visualizer_bg_image.clone()
         } else {
-            s.client.ext.setting_str("ui.visualizerBackground.image", "").to_string()
+            s.client.ext.setting_str(app_config::UI_VISUALIZER_BACKGROUND_IMAGE, "").to_string()
         };
         let bg_fade = s.client.ext.visualizer_bg_fade.clamp(0.0, 0.9);
 
@@ -1417,7 +1418,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                                         _ => (DensityMode::Auto, "auto"),
                                     };
                                     s.client.density = mode;
-                                    s.proto.set_app_setting(&mut s.client, "ui.density", json!(wire));
+                                    s.proto.set_app_setting(&mut s.client, app_config::UI_DENSITY, json!(wire));
                                 },
                             )),
                     )
@@ -1462,7 +1463,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                     ))
             })
             .child(setting_toggle_row("set/wheel", "Mouse wheel adjusts controls", "Allow scrolling over knobs and sliders to adjust parameter values.", wheel_adj, theme, move |s| {
-                s.proto.set_app_setting(&mut s.client, "ui.mouseWheelAdjustsControls", json!(!wheel_adj));
+                s.proto.set_app_setting(&mut s.client, app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS, json!(!wheel_adj));
             }))
             .child(
                 col()
@@ -1511,7 +1512,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                                     // Whole percent 0-90, the scale the WebView and Nano Q share.
                                     let pct = (n as f64 * 90.0).round().clamp(0.0, 90.0);
                                     s.client.ext.visualizer_bg_fade = pct / 100.0;
-                                    s.proto.set_app_setting(&mut s.client, "ui.visualizerBackground.fade", json!(pct as i64));
+                                    s.proto.set_app_setting(&mut s.client, app_config::UI_VISUALIZER_BACKGROUND_FADE, json!(pct as i64));
                                 })
                             })
                             .child(text(format!("{:.0}%", bg_fade * 100.0)).font(theme.ui_font(10.5, 600.0)).color(theme.text()).w(36.0)),
@@ -1533,7 +1534,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                     "Switch between the lightweight Native GPU editor and the WebView editor.",
                     native_ui,
                     theme,
-                    move |s| s.proto.set_app_setting(&mut s.client, "ui.nativeEditor", json!(!native_ui)),
+                    move |s| s.proto.set_app_setting(&mut s.client, app_config::UI_NATIVE_EDITOR, json!(!native_ui)),
                 ));
             }
             if show_rune_opt {
@@ -1543,7 +1544,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                     "When Native (Nano) UI is selected, launch the Rust + Rune GPU renderer instead of the C++ Nano Q UI. Audio processing remains inside JUCE.",
                     rune_ui,
                     theme,
-                    move |s| s.proto.set_app_setting(&mut s.client, "ui.runeNativeEditor", json!(!rune_ui)),
+                    move |s| s.proto.set_app_setting(&mut s.client, app_config::UI_RUNE_NATIVE_EDITOR, json!(!rune_ui)),
                 ));
             }
             stack = stack.child(section_card("NATIVE UI", theme, native_col));
@@ -1551,38 +1552,11 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
 
         stack
     } else {
-        // All 21 canonical features split into Core (11) & Power (10) using `features.<id>.enabled`
-        let core_flags: [(&str, &str, &str); 11] = [
-            ("features.factoryPresetPacks.enabled", "Factory Preset Packs", "Shows factory presets in the preset chooser. Switch off to hide them without deleting packs or changing the preset currently playing."),
-            ("features.tone3000.enabled", "Tone3000 Integration", "Shows Tone3000 browsing and account controls."),
-            ("features.resourceLibrary.enabled", "Resource Library", "Shows the local model and IR library management tools."),
-            ("features.blendTools.enabled", "Blend Tools", "Enables tone-group blend creation and the blend manager."),
-            ("features.riffLibrary.enabled", "Riff Library", "Shows riff capture, import, and take management workflows."),
-            ("features.toneSharing.enabled", "Tone Sharing", "Shows the tone-sharing panel and publishing workflows."),
-            ("features.jam.enabled", "Jam Panel", "Shows backing-track search and the floating jam player."),
-            ("features.practiceTool.enabled", "Practice Tool", "Shows the Jam panel's local backing-track player with tempo/pitch control and named loop sections."),
-            ("features.practiceStems.enabled", "Practice Stems & Smart Metronome", "Split Practice Tool backing tracks into 6 mixable stems (Drums, Bass, Guitar, Piano, Vocals, Other) using a local neural model (~55 MB one-time download) and sync the app metronome and tempo-aware effects to the track's detected BPM and time signature."),
-            ("features.multiRig.enabled", "Multi-Rig Mixer", "Run two or more presets at once, balance them in the signal path's Mix tab, and save the combination as a Multi-Rig preset. Adds the Add to Mixer action and the Multi-Rig tab in the preset library."),
-            ("features.looper.enabled", "Looper", "Standalone: a phrase looper docked above the footer. Record a loop, layer overdubs on it, and mix, mute or remove each layer. Each layer keeps the tone it was played with. Adds a Loop button to the footer."),
-        ];
-        let power_flags: [(&str, &str, &str); 10] = [
-            ("features.toneBuilder.enabled", "AI Tone Builder", "Adds a Tone Builder button to Tone Sharing: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone."),
-            ("features.experimentalEffects.enabled", "Experimental Effects", "Shows experimental work-in-progress effects in the FX library. These effects may change or be removed over time."),
-            ("features.pickupMatch.enabled", "Pickup Match", "Experimental: makes your guitar's pickup sound like another, a single coil like a humbucker or the other way round, ahead of every preset. Adds a Pickup Match tab to the input meter's flyout (the chevron under the meter). While this is off, Pickup Match is off too."),
-            ("features.customEffects.enabled", "Custom Effects", "Enables the Custom Effect generator, saved custom-effect entries, and node-level designer actions."),
-            ("features.compositeEffects.enabled", "Composite Effects", "Shows composite effect authoring in Settings → Collections."),
-            ("features.effectLayouts.enabled", "Effect Layout Editor", "Shows custom effect layout editing controls and the layout manager."),
-            ("features.resourceCleanup.enabled", "Resource Cleanup Tools", "Enables bulk cleanup of unused imported NAM and IR resources."),
-            ("features.factoryPresetArchives.enabled", "Factory Preset Archive Tools", "Enables factory preset archive authoring controls used during development."),
-            ("features.debugStateCapture.enabled", "Capture Debug State", "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection."),
-            ("features.effectsPerformancePads.enabled", "Effects Performance Pads", "Enables experimental Performance Pad assignments for toggling individual effects. These controls may change or be removed over time."),
-        ];
-
         let mut core_col = col().w_full().gap(10.0);
         let blends_on = s.client.ext.feature_enabled("blendTools");
-        for (k, lbl, hint) in core_flags {
+        for f in app_config::FEATURES.iter().filter(|f| f.core) {
+            let (k, fid, lbl, hint) = (f.key, f.id, f.label, f.description);
             // What the app actually does with the flag, including the Advanced Options fallback.
-            let fid = k.trim_start_matches("features.").trim_end_matches(".enabled");
             let on = s.client.ext.feature_enabled(fid);
             let eff_hint = if fid == "resourceLibrary" && blends_on {
                 "Shows the local model and IR library management tools. Blend Tools needs it."
@@ -1592,18 +1566,19 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             core_col = core_col.child(setting_toggle_row(&format!("set/flag/{k}"), lbl, eff_hint, on, theme, move |s| {
                 let next = !on;
                 if fid == "resourceLibrary" && !next && s.client.ext.feature_enabled("blendTools") {
-                    s.proto.set_app_setting(&mut s.client, "features.blendTools.enabled", json!(false));
+                    s.proto.set_app_setting(&mut s.client, app_config::FEATURES_BLEND_TOOLS_ENABLED, json!(false));
                 }
                 if fid == "blendTools" && next && !s.client.ext.feature_enabled("resourceLibrary") {
-                    s.proto.set_app_setting(&mut s.client, "features.resourceLibrary.enabled", json!(true));
+                    s.proto.set_app_setting(&mut s.client, app_config::FEATURES_RESOURCE_LIBRARY_ENABLED, json!(true));
                 }
                 s.proto.set_app_setting(&mut s.client, k, json!(next));
             }));
         }
         let mut power_col = col().w_full().gap(10.0);
-        for (k, lbl, hint) in power_flags {
+        for f in app_config::FEATURES.iter().filter(|f| !f.core) {
+            let (k, lbl, hint) = (f.key, f.label, f.description);
             // What the app actually does with the flag, including the Advanced Options fallback.
-            let on = s.client.ext.feature_enabled(k.trim_start_matches("features.").trim_end_matches(".enabled"));
+            let on = s.client.ext.feature_enabled(f.id);
             power_col = power_col.child(setting_toggle_row(&format!("set/flag/{k}"), lbl, hint, on, theme, move |s| {
                 s.proto.set_app_setting(&mut s.client, k, json!(!on));
             }));
@@ -1616,8 +1591,8 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             .child(section_card("POWER FEATURES", theme, power_col));
 
         if s.client.ext.feature_enabled("factoryPresetArchives") {
-            let arch_load = s.client.ext.setting_bool("factoryPresets.archiveLoadingEnabled", true);
-            let exp_fx = s.client.ext.setting_bool("factoryPresets.exportIncludesEffectPresets", false);
+            let arch_load = s.client.ext.setting_bool(app_config::FACTORY_PRESETS_ARCHIVE_LOADING_ENABLED, app_config::FACTORY_PRESETS_ARCHIVE_LOADING_ENABLED_DEFAULT);
+            let exp_fx = s.client.ext.setting_bool(app_config::FACTORY_PRESETS_EXPORT_INCLUDES_EFFECT_PRESETS, app_config::FACTORY_PRESETS_EXPORT_INCLUDES_EFFECT_PRESETS_DEFAULT);
             wrap = wrap.child(section_card(
                 "FACTORY PRESET ARCHIVES",
                 theme,
@@ -1625,10 +1600,10 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                     .w_full()
                     .gap(10.0)
                     .child(setting_toggle_row("set/arch-load", "Load Factory Preset Archives on Startup", "Automatically load bundled factory preset archives.", arch_load, theme, move |s| {
-                        s.proto.set_app_setting(&mut s.client, "factoryPresets.archiveLoadingEnabled", json!(!arch_load));
+                        s.proto.set_app_setting(&mut s.client, app_config::FACTORY_PRESETS_ARCHIVE_LOADING_ENABLED, json!(!arch_load));
                     }))
                     .child(setting_toggle_row("set/exp-fx", "Include My Effect Presets in Preset Exports", "Bundle user effect presets when exporting preset archives.", exp_fx, theme, move |s| {
-                        s.proto.set_app_setting(&mut s.client, "factoryPresets.exportIncludesEffectPresets", json!(!exp_fx));
+                        s.proto.set_app_setting(&mut s.client, app_config::FACTORY_PRESETS_EXPORT_INCLUDES_EFFECT_PRESETS, json!(!exp_fx));
                     })),
             ));
         }
@@ -2190,10 +2165,10 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
             col()
                 .w_full()
                 .gap(6.0)
-                .child(link_row("help/site", "Soundshed Guitar Website", "https://guitar.soundshed.com"))
-                .child(link_row("help/docs", "User Guide & Documentation", "https://github.com/webprofusion/soundshed-guitar"))
-                .child(link_row("help/t3k", "Tone3000 Neural Capture Community", "https://www.tone3000.com"))
-                .child(link_row("help/issues", "Report an Issue on GitHub", "https://github.com/webprofusion/soundshed-guitar/issues")),
+                .child(link_row("help/site", "Soundshed Guitar Website", app_config::LINK_WEBSITE))
+                .child(link_row("help/docs", "User Guide & Documentation", app_config::LINK_SOURCE_CODE))
+                .child(link_row("help/t3k", "Tone3000 Neural Capture Community", app_config::LINK_TONE3000))
+                .child(link_row("help/issues", "Report an Issue on GitHub", app_config::LINK_ISSUES)),
         ))
         .child(section_card(
             "KEYBOARD SHORTCUTS",

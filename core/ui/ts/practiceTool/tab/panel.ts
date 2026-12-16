@@ -42,8 +42,9 @@ import {
   type StaveChoice,
 } from "./tabView.js";
 import { parseYouTubeStartSeconds, parseYouTubeVideoId } from "./youtubeUrl.js";
+import { AppSetting } from "../../generated/appConfig.js";
 
-const STAVES_SETTING_KEY = "practiceTool.tabStaves";
+const STAVES_SETTING_KEY = AppSetting.practiceToolTabStaves;
 const SHIFT_STEP_MS = 10;
 const TAB_FILE_EXTENSIONS = [".gp", ".gpx", ".gp3", ".gp4", ".gp5", ".gp7", ".musicxml", ".mxl", ".xml", ".capx", ".atex", ".alphatex"];
 

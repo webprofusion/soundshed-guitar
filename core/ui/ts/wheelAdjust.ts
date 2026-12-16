@@ -7,8 +7,9 @@
  */
 
 import { getAppSetting } from "./appSettingsStore.js";
+import { AppSetting } from "./generated/appConfig.js";
 
-export const WHEEL_ADJUST_SETTING = "ui.mouseWheelAdjustsControls";
+export const WHEEL_ADJUST_SETTING = AppSetting.uiMouseWheelAdjustsControls;
 
 export function isWheelAdjustEnabled(): boolean {
   const stored = getAppSetting(WHEEL_ADJUST_SETTING);

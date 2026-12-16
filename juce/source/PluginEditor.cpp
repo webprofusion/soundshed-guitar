@@ -34,7 +34,8 @@ bool isYouTubeUrl(const juce::String& url)
 // WebView rather than being kicked out to the system browser.
 bool isSoundshedEmbedUrl(const juce::String& url)
 {
-    return url.startsWithIgnoreCase("https://api-guitar.soundshed.com/") && url.containsIgnoreCase("/embed/");
+    return url.startsWithIgnoreCase(juce::String(guitarfx::links::kSoundshedApiOrigin) + "/") &&
+           url.containsIgnoreCase("/embed/");
 }
 
 juce::WebBrowserComponent::Options::Backend getPreferredBrowserBackend()

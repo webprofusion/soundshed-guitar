@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::model_ext::{PracticeLoopItem, ScaleGuideDot};
 use crate::theme::{Theme, argb, set_alpha};
@@ -102,7 +103,7 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
                     .help("Restore minimized YouTube backing player")
                     .on_press(|s: &mut AppState| {
                         s.backing_player_minimized = false;
-                        s.proto.set_app_setting(&mut s.client, "jam.playerUi", json!({
+                        s.proto.set_app_setting(&mut s.client, app_config::JAM_PLAYER_UI, json!({
                             "x": s.backing_player_pos[0],
                             "y": s.backing_player_pos[1],
                             "minimized": false,
@@ -183,7 +184,7 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
 
     let mut content = col().w_full().gap(12.0);
     if !favs_only {
-        let has_yt_key = !s.client.ext.setting_str("jam.youtubeApiKey", "").trim().is_empty();
+        let has_yt_key = !s.client.ext.setting_str(app_config::JAM_YOUTUBE_API_KEY, "").trim().is_empty();
         content = content.child(
             row()
                 .w_full()
@@ -259,7 +260,7 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
                     .child(skinned_button("jam/yt-save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Key"), None, 26.0, 10.5, false, |s| {
                         let key = s.youtube_api_key_edit.text.trim().to_string();
                         if !key.is_empty() {
-                            s.proto.set_app_setting(&mut s.client, "jam.youtubeApiKey", json!(key));
+                            s.proto.set_app_setting(&mut s.client, app_config::JAM_YOUTUBE_API_KEY, json!(key));
                             s.client.ext.backing_error.clear();
                             let q = s.jam_backing_search.text.clone();
                             s.proto.fetch_backing_tracks(&mut s.client, &q);
@@ -575,7 +576,7 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
                 s.backing_player_pos = [nx, ny];
             }
             Phase::Up => {
-                s.proto.set_app_setting(&mut s.client, "jam.playerUi", json!({
+                s.proto.set_app_setting(&mut s.client, app_config::JAM_PLAYER_UI, json!({
                     "x": s.backing_player_pos[0],
                     "y": s.backing_player_pos[1],
                     "minimized": s.backing_player_minimized,
@@ -588,7 +589,7 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
             toggle_backing_favorite(s, &v_fav);
         }).help(if is_fav { "Remove from favourites" } else { "Pin to favourites" }))
         .child(skinned_button("jam/yt-p-ext", theme, &s.assets, ButtonLook::Tool, Some("ui-external"), None, Some(24.0), 24.0, 10.5, false, move |s| {
-            s.proto.open_url(&format!("https://www.youtube.com/watch?v={vid_open}"));
+            s.proto.open_url(&format!("{}?v={vid_open}", app_config::LINK_YOUTUBE_WATCH));
         }).help("Open on YouTube in browser"))
         .child(skinned_button("jam/yt-p-min", theme, &s.assets, ButtonLook::Tool, Some("ui-caret"), None, Some(24.0), 24.0, 10.5, false, |s| {
             s.backing_player_minimized = true;
@@ -627,7 +628,7 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(text("YouTube Backing Track Player").font(theme.ui_font(12.0, 600.0)).color(Color::WHITE))
                 .child(text(v.channel.as_str()).font(theme.ui_font(10.5, 500.0)).color(argb(0xCCFFFFFF)))
                 .child(skinned_button("jam/yt-p-open-fb", theme, &s.assets, ButtonLook::Primary, Some("ui-external"), Some("Open on YouTube"), None, 28.0, 10.5, false, move |s| {
-                    s.proto.open_url(&format!("https://www.youtube.com/watch?v={vid_fallback}"));
+                    s.proto.open_url(&format!("{}?v={vid_fallback}", app_config::LINK_YOUTUBE_WATCH));
                 })),
         );
 
@@ -2172,7 +2173,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         .on_press(move |s: &mut AppState| {
                             let next = !use_riff_preset;
                             s.client.ext.riffs.use_preset_on_playback = next;
-                            s.proto.set_app_setting(&mut s.client, "riffLibrary.usePresetOnPlayback", json!(next));
+                            s.proto.set_app_setting(&mut s.client, app_config::RIFF_LIBRARY_USE_PRESET_ON_PLAYBACK, json!(next));
                         })
                         .child(
                             el().size(13.0, 13.0)
@@ -2583,15 +2584,15 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         .child(text("VIEW").font(theme.ui_font(9.0, 700.0)).color(theme.text_muted()))
                         .child(skinned_button("pt/st-tab", theme, &s.assets, if staves == "tab" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Tab"), None, 22.0, 9.5, false, |s| {
                             s.client.ext.practice.tab_staves = "tab".to_string();
-                            s.proto.set_app_setting(&mut s.client, "practiceTool.tabStaves", json!("tab"));
+                            s.proto.set_app_setting(&mut s.client, app_config::PRACTICE_TOOL_TAB_STAVES, json!("tab"));
                         }))
                         .child(skinned_button("pt/st-both", theme, &s.assets, if staves == "scoretab" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Score + Tab"), None, 22.0, 9.5, false, |s| {
                             s.client.ext.practice.tab_staves = "scoretab".to_string();
-                            s.proto.set_app_setting(&mut s.client, "practiceTool.tabStaves", json!("scoretab"));
+                            s.proto.set_app_setting(&mut s.client, app_config::PRACTICE_TOOL_TAB_STAVES, json!("scoretab"));
                         }))
                         .child(skinned_button("pt/st-score", theme, &s.assets, if staves == "score" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Score"), None, 22.0, 9.5, false, |s| {
                             s.client.ext.practice.tab_staves = "score".to_string();
-                            s.proto.set_app_setting(&mut s.client, "practiceTool.tabStaves", json!("score"));
+                            s.proto.set_app_setting(&mut s.client, app_config::PRACTICE_TOOL_TAB_STAVES, json!("score"));
                         }))
                 )
                 .child(if !pt.tab_error.is_empty() {

@@ -26,6 +26,7 @@ import {
   setSetlistPadCount,
 } from "./setlistPads/actions.js";
 import { renderSetlistBankView } from "./setlistPads/view.js";
+import { AppSetting } from "./generated/appConfig.js";
 
 type PerformancePadMode = "setlist" | "effects";
 type PerformancePadCount = 4 | 6 | 8;
@@ -40,9 +41,9 @@ interface PerformancePadAssignment {
 type PerformancePadAssignments = Record<string, PerformancePadAssignment[]>;
 
 const SETTINGS = {
-  mode: "performancePads.mode",
-  padCount: "performancePads.padCount",
-  assignments: "performancePads.assignments",
+  mode: AppSetting.performancePadsMode,
+  padCount: AppSetting.performancePadsPadCount,
+  assignments: AppSetting.performancePadsAssignments,
 } as const;
 
 const VALID_PAD_COUNTS: PerformancePadCount[] = [4, 6, 8];

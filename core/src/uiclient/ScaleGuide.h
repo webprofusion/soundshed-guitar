@@ -8,6 +8,7 @@
  * being played, steadied, and whether a strummed chord rings clean.
  */
 
+#include "config/AppConfig.generated.h"
 #include <nlohmann/json.hpp>
 
 #include <array>
@@ -18,8 +19,8 @@
 
 namespace guitarfx::uiclient::scaleguide
 {
-inline constexpr const char* kViewSetting = "scaleGuide.view";
-inline constexpr const char* kProgressionsSetting = "scaleGuide.progressions";
+inline constexpr const char* kViewSetting = settings::kScaleGuideView;
+inline constexpr const char* kProgressionsSetting = settings::kScaleGuideProgressions;
 inline constexpr int kMaxCapo = 12;
 inline constexpr int kMaxProgressionChords = 16;
 

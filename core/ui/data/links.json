@@ -1,0 +1,17 @@
+{
+  "soundshedApiOrigin": "https://api-guitar.soundshed.com",
+  "soundshedApi": "{soundshedApiOrigin}/v1",
+  "soundshedTone3000Proxy": "{soundshedApi}/resourcesearch",
+  "soundshedTone3000OAuth": "{soundshedApi}/tone3000/oauth",
+  "youtubeEmbed": "{soundshedApi}/embed/youtube",
+  "toneSharingShare": "{soundshedApiOrigin}/share/",
+  "website": "https://guitar.soundshed.com",
+  "toneSharingPack": "{website}/tones/pack/",
+  "sourceCode": "https://github.com/webprofusion/soundshed-guitar",
+  "issues": "{sourceCode}/issues",
+  "tone3000": "https://www.tone3000.com",
+  "tone3000Api": "{tone3000}/api/v1",
+  "tone3000Tones": "{tone3000}/tones/",
+  "youtubeSearchApi": "https://www.googleapis.com/youtube/v3/search",
+  "youtubeWatch": "https://www.youtube.com/watch"
+}

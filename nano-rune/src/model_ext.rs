@@ -1,24 +1,25 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
 // ── Additional Canonical Effect GUIDs (core/src/dsp/EffectGuids.h) ─────────────
-pub const GUID_AMP_NAM_BLEND: &str = "8a22c0f8-413b-42c1-b9ba-d543cf011d9e";
-pub const GUID_PICKUP_MATCH: &str = "df1f4ed4-5d84-4a21-9474-ad6ab014fca5";
-pub const GUID_EQ_PITCH_TRACKING: &str = "b8b9922c-72d0-4a5b-a387-4ebd13789e37";
-pub const GUID_TRANSPOSE_STFT: &str = "66b3a43a-72eb-4c7a-9c47-50e9ab24b718";
-pub const GUID_TRANSPOSE_HYBRID: &str = "1e14d6b1-16b3-49fe-9a43-60dbd7f8cc0f";
-pub const GUID_DYNAMICS_GATE: &str = "e8388de1-d262-4123-a123-8dbc56f657bc";
-pub const GUID_MULTIBAND_GATE: &str = "51e2f89c-c174-4c1b-aa40-2e5a08dc745c";
-pub const GUID_MULTIBAND_COMP: &str = "2bdf5236-8d4a-485c-9302-3a0479c3614d";
-pub const GUID_MULTIBAND_DIST: &str = "86222aa0-53a4-4768-a05a-c68ef29a2bf4";
-pub const GUID_INPUT_ANALYZER: &str = "2ea17ea3-8f2a-4eea-8e14-babf0d8be5a6";
-pub const GUID_SPATIAL_3D: &str = "a3196960-a89b-4388-829e-cbf8d8dd91c3";
-pub const GUID_PITCH_SHIFT: &str = "0c15f065-8335-4932-9d2f-366d436ec30a";
-pub const GUID_HARMONIZER: &str = "dc741ddb-1224-46a9-8256-39977d8953cb";
-pub const GUID_PLUGIN_HOST: &str = "7ebf3f9a-bf7d-4f1c-b11c-73a4b3c27546";
-pub const GUID_WASM_HOST: &str = "b96693c3-b1f4-44f8-99b4-016620f89d95";
+pub const GUID_AMP_NAM_BLEND: &str = app_config::effect_guids::AMP_NAM_BLEND;
+pub const GUID_PICKUP_MATCH: &str = app_config::effect_guids::PICKUP_MATCH;
+pub const GUID_EQ_PITCH_TRACKING: &str = app_config::effect_guids::EQ_PITCH_TRACKING;
+pub const GUID_TRANSPOSE_STFT: &str = app_config::effect_guids::TRANSPOSE_STFT;
+pub const GUID_TRANSPOSE_HYBRID: &str = app_config::effect_guids::TRANSPOSE_HYBRID;
+pub const GUID_DYNAMICS_GATE: &str = app_config::effect_guids::DYNAMICS_GATE;
+pub const GUID_MULTIBAND_GATE: &str = app_config::effect_guids::MULTIBAND_GATE;
+pub const GUID_MULTIBAND_COMP: &str = app_config::effect_guids::MULTIBAND_COMPRESSOR;
+pub const GUID_MULTIBAND_DIST: &str = app_config::effect_guids::MULTIBAND_DISTORTION;
+pub const GUID_INPUT_ANALYZER: &str = app_config::effect_guids::INPUT_ANALYZER;
+pub const GUID_SPATIAL_3D: &str = app_config::effect_guids::SPATIAL3_D;
+pub const GUID_PITCH_SHIFT: &str = app_config::effect_guids::PITCH_SHIFT;
+pub const GUID_HARMONIZER: &str = app_config::effect_guids::HARMONIZER;
+pub const GUID_PLUGIN_HOST: &str = app_config::effect_guids::PLUGIN_HOST;
+pub const GUID_WASM_HOST: &str = app_config::effect_guids::WASM_HOST;
 
 // ── Host Environment & Standalone Audio Device State ───────────────────────────
 #[derive(Clone, Debug, Default)]
@@ -2310,36 +2311,13 @@ impl ExtendedState {
             .to_string()
     }
 
-    /// Evaluates any of the 21 WebView feature flags (`core/ui/ts/featureFlags.ts`),
-    /// respecting Core defaults (`true`), Power defaults (`false`), and `legacyAdvanced` fallback.
+    /// Whether a feature (core/ui/data/features.json) is on: its setting, else the older Advanced
+    /// Options switch for the features that followed it, else its default.
     pub fn feature_enabled(&self, id: &str) -> bool {
-        let (key, default_on, legacy_advanced) = match id {
-            // 11 Core features (default true)
-            "factoryPresetPacks" => ("features.factoryPresetPacks.enabled", true, false),
-            "tone3000" => ("features.tone3000.enabled", true, false),
-            "resourceLibrary" => ("features.resourceLibrary.enabled", true, false),
-            "blendTools" => ("features.blendTools.enabled", true, false),
-            "riffLibrary" => ("features.riffLibrary.enabled", true, false),
-            "toneSharing" => ("features.toneSharing.enabled", true, false),
-            "jam" => ("features.jam.enabled", true, false),
-            "practiceTool" => ("features.practiceTool.enabled", true, false),
-            "practiceStems" => ("features.practiceStems.enabled", true, false),
-            "multiRig" => ("features.multiRig.enabled", true, false),
-            "looper" => ("features.looper.enabled", true, false),
-            // 10 Power features (default false; most fall back to ui.advancedOptionsEnabled)
-            "toneBuilder" => ("features.toneBuilder.enabled", false, false),
-            "experimentalEffects" => ("features.experimentalEffects.enabled", false, true),
-            "pickupMatch" => ("features.pickupMatch.enabled", false, false),
-            "customEffects" => ("features.customEffects.enabled", false, true),
-            "compositeEffects" => ("features.compositeEffects.enabled", false, true),
-            "effectLayouts" => ("features.effectLayouts.enabled", false, true),
-            "resourceCleanup" => ("features.resourceCleanup.enabled", false, true),
-            "factoryPresetArchives" => ("features.factoryPresetArchives.enabled", false, true),
-            "debugStateCapture" => ("features.debugStateCapture.enabled", false, true),
-            "effectsPerformancePads" => ("features.effectsPerformancePads.enabled", false, true),
-            _ => return true,
+        let Some(feature) = app_config::FEATURES.iter().find(|f| f.id == id) else {
+            return true;
         };
-        if let Some(v) = self.app_settings.get(key) {
+        if let Some(v) = self.app_settings.get(feature.key) {
             if let Some(b) = v.as_bool() {
                 return b;
             }
@@ -2347,12 +2325,12 @@ impl ExtendedState {
                 return s == "true";
             }
         }
-        if legacy_advanced {
-            if let Some(adv) = self.app_settings.get("ui.advancedOptionsEnabled").and_then(|v| v.as_bool()) {
+        if feature.legacy_advanced {
+            if let Some(adv) = self.app_settings.get(app_config::UI_ADVANCED_OPTIONS_ENABLED).and_then(|v| v.as_bool()) {
                 return adv;
             }
         }
-        default_on
+        feature.core
     }
 
     pub fn are_advanced_library_features_enabled(&self) -> bool {
@@ -2469,16 +2447,7 @@ pub fn normalise_licence_id(raw: &str) -> String {
 }
 
 fn creative_commons_url(licence: &str) -> Option<&'static str> {
-    Some(match licence {
-        "cc0" => "https://creativecommons.org/publicdomain/zero/1.0/",
-        "cc-by" => "https://creativecommons.org/licenses/by/4.0/",
-        "cc-by-sa" => "https://creativecommons.org/licenses/by-sa/4.0/",
-        "cc-by-nd" => "https://creativecommons.org/licenses/by-nd/4.0/",
-        "cc-by-nc" => "https://creativecommons.org/licenses/by-nc/4.0/",
-        "cc-by-nc-sa" => "https://creativecommons.org/licenses/by-nc-sa/4.0/",
-        "cc-by-nc-nd" => "https://creativecommons.org/licenses/by-nc-nd/4.0/",
-        _ => return None,
-    })
+    app_config::CREATIVE_COMMONS.iter().find(|(id, _)| *id == licence).map(|(_, url)| *url)
 }
 
 /// The `importRemoteResource` request for one TONE3000 model, shaped as the web UI's import
@@ -2500,7 +2469,7 @@ pub fn tone3000_import_request(tone: &Tone3000Tone, model: &Tone3000Model, resou
         sanitize_resource_file_name(if gear.is_empty() { "other" } else { gear }, "resource"),
         sanitize_resource_file_name(&tone.title, "tone"),
     );
-    let source_url = format!("https://www.tone3000.com/tones/{}", tone.id);
+    let source_url = format!("{}{}", app_config::LINK_TONE3000_TONES, tone.id);
     let licence = normalise_licence_id(&tone.license);
     let capture_scope = match gear {
         "amp" => "amp",

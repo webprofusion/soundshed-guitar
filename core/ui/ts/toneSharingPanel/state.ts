@@ -10,13 +10,14 @@
 
 import { API_BASE_URL } from "../apiConfig.js";
 import type { BrowseCollectionState, BrowseMode, InstalledPackMetadata, ToneSharingItem, ToneSharingShareTarget, ToneSharingUser } from "./types.js";
+import { AppSetting } from "../generated/appConfig.js";
 
 export const storageKeys = {
-  sessionId: "toneSharing.sessionId",
+  sessionId: AppSetting.toneSharingSessionId,
   /** "cards" or "list": how the Tones feed lays out its results. */
-  feedLayout: "toneSharing.feedLayout",
-  installedPacks: "toneSharing.installedPacks",
-  publishConsent: "toneSharing.publishConsent"
+  feedLayout: AppSetting.toneSharingFeedLayout,
+  installedPacks: AppSetting.toneSharingInstalledPacks,
+  publishConsent: AppSetting.toneSharingPublishConsent
 };
 
 export const TONE_SHARING_PUBLISH_CONSENT_VERSION = 1;

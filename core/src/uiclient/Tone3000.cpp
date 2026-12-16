@@ -1,4 +1,5 @@
 #include "uiclient/Tone3000.h"
+#include "config/AppConfig.generated.h"
 
 #include "controller/internal/PresetArchiveSupport.h"
 #include "dsp/FiniteCheck.h"
@@ -257,7 +258,7 @@ bool IsSignedIn(const nlohmann::json& appSettings)
 
 bool IsUserScopedUrl(const std::string& url)
 {
-    static constexpr std::string_view kOfficialApi = "https://www.tone3000.com/api/v1/";
+    static const std::string kOfficialApi = std::string(links::kTone3000Api) + "/";
 
     if (url.rfind(kOfficialApi, 0) != 0)
     {
@@ -294,7 +295,7 @@ bool IsUserScopedUrl(const std::string& url)
 
 std::string ThroughRelay(const std::string& url)
 {
-    static constexpr std::string_view kOfficialApi = "https://www.tone3000.com/api/v1/";
+    static const std::string kOfficialApi = std::string(links::kTone3000Api) + "/";
 
     if (url.rfind(kOfficialApi, 0) != 0)
     {
@@ -624,7 +625,7 @@ std::optional<Tone> SourceToneOf(const LibraryResource& resource)
     tone.creatorUrl = Meta(resource, "creatorUrl");
 
     // The slug is what follows the tones path of its source URL.
-    static constexpr std::string_view kSourcePrefix = "https://www.tone3000.com/tones/";
+    static constexpr std::string_view kSourcePrefix = links::kTone3000Tones;
     const auto source = Meta(resource, "sourceUrl");
 
     if (source.rfind(kSourcePrefix, 0) == 0)
@@ -639,7 +640,7 @@ std::optional<Tone> SourceToneOf(const LibraryResource& resource)
 nlohmann::json ImportPayload(const Tone& tone, const Model& model, const std::string& resourceType,
                              const std::string& category, std::string base64Data, const std::string& zipEntry)
 {
-    const auto sourceUrl = "https://www.tone3000.com/tones/" + (tone.slug.empty() ? tone.id : tone.slug);
+    const auto sourceUrl = links::kTone3000Tones + (tone.slug.empty() ? tone.id : tone.slug);
     nlohmann::json metadata = {
         {"provider", "tone3000"},
         {"providerKey", zipEntry.empty() ? model.id : model.id + ":" + util::SanitizeFilename(zipEntry)},

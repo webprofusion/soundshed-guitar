@@ -2,7 +2,7 @@
 
 What the WebView UI (`core/ui/`), Nano Q (`nanoq/` with `core/src/uiclient/`) and the Rust Rune UI (`nano-rune/`) each keep their own copy of, where those copies have already drifted, and the order to share them in. It covers text (with localisation in mind), icons, settings and constants, and logic.
 
-This is a review of the source at `cd953467`, made by reading the code. Steps 1 to 3 of the recommended order have been done since; the sections below say what changed. The rest describes `cd953467`.
+This is a review of the source at `cd953467`, made by reading the code. Steps 1 to 4 of the recommended order have been done since; the sections below say what changed. The rest describes `cd953467`.
 
 ## Summary
 
@@ -21,7 +21,7 @@ These came from copies drifting apart. All eight are fixed.
 | 1 | All three UIs let the looper's arm threshold go up to -12 dB, but the engine clamped it to -20. | The engine takes -80 to -12. Rune's starting value is the engine's -50, not -42. |
 | 2 | Nano Q ignored the old "advanced options" setting. The web and Rune fall back to `ui.advancedOptionsEnabled` for 8 power features that have no setting of their own; Nano Q used "off". | `IsFeatureEnabled` has the same fallback (`FeatureFollowsLegacyAdvanced`). |
 | 3 | Practice Tool volume went up to 200% in Rune and 150% in the other two. | 150% in Rune. The engine still has no upper limit. |
-| 4 | Rune's Features settings used different names and descriptions from the other two. | Rune uses the web's, and setting descriptions wrap. There are still four tables (step 4). |
+| 4 | Rune's Features settings used different names and descriptions from the other two. | Rune uses the web's, and setting descriptions wrap. One table since step 4. |
 | 5 | Sample rate 0 read "Device rate" in the web and Nano Q, and "Auto" in Rune. | "Device rate" in Rune. |
 | 6 | Rune showed Nominal Operating Level. The web has it commented out and Nano Q has no such control. | Removed from Rune. |
 | 7 | The web's help said browsing Tone3000 favourites needs your own key. Favourites use the Tone3000 sign-in. | The web's help page is filled in from the shared file. |
@@ -29,7 +29,7 @@ These came from copies drifting apart. All eight are fixed.
 
 `ui-shared.json` also gave the Practice Tool speed range as 0.5 to 1.5. It is now 0.25 to 2.0, as the engine and all three UIs use.
 
-`core/ui/tests/uiParity.test.ts` holds the feature tables in Nano Q and Rune to the web's, and the shared speed range to the engine's. `LooperServiceTests` covers the arm threshold range.
+`core/ui/tests/uiParity.test.ts` holds the shared speed range to the engine's. `LooperServiceTests` covers the arm threshold range.
 
 ## What is already shared
 
@@ -136,19 +136,20 @@ Drawings worked out from data (the fretboard, chord boxes, control shadows) are 
 
 ## Settings, constants and names
 
-| What | Copies now | Recommendation |
+Since step 4, four data files in `core/ui/data` hold what the engine and the three UIs must agree on. `tools/gen-app-config.mjs` writes them out as TypeScript, C++ (`core/src/config/AppConfig.generated.h`, which the engine uses too) and Rust.
+
+| File | Holds | Replaced |
 | --- | --- | --- |
-| App setting names | About 150 dotted names appear in at least two of web, Nano Q, Rune and engine; 48 appear in all four | One registry with name, type, default, minimum and maximum. Generate all three languages from it |
-| Setting defaults and ranges | `settings/keys.ts`, `SettingsKeys.h`, `SettingsPage.cpp`, `settings.rs` | The same registry. Differences 1 and 3 are this kind of drift |
-| Feature switches (21) | Four tables: `featureFlags.ts`, `FeatureFlags.cpp`, and two in Rune | `features.json` with key, group, default and the old-setting fallback; names and descriptions go in the text catalogue |
-| Service addresses | 17 definitions in 9 files, 6 of them in the engine | One file for all the base addresses |
-| Licence names and links | Three tables for Tone3000 (`remoteResources.ts`, `Tone3000Discover.cpp`, `model_ext.rs`) and more for layout images | One `licences.json` |
-| Effect GUIDs in Rune | 23 literals in two files | Generate from `EffectGuids.h`, or add Rune to `check-protocol.mjs` |
-| Setting names only Rune uses | `ui.controlsCollapsed`, `ui.chainCollapsed`, `ui.signalPathHeight` | The web keeps the two collapsed states in browser storage. Decide whether they should follow the user between UIs |
+| `app-settings.json` | 102 settings: name, type, and the default and range where there is one answer; and the 14 retired names the engine erases | About 540 places that typed a name, and the ranges in `settings/keys.ts`, `SettingsKeys.h`, `SettingsPage.cpp` and `settings.rs` |
+| `features.json` | The 21 feature switches in their two groups, with their text | Four tables |
+| `links.json` | Service and web addresses, built from one base each | 17 definitions in 9 files |
+| `licences.json` | Creative Commons licences, what they allow, and the layout image licences | Seven lists |
 
-Extend the generator from step 2, `tools/gen-ui-shared.mjs`, which writes TypeScript, a C++ header and a Rust file, all committed and all checked in CI. Rune still parses the theme's C++ header with a hand-written parser in `build.rs` (783 lines); a generated Rust file could replace that too.
+The same generator gives Rune the effect ids from `EffectGuids.h`, and the engine now takes the looper's limits from `ui-shared.json`.
 
-Split the data by purpose (`settings.json`, `features.json`, `links.json`, `licences.json`, `strings/en.json`). One growing file would be hard to review.
+`--check` runs in `npm run verify` and CI. It fails when a generated file is out of date, when a setting's name or a shared address is typed into code, and when code names a setting the registry does not have. That last rule found a fault: the engine looked for layout rules under `ui.layoutPreferences`, while every UI saves them under `ui.effectLayoutPreferences`, so the layout manager never counted a layout chosen by a rule as in use. Both now use the same name.
+
+Three names are Rune's own: `ui.controlsCollapsed`, `ui.chainCollapsed` and `ui.signalPathHeight`. They describe how one window is laid out, and the web keeps its equivalents in browser storage, so they stay separate. Names without a dot (`theme`, `uiZoom`, `looper`) are not in the registry, because the check could not tell them from ordinary words.
 
 ## Logic
 
@@ -184,7 +185,7 @@ Each step stands alone and can be merged separately.
 1. **Done: fix the differences above, and correct `ui-shared.json`.** Add `check:ui-shared` to `ui-checks.yml`.
 2. **Done: finish connecting what exists.** Make the generator write C++ and Rust, then move Nano Q and the rest of the web onto it. Delete the copies listed in the entry-by-entry table and the fallbacks in `assets.rs`.
 3. **Done: icons.** One folder, remove `ShellIcons.cpp`, fill in web icons at build time, add the check.
-4. **Settings, features, links and licences.** The registry gives the engine and the UIs the same limits, which prevents differences like 1 and 3.
+4. **Done: settings, features, links and licences.** The registry gives the engine and the UIs the same limits, which prevents differences like 1 and 3.
 5. **Text catalogue.** Add `t()` and the tests, then move one area at a time. Start with the features, looper, help and settings text, where the copies are closest. Add a check like the theme ratchet, so the number of typed-in strings can only go down.
 6. **Engine messages and plurals.** Change engine errors to codes with arguments.
 7. **Second language.** Add the made-up test language first, then fonts, then a language picker.
@@ -194,7 +195,7 @@ Steps 1 to 4 are mostly mechanical and remove the drift that has caused visible 
 
 ## Decisions needed
 
-1. **Will Rune ship?** If not, limit it to reading the generated files, and skip the `SoundshedUiClient` work and the rewording of its text.
+1. **Will Rune ship?** Answered: most likely, as an option.
 2. **Which wording wins?** The web's is suggested, since Nano Q already follows it.
 3. **Which languages are likely?** Western European languages work with today's fonts. Polish, Czech, Turkish, Greek, Cyrillic and Vietnamese need the theme fonts changed. Japanese, Korean and Chinese need new fonts and a download-size decision.
 

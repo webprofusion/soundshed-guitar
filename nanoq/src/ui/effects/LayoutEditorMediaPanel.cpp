@@ -1,6 +1,7 @@
 // The layout designer's media and shadow property sections (core/ui/ts/layoutDesigner/:
 // controlImageProperties.ts, switchProperties.ts, shadowProperties.ts, layoutAssets.ts).
 
+#include "config/AppConfig.generated.h"
 #include "ui/effects/LayoutEditor.h"
 
 #include "ui/shell/Shell.h"
@@ -567,7 +568,7 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
             {
                 std::vector<std::pair<std::string, std::string>> licOptions = {{"", "Not set"}};
 
-                for (const auto& opt : layout_edit::ImageLicenses())
+                for (const auto& opt : guitarfx::licences::kImageLicences)
                 {
                     licOptions.emplace_back(opt.id, opt.label);
                 }

@@ -12,6 +12,7 @@
 // with Nano Q's other UI settings: in the app settings and the host's state, so a reopened editor,
 // a restored project and the next launch come back at it.
 
+#include "config/AppConfig.generated.h"
 #include "ui/shell/Shell.h"
 
 #include "IPluginHost.h"
@@ -43,8 +44,8 @@ constexpr float kAppUiHintHeight = 16.0f;
 
 // Set once the beta notice has been seen (ShowNativeUiBetaNoticeOnce), in the shared app settings
 // so every instance and the next launch know.
-constexpr const char* kBetaNoticeSetting = "ui.nativeEditorBetaNoticeShown";
-constexpr const char* kBugReports = "https://github.com/webprofusion/soundshed-guitar/issues";
+constexpr const char* kBetaNoticeSetting = guitarfx::settings::kUiNativeEditorBetaNoticeShown;
+constexpr const char* kBugReports = guitarfx::links::kIssues;
 
 [[nodiscard]] bool FlagSetting(const nlohmann::json& settings, const char* key, bool fallback)
 {

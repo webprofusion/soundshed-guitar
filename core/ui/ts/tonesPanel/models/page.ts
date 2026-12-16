@@ -51,9 +51,8 @@ import {
   ADD_FOLDER_MENU_ID, renderBulkBar, renderChips, renderEmpty, renderProblems, renderRail, railMenuItems, sourceLabel,
   type EmptyState, type RailModel,
 } from "./view.js";
+import { AppSetting } from "../../generated/appConfig.js";
 
-/** Where the page was left: a `sourceKey`. The native page keeps its own under the same key. */
-export const MODELS_SOURCE_SETTING = "resources.modelsIrs.source";
 /** The folder the page was left in, kept with the slot dialog's folder locations. */
 const FOLDER_CONTEXT = "models-page";
 const SEARCH_DELAY_MS = 160;
@@ -383,7 +382,7 @@ function load(resetScroll = true): void {
 
 function rememberSource(): void {
   const key = sourceKey(state.source);
-  if (getAppSetting(MODELS_SOURCE_SETTING) !== key) updateAppSetting(MODELS_SOURCE_SETTING, key);
+  if (getAppSetting(AppSetting.resourcesModelsIrsSource) !== key) updateAppSetting(AppSetting.resourcesModelsIrsSource, key);
 }
 
 function setSource(next: ModelsSource): void {
@@ -783,7 +782,7 @@ export function showModelsPage(legacySource: "library" | "folders" | null = null
     return;
   }
   if (first) {
-    setSource(parseSourceKey(getAppSetting(MODELS_SOURCE_SETTING)) ?? { group: "library", id: "all" });
+    setSource(parseSourceKey(getAppSetting(AppSetting.resourcesModelsIrsSource)) ?? { group: "library", id: "all" });
     return;
   }
   // The feature flags, the saved folders or the saved filters may have changed while it was away.

@@ -4,8 +4,9 @@ import { appendLog } from "./logging.js";
 import { showNotification } from "./notifications.js";
 import { refreshSettingsUpdateBanner } from "./settings/updateBanner.js";
 import { escapeHtml } from "./utils.js";
+import { AppSetting } from "./generated/appConfig.js";
 
-const UPDATE_CHECK_ENABLED_SETTING = "app.updateCheckEnabled";
+const UPDATE_CHECK_ENABLED_SETTING = AppSetting.appUpdateCheckEnabled;
 
 let hasCheckedForUpdates = false;
 

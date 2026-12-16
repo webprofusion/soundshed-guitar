@@ -13,6 +13,7 @@
  * action sends. UI thread only.
  */
 
+#include "config/AppConfig.generated.h"
 #include "uiclient/ClientState.h"
 #include "uiclient/UiClient.h"
 #include "uiclient/UiShared.generated.h"
@@ -31,8 +32,8 @@ class UiCommands;
 
 namespace practice
 {
-inline constexpr const char* kLoopsSetting = "practiceTool.loops";
-inline constexpr const char* kProjectsSetting = "practiceTool.projects";
+inline constexpr const char* kLoopsSetting = settings::kPracticeToolLoops;
+inline constexpr const char* kProjectsSetting = settings::kPracticeToolProjects;
 inline constexpr double kMinLoopSpanSec = 0.25;
 inline constexpr double kDefaultNewLoopSec = 4.0;
 inline constexpr int kMaxProjects = 200;

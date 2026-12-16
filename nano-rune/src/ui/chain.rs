@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu};
 use crate::chain_layout::{ChainBranch, ChainItem, build_chain_layout};
 use crate::layouts::{parse_preference_rules, resolve_layout_for_node};
@@ -101,7 +102,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
             .cursor(Cursor::Pointer)
             .on_press(|s: &mut AppState| {
                 s.chain_collapsed = false;
-                s.proto.set_app_setting(&mut s.client, "ui.chainCollapsed", json!(false));
+                s.proto.set_app_setting(&mut s.client, app_config::UI_CHAIN_COLLAPSED, json!(false));
             })
             .child(icon_el(&s.assets, "ui-chevron-right", 10.0, theme.text_muted()))
             .child(
@@ -260,7 +261,7 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
         .on_press(|s: &mut AppState| {
             s.chain_collapsed = !s.chain_collapsed;
             let val = s.chain_collapsed;
-            s.proto.set_app_setting(&mut s.client, "ui.chainCollapsed", json!(val));
+            s.proto.set_app_setting(&mut s.client, app_config::UI_CHAIN_COLLAPSED, json!(val));
         })
         .child(icon_el(&s.assets, "ui-caret-up", 11.0, theme.text_muted()));
 
@@ -1037,7 +1038,7 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
     // Equipment artwork thumbnail: prefer active custom layout thumbnailDataUrl over stock equipment art
     let equip_img = if !is_boundary && !icons_mode {
         node.and_then(|n| {
-            let rules = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
+            let rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
             let disp = s.client.node_display_name(n);
             let resolved_thumb = resolve_layout_for_node(
                 &s.client.ext.layout_library,

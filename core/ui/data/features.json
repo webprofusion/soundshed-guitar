@@ -1,0 +1,39 @@
+{
+  "groups": [
+    {
+      "id": "core",
+      "title": "Core Features",
+      "description": "These are the default features enabled in the app which you can optionally switch off.",
+      "features": [
+        { "id": "factoryPresetPacks", "label": "Factory Preset Packs", "description": "Shows factory presets in the preset chooser. Switch off to hide them without deleting packs or changing the preset currently playing." },
+        { "id": "tone3000", "label": "Tone3000 Integration", "description": "Shows Tone3000 browsing and account controls." },
+        { "id": "resourceLibrary", "label": "Resource Library", "description": "Shows the local model and IR library management tools." },
+        { "id": "blendTools", "label": "Blend Tools", "description": "Enables tone-group blend creation and the blend manager." },
+        { "id": "riffLibrary", "label": "Riff Library", "description": "Shows riff capture, import, and take management workflows." },
+        { "id": "toneSharing", "label": "Tone Sharing", "description": "Shows the tone-sharing panel and publishing workflows." },
+        { "id": "jam", "label": "Jam Panel", "description": "Shows backing-track search and the floating jam player." },
+        { "id": "practiceTool", "label": "Practice Tool", "description": "Shows the Jam panel's local backing-track player with tempo/pitch control and named loop sections." },
+        { "id": "practiceStems", "label": "Practice Stems & Smart Metronome", "description": "Split Practice Tool backing tracks into 6 mixable stems (Drums, Bass, Guitar, Piano, Vocals, Other) using a local neural model (~55 MB one-time download) and sync the app metronome and tempo-aware effects to the track's detected BPM and time signature." },
+        { "id": "multiRig", "label": "Multi-Rig Mixer", "description": "Run two or more presets at once, balance them in the signal path's Mix tab, and save the combination as a Multi-Rig preset. Adds the Add to Mixer action and the Multi-Rig tab in the preset library." },
+        { "id": "looper", "label": "Looper", "description": "Standalone: a phrase looper docked above the footer. Record a loop, layer overdubs on it, and mix, mute or remove each layer. Each layer keeps the tone it was played with. Adds a Loop button to the footer." }
+      ]
+    },
+    {
+      "id": "power",
+      "title": "Power Features",
+      "description": "These features are optional and may be under development or designed for advanced users.",
+      "features": [
+        { "id": "toneBuilder", "label": "AI Tone Builder", "description": "Adds a Tone Builder button to Tone Sharing: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone." },
+        { "id": "experimentalEffects", "label": "Experimental Effects", "description": "Shows experimental work-in-progress effects in the FX library. These effects may change or be removed over time.", "legacyAdvanced": true },
+        { "id": "pickupMatch", "label": "Pickup Match", "description": "Experimental: makes your guitar's pickup sound like another, a single coil like a humbucker or the other way round, ahead of every preset. Adds a Pickup Match tab to the input meter's flyout (the chevron under the meter). While this is off, Pickup Match is off too." },
+        { "id": "customEffects", "label": "Custom Effects", "description": "Enables the Custom Effect generator, saved custom-effect entries, and node-level designer actions.", "legacyAdvanced": true },
+        { "id": "compositeEffects", "label": "Composite Effects", "description": "Shows composite effect authoring in Settings → Collections.", "legacyAdvanced": true },
+        { "id": "effectLayouts", "label": "Effect Layout Editor", "description": "Shows custom effect layout editing controls and the layout manager.", "legacyAdvanced": true },
+        { "id": "resourceCleanup", "label": "Resource Cleanup Tools", "description": "Enables bulk cleanup of unused imported NAM and IR resources.", "legacyAdvanced": true },
+        { "id": "factoryPresetArchives", "label": "Factory Preset Archive Tools", "description": "Enables factory preset archive authoring controls used during development.", "legacyAdvanced": true },
+        { "id": "debugStateCapture", "label": "Capture Debug State", "description": "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection.", "legacyAdvanced": true },
+        { "id": "effectsPerformancePads", "label": "Effects Performance Pads", "description": "Enables experimental Performance Pad assignments for toggling individual effects. These controls may change or be removed over time.", "legacyAdvanced": true }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::model::Page;
 use crate::model_ext::InstalledToneSharing;
@@ -196,7 +197,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
     };
 
     let signed_in = s.client.ext.community_user.is_some()
-        || !s.client.ext.setting_str("toneSharing.sessionId", "").is_empty();
+        || !s.client.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "").is_empty();
     let acct_label = if !s.client.ext.community_account_name.is_empty() {
         s.client.ext.community_account_name.as_str()
     } else if signed_in {
@@ -290,7 +291,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
                 s.tones_community_list_view = list;
-                s.proto.set_app_setting(&mut s.client, "toneSharing.feedLayout", json!(if list { "list" } else { "grid" }));
+                s.proto.set_app_setting(&mut s.client, app_config::TONE_SHARING_FEED_LAYOUT, json!(if list { "list" } else { "cards" }));
             })
             .child(icon_el(&s.assets, icon, 12.0, if active { theme.text() } else { theme.text_secondary() }))
             .child(text(label).font(theme.ui_font(11.0, 600.0)).color(if active { theme.text() } else { theme.text_secondary() }))
@@ -494,7 +495,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
     } else {
         let cols = if s.tones_community_list_view { 1 } else { 3 };
         let mut cards: Vec<El> = Vec::new();
-        let installed_lookup = InstalledToneSharing::build(s.client.ext.app_settings.get("toneSharing.installedPacks"), &s.client.preset_list);
+        let installed_lookup = InstalledToneSharing::build(s.client.ext.app_settings.get(app_config::TONE_SHARING_INSTALLED_PACKS), &s.client.preset_list);
         for item in &s.client.ext.community_items {
             let is_pack = item.kind.eq_ignore_ascii_case("pack");
             let already_installed = !item.installed && installed_lookup.contains(&item.kind, &item.id);
@@ -554,7 +555,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             .client
                             .ext
                             .app_settings
-                            .get("toneSharing.installedPacks")
+                            .get(app_config::TONE_SHARING_INSTALLED_PACKS)
                             .and_then(|v| v.as_array())
                             .and_then(|a| a.iter().find(|e| e.get("id").and_then(|x| x.as_str()) == Some(id_un.as_str())))
                             .and_then(|e| e.get("archivePath").and_then(|x| x.as_str()))
@@ -634,7 +635,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 action_btns = action_btns.child(
                     skinned_button(&format!("com/open/{}", item.id), theme, &s.assets, ButtonLook::Edged, Some("ui-share"), None, Some(28.0), 26.0, 11.0, false, move |s| {
                         let segment = if is_pack { "pack" } else { "item" };
-                        s.proto.open_url(&format!("https://api-guitar.soundshed.com/share/{segment}/{id_open}"));
+                        s.proto.open_url(&format!("{}{segment}/{id_open}", app_config::LINK_TONE_SHARING_SHARE));
                     })
                     .help(if is_pack { "Share pack" } else { "Share preset" }),
                 );
@@ -1520,7 +1521,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                 false,
                 |s| {
                     s.tones_local_setlist_open = !s.tones_local_setlist_open;
-                    s.proto.set_app_setting(&mut s.client, "tones.local.setlistPanel", json!(s.tones_local_setlist_open));
+                    s.proto.set_app_setting(&mut s.client, app_config::TONES_LOCAL_SETLIST_PANEL, json!(s.tones_local_setlist_open));
                 },
             )
             .help("Show the setlist builder"),
@@ -2309,7 +2310,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             .client
             .ext
             .app_settings
-            .get("resources.savedFilters")
+            .get(app_config::RESOURCES_SAVED_FILTERS)
             .and_then(|v| v.as_array())
             .map(|arr| {
                 arr.iter()
@@ -2497,7 +2498,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
     );
     let archs: [(&str, &str); 3] = [("any", "Any architecture"), ("A2", "A2 models"), ("A1", "A1 models")];
     let arch_cur = archs.iter().position(|(k, _)| *k == s.tones_lib_arch).unwrap_or(0);
-    let group_packs_on = s.client.ext.setting_bool("resources.library.groupPacks", true);
+    let group_packs_on = s.client.ext.setting_bool(app_config::RESOURCES_LIBRARY_GROUP_PACKS, app_config::RESOURCES_LIBRARY_GROUP_PACKS_DEFAULT);
     let filters_dd = dropdown(
         "tlib/filters",
         s,
@@ -2520,8 +2521,8 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 s.tones_lib_page = 0;
             }
             5 => {
-                let next = !s.client.ext.setting_bool("resources.library.groupPacks", true);
-                s.proto.set_app_setting(&mut s.client, "resources.library.groupPacks", json!(next));
+                let next = !s.client.ext.setting_bool(app_config::RESOURCES_LIBRARY_GROUP_PACKS, app_config::RESOURCES_LIBRARY_GROUP_PACKS_DEFAULT);
+                s.proto.set_app_setting(&mut s.client, app_config::RESOURCES_LIBRARY_GROUP_PACKS, json!(next));
             }
             6 => {
                 s.tones_lib_search = crate::text_field::TextEdit::new("");
@@ -3572,7 +3573,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
 
 pub fn open_publish_modal(s: &mut AppState) {
     let signed_in = s.client.ext.community_user.is_some()
-        || !s.client.ext.setting_str("toneSharing.sessionId", "").is_empty();
+        || !s.client.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "").is_empty();
     if !signed_in {
         s.ts_auth_modal_open = true;
         s.client.ext.community_auth_step = "email".to_string();
@@ -4044,7 +4045,7 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .gap(8.0)
                 .child({
-                    let share_url = format!("https://guitar.soundshed.com/tones/pack/{pid}");
+                    let share_url = format!("{}{pid}", app_config::LINK_TONE_SHARING_PACK);
                     skinned_button("tspd/share", theme, &s.assets, ButtonLook::Edged, Some("ui-share"), Some("Open Share Page"), None, 28.0, 10.5, false, move |s| {
                         s.proto.open_url(&share_url);
                     })
@@ -4358,7 +4359,7 @@ pub fn build_ts_item_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .pt(4.0)
                 .child(skinned_button("tsid/web", theme, &s.assets, ButtonLook::Tool, Some("ui-share"), Some("Open in Browser"), None, 28.0, 10.5, false, move |s| {
                     let seg = if is_pack { "pack" } else { "item" };
-                    s.proto.open_url(&format!("https://api-guitar.soundshed.com/share/{seg}/{iid_web}"));
+                    s.proto.open_url(&format!("{}{seg}/{iid_web}", app_config::LINK_TONE_SHARING_SHARE));
                 }))
                 .child(spacer())
                 .child(skinned_button("tsid/prev", theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some("Preview"), None, 28.0, 10.5, is_pack, move |s| {

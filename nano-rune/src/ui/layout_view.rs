@@ -5,6 +5,7 @@
 
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::AppState;
 use crate::layouts::{
     EffectLayout, LayoutControl, LayoutControlShadow, LayoutImageStrip, compute_layout_scale,
@@ -1054,7 +1055,7 @@ fn build_layout_control_inner(
                             Phase::Up => {}
                         })
                         .on_wheel(move |s: &mut AppState, wheel, _tx| {
-                            if !s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true) {
+                            if !s.client.ext.setting_bool(app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS, app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT) {
                                 return false;
                             }
                             let step = if wheel.mods.shift { 0.005 } else { 0.03 };

@@ -15,6 +15,7 @@
  * struct the audio thread can read without parsing anything.
  */
 
+#include "config/AppConfig.generated.h"
 #include <cstdint>
 #include <array>
 #include <cctype>
@@ -25,17 +26,17 @@
 
 namespace guitarfx::controller_detail
 {
-inline constexpr const char* kMetronomeEnabledSettingKey = "metronome.enabled";
-inline constexpr const char* kMetronomeBpmSettingKey = "metronome.bpm";
-inline constexpr const char* kMetronomeVolumeDbSettingKey = "metronome.volumeDb";
-inline constexpr const char* kMetronomePanSettingKey = "metronome.pan";
-inline constexpr const char* kMetronomeClickTypeSettingKey = "metronome.clickType";
-inline constexpr const char* kMetronomeClickConfigSettingKey = "metronome.clickConfig";
-inline constexpr const char* kMetronomeBeatPatternSettingKey = "metronome.beatPattern";
-inline constexpr const char* kMetronomeTimeSigNumSettingKey = "metronome.timeSigNum";
-inline constexpr const char* kMetronomeTimeSigDenSettingKey = "metronome.timeSigDen";
-inline constexpr const char* kMetronomeGroupingSettingKey = "metronome.grouping";
-inline constexpr const char* kMetronomeSubdivisionSettingKey = "metronome.subdivision";
+inline constexpr const char* kMetronomeEnabledSettingKey = settings::kMetronomeEnabled;
+inline constexpr const char* kMetronomeBpmSettingKey = settings::kMetronomeBpm;
+inline constexpr const char* kMetronomeVolumeDbSettingKey = settings::kMetronomeVolumeDb;
+inline constexpr const char* kMetronomePanSettingKey = settings::kMetronomePan;
+inline constexpr const char* kMetronomeClickTypeSettingKey = settings::kMetronomeClickType;
+inline constexpr const char* kMetronomeClickConfigSettingKey = settings::kMetronomeClickConfig;
+inline constexpr const char* kMetronomeBeatPatternSettingKey = settings::kMetronomeBeatPattern;
+inline constexpr const char* kMetronomeTimeSigNumSettingKey = settings::kMetronomeTimeSigNum;
+inline constexpr const char* kMetronomeTimeSigDenSettingKey = settings::kMetronomeTimeSigDen;
+inline constexpr const char* kMetronomeGroupingSettingKey = settings::kMetronomeGrouping;
+inline constexpr const char* kMetronomeSubdivisionSettingKey = settings::kMetronomeSubdivision;
 
 // Pre-namespacing keys, still read when migrating an older settings file.
 inline constexpr const char* kMetronomeLegacyBpmKey = "metronomeBpm";

@@ -6,6 +6,7 @@
 // disk (the engine shows the dialog and adds the file to the library), and clearing an optional
 // slot such as the IR Cabinet's IR B.
 
+#include "config/AppConfig.generated.h"
 #include "ui/shell/Shell.h"
 #include "ui/widgets/Spinner.h"
 
@@ -562,7 +563,7 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
     // first then by name, a click loads one; double-click loads and opens the plugin UI;
     // the star keeps it at the top (plugins.hostFavorites, shared); Open Plugin shows the
     // plugin's own window; Browse... loads one from a file.
-    constexpr const char* kFavouritesSetting = "plugins.hostFavorites";
+    constexpr const char* kFavouritesSetting = guitarfx::settings::kPluginsHostFavorites;
     const std::string nodeId = node.id;
     const auto* ref = SlotRef(node, 0);
     const bool loading = mState.pluginLoadsPending.count(nodeId) > 0;

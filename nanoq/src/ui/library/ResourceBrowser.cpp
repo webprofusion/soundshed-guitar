@@ -4,6 +4,7 @@
 // and Tone 3000 through Soundshed's relay. A click loads the choice into the node at once, so it
 // can be heard; OK keeps it, Cancel puts back what the slot held.
 
+#include "config/AppConfig.generated.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
@@ -1424,7 +1425,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             auto brandLabel = std::make_shared<Text>(mTheme, "Powered by", 11.0f);
             brandLabel->Colour(mTheme.TextMuted());
             auto logoClick = std::make_shared<BrandLogo>(mTheme, mIcons, "tone3000-logo", 98.0f, 15.0f, [this] {
-                mSession.Commands().OpenUrl("https://www.tone3000.com");
+                mSession.Commands().OpenUrl(guitarfx::links::kTone3000);
             });
             tabs.push_back(Middle(FixedWidth(68, brandLabel)));
             tabs.push_back(HGap(6));
@@ -1649,8 +1650,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         }
     }));
     const auto librarySignature = [this, b] {
-        std::size_t hash =
-            std::hash<std::string>{}(mState.appSettings.value("resources.library.groupPacks", nlohmann::json()).dump());
+        std::size_t hash = std::hash<std::string>{}(
+            mState.appSettings.value(guitarfx::settings::kResourcesLibraryGroupPacks, nlohmann::json()).dump());
         const auto mix = [&hash](const std::string& text) {
             hash = hash * 1099511628211ull ^ std::hash<std::string>{}(text);
         };
@@ -1674,7 +1675,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
         }
 
-        mix(mState.appSettings.value("resources.favorites", nlohmann::json()).dump());
+        mix(mState.appSettings.value(guitarfx::settings::kResourcesFavorites, nlohmann::json()).dump());
         return hash;
     };
     b->librarySignature = librarySignature();
@@ -1701,11 +1702,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     }));
     // App settings (favourites, saved filters, folder roots, pack grouping) redraw the consolidated pane.
     const auto settingsSnap = [this] {
-        return mState.appSettings.value("resources.favorites", nlohmann::json()).dump() + "|" +
-               mState.appSettings.value("resources.savedFilters", nlohmann::json()).dump() + "|" +
+        return mState.appSettings.value(guitarfx::settings::kResourcesFavorites, nlohmann::json()).dump() + "|" +
+               mState.appSettings.value(guitarfx::settings::kResourcesSavedFilters, nlohmann::json()).dump() + "|" +
                mState.appSettings.value(kRootsSetting, nlohmann::json()).dump() + "|" +
                mState.appSettings.value(kDefaultLocationsSetting, nlohmann::json()).dump() + "|" +
-               mState.appSettings.value("resources.library.groupPacks", nlohmann::json()).dump();
+               mState.appSettings.value(guitarfx::settings::kResourcesLibraryGroupPacks, nlohmann::json()).dump();
     };
     b->subscriptions.push_back(mSession.Client().Subscribe(
         Topic::Session, [b, settingsSnap, last = std::make_shared<std::string>(settingsSnap())] {

@@ -10,6 +10,7 @@
  * ToneSharing.h this makes no requests: ToneService does, and hands the answers here.
  */
 
+#include "config/AppConfig.generated.h"
 #include "uiclient/ClientState.h"
 
 #include <nlohmann/json.hpp>
@@ -21,17 +22,17 @@
 
 namespace guitarfx::uiclient::tone3000
 {
-inline constexpr const char* kProxyBase = "https://api-guitar.soundshed.com/v1/resourcesearch";
+inline constexpr const char* kProxyBase = links::kSoundshedTone3000Proxy;
 /// Tone3000's own API, used with the player's own key while the relay is off.
-inline constexpr const char* kOfficialBase = "https://www.tone3000.com/api/v1";
+inline constexpr const char* kOfficialBase = links::kTone3000Api;
 /// Public requests always route through the Soundshed proxy; user-scoped endpoints (Favourites,
 /// profile) go directly to kOfficialBase with the user's OAuth 2.0 Bearer token.
-inline constexpr const char* kUseRelaySetting = "tone3000.useSoundshedToneSearchApi";
-inline constexpr const char* kApiKeySetting = "tone3000.apiKey";
-inline constexpr const char* kOAuthAccessTokenSetting = "tone3000.oauthAccessToken";
-inline constexpr const char* kOAuthRefreshTokenSetting = "tone3000.oauthRefreshToken";
-inline constexpr const char* kOAuthExpiresAtSetting = "tone3000.oauthExpiresAt";
-inline constexpr const char* kOAuthUsernameSetting = "tone3000.oauthUsername";
+inline constexpr const char* kUseRelaySetting = settings::kTone3000UseSoundshedToneSearchApi;
+inline constexpr const char* kApiKeySetting = settings::kTone3000ApiKey;
+inline constexpr const char* kOAuthAccessTokenSetting = settings::kTone3000OauthAccessToken;
+inline constexpr const char* kOAuthRefreshTokenSetting = settings::kTone3000OauthRefreshToken;
+inline constexpr const char* kOAuthExpiresAtSetting = settings::kTone3000OauthExpiresAt;
+inline constexpr const char* kOAuthUsernameSetting = settings::kTone3000OauthUsername;
 
 /// Public Tone3000 traffic always goes through the Soundshed relay.
 [[nodiscard]] bool UsesRelay(const nlohmann::json& appSettings);

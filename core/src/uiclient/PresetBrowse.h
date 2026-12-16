@@ -10,6 +10,7 @@
  * most-recent-first.
  */
 
+#include "config/AppConfig.generated.h"
 #include "uiclient/ClientState.h"
 
 #include <map>
@@ -34,7 +35,7 @@ enum class PresetSourceFilter
 };
 
 /// Persisted app setting key for the User/Factory preset filter.
-inline constexpr const char* kPresetSourceFilterSetting = "presets.sourceFilter";
+inline constexpr const char* kPresetSourceFilterSetting = settings::kPresetsSourceFilter;
 
 [[nodiscard]] PresetSourceFilter ParsePresetSourceFilter(const std::string& value);
 [[nodiscard]] const char* PresetSourceFilterValue(PresetSourceFilter filter);
@@ -73,7 +74,7 @@ struct PresetQuery
 [[nodiscard]] std::string PresetFolderPath(const std::vector<PresetFolder>& folders, const std::string& presetId);
 
 /// The setting that holds how many performance pads show (performancePads.ts).
-inline constexpr const char* kPerformancePadCountSetting = "performancePads.padCount";
+inline constexpr const char* kPerformancePadCountSetting = settings::kPerformancePadsPadCount;
 
 /// The setlist the pads and the setlist panel show: the active one, else the first, as the web
 /// UI's getActiveSetlist; null when there are none.
@@ -93,9 +94,9 @@ inline constexpr const char* kPerformancePadCountSetting = "performancePads.padC
 // the preset playing ──
 
 /// The setting that holds the pads' mode: "setlist" or "effects".
-inline constexpr const char* kPerformancePadModeSetting = "performancePads.mode";
+inline constexpr const char* kPerformancePadModeSetting = settings::kPerformancePadsMode;
 /// The setting that holds the effect pads, by preset id, shared with the web UI.
-inline constexpr const char* kPerformancePadAssignmentsSetting = "performancePads.assignments";
+inline constexpr const char* kPerformancePadAssignmentsSetting = settings::kPerformancePadsAssignments;
 
 /// One effect pad: the node of a preset whose bypass it toggles, with that node's effect type and
 /// name as they were when it was assigned (shown when the node has gone).

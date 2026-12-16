@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::assets::{Assets, resolve_ui_asset_root};
 use crate::bridge::{EmbeddedHostLink, EngineBridge, EngineTransport};
 use crate::model::*;
@@ -1368,7 +1369,7 @@ impl AppState {
             PresetFilter::Factory => "factory",
             _ => "all",
         };
-        self.proto.set_app_setting(&mut self.client, "presets.sourceFilter", serde_json::json!(v));
+        self.proto.set_app_setting(&mut self.client, app_config::PRESETS_SOURCE_FILTER, serde_json::json!(v));
         PresetFilter::All
     }
 
@@ -2179,7 +2180,7 @@ impl AppState {
             return;
         }
         self.update_check_done = true;
-        let enabled = match self.client.ext.app_settings.get("app.updateCheckEnabled") {
+        let enabled = match self.client.ext.app_settings.get(app_config::APP_UPDATE_CHECK_ENABLED) {
             None => true,
             Some(v) => v.as_bool().unwrap_or_else(|| v.as_str() == Some("true")),
         };
@@ -2344,12 +2345,12 @@ impl AppState {
         }
         if !self.layout_prefs_hydrated && !self.client.ext.app_settings.is_empty() {
             self.layout_prefs_hydrated = true;
-            self.controls_collapsed = self.client.ext.setting_bool("ui.controlsCollapsed", false);
-            self.chain_collapsed = self.client.ext.setting_bool("ui.chainCollapsed", false);
-            if let Some(h) = self.client.ext.app_settings.get("ui.signalPathHeight").and_then(|v| v.as_f64()) {
+            self.controls_collapsed = self.client.ext.setting_bool(app_config::UI_CONTROLS_COLLAPSED, app_config::UI_CONTROLS_COLLAPSED_DEFAULT);
+            self.chain_collapsed = self.client.ext.setting_bool(app_config::UI_CHAIN_COLLAPSED, app_config::UI_CHAIN_COLLAPSED_DEFAULT);
+            if let Some(h) = self.client.ext.app_settings.get(app_config::UI_SIGNAL_PATH_HEIGHT).and_then(|v| v.as_f64()) {
                 self.chain_area_height = (h as f32).clamp(110.0, 420.0);
             }
-            if let Some(pui) = self.client.ext.app_settings.get("jam.playerUi").and_then(|v| v.as_object()) {
+            if let Some(pui) = self.client.ext.app_settings.get(app_config::JAM_PLAYER_UI).and_then(|v| v.as_object()) {
                 if let (Some(x), Some(y)) = (
                     pui.get("x").and_then(|v| v.as_f64()),
                     pui.get("y").and_then(|v| v.as_f64()),
@@ -2360,7 +2361,7 @@ impl AppState {
                     self.backing_player_minimized = m;
                 }
             }
-            if let Some(sc) = self.client.ext.app_settings.get("jam.searchCache").and_then(|v| v.as_object()) {
+            if let Some(sc) = self.client.ext.app_settings.get(app_config::JAM_SEARCH_CACHE).and_then(|v| v.as_object()) {
                 if let Some(q) = sc.get("query").and_then(|v| v.as_str()) {
                     if self.jam_backing_search.text.is_empty() && !q.is_empty() {
                         self.jam_backing_search = TextEdit::new(q);
@@ -2386,7 +2387,7 @@ impl AppState {
             self.proto.send_window_chrome_for_theme(&self.client.theme);
         }
         if let Some(cache_val) = self.client.ext.backing_search_cache_pending.take() {
-            self.proto.set_app_setting(&mut self.client, "jam.searchCache", cache_val);
+            self.proto.set_app_setting(&mut self.client, app_config::JAM_SEARCH_CACHE, cache_val);
         }
         if self.layout_designer_saving {
             if let Some(res) = self.client.ext.layout_save_status.take() {
@@ -2437,8 +2438,8 @@ impl AppState {
         }
         if !self.tones_local_setlist_synced && self.client.have_state {
             self.tones_local_setlist_synced = true;
-            self.tones_local_setlist_open = self.client.ext.setting_bool("tones.local.setlistPanel", true);
-            self.tones_community_list_view = self.client.ext.setting_str("toneSharing.feedLayout", "grid") == "list";
+            self.tones_local_setlist_open = self.client.ext.setting_bool(app_config::TONES_LOCAL_SETLIST_PANEL, app_config::TONES_LOCAL_SETLIST_PANEL_DEFAULT);
+            self.tones_community_list_view = self.client.ext.setting_str(app_config::TONE_SHARING_FEED_LAYOUT, app_config::TONE_SHARING_FEED_LAYOUT_DEFAULT) == "list";
             should_repaint = true;
         }
         if !self.pt_last_project_restored && self.client.have_state {
@@ -2530,7 +2531,7 @@ impl AppState {
         }
 
         // Validate persisted Tone Sharing session on startup / session change
-        let sid = self.client.ext.setting_str("toneSharing.sessionId", "");
+        let sid = self.client.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "");
         if !sid.is_empty() && sid != self.ts_auth_checked_sid && self.client.ext.community_user.is_none() {
             self.ts_auth_checked_sid = sid;
             self.proto.ts_auth_me(&mut self.client);
@@ -2822,7 +2823,7 @@ impl AppState {
         }
         self.backing_autoloaded = true;
         if self.client.ext.backing_tracks.is_empty() && !self.client.ext.backing_loading {
-            let api_key = self.client.ext.setting_str("jam.youtubeApiKey", "");
+            let api_key = self.client.ext.setting_str(app_config::JAM_YOUTUBE_API_KEY, "");
             if !api_key.trim().is_empty() {
                 let q = self.jam_backing_search.text.clone();
                 self.proto.fetch_backing_tracks(&mut self.client, &q);
@@ -2848,7 +2849,8 @@ impl AppState {
         let (url, rect, visible) = if self.backing_player_open {
             if let Some(vid) = &self.client.ext.active_backing_track {
                 let embed_url = format!(
-                    "https://api-guitar.soundshed.com/v1/embed/youtube?v={}",
+                    "{}?v={}",
+                    app_config::LINK_YOUTUBE_EMBED,
                     vid.video_id.trim()
                 );
                 let r = self.backing_player_viewport.unwrap_or([

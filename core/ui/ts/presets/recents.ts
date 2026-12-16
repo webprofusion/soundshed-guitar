@@ -15,8 +15,9 @@ import { uiState } from "../state.js";
 import { adoptEngineUiSettings, updateUiSettings } from "../windowSettings.js";
 import { filterPresets } from "./filter.js";
 import { renderPresetUI } from "./library.js";
+import { AppSetting } from "../generated/appConfig.js";
 
-export const PRESET_RECENTS_SETTING = "presets.recents";
+export const PRESET_RECENTS_SETTING = AppSetting.presetsRecents;
 
 export function applyPresetFavoritesFromBackend(favorites: string[]): void {
   uiState.presetFavorites = new Set(favorites);

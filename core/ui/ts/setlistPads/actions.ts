@@ -24,6 +24,7 @@ import {
 import { uiState } from "../state.js";
 import type { Setlist } from "../types.js";
 import { defaultSetlistName, firstEmptySlot, nextSetlistBank, pickActiveSetlist, planPadMove, slotPresetId } from "./model.js";
+import { AppSetting } from "../generated/appConfig.js";
 
 const views = new Set<() => void>();
 
@@ -45,10 +46,10 @@ export const SETLIST_PAD_COUNTS = [4, 6, 8] as const;
  */
 let padCountAccess: { get: () => number; set: (count: number) => void } = {
   get: () => {
-    const stored = getAppSetting("performancePads.padCount");
+    const stored = getAppSetting(AppSetting.performancePadsPadCount);
     return SETLIST_PAD_COUNTS.includes(stored as 4 | 6 | 8) ? stored as number : 8;
   },
-  set: (count) => updateAppSetting("performancePads.padCount", count),
+  set: (count) => updateAppSetting(AppSetting.performancePadsPadCount, count),
 };
 
 export function provideSetlistPadCount(get: () => number, set: (count: number) => void): void {

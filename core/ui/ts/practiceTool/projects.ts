@@ -20,10 +20,11 @@ import { uiState } from "../state.js";
 import type { AppSettingValue, PracticeToolLoopRegion, PracticeToolProject, PracticeToolProjectLink } from "../types.js";
 import { sanitizePracticeToolEq } from "./eq.js";
 import { parseTabBinding, parseYouTubeReference } from "./tab/tabState.js";
+import { AppSetting } from "../generated/appConfig.js";
 
-const LOOPS_SETTING_KEY = "practiceTool.loops";
-const PROJECTS_SETTING_KEY = "practiceTool.projects";
-const LAST_PROJECT_ID_SETTING_KEY = "practiceTool.lastProjectId";
+const LOOPS_SETTING_KEY = AppSetting.practiceToolLoops;
+const PROJECTS_SETTING_KEY = AppSetting.practiceToolProjects;
+const LAST_PROJECT_ID_SETTING_KEY = AppSetting.practiceToolLastProjectId;
 
 /** Nothing enforces this in the UI beyond refusing to add the next one — it
  * exists so a runaway caller can't grow the settings blob without bound. */

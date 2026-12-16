@@ -22,17 +22,14 @@ on:
       - "tools/gen-ui-shared.mjs"
       - "tools/gen-native-theme.mjs"
       - "tools/theme-css.mjs"
-      - "core/src/uiclient/ThemeTokens.generated.h"
       - "tools/capture-native-controls.mjs"
-      - "core/src/uiclient/ThemeControls.generated.h"
-      - "core/src/uiclient/UiShared.generated.h"
       - "nano-rune/src/**"
       - "nanoq/src/**"
+      - "core/src/**"
+      - "juce/source/**"
       - "tools/gen-ui-icons.mjs"
-      - "core/src/dsp/effects/PickupSensing.generated.h"
-      - "core/src/dsp/EffectGuids.h"
-      - "core/src/uiclient/FeatureFlags.cpp"
-      - "core/src/controller/internal/PracticeToolSupport.h"
+      - "tools/gen-app-config.mjs"
+      - "tools/lib/**"
       - ".github/workflows/ui-checks.yml"
   pull_request:
     paths:
@@ -45,17 +42,14 @@ on:
       - "tools/gen-ui-shared.mjs"
       - "tools/gen-native-theme.mjs"
       - "tools/theme-css.mjs"
-      - "core/src/uiclient/ThemeTokens.generated.h"
       - "tools/capture-native-controls.mjs"
-      - "core/src/uiclient/ThemeControls.generated.h"
-      - "core/src/uiclient/UiShared.generated.h"
       - "nano-rune/src/**"
       - "nanoq/src/**"
+      - "core/src/**"
+      - "juce/source/**"
       - "tools/gen-ui-icons.mjs"
-      - "core/src/dsp/effects/PickupSensing.generated.h"
-      - "core/src/dsp/EffectGuids.h"
-      - "core/src/uiclient/FeatureFlags.cpp"
-      - "core/src/controller/internal/PracticeToolSupport.h"
+      - "tools/gen-app-config.mjs"
+      - "tools/lib/**"
       - ".github/workflows/ui-checks.yml"
   workflow_dispatch:
 
@@ -113,6 +107,12 @@ jobs:
       # Tags, limits and help text the UIs share; each UI's copy is generated from the JSON.
       - name: Shared UI data
         run: npm run check:ui-shared
+
+      - name: Shared settings, features, links and licences (none typed in)
+        run: npm run check:app-config
+
+      - name: Interface icons (one file each, none typed in)
+        run: npm run check:icons
 
       - name: File size budget
         run: npm run check:sizes

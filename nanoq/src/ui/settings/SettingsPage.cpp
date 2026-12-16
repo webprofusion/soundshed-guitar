@@ -11,6 +11,7 @@
 // engine's settings (mLive), so they follow a change made anywhere, and dragging a slider is not
 // interrupted by the setting it just changed coming back. The theme is the footer's, as the web UI's.
 
+#include "config/AppConfig.generated.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/effects/PanelBackground.h"
 #include "ui/shell/FrameParts.h"
@@ -34,13 +35,13 @@ namespace nanoq::ui
 {
 namespace
 {
-constexpr const char* kOutputLimiterSetting = "audio.dsp.outputLimiterEnabled";
-constexpr const char* kPresetSwitchTailSetting = "audio.presetSwitch.tailBars";
-constexpr int kPresetSwitchTailDefault = 2;
-constexpr const char* kNamSlimmableSizeSetting = "audio.nam.slimmableSize";
-constexpr const char* kNamOversamplingSetting = "audio.nam.oversampling";
-constexpr const char* kNamAntiAliasPhaseSetting = "audio.nam.antiAliasPhase";
-constexpr const char* kWebsite = "https://soundshed.com";
+constexpr const char* kOutputLimiterSetting = guitarfx::settings::kAudioDspOutputLimiterEnabled;
+constexpr const char* kPresetSwitchTailSetting = guitarfx::settings::kAudioPresetSwitchTailBars;
+constexpr int kPresetSwitchTailDefault = guitarfx::settings::kAudioPresetSwitchTailBarsDefault;
+constexpr const char* kNamSlimmableSizeSetting = guitarfx::settings::kAudioNamSlimmableSize;
+constexpr const char* kNamOversamplingSetting = guitarfx::settings::kAudioNamOversampling;
+constexpr const char* kNamAntiAliasPhaseSetting = guitarfx::settings::kAudioNamAntiAliasPhase;
+constexpr const char* kWebsite = guitarfx::links::kWebsite;
 constexpr float kLabelWidth = 230.0f; // the longest label, INTERFACE CALIBRATION LEVEL, on one line
 
 using frame::BoolSetting;
@@ -352,8 +353,12 @@ Ptr Shell::BuildSettingsPage()
         endCard();
         beginCard("App Updates");
         toggle(
-            "Check for updates on startup", [boolOr] { return boolOr("app.updateCheckEnabled", true); },
-            setBool("app.updateCheckEnabled"));
+            "Check for updates on startup",
+            [boolOr] {
+                return boolOr(guitarfx::settings::kAppUpdateCheckEnabled,
+                              guitarfx::settings::kAppUpdateCheckEnabledDefault);
+            },
+            setBool(guitarfx::settings::kAppUpdateCheckEnabled));
         describe("Automatically checks if a new version of " + productName + " is available.");
 
         if (mUpdate)
@@ -477,8 +482,12 @@ Ptr Shell::BuildSettingsPage()
         // Active indexing (the engine's kActiveIndexingSettingKey): only the standalone scans.
         beginCard("Library Indexing");
         toggle(
-            "Active indexing", [boolOr] { return boolOr("resources.folderBrowser.activeIndexing", false); },
-            setBool("resources.folderBrowser.activeIndexing"));
+            "Active indexing",
+            [boolOr] {
+                return boolOr(guitarfx::settings::kResourcesFolderBrowserActiveIndexing,
+                              guitarfx::settings::kResourcesFolderBrowserActiveIndexingDefault);
+            },
+            setBool(guitarfx::settings::kResourcesFolderBrowserActiveIndexing));
         describe("Checks your model and IR folders for added, changed and removed files every few seconds while "
                  "the standalone app is open. When off, folders are scanned at startup and when you choose Rescan.");
         endCard();
@@ -570,8 +579,12 @@ Ptr Shell::BuildSettingsPage()
 
         beginCard("Signal Path");
         toggle(
-            "Show Effect Channels Choice", [boolOr] { return boolOr("audio.signalPath.channelModeControl", false); },
-            setBool("audio.signalPath.channelModeControl"));
+            "Show Effect Channels Choice",
+            [boolOr] {
+                return boolOr(guitarfx::settings::kAudioSignalPathChannelModeControl,
+                              guitarfx::settings::kAudioSignalPathChannelModeControlDefault);
+            },
+            setBool(guitarfx::settings::kAudioSignalPathChannelModeControl));
         describe("Adds a Channels choice to each effect's header: Follow takes the stereo or mono signal it is "
                  "given, Mono folds a stereo input to one channel and runs the effect mono, at half the CPU.");
         endCard();
@@ -614,8 +627,9 @@ Ptr Shell::BuildSettingsPage()
             beginCard("Processing");
             {
                 // The standalone app and the plugins keep their own choice, as in the web UI.
-                const char* key = mState.environment.standalone ? "audio.processing.multiCore.standalone"
-                                                                : "audio.processing.multiCore.plugin";
+                const char* key = mState.environment.standalone
+                                      ? guitarfx::settings::kAudioProcessingMultiCoreStandalone
+                                      : guitarfx::settings::kAudioProcessingMultiCorePlugin;
                 // On by default in the standalone app only, as the engine has it (SettingsKeys.h).
                 const bool byDefault = mState.environment.standalone;
                 toggle(
@@ -628,8 +642,12 @@ Ptr Shell::BuildSettingsPage()
                          "plugin's applies to every instance.");
             }
             toggle(
-                "Fast NAM Engine", [boolOr] { return boolOr("audio.nam.fusedEngine", true); },
-                setBool("audio.nam.fusedEngine"));
+                "Fast NAM Engine",
+                [boolOr] {
+                    return boolOr(guitarfx::settings::kAudioNamFusedEngine,
+                                  guitarfx::settings::kAudioNamFusedEngineDefault);
+                },
+                setBool(guitarfx::settings::kAudioNamFusedEngine));
             describe("Runs NAM amp and effect models on Soundshed's optimised engine, which typically uses a half to "
                      "a fifth of the CPU of the standard NAM engine for the same sound. Turn it off to compare the "
                      "two, or if a model behaves differently. Changing it rebuilds the running presets, and in a DAW "
@@ -705,18 +723,27 @@ Ptr Shell::BuildSettingsPage()
 
             beginCard("Advanced DSP Level Targets");
             describe("Target level when auto levelling signal chain elements.");
-            number("Output Protection Ceiling", "audio.dsp.outputProtectionCeilingDbfs", -6.0, 0.0, -1.0, 0.1, "dBFS",
-                   1);
+            number("Output Protection Ceiling", guitarfx::settings::kAudioDspOutputProtectionCeilingDbfs,
+                   guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsMin,
+                   guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsMax,
+                   guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsDefault, 0.1, "dBFS", 1);
             describe("The level the Output Limiter holds the mix under.");
             toggle(
-                "Output Limiter", [boolOr] { return boolOr(kOutputLimiterSetting, false); },
+                "Output Limiter",
+                [boolOr] {
+                    return boolOr(kOutputLimiterSetting, guitarfx::settings::kAudioDspOutputLimiterEnabledDefault);
+                },
                 setBool(kOutputLimiterSetting));
             describe(
                 "Catches peaks at the very end of the chain, at the ceiling above. Applies to the whole output, not "
                 "to any one preset.");
             toggle(
-                "Full Level on Mono Outputs", [boolOr] { return boolOr("audio.dsp.monoOutputUnity", false); },
-                setBool("audio.dsp.monoOutputUnity"));
+                "Full Level on Mono Outputs",
+                [boolOr] {
+                    return boolOr(guitarfx::settings::kAudioDspMonoOutputUnity,
+                                  guitarfx::settings::kAudioDspMonoOutputUnityDefault);
+                },
+                setBool(guitarfx::settings::kAudioDspMonoOutputUnity));
             {
                 // In a plugin, what this instance runs: it keeps the value it was added with.
                 std::string text =
@@ -729,7 +756,8 @@ Ptr Shell::BuildSettingsPage()
 
                 if (!mState.environment.standalone && instance)
                 {
-                    const bool setting = boolOr("audio.dsp.monoOutputUnity", false);
+                    const bool setting = boolOr(guitarfx::settings::kAudioDspMonoOutputUnity,
+                                                guitarfx::settings::kAudioDspMonoOutputUnityDefault);
                     text += *instance == setting
                                 ? std::string(" This instance: ") + (*instance ? "on." : "off.")
                                 : std::string(" This instance keeps its own value (") + (*instance ? "on" : "off") +
@@ -739,12 +767,18 @@ Ptr Shell::BuildSettingsPage()
                 describe(text);
             }
             toggle(
-                "NAM Auto Input Calibration", [boolOr] { return boolOr("audio.nam.autoInputCalibration", true); },
-                setBool("audio.nam.autoInputCalibration"));
+                "NAM Auto Input Calibration",
+                [boolOr] {
+                    return boolOr(guitarfx::settings::kAudioNamAutoInputCalibration,
+                                  guitarfx::settings::kAudioNamAutoInputCalibrationDefault);
+                },
+                setBool(guitarfx::settings::kAudioNamAutoInputCalibration));
             describe("Automatically correct NAM input level using model metadata and the interface calibration level "
                      "below.");
-            number("Interface Calibration Level", "audio.nam.interfaceCalibrationLevelDbu", 0.0, 24.0, 12.0, 0.5, "dBu",
-                   1);
+            number("Interface Calibration Level", guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbu,
+                   guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuMin,
+                   guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuMax,
+                   guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuDefault, 0.5, "dBu", 1);
             describe("Reference level of your audio interface (12 dBu = typical prosumer, 18 dBu = professional).");
             endCard();
         }
@@ -783,8 +817,12 @@ Ptr Shell::BuildSettingsPage()
             endCard();
             beginCard("Controls");
             toggle(
-                "Mouse wheel adjusts controls", [boolOr] { return boolOr("ui.mouseWheelAdjustsControls", true); },
-                setBool("ui.mouseWheelAdjustsControls"));
+                "Mouse wheel adjusts controls",
+                [boolOr] {
+                    return boolOr(guitarfx::settings::kUiMouseWheelAdjustsControls,
+                                  guitarfx::settings::kUiMouseWheelAdjustsControlsDefault);
+                },
+                setBool(guitarfx::settings::kUiMouseWheelAdjustsControls));
             describe("Turn off to stop the scroll wheel changing knobs and sliders as the pointer passes over them, so "
                      "it only scrolls the page.");
             endCard();
@@ -897,19 +935,19 @@ Ptr Shell::BuildSettingsPage()
             }
 
             // Core features are on unless switched off; power features off unless switched on.
-            for (const bool core : {true, false})
+            for (const auto& group : guitarfx::features::kGroups)
             {
-                beginCard(core ? "Core Features" : "Power Features");
-                describe(core ? "These are the default features enabled in the app which you can optionally switch off."
-                              : "These features are optional and may be under development or designed for advanced "
-                                "users.");
+                beginCard(group.title);
+                describe(group.description);
 
-                for (const auto feature : guitarfx::uiclient::AllFeatures())
+                for (const auto& info : guitarfx::features::kAll)
                 {
-                    if (guitarfx::uiclient::FeatureDefault(feature) != core)
+                    if (info.core != group.core)
                     {
                         continue;
                     }
+
+                    const auto feature = info.id;
 
                     // The Resource Library row shows only while Blend Tools is on, as the web UI's.
                     if (feature == guitarfx::uiclient::Feature::ResourceLibrary &&
@@ -918,12 +956,10 @@ Ptr Shell::BuildSettingsPage()
                         continue;
                     }
 
-                    const char* key = guitarfx::uiclient::FeatureSettingKey(feature);
                     toggle(
-                        guitarfx::uiclient::FeatureLabel(feature),
-                        [this, feature] { return guitarfx::uiclient::IsFeatureEnabled(mState, feature); },
-                        setBool(key));
-                    describe(guitarfx::uiclient::FeatureDescription(feature));
+                        info.label, [this, feature] { return guitarfx::uiclient::IsFeatureEnabled(mState, feature); },
+                        setBool(info.key));
+                    describe(info.description);
                 }
 
                 endCard();
@@ -934,14 +970,20 @@ Ptr Shell::BuildSettingsPage()
                 beginCard("Factory Preset Archives");
                 toggle(
                     "Load Factory Preset Archives on Startup",
-                    [boolOr] { return boolOr("factoryPresets.archiveLoadingEnabled", true); },
-                    setBool("factoryPresets.archiveLoadingEnabled"));
+                    [boolOr] {
+                        return boolOr(guitarfx::settings::kFactoryPresetsArchiveLoadingEnabled,
+                                      guitarfx::settings::kFactoryPresetsArchiveLoadingEnabledDefault);
+                    },
+                    setBool(guitarfx::settings::kFactoryPresetsArchiveLoadingEnabled));
                 describe("Disable this while authoring factory preset archives in development so bundled preset packs "
                          "stay on disk without being imported at startup.");
                 toggle(
                     "Include My Effect Presets in Preset Exports",
-                    [boolOr] { return boolOr("factoryPresets.exportIncludesEffectPresets", false); },
-                    setBool("factoryPresets.exportIncludesEffectPresets"));
+                    [boolOr] {
+                        return boolOr(guitarfx::settings::kFactoryPresetsExportIncludesEffectPresets,
+                                      guitarfx::settings::kFactoryPresetsExportIncludesEffectPresetsDefault);
+                    },
+                    setBool(guitarfx::settings::kFactoryPresetsExportIncludesEffectPresets));
                 describe("Folder and all-preset exports then carry your saved effect presets, with the models, IRs and "
                          "blends they choose. Bundled as a factory archive, they become factory presets for those "
                          "effects.");

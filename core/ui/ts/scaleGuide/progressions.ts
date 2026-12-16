@@ -6,8 +6,9 @@
 
 import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
 import type { AppSettingValue } from "../types.js";
+import { AppSetting } from "../generated/appConfig.js";
 
-export const PROGRESSIONS_SETTING = "scaleGuide.progressions";
+export const PROGRESSIONS_SETTING = AppSetting.scaleGuideProgressions;
 export const MAX_PROGRESSION_CHORDS = 16;
 export const MAX_PROGRESSION_NAME = 40;
 

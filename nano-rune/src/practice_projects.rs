@@ -3,12 +3,13 @@
 //! the same shape the WebView's `practiceTool/projects.ts` reads and writes, so a project saved
 //! in either UI recalls in the other.
 
+use crate::app_config;
 use crate::app_state::AppState;
 use crate::model_ext::{PracticeLoopItem, PracticeLoopSettings, PracticeToolState, new_practice_loop_id};
 use serde_json::{Value, json};
 
-pub const PROJECTS_KEY: &str = "practiceTool.projects";
-pub const LAST_PROJECT_KEY: &str = "practiceTool.lastProjectId";
+pub const PROJECTS_KEY: &str = app_config::PRACTICE_TOOL_PROJECTS;
+pub const LAST_PROJECT_KEY: &str = app_config::PRACTICE_TOOL_LAST_PROJECT_ID;
 /// The WebView's MAX_PRACTICE_TOOL_PROJECTS.
 pub const MAX_PROJECTS: usize = 200;
 

@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::model_ext::ExtendedState;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -8,14 +9,14 @@ pub const OUTPUT_NODE_ID: &str = "__output__";
 pub const BOUNDARY_GAIN_PARAM: &str = "gain";
 
 // Well-known effect GUIDs (matching core/src/dsp/EffectGuids.h)
-pub const GUID_NAM_AMP: &str = "49ea214c-91e6-41f9-bd27-ad6eec0ae90a";
-pub const GUID_NAM_PEDAL: &str = "c3263344-65e4-4b7e-b102-ea625700e12f";
-pub const GUID_IR_CAB: &str = "94fa2577-e904-43b8-968b-9c569c511160";
-pub const GUID_SIMPLE_CAB: &str = "27e0eaa3-b023-4b5a-b783-cce65254c0d3";
-pub const GUID_PARAMETRIC_EQ: &str = "4b4025ca-64cd-4180-be79-81873b618dba";
-pub const GUID_GRAPHIC_EQ: &str = "ef8240ba-c973-4e09-ab65-4faf56a8ecbf";
-pub const GUID_SPLITTER: &str = "f5f2541b-fcea-4cfd-9e62-eeddf583ef4e";
-pub const GUID_MIXER: &str = "d7d1e40f-9c79-4582-9a82-d5fa5bbbfb97";
+pub const GUID_NAM_AMP: &str = app_config::effect_guids::AMP_NAM_OPTIMIZED;
+pub const GUID_NAM_PEDAL: &str = app_config::effect_guids::FX_NAM;
+pub const GUID_IR_CAB: &str = app_config::effect_guids::CAB_IR;
+pub const GUID_SIMPLE_CAB: &str = app_config::effect_guids::CAB_SIMPLE;
+pub const GUID_PARAMETRIC_EQ: &str = app_config::effect_guids::EQ_PARAMETRIC;
+pub const GUID_GRAPHIC_EQ: &str = app_config::effect_guids::EQ_GRAPHIC;
+pub const GUID_SPLITTER: &str = app_config::effect_guids::SPLITTER;
+pub const GUID_MIXER: &str = app_config::effect_guids::MIXER;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ResourceRef {
@@ -801,7 +802,7 @@ impl ClientState {
     /// The shared preset source filter (presets.sourceFilter: "all", "user" or "factory"), as the
     /// WebView chooser, Your Presets and Nano Q keep it; "factory" only while factory packs are on.
     pub fn preset_source_filter(&self) -> &'static str {
-        match self.ext.setting_str("presets.sourceFilter", "all").trim().to_lowercase().as_str() {
+        match self.ext.setting_str(app_config::PRESETS_SOURCE_FILTER, app_config::PRESETS_SOURCE_FILTER_DEFAULT).trim().to_lowercase().as_str() {
             "user" => "user",
             "factory" if self.ext.feature_enabled("factoryPresetPacks") => "factory",
             _ => "all",

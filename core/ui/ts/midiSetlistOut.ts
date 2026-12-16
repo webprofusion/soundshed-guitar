@@ -6,13 +6,14 @@
  */
 
 import { getAppSetting, updateAppSetting } from "./appSettingsStore.js";
+import { AppSetting } from "./generated/appConfig.js";
 
 /** Absent means off. */
-export const SETLIST_MIDI_OUT_ENABLED_SETTING = "midi.setlistOut.enabled";
+export const SETLIST_MIDI_OUT_ENABLED_SETTING = AppSetting.midiSetlistOutEnabled;
 /** 1..16; absent means 1. */
-export const SETLIST_MIDI_OUT_CHANNEL_SETTING = "midi.setlistOut.channel";
+export const SETLIST_MIDI_OUT_CHANNEL_SETTING = AppSetting.midiSetlistOutChannel;
 /** "msbLsb" (absent), "msb", "lsb" or "none". */
-export const SETLIST_MIDI_OUT_BANK_SELECT_SETTING = "midi.setlistOut.bankSelect";
+export const SETLIST_MIDI_OUT_BANK_SELECT_SETTING = AppSetting.midiSetlistOutBankSelect;
 
 const BANK_SELECT_MODES = ["msbLsb", "msb", "lsb", "none"] as const;
 const MIDI_CHANNEL_COUNT = 16;

@@ -3,6 +3,7 @@
 // chips row, folder path/default controls, and source/folder state management.
 
 #include "ui/library/ResourceBrowserLibrary.h"
+#include "config/AppConfig.generated.h"
 
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ResourceIndex.h"
@@ -1966,7 +1967,8 @@ void PickerLibraryPane::OpenFiltersMenu(el::rect anchor)
         const bool grouped = IsPackGroupingEnabled(s.mState);
         third.push_back({"View", false, true, {}});
         third.push_back({"Group packs", grouped, false, [this, grouped] {
-                             s.mSession.Commands().SetSetting("resources.library.groupPacks", !grouped);
+                             s.mSession.Commands().SetSetting(guitarfx::settings::kResourcesLibraryGroupPacks,
+                                                              !grouped);
                          }});
     }
     else

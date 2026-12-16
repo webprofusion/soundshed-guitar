@@ -39,8 +39,9 @@ import { setlistBankLabel } from "../setlistPads/model.js";
 import { renderSetlistBankView } from "../setlistPads/view.js";
 import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";
+import { AppSetting } from "../generated/appConfig.js";
 
-export const SETLIST_PANEL_SETTING = "tones.local.setlistPanel";
+export const SETLIST_PANEL_SETTING = AppSetting.tonesLocalSetlistPanel;
 
 const NAME_INPUT_ID = "tones-setlist-name";
 

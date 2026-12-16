@@ -3,6 +3,7 @@
 // Small pieces both frames (ShellFrame.cpp, the compact one; WideFrame.cpp, the full one) build
 // their bars from.
 
+#include "config/AppConfig.generated.h"
 #include "ui/widgets/Buttons.h"
 #include "uiclient/ClientState.h"
 
@@ -13,15 +14,15 @@
 namespace nanoq::ui::frame
 {
 // The web UI's settings for the demo clip, shared with Soundshed Guitar and Nano.
-inline constexpr const char* kDemoClipSetting = "demoAudio.selectedId";
-inline constexpr const char* kDemoRenderRateSetting = "demoAudio.renderSampleRate";
-inline constexpr const char* kDemoRepeatSetting = "nativeUi.demoRepeat";
+inline constexpr const char* kDemoClipSetting = guitarfx::settings::kDemoAudioSelectedId;
+inline constexpr const char* kDemoRenderRateSetting = guitarfx::settings::kDemoAudioRenderSampleRate;
+inline constexpr const char* kDemoRepeatSetting = guitarfx::settings::kNativeUiDemoRepeat;
 /// Whether Riff Library playback switches to a riff's stored preset (never used by Demo Audio).
-inline constexpr const char* kRiffUsePresetSetting = "riffLibrary.usePresetOnPlayback";
+inline constexpr const char* kRiffUsePresetSetting = guitarfx::settings::kRiffLibraryUsePresetOnPlayback;
 /// The web UI's density preference (compactMode.ts): auto, compact or full.
-inline constexpr const char* kDensitySetting = "ui.density";
+inline constexpr const char* kDensitySetting = guitarfx::settings::kUiDensity;
 /// Touch sizes (Shell::TouchSizes): auto (a touch-first device), on or off.
-inline constexpr const char* kTouchControlsSetting = "ui.touchControls";
+inline constexpr const char* kTouchControlsSetting = guitarfx::settings::kUiTouchControls;
 
 inline bool BoolSetting(const nlohmann::json& settings, const char* key, bool fallback)
 {

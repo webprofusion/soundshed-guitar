@@ -26,6 +26,7 @@
 
 #include "PluginController.h"
 
+#include "config/AppConfig.generated.h"
 #include "controller/internal/BlendSupport.h"
 #include "controller/internal/HostedPluginSupport.h"
 #include "controller/internal/PresetArchiveSupport.h"
@@ -57,9 +58,10 @@ constexpr const char* kAllPresetsFolderId = "__all__";
 constexpr const char* kFavoritesFolderId = "__favorites__";
 constexpr const char* kRecentsFolderId = "__recents__";
 constexpr const char* kEffectPresetsDocument = "effect-presets.json";
-constexpr const char* kFactoryArchiveToolsSettingKey = "features.factoryPresetArchives.enabled";
-constexpr const char* kLegacyAdvancedOptionsSettingKey = "ui.advancedOptionsEnabled";
-constexpr const char* kExportEffectPresetsSettingKey = "factoryPresets.exportIncludesEffectPresets";
+constexpr const char* kFactoryArchiveToolsSettingKey = settings::kFeaturesFactoryPresetArchivesEnabled;
+constexpr const char* kLegacyAdvancedOptionsSettingKey = settings::kUiAdvancedOptionsEnabled;
+constexpr const char* kExportEffectPresetsSettingKey =
+    settings::kFactoryPresetsExportIncludesEffectPresets;
 constexpr std::size_t kMaxArchiveFileNameLength = 120;
 
 using IdMap = std::unordered_map<std::string, std::string>;
@@ -961,7 +963,8 @@ std::string NormaliseLicenceId(std::string value)
 bool IsRedistributableLicence(const std::string& licence)
 {
     const std::string norm = NormaliseLicenceId(licence);
-    return norm == "cc0" || norm == "cc-by" || norm == "cc-by-sa";
+    return std::any_of(licences::kCreativeCommons.begin(), licences::kCreativeCommons.end(),
+                       [&norm](const auto& known) { return known.redistributable && norm == known.id; });
 }
 
 struct RemoteAttribution

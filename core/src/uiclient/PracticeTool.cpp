@@ -1,4 +1,5 @@
 #include "uiclient/PracticeTool.h"
+#include "config/AppConfig.generated.h"
 
 #include "dsp/FiniteCheck.h"
 #include "uiclient/Looper.h"
@@ -1541,7 +1542,7 @@ bool PracticeTool::SaveProject(const std::string& name, bool includePreset)
 
     WriteProjects(projects);
     mSelectedProject = p.id;
-    mCommands.SetSetting("practiceTool.lastProjectId", p.id);
+    mCommands.SetSetting(settings::kPracticeToolLastProjectId, p.id);
     Changed();
     return true;
 }
@@ -1574,7 +1575,7 @@ bool PracticeTool::LoadProject(const std::string& projectId)
 
     if (IsSameTrackPath(Track().filePath, it->filePath))
     {
-        mCommands.SetSetting("practiceTool.lastProjectId", projectId);
+        mCommands.SetSetting(settings::kPracticeToolLastProjectId, projectId);
         ApplyProject(*it);
         Changed();
         return true;
@@ -1586,7 +1587,7 @@ bool PracticeTool::LoadProject(const std::string& projectId)
         return false;
     }
 
-    mCommands.SetSetting("practiceTool.lastProjectId", projectId);
+    mCommands.SetSetting(settings::kPracticeToolLastProjectId, projectId);
     // Applied once the engine reports the track loaded (OnTrack).
     mPendingRecall = *it;
     mCommands.LoadPracticeToolFile(it->filePath);
@@ -1609,7 +1610,7 @@ bool PracticeTool::TryAutoLoadLastProject()
     }
 
     const auto& settings = mClient.State().appSettings;
-    const auto it = settings.find("practiceTool.lastProjectId");
+    const auto it = settings.find(settings::kPracticeToolLastProjectId);
 
     if (it == settings.end() || !it->is_string())
     {
@@ -1680,10 +1681,10 @@ void PracticeTool::DeleteProject(const std::string& projectId)
 
     const auto& settings = mClient.State().appSettings;
 
-    if (const auto lastIt = settings.find("practiceTool.lastProjectId");
+    if (const auto lastIt = settings.find(settings::kPracticeToolLastProjectId);
         lastIt != settings.end() && lastIt->is_string() && lastIt->get<std::string>() == projectId)
     {
-        mCommands.SetSetting("practiceTool.lastProjectId", "");
+        mCommands.SetSetting(settings::kPracticeToolLastProjectId, "");
     }
 
     Changed();

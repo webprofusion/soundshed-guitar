@@ -21,6 +21,7 @@
 
 #include "PluginController.h"
 
+#include "config/AppConfig.generated.h"
 #include "controller/HostStateRelay.h"
 #include "controller/internal/ControllerUtils.h"
 #include "controller/internal/HostedPluginSupport.h"
@@ -374,7 +375,7 @@ void PluginController::HandleSetResourceFavoriteRequest(const nlohmann::json& pa
     }
 
     const bool favorite = payload.value("favorite", true);
-    auto favorites = mAppSettings.value("resources.favorites", nlohmann::json::array());
+    auto favorites = mAppSettings.value(settings::kResourcesFavorites, nlohmann::json::array());
 
     if (!favorites.is_array())
     {
@@ -397,12 +398,12 @@ void PluginController::HandleSetResourceFavoriteRequest(const nlohmann::json& pa
         favorites.erase(it);
     }
 
-    mAppSettings["resources.favorites"] = favorites;
+    mAppSettings[settings::kResourcesFavorites] = favorites;
     SaveAppSettings();
 
     nlohmann::json msg;
     msg["type"] = "appSettingChanged";
-    msg["key"] = "resources.favorites";
+    msg["key"] = settings::kResourcesFavorites;
     msg["value"] = favorites;
     SendMessageToUI(msg.dump());
 }

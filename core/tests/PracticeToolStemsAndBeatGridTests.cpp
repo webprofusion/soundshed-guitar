@@ -259,7 +259,7 @@ void TestFeatureFlagDefaults()
     uiclient::ClientState state;
     Check(uiclient::IsFeatureEnabled(state, uiclient::Feature::PracticeStems),
           "PracticeStems should default to enabled (core feature)");
-    state.appSettings[uiclient::FeatureSettingKey(uiclient::Feature::PracticeStems)] = false;
+    state.appSettings[settings::kFeaturesPracticeStemsEnabled] = false;
     Check(!uiclient::IsFeatureEnabled(state, uiclient::Feature::PracticeStems),
           "PracticeStems should disable when setting is false");
 }

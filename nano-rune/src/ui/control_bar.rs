@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction};
 use crate::model::{LevelReading, TelemetryState};
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
@@ -203,7 +204,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .on_press(|s: &mut AppState| {
             s.controls_collapsed = !s.controls_collapsed;
             let val = s.controls_collapsed;
-            s.proto.set_app_setting(&mut s.client, "ui.controlsCollapsed", json!(val));
+            s.proto.set_app_setting(&mut s.client, app_config::UI_CONTROLS_COLLAPSED, json!(val));
         })
         .help(if s.controls_collapsed { "Show controls" } else { "Hide controls" })
         .child(icon_el(
@@ -4310,7 +4311,7 @@ const OUTPUT_STATUS_AVAILABLE: &[(&str, &str, &str)] = &[
 const OUTPUT_STATUS_DEFAULTS: &[&str] = &["dspLoad", "dspPeak", "latency", "peak", "rms"];
 
 pub fn output_status_shown_items(s: &AppState) -> Vec<String> {
-    if let Some(arr) = s.client.ext.app_settings.get("ui.outputStatus.items").and_then(|v| v.as_array()) {
+    if let Some(arr) = s.client.ext.app_settings.get(app_config::UI_OUTPUT_STATUS_ITEMS).and_then(|v| v.as_array()) {
         let mut out = Vec::new();
         for v in arr {
             if let Some(id) = v.as_str() {
@@ -4429,7 +4430,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                                     if !output_status_shows_loudness(&next) {
                                         s.proto.stop_loudness_watch(1);
                                     }
-                                    s.proto.set_app_setting(&mut s.client, "ui.outputStatus.items", json!(next));
+                                    s.proto.set_app_setting(&mut s.client, app_config::UI_OUTPUT_STATUS_ITEMS, json!(next));
                                 })
                                 .child(icon_el(&s.assets, "ui-close", 8.0, theme.modal_text_muted())),
                         ),
@@ -4496,7 +4497,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                                 if output_status_shows_loudness(&next) {
                                     s.proto.watch_loudness("output", "");
                                 }
-                                s.proto.set_app_setting(&mut s.client, "ui.outputStatus.items", json!(next));
+                                s.proto.set_app_setting(&mut s.client, app_config::UI_OUTPUT_STATUS_ITEMS, json!(next));
                             }
                         }
                     },

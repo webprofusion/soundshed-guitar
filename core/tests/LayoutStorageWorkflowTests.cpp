@@ -167,6 +167,15 @@ class ScopedPlatformRoot
     ScopedPlatformRoot& operator=(const ScopedPlatformRoot&) = delete;
 };
 
+void SetSettingsEnvRoot(const fs::path& root)
+{
+#ifdef _WIN32
+    _putenv_s("APPDATA", root.string().c_str());
+#else
+    setenv("HOME", root.string().c_str(), 1);
+#endif
+}
+
 /// A folder of this process's own under %TEMP%: other test runs clear theirs whenever they start.
 fs::path FreshSandbox(const std::string& leaf)
 {
@@ -1178,6 +1187,33 @@ bool TestDeleteRemovesTheLayoutFromEveryKey()
 
     return true;
 }
+
+/// A layout chosen by a preference rule, as the UIs save one, counts as in use.
+bool TestALayoutARuleChoosesIsInUse()
+{
+    const fs::path sandbox = FreshSandbox("rule-usage");
+    SetSettingsEnvRoot(sandbox);
+    const ScopedPlatformRoot root(sandbox);
+
+    TestHost host(sandbox);
+    guitarfx::PluginController controller(host);
+    controller.HandleUIMessage(
+        nlohmann::json{{"type", "setSetting"},
+                       {"key", "ui.effectLayoutPreferences"},
+                       {"value", {{{"id", "r1"}, {"lookupKey", "fx"}, {"layoutId", "L"}, {"scope", "effectType"}}}}}
+            .dump());
+    controller.HandleUIMessage(R"({"type":"getCollectionUsage"})");
+
+    const auto usage = host.WaitForMessage("collectionUsage");
+
+    if (!usage || !usage->value("layouts", nlohmann::json::object()).contains("L"))
+    {
+        std::cerr << "A layout chosen by a rule is not listed as in use\n";
+        return false;
+    }
+
+    return true;
+}
 } // namespace
 
 bool TestArchiveExportAndImportRoundTrip()
@@ -1269,6 +1305,7 @@ int main()
         {"Image control references are copied on save", TestImageControlReferencesAreCopiedOnSave},
         {"A failed save is reported", TestFailedSaveIsReported},
         {"Delete removes the layout from every key", TestDeleteRemovesTheLayoutFromEveryKey},
+        {"A layout a rule chooses is in use", TestALayoutARuleChoosesIsInUse},
         {"Archive export and import round-trip", TestArchiveExportAndImportRoundTrip},
     };
 

@@ -2,6 +2,7 @@
 // the engine for, and the keyboard's place in the list.
 
 #include "ui/library/ModelsIrsPage.h"
+#include "config/AppConfig.generated.h"
 
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ResourceIndex.h"
@@ -23,7 +24,7 @@ constexpr float kRailWidth = 196.0f;
 constexpr float kRailGap = 14.0f;
 /// Where the page was left, as the web page writes it too: "library:all", "library:favourites",
 /// "library:saved:<name>", "folders:all" or "folders:root:<folder id>".
-constexpr const char* kSourceSetting = "resources.modelsIrs.source";
+constexpr const char* kSourceSetting = guitarfx::settings::kResourcesModelsIrsSource;
 constexpr std::string_view kSavedSourcePrefix = "library:saved:";
 constexpr std::string_view kRootSourcePrefix = "folders:root:";
 } // namespace
@@ -708,8 +709,8 @@ void ModelsIrsPage::OpenFolderMenu(const SavedFolder& folder, el::rect anchor)
                           commands.SetSetting(kRootsSetting, mi::SavedFoldersJson(folders));
 
                           // A slot that opened on it, or was left in it, no longer does.
-                          for (const char* key : {"resources.folderBrowser.defaultLocationByContext",
-                                                  "resources.folderBrowser.lastLocationByContext"})
+                          for (const char* key : {guitarfx::settings::kResourcesFolderBrowserDefaultLocationByContext,
+                                                  guitarfx::settings::kResourcesFolderBrowserLastLocationByContext})
                           {
                               const auto it = s.mState.appSettings.find(key);
 

@@ -14,13 +14,14 @@
 
 import { getAppSetting, updateAppSetting } from "./appSettingsStore.js";
 import { postMessage } from "./bridge.js";
+import { AppSetting, AppSettingDefault, AppSettingRange } from "./generated/appConfig.js";
 
-export const VISUALIZER_BACKGROUND_IMAGE_SETTING = "ui.visualizerBackground.image";
-export const VISUALIZER_BACKGROUND_FADE_SETTING = "ui.visualizerBackground.fade";
+export const VISUALIZER_BACKGROUND_IMAGE_SETTING = AppSetting.uiVisualizerBackgroundImage;
+export const VISUALIZER_BACKGROUND_FADE_SETTING = AppSetting.uiVisualizerBackgroundFade;
 
 /** Percent the picture is veiled by until the player sets it. */
-export const VISUALIZER_BACKGROUND_FADE_DEFAULT = 30;
-export const VISUALIZER_BACKGROUND_FADE_MAX = 90;
+export const VISUALIZER_BACKGROUND_FADE_DEFAULT = AppSettingDefault.uiVisualizerBackgroundFade;
+export const VISUALIZER_BACKGROUND_FADE_MAX = AppSettingRange.uiVisualizerBackgroundFade.max;
 
 const BODY_CLASS = "has-custom-visualizer-bg";
 

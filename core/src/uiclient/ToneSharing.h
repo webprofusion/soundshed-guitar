@@ -12,6 +12,7 @@
  * record of it is the toneSharing.installedPacks setting both UIs share.
  */
 
+#include "config/AppConfig.generated.h"
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -31,13 +32,13 @@ struct ClientState;
 
 namespace guitarfx::uiclient::tones
 {
-inline constexpr const char* kApiBase = "https://api-guitar.soundshed.com/v1";
-inline constexpr const char* kApiOrigin = "https://api-guitar.soundshed.com";
+inline constexpr const char* kApiBase = links::kSoundshedApi;
+inline constexpr const char* kApiOrigin = links::kSoundshedApiOrigin;
 
 /// App settings the web UI's tone sharing panel keeps, read and written the same way here.
-inline constexpr const char* kSessionSettingKey = "toneSharing.sessionId";
-inline constexpr const char* kInstalledSettingKey = "toneSharing.installedPacks";
-inline constexpr const char* kPublishConsentSettingKey = "toneSharing.publishConsent";
+inline constexpr const char* kSessionSettingKey = settings::kToneSharingSessionId;
+inline constexpr const char* kInstalledSettingKey = settings::kToneSharingInstalledPacks;
+inline constexpr const char* kPublishConsentSettingKey = settings::kToneSharingPublishConsent;
 inline constexpr int kPublishConsentVersion = 1;
 
 /// Community presets are listed this many at a time, as the web UI asks for them.
@@ -65,7 +66,7 @@ struct Tone
     std::string creatorAvatarUrl;
     std::string thumbnailUrl; // absolute, or empty
     std::string moderationStatus;
-    std::string sourcePresetId; // local preset id this item was published from, if any
+    std::string sourcePresetId;  // local preset id this item was published from, if any
     std::int64_t downloads = -1; // -1 where the service does not say (packs)
     bool featured = false;
 
@@ -268,9 +269,10 @@ struct PublishedItemMatch
 };
 
 /// The user's item this preset is already published as (itemUpload.ts findPublishedItemForPreset).
-[[nodiscard]] std::optional<PublishedItemMatch> FindPublishedItemForPreset(
-    const std::string& presetId, const std::string& presetName, const std::vector<Tone>& myItems,
-    bool includeRejected = true);
+[[nodiscard]] std::optional<PublishedItemMatch> FindPublishedItemForPreset(const std::string& presetId,
+                                                                           const std::string& presetName,
+                                                                           const std::vector<Tone>& myItems,
+                                                                           bool includeRejected = true);
 
 /// The user's pack with this title, case and surrounding whitespace ignored (packEditor.ts).
 [[nodiscard]] std::optional<Tone> FindPackByTitle(const std::string& title, const std::vector<Tone>& myPacks);

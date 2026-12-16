@@ -1,3 +1,4 @@
+#include "config/AppConfig.generated.h"
 #include "controller/UiBackendService.h"
 
 #include "automation/AutomationSlotTable.h"
@@ -13,9 +14,9 @@ namespace guitarfx
 {
 namespace
 {
-constexpr const char* kPracticeProjectsSettingKey = "practiceTool.projects";
-constexpr const char* kPracticeLoopsSettingKey = "practiceTool.loops";
-constexpr const char* kScaleProgressionsSettingKey = "scaleGuide.progressions";
+constexpr const char* kPracticeProjectsSettingKey = settings::kPracticeToolProjects;
+constexpr const char* kPracticeLoopsSettingKey = settings::kPracticeToolLoops;
+constexpr const char* kScaleProgressionsSettingKey = settings::kScaleGuideProgressions;
 constexpr int kBackendMaxCustomSlots = 16;
 constexpr int kBackendMaxPresetSlots = 16;
 constexpr int kMaxPracticeProjects = 200;

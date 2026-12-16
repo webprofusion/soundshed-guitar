@@ -16,6 +16,11 @@
  *   captureScope   what a capture covers: amp, preamp, poweramp, amp+cab, pedal, outboard, cab, room
  */
 
+import { CREATIVE_COMMONS } from "./generated/appConfig.js";
+import type { LicencePolicy } from "./generated/appConfig.js";
+
+export type { LicencePolicy };
+
 export interface RemoteResourceAttribution {
   provider: string;
   providerKey: string;
@@ -53,19 +58,6 @@ export interface RemoteResourceRef extends RemoteResourceAttribution {
   /** Provider-specific detail its adapter needs to fetch the file again. */
   providerData?: Record<string, string>;
 }
-
-/** What a licence lets us do with a file. */
-export type LicencePolicy = "redistributable" | "redistributable-unmodified" | "noncommercial" | "reference-only";
-
-const CREATIVE_COMMONS: Record<string, { url: string; policy: LicencePolicy }> = {
-  "cc0": { url: "https://creativecommons.org/publicdomain/zero/1.0/", policy: "redistributable" },
-  "cc-by": { url: "https://creativecommons.org/licenses/by/4.0/", policy: "redistributable" },
-  "cc-by-sa": { url: "https://creativecommons.org/licenses/by-sa/4.0/", policy: "redistributable" },
-  "cc-by-nd": { url: "https://creativecommons.org/licenses/by-nd/4.0/", policy: "redistributable-unmodified" },
-  "cc-by-nc": { url: "https://creativecommons.org/licenses/by-nc/4.0/", policy: "noncommercial" },
-  "cc-by-nc-sa": { url: "https://creativecommons.org/licenses/by-nc-sa/4.0/", policy: "noncommercial" },
-  "cc-by-nc-nd": { url: "https://creativecommons.org/licenses/by-nc-nd/4.0/", policy: "noncommercial" },
-};
 
 /** A licence id in its usual spelling ("CC-BY" → "cc-by", "cco" → "cc0"). */
 export function normaliseLicenceId(licence: string | null | undefined): string | null {

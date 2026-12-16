@@ -20,6 +20,7 @@
 
 #include "PluginController.h"
 
+#include "config/AppConfig.generated.h"
 #include "controller/internal/ControllerUtils.h"
 #include "resources/ResourceLibrary.h"
 
@@ -265,7 +266,7 @@ void PluginController::TouchSharedSyncState(const std::vector<std::string>& doma
         payload["domains"].push_back(domain);
     }
 
-    const auto instanceIdIt = mAppSettings.find("app.instanceId");
+    const auto instanceIdIt = mAppSettings.find(settings::kAppInstanceId);
 
     if (instanceIdIt != mAppSettings.end() && instanceIdIt->is_string())
     {

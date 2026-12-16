@@ -5,8 +5,9 @@
 import { getAppSetting, updateAppSetting } from "./appSettingsStore.js";
 import { SHARED_RENDER_SAMPLE_RATES } from "./generated/uiShared.js";
 import type { Preset, RiffEntry, RiffTake } from "./types.js";
+import { AppSetting } from "./generated/appConfig.js";
 
-export const RIFF_USE_PRESET_SETTING_KEY = "riffLibrary.usePresetOnPlayback";
+export const RIFF_USE_PRESET_SETTING_KEY = AppSetting.riffLibraryUsePresetOnPlayback;
 export const MIN_TRIM_SPAN_RATIO = 0.001;
 export const TRIM_NUDGE_STEP_SEC = { fine: 0.01, coarse: 0.1 };
 export const REGION_SEND_DEBOUNCE_MS = 80;

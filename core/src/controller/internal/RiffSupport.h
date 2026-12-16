@@ -8,6 +8,7 @@
  * at playback time. Both directions are here so they cannot disagree.
  */
 
+#include "config/AppConfig.generated.h"
 #include <cstddef>
 #include <filesystem>
 #include <utility>
@@ -16,7 +17,7 @@
 
 namespace guitarfx::controller_detail
 {
-inline constexpr const char* kRiffLibraryPathSettingKey = "riffLibrary.path";
+inline constexpr const char* kRiffLibraryPathSettingKey = settings::kRiffLibraryPath;
 inline constexpr const char* kRiffLibraryDefaultFolder = "riff-library";
 inline constexpr const char* kRiffLibraryDocumentId = "riff-library";
 /// The looper's projects in the riff library, apart from the riff index so its schema is unchanged.

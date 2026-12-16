@@ -6,7 +6,9 @@
  * dragged into the app's import cycle for it. It is a constant; it belongs in
  * a leaf.
  */
-export const API_BASE_URL = "https://api-guitar.soundshed.com/v1";
+import { Links } from "./generated/appConfig.js";
+
+export const API_BASE_URL = Links.soundshedApi;
 
 /** The API base, including the version path segment. */
 export function getApiBaseUrl(): string {

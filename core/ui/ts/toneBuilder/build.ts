@@ -27,9 +27,10 @@ import type {
   ResourceSpec,
   SplitSpec,
 } from "./types.js";
+import { EffectGuids } from "../effectGuids.js";
 
-const SPLITTER_TYPE = "f5f2541b-fcea-4cfd-9e62-eeddf583ef4e";
-const MIXER_TYPE = "d7d1e40f-9c79-4582-9a82-d5fa5bbbfb97";
+const SPLITTER_TYPE = EffectGuids.kSplitter;
+const MIXER_TYPE = EffectGuids.kMixer;
 const SHORT_NAME_MAX = 80;
 
 export class ProposalError extends Error {}

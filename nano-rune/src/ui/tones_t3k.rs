@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
 use crate::model_ext::{Tone3000Creator, Tone3000Tone};
 use crate::theme::{Theme, argb, set_alpha};
@@ -323,7 +324,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                 .radius(5.0)
                 .hover_fill(set_alpha(theme.text(), 0.05))
                 .cursor(Cursor::Pointer)
-                .on_press(|s: &mut AppState| s.proto.open_url("https://www.tone3000.com"))
+                .on_press(|s: &mut AppState| s.proto.open_url(app_config::LINK_TONE3000))
                 .child(text("Powered by Tone3000").font(theme.ui_font(10.0, 600.0)).color(theme.text_muted()))
                 .child(icon_el(&s.assets, "ui-external", 10.0, theme.text_muted())),
         );
@@ -392,7 +393,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
 
     let hero_idx = s.t3k_discover_hero_idx.min(trending.len().saturating_sub(1));
     let hero_tone = &trending[hero_idx];
-    let signed_in = !s.client.ext.setting_str("tone3000.oauthAccessToken", "").is_empty();
+    let signed_in = !s.client.ext.setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "").is_empty();
 
     // Left: Top-10 Popular Captures Chart
     let mut chart_list = col().w_full().gap(2.0);
@@ -1542,7 +1543,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
     let rtype = if is_ir { "ir" } else { "nam" };
     let owned_ids = owned_model_ids(s, tone);
     let lib_status = tone_import_status(s, tone);
-    let signed_in = !s.client.ext.setting_str("tone3000.oauthAccessToken", "").is_empty();
+    let signed_in = !s.client.ext.setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "").is_empty();
     let favorited = s.client.ext.t3k_favorites_ids.contains(&tone.id);
     let hot_rank = s
         .client

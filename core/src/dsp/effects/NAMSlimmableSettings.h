@@ -4,14 +4,16 @@
 #include "NAM/slimmable.h"
 #include "dsp/FiniteCheck.h"
 
+#include "config/AppConfig.generated.h"
+
 #include <algorithm>
 #include <cmath>
 
 namespace guitarfx
 {
-constexpr double kNamSlimmableSizeDefault = 1.0;
-constexpr double kNamSlimmableSizeMin = 0.0;
-constexpr double kNamSlimmableSizeMax = 1.0;
+constexpr double kNamSlimmableSizeDefault = settings::kAudioNamSlimmableSizeDefault;
+constexpr double kNamSlimmableSizeMin = settings::kAudioNamSlimmableSizeMin;
+constexpr double kNamSlimmableSizeMax = settings::kAudioNamSlimmableSizeMax;
 
 inline double SanitizeNamSlimmableSize(double value)
 {

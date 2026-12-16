@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem, PendingPresetAction};
 use crate::model::{GUID_MIXER, INPUT_NODE_ID, OUTPUT_NODE_ID, is_splitter_type};
 use crate::model_ext::{EffectPadAssignment, SetlistBank};
@@ -26,7 +27,7 @@ fn persist_effect_assignments(s: &mut AppState) {
     }
     s.proto.set_app_setting(
         &mut s.client,
-        "performancePads.assignments",
+        app_config::PERFORMANCE_PADS_ASSIGNMENTS,
         serde_json::Value::Object(map),
     );
 }
@@ -71,7 +72,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         |s, i| {
             let cnt = [4usize, 6, 8][i];
             s.client.ext.setlists.pad_count = cnt;
-            s.proto.set_app_setting(&mut s.client, "performancePads.padCount", json!(cnt));
+            s.proto.set_app_setting(&mut s.client, app_config::PERFORMANCE_PADS_PAD_COUNT, json!(cnt));
         },
     );
     let header = if builder {
@@ -166,7 +167,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     s.client.ext.setlists.effects_mode = fx;
-                    s.proto.set_app_setting(&mut s.client, "performancePads.mode", json!(if fx { "effects" } else { "setlist" }));
+                    s.proto.set_app_setting(&mut s.client, app_config::PERFORMANCE_PADS_MODE, json!(if fx { "effects" } else { "setlist" }));
                 })
                 .child(text(label).font(theme.ui_font(11.0, 700.0)).color(if active { theme.on_accent() } else { theme.text() }))
         };

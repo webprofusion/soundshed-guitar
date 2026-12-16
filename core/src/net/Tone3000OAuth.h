@@ -18,6 +18,7 @@
  * PKCE code_verifier stays on the client, so the Soundshed API never handles Tone3000 tokens.
  */
 
+#include "config/AppConfig.generated.h"
 #include "net/Http.h"
 
 #include <cstdint>
@@ -27,8 +28,8 @@
 
 namespace guitarfx::net
 {
-inline constexpr const char* kTone3000DefaultOrigin = "https://www.tone3000.com";
-inline constexpr const char* kSoundshedTone3000OAuthRelayBase = "https://api-guitar.soundshed.com/v1/tone3000/oauth";
+inline constexpr const char* kTone3000DefaultOrigin = links::kTone3000;
+inline constexpr const char* kSoundshedTone3000OAuthRelayBase = links::kSoundshedTone3000OAuth;
 
 struct Tone3000Pkce
 {
@@ -131,8 +132,7 @@ struct Tone3000TokenResult
 
 /// Builds the form-encoded POST body for grant_type=authorization_code.
 [[nodiscard]] std::string BuildTone3000TokenExchangeBody(std::string_view clientId, std::string_view code,
-                                                         std::string_view codeVerifier,
-                                                         std::string_view redirectUri);
+                                                         std::string_view codeVerifier, std::string_view redirectUri);
 
 /// Builds the form-encoded POST body for grant_type=refresh_token.
 [[nodiscard]] std::string BuildTone3000TokenRefreshBody(std::string_view clientId, std::string_view refreshToken);

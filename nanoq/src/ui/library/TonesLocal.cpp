@@ -9,6 +9,7 @@
 // for the keyboard. The page stays where it is: loading is heard, not a trip to the chain. A card
 // can be dragged too, onto the setlist builder down the right (TonesSetlist.cpp) or a folder.
 
+#include "config/AppConfig.generated.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
@@ -692,11 +693,9 @@ Ptr Shell::BuildTonesLocal()
         };
         return b;
     };
-    Ptr sourceGroup = FixedWidth(
-        134.0f,
-        Row({sourceBtn("All", 34.0f, PresetSourceFilter::All), HGap(2),
-             sourceBtn("User", 42.0f, PresetSourceFilter::User), HGap(2),
-             sourceBtn("Factory", 54.0f, PresetSourceFilter::Factory)}));
+    Ptr sourceGroup = FixedWidth(134.0f, Row({sourceBtn("All", 34.0f, PresetSourceFilter::All), HGap(2),
+                                              sourceBtn("User", 42.0f, PresetSourceFilter::User), HGap(2),
+                                              sourceBtn("Factory", 54.0f, PresetSourceFilter::Factory)}));
     toolbarItems.push_back({std::move(sourceGroup), 134.0f});
 
     if (!tags.empty())
@@ -752,7 +751,7 @@ Ptr Shell::BuildTonesLocal()
     setlistToggle->Size(74, 30).Label("Setlist", 11.0f).Lit(setlistShown);
     setlistToggle->AccessName("Setlist builder");
     setlistToggle->onClick = [this, setlistShown] {
-        mSession.Commands().SetSetting("tones.local.setlistPanel", !setlistShown);
+        mSession.Commands().SetSetting(guitarfx::settings::kTonesLocalSetlistPanel, !setlistShown);
         Mark(kPage);
     };
     toolbarItems.push_back({std::move(setlistToggle), 74.0f});

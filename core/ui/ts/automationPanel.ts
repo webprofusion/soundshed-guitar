@@ -25,6 +25,7 @@ import {
 } from "./midiMapping.js";
 import { escapeHtml } from "./utils.js";
 import { syncSetlistMidiOutControls, wireSetlistMidiOutControls } from "./midiSetlistOut.js";
+import { AppSetting } from "./generated/appConfig.js";
 
 let modalInitialized = false;
 let pendingLearnSlotId: string | null = null;
@@ -38,7 +39,7 @@ const MAX_LOG_ENTRIES = 500;
  * App-settings key for sending the active preset's name to the MIDI controller's
  * display as SysEx (the engine's ControllerDisplayFeed). Absent means on.
  */
-const CONTROLLER_DISPLAY_PRESET_NAME_SETTING = "midi.controllerDisplay.presetName";
+const CONTROLLER_DISPLAY_PRESET_NAME_SETTING = AppSetting.midiControllerDisplayPresetName;
 
 /**
  * `event.key` for the spacebar. Space is never claimed as a mapping: it is the

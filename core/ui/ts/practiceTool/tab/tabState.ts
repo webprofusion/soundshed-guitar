@@ -16,8 +16,9 @@ import { updateAppSetting } from "../../appSettingsStore.js";
 import { uiState } from "../../state.js";
 import type { AppSettingValue, PracticeToolTabBinding, PracticeToolYouTubeReference } from "../../types.js";
 import { sanitizeSyncPoints } from "./syncPoints.js";
+import { AppSetting } from "../../generated/appConfig.js";
 
-const TABS_SETTING_KEY = "practiceTool.tabs";
+const TABS_SETTING_KEY = AppSetting.practiceToolTabs;
 /** Oldest entries go first once the autosave holds this many references. */
 const MAX_REMEMBERED_REFERENCES = 300;
 

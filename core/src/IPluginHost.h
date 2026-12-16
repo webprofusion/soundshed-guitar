@@ -15,6 +15,7 @@
  * so they never reference host-framework types directly.
  */
 
+#include "config/AppConfig.generated.h"
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -26,11 +27,11 @@ namespace guitarfx
 /// true for the native UI (Nano Q's, drawn with Elements), false or missing for the WebView. Both
 /// UIs write it with "setSetting"; the host reads it when it next builds an editor. Ignored where
 /// the host builds only the native UI (NativeEditorOnly: Linux, and Nano-only Windows installs).
-inline constexpr const char* kNativeEditorSettingKey = "ui.nativeEditor";
+inline constexpr const char* kNativeEditorSettingKey = settings::kUiNativeEditor;
 
 /// Experimental setting: when kNativeEditorSettingKey is true, launch the Rust + Rune native UI
 /// (`RuneUiEditor`) instead of the C++ Nano Q (Elements) UI while keeping audio inside JUCE.
-inline constexpr const char* kRuneNativeEditorSettingKey = "ui.runeNativeEditor";
+inline constexpr const char* kRuneNativeEditorSettingKey = settings::kUiRuneNativeEditor;
 
 /// Categories for file browse dialogs.
 enum class BrowseFileType

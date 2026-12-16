@@ -8,12 +8,13 @@
 
 import { updateAppSetting } from "../appSettingsStore.js";
 import { storageKeys, toneSharingState } from "./state.js";
+import { Links } from "../generated/appConfig.js";
 
 export function getApiOrigin(): string {
   try {
     return new URL(toneSharingState.apiBase).origin;
   } catch {
-    return "https://api-guitar.soundshed.com";
+    return Links.soundshedApiOrigin;
   }
 }
 

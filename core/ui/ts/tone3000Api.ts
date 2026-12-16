@@ -1,9 +1,10 @@
 import type { Tone3000Architecture, Tone3000Model, Tone3000Tone, Tone3000UsersSort } from "./tone3000ApiTypes.js";
 import { uiState } from "./state.js";
+import { AppSetting, Links } from "./generated/appConfig.js";
 
-export const TONE3000_OFFICIAL_API_BASE = "https://www.tone3000.com/api/v1";
-export const SOUNDSHED_TONE3000_PROXY_API_BASE = "https://api-guitar.soundshed.com/v1/resourcesearch";
-const TONE3000_PROXY_API_BASE_SETTING = "tone3000.proxyApiBaseUrl";
+export const TONE3000_OFFICIAL_API_BASE = Links.tone3000Api;
+export const SOUNDSHED_TONE3000_PROXY_API_BASE = Links.soundshedTone3000Proxy;
+const TONE3000_PROXY_API_BASE_SETTING = AppSetting.tone3000ProxyApiBaseUrl;
 
 export type Tone3000ApiMode = "official" | "proxy";
 

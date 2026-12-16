@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::app_config;
 use crate::bridge::EngineTransport;
 use crate::model::*;
 use crate::protocol_ext;
@@ -485,8 +486,8 @@ impl ProtocolClient {
             }
             "runeHttpResponse" => {
                 if let Some(new_sid) = m.get("sessionId").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
-                    if state.ext.setting_str("toneSharing.sessionId", "") != new_sid {
-                        self.set_app_setting(state, "toneSharing.sessionId", json!(new_sid));
+                    if state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "") != new_sid {
+                        self.set_app_setting(state, app_config::TONE_SHARING_SESSION_ID, json!(new_sid));
                     }
                 }
                 let changed = protocol_ext::apply_extended_message(msg_type, m, state);
@@ -608,7 +609,7 @@ impl ProtocolClient {
             if let Some(theme) = settings.get("theme").and_then(|v| v.as_str()) {
                 state.theme = normalize_theme(theme);
             }
-            if let Some(density) = settings.get("ui.density").and_then(|v| v.as_str()) {
+            if let Some(density) = settings.get(app_config::UI_DENSITY).and_then(|v| v.as_str()) {
                 state.density = match density {
                     "full" => DensityMode::Full,
                     "compact" => DensityMode::Compact,

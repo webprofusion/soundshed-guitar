@@ -11,6 +11,7 @@
  * flagged, so it can be pointed at again.
  */
 
+#include "config/AppConfig.generated.h"
 #include "uiclient/ClientState.h"
 
 #include <string>
@@ -194,7 +195,7 @@ struct TagSuggestionSubject
 
 // ── Saved filters (the web UI's tonesPanel/savedFilters.ts) ──────────────────────────────────────
 /// The app setting both UIs keep them in: an array of flat objects, a Filter's fields and a name.
-inline constexpr const char* kSavedFiltersSetting = "resources.savedFilters";
+inline constexpr const char* kSavedFiltersSetting = settings::kResourcesSavedFilters;
 inline constexpr std::size_t kMaxSavedFilters = 24;
 inline constexpr std::size_t kMaxSavedFilterName = 40;
 

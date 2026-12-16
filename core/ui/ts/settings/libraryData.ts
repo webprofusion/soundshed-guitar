@@ -7,6 +7,7 @@ import { getAudioFxLibrary, getIrLibrary } from "../dataLibraries.js";
 import { uiState } from "../state.js";
 import type { LibraryResource } from "../types.js";
 import { escapeHtml } from "../utils.js";
+import { Links } from "../generated/appConfig.js";
 
 export type LibraryItem = {
   type: string;
@@ -341,7 +342,7 @@ export function buildMetadataBadges(metadata?: Record<string, string>): string {
   if (modelName) badges.push(`<span>model: ${escapeHtml(modelName)}</span>`);
   if (entryName) badges.push(`<span>file: ${escapeHtml(entryName)}</span>`);
   if (authorUsername) badges.push(`<span>by: ${escapeHtml(authorUsername)}</span>`);
-  const safeTone3000Url = sourceUrl?.startsWith("https://www.tone3000.com/") ? sourceUrl : null;
+  const safeTone3000Url = sourceUrl?.startsWith(`${Links.tone3000}/`) ? sourceUrl : null;
   if (safeTone3000Url) badges.push(`<a href="${escapeHtml(safeTone3000Url)}" target="_blank" rel="noopener noreferrer">↗ tone3000</a>`);
 
   return badges.join("");

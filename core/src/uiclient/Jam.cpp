@@ -211,7 +211,8 @@ std::string DecodeYouTubeText(const std::string& value)
 
 std::string SearchUrl(const std::string& normalizedQuery, const std::string& apiKey)
 {
-    return "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoSyndicated=true&maxResults=" +
+    return std::string(links::kYoutubeSearchApi) +
+           "?part=snippet&type=video&videoEmbeddable=true&videoSyndicated=true&maxResults=" +
            std::to_string(kSearchMaxResults) + "&q=" + tones::EncodeQueryValue(normalizedQuery) +
            "&key=" + tones::EncodeQueryValue(apiKey);
 }
@@ -424,12 +425,12 @@ nlohmann::json SearchCacheJson(const std::string& query, const std::vector<Video
 
 std::string EmbedUrl(const std::string& videoId)
 {
-    return "https://api-guitar.soundshed.com/v1/embed/youtube?v=" + tones::EncodeQueryValue(videoId);
+    return std::string(links::kYoutubeEmbed) + "?v=" + tones::EncodeQueryValue(videoId);
 }
 
 std::string WatchUrl(const std::string& videoId)
 {
-    return "https://www.youtube.com/watch?v=" + tones::EncodeQueryValue(videoId);
+    return std::string(links::kYoutubeWatch) + "?v=" + tones::EncodeQueryValue(videoId);
 }
 
 bool StaysInWebView(const std::string& url)
@@ -439,7 +440,7 @@ bool StaysInWebView(const std::string& url)
 
     // The player's wrapper page (juce/source/PluginEditor.cpp keeps it in the web view for the
     // same reason).
-    if (starts("https://api-guitar.soundshed.com/") && lower.find("/embed/") != std::string::npos)
+    if (starts((std::string(links::kSoundshedApiOrigin) + "/").c_str()) && lower.find("/embed/") != std::string::npos)
     {
         return true;
     }
