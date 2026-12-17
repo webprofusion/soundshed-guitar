@@ -86,6 +86,7 @@ std::unique_ptr<looper_render::Graphs> PluginController::BuildLooperRenderGraphs
     graphs->presetName = preset ? preset->name : (mActivePreset ? mActivePreset->name : std::string{});
     graphs->slotGainLeft = job->slotGainLeft;
     graphs->slotGainRight = job->slotGainRight;
+    graphs->sampleRate = job->sampleRate;
     return graphs;
 }
 } // namespace guitarfx

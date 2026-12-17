@@ -92,6 +92,7 @@ set(TEST_SOURCES
     LooperServiceTests.cpp
     LooperProjectTests.cpp
     LooperRetoneTests.cpp
+    LooperExportTests.cpp
     LooperClickTests.cpp
     MixerLooperTests.cpp
     PracticeToolCrossfadeTests.cpp

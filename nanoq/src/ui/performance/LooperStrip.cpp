@@ -149,6 +149,13 @@ std::string Seconds(double seconds)
     return text;
 }
 
+/// The tempo the loop plays at, or the metronome's before there is one.
+std::string TempoText(const guitarfx::uiclient::ClientState& state)
+{
+    const double bpm = state.looper.tempoBpm > 0.0 ? state.looper.tempoBpm : state.metronome.bpm;
+    return Tr("common.bpm", {{"tempo", static_cast<int>(std::lround(bpm))}});
+}
+
 std::string Trimmed(const std::string& text)
 {
     const auto first = text.find_first_not_of(" \t");
@@ -389,9 +396,7 @@ Ptr Shell::BuildLooperStrip()
         }
 
         // The tempo the loop plays at; locked while a Bars loop holds it.
-        char bpm[24];
-        std::snprintf(bpm, sizeof(bpm), "%.0f BPM", l.tempoBpm > 0.0 ? l.tempoBpm : mState.metronome.bpm);
-        auto tempo = segment(bpm, l.tempoLocked, [this] { OpenMetronome(); });
+        auto tempo = segment(TempoText(mState).c_str(), l.tempoLocked, [this] { OpenMetronome(); });
         tempo->MinWidth(70);
         tempo->Tooltip(l.tempoLocked ? Tr("looper.tempoLockedToTheLoop") : Tr("looper.openTheMetronome"));
         row.insert(row.end(), {HGap(8), tempo, HGap(8)});
@@ -496,7 +501,7 @@ void Shell::SyncLooperLive()
         mLooperMain->FillColour(LooperDisplayFace::kRec);
     }
 
-    mLooperStatus->Set(guitarfx::uiclient::LooperStatusLabel(l.state));
+    mLooperStatus->Set(guitarfx::uiclient::LooperStatusText(l));
     mLooperFace->Set(l.lengthSec > 0.0 ? static_cast<float>(position / l.lengthSec) : 0.0f,
                      l.state == "countIn" ? l.countInBeatsLeft : 0);
 
@@ -737,14 +742,12 @@ Ptr Shell::BuildLooperLayers()
                 title->AccessName(Tr("looper.layerName"));
                 const bool retoning = layer.retoneProgress >= 0.0;
                 const bool reamped = layer.wetSource == "reamp";
-                char retone[48];
-                std::snprintf(retone, sizeof(retone), "Re-amping %d%%",
-                              static_cast<int>(std::lround(layer.retoneProgress * 100.0)));
-                auto tone =
-                    button(retoning ? std::string(retone)
-                                    : (layer.presetName.empty() ? std::string(Tr("common.tone")) : layer.presetName) +
-                                          (layer.toneChanged ? " \xE2\x80\xA2" : "") + " \xE2\x86\xBB",
-                           [this, id] { mSession.Commands().RetoneLooperLayers({id}); });
+                auto tone = button(
+                    retoning ? Tr("looper.reAmping",
+                                  {{"retoneProgress", static_cast<int>(std::lround(layer.retoneProgress * 100.0))}})
+                             : (layer.presetName.empty() ? std::string(Tr("common.tone")) : layer.presetName) +
+                                   (layer.toneChanged ? " \xE2\x80\xA2" : "") + " \xE2\x86\xBB",
+                    [this, id] { mSession.Commands().RetoneLooperLayers({id}); });
                 tone->Flexible(true).MinWidth(80).Selected(reamped).Enabled(!layer.recording && !retoning);
                 tone->Tooltip(reamped ? Tr("looper.reAmpedThroughThisPreset")
                                       : Tr("looper.playedThroughThisPresetClick"));
@@ -979,7 +982,8 @@ void Shell::OpenLooperLoops()
 
     auto rebuild = [this, body, signature] {
         const auto& l = mState.looper;
-        std::string s = std::string(l.recoverable ? "R" : "-") + (l.dirty ? "d" : "") + l.projectId;
+        std::string s =
+            std::string(l.recoverable ? "R" : "-") + (l.dirty ? "d" : "") + (l.layerCount > 0 ? "l" : "") + l.projectId;
 
         for (const auto& p : l.projects)
         {
@@ -1027,6 +1031,25 @@ void Shell::OpenLooperLoops()
             rows.push_back(VGap(8));
         }
 
+        // The loop as files: its mix, once round or a few times, or each layer.
+        rows.push_back(heading(TrUpper("looper.exportThisLoop")));
+        const auto exportButton = [&](const std::string& text, const std::string& tip, const char* as, int repeats) {
+            auto b = button(text, [this, as, repeats] {
+                CloseOverlay();
+                mSession.Commands().ExportLooperProject(as, repeats);
+            });
+            b->Enabled(l.layerCount > 0);
+            b->Tooltip(tip);
+            return b;
+        };
+        const int times = shared::kLooperExportRepeats;
+        rows.push_back(FixedHeight(
+            36, Row({exportButton(Tr("looper.exportMix"), Tr("looper.exportMixTip"), "mix", 1), HGap(4),
+                     exportButton(Tr("looper.exportMixTimes", {{"count", times}}),
+                                  Tr("looper.exportMixTimesTip", {{"count", times}}), "mix", times),
+                     HGap(4), exportButton(Tr("looper.exportEachLayer"), Tr("looper.exportEachLayerTip"), "stems", 1),
+                     Stretch()})));
+        rows.push_back(VGap(8));
         rows.push_back(heading(TrUpper("looper.savedLoops")));
 
         if (l.projects.empty())
@@ -1137,8 +1160,9 @@ void Shell::OpenLooperLoops()
 
     // Up to half the window, as the web's max-height: 50vh, the rest scrolled.
     const auto& l = mState.looper;
-    const float listed = (l.recoverable ? 66.0f : 0.0f) + 24.0f + std::max<float>(1.0f, l.projects.size()) * 34.0f +
-                         32.0f + std::max<float>(1.0f, mState.riffs.riffs.size()) * 32.0f + 20.0f;
+    const float listed = (l.recoverable ? 66.0f : 0.0f) + 68.0f + 24.0f +
+                         std::max<float>(1.0f, l.projects.size()) * 34.0f + 32.0f +
+                         std::max<float>(1.0f, mState.riffs.riffs.size()) * 32.0f + 20.0f;
     ShowLooperMenu(1, body, mLooperLoopsRect, 440.0f, std::clamp(listed, 180.0f, std::floor(ViewSize().y * 0.5f)));
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Looper, rebuild));
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Riffs, rebuild));
@@ -1237,10 +1261,7 @@ void Shell::OpenLooperOptions()
         page.push_back(FixedHeight(40, Row({label(Tr("common.tempo")), tempoBtn, Stretch()})));
         syncs.push_back([this, tempoBtn] {
             const auto& l = mState.looper;
-            char bpm[32];
-            std::snprintf(bpm, sizeof(bpm), "%.0f BPM%s", l.tempoBpm > 0.0 ? l.tempoBpm : mState.metronome.bpm,
-                          l.tempoLocked ? " (locked)" : "");
-            tempoBtn->Set(bpm).Selected(l.tempoLocked);
+            tempoBtn->Set(TempoText(mState)).Selected(l.tempoLocked);
             tempoBtn->Tooltip(l.tempoLocked ? Tr("looper.tempoLockedToTheLoop") : Tr("looper.openTheMetronome"));
         });
     }
@@ -1260,8 +1281,9 @@ void Shell::OpenLooperOptions()
             off->Selected(!mState.looper.click);
         });
     }
-    choice(Tr("common.countIn"), {{Tr("common.none"), 0}, {"1 bar", 1}, {"2 bars", 2}}, "countInBars",
-           [s] { return nlohmann::json(s().countInBars); });
+    choice(Tr("common.countIn"),
+           {{Tr("common.none"), 0}, {Tr("looper.bars", {{"count", 1}}), 1}, {Tr("looper.bars", {{"count", 2}}), 2}},
+           "countInBars", [s] { return nlohmann::json(s().countInBars); });
     {
         // A tick box, as the web's.
         auto box = std::make_shared<CheckBox>(mTheme, Tr("looper.clickWhileRecording2"), 12.0f);
@@ -1353,9 +1375,8 @@ void Shell::OpenLooperOptions()
         char text[48];
         std::snprintf(text, sizeof(text), "%+.0f ms", mState.looper.settings.alignOffsetMs);
         offset->Set(text);
-        std::snprintf(text, sizeof(text), "%.0f / %d MB in use", mState.looper.memoryMb,
-                      mState.looper.settings.memoryBudgetMb);
-        memory->Set(text);
+        memory->Set(Tr("looper.mbInUse", {{"memoryMb", static_cast<int>(std::lround(mState.looper.memoryMb))},
+                                          {"memoryBudgetMb", mState.looper.settings.memoryBudgetMb}}));
     });
 
     // Tall enough for every row; a shorter window scrolls it (with scrollbar gutter).

@@ -675,7 +675,8 @@ pub struct LooperLayer {
     pub recording: bool,
     pub tone_changed: bool,
     pub is_reamped: bool,
-    pub retone_progress: f64,
+    /// A re-tone in progress, 0..1.
+    pub retone_progress: Option<f64>,
     pub peaks: Vec<f32>,
 }
 
@@ -685,11 +686,15 @@ pub struct LooperProjectSummary {
     pub title: String,
     pub layer_count: usize,
     pub length_sec: f64,
+    pub bars: i32,
 }
 
 #[derive(Clone, Debug)]
 pub struct LooperState {
+    /// A looperState has arrived: until then the rest is a guess.
+    pub known: bool,
     pub available: bool,
+    /// The engine's `enabled` setting, which follows the feature flag (AppState::sync_looper_enabled).
     pub enabled: bool,
     pub state: String, // "empty"|"armed"|"countIn"|"recording"|"playing"|"overdubbing"|"stopped"
     pub playing: bool,
@@ -707,7 +712,11 @@ pub struct LooperState {
     pub tempo_bpm: f64,
     pub click: bool,
     pub bars: i32,
+    /// The length of the loop there is, 0 for a free one; `bars` is the setting for the next.
+    pub loop_bars: i32,
     pub bar_index: i32,
+    /// How far a riff on its way in as a layer has been rendered, 0..1 (the first, when several are).
+    pub adding_riff_progress: Option<f64>,
     pub count_in_beats_left: i32,
     pub start_mode: String,  // "press" | "armed"
     pub length_mode: String, // "free" | "bars"
@@ -731,6 +740,7 @@ pub struct LooperState {
 impl Default for LooperState {
     fn default() -> Self {
         Self {
+            known: false,
             available: true,
             enabled: false,
             state: "empty".to_string(),
@@ -749,7 +759,9 @@ impl Default for LooperState {
             tempo_bpm: 0.0,
             click: false,
             bars: 4,
+            loop_bars: 0,
             bar_index: 0,
+            adding_riff_progress: None,
             count_in_beats_left: 0,
             start_mode: "press".to_string(),
             length_mode: "free".to_string(),
@@ -761,7 +773,7 @@ impl Default for LooperState {
             max_seconds: 120.0,
             align_offset_ms: 0.0,
             project_id: String::new(),
-            project_title: tr("common.untitledLoop").to_string(),
+            project_title: String::new(),
             dirty: false,
             recoverable: false,
             notice: String::new(),

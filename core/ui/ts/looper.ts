@@ -14,6 +14,7 @@ import {
   sendDeleteLooperProject,
   sendDismissLooperRecovery,
   sendExportLooperLayer,
+  sendExportLooperProject,
   sendLoadLooperProject,
   sendLooperCommand,
   sendLooperLayer,
@@ -64,7 +65,7 @@ function shapeKey(): string {
     return "";
   }
 
-  const { positionSec: _p, armWaitingSec: _a, recordedSec: _r, barIndex: _b, memoryMb: _m, notice: _n, settings, ...shape } = status;
+  const { positionSec: _p, armWaitingSec: _a, recordedSec: _r, barIndex: _b, memoryMb: _m, addingRiffProgress: _ar, notice: _n, settings, ...shape } = status;
   const { level: _lvl, armThresholdDb: _thr, ...settingsShape } = settings;
   const layers = getLooperLayers().map((l) => [l.id, l.title, l.muted, l.solo, l.recording, l.presetName, l.toneChanged, l.wetSource, l.canRevert, l.retoneProgress]);
   const projects = getLooperProjects().map((p) => [p.id, p.title, p.layerCount]);
@@ -202,6 +203,12 @@ function closeOpenDetails(): boolean {
   return closed;
 }
 
+/** The Loops menu's work is done: the strip has what comes next to show. */
+function closeLoopsMenu(): void {
+  closeOpenDetails();
+  setMoreOpen(false);
+}
+
 /** A tap anywhere outside the compact sheet or open popovers closes them. */
 function closeMoreOnOutsideClick(event: MouseEvent): void {
   if (!strip) {
@@ -301,6 +308,15 @@ function handleClick(event: MouseEvent): void {
 
   if (riffTake) {
     sendAddRiffAsLooperLayer(riffTake);
+    closeLoopsMenu();
+    return;
+  }
+
+  const exportButton = target.closest<HTMLElement>("[data-looper-export]");
+
+  if (exportButton) {
+    sendExportLooperProject(exportButton.dataset.looperExport === "stems" ? "stems" : "mix", Number(exportButton.dataset.repeats ?? 1));
+    closeLoopsMenu();
     return;
   }
 

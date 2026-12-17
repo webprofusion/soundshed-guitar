@@ -54,6 +54,14 @@ recommended.
   undoable layer. `LooperRetoneTests`: a re-amp through the same rig matches the live take
   (correlation over 0.99, level within 0.5 dB), revert, and a riff added as a layer.
 
+- **Exporting the loop, and faster riffs** (2026-12-17). `exportLooperProject` writes the mix as it
+  is heard, 1 to 16 times round, or every layer (`LooperServiceExport.cpp`, `LooperExportTests`).
+  A riff added to the loop was slow because its mono DI was rendered in stereo, twice over in full.
+  Now a mono DI runs the rig in mono, and the second pass stops once it has repeated the first for
+  2.5 s. A 4 s riff takes 0.24 s (was 0.65 s) and a 30 s one 0.88 s (was 3.78 s), through a NAM rig.
+  `looperState.addingRiffs` carries the progress. Riffs land one at a time, and one rendered for a
+  loop that has since changed length is rendered again to fit.
+
 - **The loop's click** (after Phase 5, at Chris's request). The metronome follows a loop with a
   length: silent while it is stopped, restarted on the loop's place in the bar when it plays, put
   back on it at every wrap, and kept there block by block (so switching it on or retiming it

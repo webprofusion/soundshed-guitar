@@ -95,6 +95,15 @@ void UiClient::RegisterLooperHandlers()
         l.dirty = m.value("dirty", false);
         l.recoverable = m.value("recoverable", false);
 
+        l.addingRiffs = 0;
+        l.addingRiffProgress = 0.0;
+
+        if (const auto adding = m.find("addingRiffs"); adding != m.end() && adding->is_array() && !adding->empty())
+        {
+            l.addingRiffs = static_cast<int>(adding->size());
+            l.addingRiffProgress = adding->front().is_object() ? adding->front().value("progress", 0.0) : 0.0;
+        }
+
         // An emptied loop has no waveform left to show, and only a take in progress has a live one.
         if (l.state == "empty" && l.lengthSec <= 0.0)
         {
@@ -117,7 +126,8 @@ void UiClient::RegisterLooperHandlers()
         {
             const auto known = LooperNoticeText(notice);
             const std::string text = !known.empty() ? std::string(known) : notice;
-            PostNotification({notice == "exported" ? Notification::Kind::Info : Notification::Kind::Error, text,
+            const bool good = notice == "exported" || notice == "projectExported" || notice == "layersExported";
+            PostNotification({good ? Notification::Kind::Info : Notification::Kind::Error, text,
                               m.value("noticeDetail", std::string{})});
         }
 
@@ -308,6 +318,11 @@ void UiCommands::RetoneLooperLayers(const std::vector<std::string>& layerIds, bo
 void UiCommands::ExportLooperLayer(const std::string& layerId, const std::string& as)
 {
     mClient.Send("exportLooperLayer", {{"layerId", layerId}, {"as", as}});
+}
+
+void UiCommands::ExportLooperProject(const std::string& as, int repeats)
+{
+    mClient.Send("exportLooperProject", {{"as", as}, {"repeats", repeats}});
 }
 
 void UiCommands::GetLooperState()

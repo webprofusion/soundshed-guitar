@@ -476,7 +476,8 @@ starts again in time with it, and whether it is on is saved with the loop. An Ar
 click starts on the beat nearest the first note. Each layer keeps its DI and the tone it was played with; a layer can be
 re-amped later through another preset, offline, and put back. Loops are saved as looper projects
 in the riff library, an unsaved one is recovered after a crash, a layer exports as a riff or a WAV,
-and a riff comes in as a layer. docs/plans/looper.md is the design.
+and a riff comes in as a layer. The loop itself exports as WAV files: its mix, once or four times
+round, or each layer. docs/plans/looper.md is the design.
 
 ### Riff Library
 

@@ -65,6 +65,8 @@ export interface LooperStatus {
   dirty: boolean;
   /** The last session ended with an unsaved loop, which can be recovered. */
   recoverable: boolean;
+  /** How far a riff on its way in as a layer has been rendered, 0..1 (the first, when several are). */
+  addingRiffProgress?: number;
 }
 
 export interface LooperProject {
@@ -166,6 +168,11 @@ export function parseLooperSettings(value: unknown): LooperSettings {
   };
 }
 
+function parseAddingRiff(value: unknown): number | undefined {
+  const first = Array.isArray(value) ? (value[0] as Record<string, unknown> | undefined) : undefined;
+  return first ? num(first.progress, 0) : undefined;
+}
+
 export function parseLooperStatus(payload: Record<string, unknown>): LooperStatus {
   const state = STATE_NAMES.includes(payload.state as LooperStateName) ? (payload.state as LooperStateName) : "empty";
   return {
@@ -194,6 +201,7 @@ export function parseLooperStatus(payload: Record<string, unknown>): LooperStatu
     projectTitle: str(payload.projectTitle),
     dirty: bool(payload.dirty),
     recoverable: bool(payload.recoverable),
+    addingRiffProgress: parseAddingRiff(payload.addingRiffs),
     notice: typeof payload.notice === "string" ? payload.notice : undefined,
   };
 }

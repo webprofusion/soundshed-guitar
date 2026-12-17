@@ -56,7 +56,7 @@ The declarative-template variant (`nano-ssui/`: `.ssui.xml` templates compiled t
 
 ## Different on purpose
 
-- **Header wordmark and search icon** (Rune only): Rune has no browser chrome, and the search opens the command palette (Ctrl+K), which the WebView reaches by keyboard only.
+- **Header wordmark and search icon** (Rune only): Rune has no browser chrome, and the search opens the command palette (Ctrl+K), which the WebView does not have.
 - **Fretboard colours follow the theme** rather than the WebView's fixed dark wood, so they stay readable in Light and Studio themes.
 - **Listen in the Scale Guide header**, and the chord wheel in the summary while listening: Rune's listen toggle has no WebView equivalent to copy. The WebView marks heard notes on its own.
 - **Global EQ "Reset Flat"** (Rune only): a convenience the WebView lacks, and harmless.

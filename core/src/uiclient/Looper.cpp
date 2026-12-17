@@ -65,6 +65,17 @@ std::string LooperStatusLabel(const std::string& state)
     return it != kLabels.end() ? it->second : std::string(Tr("common.ready"));
 }
 
+std::string LooperStatusText(const LooperState& looper)
+{
+    if (looper.addingRiffs > 0 && !LooperTaking(looper.state))
+    {
+        return Tr("looper.addingRiff",
+                  {{"progress", static_cast<int>(std::lround(looper.addingRiffProgress * 100.0))}});
+    }
+
+    return LooperStatusLabel(looper.state);
+}
+
 std::string LooperTimeText(const LooperState& looper, double positionSec)
 {
     // The first take has no loop to sit in yet: how long it has run is all there is to show.

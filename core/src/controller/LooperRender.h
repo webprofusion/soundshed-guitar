@@ -10,7 +10,8 @@
 //
 // The loop is rendered twice round and the second pass kept, moved back by the graphs' latency, so
 // the amp has warmed up, reverbs and delays are full, and the tails that cross the loop point are
-// in it: the result loops with no step at the seam.
+// in it: the result loops with no step at the seam. The second pass ends early once it repeats the
+// first, as it does a few seconds in unless something in the rig moves on its own (an LFO, noise).
 
 #include "dsp/SignalGraphExecutor.h"
 
@@ -36,6 +37,7 @@ struct Graphs
     std::string sceneId;
     float slotGainLeft = 1.0f;
     float slotGainRight = 1.0f;
+    double sampleRate = 48000.0;
 };
 
 /// The wet sound, stereo, `di`'s length (the loop's). `di` is one or two channels, the whole loop

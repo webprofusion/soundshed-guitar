@@ -1886,7 +1886,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
             }
         }
 
-        let looper_ok = s.client.ext.feature_enabled("looper") && s.client.ext.looper.available;
+        let looper_ok = s.looper_available();
         let rid_edit = r.id.clone();
         let song_edit = r.song_title.clone();
         let cat_edit = r.categories.join(", ");

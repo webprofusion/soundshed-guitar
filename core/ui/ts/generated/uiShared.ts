@@ -162,7 +162,8 @@ export const SHARED_LOOPER_LIMITS = {
   "armThresholdDefault": -50,
   "alignOffsetMin": -50,
   "alignOffsetMax": 50,
-  "maxBars": 64
+  "maxBars": 64,
+  "exportRepeats": 4
 } as const;
 
 export const SHARED_LOOPER_NOTICES: Readonly<Record<string, string>> = {
@@ -181,7 +182,11 @@ export const SHARED_LOOPER_NOTICES: Readonly<Record<string, string>> = {
   "exported": "Layer saved as a WAV file.",
   "exportFailed": "The layer could not be saved as a WAV file.",
   "retoneFailed": "That preset cannot be rendered offline.",
-  "riffFailed": "That riff could not be read."
+  "riffFailed": "That riff could not be read.",
+  "projectExported": "Loop saved as a WAV file.",
+  "layersExported": "Each layer saved as a WAV file.",
+  "projectExportFailed": "The loop could not be exported.",
+  "nothingToExport": "There is nothing to export yet: no layers, or none that can be heard."
 };
 
 export const SHARED_PRACTICE_FADER_SPECS = {

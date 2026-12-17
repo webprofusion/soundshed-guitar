@@ -19,6 +19,10 @@ namespace guitarfx::uiclient
 /// The state as a word: "Ready", "Count-in", "Play to start", "Recording", ...
 [[nodiscard]] std::string LooperStatusLabel(const std::string& state);
 
+/// What the strip says the looper is doing: a riff being added ("Adding riff 45%"), unless a take
+/// is in progress, else LooperStatusLabel.
+[[nodiscard]] std::string LooperStatusText(const LooperState& looper);
+
 /// "0:03.2 / 0:08.0", or while the first take records just how long it is.
 [[nodiscard]] std::string LooperTimeText(const LooperState& looper, double positionSec);
 

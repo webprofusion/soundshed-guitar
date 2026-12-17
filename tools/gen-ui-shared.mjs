@@ -149,6 +149,7 @@ function cpp(doc) {
     `inline constexpr double kLooperAlignOffsetMin = ${real(limits.alignOffsetMin)};`,
     `inline constexpr double kLooperAlignOffsetMax = ${real(limits.alignOffsetMax)};`,
     `inline constexpr int kLooperMaxBars = ${limits.maxBars};`,
+    `inline constexpr int kLooperExportRepeats = ${limits.exportRepeats};`,
     '',
     ...cppArray('', 'Notice', 'kLooperNotices', Object.entries(doc.looperNotices).map(([code, text]) =>
       `{${cppString(code)}, ${cppString(text)}}`)),
@@ -254,6 +255,7 @@ function rust(doc) {
     `pub const LOOPER_ALIGN_OFFSET_MIN: f64 = ${real(limits.alignOffsetMin)};`,
     `pub const LOOPER_ALIGN_OFFSET_MAX: f64 = ${real(limits.alignOffsetMax)};`,
     `pub const LOOPER_MAX_BARS: i32 = ${limits.maxBars};`,
+    `pub const LOOPER_EXPORT_REPEATS: i32 = ${limits.exportRepeats};`,
     '',
     '/// What a looper notice code says; a code this build does not know says itself.',
     'pub fn looper_notice(code: &str) -> &str {',

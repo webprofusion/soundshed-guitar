@@ -151,6 +151,12 @@ void ReadSettings(const nlohmann::json& source, LooperService::Settings& setting
                                  : 0.0;
 }
 
+/// In twentieths, so a feed is sent again as a render moves on, but not on every idle tick.
+float RoundedProgress(float progress)
+{
+    return std::round(progress * 20.0f) / 20.0f;
+}
+
 nlohmann::json SettingsToJson(const LooperService::Settings& settings)
 {
     return {{"enabled", settings.enabled},
@@ -371,6 +377,13 @@ nlohmann::json LooperService::BuildState() const
     state["projectTitle"] = mProjectTitle;
     state["dirty"] = s.visibleLayers > 0 && ProjectKey() != mSavedKey;
     state["recoverable"] = mRecoverable;
+    state["addingRiffs"] = nlohmann::json::array();
+
+    for (const AddingRiff& riff : mAddingRiffs)
+    {
+        state["addingRiffs"].push_back(
+            {{"takeId", riff.takeId}, {"progress", RoundedProgress(riff.progress->load(std::memory_order_relaxed))}});
+    }
 
     if (!mPendingNotice.empty())
     {
@@ -436,9 +449,8 @@ nlohmann::json LooperService::BuildLayers() const
 
         if (meta != mLayers.end() && meta->second.retoneProgress)
         {
-            // Rounded, so the list is sent again as it moves on, but not on every idle tick.
-            const float progress = meta->second.retoneProgress->load(std::memory_order_relaxed);
-            layers.back()["retone"] = {{"progress", std::round(progress * 20.0f) / 20.0f}};
+            layers.back()["retone"] = {
+                {"progress", RoundedProgress(meta->second.retoneProgress->load(std::memory_order_relaxed))}};
         }
     }
 
@@ -469,6 +481,7 @@ void LooperService::RegisterMessageHandlers(MessageHandlerRegistry& registry)
     registry.Register("recoverLooperSession", [this](const nlohmann::json&) { HandleRecoverSession(); });
     registry.Register("dismissLooperRecovery", [this](const nlohmann::json&) { HandleDismissRecovery(); });
     registry.Register("exportLooperLayer", [this](const nlohmann::json& payload) { HandleExportLayer(payload); });
+    registry.Register("exportLooperProject", [this](const nlohmann::json& payload) { HandleExportProject(payload); });
     registry.Register("retoneLooperLayer", [this](const nlohmann::json& payload) { HandleRetone(payload); });
     registry.Register("addRiffAsLooperLayer",
                       [this](const nlohmann::json& payload) { HandleAddRiff(payload.value("takeId", std::string{})); });

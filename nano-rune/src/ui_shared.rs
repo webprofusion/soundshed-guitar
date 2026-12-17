@@ -133,6 +133,7 @@ pub const LOOPER_ARM_THRESHOLD_DEFAULT: f64 = -50.0;
 pub const LOOPER_ALIGN_OFFSET_MIN: f64 = -50.0;
 pub const LOOPER_ALIGN_OFFSET_MAX: f64 = 50.0;
 pub const LOOPER_MAX_BARS: i32 = 64;
+pub const LOOPER_EXPORT_REPEATS: i32 = 4;
 
 /// What a looper notice code says; a code this build does not know says itself.
 pub fn looper_notice(code: &str) -> &str {
@@ -153,6 +154,10 @@ pub fn looper_notice(code: &str) -> &str {
         "exportFailed" => "The layer could not be saved as a WAV file.",
         "retoneFailed" => "That preset cannot be rendered offline.",
         "riffFailed" => "That riff could not be read.",
+        "projectExported" => "Loop saved as a WAV file.",
+        "layersExported" => "Each layer saved as a WAV file.",
+        "projectExportFailed" => "The loop could not be exported.",
+        "nothingToExport" => "There is nothing to export yet: no layers, or none that can be heard.",
         other => other,
     }
 }

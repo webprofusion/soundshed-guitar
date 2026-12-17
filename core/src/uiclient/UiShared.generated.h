@@ -127,8 +127,9 @@ inline constexpr double kLooperArmThresholdDefault = -50.0;
 inline constexpr double kLooperAlignOffsetMin = -50.0;
 inline constexpr double kLooperAlignOffsetMax = 50.0;
 inline constexpr int kLooperMaxBars = 64;
+inline constexpr int kLooperExportRepeats = 4;
 
-inline constexpr std::array<Notice, 16> kLooperNotices{{
+inline constexpr std::array<Notice, 20> kLooperNotices{{
     {"disabled", "The looper is off. Turn it on in Settings \342\206\222 User Interface \342\206\222 Features."},
     {"noCapture", "The looper is still getting ready. Try again in a moment."},
     {"tooLong", "That many bars is longer than the longest loop. Choose fewer bars, or a longer loop in the looper's options."},
@@ -145,6 +146,10 @@ inline constexpr std::array<Notice, 16> kLooperNotices{{
     {"exportFailed", "The layer could not be saved as a WAV file."},
     {"retoneFailed", "That preset cannot be rendered offline."},
     {"riffFailed", "That riff could not be read."},
+    {"projectExported", "Loop saved as a WAV file."},
+    {"layersExported", "Each layer saved as a WAV file."},
+    {"projectExportFailed", "The loop could not be exported."},
+    {"nothingToExport", "There is nothing to export yet: no layers, or none that can be heard."},
 }};
 
 /// Volume, Balance, Speed, Pitch, in practice::Fader's order.

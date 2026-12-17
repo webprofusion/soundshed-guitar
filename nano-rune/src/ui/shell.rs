@@ -46,7 +46,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(control_bar::build_wide_control_bar(s, &theme))
             .child(hairline())
             .child(stage_content);
-        if s.looper_strip_open {
+        if s.looper_strip_shown() {
             c = c.child(hairline()).child(tools_modals::build_looper_strip(s, &theme));
         }
         c.child(hairline()).child(footer::build_wide_footer(s, &theme))
@@ -68,7 +68,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         // Keyed, as only Play has the tabs: by their place in the column, what is below them would
         // be taken for other elements on every change of page, and slide there.
         c = c.child(stage_content.key("stack/page"));
-        if s.looper_strip_open {
+        if s.looper_strip_shown() {
             c = c
                 .child(hairline().key("stack/looper-line"))
                 .child(tools_modals::build_looper_strip(s, &theme));
@@ -85,7 +85,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(control_bar::build_compact_top_bar(s, &theme))
             .child(hairline())
             .child(stage_content);
-        if s.looper_strip_open {
+        if s.looper_strip_shown() {
             right_col = right_col.child(hairline()).child(tools_modals::build_looper_strip(s, &theme));
         }
         right_col = right_col.child(hairline()).child(footer::build_compact_footer(s, &theme));
@@ -339,7 +339,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
     // Toast notification banner (centered bottom, wrapped, safe-area aware, matching WebView `notification-area.html`)
     if let Some(msg) = &s.client.toast {
-        let bottom_offset = if s.looper_strip_open {
+        let bottom_offset = if s.looper_strip_shown() {
             if s.looper_layers_open { 240.0 } else { 118.0 }
         } else {
             72.0
@@ -629,14 +629,8 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
                 s.proto.tuner_action("stop", json!({}));
             }
         }));
-    if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {
-        bottom_items = bottom_items.child(tool_btn("rail/looper", "ui-loop", s.looper_strip_open, |s| {
-            s.looper_strip_open = !s.looper_strip_open;
-            if s.looper_strip_open {
-                s.proto.set_looper(json!({ "enabled": true }));
-                s.proto.send("getLooperState", json!({}));
-            }
-        }));
+    if s.looper_available() {
+        bottom_items = bottom_items.child(tool_btn("rail/looper", "ui-loop", s.looper_strip_open, |s| s.toggle_looper_strip()));
     }
     if !s.client.ext.app_info.update_available_version.is_empty() {
         bottom_items = bottom_items.child(
@@ -1035,13 +1029,7 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
             s.proto.tuner_action("setLiveMode", json!({ "enabled": s.client.ext.tuner.live_mode }));
         }),
         (tr("app.tool"), tr("app.openMetronome"), tr("app.bpmBeatGrid"), |s| s.metronome_modal_open = true),
-        (tr("app.tool"), tr("app.toggleLooperStrip"), tr("app.multiLayerLooper"), |s| {
-            s.looper_strip_open = !s.looper_strip_open;
-            if s.looper_strip_open {
-                s.proto.send("setLooper", json!({ "enabled": true }));
-                s.proto.send("getLooperState", json!({}));
-            }
-        }),
+        (tr("app.tool"), tr("app.toggleLooperStrip"), tr("app.multiLayerLooper"), |s| s.toggle_looper_strip()),
         (tr("app.tool"), tr("app.openMidiAutomation"), tr("app.mappingsKeyboard"), |s| {
             s.midi_modal_open = true;
             s.proto.send("getAutomation", json!({}));

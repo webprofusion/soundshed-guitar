@@ -113,6 +113,48 @@ void TestRetone(const fs::path& sandbox)
               layers[0].value("riffId", std::string{}) == takeId,
           "a riff becomes a layer, rendered through the rig: " + layers.dump().substr(0, 240));
     Check(s.State().value("canUndo", false), "and it can be undone");
+
+    // Two added one after the other to an empty looper: the first becomes the loop, and the second,
+    // of another length, is fitted to it.
+    s.Command("clear");
+    s.Settle(300);
+    s.playing = true;
+    s.Command("recPlayDub");
+    s.Run(0.6);
+    s.Command("recPlayDub");
+    s.playing = false;
+    s.Run(0.5);
+    s.Settle(300);
+    layers = host.Last("looperLayers")["layers"];
+    Check(layers.size() == 1, "a shorter loop: " + layers.dump().substr(0, 200));
+    s.Send({{"type", "exportLooperLayer"}, {"layerId", layers[0].value("id", std::string{})}, {"as", "riff"}});
+    s.Run(0.05);
+    s.Send({{"type", "saveRiffTake"}, {"title", "Short riff"}});
+    s.Run(0.05);
+    const std::string shortId = host.Last("riffSaved").value("takeId", std::string{});
+    s.Command("clear");
+    s.Settle(300);
+    Check(s.State().value("state", std::string{}) == "empty", "cleared");
+    s.Send({{"type", "addRiffAsLooperLayer"}, {"takeId", takeId}});
+    s.Send({{"type", "addRiffAsLooperLayer"}, {"takeId", shortId}});
+    s.Run(0.01);
+    Check(s.State().value("addingRiffs", nlohmann::json::array()).size() == 2, "both are on their way in");
+    s.Settle(3000);
+    layers = host.Last("looperLayers")["layers"];
+    Check(layers.size() == 2 && layers[0].value("riffId", std::string{}) == shortId &&
+              layers[1].value("riffId", std::string{}) == takeId,
+          "both riffs are layers: " + layers.dump().substr(0, 240));
+    Check(s.State()["addingRiffs"].empty() && std::abs(s.State().value("lengthSec", 0.0) - 1.0) < 0.05,
+          "of the first one's loop");
+
+    s.Send({{"type", "setLooper"}, {"enabled", false}});
+    s.Run(0.05);
+    const int before = host.Count("looperState");
+    s.Send({{"type", "addRiffAsLooperLayer"}, {"takeId", takeId}});
+    s.controller.OnIdle();
+    host.Pump();
+    Check(host.Count("looperState") > before && s.State().value("notice", std::string{}) == "disabled",
+          "a riff added while the looper is off is refused, and says so");
 }
 } // namespace
 

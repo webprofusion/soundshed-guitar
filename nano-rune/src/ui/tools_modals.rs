@@ -3,7 +3,7 @@
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::model_ext::{
-    INTONATION_MAX_FRET, IntonationQuality, format_intonation_cents, fret_reading,
+    INTONATION_MAX_FRET, IntonationQuality, LooperState, format_intonation_cents, fret_reading,
     intonation_advice, string_advice,
 };
 use crate::theme::{Theme, argb, set_alpha};
@@ -2088,20 +2088,65 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
 // ── Docked Looper Strip (footer-bar.html #looper-strip + looper/strip.ts) ──────
 
+/// What the one state button does next, as `mainButtonLabel` in looper/state.ts.
+fn looper_main_label(state: &str) -> &'static str {
+    match state {
+        "countIn" | "armed" => tr("looper.recNow"),
+        "recording" | "stopped" | "overdubbing" => tr("common.play"),
+        "playing" => tr("looper.dub"),
+        "overdubArmed" => tr("looper.dubNow"),
+        _ => tr("common.rec"),
+    }
+}
+
+/// What the looper is doing: a riff being added, unless a take is in progress, else its state
+/// (`statusText` in looper/strip.ts).
+fn looper_status_text(l: &LooperState) -> String {
+    let state = l.state.as_str();
+    let taking = matches!(state, "countIn" | "armed" | "recording" | "overdubArmed" | "overdubbing");
+    if let Some(progress) = l.adding_riff_progress.filter(|_| !taking) {
+        return tr_args("looper.addingRiff", &[("progress", &format!("{:.0}", progress * 100.0))]);
+    }
+    match state {
+        "countIn" => tr_args("app.countIn", &[("max", &l.count_in_beats_left.max(1))]),
+        "armed" => tr("looper.playToStart").to_string(),
+        "recording" => tr("looper.recording").to_string(),
+        "playing" => tr("common.playing2").to_string(),
+        "overdubArmed" => tr("looper.playToOverdub").to_string(),
+        "overdubbing" => tr("looper.overdubbing").to_string(),
+        "stopped" => tr("common.stopped").to_string(),
+        _ => tr("common.ready").to_string(),
+    }
+}
+
+/// "0:03.2 / 0:08.0", how long a first take has run, or how long an armed one has waited.
+fn looper_time_text(l: &LooperState) -> String {
+    let clock = |seconds: f64| {
+        let safe = seconds.max(0.0);
+        let minutes = (safe / 60.0).floor();
+        format!("{minutes:.0}:{:04.1}", safe - minutes * 60.0)
+    };
+    match l.state.as_str() {
+        "armed" | "overdubArmed" => tr_args("looper.waiting", &[("time", &clock(l.armed_waiting_sec))]),
+        _ if l.length_sec <= 0.0 => clock(if l.state == "recording" { l.recorded_sec } else { 0.0 }),
+        _ => format!("{} / {}", clock(l.position_sec), clock(l.length_sec)),
+    }
+}
+
+/// "bar 2 of 4 · 3 layers", or just the layers for a free loop.
+fn looper_bar_text(l: &LooperState) -> String {
+    let layers = tr_args("looper.layers2", &[("count", &l.layer_count)]);
+    if l.loop_bars > 0 && l.bar_index > 0 {
+        return tr_args("looper.barOf2", &[("barIndex", &l.bar_index), ("bars", &l.loop_bars), ("layers", &layers)]);
+    }
+    layers
+}
+
 pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
     let l = &s.client.ext.looper;
     let is_rec = l.state == "recording" || l.state == "overdubbing";
     let is_active_capture = is_rec || l.state == "armed" || l.state == "overdubArmed" || l.state == "countIn";
-    let main_label = match l.state.as_str() {
-        "recording" => tr("common.playCaps"),
-        "playing" => tr_upper("looper.dub"),
-        "overdubbing" => tr("common.playCaps"),
-        "overdubArmed" => tr_upper("looper.dub"),
-        "countIn" => tr_upper("common.stop"),
-        "stopped" => tr("common.playCaps"),
-        "armed" => tr_upper("common.rec"),
-        _ => tr_upper("common.rec"),
-    };
+    let main_label = looper_main_label(&l.state);
 
     // Multi-layer waveform display canvas + live recording peaks
     let wave_w = 148.0_f32;
@@ -2136,36 +2181,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         sh = sh.line([px, 0.0], [px, wave_h], 2.0, LineCap::Butt, if is_rec { theme.error() } else { Color::WHITE });
     }
 
-    let elapsed = if is_rec && l.recorded_sec > 0.01 {
-        l.recorded_sec
-    } else {
-        l.position_sec
-    };
-    let tempo_tag = if l.tempo_locked && l.tempo_bpm > 1.0 {
-        tr_args("app.bpm", &[("tempoBpm", &format!("{:.0}", l.tempo_bpm))])
-    } else if l.tempo_bpm > 1.0 {
-        tr_args("app.bpm2", &[("tempoBpm", &format!("{:.0}", l.tempo_bpm))])
-    } else {
-        String::new()
-    };
-    let status_text = if l.count_in_beats_left > 0 || l.state == "countIn" {
-        tr_args("app.countIn", &[("max", &l.count_in_beats_left.max(1))])
-    } else if l.state == "armed" {
-        tr_args("app.armedSWaiting", &[("armedWaitingSec", &format!("{:.1}", l.armed_waiting_sec))])
-    } else if l.state == "overdubArmed" {
-        tr_args("app.overdubArmedS", &[("armedWaitingSec", &format!("{:.1}", l.armed_waiting_sec))])
-    } else if l.length_mode == "bars" && l.bars > 0 {
-        let cur_bar = l.bar_index.clamp(1, l.bars.max(1));
-        tr_args("app.barSSL", &[("value", &l.state.to_uppercase()), ("curBar", &cur_bar), ("bars", &l.bars), ("elapsed", &format!("{:.1}", elapsed)), ("lengthSec", &format!("{:.1}", l.length_sec)), ("layerCount", &l.layer_count), ("tempoTag", &tempo_tag)])
-    } else {
-        format!(
-            "{} · {:.1}s/{:.1}s · {}L{tempo_tag}",
-            l.state.to_uppercase(),
-            elapsed,
-            l.length_sec,
-            l.layer_count
-        )
-    };
+    let status_text = format!("{} · {} · {}", looper_status_text(l), looper_time_text(l), looper_bar_text(l));
 
     let bpm = s.client.ext.metronome.bpm.max(20.0);
     let main_strip = fit_row(s, "loop/strip", || {
@@ -2186,23 +2202,23 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 28.0,
                 11.0,
                 false,
-                |s| {
-                    if !s.client.ext.looper.enabled {
-                        s.proto.set_looper(json!({ "enabled": true }));
-                    }
-                    s.proto.looper_cmd("recPlayDub");
-                },
+                |s| s.proto.looper_cmd("recPlayDub"),
             )))
             .child(skinned_button("loop/stop", theme, &s.assets, ButtonLook::Tool, Some("ui-stop"), None, Some(26.0), 26.0, 12.0, false, |s| s.proto.looper_cmd("stop")))
             .child(skinned_button("loop/undo", theme, &s.assets, ButtonLook::Tool, Some("ui-undo"), None, Some(26.0), 26.0, 12.0, !l.can_undo && !is_active_capture, |s| s.proto.looper_cmd("undo")))
             .child(skinned_button("loop/redo", theme, &s.assets, ButtonLook::Tool, Some("ui-redo"), None, Some(26.0), 26.0, 12.0, !l.can_redo, |s| s.proto.looper_cmd("redo")))
-            .child(skinned_button("loop/clear", theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(26.0), 26.0, 12.0, l.layer_count == 0, |s| {
-                s.ask_confirm(
-                    tr("app.clearLooper"),
-                    tr("app.clearAllRecordedLayersFrom"),
-                    tr("common.clear"),
-                    ConfirmAction::ClearLooper,
-                );
+            .child(skinned_button("loop/clear", theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(26.0), 26.0, 12.0, l.state == "empty" && !l.can_redo, |s| {
+                // Only a loop that would be lost is asked about.
+                if s.client.ext.looper.dirty {
+                    s.ask_confirm(
+                        tr("looper.clearTheLoop"),
+                        tr("looper.clearTheLoopItHas"),
+                        tr("common.clear"),
+                        ConfirmAction::ClearLooper,
+                    );
+                } else {
+                    s.proto.looper_cmd("clear");
+                }
             }))
             .child(
                 row()
@@ -2330,7 +2346,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                     })
                     .child(
                         text_input(&s.looper_title_edit, theme.ui_font(11.0, 500.0)).single_line()
-                            .label(tr("app.loopTitle"))
+                            .label(tr("common.loopName"))
+                            .placeholder(tr("common.untitledLoop"), theme.text_muted())
                             .color(theme.text())
                             .grow(1.0)
                             .min_w(0.0)
@@ -2338,8 +2355,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                     ),
             )
             .child(skinned_button("loop/save", theme, &s.assets, ButtonLook::Tool, Some("ui-save"), Some(tr("common.save")), None, 24.0, 10.0, l.layer_count == 0, |s| {
-                let title = s.looper_title_edit.text.trim().to_string();
-                s.proto.send("saveLooperProject", json!({ "title": if title.is_empty() { "Untitled Loop" } else { &title } }));
+                s.proto.send("saveLooperProject", json!({ "title": s.looper_title_edit.text.trim() }));
             }))
             .child(skinned_button(
                 "loop/projects",
@@ -2347,7 +2363,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 &s.assets,
                 if s.looper_projects_open { ButtonLook::Active } else { ButtonLook::Edged },
                 narrow_icon("ui-folder"),
-                Some(&tr_args("app.projects", &[("count", &l.projects.len())])),
+                Some(tr("common.loops")),
                 None,
                 24.0,
                 10.0,
@@ -2355,6 +2371,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 |s| {
                     s.looper_projects_open = !s.looper_projects_open;
                     if s.looper_projects_open {
+                        s.looper_options_open = false;
                         s.proto.send("getLooperProjects", json!({}));
                     }
                 },
@@ -2365,7 +2382,11 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 &s.assets,
                 if s.looper_layers_open { ButtonLook::Active } else { ButtonLook::Edged },
                 narrow_icon("ui-list"),
-                Some(&tr_args("looper.layers", &[("layerCount", &l.layers.len())])),
+                Some(&if l.layer_count > 0 {
+                    tr_args("looper.layers", &[("layerCount", &l.layer_count)])
+                } else {
+                    tr("common.layers").to_string()
+                }),
                 None,
                 24.0,
                 10.0,
@@ -2383,7 +2404,12 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 24.0,
                 10.0,
                 false,
-                |s| s.looper_options_open = !s.looper_options_open,
+                |s| {
+                    s.looper_options_open = !s.looper_options_open;
+                    if s.looper_options_open {
+                        s.looper_projects_open = false;
+                    }
+                },
             ))
             .child(skinned_button("loop/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
                 s.looper_strip_open = false;
@@ -2396,20 +2422,6 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         .fill(theme.bar())
         .border(1.0, theme.border());
 
-    if !l.notice.is_empty() {
-        let msg = ui_shared::looper_notice(&l.notice);
-        container = container.child(
-            row()
-                .w_full()
-                .px(12.0)
-                .py(5.0)
-                .gap(8.0)
-                .center_y()
-                .fill(set_alpha(theme.info_col(), 0.14))
-                .child(text(msg).font(theme.ui_font(10.5, 600.0)).color(theme.info_col())),
-        );
-    }
-
     if l.recoverable {
         container = container.child(
             row()
@@ -2419,7 +2431,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .center_y()
                 .fill(set_alpha(theme.warning(), 0.16))
-                .child(text(tr("app.anUnsavedLooperSessionIs")).font(theme.ui_font(11.0, 600.0)).color(theme.warning()))
+                .child(text(tr("looper.theLastSessionEndedWith")).font(theme.ui_font(11.0, 600.0)).color(theme.warning()))
                 .child(spacer())
                 .child(skinned_button("loop/recov", theme, &s.assets, ButtonLook::Primary, None, Some(tr("looper.recover")), None, 22.0, 10.0, false, |s| {
                     s.proto.send("recoverLooperSession", json!({}));
@@ -2431,6 +2443,24 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
     }
 
     container = container.child(main_strip);
+
+    // The open panels share half the window, and scroll: a long list of loops, riffs or layers
+    // would otherwise push the page and the footer out of it.
+    let open_panels = [s.looper_options_open, s.looper_projects_open, s.looper_layers_open]
+        .iter()
+        .filter(|open| **open)
+        .count()
+        .max(1);
+    let panel_room = (s.viewport[1] * 0.5 / open_panels as f32).max(96.0);
+    let scrolled = |key: &str, panel: El| {
+        // A column: a row would stretch the panel to the room there is, and leave nothing to scroll.
+        col().key(format!("loop/{key}-panel"))
+            .w_full()
+            .max_h(panel_room)
+            .fill(theme.surface())
+            .scroll(ScrollSpec::default())
+            .child(panel)
+    };
 
     if s.looper_options_open {
         let level_norm = (l.level / 2.0).clamp(0.0, 1.0) as f32;
@@ -2449,7 +2479,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 &s.assets,
                 if l.count_in_bars == c { ButtonLook::Active } else { ButtonLook::Edged },
                 None,
-                Some(&if c == 0 { tr("common.off").to_string() } else { format!("{c}b") }),
+                Some(&if c == 0 { tr("common.none").to_string() } else { tr_args("looper.bars", &[("count", &c)]) }),
                 None,
                 22.0,
                 9.5,
@@ -2504,7 +2534,11 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 &s.assets,
                 if active { ButtonLook::Active } else { ButtonLook::Edged },
                 None,
-                Some(&tr_args("app.mb", &[("value", &mb)])),
+                Some(&if mb < 1024 {
+                    tr_args("common.mb", &[("bytes", &mb)])
+                } else {
+                    tr_args("looper.gb", &[("value", &(mb / 1024))])
+                }),
                 None,
                 22.0,
                 9.5,
@@ -2535,7 +2569,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                         row()
                             .gap(6.0)
                             .center_y()
-                            .child(text(tr("app.masterLevel")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                            .child(text(tr("looper.loopLevel")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
                             .child(h_slider("loop/opt/lvl", theme, 100.0, level_norm, 0.5, |s, n| {
                                 let v = (n as f64 * 2.0).clamp(0.0, 2.0);
                                 s.client.ext.looper.level = v;
@@ -2565,7 +2599,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                         row()
                             .gap(4.0)
                             .center_y()
-                            .child(text(tr("app.afterBars")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                            .child(text(tr("looper.afterABarsTake")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
                             .child(skinned_button("loop/opt/af-play", theme, &s.assets, if l.after_record != "overdub" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.play")), None, 22.0, 9.5, false, |s| {
                                 s.client.ext.looper.after_record = "play".to_string();
                                 s.proto.set_looper(json!({ "afterRecord": "play" }));
@@ -2583,12 +2617,12 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                     .gap(12.0)
                     .flex_wrap()
                     .child(row().gap(4.0).center_y().child(text(tr("looper.armThreshold")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary())).child(arm_row))
-                    .child(row().gap(4.0).center_y().child(text(tr("app.maxLength")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary())).child(max_row))
+                    .child(row().gap(4.0).center_y().child(text(tr("looper.longestLoop")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary())).child(max_row))
                     .child(
                         row()
                             .gap(4.0)
                             .center_y()
-                            .child(text(tr("layouts.align")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                            .child(text(tr("looper.timingOffset")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
                             .child(skinned_button("loop/opt/al-", theme, &s.assets, ButtonLook::Tool, None, Some("−"), Some(20.0), 20.0, 9.5, false, move |s| {
                                 let v = (align_ms - 1.0).clamp(align_min, align_max);
                                 s.client.ext.looper.align_offset_ms = v;
@@ -2605,30 +2639,66 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                         row()
                             .gap(4.0)
                             .center_y()
-                            .child(text(tr("app.memory")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                            .child(text(tr("looper.memoryLimit")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
                             .child(mem_row)
                             .child(
-                                text(format!("{:.1}/{:.0} MB ({:.0}%)", l.memory_mb, l.memory_budget_mb, mem_pct))
+                                text(tr_args("looper.mbInUse", &[
+                                    ("memoryMb", &format!("{:.0}", l.memory_mb)),
+                                    ("memoryBudgetMb", &format!("{:.0}", l.memory_budget_mb)),
+                                ]))
                                     .font(theme.ui_font(9.5, 600.0))
                                     .color(if mem_pct > 80.0 { theme.warning() } else { theme.text_muted() }),
                             ),
                     ),
             );
-        container = container.child(opts_panel);
+        container = container.child(scrolled("options", opts_panel));
     }
 
     if s.looper_projects_open {
         let mut pcol = col().w_full().px(12.0).py(8.0).gap(5.0).fill(theme.surface());
-        pcol = pcol.child(text(tr("app.savedLooperProjects")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()));
+        let heading = |key: &str| text(tr_upper(key)).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted());
+        // The loop as files: its mix, once round or a few times, or each layer.
+        let times = ui_shared::LOOPER_EXPORT_REPEATS;
+        let export_button = |key: &str, label: &str, tip: String, what: &'static str, repeats: i32| {
+            skinned_button(key, theme, &s.assets, ButtonLook::Edged, None, Some(label), None, 24.0, 10.0, l.layer_count == 0, move |s| {
+                s.looper_projects_open = false;
+                s.proto.send("exportLooperProject", json!({ "as": what, "repeats": repeats }));
+            })
+            .help(tip)
+        };
+        pcol = pcol
+            .child(heading("looper.exportThisLoop"))
+            .child(
+                row()
+                    .gap(6.0)
+                    .center_y()
+                    .flex_wrap()
+                    .child(export_button("loop/export/mix", tr("looper.exportMix"), tr("looper.exportMixTip").to_string(), "mix", 1))
+                    .child(export_button(
+                        "loop/export/mix-times",
+                        &tr_args("looper.exportMixTimes", &[("count", &times)]),
+                        tr_args("looper.exportMixTimesTip", &[("count", &times)]),
+                        "mix",
+                        times,
+                    ))
+                    .child(export_button("loop/export/stems", tr("looper.exportEachLayer"), tr("looper.exportEachLayerTip").to_string(), "stems", 1)),
+            )
+            .child(heading("looper.savedLoops"));
         if l.projects.is_empty() {
-            pcol = pcol.child(text(tr("app.noSavedLooperProjectsYet")).font(theme.ui_font(11.0, 500.0)).color(theme.text_muted()));
+            pcol = pcol.child(text(tr("looper.noSavedLoopsYet")).font(theme.ui_font(11.0, 500.0)).color(theme.text_muted()));
         } else {
-            let need_load_confirm = l.dirty || l.layer_count > 0;
+            let need_load_confirm = l.dirty;
             for pr in &l.projects {
                 let pid1 = pr.id.clone();
                 let pid2 = pr.id.clone();
-                let ptitle1 = pr.title.clone();
-                let ptitle2 = pr.title.clone();
+                let title = if pr.title.is_empty() { tr("common.untitledLoop") } else { pr.title.as_str() };
+                let mut detail = tr_args("looper.layers3", &[
+                    ("lengthSec", &format!("{:.1} s", pr.length_sec)),
+                    ("count", &pr.layer_count),
+                ]);
+                if pr.bars > 0 {
+                    detail += &tr_args("looper.bars3", &[("bars", &pr.bars)]);
+                }
                 pcol = pcol.child(
                     row()
                         .key(format!("loop/proj/{}", pr.id))
@@ -2640,14 +2710,14 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                         .radius(6.0)
                         .fill(theme.card())
                         .border(1.0, theme.border())
-                        .child(text(pr.title.as_str()).font(theme.ui_font(11.5, 600.0)).color(theme.text()).grow(1.0).truncate())
-                        .child(text(tr_args("app.layersS", &[("layerCount", &pr.layer_count), ("lengthSec", &format!("{:.1}", pr.length_sec))])).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()))
-                        .child(skinned_button(&format!("loop/pload/{}", pr.id), theme, &s.assets, ButtonLook::Primary, None, Some(tr("common.load")), None, 22.0, 10.0, false, move |s| {
+                        .child(text(title).font(theme.ui_font(11.5, 600.0)).color(theme.text()).grow(1.0).truncate())
+                        .child(text(detail).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()))
+                        .child(skinned_button(&format!("loop/pload/{}", pr.id), theme, &s.assets, ButtonLook::Primary, None, Some(tr("common.open")), None, 22.0, 10.0, false, move |s| {
                             if need_load_confirm {
                                 s.ask_confirm(
-                                    tr("app.loadLooperProject"),
-                                    &tr_args("app.loadAndReplaceTheCurrent", &[("ptitle1", &ptitle1)]),
-                                    tr("common.load"),
+                                    tr("looper.openLoop"),
+                                    tr("looper.openThisLoopTheOne"),
+                                    tr("common.open"),
                                     ConfirmAction::LoadLooperProject(pid1.clone()),
                                 );
                             } else {
@@ -2657,8 +2727,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                         }))
                         .child(skinned_button(&format!("loop/pdel/{}", pr.id), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(22.0), 22.0, 10.0, false, move |s| {
                             s.ask_confirm(
-                                tr("app.deleteLooperProject"),
-                                &tr_args("app.permanentlyDeleteSavedLooperProject", &[("ptitle2", &ptitle2)]),
+                                tr("common.deleteLoop"),
+                                tr("looper.deleteThisSavedLoop"),
                                 tr("common.delete"),
                                 ConfirmAction::DeleteLooperProject(pid2.clone()),
                             );
@@ -2666,7 +2736,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 );
             }
         }
-        container = container.child(pcol);
+        container = container.child(scrolled("loops", pcol));
     }
 
     if s.looper_layers_open {
@@ -2676,19 +2746,23 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             .py(8.0)
             .gap(6.0)
             .fill(theme.surface());
+        let busy = l.layers.iter().any(|layer| layer.recording || layer.retone_progress.is_some());
         let riff_dd = {
             let riffs = &s.client.ext.riffs.riffs;
             if riffs.is_empty() {
                 el()
             } else {
-                let items: Vec<DropdownItem> = riffs
-                    .iter()
-                    .map(|r| DropdownItem::new(r.title.clone(), false))
-                    .collect();
-                let riff_ids: Vec<(String, String)> = riffs
-                    .iter()
-                    .map(|r| (r.id.clone(), r.takes.first().map(|t| t.id.clone()).unwrap_or_default()))
-                    .collect();
+                // The preferred take, else the last, as the other UIs pick it.
+                let mut items: Vec<DropdownItem> = Vec::new();
+                let mut take_ids: Vec<String> = Vec::new();
+                for r in riffs {
+                    let preferred = r.takes.iter().find(|t| t.id == r.preferred_take_id);
+                    if let Some(take) = preferred.or_else(|| r.takes.last()) {
+                        let title = if r.title.is_empty() { tr("common.riff") } else { r.title.as_str() };
+                        items.push(DropdownItem::new(title, false));
+                        take_ids.push(take.id.clone());
+                    }
+                }
                 dropdown(
                     "loop/add-riff",
                     s,
@@ -2698,12 +2772,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                     22.0,
                     items,
                     move |s, i| {
-                        if let Some((rid, tid)) = riff_ids.get(i) {
-                            let mut payload = json!({ "riffId": rid });
-                            if !tid.is_empty() {
-                                payload["takeId"] = json!(tid);
-                            }
-                            s.proto.send("addRiffAsLooperLayer", payload);
+                        if let Some(take_id) = take_ids.get(i) {
+                            s.proto.send("addRiffAsLooperLayer", json!({ "takeId": take_id }));
                         }
                     },
                 )
@@ -2714,10 +2784,10 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(6.0)
                 .center_y()
-                .child(text(tr_args("app.looperLayers", &[("count", &l.layers.len())])).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()))
+                .child(text(tr_upper("common.layers")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()))
                 .child(spacer())
                 .child(riff_dd)
-                .child(skinned_button("loop/reamp-all", theme, &s.assets, ButtonLook::Edged, None, Some(tr("app.reAmpAllWithCurrent")), None, 22.0, 10.0, l.layers.is_empty(), |s| {
+                .child(skinned_button("loop/reamp-all", theme, &s.assets, ButtonLook::Edged, None, Some(tr("looper.reAmpAllWithThe")), None, 22.0, 10.0, l.layers.is_empty() || busy, |s| {
                     // No presetId: the engine then re-amps through the live rig and its active
                     // scene (PluginControllerLooper.cpp), as the WebView asks.
                     s.proto.send("retoneLooperLayer", json!({ "layerIds": "all" }));
@@ -2830,12 +2900,12 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                     .child(el().size(6.0, 20.0).radius(3.0).fill(lcol))
                     .child(title_el)
                     .child(el().w(mw).h(mh).radius(4.0).fill(theme.input()).child(canvas(msh).size(mw, mh)))
-                    .child(skinned_button(&format!("loop/reamp/{}", layer.id), theme, &s.assets, ButtonLook::Soft, narrow_icon("ui-refresh"), Some(if layer.preset_name.is_empty() { tr("app.reAmp") } else { layer.preset_name.as_str() }), None, 22.0, 9.5, false, move |s| {
+                    .child(skinned_button(&format!("loop/reamp/{}", layer.id), theme, &s.assets, ButtonLook::Soft, narrow_icon("ui-refresh"), Some(if layer.preset_name.is_empty() { tr("app.reAmp") } else { layer.preset_name.as_str() }), None, 22.0, 9.5, layer.recording || layer.retone_progress.is_some(), move |s| {
                         s.proto.send("retoneLooperLayer", json!({ "layerIds": [lid1] }));
                     }));
-                if layer.retone_progress > 0.0 && layer.retone_progress < 0.999 {
+                if let Some(progress) = layer.retone_progress {
                     lrow = lrow.child(
-                        text(tr_args("looper.reAmping", &[("retoneProgress", &format!("{:.0}", layer.retone_progress * 100.0))]))
+                        text(tr_args("looper.reAmping", &[("retoneProgress", &format!("{:.0}", progress * 100.0))]))
                             .font(theme.ui_font(9.5, 700.0))
                             .color(theme.accent()),
                     );
@@ -2857,7 +2927,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                         row()
                             .gap(4.0)
                             .center_y()
-                            .child(text(tr("app.lvl")).font(theme.ui_font(9.5, 600.0)).color(theme.text_muted()))
+                            .child(text(tr("common.level")).font(theme.ui_font(9.5, 600.0)).color(theme.text_muted()))
                             .child(h_slider(&format!("loop/lvl/{}", layer.id), theme, 68.0, level_norm, 0.5, move |s, n| {
                                 let v = (n as f64 * 2.0).clamp(0.0, 2.0);
                                 s.proto.set_looper_layer(json!({ "layerId": lid7, "level": v }));
@@ -2868,7 +2938,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                         row()
                             .gap(4.0)
                             .center_y()
-                            .child(text(tr("common.pan")).font(theme.ui_font(9.5, 600.0)).color(theme.text_muted()))
+                            .child(text(tr("common.balance")).font(theme.ui_font(9.5, 600.0)).color(theme.text_muted()))
                             .child(h_slider(&format!("loop/bal/{}", layer.id), theme, 52.0, bal_norm, 0.5, move |s, n| {
                                 let v = (n as f64 * 2.0 - 1.0).clamp(-1.0, 1.0);
                                 s.proto.set_looper_layer(json!({ "layerId": lid8, "balance": v }));
@@ -2881,7 +2951,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                     .child(skinned_button(&format!("loop/s/{}", layer.id), theme, &s.assets, if solo { ButtonLook::Active } else { ButtonLook::Tool }, None, Some("S"), Some(22.0), 22.0, 9.5, false, move |s| {
                         s.proto.set_looper_layer(json!({ "layerId": lid3, "solo": !solo }));
                     }))
-                    .child(skinned_button(&format!("loop/riff/{}", layer.id), theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-jam"), Some("→ Riff"), None, 22.0, 9.5, false, move |s| {
+                    .child(skinned_button(&format!("loop/riff/{}", layer.id), theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-jam"), Some(tr("common.riff")), None, 22.0, 9.5, false, move |s| {
                         s.proto.send("exportLooperLayer", json!({ "layerId": lid9, "as": "riff" }));
                     }))
                     .child(skinned_button(&format!("loop/wav/{}", layer.id), theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-save"), Some("WAV"), None, 22.0, 9.5, false, move |s| {
@@ -2895,9 +2965,9 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             layers_col = layers_col.child(lrow);
         }
         if l.layers.is_empty() {
-            layers_col = layers_col.child(text(tr("app.noLayersRecordedYetPress")).font(theme.ui_font(11.0, 500.0)).color(theme.text_muted()));
+            layers_col = layers_col.child(text(tr("looper.noLayersYetPressRec")).font(theme.ui_font(11.0, 500.0)).color(theme.text_muted()));
         }
-        container = container.child(layers_col);
+        container = container.child(scrolled("layers", layers_col));
     }
 
     container

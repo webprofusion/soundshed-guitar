@@ -526,6 +526,8 @@ class UiCommands
     void RetoneLooperLayers(const std::vector<std::string>& layerIds, bool revert = false);
     /// "riff" (it comes back as a take to save) or "wetWav" (through a save dialog).
     void ExportLooperLayer(const std::string& layerId, const std::string& as);
+    /// The loop as WAV files: `as` "mix" (one file, `repeats` times round) or "stems" (one a layer).
+    void ExportLooperProject(const std::string& as, int repeats = 1);
     void GetLooperState();
     void GetLooperProjects();
     void SaveLooperProject(const std::string& title);

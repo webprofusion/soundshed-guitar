@@ -3110,6 +3110,24 @@ void TestLooperMessages()
     const auto notes = client.TakeNotifications();
     Expect(notes.size() == 1 && notes[0].title == "Too short to loop.", "a notice is shown once, in words");
 
+    auto adding = playing;
+    adding["settings"]["enabled"] = true;
+    adding["addingRiffs"] = {{{"takeId", "t1"}, {"progress", 0.45}}, {{"takeId", "t2"}, {"progress", 0.0}}};
+    adding["notice"] = "projectExported";
+    deliver(adding);
+    Expect(LooperStatusText(looper) == "Adding riff 45%", "a riff being added says how far it has come");
+    const auto exported = client.TakeNotifications();
+    Expect(exported.size() == 1 && exported[0].kind == Notification::Kind::Info &&
+               exported[0].title == "Loop saved as a WAV file.",
+           "an export that worked is not an error");
+    adding["state"] = "overdubbing";
+    adding.erase("notice");
+    deliver(adding);
+    Expect(LooperStatusText(looper) == "Overdubbing", "a take in progress comes first");
+    guitarfx::uiclient::UiCommands(client).ExportLooperProject("mix", 4);
+    Expect(sent.back() == nlohmann::json({{"type", "exportLooperProject"}, {"as", "mix"}, {"repeats", 4}}),
+           "the loop's export");
+
     client.MutableState().appSettings["features.looper.enabled"] = false;
     client.SyncLooperEnabled();
     Expect(setLoopers() == 2 && sent.back().value("enabled", true) == false,

@@ -244,7 +244,14 @@ void LooperService::HandleRetone(const nlohmann::json& payload)
 
 void LooperService::HandleAddRiff(const std::string& takeId)
 {
-    if (!Active() || !mWorker || takeId.empty() || !mHooks.loadRiffTake)
+    if (!Active())
+    {
+        mPendingNotice = "disabled";
+        mLastState.clear();
+        return;
+    }
+
+    if (!mWorker || takeId.empty() || !mHooks.loadRiffTake)
     {
         return;
     }
@@ -267,80 +274,111 @@ void LooperService::HandleAddRiff(const std::string& takeId)
     auto shared = std::shared_ptr<looper_render::Graphs>(std::move(graphs));
     auto load = mHooks.loadRiffTake;
     LooperWorker* worker = mWorker.get();
+    auto progress = std::make_shared<std::atomic<float>>(0.0f);
+    mAddingRiffs.push_back({takeId, progress});
+    mLastState.clear();
 
-    mWorker->Post([this, worker, shared, load, takeId, rate, loopLength, calibration, tone] {
+    mWorker->Post([this, worker, shared, load, takeId, rate, loopLength, calibration, tone, progress] {
+        // It is no longer being added, however it went.
+        const auto finish = [this, progress] {
+            mAddingRiffs.erase(std::remove_if(mAddingRiffs.begin(), mAddingRiffs.end(),
+                                              [&](const AddingRiff& riff) { return riff.progress == progress; }),
+                               mAddingRiffs.end());
+            mLastState.clear();
+        };
         looper_render::Channels audio;
         std::string title;
 
         if (!load(takeId, rate, audio, title) || audio.empty() || audio[0].empty())
         {
-            worker->Deliver([this] {
+            worker->Deliver([this, finish] {
+                finish();
                 mPendingNotice = "riffFailed";
-                mLastState.clear();
             });
             return;
         }
 
         // Fitted to the loop: padded with silence, or cut at its end. With no loop, it is the loop.
         const std::int64_t length = loopLength > 0 ? loopLength : static_cast<std::int64_t>(audio[0].size());
-        looper_render::Channels di(2, std::vector<float>(static_cast<std::size_t>(length)));
+        looper_render::Channels di(std::min<std::size_t>(audio.size(), 2),
+                                   std::vector<float>(static_cast<std::size_t>(length)));
         const auto copy =
             static_cast<std::size_t>(std::min<std::int64_t>(length, static_cast<std::int64_t>(audio[0].size())));
 
-        for (std::size_t c = 0; c < 2; ++c)
+        for (std::size_t c = 0; c < di.size(); ++c)
         {
-            const auto& source = audio[std::min(c, audio.size() - 1)];
-            std::copy_n(source.begin(), copy, di[c].begin());
+            std::copy_n(audio[c].begin(), std::min(copy, audio[c].size()), di[c].begin());
         }
 
-        auto buffer = MakeBuffer(di, looper_render::RenderLoop(*shared, di, calibration));
+        auto buffer = MakeBuffer(di, looper_render::RenderLoop(*shared, di, calibration, progress.get()));
 
         if (!buffer)
         {
-            worker->Deliver([this] {
+            worker->Deliver([this, finish] {
+                finish();
                 mPendingNotice = "memory";
-                mLastState.clear();
             });
             return;
         }
 
-        auto image = std::make_shared<looper::LoopImage>();
-        image->length = length;
-        image->layerCount = 1;
-        looper::LoopLayerImage& layer = image->layers[0];
-        layer.audio = &buffer->audio;
-        layer.spanStart = 0;
-        layer.spanLength = length;
-        layer.diChannels = 2;
-        layer.calibrationGain = calibration;
-        layer.firstLayer = loopLength <= 0;
-
-        worker->Deliver([this, buffer, image, title, tone, takeId] {
-            if (!Active())
-            {
-                return;
-            }
-
-            image->layers[0].firstLayer = !mHaveSnapshot || mSnapshot.length <= 0;
-            const std::uint64_t applied = mEngine.BlocksProcessed() + 2;
-            buffer->appliedAfter = applied;
-            mBuffers.push_back(buffer);
-            // Held until the engine has surely read it.
-            mHeldImages.emplace_back(std::make_unique<looper::LoopImage>(*image), applied);
-            LooperCommand command;
-            command.type = LooperCommand::Type::AddLayer;
-            command.loop = mHeldImages.back().first.get();
-            mEngine.Enqueue(command);
-            mPendingImageApplied = applied;
-            LayerMeta meta;
-            meta.title = title.empty() ? "Riff" : title;
-            meta.tone = tone;
-            meta.reamped = true;
-            meta.riffId = takeId;
-            meta.copiedOut = true;
-            mPendingMetas.emplace_back(&buffer->audio, std::move(meta));
-            mLastLayers.clear();
-        });
+        RenderedRiff riff{takeId, std::move(title), tone, std::move(buffer), length, calibration};
+        worker->Deliver([this, finish, riff = std::move(riff)] { LandRiff(riff, finish); });
     });
+}
+
+void LooperService::LandRiff(const RenderedRiff& riff, const std::function<void()>& finish)
+{
+    // One at a time: the loop the last one became (or a load brought) has to be there to fit.
+    if (Active() && !mPendingMetas.empty())
+    {
+        mWorker->Deliver([this, riff, finish] { LandRiff(riff, finish); });
+        return;
+    }
+
+    finish();
+
+    if (!Active())
+    {
+        return;
+    }
+
+    const std::int64_t playing = mHaveSnapshot ? mSnapshot.length : 0;
+
+    // The loop came or changed while this was rendered: fitted to the one there is now.
+    if (playing > 0 && playing != riff.length)
+    {
+        HandleAddRiff(riff.takeId);
+        return;
+    }
+
+    auto image = std::make_unique<looper::LoopImage>();
+    image->length = riff.length;
+    image->layerCount = 1;
+    looper::LoopLayerImage& layer = image->layers[0];
+    layer.audio = &riff.buffer->audio;
+    layer.spanStart = 0;
+    layer.spanLength = riff.length;
+    layer.diChannels = riff.buffer->di1.empty() ? 1 : 2;
+    layer.calibrationGain = riff.calibrationGain;
+    layer.firstLayer = playing <= 0;
+
+    const std::uint64_t applied = mEngine.BlocksProcessed() + 2;
+    riff.buffer->appliedAfter = applied;
+    mBuffers.push_back(riff.buffer);
+    // Held until the engine has surely read it.
+    mHeldImages.emplace_back(std::move(image), applied);
+    LooperCommand command;
+    command.type = LooperCommand::Type::AddLayer;
+    command.loop = mHeldImages.back().first.get();
+    mEngine.Enqueue(command);
+    mPendingImageApplied = applied;
+    LayerMeta meta;
+    meta.title = riff.title.empty() ? "Riff" : riff.title;
+    meta.tone = riff.tone;
+    meta.reamped = true;
+    meta.riffId = riff.takeId;
+    meta.copiedOut = true;
+    mPendingMetas.emplace_back(&riff.buffer->audio, std::move(meta));
+    mLastLayers.clear();
 }
 } // namespace guitarfx

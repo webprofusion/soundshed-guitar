@@ -275,15 +275,9 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             .help(tr("app.recordRiff")),
         );
     }
-    if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {
+    if s.looper_available() {
         tools_group = tools_group.child(
-            ft_icon_btn("ft/loop", s, theme, "ui-loop", s.looper_strip_open, false, None, |s| {
-                s.looper_strip_open = !s.looper_strip_open;
-                if s.looper_strip_open {
-                    s.proto.set_looper(json!({ "enabled": true }));
-                    s.proto.send("getLooperState", json!({}));
-                }
-            })
+            ft_icon_btn("ft/loop", s, theme, "ui-loop", s.looper_strip_open, false, None, |s| s.toggle_looper_strip())
             .help(tr("app.looper")),
         );
     }
@@ -998,14 +992,10 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     }
                 }))
                 // Gated as the full footer's Loop button: the feature on and the host able to loop.
-                .child(if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {
+                .child(if s.looper_available() {
                     skinned_button("opt/looper", theme, &s.assets, if s.looper_strip_open { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-loop"), Some(tr("app.looper")), None, 28.0, 11.0, false, |s| {
                         s.options_sheet_open = false;
-                        s.looper_strip_open = !s.looper_strip_open;
-                        if s.looper_strip_open {
-                            s.proto.send("setLooper", json!({ "enabled": true }));
-                            s.proto.send("getLooperState", json!({}));
-                        }
+                        s.toggle_looper_strip();
                     })
                 } else {
                     el()

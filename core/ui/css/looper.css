@@ -473,6 +473,7 @@ html[data-density="compact"] .looper-layer-count {
 .looper-more-sheet .looper-click-toggle,
 .looper-more-sheet .looper-project-title,
 .looper-more-sheet .looper-save-btn,
+.looper-more-sheet .looper-export-btn,
 .looper-more-sheet .looper-project-open,
 .looper-more-sheet .looper-project-delete,
 .looper-more-sheet .looper-project-recover button,
@@ -606,6 +607,7 @@ html[data-density="compact"] .looper-layers {
 }
 
 .looper-save-btn,
+.looper-export-btn,
 .looper-layer-export,
 .looper-project-recover button,
 .looper-project-open,
@@ -620,7 +622,8 @@ html[data-density="compact"] .looper-layers {
   cursor: pointer;
 }
 
-.looper-save-btn:disabled {
+.looper-save-btn:disabled,
+.looper-export-btn:disabled {
   opacity: 0.4;
   cursor: default;
 }
@@ -740,6 +743,17 @@ html[data-density="compact"] .looper-layers {
 .looper-projects-heading {
   margin: 8px 0 4px;
   font-weight: 700;
+}
+
+.looper-projects-heading:first-child {
+  margin-top: 0;
+}
+
+.looper-export {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
 }
 
 .looper-layer-val,

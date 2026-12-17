@@ -586,7 +586,7 @@ fn main() {
             }),
             ("dialog-confirm", |s| {
                 dialog_scene(s);
-                s.ask_confirm(tr("app.clearLooper"), tr("app.clearAllRecordedLayersFrom"), tr("common.clear"), ConfirmAction::ClearLooper);
+                s.ask_confirm(tr("looper.clearTheLoop"), tr("looper.clearTheLoopItHas"), tr("common.clear"), ConfirmAction::ClearLooper);
             }),
             ("dialog-sharing-sign-in", |s| {
                 dialog_scene(s);

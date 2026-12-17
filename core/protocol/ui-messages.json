@@ -71,6 +71,7 @@
     "exportGeneratedCustomEffectBundle",
     "exportLibraryArchive",
     "exportLooperLayer",
+    "exportLooperProject",
     "exportPresetArchive",
     "exportRiffTake",
     "focusMixerPreset",

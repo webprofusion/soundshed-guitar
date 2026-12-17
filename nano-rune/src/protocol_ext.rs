@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::i18n::{tr, tr_args};
+use crate::i18n::{tr, tr_args, tr_text};
 use crate::app_config;
 use crate::model::*;
 use crate::model_ext::*;
@@ -1030,7 +1030,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         "looperState" => {
             let l = &mut state.ext.looper;
             l.available = m.get("available").and_then(|v| v.as_bool()).unwrap_or(true);
-            l.enabled = m.get("enabled").and_then(|v| v.as_bool()).unwrap_or(l.enabled);
+            l.known = true;
             l.state = m.get("state").and_then(|v| v.as_str()).unwrap_or("empty").to_string();
             l.playing = m.get("playing").and_then(|v| v.as_bool()).unwrap_or(false);
             l.position_sec = m.get("positionSec").and_then(|v| v.as_f64()).unwrap_or(0.0);
@@ -1051,43 +1051,29 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             l.tempo_locked = m.get("tempoLocked").and_then(|v| v.as_bool()).unwrap_or(false);
             l.tempo_bpm = m.get("tempoBpm").and_then(|v| v.as_f64()).unwrap_or(l.tempo_bpm);
             l.click = m.get("click").and_then(|v| v.as_bool()).unwrap_or(l.click);
-            if let Some(b) = m.get("bars").and_then(|v| v.as_i64()) {
-                l.bars = b as i32;
-            }
-            if let Some(bi) = m.get("barIndex").and_then(|v| v.as_i64()) {
-                l.bar_index = bi as i32;
-            }
+            l.loop_bars = m.get("bars").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            l.bar_index = m.get("barIndex").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            l.adding_riff_progress = m
+                .get("addingRiffs")
+                .and_then(|v| v.get(0))
+                .map(|riff| riff.get("progress").and_then(|p| p.as_f64()).unwrap_or(0.0));
             l.count_in_beats_left = m.get("countInBeatsLeft").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             l.project_id = m.get("projectId").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            if let Some(t) = m.get("projectTitle").and_then(|v| v.as_str()) {
-                if !t.is_empty() {
-                    l.project_title = t.to_string();
-                } else if l.project_id.is_empty() {
-                    l.project_title = tr("common.untitledLoop").to_string();
-                }
-            } else if l.project_id.is_empty() {
-                l.project_title = tr("common.untitledLoop").to_string();
-            }
+            l.project_title = m.get("projectTitle").and_then(|v| v.as_str()).unwrap_or("").to_string();
             l.dirty = m.get("dirty").and_then(|v| v.as_bool()).unwrap_or(false);
             l.recoverable = m.get("recoverable").and_then(|v| v.as_bool()).unwrap_or(false);
             let new_notice = m.get("notice").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let new_detail = m.get("noticeDetail").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let toast_notice = if !new_notice.is_empty() && (new_notice != l.notice || new_detail != l.notice_detail) {
-                let base = match new_notice.as_str() {
-                    "noTempo" => tr("app.looperSetTempoOrDisable").to_string(),
-                    "tooLong" => tr("app.looperReachedMaximumLoopLength").to_string(),
-                    "memory" => tr("app.looperMemoryLimitReached").to_string(),
-                    "retoneFailed" => tr("app.looperReAmpingFailed").to_string(),
-                    "exported" => tr("app.looperLayerExported").to_string(),
-                    other => tr_args("app.looper2", &[("other", &other)]),
-                };
-                Some(if new_detail.is_empty() { base } else { format!("{base} — {new_detail}") })
+                let base = tr_text(crate::ui_shared::looper_notice(&new_notice));
+                Some(if new_detail.is_empty() { base.to_string() } else { format!("{base} — {new_detail}") })
             } else {
                 None
             };
             l.notice = new_notice;
             l.notice_detail = new_detail;
             if let Some(s) = m.get("settings").and_then(|v| v.as_object()) {
+                if let Some(v) = s.get("enabled").and_then(|x| x.as_bool()) { l.enabled = v; }
                 if let Some(v) = s.get("start").and_then(|x| x.as_str()) { l.start_mode = v.to_string(); }
                 if let Some(v) = s.get("length").and_then(|x| x.as_str()) { l.length_mode = v.to_string(); }
                 if let Some(v) = s.get("afterRecord").and_then(|x| x.as_str()) { l.after_record = v.to_string(); }
@@ -1151,8 +1137,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                                 .get("retone")
                                 .and_then(|r| r.get("progress"))
                                 .or_else(|| lv.get("retoneProgress"))
-                                .and_then(|x| x.as_f64())
-                                .unwrap_or(0.0),
+                                .and_then(|x| x.as_f64()),
                         })
                     })
                     .collect();
@@ -1179,9 +1164,9 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             true
         }
         "looperProjectSaved" => {
-            let title = m.get("title").and_then(|v| v.as_str()).unwrap_or(tr("app.loopProject"));
+            let title = m.get("title").and_then(|v| v.as_str()).unwrap_or("");
             state.ext.looper.dirty = false;
-            state.set_toast(tr_args("app.savedLoop", &[("title", &title)]));
+            state.set_toast(tr_args("looper.savedInTheRiffLibrary", &[("title", &title)]));
             true
         }
         "looperProjects" => {
@@ -1194,6 +1179,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                             title: p.get("title").and_then(|x| x.as_str()).unwrap_or(tr("common.loop")).to_string(),
                             layer_count: p.get("layerCount").and_then(|x| x.as_u64()).unwrap_or(0) as usize,
                             length_sec: p.get("lengthSec").and_then(|x| x.as_f64()).unwrap_or(0.0),
+                            bars: p.get("bars").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
                         })
                     })
                     .collect();
@@ -6475,6 +6461,22 @@ mod phase1_wire_tests {
         assert!((st.ext.looper.armed_waiting_sec - 2.5).abs() < 1e-6);
         assert!((st.ext.looper.tempo_bpm - 118.0).abs() < 1e-6);
         assert_eq!(st.ext.looper.notice_detail, "no active preset");
+        assert_eq!(st.toast.as_deref().unwrap_or_default(), "That preset cannot be rendered offline. — no active preset");
+        assert!(st.ext.looper.known && st.ext.looper.adding_riff_progress.is_none());
+
+        apply_extended_message(
+            "looperState",
+            &json!({
+                "state": "playing",
+                "settings": { "enabled": true, "bars": 8 },
+                "addingRiffs": [{ "takeId": "t1", "progress": 0.45 }]
+            }),
+            &mut st,
+        );
+        assert!(st.ext.looper.enabled);
+        assert_eq!(st.ext.looper.adding_riff_progress, Some(0.45));
+        // The length set for the next loop is not the length of a free one playing.
+        assert_eq!((st.ext.looper.bars, st.ext.looper.loop_bars), (8, 0));
 
         apply_extended_message(
             "looperLayers",
@@ -6490,7 +6492,7 @@ mod phase1_wire_tests {
         );
         assert_eq!(st.ext.looper.layers.len(), 1);
         assert!(st.ext.looper.layers[0].is_reamped);
-        assert!((st.ext.looper.layers[0].retone_progress - 0.65).abs() < 1e-6);
+        assert!((st.ext.looper.layers[0].retone_progress.unwrap_or_default() - 0.65).abs() < 1e-6);
 
         apply_extended_message(
             "looperWaveforms",

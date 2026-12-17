@@ -34,6 +34,14 @@ const STATE_LABELS: Record<string, string> = {
   stopped: tr("common.stopped"),
 };
 
+/** What the looper is doing: a riff being added, unless a take is in progress, else its state. */
+function statusText(status: LooperStatus): string {
+  const taking = ["countIn", "armed", "recording", "overdubArmed", "overdubbing"].includes(status.state);
+  return status.addingRiffProgress !== undefined && !taking
+    ? tr("looper.addingRiff", { progress: Math.round(status.addingRiffProgress * 100) })
+    : STATE_LABELS[status.state] ?? status.state;
+}
+
 function formatTime(seconds: number): string {
   const safe = Math.max(0, seconds);
   const minutes = Math.floor(safe / 60);
@@ -57,7 +65,7 @@ function option(value: number | string, label: string, current: number | string)
 
 function renderOptions(status: LooperStatus): string {
   const s = status.settings;
-  const countIn = [0, 1, 2].map((n) => option(n, n === 0 ? tr("common.none") : `${n} bar${n > 1 ? "s" : ""}`, s.countInBars)).join("");
+  const countIn = [0, 1, 2].map((n) => option(n, n === 0 ? tr("common.none") : tr("looper.bars", { count: n }), s.countInBars)).join("");
   const limits = SHARED_LOOPER_LIMITS;
   const maxSeconds = limits.maxSecondsOptions.map((n) => option(n, `${n} s`, s.maxSeconds)).join("");
   const budgetOptions = limits.memoryBudgetOptions.map((n) => option(n, tr("common.mb", { bytes: n }), s.memoryBudgetMb)).join("");
@@ -108,6 +116,19 @@ function renderModes(status: LooperStatus): string {
     </div>`;
 }
 
+function renderExport(status: LooperStatus): string {
+  const times = SHARED_LOOPER_LIMITS.exportRepeats;
+  const button = (as: string, repeats: number, label: string, title: string): string =>
+    `<button type="button" class="looper-export-btn" data-looper-export="${escapeHtml(as)}" data-repeats="${repeats}" title="${escapeHtml(title)}"${status.layerCount === 0 ? " disabled" : ""}>${escapeHtml(label)}</button>`;
+  return `
+      <p class="looper-projects-heading">${trHtml("looper.exportThisLoop")}</p>
+      <div class="looper-export">
+        ${button("mix", 1, tr("looper.exportMix"), tr("looper.exportMixTip"))}
+        ${button("mix", times, tr("looper.exportMixTimes", { count: times }), tr("looper.exportMixTimesTip", { count: times }))}
+        ${button("stems", 1, tr("looper.exportEachLayer"), tr("looper.exportEachLayerTip"))}
+      </div>`;
+}
+
 function renderProjectMenu(status: LooperStatus): string {
   const recover = status.recoverable
     ? `<div class="looper-project-recover">
@@ -142,7 +163,7 @@ function renderProjectMenu(status: LooperStatus): string {
   return `
     <details class="looper-projects-menu" data-looper-projects>
       <summary title="${status.recoverable ? trHtml("looper.savedLoopsUnsavedSessionCan") : trHtml("looper.savedLoops")}">${trHtml("common.loops")}${recoverBadge}</summary>
-      <div class="looper-projects-body">${recover}${list}${riffs}</div>
+      <div class="looper-projects-body">${recover}${renderExport(status)}<p class="looper-projects-heading">${trHtml("looper.savedLoops")}</p>${list}${riffs}</div>
     </details>`;
 }
 
@@ -207,7 +228,7 @@ export function renderLooperStrip(root: HTMLElement, compact = false): void {
         <canvas class="looper-wave" aria-hidden="true"></canvas>
         <div class="looper-progress"><span class="looper-progress-fill"></span></div>
         <div class="looper-readout">
-          <span class="looper-status">${escapeHtml(STATE_LABELS[state] ?? state)}</span>
+          <span class="looper-status">${escapeHtml(statusText(status))}</span>
           <span class="looper-time"></span>
           <span class="looper-bar"></span>
           <span class="looper-layer-count">${trHtml("looper.layers2", { count: status.layerCount })}</span>
@@ -233,6 +254,12 @@ export function updateLooperStrip(root: HTMLElement): void {
   const progress = root.querySelector<HTMLElement>(".looper-progress");
   const recordingFirst = status.state === "recording" && status.lengthSec === 0;
   const armedWaiting = (status.state === "armed" || status.state === "overdubArmed") && status.armWaitingSec !== undefined;
+
+  const word = root.querySelector<HTMLElement>(".looper-status");
+
+  if (word) {
+    word.textContent = statusText(status);
+  }
 
   if (time) {
     time.textContent = recordingFirst

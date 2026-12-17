@@ -367,6 +367,8 @@ pub struct AppState {
     pub looper_options_open: bool,
     pub looper_title_edit: TextEdit,
     pub last_looper_project_sig: String,
+    /// What the engine was last told the looper's feature flag is (sync_looper_enabled).
+    pub looper_enabled_sent: Option<bool>,
     pub watching_audio_levels: bool,
     pub effect_presets_menu_open: bool,
     pub effect_preset_save_name: TextEdit,
@@ -865,6 +867,7 @@ impl AppState {
             looper_options_open: false,
             looper_title_edit: TextEdit::new(tr("common.untitledLoop")),
             last_looper_project_sig: String::new(),
+            looper_enabled_sent: None,
             watching_audio_levels: false,
             effect_presets_menu_open: false,
             effect_preset_save_name: TextEdit::new(""),
@@ -2574,6 +2577,7 @@ impl AppState {
             }
         }
         self.sync_scale_guide_listen();
+        self.sync_looper_enabled();
         // Keep the looper title field in sync whenever a saved loop project loads or resets.
         let lp_sig = format!(
             "{}|{}",
@@ -2583,12 +2587,7 @@ impl AppState {
         if lp_sig != self.last_looper_project_sig {
             self.last_looper_project_sig = lp_sig;
             if !self.looper_title_edit.focused {
-                let title = if self.client.ext.looper.project_title.trim().is_empty() {
-                    tr("common.untitledLoop")
-                } else {
-                    self.client.ext.looper.project_title.as_str()
-                };
-                self.looper_title_edit = TextEdit::new(title);
+                self.looper_title_edit = TextEdit::new(self.client.ext.looper.project_title.trim());
             }
         }
         let want_audio_levels = self.page == Page::Settings
@@ -3092,6 +3091,39 @@ impl AppState {
         }
         self.scale_guide_listen_sent = Some(want);
         self.proto.tuner_action("listen", serde_json::json!({ "enabled": enabled, "chroma": chroma }));
+    }
+
+    /// Whether the looper can be used: its feature is on and the app is the standalone one.
+    pub fn looper_available(&self) -> bool {
+        self.client.ext.feature_enabled("looper") && self.client.ext.looper.available
+    }
+
+    /// Open, and still allowed to be: switching the feature off takes the strip away with it.
+    pub fn looper_strip_shown(&self) -> bool {
+        self.looper_strip_open && self.looper_available()
+    }
+
+    pub fn toggle_looper_strip(&mut self) {
+        self.looper_strip_open = !self.looper_strip_open && self.looper_available();
+        if self.looper_strip_open {
+            self.proto.send("getLooperState", serde_json::json!({}));
+        }
+    }
+
+    /// The engine follows the feature flag (`looper.ts`), so a riff can be added before the strip
+    /// has ever been opened. Sent once per change of mind, until the engine's state agrees.
+    fn sync_looper_enabled(&mut self) {
+        let l = &self.client.ext.looper;
+        if !l.known || !l.available || self.client.ext.app_settings.is_empty() {
+            return;
+        }
+        let on = self.client.ext.feature_enabled("looper");
+        if l.enabled == on {
+            self.looper_enabled_sent = None;
+        } else if self.looper_enabled_sent != Some(on) {
+            self.looper_enabled_sent = Some(on);
+            self.proto.set_looper(serde_json::json!({ "enabled": on }));
+        }
     }
 
     pub fn undo_chain(&mut self) {

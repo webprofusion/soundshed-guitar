@@ -158,6 +158,10 @@ class LooperService
     void HandleDismissRecovery();
     /// exportLooperLayer: {layerId, as: "riff" | "wetWav"}.
     void HandleExportLayer(const nlohmann::json& payload);
+    /// exportLooperProject: {as: "mix" | "stems", repeats?}. The loop as it plays now, saved or not:
+    /// its mix as one stereo WAV file, `repeats` times round, or each layer as its own, in a new
+    /// folder where the user picks. 32-bit float at the engine's rate. The worker writes them.
+    void HandleExportProject(const nlohmann::json& payload);
     void SendProjectList();
 
     // Re-tone (LooperServiceRetone.cpp).
@@ -175,6 +179,7 @@ class LooperService
     [[nodiscard]] std::size_t HeldBytes() const noexcept;
 
     static std::string LayerId(std::uint32_t serial);
+    static constexpr int kMaxExportRepeats = 16;
 
   private:
     struct LayerMeta
@@ -196,6 +201,27 @@ class LooperService
         std::shared_ptr<std::atomic<float>> retoneProgress;
     };
 
+    /// A riff on its way in as a layer, and how far its render has come (0..1, the worker's).
+    struct AddingRiff
+    {
+        std::string takeId;
+        std::shared_ptr<std::atomic<float>> progress;
+    };
+
+    /// A riff take rendered at the loop's length, ready to become a layer.
+    struct RenderedRiff
+    {
+        std::string takeId;
+        std::string title;
+        Tone tone;
+        std::shared_ptr<Buffer> buffer;
+        std::int64_t length = 0;
+        float calibrationGain = 1.0f;
+    };
+
+    /// Hands it to the engine, once what was handed over before is in place; `finish` takes it off
+    /// mAddingRiffs.
+    void LandRiff(const RenderedRiff& riff, const std::function<void()>& finish);
     void ProjectsOnIdle(const looper::LooperSnapshot& snapshot);
     void PrepareSession();
     [[nodiscard]] std::filesystem::path LoopsRoot() const;
@@ -271,6 +297,7 @@ class LooperService
     /// them, found by their audio.
     std::vector<std::pair<const looper::LayerAudio*, LayerMeta>> mPendingMetas;
     std::string mNoticeDetail;
+    std::vector<AddingRiff> mAddingRiffs;
     /// Images a command points at (a riff added), kept until the engine has surely applied it.
     std::vector<std::pair<std::unique_ptr<looper::LoopImage>, std::uint64_t>> mHeldImages;
 

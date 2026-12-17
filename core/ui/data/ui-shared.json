@@ -46,7 +46,8 @@
     "armThresholdDefault": -50,
     "alignOffsetMin": -50,
     "alignOffsetMax": 50,
-    "maxBars": 64
+    "maxBars": 64,
+    "exportRepeats": 4
   },
   "looperNotices": {
     "disabled": "The looper is off. Turn it on in Settings → User Interface → Features.",
@@ -64,7 +65,11 @@
     "exported": "Layer saved as a WAV file.",
     "exportFailed": "The layer could not be saved as a WAV file.",
     "retoneFailed": "That preset cannot be rendered offline.",
-    "riffFailed": "That riff could not be read."
+    "riffFailed": "That riff could not be read.",
+    "projectExported": "Loop saved as a WAV file.",
+    "layersExported": "Each layer saved as a WAV file.",
+    "projectExportFailed": "The loop could not be exported.",
+    "nothingToExport": "There is nothing to export yet: no layers, or none that can be heard."
   },
   "practiceFaderSpecs": {
     "volume": { "label": "Volume", "min": 0.0, "max": 1.5, "default": 1.0 },

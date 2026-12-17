@@ -690,6 +690,11 @@ export function sendExportLooperLayer(layerId: string, as: "riff" | "wetWav"): v
   postMessage({ type: "exportLooperLayer", layerId, as });
 }
 
+/** The loop as WAV files: its mix, `repeats` times round, or every layer as a file of its own. */
+export function sendExportLooperProject(as: "mix" | "stems", repeats = 1): void {
+  postMessage({ type: "exportLooperProject", as, repeats });
+}
+
 /** Re-tone layers through the current rig (or back to their recorded tone, `revert`). */
 export function sendRetoneLooperLayers(layerIds: string[] | "all", revert = false): void {
   postMessage({ type: "retoneLooperLayer", layerIds, ...(revert ? { revert } : {}) });

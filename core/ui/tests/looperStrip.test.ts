@@ -202,6 +202,46 @@ describe("the looper strip", () => {
     expect(sent).toContainEqual({ type: "addRiffAsLooperLayer", takeId: "t1" });
   });
 
+  it("says how far a riff being added has come, without redrawing the strip, unless a take is in progress", () => {
+    const word = (): string => strip.querySelector(".looper-status")?.textContent ?? "";
+    state({ state: "playing", playing: true, lengthSec: 8, layerCount: 1, addingRiffs: [{ takeId: "t1", progress: 0 }] });
+    expect(word()).toBe("Adding riff 0%");
+    const menu = strip.querySelector("[data-looper-projects]");
+    state({ state: "playing", playing: true, lengthSec: 8, layerCount: 1, addingRiffs: [{ takeId: "t1", progress: 0.45 }] });
+    expect(word()).toBe("Adding riff 45%");
+    expect(strip.querySelector("[data-looper-projects]")).toBe(menu);
+    state({ state: "overdubbing", playing: true, lengthSec: 8, layerCount: 1, addingRiffs: [{ takeId: "t1", progress: 0.5 }] });
+    expect(word()).toBe("Overdubbing");
+    state({ state: "playing", playing: true, lengthSec: 8, layerCount: 2, addingRiffs: [] });
+    expect(word()).toBe("Playing");
+  });
+
+  it("exports the loop from the Loops menu, which closes", () => {
+    state({ state: "empty", layerCount: 0 });
+    const buttons = (): HTMLButtonElement[] => Array.from(strip.querySelectorAll<HTMLButtonElement>("[data-looper-export]"));
+    expect(buttons().map((b) => b.disabled)).toEqual([true, true, true]);
+    state({ state: "playing", playing: true, lengthSec: 8, layerCount: 1 });
+    const menu = strip.querySelector<HTMLDetailsElement>("[data-looper-projects]");
+
+    for (const [index, expected] of [
+      { as: "mix", repeats: 1 },
+      { as: "mix", repeats: 4 },
+      { as: "stems", repeats: 1 },
+    ].entries()) {
+      if (menu) {
+        menu.open = true;
+      }
+
+      buttons()[index]?.click();
+      expect(sent).toContainEqual({ type: "exportLooperProject", ...expected });
+      expect(menu?.open).toBe(false);
+    }
+
+    vi.mocked(showNotification).mockClear();
+    state({ state: "playing", playing: true, lengthSec: 8, layerCount: 1, notice: "projectExported" });
+    expect(vi.mocked(showNotification).mock.calls[0]?.[0]).toBe("Loop saved as a WAV file.");
+  });
+
   it("keeps Redo, Clear, the modes and Save in a More sheet at compact density", async () => {
     const { applyDensityPreference } = await import("../ts/compactMode.js");
     const sheet = () => strip.querySelector<HTMLElement>(".looper-more-sheet");

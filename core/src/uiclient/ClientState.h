@@ -809,6 +809,9 @@ struct LooperState
     std::vector<LooperLayer> layers; // newest first
     std::vector<float> livePeaks;    // the take being recorded, 256 buckets
     std::vector<LooperProject> projects;
+    /// Riffs on their way in as layers, rendered one at a time, and how far the first has come (0..1).
+    int addingRiffs = 0;
+    double addingRiffProgress = 0.0;
 };
 
 // ── Practice Tool (Topic::PracticeTool) ────────────────────────────────────────
