@@ -1009,7 +1009,7 @@ elseif(APPLE AND "OBJCXX" IN_LIST _guitarfx_languages)
     list(APPEND GUITARFX_CORE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpApple.mm")
     set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpApple.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 elseif(GUITARFX_UICLIENT_CURL AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    find_package(CURL 7.87 REQUIRED) # CURLOPT_QUICK_EXIT
+    find_package(CURL 7.68 REQUIRED) # curl_multi_wakeup (Ubuntu 20.04 CI ships 7.68)
     list(APPEND GUITARFX_CORE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpCurl.cpp")
 else()
     list(APPEND GUITARFX_CORE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpNone.cpp")

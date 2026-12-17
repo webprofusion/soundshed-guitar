@@ -166,17 +166,25 @@ class CurlTransport final : public HttpTransport
         const bool secure = request.url.rfind("https://", 0) == 0;
         curl_easy_setopt(easy, CURLOPT_URL, request.url.c_str());
         curl_easy_setopt(easy, CURLOPT_USERAGENT, "Soundshed");
+#if LIBCURL_VERSION_NUM >= 0x075500
         curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https");
         // As WinHTTP's default policy: a redirect never takes a secure request back to plain http.
         curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS_STR, secure ? "https" : "http,https");
+#else
+        curl_easy_setopt(easy, CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+        curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS,
+                         static_cast<long>(secure ? CURLPROTO_HTTPS : (CURLPROTO_HTTP | CURLPROTO_HTTPS)));
+#endif
         curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
         curl_easy_setopt(easy, CURLOPT_MAXREDIRS, 10L);
         curl_easy_setopt(easy, CURLOPT_SSLVERSION, static_cast<long>(CURL_SSLVERSION_TLSv1_2));
         // The workers are threads: no alarm() around name lookups.
         curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+#if LIBCURL_VERSION_NUM >= 0x075700
         // Otherwise freeing the handle waits for a name lookup in progress, which is how a
         // cancelled request with the network down would hold up closing the UI for many seconds.
         curl_easy_setopt(easy, CURLOPT_QUICK_EXIT, 1L);
+#endif
 
         // As the header says: this long to connect, and again for the answer. A long download
         // is fine for as long as bytes keep coming, so there is no limit on the whole transfer,
