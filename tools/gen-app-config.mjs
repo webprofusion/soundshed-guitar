@@ -230,6 +230,7 @@ function cpp() {
     ...table('The licences a layout image can be recorded under.', 'ImageLicence', 'kImageLicences', imageLicences.map((l) =>
       `{${cppString(l.id)}, ${cppString(l.label)}}`)),
     '} // namespace guitarfx::licences',
+    '',
     '// clang-format on',
     '',
   ].join('\n');

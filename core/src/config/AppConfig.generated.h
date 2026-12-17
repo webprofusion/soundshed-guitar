@@ -385,4 +385,5 @@ inline constexpr std::array<ImageLicence, 9> kImageLicences{{
     {"other", "Other"},
 }};
 } // namespace guitarfx::licences
+
 // clang-format on
