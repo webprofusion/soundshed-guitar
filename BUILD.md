@@ -33,13 +33,14 @@ npm run build
 - **CMake 3.25+**
 - **Node.js and npm**
 - **Inno Setup** (only required for installer packaging in `build_windows.bat`)
+- **Rust** ([rustup.rs](https://rustup.rs)), for the [Rune UI](#rune-ui) in `build_windows.bat` (`--no-rune` builds without it)
 
 ### Release Build Script
 
 Run from the repository root:
 
 ```powershell
-.\build_windows.bat [x86|x64|arm64] [--simd=avx2|avx|sse2] [--refresh-deps] [--reconfigure]
+.\build_windows.bat [x86|x64|arm64] [--simd=avx2|avx|sse2] [--refresh-deps] [--reconfigure] [--no-rune]
 ```
 
 - `--simd=avx2` *(default)*: `/arch:AVX2` (Intel Haswell 2013+, AMD Excavator 2015+)
@@ -72,6 +73,7 @@ Built artefacts are placed under `juce/builds/SoundshedGuitar_artefacts/<Config>
 - **Xcode** (with Command Line Tools; minimum deployment target is macOS 11.0)
 - **CMake 3.25+** and optionally **Ninja** (auto-detected if installed)
 - **Node.js and npm**
+- **Rust** ([rustup.rs](https://rustup.rs)), for the [Rune UI](#rune-ui) in `build_macos.sh` (`--no-rune` builds without it)
 
 ### Release Build Script
 
@@ -88,6 +90,7 @@ Common options:
 - `--pkg` *(default)* / `--no-pkg`: assemble or skip the `.pkg` installer
 - `--skip-ts`: skip the `core/ui` TypeScript build
 - `--skip-build`: re-stage existing artefacts without rebuilding
+- `--no-rune`: leave out the [Rune UI](#rune-ui)
 
 This builds Standalone, VST3, AU, and CLAP targets and stages them into `macos-dist/`.
 
@@ -125,6 +128,8 @@ sudo apt-get install build-essential pkg-config cmake ninja-build zip nodejs npm
 sudo apt-get install libxrandr-dev libxcursor-dev libcairo2-dev libharfbuzz-dev libwebp-dev libfontconfig1-dev
 ```
 
+`build_linux.sh` also needs **Rust** ([rustup.rs](https://rustup.rs)) for the [Rune UI](#rune-ui); `--no-rune` builds without it.
+
 *(Release CI builds inside an `ubuntu:20.04` container with GCC 13 for a glibc 2.31 baseline; see [.github/workflows/build-linux.yml](.github/workflows/build-linux.yml).)*
 
 ### Release Build Script
@@ -141,6 +146,7 @@ Common options:
 
 - `--arch <native|x64|arm64|all>`: target architecture (default: `native`)
 - `--no-lv2`: skip building the LV2 bundle (LV2 is built by default)
+- `--no-rune`: leave out the [Rune UI](#rune-ui)
 - `--no-zip`: skip creating the `.zip` archive (zip is created by default)
 - `--skip-ts`: skip the `core/ui` TypeScript build
 - `--jobs <n>` / `--lv2-jobs <n>`: parallel build jobs
@@ -152,6 +158,30 @@ When cross-compiling, the helper uses the toolchain files under `cmake/toolchain
 ### The UI on Linux
 
 On Linux the app and its plugins always draw themselves with the native (Nano Q) UI. The WebKitGTK (Standard) UI is not used there and there is no switch to it: the Theme flyout has no **App UI** choice, and `--native-ui` / `--web-ui` do nothing. WebKitGTK does not need to be installed to run the app. It is still needed to build it (`libwebkit2gtk-4.1-dev`), because JUCE's web view module is still compiled in. A Linux build cannot turn the native UI off: configuring with `-DSOUNDSHED_NANOQ_UI=OFF` fails.
+
+---
+
+## Rune UI
+
+The app and plugins can also draw themselves with the experimental Rust UI in [nano-rune](nano-rune/README.md): **Settings > User Interface > Use Rust Rune for Nano UI**, with **App UI** set to **Native (Nano)** (Linux is always native). It is a library they load at run time, so a build without it works and hides the option.
+
+The three build scripts build it with [tools/build-rune-ui.mjs](tools/build-rune-ui.mjs) and put one copy in the installer or archive, which the app and every plugin format share:
+
+| Platform | Library | Installed in |
+| --- | --- | --- |
+| Windows | `soundshed_nano_rune_ui.dll` | `C:\Program Files\Common Files\Soundshed\Soundshed Guitar` (on ARM64 also an x64 copy in `x64\`, for the ARM64EC plugins) |
+| macOS | `libsoundshed_nano_rune_ui.dylib` | `/Library/Application Support/Soundshed Guitar/resources` |
+| Linux | `libsoundshed_nano_rune_ui.so` | `/opt/Soundshed/soundshed-guitar`, beside the app |
+
+This is the one part of the build that needs **Rust** ([rustup.rs](https://rustup.rs)). Without Rust the scripts stop with an error; `--no-rune` builds without the Rune UI, as a 32-bit Windows build always is (Rune does not compile for it). A first build takes several minutes, later ones a few.
+
+CMake does not build the library. A development build run from this repository loads the one in `nano-rune/target/release`, so after changing Rune's code run:
+
+```powershell
+cargo build --release --lib --manifest-path nano-rune/Cargo.toml
+```
+
+`SOUNDSHED_RUNE_UI_DLL` set to a library's full path loads that one instead.
 
 ---
 

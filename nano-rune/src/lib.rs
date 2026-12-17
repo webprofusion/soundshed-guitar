@@ -6,9 +6,9 @@ pub mod assets;
 pub mod blend_mix;
 pub mod bridge;
 pub mod chain_layout;
-// The JUCE-embedding C ABI (a desktop editor inside the plugin window). Not on Apple: iOS runs the
-// UI as its own app, and Rune embeds in a Metal layer there, not in the window handle this uses.
-#[cfg(not(target_vendor = "apple"))]
+// The JUCE-embedding C ABI (a desktop editor inside the plugin window). Not on iOS, which runs the
+// UI as its own app.
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub mod embed_ffi;
 pub mod layouts;
 pub mod live_levels;

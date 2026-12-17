@@ -3,10 +3,12 @@
 /**
  * RuneUiEditor — Experimental Rust + Rune GPU native editor hosted inside JUCE.
  *
- * Loaded dynamically from `soundshed_nano_rune_ui.dll` when both `ui.nativeEditor` and
+ * Loaded dynamically from the Rune UI library (`soundshed_nano_rune_ui.dll`,
+ * `libsoundshed_nano_rune_ui.dylib` or `.so`, built by tools/build-rune-ui.mjs) when both `ui.nativeEditor` and
  * `ui.runeNativeEditor` are enabled. Audio processing, MIDI, audio device settings, and hosted
  * plugins remain 100% inside JUCE (`PluginProcessorAdapter`); this editor only renders the UI
- * into a child native HWND over the editor area and exchanges JSON messages with the controller.
+ * into a child window over the editor area and exchanges JSON messages with the controller. That
+ * window takes its own input on Windows; on macOS and Linux (RuneUiSurface) JUCE passes it on.
  */
 
 #include "editor/SoundshedEditorBase.h"
@@ -15,12 +17,16 @@
 #include <memory>
 
 class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
+#if !JUCE_WINDOWS
+    ,
+                           public juce::FileDragAndDropTarget
+#endif
 {
   public:
-    /// True if `soundshed_nano_rune_ui.dll` can be located on disk.
+    /// True if the Rune UI library can be located on disk and has not already failed to start.
     [[nodiscard]] static bool isLibraryAvailable();
 
-    /// Loads `soundshed_nano_rune_ui.dll` and builds a RuneUiEditor, or returns nullptr if the
+    /// Loads the Rune UI library and builds a RuneUiEditor, or returns nullptr if the
     /// library is missing or incompatible (allowing clean fallback to NanoQUiEditor).
     [[nodiscard]] static RuneUiEditor* tryCreate(PluginProcessorAdapter& processor);
 
@@ -32,6 +38,21 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
     void openSettings() override;
     void handleDeepLinkFromAnotherInstance(const juce::String& url) override;
 
+#if !JUCE_WINDOWS
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
+    bool keyPressed(const juce::KeyPress& key) override;
+    bool keyStateChanged(bool isKeyDown) override;
+    void focusGained(FocusChangeType cause) override;
+    void focusLost(FocusChangeType cause) override;
+    bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    void filesDropped(const juce::StringArray& files, int x, int y) override;
+#endif
+
   private:
     struct Impl;
     class Placement;
@@ -40,11 +61,26 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
 
     void attachToPeer();
     void detachFromPeer();
+    void createChildWindow();
+    void destroyChildWindow();
     void placeChildWindow();
+    /// `window` and `display` as rune_ui_create takes them.
+    void startRune(void* window, void* display, int pixelWidth, int pixelHeight);
+    void runeFailedToStart();
     void pumpFrame();
+#if !JUCE_WINDOWS
+    void placeSurface();
+    void movePointer(const juce::MouseEvent& e);
+    void pressPointer(const juce::MouseEvent& e, bool down);
+    void setRuneFocus(bool focused);
+    void showRuneCursor();
+#endif
 
     std::unique_ptr<Impl> mImpl;
     juce::ComponentPeer* mPeer = nullptr;
+    /// Rune did not start: paint() says so, and the next idle tick asks for another editor.
+    bool mStartFailed = false;
+    bool mSwitchEditor = false;
     std::unique_ptr<Placement> mPlacement;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RuneUiEditor)

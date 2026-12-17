@@ -7,6 +7,9 @@
 #define Arm64EcBuildDir GetEnv('GUITARFX_WINDOWS_ARM64EC_BUILD_DIR')
 ; build-installer.bat sets this to 1 when the AAX is signed (or GUITARFX_ALLOW_UNSIGNED_AAX=1).
 #define IncludeAAX GetEnv('GUITARFX_INCLUDE_AAX')
+; Set to 1 there as well when the Rune UI library was built.
+#define IncludeRune GetEnv('GUITARFX_INCLUDE_RUNE')
+#define RuneDir GetEnv('GUITARFX_WINDOWS_RUNE_DIR')
 #if BuildDir == ""
   #define BuildDir "..\Builds"
 #endif
@@ -32,6 +35,8 @@
   #define CommonFiles "{commoncf64}"
   #define ProgramFiles "{commonpf64}"
 #endif
+; Where RuneUiEditor.cpp looks for the Rune UI library (installedRuneUiFolder).
+#define RuneInstallDir CommonFiles + "\" + Publisher + "\" + ProductName
 ; The VST3 bundle's folder for this architecture's library.
 #if TargetArch == "Win32"
   #define Vst3ArchDir "x86-win"
@@ -120,6 +125,13 @@ Root: HKA; Subkey: "Software\{#Publisher}\{#ProductName}\Installer"; ValueType: 
 Root: HKA; Subkey: "Software\{#Publisher}\{#ProductName}\Installer"; ValueType: dword; ValueName: "NativeUiOnly"; ValueData: "1"; Tasks: nativeuionly; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\{#Publisher}\{#ProductName}\Installer"; ValueType: dword; ValueName: "NativeUiOnly"; ValueData: "0"; Tasks: not nativeuionly; Flags: uninsdeletevalue
 
+#if IncludeRune != "1"
+[InstallDelete]
+; One from an earlier version, which this version must not load.
+Type: files; Name: "{#RuneInstallDir}\soundshed_nano_rune_ui.dll"
+Type: files; Name: "{#RuneInstallDir}\x64\soundshed_nano_rune_ui.dll"
+#endif
+
 ; MSVC adds a .ilk when building the plugin. Let's not include that.
 [Files]
 Source: "{#ArtefactsDir}\VST3\{#ProductName}.vst3\*"; DestDir: "{code:GetVst3Dir}"; Excludes: *.ilk,resources\*,*\resources\*; Flags: ignoreversion recursesubdirs; Components: vst3
@@ -139,6 +151,16 @@ Source: "{#ArtefactsDir}\AAX\{#ProductName}.aaxplugin\Contents\x64\resources\*.t
 Source: "{#UiStageDir}\*"; DestDir: "{commonappdata}\{#ProductName}\resources\ui"; Excludes: assets\amps\*,*\assets\amps\*,assets\ir\*,*\assets\ir\*; Flags: ignoreversion recursesubdirs createallsubdirs; Components: standalone or vst3 or clap or aax
 #else
 Source: "{#UiStageDir}\*"; DestDir: "{commonappdata}\{#ProductName}\resources\ui"; Excludes: assets\amps\*,*\assets\amps\*,assets\ir\*,*\assets\ir\*; Flags: ignoreversion recursesubdirs createallsubdirs; Components: standalone or vst3 or clap
+#endif
+#if IncludeRune == "1"
+; The Rune UI, one copy for the app and every plugin format, which load it when it is chosen in
+; Settings. Not in ProgramData with the shared UI: any user can add files there, and this is code
+; that runs inside a host.
+Source: "{#RuneDir}\soundshed_nano_rune_ui.dll"; DestDir: "{#RuneInstallDir}"; Flags: ignoreversion
+#if TargetArch == "ARM64"
+; For the ARM64EC plugins below, which load x64 libraries and not ARM64 ones.
+Source: "{#RuneDir}\x64\soundshed_nano_rune_ui.dll"; DestDir: "{#RuneInstallDir}\x64"; Flags: ignoreversion
+#endif
 #endif
 #if TargetArch == "ARM64"
 ; The ARM64EC plugins, beside the native ARM64 ones above. A host loads the one built for its own

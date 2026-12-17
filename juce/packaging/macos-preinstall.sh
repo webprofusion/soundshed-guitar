@@ -6,7 +6,8 @@
 # It removes what earlier versions or development builds left that would otherwise
 # stay beside the new install:
 #   - the shared UI this package replaces. It is a folder, not a bundle, so Installer
-#     would keep the files an earlier version had and this one does not;
+#     would keep the files an earlier version had and this one does not. The Rune UI
+#     library beside it goes too: a version built without it must not load an old one;
 #   - the shared UI that 1.1.0 to 1.3.x installed in Application Support/Soundshed/Guitar
 #     (package com.soundshed.guitar.shared), which nothing reads any more;
 #   - copies of the app and plugins in the installing user's own folders. Hosts scan
@@ -56,6 +57,7 @@ remove_plugins() {
 
 # The shared UI this package installs.
 remove_dir "$TARGET/Library/Application Support/$PRODUCT/resources/ui"
+remove_dir "$TARGET/Library/Application Support/$PRODUCT/resources/libsoundshed_nano_rune_ui.dylib"
 
 # The shared UI of 1.1.0 to 1.3.x, its folder if nothing else is in it, and its receipt.
 remove_dir "$TARGET/Library/Application Support/Soundshed/Guitar"

@@ -8,6 +8,7 @@
 #   --native        Build only for the host architecture
 #   --pkg           After staging, assemble a distributable macOS installer .pkg (default)
 #   --no-pkg        Skip macOS installer .pkg assembly
+#   --no-rune       Leave out the Rune UI, the one part that needs Rust (https://rustup.rs)
 #   --dist-dir <p>  Override the output staging directory (default: macos-dist)
 #
 # AAX (Pro Tools) is off: it is neither built nor packaged unless
@@ -54,6 +55,7 @@ SKIP_TS=false
 SKIP_BUILD=false
 UNIVERSAL=true
 BUILD_PKG=true
+BUILD_RUNE=true
 DIST_DIR="${SCRIPT_DIR}/macos-dist"
 ENABLE_AAX=false
 if [[ "${GUITARFX_ENABLE_AAX:-0}" == "1" ]]; then ENABLE_AAX=true; fi
@@ -90,6 +92,7 @@ while [[ $# -gt 0 ]]; do
         --native)     UNIVERSAL=false ;;
         --pkg)        BUILD_PKG=true ;;
         --no-pkg)     BUILD_PKG=false ;;
+        --no-rune)    BUILD_RUNE=false ;;
         --dist-dir)   DIST_DIR="$2"; shift ;;
         *) echo "Unknown option: $1" >&2; exit 1 ;;
     esac
@@ -105,6 +108,8 @@ acquire_macos_build_lock "$SCRIPT_DIR"
 JUCE_BUILDS="${SCRIPT_DIR}/juce/builds"
 ARTEFACTS="${JUCE_BUILDS}/SoundshedGuitar_artefacts/Release"
 UI_DIR="${SCRIPT_DIR}/core/ui"
+RUNE_DIR="${JUCE_BUILDS}/rune-ui"
+RUNE_LIB="libsoundshed_nano_rune_ui.dylib"
 
 # macOS system destinations (relative inside DIST_DIR)
 APP_DST="${DIST_DIR}/Applications"
@@ -153,12 +158,34 @@ if [[ "$SKIP_BUILD" == false ]]; then
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_OSX_ARCHITECTURES="${TARGET_ARCHITECTURES}" \
         -DGUITARFX_ENABLE_AAX="$([[ "$ENABLE_AAX" == true ]] && echo ON || echo OFF)" \
-        -DSOUNDSHED_NANOQ_UI=ON
+        -DSOUNDSHED_NANOQ_UI=ON \
+        -DSOUNDSHED_RUNE_UI=ON
     echo "  ✓ Configured"
 
     if [[ "$UNIVERSAL" == true ]]; then
         echo ""
         echo "  Architecture verification will run after staging."
+    fi
+
+    # The optional Rust UI that the app and plugins load at run time (RuneUiEditor.cpp). It is
+    # shipped when it is found, so without it an earlier one must go.
+    echo ""
+    rm -rf "$RUNE_DIR"
+    if [[ "$BUILD_RUNE" == true ]]; then
+        echo "▶ Building the Rune UI (a first build takes several minutes)…"
+        if [[ "$UNIVERSAL" == true ]]; then
+            RUNE_PLATFORM="macos-universal"
+        elif [[ "$HOST_ARCH" == "arm64" ]]; then
+            RUNE_PLATFORM="macos-arm64"
+        else
+            RUNE_PLATFORM="macos-x64"
+        fi
+        if ! node "${SCRIPT_DIR}/tools/build-rune-ui.mjs" --platform "$RUNE_PLATFORM" --out "$RUNE_DIR"; then
+            echo "  ✗ Rune UI build failed. Pass --no-rune to build without it." >&2
+            exit 1
+        fi
+    else
+        echo "▶ Leaving out the Rune UI (--no-rune)"
     fi
 
     echo ""
@@ -249,6 +276,13 @@ for bundle in "${APP_DST}/${PRODUCT}.app" "${VST3_DST}/${PRODUCT}.vst3" \
     rm -rf "${bundle}/Contents/Resources/ui"
 done
 echo "  ✓ UI shared once → ${SHARED_RES_DST#"$SCRIPT_DIR/"} ($(du -sh "${SHARED_RES_DST}/ui" | cut -f1))"
+# The Rune UI beside it, one copy for every format too. It is code, so it is signed below.
+if [[ "$BUILD_RUNE" == true && -f "${RUNE_DIR}/${RUNE_LIB}" ]]; then
+    cp "${RUNE_DIR}/${RUNE_LIB}" "$SHARED_RES_DST/"
+    echo "  ✓ Rune UI → ${SHARED_RES_DST#"$SCRIPT_DIR/"} ($(du -sh "${SHARED_RES_DST}/${RUNE_LIB}" | cut -f1))"
+else
+    echo "  ⚠ The Rune UI was not built, so it is left out."
+fi
 # Only when packaging: a build-only run stages the AAX before it is signed.
 if [[ "$BUILD_PKG" == true && "$ENABLE_AAX" == true && -d "${AAX_DST}/${PRODUCT}.aaxplugin/Contents/Resources/ui" ]]; then
     echo "  ⚠ The AAX carries its own UI: sign it with sign-aax.sh --strip-ui to use the shared copy."
@@ -296,6 +330,7 @@ if [[ -n "${GUITARFX_CODESIGN_ID:-}" ]]; then
     codesign_bundle "${VST3_DST}/${PRODUCT}.vst3"
     if [[ -e "${AU_DST}/${PRODUCT}.component" ]]; then codesign_bundle "${AU_DST}/${PRODUCT}.component"; fi
     codesign_bundle "${CLAP_DST}/${PRODUCT}.clap"
+    if [[ -e "${SHARED_RES_DST}/${RUNE_LIB}" ]]; then codesign_bundle "${SHARED_RES_DST}/${RUNE_LIB}"; fi
 fi
 
 echo ""

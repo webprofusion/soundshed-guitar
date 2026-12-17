@@ -1,5 +1,6 @@
 #include "RuneUiEditor.h"
 
+#include "JuceHttpTransport.h"
 #include "PluginProcessorAdapter.h"
 #include "net/Http.h"
 #include "util/Base64.h"
@@ -8,19 +9,26 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #if JUCE_WINDOWS
     #include <windows.h>
     #include <windowsx.h>
     #include <shellapi.h>
+    #include <shlobj.h>
     #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
         #include "../../nano-rune/bridge/Win32YouTubeWebView.h"
     #endif
+#else
+    #include "RuneUiSurface.h"
+
+    #include <dlfcn.h>
 #endif
 
 namespace
@@ -39,7 +47,9 @@ extern "C"
     };
 
     using FnAbiVersion = uint32_t (*)();
-    using FnCreate = void* (*)(void* hwnd, void* hinstance, float w, float h, float scale, const char* asset_root,
+    // Windows: an HWND and the module's HINSTANCE. macOS: a CAMetalLayer* and null. Linux: an X11
+    // Window and its Display*.
+    using FnCreate = void* (*)(void* window, void* display, float w, float h, float scale, const char* asset_root,
                                const RuneHostCallbacksC* callbacks);
     using FnDestroy = void (*)(void* inst);
     using FnPushMessage = void (*)(void* inst, const char* json_utf8);
@@ -56,6 +66,18 @@ extern "C"
     using FnChar = void (*)(void* inst, uint32_t utf16, uint8_t mods);
     using FnFocus = void (*)(void* inst, uint8_t focused);
     using FnGetCursor = uint32_t (*)(void* inst);
+}
+
+/// Keeps a loaded library in memory until the process ends. Rune leaves threads of its own running
+/// for a moment after its window is gone, and unloading the code under them is a crash.
+void keepLoaded(const juce::File& library)
+{
+#if JUCE_WINDOWS
+    HMODULE module = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, library.getFullPathName().toWideCharPointer(), &module);
+#else
+    dlopen(library.getFullPathName().toRawUTF8(), RTLD_NOW | RTLD_NODELETE);
+#endif
 }
 
 struct RuneApi
@@ -86,6 +108,7 @@ struct RuneApi
             return false;
         }
 
+        keepLoaded(dllFile);
         abiVersion = reinterpret_cast<FnAbiVersion>(lib.getFunction("rune_ui_abi_version"));
         create = reinterpret_cast<FnCreate>(lib.getFunction("rune_ui_create"));
         destroy = reinterpret_cast<FnDestroy>(lib.getFunction("rune_ui_destroy"));
@@ -108,72 +131,95 @@ struct RuneApi
     }
 };
 
-juce::File findRuneUiDll()
+#if JUCE_WINDOWS
+constexpr const char* runeUiLibraryName = "soundshed_nano_rune_ui.dll";
+#elif JUCE_MAC
+constexpr const char* runeUiLibraryName = "libsoundshed_nano_rune_ui.dylib";
+#else
+constexpr const char* runeUiLibraryName = "libsoundshed_nano_rune_ui.so";
+#endif
+
+/// Where the installer puts the one copy that the app and every plugin format load. Only an
+/// administrator can write to these folders, as code loaded into a host has to be.
+juce::File installedRuneUiFolder()
 {
 #if JUCE_WINDOWS
-    const juce::String dllName = "soundshed_nano_rune_ui.dll";
+    PWSTR path = nullptr;
+    juce::File folder;
 
-    if (const auto envPath = juce::SystemStats::getEnvironmentVariable("SOUNDSHED_RUNE_UI_DLL", {});
-        envPath.isNotEmpty())
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFilesCommon, 0, nullptr, &path)))
     {
-        juce::File f(envPath);
+        folder = juce::File(juce::String(path)).getChildFile("Soundshed").getChildFile(PRODUCT_NAME_WITHOUT_VERSION);
+    }
 
-        if (f.existsAsFile())
+    CoTaskMemFree(path);
+    #if defined(_M_ARM64EC)
+    // Beside the ARM64 one. An ARM64EC process loads x64 libraries, and not ARM64 ones.
+    return folder == juce::File() ? folder : folder.getChildFile("x64");
+    #else
+    return folder;
+    #endif
+#elif JUCE_MAC
+    return juce::File("/Library/Application Support")
+        .getChildFile(PRODUCT_NAME_WITHOUT_VERSION)
+        .getChildFile("resources");
+#else
+    return juce::File("/opt/Soundshed/soundshed-guitar");
+#endif
+}
+
+juce::File findRuneUiDll()
+{
+    if (const auto envPath = juce::SystemStats::getEnvironmentVariable("SOUNDSHED_RUNE_UI_DLL", {});
+        juce::File::isAbsolutePath(envPath))
+    {
+        if (const juce::File f(envPath); f.existsAsFile())
         {
             return f;
         }
     }
 
-    const auto exeDir = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getParentDirectory();
+    const auto binary = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
 
-    if (auto f = exeDir.getChildFile(dllName); f.existsAsFile())
+    if (auto f = binary.getSiblingFile(runeUiLibraryName); f.existsAsFile())
     {
         return f;
     }
 
-    #ifdef SOUNDSHED_RUNE_UI_DEV_DLL_DIR
+#ifdef SOUNDSHED_RUNE_UI_DEV_CRATE_DIR
+
+    // A build run from the repository it was made in takes what cargo last built there. An
+    // installed one never looks: on another PC anyone might have made that folder.
+    if (const juce::File crate(juce::String::fromUTF8(SOUNDSHED_RUNE_UI_DEV_CRATE_DIR));
+        binary.isAChildOf(crate.getParentDirectory()))
     {
-        juce::File devRel(juce::String::fromUTF8(SOUNDSHED_RUNE_UI_DEV_DLL_DIR));
-
-        if (auto f = devRel.getChildFile(dllName); f.existsAsFile())
+        for (const auto* profile : {"release", "debug"})
         {
-            return f;
+            if (auto f = crate.getChildFile("target").getChildFile(profile).getChildFile(runeUiLibraryName);
+                f.existsAsFile())
+            {
+                return f;
+            }
         }
-
-        if (auto f = devRel.getSiblingFile("debug").getChildFile(dllName); f.existsAsFile())
-        {
-            return f;
-        }
-    }
-    #endif
-
-    // Walk up from executable dir to handle running out of Builds/.../Standalone
-    auto dir = exeDir;
-
-    for (int i = 0; i < 6; ++i)
-    {
-        if (auto f = dir.getChildFile("nano-rune/target/release").getChildFile(dllName); f.existsAsFile())
-        {
-            return f;
-        }
-
-        if (auto f = dir.getChildFile("nano-rune/target/debug").getChildFile(dllName); f.existsAsFile())
-        {
-            return f;
-        }
-
-        auto parent = dir.getParentDirectory();
-
-        if (parent == dir)
-        {
-            break;
-        }
-
-        dir = parent;
     }
 
 #endif
-    return {};
+
+    const auto installed = installedRuneUiFolder();
+    return installed == juce::File() ? installed : installed.getChildFile(runeUiLibraryName);
+}
+
+/// Set when Rune could not load or start, for want of a GPU, say. It would fail again, so
+/// the rest of this process uses Nano Q. The user's choice stays stored, for a later run to try.
+std::atomic<bool> runeCannotStart{false};
+
+std::shared_ptr<guitarfx::net::HttpTransport> makeHttpTransport()
+{
+#if JUCE_WINDOWS
+    return guitarfx::net::MakePlatformTransport();
+#else
+    return std::make_shared<JuceHttpTransport>();
+#endif
 }
 
 #if JUCE_WINDOWS
@@ -202,6 +248,104 @@ uint8_t currentWin32Mods()
     }
 
     return m;
+}
+#else
+/// JUCE's modifiers as the bits rune_ui_key takes.
+uint8_t runeMods(const juce::ModifierKeys& mods)
+{
+    uint8_t m = 0;
+    m |= mods.isShiftDown() ? 1 : 0;
+    m |= mods.isCtrlDown() ? 2 : 0;
+    m |= mods.isAltDown() ? 4 : 0;
+    #if JUCE_MAC
+    m |= mods.isCommandDown() ? 8 : 0;
+    #endif
+    return m;
+}
+
+/// The Windows virtual-key code of a JUCE key code, which is what rune_ui_key takes on every
+/// platform, or 0 for a key Rune has no use for.
+uint32_t virtualKeyFor(int keyCode)
+{
+    const std::pair<int, uint32_t> named[] = {
+        {juce::KeyPress::backspaceKey, 0x08},
+        {juce::KeyPress::tabKey, 0x09},
+        {juce::KeyPress::returnKey, 0x0D},
+        {juce::KeyPress::escapeKey, 0x1B},
+        {juce::KeyPress::spaceKey, 0x20},
+        {juce::KeyPress::pageUpKey, 0x21},
+        {juce::KeyPress::pageDownKey, 0x22},
+        {juce::KeyPress::endKey, 0x23},
+        {juce::KeyPress::homeKey, 0x24},
+        {juce::KeyPress::leftKey, 0x25},
+        {juce::KeyPress::upKey, 0x26},
+        {juce::KeyPress::rightKey, 0x27},
+        {juce::KeyPress::downKey, 0x28},
+        {juce::KeyPress::deleteKey, 0x2E},
+        {juce::KeyPress::numberPadAdd, 0x6B},
+        {juce::KeyPress::numberPadSubtract, 0x6D},
+        {juce::KeyPress::F1Key, 0x70},
+        {juce::KeyPress::F2Key, 0x71},
+        {juce::KeyPress::F3Key, 0x72},
+        {juce::KeyPress::F4Key, 0x73},
+        {juce::KeyPress::F5Key, 0x74},
+        {juce::KeyPress::F6Key, 0x75},
+        {juce::KeyPress::F7Key, 0x76},
+        {juce::KeyPress::F8Key, 0x77},
+        {juce::KeyPress::F9Key, 0x78},
+        {juce::KeyPress::F10Key, 0x79},
+        {juce::KeyPress::F11Key, 0x7A},
+        {juce::KeyPress::F12Key, 0x7B},
+        {';', 0xBA},
+        {'=', 0xBB},
+        {'+', 0xBB},
+        {',', 0xBC},
+        {'-', 0xBD},
+        {'.', 0xBE},
+        {'/', 0xBF},
+        {'`', 0xC0},
+        {'[', 0xDB},
+        {'\\', 0xDC},
+        {']', 0xDD},
+        {'\'', 0xDE},
+    };
+
+    for (const auto& [code, vk] : named)
+    {
+        if (code == keyCode)
+        {
+            return vk;
+        }
+    }
+
+    if (keyCode >= 'a' && keyCode <= 'z')
+    {
+        return static_cast<uint32_t>(keyCode - 'a' + 'A');
+    }
+
+    const bool sameOnBoth = (keyCode >= 'A' && keyCode <= 'Z') || (keyCode >= '0' && keyCode <= '9');
+    return sameOnBoth ? static_cast<uint32_t>(keyCode) : 0;
+}
+
+/// Which of rune_ui_pointer_button's buttons is down. A Control-click on a Mac is a right click.
+uint8_t runeButton(const juce::ModifierKeys& mods)
+{
+    if (mods.isBackButtonDown())
+    {
+        return 3;
+    }
+
+    if (mods.isForwardButtonDown())
+    {
+        return 4;
+    }
+
+    if (mods.isMiddleButtonDown())
+    {
+        return 2;
+    }
+
+    return mods.isPopupMenu() ? 1 : 0;
 }
 #endif
 } // namespace
@@ -248,6 +392,39 @@ struct RuneUiEditor::Impl
         ytPlayer->Update(url, x, y, w, h, visible);
     }
     #endif
+#else
+    std::unique_ptr<RuneUiSurface> surface;
+    /// The scale Rune was last given, to notice a move to a screen with another one.
+    float placedScale = 0.0f;
+    /// The button a press began with: at its release JUCE no longer says.
+    uint8_t pressedButton = 0;
+    uint32_t shownCursor = 0;
+    /// Keys Rune was told are down, as JUCE key codes, so it can be told when they come up.
+    std::vector<int> keysDown;
+
+    void releaseKeys(bool all)
+    {
+        const auto mods = runeMods(juce::ModifierKeys::currentModifiers);
+        const auto released = std::partition(keysDown.begin(), keysDown.end(), [all](int code) {
+            return !all && juce::KeyPress::isKeyCurrentlyDown(code);
+        });
+
+        if (released == keysDown.end())
+        {
+            return;
+        }
+
+        if (runeInst != nullptr && api.key != nullptr)
+        {
+            for (auto it = released; it != keysDown.end(); ++it)
+            {
+                api.key(runeInst, virtualKeyFor(*it), mods, 0, 0);
+            }
+        }
+
+        keysDown.erase(released, keysDown.end());
+        cbWakeHost(this);
+    }
 #endif
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
     std::atomic<bool> wakePending{false};
@@ -299,6 +476,7 @@ struct RuneUiEditor::Impl
             }
 
 #endif
+            // Elsewhere the UI opens the video in the browser instead of asking for the player.
             return;
         }
 
@@ -889,12 +1067,11 @@ class RuneUiEditor::Placement final : public juce::ComponentMovementWatcher
 
 bool RuneUiEditor::isLibraryAvailable()
 {
-    return findRuneUiDll().existsAsFile();
+    return !runeCannotStart.load(std::memory_order_relaxed) && findRuneUiDll().existsAsFile();
 }
 
 RuneUiEditor* RuneUiEditor::tryCreate(PluginProcessorAdapter& processor)
 {
-#if JUCE_WINDOWS
     const auto dll = findRuneUiDll();
 
     if (!dll.existsAsFile())
@@ -906,16 +1083,13 @@ RuneUiEditor* RuneUiEditor::tryCreate(PluginProcessorAdapter& processor)
 
     if (!impl->api.load(dll))
     {
+        runeCannotStart.store(true, std::memory_order_relaxed);
         return nullptr;
     }
 
     impl->processor = &processor;
-    impl->httpWorkers = std::make_unique<guitarfx::net::HttpWorkers>(guitarfx::net::MakePlatformTransport(), 4);
+    impl->httpWorkers = std::make_unique<guitarfx::net::HttpWorkers>(makeHttpTransport(), 4);
     return new RuneUiEditor(processor, std::move(impl));
-#else
-    juce::ignoreUnused(processor);
-    return nullptr;
-#endif
 }
 
 RuneUiEditor::RuneUiEditor(PluginProcessorAdapter& processor, std::unique_ptr<Impl> impl)
@@ -923,6 +1097,9 @@ RuneUiEditor::RuneUiEditor(PluginProcessorAdapter& processor, std::unique_ptr<Im
 {
     mImpl->owner = this;
     setOpaque(true);
+#if !JUCE_WINDOWS
+    setWantsKeyboardFocus(true);
+#endif
     applyInitialEditorSize();
     mPlacement = std::make_unique<Placement>(*this);
 
@@ -942,7 +1119,17 @@ RuneUiEditor::~RuneUiEditor()
 
 void RuneUiEditor::paint(juce::Graphics& g)
 {
+    // Seen before the first frame covers it, or for good when there is none.
     g.fillAll(juce::Colour(0xff141519));
+
+    if (mStartFailed)
+    {
+        g.setColour(juce::Colours::white);
+        g.setFont(juce::FontOptions(16.0f));
+        g.drawFittedText("The Rune interface could not start on this computer.\n"
+                         "Close this window and open it again to use the standard native interface.",
+                         getLocalBounds().reduced(24), juce::Justification::centred, 4);
+    }
 }
 
 void RuneUiEditor::resized()
@@ -951,28 +1138,58 @@ void RuneUiEditor::resized()
     placeChildWindow();
 }
 
-void RuneUiEditor::idleTick()
+/// Physical pixels per unit the peer measures itself in.
+static float peerScale(const juce::ComponentPeer& peer)
 {
-    reportUiVisible(isShowing());
-
-    if (isShowing() && mImpl->needsFrame())
-    {
-        pumpFrame();
-    }
+#if JUCE_MAC
+    // JUCE measures in points here and leaves the pixels to the system.
+    return RuneUiSurface::backingScale(peer.getNativeHandle());
+#else
+    return static_cast<float>(peer.getPlatformScaleFactor());
+#endif
 }
-
-#if JUCE_WINDOWS
 
 /// Physical pixels per Rune logical pixel. The display's scale is in the peer for the standalone and
 /// VST3, and in the editor's own transform where the host supplies it and the peer is pinned to 1.0
 /// (SoundshedEditorBase::applyHostScaleWorkaround), so it is always the product of the two.
 static float renderScale(const juce::Component& editor, const juce::ComponentPeer& peer)
 {
-    return std::max(1.0f, juce::Component::getApproximateScaleFactorForComponent(&editor) *
-                              static_cast<float>(peer.getPlatformScaleFactor()));
+    return std::max(1.0f, juce::Component::getApproximateScaleFactorForComponent(&editor) * peerScale(peer));
 }
 
+/// The editor's place in its window, in physical pixels.
+static juce::Rectangle<int> pixelArea(const juce::Component& editor, const juce::ComponentPeer& peer)
+{
+    const auto area = (peer.getAreaCoveredBy(editor).toFloat() * peerScale(peer)).getSmallestIntegerContainer();
+    return area.withSize(std::max(1, area.getWidth()), std::max(1, area.getHeight()));
+}
+
+void RuneUiEditor::idleTick()
+{
+    reportUiVisible(isShowing());
+
+    if (std::exchange(mSwitchEditor, false))
+    {
+        // The standalone swaps to Nano Q. A plugin's window is the host's to close, so it stays
+        // up with the message paint() shows.
+        processorRef.editorChoiceChanged();
+    }
+
+#if !JUCE_WINDOWS
+
+    if (mPeer != nullptr && mImpl->surface != nullptr &&
+        !juce::approximatelyEqual(renderScale(*this, *mPeer), mImpl->placedScale))
+    {
+        placeChildWindow();
+    }
+
 #endif
+
+    if (isShowing() && mImpl->needsFrame())
+    {
+        pumpFrame();
+    }
+}
 
 void RuneUiEditor::attachToPeer()
 {
@@ -983,79 +1200,113 @@ void RuneUiEditor::attachToPeer()
         detachFromPeer();
         mPeer = peer;
 
-#if JUCE_WINDOWS
-
         if (mPeer != nullptr)
         {
-            Impl::ensureWindowClass();
-            const float peerScale = static_cast<float>(mPeer->getPlatformScaleFactor());
-            const float scale = renderScale(*this, *mPeer);
-            const auto area = (mPeer->getAreaCoveredBy(*this).toFloat() * peerScale).getSmallestIntegerContainer();
-            const int w = std::max(1, area.getWidth());
-            const int h = std::max(1, area.getHeight());
-
-            auto* parentHwnd = static_cast<HWND>(mPeer->getNativeHandle());
-            mImpl->childHwnd = CreateWindowExW(
-                0, L"SoundshedRuneChildHost", L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
-                area.getX(), area.getY(), w, h, parentHwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
-
-            if (mImpl->childHwnd != nullptr)
-            {
-                SetWindowLongPtrW(mImpl->childHwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(mImpl.get()));
-                DragAcceptFiles(mImpl->childHwnd, TRUE);
-
-                RuneHostCallbacksC cbs{};
-                cbs.user_data = mImpl.get();
-                cbs.send_to_engine = &Impl::cbSendToEngine;
-                cbs.http_request = &Impl::cbHttpRequest;
-                cbs.open_url = &Impl::cbOpenUrl;
-                cbs.resolve_layout_image = &Impl::cbResolveLayoutImage;
-                cbs.wake_host = &Impl::cbWakeHost;
-
-                // Wire engine -> Rune messages BEFORE rune_ui_create, buffering any that arrive
-                // synchronously before runeInst is assigned so startup responses (presetList,
-                // presetFolders, state) are never dropped.
-                processorRef.setWebMessageCallback([impl = mImpl.get()](const juce::String& message) {
-                    if (impl->runeInst != nullptr)
-                    {
-                        impl->api.pushMessage(impl->runeInst, message.toRawUTF8());
-                        Impl::cbWakeHost(impl);
-                    }
-                    else
-                    {
-                        std::lock_guard<std::mutex> lock(impl->pendingMsgMutex);
-                        impl->pendingMessages.emplace_back(message.toRawUTF8());
-                    }
-                });
-
-                const auto assetRoot = guitarfx::util::PathToUtf8(processorRef.GetBundledAssetsPath());
-                mImpl->runeInst =
-                    mImpl->api.create(mImpl->childHwnd, GetModuleHandleW(nullptr), static_cast<float>(w) / scale,
-                                      static_cast<float>(h) / scale, scale, assetRoot.c_str(), &cbs);
-
-                if (mImpl->runeInst != nullptr)
-                {
-                    std::vector<std::string> buffered;
-                    {
-                        std::lock_guard<std::mutex> lock(mImpl->pendingMsgMutex);
-                        buffered.swap(mImpl->pendingMessages);
-                    }
-
-                    for (const auto& msg : buffered)
-                    {
-                        mImpl->api.pushMessage(mImpl->runeInst, msg.c_str());
-                    }
-
-                    pumpFrame();
-                    notifyReadyToShow();
-                }
-            }
+            createChildWindow();
         }
-
-#endif
     }
 
     placeChildWindow();
+}
+
+void RuneUiEditor::createChildWindow()
+{
+    const auto area = pixelArea(*this, *mPeer);
+
+#if JUCE_WINDOWS
+    Impl::ensureWindowClass();
+    auto* parentHwnd = static_cast<HWND>(mPeer->getNativeHandle());
+    mImpl->childHwnd = CreateWindowExW(
+        0, L"SoundshedRuneChildHost", L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, area.getX(),
+        area.getY(), area.getWidth(), area.getHeight(), parentHwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+
+    if (mImpl->childHwnd == nullptr)
+    {
+        runeFailedToStart();
+        return;
+    }
+
+    SetWindowLongPtrW(mImpl->childHwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(mImpl.get()));
+    DragAcceptFiles(mImpl->childHwnd, TRUE);
+    startRune(mImpl->childHwnd, GetModuleHandleW(nullptr), area.getWidth(), area.getHeight());
+#else
+    mImpl->surface = std::make_unique<RuneUiSurface>(mPeer->getNativeHandle());
+
+    if (!mImpl->surface->isValid())
+    {
+        runeFailedToStart();
+        return;
+    }
+
+    // Before Rune attaches to it, which takes its size and scale as it finds them.
+    placeSurface();
+    startRune(mImpl->surface->window(), mImpl->surface->display(), area.getWidth(), area.getHeight());
+#endif
+}
+
+void RuneUiEditor::startRune(void* window, void* display, int pixelWidth, int pixelHeight)
+{
+    RuneHostCallbacksC cbs{};
+    cbs.user_data = mImpl.get();
+    cbs.send_to_engine = &Impl::cbSendToEngine;
+    cbs.http_request = &Impl::cbHttpRequest;
+    cbs.open_url = &Impl::cbOpenUrl;
+    cbs.resolve_layout_image = &Impl::cbResolveLayoutImage;
+    cbs.wake_host = &Impl::cbWakeHost;
+
+    // Wire engine -> Rune messages BEFORE rune_ui_create, buffering any that arrive
+    // synchronously before runeInst is assigned so startup responses (presetList,
+    // presetFolders, state) are never dropped.
+    processorRef.setWebMessageCallback([impl = mImpl.get()](const juce::String& message) {
+        if (impl->runeInst != nullptr)
+        {
+            impl->api.pushMessage(impl->runeInst, message.toRawUTF8());
+            Impl::cbWakeHost(impl);
+        }
+        else
+        {
+            std::lock_guard<std::mutex> lock(impl->pendingMsgMutex);
+            impl->pendingMessages.emplace_back(message.toRawUTF8());
+        }
+    });
+
+    const auto assetRoot = guitarfx::util::PathToUtf8(processorRef.GetBundledAssetsPath());
+    const float scale = renderScale(*this, *mPeer);
+    mImpl->runeInst = mImpl->api.create(window, display, static_cast<float>(pixelWidth) / scale,
+                                        static_cast<float>(pixelHeight) / scale, scale, assetRoot.c_str(), &cbs);
+
+    std::vector<std::string> buffered;
+    {
+        std::lock_guard<std::mutex> lock(mImpl->pendingMsgMutex);
+        buffered.swap(mImpl->pendingMessages);
+    }
+
+    if (mImpl->runeInst == nullptr)
+    {
+        runeFailedToStart();
+        return;
+    }
+
+    for (const auto& msg : buffered)
+    {
+        mImpl->api.pushMessage(mImpl->runeInst, msg.c_str());
+    }
+
+    pumpFrame();
+    notifyReadyToShow();
+}
+
+void RuneUiEditor::runeFailedToStart()
+{
+    juce::Logger::writeToLog("The Rune UI could not start; Nano Q is used instead");
+    runeCannotStart.store(true, std::memory_order_relaxed);
+    processorRef.setWebMessageCallback(nullptr);
+    destroyChildWindow();
+    mStartFailed = true;
+    // From idleTick: this can run while the window that would swap the editor is being built.
+    mSwitchEditor = true;
+    repaint();
+    notifyReadyToShow();
 }
 
 void RuneUiEditor::detachFromPeer()
@@ -1068,6 +1319,11 @@ void RuneUiEditor::detachFromPeer()
         mImpl->runeInst = nullptr;
     }
 
+    destroyChildWindow();
+}
+
+void RuneUiEditor::destroyChildWindow()
+{
 #if JUCE_WINDOWS
     #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
     mImpl->ytPlayer.reset();
@@ -1081,45 +1337,291 @@ void RuneUiEditor::detachFromPeer()
         mImpl->trackingMouse = false;
     }
 
+#else
+    mImpl->surface.reset();
+    mImpl->keysDown.clear();
 #endif
 }
 
+#if !JUCE_WINDOWS
+void RuneUiEditor::placeSurface()
+{
+    #if JUCE_MAC
+    const auto area = mPeer->getAreaCoveredBy(*this);
+    #else
+    const auto area = pixelArea(*this, *mPeer);
+    #endif
+    mImpl->surface->place(area.getX(), area.getY(), area.getWidth(), area.getHeight(), isShowing(), peerScale(*mPeer));
+    mImpl->placedScale = renderScale(*this, *mPeer);
+}
+#endif
+
 void RuneUiEditor::placeChildWindow()
 {
-#if JUCE_WINDOWS
-
-    if (mImpl->childHwnd == nullptr || mPeer == nullptr)
+    if (mPeer == nullptr)
     {
         return;
     }
 
-    const float peerScale = static_cast<float>(mPeer->getPlatformScaleFactor());
+    const auto area = pixelArea(*this, *mPeer);
     const float scale = renderScale(*this, *mPeer);
-    const auto area = (mPeer->getAreaCoveredBy(*this).toFloat() * peerScale).getSmallestIntegerContainer();
-    const int w = std::max(1, area.getWidth());
-    const int h = std::max(1, area.getHeight());
-    SetWindowPos(mImpl->childHwnd, nullptr, area.getX(), area.getY(), w, h,
+
+#if JUCE_WINDOWS
+
+    if (mImpl->childHwnd == nullptr)
+    {
+        return;
+    }
+
+    SetWindowPos(mImpl->childHwnd, nullptr, area.getX(), area.getY(), area.getWidth(), area.getHeight(),
                  SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER);
     ShowWindow(mImpl->childHwnd, isShowing() ? SW_SHOWNA : SW_HIDE);
+    POINT screen{0, 0};
+    ClientToScreen(mImpl->childHwnd, &screen);
+    const juce::Point<int> origin(screen.x, screen.y);
+#else
+
+    if (mImpl->surface == nullptr)
+    {
+        return;
+    }
+
+    placeSurface();
+    const auto origin = (getScreenPosition().toFloat() * scale).roundToInt();
+#endif
 
     if (mImpl->runeInst != nullptr)
     {
-        POINT origin{0, 0};
-        ClientToScreen(mImpl->childHwnd, &origin);
-
         if (mImpl->api.setOrigin)
         {
             mImpl->api.setOrigin(mImpl->runeInst, origin.x, origin.y);
         }
 
-        mImpl->api.resize(mImpl->runeInst, static_cast<float>(w) / scale, static_cast<float>(h) / scale, scale);
+        mImpl->api.resize(mImpl->runeInst, static_cast<float>(area.getWidth()) / scale,
+                          static_cast<float>(area.getHeight()) / scale, scale);
         pumpFrame();
+#if JUCE_WINDOWS
         // That frame covered the whole window, so it needs no WM_PAINT for the resize as well.
         ValidateRect(mImpl->childHwnd, nullptr);
+#endif
+    }
+}
+
+#if !JUCE_WINDOWS
+
+// ── Input (macOS and Linux) ─────────────────────────────────────────────────
+// The surface Rune draws into lets everything through to JUCE, which hands it over here.
+
+void RuneUiEditor::movePointer(const juce::MouseEvent& e)
+{
+    if (mImpl->runeInst != nullptr && mImpl->api.pointerMove != nullptr)
+    {
+        const auto at = e.position * mImpl->placedScale;
+        mImpl->api.pointerMove(mImpl->runeInst, at.x, at.y);
+        Impl::cbWakeHost(mImpl.get());
+    }
+}
+
+void RuneUiEditor::pressPointer(const juce::MouseEvent& e, bool down)
+{
+    if (mImpl->runeInst != nullptr && mImpl->api.pointerButton != nullptr)
+    {
+        const auto at = e.position * mImpl->placedScale;
+        mImpl->api.pointerButton(mImpl->runeInst, at.x, at.y, mImpl->pressedButton, down ? 1 : 0);
+        pumpFrame();
+    }
+}
+
+void RuneUiEditor::mouseMove(const juce::MouseEvent& e)
+{
+    movePointer(e);
+}
+
+void RuneUiEditor::mouseDrag(const juce::MouseEvent& e)
+{
+    movePointer(e);
+}
+
+void RuneUiEditor::mouseDown(const juce::MouseEvent& e)
+{
+    grabKeyboardFocus();
+    mImpl->pressedButton = runeButton(e.mods);
+    pressPointer(e, true);
+}
+
+void RuneUiEditor::mouseUp(const juce::MouseEvent& e)
+{
+    pressPointer(e, false);
+}
+
+void RuneUiEditor::mouseExit(const juce::MouseEvent&)
+{
+    if (mImpl->runeInst != nullptr && mImpl->api.pointerLeave != nullptr)
+    {
+        mImpl->api.pointerLeave(mImpl->runeInst);
+        pumpFrame();
+    }
+}
+
+void RuneUiEditor::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (mImpl->runeInst == nullptr || mImpl->api.wheel == nullptr)
+    {
+        return;
     }
 
-#endif
+    // Back to notches from the factors JUCE multiplies by: 50/256 a notch on Linux, 10/256 a line
+    // on macOS, and 0.5/256 a point for a trackpad, 48 of which Rune scrolls for a notch.
+    #if JUCE_MAC
+    const float notches = wheel.isSmooth ? 256.0f / (0.5f * 48.0f) : 256.0f / 10.0f;
+    #else
+    const float notches = 256.0f / 50.0f;
+    #endif
+    const auto at = e.position * mImpl->placedScale;
+    mImpl->api.wheel(mImpl->runeInst, at.x, at.y, wheel.deltaX * notches, wheel.deltaY * notches, runeMods(e.mods));
+    pumpFrame();
 }
+
+bool RuneUiEditor::keyPressed(const juce::KeyPress& key)
+{
+    if (mImpl->runeInst == nullptr || mImpl->api.key == nullptr)
+    {
+        return false;
+    }
+
+    const int code = key.getKeyCode();
+    const auto mods = runeMods(key.getModifiers());
+
+    if (const auto vk = virtualKeyFor(code); vk != 0)
+    {
+        const bool repeat = std::find(mImpl->keysDown.begin(), mImpl->keysDown.end(), code) != mImpl->keysDown.end();
+
+        if (!repeat)
+        {
+            mImpl->keysDown.push_back(code);
+        }
+
+        mImpl->api.key(mImpl->runeInst, vk, mods, 1, repeat ? 1 : 0);
+    }
+
+    // What the key types, if it is not a shortcut. Option types characters on a Mac; Alt does not
+    // on Linux, where AltGr, which does, is a modifier JUCE leaves out.
+    const auto typed = key.getTextCharacter();
+    #if JUCE_MAC
+    const bool shortcut = key.getModifiers().isCtrlDown() || key.getModifiers().isCommandDown();
+    #else
+    const bool shortcut = key.getModifiers().isCtrlDown() || key.getModifiers().isAltDown();
+    #endif
+
+    if (!shortcut && typed >= 0x20 && typed != 0x7F && mImpl->api.onChar != nullptr)
+    {
+        const auto text = juce::String::charToString(typed);
+
+        for (const auto* unit = text.toUTF16().getAddress(); *unit != 0; ++unit)
+        {
+            mImpl->api.onChar(mImpl->runeInst, static_cast<uint16_t>(*unit), mods);
+        }
+    }
+
+    pumpFrame();
+    return true;
+}
+
+bool RuneUiEditor::keyStateChanged(bool isKeyDown)
+{
+    if (!isKeyDown)
+    {
+        mImpl->releaseKeys(false);
+    }
+
+    return false;
+}
+
+void RuneUiEditor::focusGained(FocusChangeType)
+{
+    setRuneFocus(true);
+}
+
+void RuneUiEditor::focusLost(FocusChangeType)
+{
+    mImpl->releaseKeys(true);
+    setRuneFocus(false);
+}
+
+void RuneUiEditor::setRuneFocus(bool focused)
+{
+    if (mImpl->runeInst != nullptr && mImpl->api.focus != nullptr)
+    {
+        mImpl->api.focus(mImpl->runeInst, focused ? 1 : 0);
+        Impl::cbWakeHost(mImpl.get());
+    }
+}
+
+bool RuneUiEditor::isInterestedInFileDrag(const juce::StringArray&)
+{
+    return mImpl->runeInst != nullptr;
+}
+
+void RuneUiEditor::filesDropped(const juce::StringArray& files, int, int)
+{
+    if (mImpl->runeInst == nullptr || files.isEmpty())
+    {
+        return;
+    }
+
+    nlohmann::json paths = nlohmann::json::array();
+
+    for (const auto& file : files)
+    {
+        paths.push_back(file.toStdString());
+    }
+
+    const nlohmann::json message = {{"type", "runeFilesDropped"}, {"paths", paths}};
+    mImpl->api.pushMessage(mImpl->runeInst, message.dump().c_str());
+    Impl::cbWakeHost(mImpl.get());
+}
+
+void RuneUiEditor::showRuneCursor()
+{
+    if (mImpl->api.getCursor == nullptr)
+    {
+        return;
+    }
+
+    const auto shown = mImpl->api.getCursor(mImpl->runeInst);
+
+    if (shown == mImpl->shownCursor)
+    {
+        return;
+    }
+
+    mImpl->shownCursor = shown;
+
+    // rune_ui_get_cursor's numbers. JUCE has no "not allowed" (6), which stays an arrow.
+    switch (shown)
+    {
+    case 1:
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+        break;
+    case 2:
+        setMouseCursor(juce::MouseCursor::IBeamCursor);
+        break;
+    case 3:
+        setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
+        break;
+    case 4:
+        setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
+        break;
+    case 5:
+        setMouseCursor(juce::MouseCursor::UpDownLeftRightResizeCursor);
+        break;
+    default:
+        setMouseCursor(juce::MouseCursor::NormalCursor);
+        break;
+    }
+}
+
+#endif
 
 void RuneUiEditor::pumpFrame()
 {
@@ -1131,6 +1633,9 @@ void RuneUiEditor::pumpFrame()
         mImpl->animating = (mImpl->api.frame(mImpl->runeInst) & animatingFlag) != 0;
         const double wakeAfter = mImpl->api.wakeAfter(mImpl->runeInst);
         mImpl->wakeAtMs = wakeAfter >= 0.0 ? juce::Time::getMillisecondCounterHiRes() + wakeAfter * 1000.0 : -1.0;
+#if !JUCE_WINDOWS
+        showRuneCursor();
+#endif
     }
 }
 

@@ -1,5 +1,4 @@
 /target/
 /bridge/build/
-Cargo.lock
 /ios/build-*/
 /ios/out/

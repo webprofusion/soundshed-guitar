@@ -637,21 +637,37 @@ if(SOUNDSHED_NANOQ_UI)
     include(NanoQUi)
 endif()
 
-# Experimental Rust + Rune native editor host (loads soundshed_nano_rune_ui.dll dynamically at runtime;
-# audio remains 100% inside JUCE). Enabled on desktop Windows with zero Cargo dependency in CMake.
-if(WIN32 AND NOT SSG_MOBILE)
-    option(SOUNDSHED_RUNE_UI "Enable dynamic host for experimental Rust + Rune native UI" ON)
-else()
-    option(SOUNDSHED_RUNE_UI "Enable dynamic host for experimental Rust + Rune native UI" OFF)
+# Experimental Rust + Rune native editor host (source/RuneUiEditor.h). It loads the Rune UI library at
+# run time; audio stays 100% inside JUCE. CMake does not build that library: tools/build-rune-ui.mjs does,
+# for the build_* scripts, so a plain CMake build needs no Rust. Without the library the app offers no
+# Rune UI.
+set(_soundshed_rune_ui_default ON)
+if(SSG_MOBILE)
+    set(_soundshed_rune_ui_default OFF)
 endif()
+option(SOUNDSHED_RUNE_UI "Enable dynamic host for experimental Rust + Rune native UI (desktop)"
+    ${_soundshed_rune_ui_default})
 if(SOUNDSHED_RUNE_UI)
     target_sources(SharedCode INTERFACE
         "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiEditor.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiEditor.cpp"
     )
+    if(APPLE)
+        set(_rune_surface "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiSurface_mac.mm")
+        target_sources(SharedCode INTERFACE "${_rune_surface}")
+        set_source_files_properties("${_rune_surface}" PROPERTIES
+            SKIP_PRECOMPILE_HEADERS ON
+            COMPILE_OPTIONS "-fobjc-arc")
+        target_link_libraries(SharedCode INTERFACE "-framework Cocoa" "-framework QuartzCore")
+    elseif(LINUX)
+        find_package(X11 REQUIRED)
+        target_sources(SharedCode INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiSurface_linux.cpp")
+        target_link_libraries(SharedCode INTERFACE X11::X11)
+    endif()
+    get_filename_component(_rune_crate_dir "${CMAKE_CURRENT_SOURCE_DIR}/../nano-rune" ABSOLUTE)
     target_compile_definitions(SharedCode INTERFACE
         SOUNDSHED_RUNE_UI=1
-        "SOUNDSHED_RUNE_UI_DEV_DLL_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../nano-rune/target/release\""
+        "SOUNDSHED_RUNE_UI_DEV_CRATE_DIR=\"${_rune_crate_dir}\""
     )
 endif()
 

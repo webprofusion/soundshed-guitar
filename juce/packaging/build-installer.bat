@@ -18,6 +18,7 @@ set "DEFAULT_BUILD_DIR=%JUCE_DIR%\Builds"
 set "DEFAULT_ARM64EC_BUILD_DIR=%JUCE_DIR%\builds-arm64ec"
 if not defined GUITARFX_WINDOWS_BUILD_DIR set "GUITARFX_WINDOWS_BUILD_DIR=%DEFAULT_BUILD_DIR%"
 if not defined GUITARFX_WINDOWS_ARM64EC_BUILD_DIR set "GUITARFX_WINDOWS_ARM64EC_BUILD_DIR=%DEFAULT_ARM64EC_BUILD_DIR%"
+if not defined GUITARFX_WINDOWS_RUNE_DIR set "GUITARFX_WINDOWS_RUNE_DIR=%GUITARFX_WINDOWS_BUILD_DIR%\rune-ui"
 
 :: --- Project identity (must match juce\CMakeLists.txt) -------------------
 set "PROJECT_NAME=SoundshedGuitar"
@@ -111,6 +112,14 @@ echo       build_windows.bat signs it once the GUITARFX_AAX_* signing settings a
 
 :aax_decided
 
+:: --- The Rune UI, when build_windows.bat built it ---------------------------
+set "GUITARFX_INCLUDE_RUNE=0"
+set "RUNE_STATUS=left out, as it was not built"
+if exist "%GUITARFX_WINDOWS_RUNE_DIR%\soundshed_nano_rune_ui.dll" (
+    set "GUITARFX_INCLUDE_RUNE=1"
+    set "RUNE_STATUS=included"
+)
+
 :: --- Run Inno Setup -------------------------------------------------------
 echo Building installer...
 echo   PROJECT_NAME : %PROJECT_NAME%
@@ -118,6 +127,7 @@ echo   PRODUCT_NAME : %PRODUCT_NAME%
 echo   COMPANY_NAME : %COMPANY_NAME%
 echo   BUILD_DIR    : %GUITARFX_WINDOWS_BUILD_DIR%
 echo   AAX          : %AAX_STATUS%, included=%GUITARFX_INCLUDE_AAX%
+echo   RUNE UI      : %RUNE_STATUS%
 echo.
 
 pushd "%JUCE_DIR%"

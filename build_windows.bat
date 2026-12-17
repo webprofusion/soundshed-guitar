@@ -4,7 +4,7 @@ setlocal EnableExtensions EnableDelayedExpansion
 :: ---------------------------------------------------------------------------
 :: Full release build: JUCE Standalone + VST3 + CLAP, then installer
 :: Run from the workspace root.
-:: Usage: build_windows.bat [x86|x64|arm64] [--simd=avx2|avx|sse2] [--refresh-deps] [--reconfigure]
+:: Usage: build_windows.bat [x86|x64|arm64] [--simd=avx2|avx|sse2] [--refresh-deps] [--reconfigure] [--no-rune]
 ::   --simd=avx2  (default) /arch:AVX2 - Intel Haswell 2013+, AMD Excavator 2015+
 ::   --simd=avx   /arch:AVX  - Intel Sandy Bridge / AMD Bulldozer 2011+; keeps
 ::                every 256-bit kernel in core/src/dsp/simd/SimdMath.h
@@ -12,6 +12,7 @@ setlocal EnableExtensions EnableDelayedExpansion
 ::   --no-avx2 is an alias for --simd=avx, --no-avx an alias for --simd=sse2
 ::   --refresh-deps forces npm ci; otherwise an unchanged lockfile reuses node_modules
 ::   --reconfigure  forces CMake configure; otherwise an existing tree relies on ZERO_CHECK
+::   --no-rune      leaves out the Rune UI, the one part that needs Rust (https://rustup.rs)
 ::
 :: arm64 builds the plugins twice: native ARM64 in a variant-specific build
 :: directory with the Standalone, and ARM64EC in juce\builds-arm64ec. An ARM64EC
@@ -51,6 +52,7 @@ set "UI_DIR=%WORKSPACE_ROOT%core\ui"
 set "CORE_SIMD_LEVEL=avx2"
 set "REFRESH_DEPS="
 set "FORCE_RECONFIGURE="
+set "BUILD_RUNE=1"
 set "AAX_CMAKE_FLAG=-DGUITARFX_ENABLE_AAX=OFF"
 if "%GUITARFX_ENABLE_AAX%"=="1" set "AAX_CMAKE_FLAG=-DGUITARFX_ENABLE_AAX=ON"
 
@@ -77,6 +79,11 @@ if /I "%~1"=="--reconfigure" (
     shift
     goto :parse_args
 )
+if /I "%~1"=="--no-rune" (
+    set "BUILD_RUNE="
+    shift
+    goto :parse_args
+)
 :: cmd.exe splits on "=" as well as spaces, so "--simd=avx" arrives here as two
 :: separate tokens; consuming the next token handles both spellings.
 if /I "%~1"=="--simd" (
@@ -91,7 +98,7 @@ if not defined ARCH_INPUT (
     goto :parse_args
 )
 echo ERROR: Too many arguments.
-echo Usage: %~nx0 [x86^|x64^|arm64] [--simd=avx2^|avx^|sse2] [--refresh-deps] [--reconfigure]
+echo Usage: %~nx0 [x86^|x64^|arm64] [--simd=avx2^|avx^|sse2] [--refresh-deps] [--reconfigure] [--no-rune]
 exit /b 1
 
 :args_done
@@ -150,6 +157,8 @@ set "JUCE_BUILDS_ARM64EC=%WORKSPACE_ROOT%juce\builds-arm64ec"
 set "GUITARFX_WINDOWS_ARCH=%ARCH%"
 set "GUITARFX_WINDOWS_BUILD_DIR=%JUCE_BUILDS%"
 set "GUITARFX_WINDOWS_ARM64EC_BUILD_DIR=%JUCE_BUILDS_ARM64EC%"
+:: Where the Rune UI library goes for the installer to pick up.
+set "GUITARFX_WINDOWS_RUNE_DIR=%JUCE_BUILDS%\rune-ui"
 if defined GUITARFX_WINDOWS_CMAKE_GENERATOR (
     set "CMAKE_GENERATOR=%GUITARFX_WINDOWS_CMAKE_GENERATOR%"
 ) else (
@@ -218,6 +227,27 @@ if not defined REFRESH_DEPS if defined NPM_LOCK_HASH if "!NPM_LOCK_HASH!"=="!CAC
 )
 popd
 echo UI dependencies are ready. CMake will build the bundle once from its stamp dependency.
+echo.
+
+:: --- Build the Rune UI ------------------------------------------------------
+:: The optional Rust UI that the app and plugins load at run time (RuneUiEditor.cpp).
+:: The installer ships it when it finds it, so without it an earlier one must go.
+if exist "%GUITARFX_WINDOWS_RUNE_DIR%" rmdir /s /q "%GUITARFX_WINDOWS_RUNE_DIR%"
+set "RUNE_LEFT_OUT=--no-rune"
+if "%ARCH_LABEL%"=="x86" (
+    set "BUILD_RUNE="
+    set "RUNE_LEFT_OUT=it does not build for 32-bit Windows"
+)
+if defined BUILD_RUNE (
+    echo Building the Rune UI ^(a first build takes several minutes^)...
+    node "%WORKSPACE_ROOT%tools\build-rune-ui.mjs" --platform windows-%ARCH_LABEL% --out "%GUITARFX_WINDOWS_RUNE_DIR%"
+    if !ERRORLEVEL! neq 0 (
+        echo ERROR: Rune UI build failed. Pass --no-rune to build without it.
+        goto :fail
+    )
+) else (
+    echo Leaving out the Rune UI: !RUNE_LEFT_OUT!.
+)
 echo.
 
 :: --- Build desktop formats --------------------------------------------------

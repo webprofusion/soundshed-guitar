@@ -68,7 +68,7 @@ on:
 #   - to run as the Windows user who has used wraptool there, since wraptool takes
 #     its iLok account from that user's stored credentials
 #   - what build_windows.bat needs: Visual Studio 2026 with the C++ workload, CMake,
-#     Git, PowerShell 7 and Inno Setup 6
+#     Git, PowerShell 7, Inno Setup 6 and Rust (rustup)
 #   - the Google Cloud KMS CNG provider. The workflow installs it when it is missing,
 #     which needs an elevated runner; install it beforehand otherwise.
 # and the repository needs, on top of the installer signing secrets:
@@ -156,6 +156,23 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: core/ui/package-lock.json
+
+      # For the Rune UI (tools/build-rune-ui.mjs, which adds the targets it needs).
+      - name: Update Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # Cargo's downloads only: the build tree is several gigabytes.
+      - name: Cache Rust dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ hashFiles('nano-rune/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
 
       - name: Resolve build paths
         id: build_paths

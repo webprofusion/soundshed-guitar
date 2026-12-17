@@ -1347,7 +1347,8 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
         let native_ui = s.client.ext.setting_bool(app_config::UI_NATIVE_EDITOR, false);
         // Unset means off, as the host reads it (PluginProcessorAdapter::wantsRuneNativeEditor).
         let rune_ui = s.client.ext.setting_bool(app_config::UI_RUNE_NATIVE_EDITOR, app_config::UI_RUNE_NATIVE_EDITOR_DEFAULT);
-        let show_native_opt = s.client.ext.environment.native_editor;
+        // Nothing to switch to where native is the only UI, as on Linux.
+        let show_native_opt = s.client.ext.environment.native_editor && !s.client.ext.environment.native_editor_only;
         let show_rune_opt = s.client.ext.environment.rune_native_editor;
         let bg_img = if !s.client.ext.visualizer_bg_image.is_empty() {
             s.client.ext.visualizer_bg_image.clone()

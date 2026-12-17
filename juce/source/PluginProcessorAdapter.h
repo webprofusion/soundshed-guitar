@@ -181,6 +181,8 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     /// delete the editor synchronously, as the change arrives from inside that editor.
     using EditorSwitchHandler = std::function<void()>;
     void setEditorSwitchHandler(EditorSwitchHandler handler);
+    /// desiredEditorKind() may have changed: the standalone's window swaps its editor if so.
+    void editorChoiceChanged();
 
     // ── Accessors ──────────────────────────────────────────────────
     [[nodiscard]] guitarfx::PluginController& getController()

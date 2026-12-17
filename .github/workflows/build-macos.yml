@@ -36,7 +36,7 @@ on:
 #   - the PACE AAX code signing tools installed, and the iLok plugged in
 #   - to run in the login session of the user who has used wraptool there (not as a
 #     daemon), since wraptool takes its iLok account from that user's keychain
-#   - what build_macos.sh needs: Xcode with its command line tools, and CMake
+#   - what build_macos.sh needs: Xcode with its command line tools, CMake and Rust (rustup)
 # and the repository needs, on top of the Developer ID secrets:
 #   - secret PACE_CUSTOMER_NUMBER, the PACE-issued customer number
 #   - variable PACE_CUSTOMER_NAME, the company name PACE issued it to
@@ -125,6 +125,23 @@ jobs:
           # Add to the user's keychain search list without changing the default.
           security list-keychains -d user -s "$KEYCHAIN_PATH" \
             $(security list-keychains -d user | xargs)
+
+      # For the Rune UI (tools/build-rune-ui.mjs, which adds the targets it needs).
+      - name: Update Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # Cargo's downloads only: the build tree is several gigabytes.
+      - name: Cache Rust dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ hashFiles('nano-rune/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
 
       - name: Install Typescript
         run: npm install -g typescript

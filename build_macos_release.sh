@@ -9,6 +9,7 @@
 #                      over from an earlier build is packaged (compiled objects are kept)
 #   --native           Build only for the host architecture (default: universal)
 #   --no-notarize      Sign but do not notarize the installer
+#   --no-rune          Leave out the Rune UI, the one part that needs Rust (https://rustup.rs)
 #
 # The settings are the environment variables build_macos.sh and
 # juce/packaging/sign-aax.sh read; set_aax.sh holds them for this machine:
@@ -30,6 +31,7 @@ SETTINGS=""
 CLEAN=false
 ARCH_FLAG="--universal"
 NOTARIZE=true
+RUNE_ARGS=()
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -38,6 +40,7 @@ while [[ $# -gt 0 ]]; do
         --native)      ARCH_FLAG="--native" ;;
         --universal)   ARCH_FLAG="--universal" ;;
         --no-notarize) NOTARIZE=false ;;
+        --no-rune)     RUNE_ARGS=(--no-rune) ;;
         -h|--help)     sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "ERROR: Unknown option: $1" >&2; exit 1 ;;
     esac
@@ -142,7 +145,8 @@ fi
 # ── Build ─────────────────────────────────────────────────────────────────────
 echo ""
 echo "▶ Building (UI and every format)…"
-"${SCRIPT_DIR}/build_macos.sh" "$ARCH_FLAG" --no-pkg
+# The + form because macOS's bash 3.2 calls an empty array unset.
+"${SCRIPT_DIR}/build_macos.sh" "$ARCH_FLAG" --no-pkg ${RUNE_ARGS[@]+"${RUNE_ARGS[@]}"}
 
 # ── Sign the AAX ──────────────────────────────────────────────────────────────
 # After the build and before packaging: the package step copies the bundle as it is.

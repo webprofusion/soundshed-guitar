@@ -2956,6 +2956,17 @@ impl AppState {
 
     /// Synchronises the native WebView2 child window for the floating Jam YouTube player.
     fn sync_youtube_player(&mut self) {
+        // Only Windows has a web view to play it in here: the browser does elsewhere.
+        if cfg!(any(target_os = "macos", target_os = "linux")) {
+            if std::mem::take(&mut self.backing_player_open) {
+                if let Some(track) = self.client.ext.active_backing_track.take() {
+                    let id = track.video_id.trim();
+                    self.proto.open_url(&format!("{}?v={id}", app_config::LINK_YOUTUBE_WATCH));
+                }
+            }
+            return;
+        }
+
         let overlay_occluded = self.is_heavy_modal_open()
             || self.dropdown.is_some()
             || self.preset_chooser_open

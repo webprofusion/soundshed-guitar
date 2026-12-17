@@ -914,6 +914,8 @@ Ptr Shell::BuildSettingsPage()
                 endCard();
             }
 
+#endif
+
             if (mState.environment.runeNativeEditor)
             {
                 beginCard(Tr("settings.nativeUiExperimental"));
@@ -921,11 +923,11 @@ Ptr Shell::BuildSettingsPage()
                     Tr("settings.useRustRuneForNano"),
                     [boolOr] { return boolOr(guitarfx::kRuneNativeEditorSettingKey, false); },
                     setBool(guitarfx::kRuneNativeEditorSettingKey));
-                describe(Tr("settings.whenNativeNanoUiIs"));
+                // Where Nano is the only UI there is no Theme menu choice to mention.
+                describe(Tr(mState.environment.nativeEditorOnly ? "settings.whenNativeNanoUiIsSelected"
+                                                                : "settings.whenNativeNanoUiIs"));
                 endCard();
             }
-
-#endif
         }
         else
         {

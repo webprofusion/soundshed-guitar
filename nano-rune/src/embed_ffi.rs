@@ -1,6 +1,6 @@
 //! C ABI for embedding the Rust Rune UI directly inside a host native window
-//! (e.g., JUCE `RuneUiEditor` via `rune::embed::LayerHost::from_window_handle_app`),
-//! keeping 100% of audio processing inside JUCE.
+//! (JUCE's `RuneUiEditor`, through `rune::embed::LayerHost`), keeping 100% of audio processing inside
+//! JUCE. The window is an HWND on Windows, a `CAMetalLayer` on macOS and an X11 window on Linux.
 
 #![allow(unsafe_code)]
 #![allow(clippy::missing_safety_doc)]
@@ -10,12 +10,16 @@ use crate::assets::EMBEDDED_FONTS;
 use crate::bridge::{EmbeddedHostLink, RuneHostCallbacks};
 use crate::{on_key_app, poll_app, setup_app, ui};
 use rune::embed::LayerHost;
+#[cfg(target_os = "linux")]
+use rune::raw_window_handle::{RawDisplayHandle, RawWindowHandle, XlibDisplayHandle, XlibWindowHandle};
+#[cfg(windows)]
 use rune::raw_window_handle::{
     RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle,
 };
 use rune::{App, AppSpec, Cursor, Key, KeyEvent, Mods, PointerButton, Waker, WheelEvent};
 use std::collections::VecDeque;
 use std::ffi::{CStr, c_char, c_void};
+#[cfg(windows)]
 use std::num::NonZeroIsize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
@@ -26,6 +30,7 @@ pub struct RuneUiInstance {
     inbox: Arc<Mutex<VecDeque<String>>>,
     high_surrogate: Option<u16>,
     wake_after_secs: Option<f64>,
+    _wake_gate: WakeGate,
 }
 
 #[unsafe(no_mangle)]
@@ -33,10 +38,72 @@ pub extern "C" fn rune_ui_abi_version() -> u32 {
     1
 }
 
+/// The host's `user_data` for waking it, gone once this is dropped. Rune's worker threads can outlive
+/// the UI for a moment, and the host has freed what that points to by then.
+struct WakeGate(Arc<Mutex<Option<usize>>>);
+
+impl Drop for WakeGate {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+/// Attaches `app` to the host's `window`, drawing with the GPU API of the platform.
+///
+/// # Safety
+/// `window` and `display` as `rune_ui_create` takes them, alive until the host is dropped.
+#[cfg_attr(target_os = "macos", allow(unused_variables))]
+unsafe fn attach_layer_host(
+    window: *mut c_void,
+    display: *mut c_void,
+    app: App<AppState>,
+    size: (f32, f32),
+    scale: f32,
+    wake: Waker,
+) -> Option<LayerHost<AppState>> {
+    #[cfg(windows)]
+    let made = {
+        let mut handle = Win32WindowHandle::new(NonZeroIsize::new(window as isize)?);
+        handle.hinstance = NonZeroIsize::new(display as isize);
+        unsafe {
+            LayerHost::from_window_handle_app(
+                RawDisplayHandle::Windows(WindowsDisplayHandle::new()),
+                RawWindowHandle::Win32(handle),
+                app,
+                size,
+                scale,
+                true,
+                wake,
+            )
+        }
+    };
+    #[cfg(target_os = "linux")]
+    let made = {
+        let display = std::ptr::NonNull::new(display)?;
+        unsafe {
+            LayerHost::from_window_handle_app(
+                RawDisplayHandle::Xlib(XlibDisplayHandle::new(Some(display), 0)),
+                RawWindowHandle::Xlib(XlibWindowHandle::new(window as std::ffi::c_ulong)),
+                app,
+                size,
+                scale,
+                true,
+                wake,
+            )
+        }
+    };
+    #[cfg(target_os = "macos")]
+    let made = unsafe { LayerHost::from_core_animation_layer_app(window, app, size, scale, true, wake) };
+
+    made.map_err(|e| eprintln!("[nano-rune-embed] LayerHost creation failed: {e}")).ok()
+}
+
+/// `window` and `display`: an `HWND` and the module's `HINSTANCE` on Windows, a `CAMetalLayer *` and
+/// null on macOS, an X11 `Window` and its `Display *` on Linux. Null when the UI can't start.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_create(
-    hwnd: *mut c_void,
-    hinstance: *mut c_void,
+    window: *mut c_void,
+    display: *mut c_void,
     logical_w: f32,
     logical_h: f32,
     scale: f32,
@@ -44,8 +111,7 @@ pub unsafe extern "C" fn rune_ui_create(
     callbacks: *const RuneHostCallbacks,
 ) -> *mut RuneUiInstance {
     let res = catch_unwind(AssertUnwindSafe(|| -> Option<Box<RuneUiInstance>> {
-        let hwnd_nz = NonZeroIsize::new(hwnd as isize)?;
-        if callbacks.is_null() {
+        if window.is_null() || callbacks.is_null() {
             return None;
         }
         let cb = unsafe { *callbacks };
@@ -68,18 +134,15 @@ pub unsafe extern "C" fn rune_ui_create(
         let inbox = Arc::new(Mutex::new(VecDeque::new()));
         let link = EmbeddedHostLink::new(cb, Arc::clone(&inbox));
 
+        let wake_gate = WakeGate(Arc::new(Mutex::new(Some(cb.user_data as usize))));
         let wake_cb = cb.wake_host;
-        let wake_ud = cb.user_data as usize;
+        let wake_ud = Arc::clone(&wake_gate.0);
         let wake: Waker = Arc::new(move || {
-            if let Some(f) = wake_cb {
-                f(wake_ud as *mut c_void);
+            let ud = wake_ud.lock().unwrap_or_else(|e| e.into_inner());
+            if let (Some(f), Some(ud)) = (wake_cb, *ud) {
+                f(ud as *mut c_void);
             }
         });
-
-        let display = RawDisplayHandle::Windows(WindowsDisplayHandle::new());
-        let mut wh = Win32WindowHandle::new(hwnd_nz);
-        wh.hinstance = NonZeroIsize::new(hinstance as isize);
-        let window = RawWindowHandle::Win32(wh);
 
         let spec = AppSpec::<AppState> {
             title: "Soundshed Guitar (Rune)",
@@ -98,23 +161,9 @@ pub unsafe extern "C" fn rune_ui_create(
         let app = App::new_with(spec, move || AppState::new_embedded(asset_root, link))
             .recover_panics(true);
 
-        let mut host = unsafe {
-            LayerHost::from_window_handle_app(
-                display,
-                window,
-                app,
-                (logical_w.max(64.0), logical_h.max(64.0)),
-                scale.max(1.0),
-                true,
-                wake,
-            )
-        }
-        .map_err(|e| {
-            eprintln!("[nano-rune-embed] LayerHost creation failed: {e}");
-            e
-        })
-        .ok()?
-        .with_system_clipboard();
+        let size = (logical_w.max(64.0), logical_h.max(64.0));
+        let mut host = unsafe { attach_layer_host(window, display, app, size, scale.max(1.0), wake) }?
+            .with_system_clipboard();
 
         host.runtime_mut().set_in_window_popup_menus(true);
         Some(Box::new(RuneUiInstance {
@@ -122,6 +171,7 @@ pub unsafe extern "C" fn rune_ui_create(
             inbox,
             high_surrogate: None,
             wake_after_secs: None,
+            _wake_gate: wake_gate,
         }))
     }));
 
@@ -292,6 +342,7 @@ pub unsafe extern "C" fn rune_ui_pointer_cancel(inst: *mut RuneUiInstance) {
     }));
 }
 
+/// Bits: 1 = Shift, 2 = Ctrl, 4 = Alt (Option), 8 = the Windows key, or Command on macOS.
 #[inline]
 fn decode_mods(bits: u8) -> Mods {
     let shift = (bits & 1) != 0;
@@ -303,8 +354,8 @@ fn decode_mods(bits: u8) -> Mods {
         ctrl,
         alt,
         logo: win,
-        // On Windows, Rune uses `cmd` for primary Ctrl shortcuts.
-        cmd: ctrl || win,
+        // The modifier of most shortcuts: Command on macOS, Ctrl elsewhere.
+        cmd: win || (ctrl && cfg!(not(target_os = "macos"))),
     }
 }
 
@@ -338,7 +389,10 @@ pub unsafe extern "C" fn rune_ui_wheel(
 }
 
 fn map_vk_to_key(vk: u32, mods: Mods, is_key_up: bool) -> Option<Key> {
-    let allow_printable = is_key_up || mods.ctrl || mods.alt;
+    // With Option alone a Mac key types a character, which comes through `rune_ui_char`.
+    let mac = cfg!(target_os = "macos");
+    let shortcut = mods.ctrl || (mac && mods.cmd);
+    let allow_printable = is_key_up || shortcut || (mods.alt && !mac);
     match vk {
         0x08 => Some(Key::Backspace),
         0x09 => Some(Key::Tab),
@@ -356,8 +410,8 @@ fn map_vk_to_key(vk: u32, mods: Mods, is_key_up: bool) -> Option<Key> {
         // Function keys F1..F12 (needed for F2 scene/node rename & Automation Key Learn)
         0x70..=0x7B => Some(Key::Text(format!("F{}", vk - 0x6F))),
         // Numpad +/- for zoom shortcuts when Ctrl is held
-        0x6B if mods.ctrl => Some(Key::Text("+".to_string())),
-        0x6D if mods.ctrl => Some(Key::Text("-".to_string())),
+        0x6B if shortcut => Some(Key::Text("+".to_string())),
+        0x6D if shortcut => Some(Key::Text("-".to_string())),
         // Printable keys on Ctrl/Alt chords (WM_KEYDOWN) AND on WM_KEYUP (so WM_CHAR presses release cleanly)
         0x20 if allow_printable => Some(Key::Text(" ".to_string())),
         0x30..=0x39 if allow_printable => Some(Key::Text(((vk as u8) as char).to_string())),
@@ -442,10 +496,10 @@ pub unsafe extern "C" fn rune_ui_char(
             char::from_u32(unit as u32)
         };
         if let Some(c) = ch {
-            let ev = KeyEvent {
-                key: Key::Text(c.to_string()),
-                mods: decode_mods(mods_bits),
-            };
+            let mut mods = decode_mods(mods_bits);
+            // Option went into choosing the character.
+            mods.alt &= cfg!(not(target_os = "macos"));
+            let ev = KeyEvent { key: Key::Text(c.to_string()), mods };
             inst.host.runtime_mut().key(ev);
         }
     }));
@@ -462,7 +516,7 @@ pub unsafe extern "C" fn rune_ui_focus(inst: *mut RuneUiInstance, focused: u8) {
     }));
 }
 
-/// Returns cursor ID for Win32 `WM_SETCURSOR`:
+/// The pointer to show, as a number:
 /// 0=Default, 1=Pointer, 2=Text, 3=ResizeEw, 4=ResizeNs, 5=Grab/Move, 6=NotAllowed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_get_cursor(inst: *mut RuneUiInstance) -> u32 {
