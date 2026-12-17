@@ -68,6 +68,11 @@ pub fn set_language(code: &str) {
     *TABLE.write().unwrap_or_else(|e| e.into_inner()) = chosen;
 }
 
+/// The code of the chosen language.
+pub fn language() -> &'static str {
+    table().map_or("en", |t| t.code)
+}
+
 fn find(key: &str) -> Option<&'static StringEntry> {
     static BY_KEY: OnceLock<HashMap<&'static str, &'static StringEntry>> = OnceLock::new();
     table().and_then(|t| t.by_key.get(key))

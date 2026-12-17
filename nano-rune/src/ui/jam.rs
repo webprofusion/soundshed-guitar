@@ -6,6 +6,8 @@ use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::model_ext::{PracticeLoopItem, ScaleGuideDot};
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui_shared::{self, PRACTICE_BALANCE, PRACTICE_PITCH, PRACTICE_SPEED, PRACTICE_VOLUME};
+use crate::ui::fit_row::{fit_row, narrow_icon};
+use crate::ui::side_menu::{tab_strip, with_menu};
 use crate::ui::widgets::{
     ButtonLook, dropdown, fill_circle, h_slider, icon_el, rotary_knob_editable, segmented, skinned_button,
     tag_pill_input, toggle_switch,
@@ -29,16 +31,16 @@ const CHROMATIC: [&str; 12] = [
 /// 0 = Backing Tracks Search, 1 = Backing Favourites, 2 = Scale Guide, 3 = Riff Library, 4 = Practice Tool.
 pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     // The WebView's Jam rail (`.jam-section-btn`): a flat list, the open entry ringed, then a hint.
+    let above = !s.is_wide();
     let nav = |idx: usize, label: &'static str| {
         let active = s.jam_section == idx;
-        text(label)
+        let tab = text(label)
             .font(theme.ui_font(12.5, 500.0))
             .color(theme.text())
             .align_y(Align::Center)
             .key(format!("jam/nav/{idx}"))
             .role("tab")
             .focusable(true)
-            .w_full()
             .h(34.0)
             .px(12.0)
             .radius(6.0)
@@ -53,27 +55,40 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
                 } else if idx == 3 {
                     s.proto.send("getRiffLibrary", json!({}));
                 }
-            })
+            });
+        if above { tab } else { tab.w_full() }
     };
 
     let show_bt = s.client.ext.feature_enabled("jam");
     let show_riffs = s.client.ext.feature_enabled("riffLibrary");
     let show_pt = s.client.ext.feature_enabled("practiceTool");
 
-    let mut sidebar = col().w(244.0).h_full().px(24.0).pr(12.0).pt(24.0).gap(5.0);
+    let mut tabs = Vec::new();
     if show_bt {
-        sidebar = sidebar.child(nav(0, tr("common.search"))).child(nav(1, tr("common.favourites")));
+        tabs.extend([nav(0, tr("common.search")), nav(1, tr("common.favourites"))]);
     }
-    sidebar = sidebar.child(nav(2, tr("common.scales")));
+    tabs.push(nav(2, tr("common.scales")));
     if show_riffs {
-        sidebar = sidebar.child(nav(3, tr("jam.riffLibrary")));
+        tabs.push(nav(3, tr("jam.riffLibrary")));
     }
     if show_pt {
-        sidebar = sidebar.child(nav(4, tr("common.practiceTool")));
+        tabs.push(nav(4, tr("common.practiceTool")));
     }
+    let eff_sec = match s.jam_section {
+        0 if show_bt => 0,
+        1 if show_bt => 1,
+        3 if show_riffs => 3,
+        4 if show_pt => 4,
+        _ => 2,
+    };
+    let mut sidebar = if above {
+        col().w_full().px(10.0).py(6.0).gap(6.0).child(tab_strip("jam/tabs", format!("jam/nav/{eff_sec}"), tabs))
+    } else {
+        col().w(244.0).h_full().px(24.0).pr(12.0).pt(24.0).gap(5.0).children(tabs)
+    };
     // One hint for the whole rail, as the WebView shows (`.jam-sidebar-hint`).
     let hint = tr("jam.findABackingTrackPin");
-    sidebar = sidebar.child(
+    sidebar = sidebar.children((!above).then(||
         text(hint)
             .font(theme.ui_font(11.5, 400.0))
             .color(theme.text_secondary())
@@ -83,8 +98,7 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
             .padding(10.0)
             .radius(8.0)
             .fill(theme.card())
-            .border(1.0, theme.border()),
-    );
+            .border(1.0, theme.border())));
     // Minimized YouTube backing player dock chip in Jam sidebar
     if s.backing_player_open && s.backing_player_minimized {
         if let Some(v) = &s.client.ext.active_backing_track {
@@ -116,14 +130,6 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
         }
     }
 
-    let eff_sec = match s.jam_section {
-        0 if show_bt => 0,
-        1 if show_bt => 1,
-        3 if show_riffs => 3,
-        4 if show_pt => 4,
-        _ => 2,
-    };
-
     let main_view = match eff_sec {
         0 => build_backing_tracks_section(s, theme, false),
         1 => build_backing_tracks_section(s, theme, true),
@@ -132,13 +138,7 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
         _ => build_practice_tool_section(s, theme),
     };
 
-    row()
-        .w_full()
-        .h_full()
-        .min_h(0.0)
-        .child(sidebar)
-        .child(el().w(1.0).h_full().fill(theme.border()))
-        .child(col().grow(1.0).min_w(0.0).h_full().min_h(0.0).child(main_view))
+    col().w_full().h_full().min_h(0.0).child(with_menu(theme, above, sidebar, main_view))
 }
 
 // ── Section 0 & 1: Backing Tracks Search & Favourites ──────────────────────────
@@ -193,7 +193,7 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
                 .center_y()
                 .child(
                     row()
-                        .grow(1.0)
+                        .grow(20.0)
                         .max_w(480.0)
                         .h(32.0)
                         .px(10.0)
@@ -204,7 +204,7 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
                         .border(1.0, theme.border())
                         .child(icon_el(&s.assets, "ui-search", 12.5, theme.text_muted()))
                         .child(
-                            text_input(&s.jam_backing_search, theme.ui_font(12.0, 400.0))
+                            text_input(&s.jam_backing_search, theme.ui_font(12.0, 400.0)).single_line()
                                 .label(tr("jam.searchBackingTracks"))
                                 .placeholder("e.g. A minor blues rock guitar backing track…", theme.text_muted())
                                 .color(theme.text())
@@ -249,7 +249,7 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
                             .fill(theme.input())
                             .border(1.0, theme.border())
                             .child(
-                                text_input(&s.youtube_api_key_edit, theme.ui_font(11.0, 400.0))
+                                text_input(&s.youtube_api_key_edit, theme.ui_font(11.0, 400.0)).single_line()
                                     .label(tr("jam.youtubeDataApiV3Key"))
                                     .placeholder(tr("jam.pasteYoutubeDataApiV3"), theme.text_muted())
                                     .color(theme.text())
@@ -334,7 +334,7 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
             col()
                 .w_full()
                 .gap(10.0)
-                .child(text(if favs_only { tr("jam.noFavouriteBackingTracksPinned") } else { tr("jam.quickJamSearches") }).font(theme.ui_font(12.0, 600.0)).color(theme.text_secondary()))
+                .child(text(if favs_only { tr("jam.noFavouriteBackingTracksPinned") } else { tr("jam.quickJamSearches") }).font(theme.ui_font(12.0, 600.0)).color(theme.text_secondary()).w_full().wrap())
                 .child(if favs_only { el() } else { quick }),
         );
     } else if !list.is_empty() {
@@ -713,7 +713,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     // The page's width, as the fretboard measured it: rows that would not fit split in two
     // (a wrapping row does not wrap inside the page's scroll view).
     let avail = s.dynamic_widths.get("sg_neck").copied().unwrap_or(1000.0);
-    let mut bar = row().w_full().center_y().gap(10.0);
+    let mut bar = row().w_full().center_y().gap(10.0).flex_wrap();
     bar = bar.child(label(if single_chord { tr("common.root") } else { tr("common.key") })).child(key_dd);
     if scale_mode {
         let scales: Vec<(String, String)> = sg
@@ -764,12 +764,12 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 idx_to_id.push(Some(id.clone()));
             }
         }
-        bar = bar.child(label(tr("common.scale"))).child(dropdown("sg/scale", s, theme, &cur_lbl, Some(244.0), 32.0, items, move |s, i| {
+        bar = bar.child(row().gap(10.0).center_y().child(label(tr("common.scale"))).child(dropdown("sg/scale", s, theme, &cur_lbl, Some(244.0), 32.0, items, move |s, i| {
             if let Some(Some(id)) = idx_to_id.get(i) {
                 s.client.ext.scale_guide.scale = id.clone();
                 sg_commit(s);
             }
-        }));
+        })));
     } else {
         let mut progs: Vec<(String, String)> = sg.progressions.clone();
         if !progs.iter().any(|(id, _)| id.is_empty()) {
@@ -806,7 +806,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         }
     }
     let arp_own_row = arp_mode && avail < 1000.0;
-    let mut arp_bar = row().w_full().center_y().gap(10.0);
+    let mut arp_bar = row().w_full().center_y().gap(10.0).flex_wrap();
     if arp_mode {
         let styles = ["sweep", "two", "box"];
         arp_bar = arp_bar.child(label(tr("common.style"))).child(segmented(
@@ -847,7 +847,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     // A progression's chords, the current one lit, with back / forward / restart.
     let steps_row = if !sg.progression_chords.is_empty() {
         let count = sg.progression_chords.len() as i32;
-        let mut r = row().w_full().center_y().gap(5.0).wrap();
+        let mut r = row().w_full().center_y().gap(5.0).flex_wrap();
         for (idx, ch) in sg.progression_chords.iter().enumerate() {
             let active = sg.progression_step == idx as i32;
             r = r.child(skinned_button(&format!("sg/pr-s/{idx}"), theme, &s.assets, if active { ButtonLook::Primary } else { ButtonLook::Edged }, None, Some(ch.as_str()), None, 26.0, 9.5, false, move |s| {
@@ -892,15 +892,15 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         s.client.ext.scale_guide.dots_mode = ids_c[i].to_string();
         s.proto.save_scale_guide_settings(&mut s.client);
     });
+    let labelled = |name: &str, choices: El| row().center_y().gap(10.0).child(label(name)).child(choices);
     let neck_bar = row()
         .w_full()
         .center_y()
         .gap(10.0)
-        .child(label(if chord_mode { tr("common.shape") } else { tr("common.position") }))
-        .child(pos_seg)
+        .flex_wrap()
+        .child(labelled(if chord_mode { tr("common.shape") } else { tr("common.position") }, pos_seg))
         .child(spacer())
-        .child(label(tr("common.dots")))
-        .child(dots_seg);
+        .child(labelled(tr("common.dots"), dots_seg));
 
     // Instrument setup (tuning, capo, hand) behind one button, as the WebView's `sg-setup`.
     let tuning_name = sg
@@ -952,8 +952,9 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 text(tr_args("jam.hearing", &[("liveLbl", &live_lbl)])).font(theme.ui_font(10.5, 700.0)).color(theme.success()),
             )
         });
-    let actions = row()
+    let actions = || row()
                 .center_y()
+                .justify_end()
                 .gap(10.0)
                 // One Play/Stop control, as the WebView's: a press while it sounds (or was just asked
                 // for) stops it, so two quick presses never start overlapping runs.
@@ -989,9 +990,9 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 .child(setup_btn);
     // Tabs and actions share a line when they fit, else the actions go under the tabs.
     let header = if avail >= 880.0 {
-        row().w_full().center_y().child(tabs).child(spacer()).child(actions)
+        row().w_full().center_y().child(tabs).child(spacer()).child(actions())
     } else {
-        col().w_full().gap(10.0).child(tabs).child(row().w_full().child(spacer()).child(actions))
+        col().w_full().gap(10.0).child(tabs).child(fit_row(s, "sg/actions", actions))
     };
 
     // Compute fretboard dots (use live engine `sg.dots` if present, otherwise instant local music theory calculation!)
@@ -1004,7 +1005,8 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     // Interactive Vector Fretboard (`#sg-neck`, N strings x 22 frets, Capo bar, Live Heard Glow, Responsive width!)
     let lh = sg.left_handed;
     let num_strings = sg.string_labels.len().clamp(4, 8);
-    let neck_w = s.dynamic_widths.get("sg_neck").copied().unwrap_or(920.0).max(520.0);
+    // Fitted to a phone the dots are too small to read: the neck keeps this width and scrolls.
+    let neck_w = s.dynamic_widths.get("sg_neck").copied().unwrap_or(920.0).max(680.0);
     let neck_h = 256.0_f32;
     let pad_l = 40.0_f32;
     let pad_r = 16.0_f32;
@@ -1048,19 +1050,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         sh = sh.line([fx(pad_l), y], [fx(neck_w - pad_r), y], thick, LineCap::Butt, set_alpha(theme.text_secondary(), 0.55));
     }
 
-    let mut fretboard = el()
-        .w_full()
-        .h(neck_h)
-        .radius(10.0)
-        .fill(theme.input())
-        .border(1.0, theme.border())
-        .on_layout(|s: &mut AppState, r| {
-            let mw = r[2].max(520.0);
-            if (s.dynamic_widths.get("sg_neck").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
-                s.dynamic_widths.insert("sg_neck".to_string(), mw);
-            }
-        })
-        .child(canvas(sh).w_full().h(neck_h));
+    let mut fretboard = el().w(neck_w).h(neck_h).child(canvas(sh).w_full().h(neck_h));
 
     // String labels (left in right-handed, right in left-handed)
     for (st, lbl) in sg.string_labels.iter().take(num_strings).enumerate() {
@@ -1159,6 +1149,22 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         );
     }
 
+    let fretboard = row()
+        .key("sg/neck")
+        .w_full()
+        .min_w(0.0)
+        .h(neck_h)
+        .radius(10.0)
+        .fill(theme.input())
+        .border(1.0, theme.border())
+        .scroll_x()
+        .on_layout(|s: &mut AppState, r| {
+            if (s.dynamic_widths.get("sg_neck").copied().unwrap_or(0.0) - r[2]).abs() > 1.0 {
+                s.dynamic_widths.insert("sg_neck".to_string(), r[2]);
+            }
+        })
+        .child(fretboard);
+
     // Mini Chord Box Diagram (shown when `sg.current_chord_frets` is populated in Chord / Progression mode)
     let chord_box_el = if !sg.current_chord_frets.is_empty() {
         let cb_w = 104.0_f32;
@@ -1254,7 +1260,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         tone_names.push(root_name.clone());
     }
     let info_lbl = if !scale_mode { tr("common.formula") } else if !sg.diatonic_details.is_empty() { tr("common.chords") } else { tr("common.steps") };
-    let mut info = row().w_full().gap(6.0).wrap();
+    let mut info = row().w_full().gap(6.0).flex_wrap();
     if !scale_mode {
         for (i, n) in sg.scale_notes.iter().enumerate() {
             let iv = sg.tone_intervals.get(i).cloned().unwrap_or_default();
@@ -1319,13 +1325,16 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     } else {
         tr_args("scaleGuide.stepsPickAPositionFor", &[("steps", &sg.steps)])
     };
-    let divider = || el().w(1.0).h_full().min_h(56.0).fill(theme.border());
+    // With no room for its parts side by side, the card puts them on lines of their own.
+    let roomy = avail >= 820.0;
+    let divider = || roomy.then(|| el().w(1.0).h_full().min_h(56.0).fill(theme.border()));
 
     let mut summary_card = row()
         .w_full()
         .padding(16.0)
         .gap(20.0)
         .center_y()
+        .flex_wrap()
         .radius(10.0)
         .fill(theme.card())
         .border(1.0, theme.border())
@@ -1357,11 +1366,11 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 .child(text(shown_name).font(theme.title_font(19.0)).color(theme.text()).w_full().wrap())
                 .child(text(tone_names.join("  ")).font(theme.ui_font(12.0, 500.0).tracking(1.5)).color(theme.text_secondary())),
         )
-        .child(divider())
-        .child(col().w(0.0).grow(1.0).min_w(0.0).gap(8.0).child(label(info_lbl)).child(info))
+        .children(divider())
+        .child(col().w(0.0).grow(1.0).min_w(if roomy { 0.0 } else { 180.0 }).gap(8.0).child(label(info_lbl)).child(info))
         .child(chord_box_el);
     if sg.listen_enabled {
-        summary_card = summary_card.child(divider()).child(
+        summary_card = summary_card.children(divider()).child(
             row()
                 .gap(10.0)
                 .center_y()
@@ -1412,7 +1421,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 ),
         );
     }
-    summary_card = summary_card.child(divider()).child(
+    summary_card = summary_card.children(divider()).child(
         row()
             .w(250.0)
             .gap(12.0)
@@ -1458,11 +1467,9 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             .fill(theme.card())
             .border(1.0, theme.border())
             .child(
-                row()
-                    .w_full()
+                fit_row(s, "sg/builder", || row()
                     .gap(6.0)
                     .center_y()
-                    .wrap()
                     .child(text(tr("jam.chordBuilder")).font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.text_muted()))
                     .child(dropdown(
                         "sg/cp-deg",
@@ -1495,7 +1502,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                         let cur = s.sg_custom_prog_chords.text.trim().to_string();
                         let next = if cur.is_empty() { token } else { format!("{cur}, {token}") };
                         s.sg_custom_prog_chords = crate::text_field::TextEdit::new(&next);
-                    })),
+                    }))),
             )
             .child(
                 row()
@@ -1504,7 +1511,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                     .center_y()
                     .child(
                         row().w(160.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.border()).child(
-                            text_input(&s.sg_custom_prog_name, theme.ui_font(11.0, 500.0))
+                            text_input(&s.sg_custom_prog_name, theme.ui_font(11.0, 500.0)).single_line()
                                 .label(tr("jam.progressionName"))
                                 .placeholder(tr("jam.progressionName2"), theme.text_muted())
                                 .color(theme.text())
@@ -1515,7 +1522,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                     )
                     .child(
                         row().grow(1.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.border()).child(
-                            text_input(&s.sg_custom_prog_chords, theme.ui_font(11.0, 400.0))
+                            text_input(&s.sg_custom_prog_chords, theme.ui_font(11.0, 400.0)).single_line()
                                 .label(tr("jam.romanNumeralChords"))
                                 .placeholder(tr("jam.chordsEGIV"), theme.text_muted())
                                 .color(theme.text())
@@ -1711,7 +1718,9 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("sg-setup/card")
-        .w(card_w)
+        .w(s.fit_w(card_w))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(14.0)
         .gap(8.0)
         .radius(10.0)
@@ -1853,7 +1862,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
         let fav = r.favorite;
         let used = r.used;
 
-        let mut take_chips = row().gap(4.0).wrap();
+        let mut take_chips = row().gap(4.0).flex_wrap();
         if r.takes.len() > 1 {
             for (ti, tk) in r.takes.iter().enumerate() {
                 let is_sel = tk.id == active_take_id;
@@ -2025,7 +2034,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         .child(more_dd),
                 )
                 .child(if !r.tags.is_empty() || !r.notes.trim().is_empty() {
-                    let mut tr = row().w_full().gap(5.0).center_y().wrap();
+                    let mut tr = row().w_full().gap(5.0).center_y().flex_wrap();
                     for tg in &r.tags {
                         let tg_c = tg.clone();
                         tr = tr.child(
@@ -2060,7 +2069,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.card())
                 .border(1.0, theme.border())
                 .child(text(if s.client.ext.riffs.riffs.is_empty() { tr("riffs.noRiffsYet") } else { tr("riffs.noMatchingRiffs") }).font(theme.ui_font(12.5, 700.0)).color(theme.text()))
-                .child(text(tr("riffs.clickNewRiffToRecord")).font(theme.ui_font(11.5, 400.0)).color(theme.text_secondary())),
+                .child(text(tr("riffs.clickNewRiffToRecord")).font(theme.ui_font(11.5, 400.0)).color(theme.text_secondary()).max_w(s.viewport[0] - 80.0).wrap()),
         );
     }
 
@@ -2071,8 +2080,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
         .padding(16.0)
         .gap(12.0)
         .child(
-            row()
-                .w_full()
+            fit_row(s, "riff/head", || row()
                 .center_y()
                 .gap(8.0)
                 .child(text(tr("jam.riffLibrary")).font(theme.title_font(15.5)).color(theme.text()))
@@ -2087,7 +2095,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         .gap(6.0)
                         .center_y()
                         .radius(8.0)
-                        .fill(theme.button_bg())
+                        .fill(theme.tab_bg())
                         .border(1.0, theme.border_medium())
                         .hover_fill(set_alpha(theme.text(), 0.08))
                         .cursor(Cursor::Pointer)
@@ -2110,7 +2118,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 }).help(tr("jam.importAWavAiffOr")))
                 .child(skinned_button("riff/refresh", theme, &s.assets, ButtonLook::Edged, Some("ui-repeat"), None, Some(30.0), 30.0, 12.0, false, |s| {
                     s.proto.send("getRiffLibrary", json!({}));
-                }).help(tr("common.refresh"))),
+                }).help(tr("common.refresh")))),
         )
         .child({
             let tag_list: Vec<String> = all_riff_tags.iter().cloned().collect();
@@ -2134,9 +2142,12 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(8.0)
                 .center_y()
+                .flex_wrap()
                 .child(
                     row()
+                        .w(0.0)
                         .grow(1.0)
+                        .min_w(150.0)
                         .max_w(400.0)
                         .h(28.0)
                         .px(10.0)
@@ -2146,7 +2157,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.border())
                         .child(
-                            text_input(&s.jam_riff_search, theme.ui_font(11.5, 400.0))
+                            text_input(&s.jam_riff_search, theme.ui_font(11.5, 400.0)).single_line()
                                 .label(tr("jam.searchRiffs"))
                                 .placeholder(tr("jam.searchRiffsTagsNotes"), theme.text_muted())
                                 .color(theme.text())
@@ -2252,13 +2263,12 @@ fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
         .fill(theme.card())
         .border(1.0, theme.border())
         .child(
-            row()
-                .w_full()
+            fit_row(s, "pt/project-bar", || row()
                 .center_y()
                 .gap(8.0)
                 .child(text(tr_upper("common.practiceTool")).font(theme.ui_font(12.5, 800.0)).color(theme.text()))
                 .child(picker)
-                .child(skinned_button("pt/proj-del", theme, &s.assets, ButtonLook::Tool, None, Some(tr("common.delete")), None, 26.0, 10.5, sel.is_none(), move |s| {
+                .child(skinned_button("pt/proj-del", theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-trash"), Some(tr("common.delete")), None, 26.0, 10.5, sel.is_none(), move |s| {
                     s.ask_confirm(tr("jam.deleteProject"), tr_args("jam.deleteThePracticeProjectThe", &[("selName", &sel_name)]), tr("common.delete"), ConfirmAction::DeletePracticeProject(sel_id.clone()));
                 }))
                 .child(spacer())
@@ -2272,7 +2282,7 @@ fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.border())
                         .child(
-                            text_input(&s.pt_project_name, theme.ui_font(11.0, 400.0))
+                            text_input(&s.pt_project_name, theme.ui_font(11.0, 400.0)).single_line()
                                 .label(tr("common.projectName"))
                                 .placeholder(tr("common.projectName"), theme.text_muted())
                                 .color(theme.text())
@@ -2302,9 +2312,9 @@ fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                         )
                         .child(text(tr("common.preset")).font(theme.ui_font(10.5, 500.0)).color(theme.text_secondary())),
                 )
-                .child(skinned_button("pt/proj-save", theme, &s.assets, ButtonLook::Tool, None, Some(tr("common.save")), None, 26.0, 10.5, !has_track, |s| {
+                .child(skinned_button("pt/proj-save", theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-save"), Some(tr("common.save")), None, 26.0, 10.5, !has_track, |s| {
                     s.save_practice_project();
-                })),
+                }))),
         )
         .child(text(hint).font(theme.ui_font(10.5, 400.0)).color(theme.text_muted()).w_full().wrap())
 }
@@ -2363,12 +2373,10 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
             let a_sec = pt.loop_start_sec;
             let b_sec = pt.loop_end_sec;
             let mut lcol = col().w_full().gap(8.0).child(
-                row()
-                    .w_full()
+                fit_row(s, "pt/loop-bar", || row()
                     .padding(10.0)
                     .gap(6.0)
                     .center_y()
-                    .wrap()
                     .radius(8.0)
                     .fill(theme.card())
                     .border(1.0, theme.border())
@@ -2395,7 +2403,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             s.proto.practice_cmd("setPracticeToolLoopRegion", json!({ "startSec": a, "endSec": pos, "restart": false }));
                         }
                     }))
-                    .child(skinned_button("pt/clr-ab", theme, &s.assets, ButtonLook::Tool, None, Some(tr("jam.clearAB")), None, 24.0, 10.0, b_sec <= a_sec, |s| {
+                    .child(skinned_button("pt/clr-ab", theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-close"), Some(tr("jam.clearAB")), None, 24.0, 10.0, b_sec <= a_sec, |s| {
                         s.client.ext.practice.loop_start_sec = 0.0;
                         s.client.ext.practice.loop_end_sec = 0.0;
                         s.client.ext.practice.active_loop_idx = None;
@@ -2405,7 +2413,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     }))
                     .child(
                         row().w(140.0).h(24.0).px(8.0).center_y().radius(5.0).fill(theme.input()).border(1.0, theme.border()).child(
-                            text_input(&s.practice_loop_name, theme.ui_font(11.0, 400.0))
+                            text_input(&s.practice_loop_name, theme.ui_font(11.0, 400.0)).single_line()
                                 .label(tr("common.loopName"))
                                 .placeholder(tr("jam.loopName"), theme.text_muted())
                                 .color(theme.text())
@@ -2425,7 +2433,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         pr.saved_loops.push(PracticeLoopItem { id, name: label, start_sec: a, end_sec: b, settings });
                         s.proto.save_practice_loops(&mut s.client);
                         s.client.set_toast(tr("jam.savedPracticeLoop").to_string());
-                    })),
+                    }))),
             );
             // Quick loop name templates
             lcol = lcol.child(
@@ -2433,7 +2441,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     .w_full()
                     .gap(5.0)
                     .center_y()
-                    .wrap()
+                    .flex_wrap()
                     .child(text(tr("jam.templates")).font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.text_muted()))
                     .child(skinned_button("pt/tpl/intro", theme, &s.assets, ButtonLook::Tool, None, Some(tr("jam.intro")), None, 20.0, 9.0, false, |s| s.practice_loop_name = crate::text_field::TextEdit::new(tr("jam.intro"))))
                     .child(skinned_button("pt/tpl/verse", theme, &s.assets, ButtonLook::Tool, None, Some(tr("jam.verse")), None, 20.0, 9.0, false, |s| s.practice_loop_name = crate::text_field::TextEdit::new(tr("jam.verse"))))
@@ -2458,7 +2466,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.accent())
                         .child(
-                            text_input(&s.pt_editing_loop_name, theme.ui_font(11.0, 600.0))
+                            text_input(&s.pt_editing_loop_name, theme.ui_font(11.0, 600.0)).single_line()
                                 .label(tr("jam.renameLoop"))
                                 .color(theme.text())
                                 .grow(1.0)
@@ -2582,7 +2590,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         .w_full()
                         .gap(6.0)
                         .center_y()
-                        .wrap()
+                        .flex_wrap()
                         .child(text(tr("common.view")).font(theme.ui_font(9.0, 700.0)).color(theme.text_muted()))
                         .child(skinned_button("pt/st-tab", theme, &s.assets, if staves == "tab" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.tab")), None, 22.0, 9.5, false, |s| {
                             s.client.ext.practice.tab_staves = "tab".to_string();
@@ -2810,12 +2818,10 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(10.0)
                 .child(
-                    row()
-                        .w_full()
+                    fit_row(s, "pt/metro-bar", || row()
                         .padding(10.0)
                         .gap(8.0)
                         .center_y()
-                        .wrap()
                         .radius(8.0)
                         .fill(theme.surface())
                         .border(1.0, theme.border())
@@ -2856,12 +2862,12 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             s.client.ext.practice.smart_metro.time_sig_den = nd;
                             s.proto.practice_cmd("setPracticeToolSmartMetronome", json!({ "timeSigNum": nn, "timeSigDen": nd }));
                         }))
-                        .child(skinned_button("pt/sm-re", theme, &s.assets, ButtonLook::Tool, None, Some(tr("jam.reanalyze")), None, 22.0, 9.5, pt.file_path.is_empty(), |s| {
+                        .child(skinned_button("pt/sm-re", theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-refresh"), Some(tr("jam.reanalyze")), None, 22.0, 9.5, pt.file_path.is_empty(), |s| {
                             s.proto.practice_cmd("setPracticeToolSmartMetronome", json!({ "reanalyze": true }));
                         }))
                         .child(spacer())
                         .child(if stems_busy {
-                            skinned_button("pt/cancel-stems", theme, &s.assets, ButtonLook::Unsaved, None, Some(tr("common.cancel")), None, 26.0, 10.5, false, |s| {
+                            skinned_button("pt/cancel-stems", theme, &s.assets, ButtonLook::Unsaved, narrow_icon("ui-close"), Some(tr("common.cancel")), None, 26.0, 10.5, false, |s| {
                                 s.proto.practice_cmd("cancelPracticeToolStems", json!({}));
                             })
                         } else if !stems_ready {
@@ -2872,19 +2878,19 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             } else {
                                 tr("jam.splitInto6Stems")
                             };
-                            skinned_button("pt/split-stems", theme, &s.assets, ButtonLook::Primary, None, Some(split_lbl), None, 26.0, 10.5, pt.file_path.is_empty(), |s| {
+                            skinned_button("pt/split-stems", theme, &s.assets, ButtonLook::Primary, narrow_icon("ui-waveform"), Some(split_lbl), None, 26.0, 10.5, pt.file_path.is_empty(), |s| {
                                 s.proto.practice_cmd("separatePracticeToolStems", json!({}));
                             })
                         } else {
                             el()
                         })
                         .child(if stems_ready {
-                            skinned_button("pt/reset-stems", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.resetMix")), None, 26.0, 10.5, false, |s| {
+                            skinned_button("pt/reset-stems", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-undo"), Some(tr("common.resetMix")), None, 26.0, 10.5, false, |s| {
                                 s.proto.practice_cmd("resetPracticeToolStems", json!({}));
                             })
                         } else {
                             el()
-                        }),
+                        })),
                 )
                 .child(if !pt.stems_error.is_empty() {
                     text(tr_args("jam.stemsError", &[("stemsError", &pt.stems_error)])).font(theme.ui_font(10.5, 600.0)).color(theme.error())
@@ -2954,7 +2960,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     .center_y()
                     .child(
                         row().w(180.0).h(26.0).px(8.0).center_y().radius(5.0).fill(theme.input()).border(1.0, theme.border()).child(
-                            text_input(&s.jam_practice_link_title, theme.ui_font(11.0, 400.0))
+                            text_input(&s.jam_practice_link_title, theme.ui_font(11.0, 400.0)).single_line()
                                 .label(tr("jam.linkTitle"))
                                 .placeholder(tr("jam.titleEGLessonTab"), theme.text_muted())
                                 .color(theme.text())
@@ -2965,7 +2971,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     )
                     .child(
                         row().grow(1.0).h(26.0).px(8.0).center_y().radius(5.0).fill(theme.input()).border(1.0, theme.border()).child(
-                            text_input(&s.jam_practice_link_url, theme.ui_font(11.0, 400.0))
+                            text_input(&s.jam_practice_link_url, theme.ui_font(11.0, 400.0)).single_line()
                                 .label(tr("jam.linkUrl"))
                                 .placeholder("https://…", theme.text_muted())
                                 .color(theme.text())
@@ -3177,11 +3183,9 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                 wf
             })
             .child(
-                row()
-                    .w_full()
+                fit_row(s, "pt/transport", || row()
                     .center_y()
                     .gap(8.0)
-                    .wrap()
                     .child(skinned_button("pt/play", theme, &s.assets, if playing { ButtonLook::Active } else { ButtonLook::Primary }, Some(if playing { "ui-stop" } else { "ui-play" }), Some(if playing { tr("common.pause") } else { tr("common.play") }), None, 28.0, 11.0, pt.file_path.is_empty(), move |s| {
                         s.proto.practice_cmd("setPracticeToolTransport", json!({ "action": if playing { "pause" } else { "play" } }));
                     }))
@@ -3207,28 +3211,38 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     }))
                     .child(text(format!("{} / {}", fmt_mm_ss(pt.position_sec), fmt_mm_ss(pt.duration_sec))).font(theme.ui_font(11.0, 600.0)).color(theme.text_secondary()))
                     .child(spacer())
-                    .child(text(tr("jam.vol")).font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
-                    .child(h_slider("pt/vol", theme, 74.0, PRACTICE_VOLUME.position(pt.gain), PRACTICE_VOLUME.position(PRACTICE_VOLUME.default), |s, n| {
-                        let g = PRACTICE_VOLUME.value_at(n);
-                        s.client.ext.practice.gain = g;
-                        s.proto.set_practice_tool_gain(g);
-                    }))
-                    .child(text(tr("jam.bal")).font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
-                    .child(h_slider("pt/bal", theme, 64.0, PRACTICE_BALANCE.position(pt.balance), PRACTICE_BALANCE.position(PRACTICE_BALANCE.default), |s, n| {
-                        let b = PRACTICE_BALANCE.value_at(n);
-                        s.client.ext.practice.balance = b;
-                        s.proto.set_practice_tool_balance(b);
-                    }))
+                    .child(
+                        row()
+                            .gap(8.0)
+                            .center_y()
+                            .child(text(tr("jam.vol")).font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
+                            .child(h_slider("pt/vol", theme, 74.0, PRACTICE_VOLUME.position(pt.gain), PRACTICE_VOLUME.position(PRACTICE_VOLUME.default), |s, n| {
+                                let g = PRACTICE_VOLUME.value_at(n);
+                                s.client.ext.practice.gain = g;
+                                s.proto.set_practice_tool_gain(g);
+                            })),
+                    )
+                    .child(
+                        row()
+                            .gap(8.0)
+                            .center_y()
+                            .child(text(tr("jam.bal")).font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
+                            .child(h_slider("pt/bal", theme, 64.0, PRACTICE_BALANCE.position(pt.balance), PRACTICE_BALANCE.position(PRACTICE_BALANCE.default), |s, n| {
+                                let b = PRACTICE_BALANCE.value_at(n);
+                                s.client.ext.practice.balance = b;
+                                s.proto.set_practice_tool_balance(b);
+                            })),
+                    )
                     .child(skinned_button("pt/eq-btn", theme, &s.assets, if pt.eq_enabled { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-eq-bars"), Some(tr("common.eq")), None, 26.0, 10.5, false, |s| {
                         s.practice_eq_modal_open = true;
-                    })),
+                    }))),
             )
             .child(
                 row()
                     .w_full()
                     .center_y()
                     .gap(6.0)
-                    .wrap()
+                    .flex_wrap()
                     .child(text(tr_args("jam.speed2", &[("speed", &format!("{:.0}", pt.speed * 100.0))])).font(theme.ui_font(9.5, 700.0)).color(theme.accent()))
                     .child(h_slider("pt/spd-sl", theme, 120.0, PRACTICE_SPEED.position(pt.speed), PRACTICE_SPEED.position(PRACTICE_SPEED.default), |s, n| {
                         let r = (PRACTICE_SPEED.value_at(n) * 20.0).round() / 20.0;
@@ -3240,41 +3254,46 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     .child(speed_chip(0.85, "85%"))
                     .child(speed_chip(1.0, "100%"))
                     .child(spacer())
-                    .child(text(tr_args("jam.pitchSt", &[("ptPitchFine", &format!("{:+.1}", pt.pitch_st as f64 + s.pt_pitch_fine))])).font(theme.ui_font(9.5, 700.0)).color(theme.text_secondary()))
-                    .child(skinned_button("pt/p-", theme, &s.assets, ButtonLook::Tool, None, Some("−1"), Some(24.0), 24.0, 10.0, false, |s| {
-                        let p = PRACTICE_PITCH.clamp((s.client.ext.practice.pitch_st - 1) as f64) as i32;
-                        s.client.ext.practice.pitch_st = p;
-                        let total = PRACTICE_PITCH.clamp(p as f64 + s.pt_pitch_fine);
-                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": total }));
-                    }))
-                    .child(skinned_button("pt/pf-", theme, &s.assets, ButtonLook::Tool, None, Some("-.1"), Some(26.0), 24.0, 9.0, false, |s| {
-                        let total = (((s.client.ext.practice.pitch_st as f64 + s.pt_pitch_fine) - 0.1) * 10.0).round() / 10.0;
-                        let clamped = PRACTICE_PITCH.clamp(total);
-                        s.client.ext.practice.pitch_st = clamped.trunc() as i32;
-                        s.pt_pitch_fine = clamped - clamped.trunc();
-                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": clamped }));
-                    }))
-                    .child(h_slider("pt/pitch-sl", theme, 86.0, PRACTICE_PITCH.position(pt.pitch_st as f64 + s.pt_pitch_fine), PRACTICE_PITCH.position(PRACTICE_PITCH.default), |s, n| {
-                        let p = PRACTICE_PITCH.value_at(n).round() as i32;
-                        s.pt_pitch_fine = 0.0;
-                        if p != s.client.ext.practice.pitch_st {
-                            s.client.ext.practice.pitch_st = p;
-                            s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": p }));
-                        }
-                    }))
-                    .child(skinned_button("pt/pf+", theme, &s.assets, ButtonLook::Tool, None, Some("+.1"), Some(26.0), 24.0, 9.0, false, |s| {
-                        let total = (((s.client.ext.practice.pitch_st as f64 + s.pt_pitch_fine) + 0.1) * 10.0).round() / 10.0;
-                        let clamped = PRACTICE_PITCH.clamp(total);
-                        s.client.ext.practice.pitch_st = clamped.trunc() as i32;
-                        s.pt_pitch_fine = clamped - clamped.trunc();
-                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": clamped }));
-                    }))
-                    .child(skinned_button("pt/p+", theme, &s.assets, ButtonLook::Tool, None, Some("+1"), Some(24.0), 24.0, 10.0, false, |s| {
-                        let p = PRACTICE_PITCH.clamp((s.client.ext.practice.pitch_st + 1) as f64) as i32;
-                        s.client.ext.practice.pitch_st = p;
-                        let total = PRACTICE_PITCH.clamp(p as f64 + s.pt_pitch_fine);
-                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": total }));
-                    })),
+                    .child(
+                        row()
+                            .gap(6.0)
+                            .center_y()
+                            .child(text(tr_args("jam.pitchSt", &[("ptPitchFine", &format!("{:+.1}", pt.pitch_st as f64 + s.pt_pitch_fine))])).font(theme.ui_font(9.5, 700.0)).color(theme.text_secondary()))
+                            .child(skinned_button("pt/p-", theme, &s.assets, ButtonLook::Tool, None, Some("−1"), Some(24.0), 24.0, 10.0, false, |s| {
+                                let p = PRACTICE_PITCH.clamp((s.client.ext.practice.pitch_st - 1) as f64) as i32;
+                                s.client.ext.practice.pitch_st = p;
+                                let total = PRACTICE_PITCH.clamp(p as f64 + s.pt_pitch_fine);
+                                s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": total }));
+                            }))
+                            .child(skinned_button("pt/pf-", theme, &s.assets, ButtonLook::Tool, None, Some("-.1"), Some(26.0), 24.0, 9.0, false, |s| {
+                                let total = (((s.client.ext.practice.pitch_st as f64 + s.pt_pitch_fine) - 0.1) * 10.0).round() / 10.0;
+                                let clamped = PRACTICE_PITCH.clamp(total);
+                                s.client.ext.practice.pitch_st = clamped.trunc() as i32;
+                                s.pt_pitch_fine = clamped - clamped.trunc();
+                                s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": clamped }));
+                            }))
+                            .child(h_slider("pt/pitch-sl", theme, 86.0, PRACTICE_PITCH.position(pt.pitch_st as f64 + s.pt_pitch_fine), PRACTICE_PITCH.position(PRACTICE_PITCH.default), |s, n| {
+                                let p = PRACTICE_PITCH.value_at(n).round() as i32;
+                                s.pt_pitch_fine = 0.0;
+                                if p != s.client.ext.practice.pitch_st {
+                                    s.client.ext.practice.pitch_st = p;
+                                    s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": p }));
+                                }
+                            }))
+                            .child(skinned_button("pt/pf+", theme, &s.assets, ButtonLook::Tool, None, Some("+.1"), Some(26.0), 24.0, 9.0, false, |s| {
+                                let total = (((s.client.ext.practice.pitch_st as f64 + s.pt_pitch_fine) + 0.1) * 10.0).round() / 10.0;
+                                let clamped = PRACTICE_PITCH.clamp(total);
+                                s.client.ext.practice.pitch_st = clamped.trunc() as i32;
+                                s.pt_pitch_fine = clamped - clamped.trunc();
+                                s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": clamped }));
+                            }))
+                            .child(skinned_button("pt/p+", theme, &s.assets, ButtonLook::Tool, None, Some("+1"), Some(24.0), 24.0, 10.0, false, |s| {
+                                let p = PRACTICE_PITCH.clamp((s.client.ext.practice.pitch_st + 1) as f64) as i32;
+                                s.client.ext.practice.pitch_st = p;
+                                let total = PRACTICE_PITCH.clamp(p as f64 + s.pt_pitch_fine);
+                                s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": total }));
+                            })),
+                    ),
             )
         )
         .child(
@@ -3402,7 +3421,7 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     // Live 4-Band Practice EQ response curve plot
-    let eq_w = 524.0_f32;
+    let eq_w = s.fit_w(560.0) - 36.0;
     let eq_h = 94.0_f32;
     let mut eq_sh = Shape::new().view_box(eq_w, eq_h);
     eq_sh = eq_sh.line([0.0, eq_h * 0.5], [eq_w, eq_h * 0.5], 1.0, LineCap::Butt, set_alpha(theme.text_muted(), 0.35));
@@ -3443,7 +3462,9 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("pteq/card")
-        .w(560.0)
+        .w(s.fit_w(560.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -3452,8 +3473,7 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
         .child(
-            row()
-                .w_full()
+            fit_row(s, "pteq/head", || row()
                 .center_y()
                 .gap(8.0)
                 .child(text(tr("common.backingTrackEq")).font(theme.title_font(14.5)).color(theme.modal_text()))
@@ -3462,7 +3482,7 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     s.proto.send_practice_eq(&s.client.ext.practice);
                 }))
                 .child(spacer())
-                .child(skinned_button("pteq/flat", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.resetFlat")), None, 24.0, 10.0, false, |s| {
+                .child(skinned_button("pteq/flat", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-refresh"), Some(tr("common.resetFlat")), None, 24.0, 10.0, false, |s| {
                     s.client.ext.practice.eq_bands_db = [0.0; 4];
                     s.client.ext.practice.eq_freqs = [100.0, 400.0, 2000.0, 8000.0];
                     s.client.ext.practice.eq_qs = [0.707, 1.0, 1.0, 0.707];
@@ -3473,7 +3493,7 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 }))
                 .child(skinned_button("pteq/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
                     s.practice_eq_modal_open = false;
-                })),
+                }))),
         )
         .child({
             let mut eq_plot = el()
@@ -3546,7 +3566,7 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
 pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let c = &s.client.ext.riffs.capture;
     let is_editing = !c.editing_riff_id.is_empty();
-    let wf_w = 484.0_f32;
+    let wf_w = s.fit_w(520.0) - 36.0;
     let wf_h = 68.0_f32;
     let mid = wf_h * 0.5;
     let sr = c.start_ratio.clamp(0.0, 0.99);
@@ -3634,7 +3654,9 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("riff-cap/card")
-        .w(520.0)
+        .w(s.fit_w(520.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(10.0)
         .radius(12.0)
@@ -3657,12 +3679,10 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 })),
         )
         .child(
-            row()
-                .w_full()
+            fit_row(s, "rcap/bar", || row()
                 .gap(6.0)
                 .center_y()
-                .wrap()
-                .child(skinned_button("rcap/sync-metro", theme, &s.assets, ButtonLook::Tool, None, Some("↩ Metro"), None, 24.0, 9.5, false, |s| {
+                .child(skinned_button("rcap/sync-metro", theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-metronome"), Some("↩ Metro"), None, 24.0, 9.5, false, |s| {
                     let m = &s.client.ext.metronome;
                     s.client.ext.riffs.capture.tempo_bpm = m.bpm.clamp(40.0, 260.0);
                     s.client.ext.riffs.capture.time_sig_num = m.time_sig_num.max(1);
@@ -3678,7 +3698,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     if s.editing_knob.as_ref().is_some_and(|k| k.key == bk) {
                         let ed = &s.editing_knob.as_ref().unwrap().edit;
                         el().w(48.0).h(22.0).px(4.0).center_y().radius(4.0).fill(theme.input()).border(1.0, theme.accent()).child(
-                            text_input(ed, theme.ui_font(11.0, 700.0))
+                            text_input(ed, theme.ui_font(11.0, 700.0)).single_line()
                                 .label(tr("jam.exactCaptureBpm"))
                                 .color(theme.accent())
                                 .w(40.0)
@@ -3751,12 +3771,11 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 }))
                 .child(skinned_button("rcap/rep", theme, &s.assets, if s.jam_riff_repeat { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-loop"), Some(tr("common.repeat")), None, 24.0, 10.0, false, |s| {
                     s.jam_riff_repeat = !s.jam_riff_repeat;
-                })),
+                }))),
         )
         .child(trim_wf)
         .child(
-            row()
-                .w_full()
+            fit_row(s, "rcap/trim", || row()
                 .gap(8.0)
                 .center_y()
                 .child(text(tr_args("jam.trimSS", &[("start", &format!("{:.2}", trim_sec_a)), ("end", &format!("{:.2}", trim_sec_b)), ("startPercent", &format!("{:.0}", sr * 100.0)), ("endPercent", &format!("{:.0}", er * 100.0))])).font(theme.ui_font(10.0, 500.0)).color(theme.modal_text_secondary()))
@@ -3767,11 +3786,10 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("rcap/trim-rst", theme, &s.assets, ButtonLook::Tool, None, Some(tr("jam.resetTrim")), None, 22.0, 9.5, false, |s| {
                     s.client.ext.riffs.capture.start_ratio = 0.0;
                     s.client.ext.riffs.capture.end_ratio = 1.0;
-                })),
+                }))),
         )
         .child(
-            row()
-                .w_full()
+            fit_row(s, "rcap/transport", || row()
                 .gap(8.0)
                 .center_y()
                 .child(skinned_button("rcap/arm", theme, &s.assets, if c.armed { ButtonLook::Unsaved } else { ButtonLook::Edged }, None, Some(if c.armed { tr("jam.armed") } else { tr("jam.armWaitNote") }), None, 28.0, 11.0, c.active, |s| {
@@ -3807,7 +3825,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("rcap/prev", theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some(tr("common.preview")), None, 28.0, 11.0, !c.has_audio, move |s| {
                     let rep = s.jam_riff_repeat;
                     s.proto.send("previewCapturedRiff", json!({ "startRatio": sr, "endRatio": er, "repeat": rep }));
-                })),
+                }))),
         )
         .child(
             row()
@@ -3819,7 +3837,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.jam_riff_save_title, theme.ui_font(12.0, 500.0))
+                    text_input(&s.jam_riff_save_title, theme.ui_font(12.0, 500.0)).single_line()
                         .label(tr("jam.riffTitle"))
                         .placeholder(tr("jam.riffTitle2"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -3867,7 +3885,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
         })
         .child(
             row().w_full().h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                text_input(&s.riff_save_notes, theme.ui_font(11.0, 400.0))
+                text_input(&s.riff_save_notes, theme.ui_font(11.0, 400.0)).single_line()
                     .label(tr("jam.riffNotes"))
                     .placeholder(tr("jam.notes"), theme.modal_text_muted())
                     .color(theme.modal_text())
@@ -3899,8 +3917,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .collect();
             let pid_load = cur_pid.clone();
             let pname_load = pname.clone();
-            row()
-                .w_full()
+            fit_row(s, "rcap/preset", || row()
                 .px(8.0)
                 .py(5.0)
                 .gap(6.0)
@@ -3930,7 +3947,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("rcap/load-preset", theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some(tr("common.load")), None, 22.0, 9.5, pid_load.is_empty(), move |s| {
                     s.proto.load_preset(&pid_load);
                     s.client.set_toast(tr_args("jam.loadedPreset", &[("pnameLoad", &pname_load)]));
-                }))
+                })))
         })
         .child(
             row()
@@ -3939,7 +3956,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .child(
                     row().grow(1.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.jam_riff_edit_categories, theme.ui_font(11.0, 400.0))
+                        text_input(&s.jam_riff_edit_categories, theme.ui_font(11.0, 400.0)).single_line()
                             .label(tr("common.categories"))
                             .placeholder(tr("jam.categoriesEGVerseChorus"), theme.modal_text_muted())
                             .color(theme.modal_text())
@@ -3950,7 +3967,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(
                     row().grow(1.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.jam_riff_edit_song, theme.ui_font(11.0, 400.0))
+                        text_input(&s.jam_riff_edit_song, theme.ui_font(11.0, 400.0)).single_line()
                             .label(tr("jam.songTitle"))
                             .placeholder(tr("jam.usedInSong"), theme.modal_text_muted())
                             .color(theme.modal_text())

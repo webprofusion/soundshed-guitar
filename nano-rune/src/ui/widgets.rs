@@ -8,6 +8,7 @@ use crate::model::{EffectParamInfo, LevelReading, TelemetryState, format_param_v
 use crate::theme::{
     Backdrop, KeySkin, Theme, apply_control_box, argb, backdrop_layers, mix, set_alpha, visible,
 };
+use crate::ui::fit_row::icons_only;
 use rune::tok::motion;
 use crate::text_field::TextEdit;
 use rune::{
@@ -93,6 +94,10 @@ pub fn skinned_button<F>(
 where
     F: Fn(&mut AppState) + 'static,
 {
+    // In a row with no room for labels (see `fit_row`) the icon stands for the button.
+    let collapsed = label_text.filter(|_| icon_name.is_some() && w.is_none() && icons_only());
+    let label_text = label_text.filter(|_| collapsed.is_none());
+    let w = w.or(collapsed.map(|_| h.max(24.0)));
     let skin_key: Option<(&KeySkin, &Backdrop)> = match look {
         ButtonLook::Plain | ButtonLook::Edged | ButtonLook::Soft => {
             Some((&theme.skin.keys.plain, &theme.skin.backdrops.key_plain))
@@ -130,7 +135,11 @@ where
                 theme.accent()
             }
         }
-        ButtonLook::Tool => theme.text_secondary(),
+        // A theme that draws the tool key gives the ink that shows on it.
+        ButtonLook::Tool => match skin_key {
+            Some((ks, _)) if ks.drawn && visible(ks.ink) => argb(ks.ink),
+            _ => theme.text_secondary(),
+        },
         _ => {
             if let Some((ks, _)) = skin_key {
                 if ks.drawn && visible(ks.ink) {
@@ -242,6 +251,9 @@ where
     }
     if let Some(label) = label {
         btn = btn.child(label);
+    }
+    if let Some(name) = collapsed {
+        btn = btn.label(name).help(name);
     }
 
     if disabled {
@@ -795,7 +807,7 @@ where
                 .fill(theme.input())
                 .border(1.0, theme.accent())
                 .child(
-                    text_input(edit_state, theme.ui_font(10.0, 600.0))
+                    text_input(edit_state, theme.ui_font(10.0, 600.0)).single_line()
                         .label(label_text)
                         .color(theme.text())
                         .w(58.0)
@@ -1282,7 +1294,8 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("dd/card")
-        .w(width)
+        .w(s.fit_w(width))
+        .max_h(s.dialog_room())
         .padding(4.0)
         .radius(8.0)
         .fill(theme.modal_bg())
@@ -1364,7 +1377,7 @@ where
     let add_rc: Rc<dyn Fn(&mut AppState, String)> = Rc::new(on_add);
     let rem_rc: Rc<dyn Fn(&mut AppState, String)> = Rc::new(on_remove);
 
-    let mut chips = row().w_full().gap(5.0).wrap();
+    let mut chips = row().w_full().gap(5.0).flex_wrap();
     for tg in tags {
         let t_rem = tg.clone();
         let rem = rem_rc.clone();
@@ -1406,7 +1419,7 @@ where
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(input_state, theme.ui_font(11.5, 400.0))
+                    text_input(input_state, theme.ui_font(11.5, 400.0)).single_line()
                         .placeholder(placeholder, theme.modal_text_muted())
                         .color(theme.modal_text())
                         .w_full()
@@ -1452,7 +1465,7 @@ where
     }
     out = out.child(input_row);
     if !avail_sugg.is_empty() {
-        let mut srow = row().w_full().gap(4.0).wrap();
+        let mut srow = row().w_full().gap(4.0).flex_wrap();
         for sg in avail_sugg {
             let sg_add = sg.clone();
             let add_c = add_rc.clone();
@@ -1551,9 +1564,9 @@ where
         .h(28.0)
         .px(11.0)
         .radius(8.0)
-        .fill(if active { theme.button_bg() } else { Color::TRANSPARENT })
+        .fill(if active { theme.tab_bg() } else { Color::TRANSPARENT })
         .border(if active { 2.0 } else { 1.0 }, if active { theme.accent() } else { Color::TRANSPARENT })
-        .hover_fill(theme.button_bg())
+        .hover_fill(theme.tab_bg())
         .cursor(Cursor::Pointer)
         .on_press(on_press)
 }

@@ -8,6 +8,8 @@ use crate::model::Page;
 use crate::model_ext::InstalledToneSharing;
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui_shared;
+use crate::ui::fit_row::{as_icons, fit_row, icons_only, narrow_icon};
+use crate::ui::side_menu::{tab_strip, with_menu};
 use crate::ui::setlist;
 use crate::ui::tones_t3k::{build_tone3000_tab, format_compact_count};
 use crate::ui::widgets::{ButtonLook, dropdown, icon_el, pill_tab, pill_tab_with, segmented, skinned_button};
@@ -93,68 +95,68 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
     let show_community = s.client.ext.feature_enabled("toneSharing");
     let show_t3k = s.client.ext.feature_enabled("tone3000");
 
-    let mut tab_bar = row()
-        .w_full()
-        .h(46.0)
-        .px(24.0)
-        .pt(10.0)
-        .gap(6.0)
-        .center_y();
+    let mut tabs = Vec::new();
     if show_community {
-        tab_bar = tab_bar.child(tab_btn(0, tr("common.communityPresets")));
+        tabs.push(tab_btn(0, tr("common.communityPresets")));
     }
-    tab_bar = tab_bar.child(tab_btn(1, tr("common.yourPresets")));
+    tabs.push(tab_btn(1, tr("common.yourPresets")));
     if show_t3k {
-        tab_bar = tab_bar.child(t3k_tab());
+        tabs.push(t3k_tab());
     }
     // Always keep Library (Models & IRs) accessible (matching WebView Tones panel)
-    tab_bar = tab_bar.child(tab_btn(3, tr("common.library")));
-    tab_bar = tab_bar
-        .child(spacer())
-        .child(if !s.client.ext.previewing_community_title.is_empty() {
-            row()
-                .px(10.0)
-                .py(4.0)
-                .gap(6.0)
-                .center_y()
-                .radius(6.0)
-                .fill(theme.accent_tint())
-                .border(1.0, theme.accent())
-                .child(text(tr_args("common.previewing3", &[("title", &s.client.ext.previewing_community_title)])).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
-                .child(skinned_button("tones/stop-prev", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 9.0, false, |s| {
-                    s.client.ext.previewing_community_title.clear();
-                    // Put back the preset loaded before the preview. With none remembered there is
-                    // nothing to restore: reloading the active id would only reload the preview.
-                    let restore = std::mem::take(&mut s.client.ext.prior_preset_before_preview);
-                    if !restore.is_empty() {
-                        s.proto.load_preset(&restore);
-                    }
-                }))
-        } else if s.client.ext.t3k_preview_active {
-            row()
-                .px(10.0)
-                .py(4.0)
-                .gap(6.0)
-                .center_y()
-                .radius(6.0)
-                .fill(theme.accent_tint())
-                .border(1.0, theme.accent())
-                .child(text(tr_args("tones.auditioning", &[("name", &s.client.ext.t3k_preview_name)])).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
-                .child(skinned_button("tones/stop-t3k-prev", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 9.0, false, |s| {
-                    let nid = s.client.ext.t3k_preview_node_id.clone();
-                    s.client.ext.t3k_preview_active = false;
-                    s.client.ext.t3k_preview_name.clear();
-                    s.proto.cancel_preview_resource(&nid, 0);
-                }))
-        } else {
-            el()
-        });
+    tabs.push(tab_btn(3, tr("common.library")));
+    let playing = if !s.client.ext.previewing_community_title.is_empty() {
+        row()
+            .px(10.0)
+            .py(4.0)
+            .gap(6.0)
+            .center_y()
+            .radius(6.0)
+            .fill(theme.accent_tint())
+            .border(1.0, theme.accent())
+            .child(text(tr_args("common.previewing3", &[("title", &s.client.ext.previewing_community_title)])).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
+            .child(skinned_button("tones/stop-prev", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 9.0, false, |s| {
+                s.client.ext.previewing_community_title.clear();
+                // Put back the preset loaded before the preview. With none remembered there is
+                // nothing to restore: reloading the active id would only reload the preview.
+                let restore = std::mem::take(&mut s.client.ext.prior_preset_before_preview);
+                if !restore.is_empty() {
+                    s.proto.load_preset(&restore);
+                }
+            }))
+    } else if s.client.ext.t3k_preview_active {
+        row()
+            .px(10.0)
+            .py(4.0)
+            .gap(6.0)
+            .center_y()
+            .radius(6.0)
+            .fill(theme.accent_tint())
+            .border(1.0, theme.accent())
+            .child(text(tr_args("tones.auditioning", &[("name", &s.client.ext.t3k_preview_name)])).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
+            .child(skinned_button("tones/stop-t3k-prev", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 9.0, false, |s| {
+                let nid = s.client.ext.t3k_preview_node_id.clone();
+                s.client.ext.t3k_preview_active = false;
+                s.client.ext.t3k_preview_name.clear();
+                s.proto.cancel_preview_resource(&nid, 0);
+            }))
+    } else {
+        el()
+    };
 
     let effective_tab = match s.tones_tab {
         0 if show_community => 0,
         2 if show_t3k => 2,
         3 => 3,
         _ => 1,
+    };
+    let narrow = s.is_narrow();
+    let side = if narrow { 10.0 } else { 24.0 };
+    let tab_bar = if narrow {
+        let strip = tab_strip("tones/tabs", format!("tones/tab/{effective_tab}"), tabs);
+        col().w_full().px(side).pt(6.0).gap(4.0).child(strip).child(playing)
+    } else {
+        row().w_full().h(46.0).px(side).pt(10.0).gap(6.0).center_y().children(tabs).child(spacer()).child(playing)
     };
 
     let body = match effective_tab {
@@ -169,18 +171,18 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .min_h(0.0)
         .child(tab_bar)
-        .child(row().w_full().px(24.0).pt(6.0).child(el().w_full().h(1.0).fill(theme.border_medium())))
+        .child(row().w_full().px(side).pt(6.0).child(el().w_full().h(1.0).fill(theme.border_medium())))
         .child(body)
 }
 
 // ── Tab 0: Community Presets (Tone Sharing) ────────────────────────────────────
 
 fn build_community_tab(s: &AppState, theme: &Theme) -> El {
+    let above = !s.is_wide();
     let nav_item = |idx: usize, label: &'static str, sec: &'static str| {
         let active = s.tones_community_section == idx;
-        row()
+        let tab = row()
             .key(format!("com/nav/{idx}"))
-            .w_full()
             .h(34.0)
             .px(12.0)
             .center_y()
@@ -195,7 +197,8 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 let q = s.tones_community_search.text.clone();
                 s.proto.fetch_community(&mut s.client, sec, &q);
             })
-            .child(text(label).font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 })).color(if active { theme.accent() } else { theme.text() }))
+            .child(text(label).font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 })).color(if active { theme.accent() } else { theme.text() }));
+        if above { tab } else { tab.w_full() }
     };
 
     let signed_in = s.client.ext.community_user.is_some()
@@ -209,13 +212,13 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
     };
 
     // sharing-panel.html: account chip, the section list, Cards | List, the share hint.
-    let account_chip = if signed_in {
-        col()
-            .w_full()
-            .gap(6.0)
+    let build_account = || if signed_in {
+        let parts = if above { row().min_w(0.0).gap(4.0).center_y() } else { col().w_full().gap(6.0) };
+        let part = |part: El| if above { part } else { part.w_full() };
+        parts
             .child(
-                row()
-                    .w_full()
+                part(row())
+                    .max_w(if above { 140.0 } else { f32::INFINITY })
                     .h(30.0)
                     .px(12.0)
                     .center()
@@ -224,8 +227,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     .child(text(acct_label).font(theme.ui_font(11.5, 600.0)).color(theme.text()).truncate()),
             )
             .child(
-                row()
-                    .w_full()
+                part(row())
                     .gap(4.0)
                     .child(skinned_button("com/publish-open", theme, &s.assets, ButtonLook::Primary, Some("ui-share"), Some(tr("common.publish")), None, 24.0, 10.0, false, |s| {
                         open_publish_modal(s);
@@ -238,8 +240,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     })),
             )
             .child(
-                row()
-                    .w_full()
+                part(row())
                     .gap(4.0)
                     .child(skinned_button("com/profile", theme, &s.assets, ButtonLook::Tool, Some("ui-pencil"), Some(tr("common.profile")), None, 24.0, 10.0, false, |s| {
                         let (dn, bio) = s
@@ -253,20 +254,20 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         s.ts_profile_bio = crate::text_field::TextEdit::new(&bio);
                         s.ts_profile_modal_open = true;
                     }))
-                    .child(skinned_button("com/signout", theme, &s.assets, ButtonLook::Tool, None, Some(tr("common.signOut")), None, 24.0, 10.0, false, |s| {
+                    .child(skinned_button("com/signout", theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-external"), Some(tr("common.signOut")), None, 24.0, 10.0, false, |s| {
                         s.proto.ts_auth_logout(&mut s.client);
                     })),
             )
     } else {
-        row()
+        let button = row()
             .key("com/signin-open")
             .role("button")
             .focusable(true)
-            .w_full()
+            .px(18.0)
             .h(30.0)
             .center()
             .radius(15.0)
-            .fill(theme.button_bg())
+            .fill(theme.tab_bg())
             .border(1.0, theme.border_medium())
             .hover_border(theme.accent())
             .cursor(Cursor::Pointer)
@@ -275,64 +276,81 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 s.client.ext.community_auth_step = "email".to_string();
                 s.client.ext.community_auth_error.clear();
             })
-            .child(text(tr("common.signIn")).font(theme.ui_font(11.5, 600.0)).color(theme.text()))
+            .child(text(tr("common.signIn")).font(theme.ui_font(11.5, 600.0)).color(theme.text()));
+        if above { button } else { button.w_full() }
     };
+    let account = if above { as_icons(build_account) } else { build_account() };
     let layout_btn = |key: &'static str, icon: &'static str, label: &'static str, list: bool| {
         let active = s.tones_community_list_view == list;
-        row()
+        let button = row()
             .key(key)
             .role("button")
             .focusable(true)
-            .grow(1.0)
             .h(28.0)
             .gap(6.0)
             .center()
             .radius(7.0)
-            .fill(if active { theme.button_bg() } else { Color::TRANSPARENT })
+            .fill(if active { theme.tab_bg() } else { Color::TRANSPARENT })
             .border(1.0, if active { theme.border_medium() } else { Color::TRANSPARENT })
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
                 s.tones_community_list_view = list;
                 s.proto.set_app_setting(&mut s.client, app_config::TONE_SHARING_FEED_LAYOUT, json!(if list { "list" } else { "cards" }));
             })
-            .child(icon_el(&s.assets, icon, 12.0, if active { theme.text() } else { theme.text_secondary() }))
-            .child(text(label).font(theme.ui_font(11.0, 600.0)).color(if active { theme.text() } else { theme.text_secondary() }))
+            .child(icon_el(&s.assets, icon, 12.0, if active { theme.text() } else { theme.text_secondary() }));
+        if above {
+            button.w(30.0).label(label).help(label)
+        } else {
+            button.grow(1.0).child(text(label).font(theme.ui_font(11.0, 600.0)).color(if active { theme.text() } else { theme.text_secondary() }))
+        }
     };
-    let sidebar = col()
-        .w(220.0)
-        .h_full()
-        .px(24.0)
-        .pr(12.0)
-        .pt(14.0)
-        .gap(6.0)
-        .child(account_chip)
-        .child(el().h(4.0))
-        .child(nav_item(0, tr("common.presets"), "items"))
-        .child(nav_item(1, tr("common.packs"), "packs"))
-        .child(nav_item(2, tr("common.installed"), "installed"))
-        .child(nav_item(3, tr("common.myContent"), "mine"))
-        .child(el().h(4.0))
-        .child(
-            row()
-                .w_full()
-                .padding(3.0)
-                .gap(3.0)
-                .radius(9.0)
-                .fill(set_alpha(theme.text(), 0.04))
-                .border(1.0, theme.border())
-                .child(layout_btn("com/view-cards", "ui-grid", tr("common.cards"), false))
-                .child(layout_btn("com/view-list", "ui-list", tr("common.list"), true)),
-        )
-        .child(
-            col()
-                .w_full()
-                .mt(6.0)
-                .padding(10.0)
-                .radius(8.0)
-                .fill(theme.card())
-                .border(1.0, theme.border())
-                .child(text(tr("common.shareAPresetIn3")).font(theme.ui_font(11.0, 400.0)).color(theme.text_secondary()).w_full().wrap()),
-        );
+    let layouts = row()
+        .padding(3.0)
+        .gap(3.0)
+        .radius(9.0)
+        .fill(set_alpha(theme.text(), 0.04))
+        .border(1.0, theme.border())
+        .child(layout_btn("com/view-cards", "ui-grid", tr("common.cards"), false))
+        .child(layout_btn("com/view-list", "ui-list", tr("common.list"), true));
+    let tabs = vec![
+        nav_item(0, tr("common.presets"), "items"),
+        nav_item(1, tr("common.packs"), "packs"),
+        nav_item(2, tr("common.installed"), "installed"),
+        nav_item(3, tr("common.myContent"), "mine"),
+    ];
+    let sidebar = if above {
+        let strip = tab_strip("com/tabs", format!("com/nav/{}", s.tones_community_section), tabs);
+        let menu = col().w_full().px(10.0).py(6.0).gap(6.0);
+        if s.is_narrow() {
+            menu.child(row().w_full().center_y().child(account).child(spacer()).child(layouts)).child(strip)
+        } else {
+            let strip = col().w(0.0).grow(1.0).min_w(0.0).child(strip);
+            menu.child(row().w_full().gap(8.0).center_y().child(account).child(strip).child(layouts))
+        }
+    } else {
+        col()
+            .w(220.0)
+            .h_full()
+            .px(24.0)
+            .pr(12.0)
+            .pt(14.0)
+            .gap(6.0)
+            .child(account)
+            .child(el().h(4.0))
+            .children(tabs)
+            .child(el().h(4.0))
+            .child(layouts.w_full())
+            .child(
+                col()
+                    .w_full()
+                    .mt(6.0)
+                    .padding(10.0)
+                    .radius(8.0)
+                    .fill(theme.card())
+                    .border(1.0, theme.border())
+                    .child(text(tr("common.shareAPresetIn3")).font(theme.ui_font(11.0, 400.0)).color(theme.text_secondary()).w_full().wrap()),
+            )
+    };
 
     let refetch = |s: &mut AppState| {
         s.client.ext.community_page = 1;
@@ -370,10 +388,13 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .gap(10.0)
         .center_y()
+        .flex_wrap()
         .child(text(tr_upper("tones.searchCommunityPresets")).font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.text_secondary()))
         .child(
             row()
+                .w(0.0)
                 .grow(1.0)
+                .min_w(160.0)
                 .h(30.0)
                 .px(10.0)
                 .center_y()
@@ -381,7 +402,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.border())
                 .child(
-                    text_input(&s.tones_community_search, theme.ui_font(11.5, 400.0))
+                    text_input(&s.tones_community_search, theme.ui_font(11.5, 400.0)).single_line()
                         .label(tr("tones.searchCommunityPresets"))
                         .placeholder(tr("common.nameDescriptionCreatorOrTag"), theme.text_muted())
                         .color(theme.text())
@@ -722,7 +743,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     .child(action_btns)
             } else {
                 // Card grid mode (matching feed.ts `.tone-sharing-card-item`)
-                let mut meta_chips = row().gap(6.0).center_y().wrap();
+                let mut meta_chips = row().gap(6.0).center_y().flex_wrap();
                 if show_type_chip {
                     meta_chips = meta_chips.child(
                         el().px(6.0)
@@ -750,7 +771,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     );
                 }
 
-                let mut tags_row = row().gap(4.0).wrap();
+                let mut tags_row = row().gap(4.0).flex_wrap();
                 for tg in display_tags {
                     let tg_c = tg.clone();
                     tags_row = tags_row.child(
@@ -893,24 +914,17 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         }
     }
 
-    row()
-        .w_full()
+    let page = col()
         .grow(1.0)
+        .min_w(0.0)
+        .h_full()
         .min_h(0.0)
-        .child(sidebar)
-        .child(el().w(1.0).h_full().fill(theme.border()))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .h_full()
-                .min_h(0.0)
-                .padding(14.0)
-                .gap(10.0)
-                .child(toolbar)
-                .child(tag_bar)
-                .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(feed)),
-        )
+        .padding(14.0)
+        .gap(10.0)
+        .child(toolbar)
+        .child(tag_bar)
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(feed));
+    with_menu(theme, above, sidebar, page)
 }
 
 // ── Tab 1: Your Presets + Folder Tree + Setlist Builder ────────────────────────
@@ -981,7 +995,7 @@ fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetSummary) -> 
     let described = p.description.trim();
     let subtitle = folder_path_for(&s.client.ext.preset_folders, &p.id)
         .unwrap_or_else(|| if p.source == "factory" { tr("common.factory").to_string() } else { tr("common.user").to_string() });
-    let mut tag_pills = row().gap(4.0).wrap();
+    let mut tag_pills = row().gap(4.0).flex_wrap();
     for tg in p.tags.iter().take(4) {
         if !tg.trim().is_empty() {
             tag_pills = tag_pills.child(
@@ -1061,22 +1075,21 @@ fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetSummary) -> 
         .child(if !p.tags.is_empty() { tag_pills } else { el() })
         .child(spacer())
         .child(
-            row()
-                .w_full()
+            fit_row(s, &format!("tl/card-foot/{}", p.id), || row()
                 .pt(4.0)
                 .center_y()
                 .gap(8.0)
                 .child(stars)
                 .child(spacer())
-                .child(skinned_button(&format!("tl/det/{}", p.id), theme, &s.assets, ButtonLook::Tool, None, Some(tr("common.details")), None, 26.0, 10.5, false, move |s| {
+                .child(skinned_button(&format!("tl/det/{}", p.id), theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-list"), Some(tr("common.details")), None, 26.0, 10.5, false, move |s| {
                     s.open_preset_details(&pid_det);
                 }))
-                .child(skinned_button(&format!("tl/load/{}", p.id), theme, &s.assets, if active { ButtonLook::Edged } else { ButtonLook::Primary }, None, Some(if active { tr("common.loaded") } else { tr("common.load") }), Some(68.0), 26.0, 10.5, false, move |s| {
+                .child(skinned_button(&format!("tl/load/{}", p.id), theme, &s.assets, if active { ButtonLook::Edged } else { ButtonLook::Primary }, narrow_icon(if active { "ui-check" } else { "ui-next" }), Some(if active { tr("common.loaded") } else { tr("common.load") }), (!icons_only()).then_some(68.0), 26.0, 10.5, false, move |s| {
                     if !s.client.active_preset_dirty {
                         s.page = Page::Chain;
                     }
                     s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
-                })),
+                }))),
         )
 }
 
@@ -1229,7 +1242,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.accent())
                         .child(
-                            text_input(&s.tones_local_rename_edit, theme.ui_font(11.0, 500.0))
+                            text_input(&s.tones_local_rename_edit, theme.ui_font(11.0, 500.0)).single_line()
                                 .label(tr("common.renameFolder"))
                                 .color(theme.text())
                                 .grow(1.0)
@@ -1349,11 +1362,13 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     }
     push_folders(&s.client.ext.preset_folders, 0, &make_fld, &count_in_folder, &mut folder_rows);
 
-    let mut folder_rail = col()
-        .w(220.0)
-        .h_full()
-        .px(24.0)
-        .pr(12.0)
+    let narrow = s.is_narrow();
+    let mut folder_rail = if narrow {
+        col().w_full().h(150.0).px(10.0)
+    } else {
+        col().w(220.0).h_full().px(24.0).pr(12.0)
+    };
+    folder_rail = folder_rail
         .py(10.0)
         .gap(5.0)
         .scroll(ScrollSpec::default())
@@ -1382,7 +1397,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.border())
                         .child(
-                            text_input(&s.tones_local_new_folder, theme.ui_font(10.5, 400.0))
+                            text_input(&s.tones_local_new_folder, theme.ui_font(10.5, 400.0)).single_line()
                                 .label(tr("common.newFolderName"))
                                 .placeholder(tr("common.newFolder"), theme.text_muted())
                                 .color(theme.text())
@@ -1477,12 +1492,12 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     };
 
     // Single inline toolbar matching WebView tones-local-presets.html (Setlist toggle on right)
-    let toolbar = row()
-        .w_full()
+    let toolbar = fit_row(s, "tl/toolbar", || row()
         .gap(8.0)
         .center_y()
         .child(
             row()
+                .w(0.0)
                 .grow(1.0)
                 .min_w(140.0)
                 .max_w(250.0)
@@ -1495,7 +1510,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, theme.border())
                 .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
                 .child(
-                    text_input(&s.tones_local_search, theme.ui_font(12.0, 400.0))
+                    text_input(&s.tones_local_search, theme.ui_font(12.0, 400.0)).single_line()
                         .label(tr("presets.searchYourPresets"))
                         .placeholder(tr("common.searchPresets"), theme.text_muted())
                         .color(theme.text())
@@ -1509,7 +1524,8 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         .child(sort_dd)
         .child(text(count_summary).font(theme.ui_font(11.0, 500.0)).color(theme.text_secondary()))
         .child(spacer())
-        .child(
+        // The setlist has no room beside the presets in a narrower window.
+        .children((s.viewport[0] >= 900.0).then(|| {
             skinned_button(
                 "tl/sl-toggle",
                 theme,
@@ -1526,8 +1542,8 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                     s.proto.set_app_setting(&mut s.client, app_config::TONES_LOCAL_SETLIST_PANEL, json!(s.tones_local_setlist_open));
                 },
             )
-            .help(tr("tones.showTheSetlistBuilder")),
-        );
+            .help(tr("tones.showTheSetlistBuilder"))
+        })));
 
     const PRESET_PAGE_SIZE: usize = 48;
     let total_preset_pages = (filtered.len() + PRESET_PAGE_SIZE - 1) / PRESET_PAGE_SIZE;
@@ -1541,7 +1557,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     // Cards keep Nano Q's least width, so their buttons fit: a small iPad gets fewer columns.
     let wide = s.is_wide();
     let setlist_shown = s.tones_local_setlist_open && s.viewport[0] >= 900.0;
-    let beside = if wide { 0.0 } else { 61.0 } + 221.0 + 28.0 + if setlist_shown { 311.0 } else { 0.0 };
+    let beside = if wide || s.is_portrait_stack() { 0.0 } else { 61.0 } + if narrow { 0.0 } else { 221.0 } + 28.0 + if setlist_shown { 311.0 } else { 0.0 };
     let fitting = ((s.viewport[0] - beside + 10.0) / (if wide { 230.0 } else { 190.0 } + 10.0)) as usize;
     let cols = fitting.clamp(1, if s.tones_local_setlist_open && s.viewport[0] < 1300.0 { 2 } else { 3 });
     // Only the rows in view are built at first, then half a screen either side of them: with every
@@ -1640,13 +1656,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         .child(toolbar)
         .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(grid));
 
-    let mut root_row = row()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .child(folder_rail)
-        .child(el().w(1.0).h_full().fill(theme.border()))
-        .child(center_col);
+    let mut root_row = row().w_full().grow(1.0).min_h(0.0).child(with_menu(theme, narrow, folder_rail, center_col).h_full());
 
     if s.tones_local_setlist_open && s.viewport[0] >= 900.0 {
         root_row = root_row
@@ -1697,7 +1707,7 @@ pub fn build_library_drop_strip(s: &AppState, theme: &Theme) -> El {
     let Some(d) = s.dragging_library.as_ref() else { return el() };
     let Some(p) = s.client.active_preset.as_ref() else { return el() };
     let best = library_load_target(s, &d.resource_type, &d.category);
-    let mut chips = row().gap(8.0).center_y().wrap();
+    let mut chips = row().gap(8.0).center_y().flex_wrap();
     let mut any = false;
     for n in &p.graph.nodes {
         let Some(info) = s.client.find_effect_type(&n.node_type) else { continue };
@@ -2124,6 +2134,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
                 s.tones_lib_source = id_c.clone();
+                s.tones_lib_places_open = false;
                 s.tones_lib_page = 0;
                 s.client.ext.local_index.last_query_sig.clear();
             })
@@ -2157,11 +2168,14 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
     };
 
     let rail_heading = |t: &str| text(t.to_uppercase()).font(theme.ui_font(9.5, 700.0).tracking(0.7)).color(theme.text_secondary()).px(8.0).pt(10.0).pb(2.0);
-    let mut rail = col()
-        .w(220.0)
-        .h_full()
-        .px(24.0)
-        .pr(12.0)
+    // The compact layout has no room beside the list: a button in the toolbar opens these over it.
+    let above = !s.is_wide();
+    let mut rail = if above {
+        col().w_full().h(180.0).px(10.0)
+    } else {
+        col().w(220.0).h_full().px(24.0).pr(12.0)
+    };
+    rail = rail
         .py(10.0)
         .gap(3.0)
         .scroll(ScrollSpec::default())
@@ -2230,6 +2244,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         s.tones_lib_source = id_c.clone();
+                        s.tones_lib_places_open = false;
                         s.tones_lib_browse_dir = wf_click.clone();
                         s.tones_lib_page = 0;
                         s.client.ext.local_index.last_query_sig.clear();
@@ -2376,7 +2391,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.border())
                         .child(
-                            text_input(&s.tones_lib_saved_filter_name, theme.ui_font(10.0, 400.0))
+                            text_input(&s.tones_lib_saved_filter_name, theme.ui_font(10.0, 400.0)).single_line()
                                 .label(tr("tones.saveCurrentFilter"))
                                 .placeholder(tr("tones.saveFilter"), theme.text_muted())
                                 .color(theme.text())
@@ -2564,12 +2579,29 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         _ => s.ask_cleanup_unused_resources(),
     });
 
+    let places = above.then(|| {
+        let place = match s.tones_lib_source.as_str() {
+            "library" => tr("common.allLibrary").to_string(),
+            "favorites" => tr("common.favourites").to_string(),
+            "all_folders" => tr("common.allFolders").to_string(),
+            other => match other.strip_prefix("folder:") {
+                Some(path) => std::path::Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or(path).to_string(),
+                None => tr("common.all").to_string(),
+            },
+        };
+        let look = if s.tones_lib_places_open { ButtonLook::Active } else { ButtonLook::Edged };
+        skinned_button("tlib/places", theme, &s.assets, look, Some("ui-folder"), Some(&place), None, 30.0, 11.0, false, |s| {
+            s.tones_lib_places_open = !s.tones_lib_places_open;
+        })
+    });
     let toolbar = row()
         .w_full()
         .gap(8.0)
         .center_y()
+        .flex_wrap()
         .child(
             row()
+                .w(0.0)
                 .grow(1.0)
                 .min_w(160.0)
                 .h(30.0)
@@ -2580,7 +2612,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.border())
                 .child(
-                    text_input(&s.tones_lib_search, theme.ui_font(12.0, 400.0))
+                    text_input(&s.tones_lib_search, theme.ui_font(12.0, 400.0)).single_line()
                         .label(tr("common.searchModelsAndIrs"))
                         .placeholder(tr("library.searchModelsAndIrs"), theme.text_muted())
                         .color(theme.text())
@@ -2589,6 +2621,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         .on_edit(|s: &mut AppState| &mut s.tones_lib_search),
                 ),
         )
+        .children(places)
         .child(kind_dd)
         .child(fav_toggle)
         .child(tags_dd)
@@ -2619,7 +2652,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     })),
             );
         if !s.client.ext.resource_tag_merges.is_empty() {
-            let mut merges_row = row().w_full().gap(6.0).wrap();
+            let mut merges_row = row().w_full().gap(6.0).flex_wrap();
             for (mi, (canon, vars)) in s.client.ext.resource_tag_merges.iter().take(6).enumerate() {
                 let others: Vec<String> = vars.iter().map(|(t, _)| t.clone()).filter(|t| t != canon).collect();
                 let canon_c = canon.clone();
@@ -2645,7 +2678,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             }
             mgr = mgr.child(merges_row);
         }
-        let mut tchips = row().w_full().gap(5.0).wrap();
+        let mut tchips = row().w_full().gap(5.0).flex_wrap();
         for (tg, cnt) in s.client.ext.resource_tag_facets.iter().take(24) {
             let tg_del = tg.clone();
             tchips = tchips.child(
@@ -2674,7 +2707,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         }
         lib_tag_bar = lib_tag_bar.child(mgr.child(tchips));
     }
-    let mut tag_chips_row = row().w_full().gap(4.0).wrap();
+    let mut tag_chips_row = row().w_full().gap(4.0).flex_wrap();
     if !lib_tags.is_empty() {
         if !s.tones_lib_tag_filter.is_empty() {
             tag_chips_row = tag_chips_row.child(skinned_button("tlib/tag-clr", theme, &s.assets, ButtonLook::Active, Some("ui-close"), Some(&format!("#{}", s.tones_lib_tag_filter)), None, 20.0, 9.0, false, |s| {
@@ -2704,7 +2737,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         } else {
             root_path.to_string()
         };
-        let mut bc = row().w_full().gap(4.0).center_y().wrap();
+        let mut bc = row().w_full().gap(4.0).center_y().flex_wrap();
         let root_c = root_path.to_string();
         bc = bc.child(skinned_button("tlib/bc/root", theme, &s.assets, ButtonLook::Tool, Some("ui-folder"), Some(tr("common.root")), None, 20.0, 9.5, false, move |s| {
             s.tones_lib_browse_dir = root_c.clone();
@@ -2724,7 +2757,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 );
             }
         }
-        let mut dirs_row = row().w_full().gap(4.0).wrap();
+        let mut dirs_row = row().w_full().gap(4.0).flex_wrap();
         for (di, (sd_name, sd_path)) in s.client.ext.folder_browser_dirs.iter().take(16).enumerate() {
             let sd_path = sd_path.clone();
             let sd_label = if sd_name.is_empty() {
@@ -2785,7 +2818,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     .fill(theme.input())
                     .border(1.0, theme.border())
                     .child(
-                        text_input(&s.tones_lib_bulk_tag, theme.ui_font(10.5, 400.0))
+                        text_input(&s.tones_lib_bulk_tag, theme.ui_font(10.5, 400.0)).single_line()
                             .label(tr("tones.tagForTheSelectedRows"))
                             .placeholder("tag", theme.text_muted())
                             .color(theme.text())
@@ -2831,18 +2864,16 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             .map(|r| (r.resource_type.clone(), r.library_id.clone()))
             .collect();
         let cat_opts = ["amp", "full-rig", "pedal", "preamp", "cab", "outboard"];
-        row()
-            .w_full()
+        fit_row(s, "tlib/bulk", || row()
             .px(10.0)
             .py(6.0)
             .gap(6.0)
             .center_y()
-            .wrap()
             .radius(6.0)
             .fill(theme.accent_tint())
             .border(1.0, theme.accent())
             .child(text(tr_args("library.selected3", &[("selected", &sel_cnt)])).font(theme.ui_font(10.5, 700.0)).color(theme.accent()))
-            .child(skinned_button("tlib/bulk-all", theme, &s.assets, ButtonLook::Tool, None, Some(tr("tones.selectAll")), None, 22.0, 9.5, false, move |s| {
+            .child(skinned_button("tlib/bulk-all", theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-check"), Some(tr("tones.selectAll")), None, 22.0, 9.5, false, move |s| {
                 for k in &all_visible_keys {
                     s.tones_lib_selected.insert(k.clone());
                 }
@@ -2946,10 +2977,10 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             } else {
                 el()
             })
-            .child(skinned_button("tlib/bulk-clr", theme, &s.assets, ButtonLook::Tool, None, Some(tr("tones.clearSelection")), None, 24.0, 9.5, false, |s| {
+            .child(skinned_button("tlib/bulk-clr", theme, &s.assets, ButtonLook::Tool, narrow_icon("ui-close"), Some(tr("tones.clearSelection")), None, 24.0, 9.5, false, |s| {
                 s.tones_lib_selected.clear();
             }))
-    } else {
+    )} else {
         el()
     };
 
@@ -3364,7 +3395,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         .center_y()
                         .child(
                             row().grow(1.0).h(26.0).px(6.0).center_y().radius(5.0).fill(theme.input()).border(1.0, theme.border()).child(
-                                text_input(&s.tones_lib_edit_name, theme.ui_font(10.5, 500.0))
+                                text_input(&s.tones_lib_edit_name, theme.ui_font(10.5, 500.0)).single_line()
                                     .label(tr("common.resourceName"))
                                     .color(theme.text())
                                     .grow(1.0)
@@ -3374,7 +3405,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         )
                         .child(
                             row().grow(1.0).h(26.0).px(6.0).center_y().radius(5.0).fill(theme.input()).border(1.0, theme.border()).child(
-                                text_input(&s.tones_lib_edit_tags, theme.ui_font(10.5, 400.0))
+                                text_input(&s.tones_lib_edit_tags, theme.ui_font(10.5, 400.0)).single_line()
                                     .label(tr("common.commaSeparatedTags"))
                                     .placeholder("tags, comma, separated", theme.text_muted())
                                     .color(theme.text())
@@ -3385,7 +3416,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         )
                         .child(
                             row().w(96.0).h(26.0).px(6.0).center_y().radius(5.0).fill(theme.input()).border(1.0, theme.border()).child(
-                                text_input(&s.tones_lib_edit_category, theme.ui_font(10.5, 400.0))
+                                text_input(&s.tones_lib_edit_category, theme.ui_font(10.5, 400.0)).single_line()
                                     .label(tr("common.category"))
                                     .placeholder("category", theme.text_muted())
                                     .color(theme.text())
@@ -3419,7 +3450,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         })),
                 );
             } else {
-                let mut tags_r = row().w_full().gap(4.0).center_y().wrap();
+                let mut tags_r = row().w_full().gap(4.0).center_y().flex_wrap();
                 for tg in &r.tags {
                     tags_r = tags_r.child(
                         el().px(5.0)
@@ -3564,13 +3595,11 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
     }
     lib_center = lib_center.child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list_col));
 
-    row()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .child(rail)
-        .child(el().w(1.0).h_full().fill(theme.border()))
-        .child(lib_center)
+    if above && !s.tones_lib_places_open {
+        row().w_full().grow(1.0).min_h(0.0).child(lib_center)
+    } else {
+        with_menu(theme, above, rail, lib_center)
+    }
 }
 
 pub fn open_publish_modal(s: &mut AppState) {
@@ -3622,7 +3651,7 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .fill(theme.input())
                     .border(1.0, theme.modal_border())
                     .child(
-                        text_input(&s.ts_auth_code, theme.ui_font(13.0, 600.0))
+                        text_input(&s.ts_auth_code, theme.ui_font(13.0, 600.0)).single_line()
                             .label(tr("tones.verificationCode"))
                             .placeholder("123456", theme.modal_text_muted())
                             .color(theme.modal_text())
@@ -3667,7 +3696,7 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
         col()
             .w_full()
             .gap(10.0)
-            .child(text(tr("tones.signInWithYourEmail")).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_secondary()))
+            .child(text(tr("tones.signInWithYourEmail")).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_secondary()).w_full().wrap())
             .child(
                 row()
                     .w_full()
@@ -3678,7 +3707,7 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .fill(theme.input())
                     .border(1.0, theme.modal_border())
                     .child(
-                        text_input(&s.ts_auth_email, theme.ui_font(12.0, 400.0))
+                        text_input(&s.ts_auth_email, theme.ui_font(12.0, 400.0)).single_line()
                             .label(tr("tones.emailAddress"))
                             .placeholder("you@example.com", theme.modal_text_muted())
                             .color(theme.modal_text())
@@ -3709,7 +3738,9 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("ts-auth/card")
-        .w(420.0)
+        .w(s.fit_w(420.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -3761,7 +3792,9 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("ts-pub/card")
-        .w(480.0)
+        .w(s.fit_w(480.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -3782,7 +3815,7 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
             col().w_full().gap(4.0)
                 .child(text(tr_upper("common.title")).font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
                 .child(row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                    text_input(&s.ts_publish_title, theme.ui_font(12.0, 500.0))
+                    text_input(&s.ts_publish_title, theme.ui_font(12.0, 500.0)).single_line()
                         .label(tr("tones.presetTitle"))
                         .color(theme.modal_text())
                         .grow(1.0)
@@ -3794,7 +3827,7 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
             col().w_full().gap(4.0)
                 .child(text(tr_upper("common.description")).font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
                 .child(row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                    text_input(&s.ts_publish_desc, theme.ui_font(12.0, 400.0))
+                    text_input(&s.ts_publish_desc, theme.ui_font(12.0, 400.0)).single_line()
                         .label(tr("common.description"))
                         .placeholder(tr("tones.describeYourTonePickupGuitar"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -3807,7 +3840,7 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
             col().w_full().gap(5.0)
                 .child(text(tr_upper("common.tags")).font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
                 .child({
-                    let mut chips = row().w_full().gap(5.0).wrap();
+                    let mut chips = row().w_full().gap(5.0).flex_wrap();
                     for tg in ui_shared::STANDARD_PRESET_TAGS {
                         let on = s.ts_publish_selected_tags.iter().any(|t| t.eq_ignore_ascii_case(tg));
                         let tg_c = tg.to_string();
@@ -4004,8 +4037,8 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("ts-pack/card")
-        .w(540.0)
-        .h((s.viewport[1] - 64.0).clamp(360.0, 640.0))
+        .w(s.fit_w(540.0))
+        .h(s.fit_h((s.viewport[1] - 64.0).clamp(360.0, 640.0)))
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -4081,7 +4114,9 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let editing = !s.ts_pack_edit_id.is_empty();
     let card = col()
         .key("ts-pk-ed/card")
-        .w(440.0)
+        .w(s.fit_w(440.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -4102,7 +4137,7 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
             col().w_full().gap(4.0)
                 .child(text(tr_upper("common.packTitle")).font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
                 .child(row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                    text_input(&s.ts_pack_title, theme.ui_font(12.0, 500.0))
+                    text_input(&s.ts_pack_title, theme.ui_font(12.0, 500.0)).single_line()
                         .label(tr("common.packTitle"))
                         .placeholder("e.g. Modern Metal Collection", theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -4116,7 +4151,7 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
             col().w_full().gap(4.0)
                 .child(text(tr_upper("common.description")).font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
                 .child(row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                    text_input(&s.ts_pack_desc, theme.ui_font(12.0, 400.0))
+                    text_input(&s.ts_pack_desc, theme.ui_font(12.0, 400.0)).single_line()
                         .label(tr("tones.packDescription"))
                         .placeholder(tr("tones.whatTonesAreIncludedIn"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -4159,7 +4194,9 @@ pub fn build_ts_profile_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
     let card = col()
         .key("ts-prof/card")
-        .w(420.0)
+        .w(s.fit_w(420.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -4180,7 +4217,7 @@ pub fn build_ts_profile_modal_overlay(s: &AppState, theme: &Theme) -> El {
             col().w_full().gap(4.0)
                 .child(text(tr_upper("common.creatorName")).font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
                 .child(row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                    text_input(&s.ts_profile_name, theme.ui_font(12.0, 500.0))
+                    text_input(&s.ts_profile_name, theme.ui_font(12.0, 500.0)).single_line()
                         .label(tr("common.creatorName"))
                         .color(theme.modal_text())
                         .grow(1.0)
@@ -4193,7 +4230,7 @@ pub fn build_ts_profile_modal_overlay(s: &AppState, theme: &Theme) -> El {
             col().w_full().gap(4.0)
                 .child(text(tr_upper("common.bio")).font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
                 .child(row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                    text_input(&s.ts_profile_bio, theme.ui_font(12.0, 400.0))
+                    text_input(&s.ts_profile_bio, theme.ui_font(12.0, 400.0)).single_line()
                         .label(tr("tones.creatorBio"))
                         .placeholder(tr("tones.guitarsAmpsGenresYouPlay"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -4245,7 +4282,7 @@ pub fn build_ts_item_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let iid_web = item.id.clone();
     let is_pack = item.kind.eq_ignore_ascii_case("pack");
 
-    let mut tags_row = row().w_full().gap(5.0).wrap();
+    let mut tags_row = row().w_full().gap(5.0).flex_wrap();
     for tg in &item.tags {
         tags_row = tags_row.child(
             el().px(6.0)
@@ -4269,8 +4306,9 @@ pub fn build_ts_item_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("ts-item/card")
-        .w(500.0)
-        .max_h((s.viewport[1] - 64.0).max(320.0))
+        .w(s.fit_w(500.0))
+        .max_h(s.fit_h((s.viewport[1] - 64.0).max(320.0)))
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -4300,7 +4338,7 @@ pub fn build_ts_item_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .color(theme.modal_text_muted()),
         )
         .child(if !item.description.is_empty() {
-            text(item.description.as_str()).font(theme.ui_font(12.0, 400.0)).color(theme.modal_text_secondary())
+            text(item.description.as_str()).font(theme.ui_font(12.0, 400.0)).color(theme.modal_text_secondary()).w_full().wrap()
         } else {
             text(tr("common.noDescriptionProvided")).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_muted())
         })
@@ -4316,7 +4354,7 @@ pub fn build_ts_item_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .and_then(|v| v.as_array())
                 .map(|a| a.len())
                 .unwrap_or(0);
-            let mut chain_row = row().w_full().gap(5.0).wrap();
+            let mut chain_row = row().w_full().gap(5.0).flex_wrap();
             for n in nodes {
                 let lbl = n
                     .get("label")
@@ -4355,8 +4393,7 @@ pub fn build_ts_item_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
             el()
         })
         .child(
-            row()
-                .w_full()
+            fit_row(s, "tsid/foot", || row()
                 .gap(8.0)
                 .pt(4.0)
                 .child(skinned_button("tsid/web", theme, &s.assets, ButtonLook::Tool, Some("ui-share"), Some(tr("tones.openInBrowser")), None, 28.0, 10.5, false, move |s| {
@@ -4377,7 +4414,7 @@ pub fn build_ts_item_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     s.proto.send("installCommunityItem", json!({ "itemId": iid_inst, "title": title_inst }));
                     s.client.set_toast(tr_args("tones.installing", &[("titleInst", &title_inst)]));
                     s.client.ext.community_item_detail = None;
-                })),
+                }))),
         );
 
     el().key("ts-item/backdrop")

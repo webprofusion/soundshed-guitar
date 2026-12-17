@@ -6,6 +6,8 @@ use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
 use crate::model_ext::{Tone3000Creator, Tone3000Tone};
 use crate::theme::{Theme, argb, set_alpha};
+use crate::ui::fit_row::{fit_row, narrow_icon};
+use crate::ui::side_menu::{tab_strip, with_menu};
 use crate::ui::widgets::{ButtonLook, dropdown, icon_el, skinned_button};
 use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 use serde_json::json;
@@ -280,8 +282,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
         )
     };
 
-    let top_bar = row()
-        .w_full()
+    let top_bar = fit_row(s, "t3k/modes", || row()
         .px(16.0)
         .py(10.0)
         .gap(6.0)
@@ -329,7 +330,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                 .on_press(|s: &mut AppState| s.proto.open_url(app_config::LINK_TONE3000))
                 .child(text(tr("effects.poweredByTone3000")).font(theme.ui_font(10.0, 600.0)).color(theme.text_muted()))
                 .child(icon_el(&s.assets, "ui-external", 10.0, theme.text_muted())),
-        );
+        ));
 
     let mode_body = match s.tones_t3k_mode {
         0 => build_discover_view(s, theme),
@@ -670,7 +671,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             row()
                 .gap(8.0)
                 .center_y()
-                .wrap()
+                .flex_wrap()
                 .child(
                     text(format!("{} · {}", describe_t3k_contents(hero_tone), describe_t3k_gear(&hero_tone.gear)))
                         .font(theme.ui_font(11.5, 500.0))
@@ -849,14 +850,12 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
         ("room-ir", tr("tone3000.roomReverbIrs")),
         ("outboard", tr("common.outboard")),
     ];
-    let mut cat_col = col().w(168.0).h_full().padding(10.0).gap(3.0).fill(theme.surface());
-    cat_col = cat_col.child(text(tr("tone3000.gearCategory")).font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()).px(8.0).py(4.0));
+    let above = !s.is_wide();
+    let mut tabs = Vec::new();
     for (cid, cname) in cats {
         let active = s.tones_t3k_category == cid;
-        cat_col = cat_col.child(
-            row()
+        let tab = row()
                 .key(format!("t3k/cat/{cid}"))
-                .w_full()
                 .h(28.0)
                 .px(10.0)
                 .center_y()
@@ -871,9 +870,21 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                     let sort = s.tones_t3k_sort.clone();
                     s.proto.fetch_tone3000_with_creator(&mut s.client, "search", &q, &sort, cid, "");
                 })
-                .child(text(cname).font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 })).color(if active { theme.accent() } else { theme.text() })),
-        );
+                .child(text(cname).font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 })).color(if active { theme.accent() } else { theme.text() }));
+        tabs.push(if above { tab } else { tab.w_full() });
     }
+    let menu = if above {
+        col().w_full().px(10.0).py(6.0).fill(theme.surface()).child(tab_strip("t3k/cats", format!("t3k/cat/{}", s.tones_t3k_category), tabs))
+    } else {
+        col()
+            .w(168.0)
+            .h_full()
+            .padding(10.0)
+            .gap(3.0)
+            .fill(theme.surface())
+            .child(text(tr("tone3000.gearCategory")).font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()).px(8.0).py(4.0))
+            .children(tabs)
+    };
 
     let sort_options = [
         ("downloads-all-time", tr("common.mostPopular")),
@@ -952,7 +963,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                     .border(1.0, theme.border())
                     .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
                     .child(
-                        text_input(&s.tones_t3k_search, theme.ui_font(11.5, 400.0))
+                        text_input(&s.tones_t3k_search, theme.ui_font(11.5, 400.0)).single_line()
                             .label(tr("tone3000.searchTone3000"))
                             .placeholder(tr("tone3000.searchAmpsPedalsIrsGear"), theme.text_muted())
                             .color(theme.text())
@@ -1132,22 +1143,21 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
         }
     }
 
-    let mut body_row = row().w_full().grow(1.0).min_h(0.0);
+    let page = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .min_h(0.0)
+        .padding(14.0)
+        .gap(10.0)
+        .child(search_bar)
+        .child(creator_chip)
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content));
     if show_sidebar {
-        body_row = body_row.child(cat_col).child(el().w(1.0).h_full().fill(theme.border()));
+        with_menu(theme, above, menu, page)
+    } else {
+        row().w_full().grow(1.0).min_h(0.0).child(page)
     }
-    body_row.child(
-        col()
-            .grow(1.0)
-            .min_w(0.0)
-            .h_full()
-            .min_h(0.0)
-            .padding(14.0)
-            .gap(10.0)
-            .child(search_bar)
-            .child(creator_chip)
-            .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content)),
-    )
 }
 
 fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_detail: bool) -> El {
@@ -1348,7 +1358,7 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                                 .fill(theme.input())
                                 .border(1.0, theme.border())
                                 .child(
-                                    text_input(&s.t3k_audio_file_path, theme.ui_font(11.0, 400.0))
+                                    text_input(&s.t3k_audio_file_path, theme.ui_font(11.0, 400.0)).single_line()
                                         .label(tr("tone3000.audioFilePath"))
                                         .placeholder(tr("tone3000.pathToAudioFileWav"), theme.text_muted())
                                         .color(theme.text())
@@ -1591,7 +1601,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         .h(banner_h)
         .gradient(argb(0x780B0C10), argb(0xF20B0C10));
 
-    let mut facts = row().gap(6.0).center_y().wrap();
+    let mut facts = row().gap(6.0).center_y().flex_wrap();
     if let Some(rank) = hot_rank {
         facts = facts.child(
             el().px(8.0)
@@ -1646,97 +1656,99 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         tr_args("tone3000.importModels", &[("count", &effective_sel)])
     };
 
-    let mut banner_actions = row()
-        .gap(8.0)
-        .center_y()
-        .wrap()
-        .child(skinned_button(
-            "t3k/det-imp",
-            theme,
-            &s.assets,
-            ButtonLook::Primary,
-            Some("ui-download"),
-            Some(&import_btn_lbl),
-            None,
-            30.0,
-            11.0,
-            effective_sel == 0,
-            move |s| {
-                let mut imported = 0usize;
-                let any_checked = tone_imp_all.models.iter().any(|m| s.tones_t3k_selected_models.contains(&m.id));
-                for m in &tone_imp_all.models {
-                    if (!any_checked || s.tones_t3k_selected_models.contains(&m.id)) && !m.download_url.is_empty() {
-                        s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_imp_all, m, rtype, &format!("t3k-imp-{}", m.id)));
-                        imported += 1;
+    let banner_actions = fit_row(s, "t3k/det-actions", || {
+        let mut banner_actions = row()
+            .gap(8.0)
+            .center_y()
+            .child(skinned_button(
+                "t3k/det-imp",
+                theme,
+                &s.assets,
+                ButtonLook::Primary,
+                Some("ui-download"),
+                Some(&import_btn_lbl),
+                None,
+                30.0,
+                11.0,
+                effective_sel == 0,
+                move |s| {
+                    let mut imported = 0usize;
+                    let any_checked = tone_imp_all.models.iter().any(|m| s.tones_t3k_selected_models.contains(&m.id));
+                    for m in &tone_imp_all.models {
+                        if (!any_checked || s.tones_t3k_selected_models.contains(&m.id)) && !m.download_url.is_empty() {
+                            s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_imp_all, m, rtype, &format!("t3k-imp-{}", m.id)));
+                            imported += 1;
+                        }
                     }
-                }
-                s.client.set_toast(tr_args("tone3000.queuedTone3000Imports", &[("count", &imported)]));
-            },
-        ));
-    if !is_ir && tone.models.len() > 1 {
+                    s.client.set_toast(tr_args("tone3000.queuedTone3000Imports", &[("count", &imported)]));
+                },
+            ));
+        if !is_ir && tone.models.len() > 1 {
+            banner_actions = banner_actions.child(skinned_button(
+                "t3k/det-blend",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                narrow_icon("ui-sliders"),
+                Some(tr("tone3000.importCreateBlend")),
+                None,
+                30.0,
+                11.0,
+                effective_sel == 0,
+                move |s| {
+                    let mut expected_reqs = std::collections::HashSet::new();
+                    let any_checked = tone_blend.models.iter().any(|m| s.tones_t3k_selected_models.contains(&m.id));
+                    for m in &tone_blend.models {
+                        if (!any_checked || s.tones_t3k_selected_models.contains(&m.id)) && !m.download_url.is_empty() {
+                            let req_id = format!("t3k-blend-{}", m.id);
+                            expected_reqs.insert(req_id.clone());
+                            s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_blend, m, "nam", &req_id));
+                        }
+                    }
+                    let imported = expected_reqs.len();
+                    if imported > 0 {
+                        s.client.ext.pending_blend_import = Some(crate::model_ext::PendingBlendImport {
+                            title: tone_blend.title.clone(),
+                            category: if tone_blend.gear.is_empty() { "amp".to_string() } else { tone_blend.gear.clone() },
+                            expected_req_ids: expected_reqs,
+                            imported_model_ids: Vec::new(),
+                            ready: false,
+                        });
+                        s.client.set_toast(tr_args("tone3000.importingModelsBlendEditorWill", &[("imported", &imported)]));
+                    }
+                },
+            ));
+        }
+        if signed_in {
+            banner_actions = banner_actions.child(skinned_button(
+                "t3k/det-fav",
+                theme,
+                &s.assets,
+                if favorited { ButtonLook::Active } else { ButtonLook::Edged },
+                Some(if favorited { "ui-heart-filled" } else { "ui-heart" }),
+                Some(if favorited { tr("common.favourited") } else { tr("common.favourite") }),
+                None,
+                30.0,
+                11.0,
+                false,
+                move |s| s.proto.toggle_tone3000_favorite(&mut s.client, &fav_tid),
+            ));
+        }
         banner_actions = banner_actions.child(skinned_button(
-            "t3k/det-blend",
+            "t3k/det-web",
             theme,
             &s.assets,
             ButtonLook::Edged,
-            None,
-            Some(tr("tone3000.importCreateBlend")),
-            None,
-            30.0,
-            11.0,
-            effective_sel == 0,
-            move |s| {
-                let mut expected_reqs = std::collections::HashSet::new();
-                let any_checked = tone_blend.models.iter().any(|m| s.tones_t3k_selected_models.contains(&m.id));
-                for m in &tone_blend.models {
-                    if (!any_checked || s.tones_t3k_selected_models.contains(&m.id)) && !m.download_url.is_empty() {
-                        let req_id = format!("t3k-blend-{}", m.id);
-                        expected_reqs.insert(req_id.clone());
-                        s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_blend, m, "nam", &req_id));
-                    }
-                }
-                let imported = expected_reqs.len();
-                if imported > 0 {
-                    s.client.ext.pending_blend_import = Some(crate::model_ext::PendingBlendImport {
-                        title: tone_blend.title.clone(),
-                        category: if tone_blend.gear.is_empty() { "amp".to_string() } else { tone_blend.gear.clone() },
-                        expected_req_ids: expected_reqs,
-                        imported_model_ids: Vec::new(),
-                        ready: false,
-                    });
-                    s.client.set_toast(tr_args("tone3000.importingModelsBlendEditorWill", &[("imported", &imported)]));
-                }
-            },
-        ));
-    }
-    if signed_in {
-        banner_actions = banner_actions.child(skinned_button(
-            "t3k/det-fav",
-            theme,
-            &s.assets,
-            if favorited { ButtonLook::Active } else { ButtonLook::Edged },
-            Some(if favorited { "ui-heart-filled" } else { "ui-heart" }),
-            Some(if favorited { tr("common.favourited") } else { tr("common.favourite") }),
+            Some("ui-external"),
+            Some("Tone3000"),
             None,
             30.0,
             11.0,
             false,
-            move |s| s.proto.toggle_tone3000_favorite(&mut s.client, &fav_tid),
+            move |s| s.proto.open_url(&tone_url),
         ));
-    }
-    banner_actions = banner_actions.child(skinned_button(
-        "t3k/det-web",
-        theme,
-        &s.assets,
-        ButtonLook::Edged,
-        Some("ui-external"),
-        Some("Tone3000"),
-        None,
-        30.0,
-        11.0,
-        false,
-        move |s| s.proto.open_url(&tone_url),
-    ));
+        banner_actions
+    });
 
     let hero_banner = el()
         .w_full()
@@ -1821,7 +1833,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
 
     if !tone.makes.is_empty() {
         about_card = about_card.child(text(tr_upper("common.capturedGear")).font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.text_muted()));
-        let mut chips = row().w_full().gap(5.0).wrap();
+        let mut chips = row().w_full().gap(5.0).flex_wrap();
         for mk in &tone.makes {
             let q = mk.clone();
             let g = tone.gear.clone();
@@ -1843,7 +1855,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
 
     if !tone.tags.is_empty() {
         about_card = about_card.child(text(tr_upper("common.tags")).font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.text_muted()));
-        let mut chips = row().w_full().gap(5.0).wrap();
+        let mut chips = row().w_full().gap(5.0).flex_wrap();
         for tg in &tone.tags {
             let q = tg.clone();
             let g = tone.gear.clone();

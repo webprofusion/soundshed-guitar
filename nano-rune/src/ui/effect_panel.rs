@@ -12,6 +12,7 @@ use crate::model::*;
 use crate::theme::{
     Theme, apply_control_box, argb, backdrop_layers, node_class_accent, set_alpha,
 };
+use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::custom_effects;
 use crate::ui::layout_view;
 use crate::ui::plots;
@@ -412,7 +413,7 @@ fn build_effect_header(
                     .fill(theme.input())
                     .border(1.0, theme.accent())
                     .child(
-                        text_input(&s.effect_rename_edit, theme.ui_font(12.5, 600.0))
+                        text_input(&s.effect_rename_edit, theme.ui_font(12.5, 600.0)).single_line()
                             .label(tr("common.effectName"))
                             .color(theme.text())
                             .w(210.0)
@@ -1993,7 +1994,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                                 .fill(theme.input())
                                 .border(1.0, theme.modal_border())
                                 .child(
-                                    text_input(&s.rp_edit_name, theme.ui_font(10.5, 500.0))
+                                    text_input(&s.rp_edit_name, theme.ui_font(10.5, 500.0)).single_line()
                                         .label(tr("common.resourceName"))
                                         .placeholder(tr("effects.name"), theme.modal_text_muted())
                                         .color(theme.modal_text())
@@ -2013,7 +2014,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                                 .fill(theme.input())
                                 .border(1.0, theme.modal_border())
                                 .child(
-                                    text_input(&s.rp_edit_tags, theme.ui_font(10.5, 400.0))
+                                    text_input(&s.rp_edit_tags, theme.ui_font(10.5, 400.0)).single_line()
                                         .label(tr("effects.resourceTags"))
                                         .placeholder(tr("common.commaSeparatedTags"), theme.modal_text_muted())
                                         .color(theme.modal_text())
@@ -2075,7 +2076,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, theme.modal_border())
                 .child(icon_el(&s.assets, "ui-search", 13.0, theme.modal_text_muted()))
                 .child(
-                    text_input(&s.resource_search, theme.ui_font(12.0, 400.0))
+                    text_input(&s.resource_search, theme.ui_font(12.0, 400.0)).single_line()
                         .label(tr("effects.searchResources"))
                         .placeholder(
                             if active_tab == 2 {
@@ -2256,97 +2257,98 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         }
         let all_tags_cb = all_tags.clone();
 
-        let mut filter_bar = row()
-            .w_full()
-            .gap(5.0)
-            .center_y()
-            .wrap()
-            .child(skinned_button(
-                "rp/fav-only",
-                theme,
-                &s.assets,
-                if s.rp_favorites_only { ButtonLook::Active } else { ButtonLook::Edged },
-                Some(if s.rp_favorites_only { "ui-star-filled" } else { "ui-star" }),
-                Some(tr("effects.favs")),
-                None,
-                24.0,
-                9.5,
-                false,
-                |s| s.rp_favorites_only = !s.rp_favorites_only,
-            ))
-            .child(dropdown(
-                "rp/sort",
-                s,
-                theme,
-                sort_lbl,
-                Some(94.0),
-                24.0,
-                sorts.iter().map(|(v, l)| DropdownItem::new(*l, *v == s.rp_sort.as_str())).collect(),
-                move |s, idx| {
-                    if let Some((v, _)) = sorts.get(idx) {
-                        s.rp_sort = (*v).to_string();
+        let filter_bar = fit_row(s, "rp/filter", || {
+            let mut filter_bar = row()
+                .gap(5.0)
+                .center_y()
+                .child(skinned_button(
+                    "rp/fav-only",
+                    theme,
+                    &s.assets,
+                    if s.rp_favorites_only { ButtonLook::Active } else { ButtonLook::Edged },
+                    Some(if s.rp_favorites_only { "ui-star-filled" } else { "ui-star" }),
+                    Some(tr("effects.favs")),
+                    None,
+                    24.0,
+                    9.5,
+                    false,
+                    |s| s.rp_favorites_only = !s.rp_favorites_only,
+                ))
+                .child(dropdown(
+                    "rp/sort",
+                    s,
+                    theme,
+                    sort_lbl,
+                    Some(94.0),
+                    24.0,
+                    sorts.iter().map(|(v, l)| DropdownItem::new(*l, *v == s.rp_sort.as_str())).collect(),
+                    move |s, idx| {
+                        if let Some((v, _)) = sorts.get(idx) {
+                            s.rp_sort = (*v).to_string();
+                        }
+                    },
+                ));
+            if !all_tags.is_empty() {
+                let tag_lbl = if s.rp_tag_filter.is_empty() {
+                    tr("common.allTags2")
+                } else {
+                    s.rp_tag_filter.as_str()
+                };
+                filter_bar = filter_bar.child(dropdown(
+                    "rp/tags",
+                    s,
+                    theme,
+                    tag_lbl,
+                    Some(96.0),
+                    24.0,
+                    tag_items,
+                    move |s, idx| {
+                        if idx == 0 {
+                            s.rp_tag_filter.clear();
+                        } else if let Some(t) = all_tags_cb.get(idx - 1) {
+                            s.rp_tag_filter = t.clone();
+                        }
+                    },
+                ));
+            }
+            if rp.resource_type == "nam" {
+                filter_bar = filter_bar.child(dropdown(
+                    "rp/arch",
+                    s,
+                    theme,
+                    arch_lbl,
+                    Some(78.0),
+                    24.0,
+                    archs.iter().map(|(v, l)| DropdownItem::new(*l, *v == s.rp_arch_filter.as_str())).collect(),
+                    move |s, idx| {
+                        if let Some((v, _)) = archs.get(idx) {
+                            s.rp_arch_filter = (*v).to_string();
+                        }
+                    },
+                ));
+            }
+            filter_bar = filter_bar
+                .child(spacer())
+                .child(skinned_button("rp/prev", theme, &s.assets, ButtonLook::Tool, Some("ui-chevron-left"), None, Some(24.0), 24.0, 10.0, prev_id.is_none(), move |s| {
+                    if let Some(id) = &prev_id {
+                        s.proto.set_node_resource(&mut s.client, &nid_p, &rt_p, id, ridx_p);
+                        s.request_response_if_needed();
                     }
-                },
-            ));
-        if !all_tags.is_empty() {
-            let tag_lbl = if s.rp_tag_filter.is_empty() {
-                tr("common.allTags2")
-            } else {
-                s.rp_tag_filter.as_str()
-            };
-            filter_bar = filter_bar.child(dropdown(
-                "rp/tags",
-                s,
-                theme,
-                tag_lbl,
-                Some(96.0),
-                24.0,
-                tag_items,
-                move |s, idx| {
-                    if idx == 0 {
-                        s.rp_tag_filter.clear();
-                    } else if let Some(t) = all_tags_cb.get(idx - 1) {
-                        s.rp_tag_filter = t.clone();
+                }).help(tr("effects.previousMatchingResource")))
+                .child(skinned_button("rp/next", theme, &s.assets, ButtonLook::Tool, Some("ui-chevron-right"), None, Some(24.0), 24.0, 10.0, next_id.is_none(), move |s| {
+                    if let Some(id) = &next_id {
+                        s.proto.set_node_resource(&mut s.client, &nid_n, &rt_n, id, ridx_p);
+                        s.request_response_if_needed();
                     }
-                },
-            ));
-        }
-        if rp.resource_type == "nam" {
-            filter_bar = filter_bar.child(dropdown(
-                "rp/arch",
-                s,
-                theme,
-                arch_lbl,
-                Some(78.0),
-                24.0,
-                archs.iter().map(|(v, l)| DropdownItem::new(*l, *v == s.rp_arch_filter.as_str())).collect(),
-                move |s, idx| {
-                    if let Some((v, _)) = archs.get(idx) {
-                        s.rp_arch_filter = (*v).to_string();
-                    }
-                },
-            ));
-        }
-        filter_bar = filter_bar
-            .child(spacer())
-            .child(skinned_button("rp/prev", theme, &s.assets, ButtonLook::Tool, Some("ui-chevron-left"), None, Some(24.0), 24.0, 10.0, prev_id.is_none(), move |s| {
-                if let Some(id) = &prev_id {
-                    s.proto.set_node_resource(&mut s.client, &nid_p, &rt_p, id, ridx_p);
-                    s.request_response_if_needed();
-                }
-            }).help(tr("effects.previousMatchingResource")))
-            .child(skinned_button("rp/next", theme, &s.assets, ButtonLook::Tool, Some("ui-chevron-right"), None, Some(24.0), 24.0, 10.0, next_id.is_none(), move |s| {
-                if let Some(id) = &next_id {
-                    s.proto.set_node_resource(&mut s.client, &nid_n, &rt_n, id, ridx_p);
-                    s.request_response_if_needed();
-                }
-            }).help(tr("effects.nextMatchingResource")))
-            .child(skinned_button("rp/browse-file", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some(tr("common.file")), None, 24.0, 9.5, false, move |s| {
-                s.proto.browse_node_resource(&nid_f, &rt_f, ridx_p);
-                s.resource_picker = None;
-            }).help(tr("effects.browseLocalFile")));
+                }).help(tr("effects.nextMatchingResource")))
+                .child(skinned_button("rp/browse-file", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some(tr("common.file")), None, 24.0, 9.5, false, move |s| {
+                    s.proto.browse_node_resource(&nid_f, &rt_f, ridx_p);
+                    s.resource_picker = None;
+                }).help(tr("effects.browseLocalFile")));
+            filter_bar
+        });
 
-        let mut cat_chips = row().w_full().gap(5.0).wrap();
+        let mut cat_chips = row().w_full().gap(5.0).flex_wrap();
         let chip = |key: String, label: String, value: String, r: El| {
             let on = rp.category.eq_ignore_ascii_case(&value)
                 || (value != "all" && crate::model_ext::category_matches_hint(&value, &rp.category) && !cats.iter().any(|c| c.eq_ignore_ascii_case(&rp.category)));
@@ -2366,7 +2368,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         }
         wrap_col
     } else if active_tab == 1 {
-        let mut frow = row().w_full().gap(5.0).center_y().wrap();
+        let mut frow = row().w_full().gap(5.0).center_y().flex_wrap();
         frow = frow.child(skinned_button(
             "rp-idx/folder/all",
             theme,
@@ -2473,8 +2475,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         ];
         let archs = [("", tr("effects.allArch")), ("2", "A2"), ("1", "A1"), ("custom", tr("common.custom"))];
         let rp_type_ref = rp.resource_type.clone();
-        row()
-            .w_full()
+        fit_row(s, "rp/t3k-filter", || row()
             .gap(6.0)
             .center_y()
             .child(segmented(
@@ -2550,7 +2551,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 let sort = s.rp_t3k_sort.clone();
                 s.rp_t3k_sig.clear();
                 s.proto.fetch_tone3000(&mut s.client, mode, &q, &sort, &cat);
-            }).help(tr("effects.refreshTone3000Results")))
+            }).help(tr("effects.refreshTone3000Results"))))
     } else {
         el()
     };
@@ -2558,8 +2559,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let t3k_footer = if active_tab == 2 {
         let cur_p = s.client.ext.t3k_page.max(1);
         let tot_p = s.client.ext.t3k_total_pages.max(1);
-        row()
-            .w_full()
+        fit_row(s, "rp/t3k-foot", || row()
             .pt(4.0)
             .center_y()
             .gap(8.0)
@@ -2572,12 +2572,12 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 }
             }))
             .child(text(tr_args("common.page3", &[("page", &cur_p), ("total", &tot_p)])).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_secondary()))
-            .child(skinned_button("rp-t3k/next-pg", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.next")), None, 24.0, 10.0, cur_p >= tot_p, |s| {
+            .child(skinned_button("rp-t3k/next-pg", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-chevron-right"), Some(tr("common.next")), None, 24.0, 10.0, cur_p >= tot_p, |s| {
                 if s.client.ext.t3k_page < s.client.ext.t3k_total_pages {
                     s.client.ext.t3k_page += 1;
                     s.rp_t3k_sig.clear();
                 }
-            }))
+            })))
     } else {
         el()
     };
@@ -2639,8 +2639,8 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("res-picker/card")
-        .w(card_w)
-        .h((s.viewport[1] - 110.0).clamp(360.0, 580.0))
+        .w(s.fit_w(card_w))
+        .h(s.fit_h((s.viewport[1] - 110.0).clamp(360.0, 580.0)))
         .padding(16.0)
         .gap(10.0)
         .radius(12.0)
@@ -2794,7 +2794,7 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.effect_preset_save_name, theme.ui_font(11.0, 400.0))
+                    text_input(&s.effect_preset_save_name, theme.ui_font(11.0, 400.0)).single_line()
                         .label(tr("effects.saveEffectPresetName"))
                         .placeholder(tr("presets.saveCurrentAs"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -2850,8 +2850,8 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("ep-menu/card")
-        .w(310.0)
-        .max_h(380.0)
+        .w(s.fit_w(310.0))
+        .max_h(s.fit_h(380.0))
         .padding(10.0)
         .gap(8.0)
         .radius(10.0)
@@ -2998,8 +2998,8 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
 
     let mut card = col()
         .key("enum-menu/card")
-        .w(if is_rich { 420.0 } else { 280.0 })
-        .max_h(if is_rich { 480.0 } else { 380.0 })
+        .w(s.fit_w(if is_rich { 420.0 } else { 280.0 }))
+        .max_h(s.fit_h(if is_rich { 480.0 } else { 380.0 }))
         .padding(12.0)
         .gap(8.0)
         .radius(10.0)
@@ -3029,7 +3029,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, theme.modal_border())
                 .child(icon_el(&s.assets, "ui-search", 12.0, theme.modal_text_muted()))
                 .child(
-                    text_input(&s.enum_picker_search, theme.ui_font(11.5, 400.0))
+                    text_input(&s.enum_picker_search, theme.ui_font(11.5, 400.0)).single_line()
                         .label(tr("effects.searchOptions"))
                         .placeholder(tr("effects.searchOptions2"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -3040,7 +3040,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
         );
         if !groups.is_empty() {
-            let mut grp_row = row().w_full().gap(4.0).wrap();
+            let mut grp_row = row().w_full().gap(4.0).flex_wrap();
             grp_row = grp_row.child(skinned_button("enum/g/all", theme, &s.assets, if active_grp.is_empty() { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.all")), None, 22.0, 9.5, false, |s| s.enum_picker_group.clear()));
             for g in groups {
                 let g_c = g.clone();
@@ -3375,8 +3375,8 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
 
     let mut card = col()
         .key("lp/card")
-        .w(400.0)
-        .max_h(440.0)
+        .w(s.fit_w(400.0))
+        .max_h(s.fit_h(440.0))
         .padding(14.0)
         .gap(10.0)
         .radius(12.0)
@@ -3397,6 +3397,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(6.0)
+                .flex_wrap()
                 .child(text(tr("effects.applyTo")).font(theme.ui_font(9.0, 700.0).tracking(0.7)).color(theme.modal_text_muted()))
                 .child(scope_chip("effectType", tr("effects.allOfThisEffect")))
                 .child(scope_chip("preset", tr("effects.thisPreset")))
@@ -3420,7 +3421,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.layout_picker_keyword, theme.ui_font(11.5, 400.0))
+                    text_input(&s.layout_picker_keyword, theme.ui_font(11.5, 400.0)).single_line()
                         .label(tr("effects.matchKeyword"))
                         .placeholder(tr("effects.matchModelNodeNameKeyword"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -3430,7 +3431,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
         );
         if !sugg_tokens.is_empty() {
-            let mut srow = row().w_full().gap(4.0).wrap();
+            let mut srow = row().w_full().gap(4.0).flex_wrap();
             for tok in sugg_tokens {
                 let tc = tok.clone();
                 srow = srow.child(skinned_button(&format!("lp/kw/{tok}"), theme, &s.assets, ButtonLook::Tool, None, Some(&tok), None, 20.0, 9.0, false, move |s| {

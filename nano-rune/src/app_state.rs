@@ -270,6 +270,8 @@ pub struct AppState {
     pub assets: Assets,
     /// Meters and signal lights that repaint without a view build.
     pub live_levels: crate::live_levels::LiveLevels,
+    /// Which nodes pass signal, lighting the chain's cables; also without a view build.
+    pub signal_flow: crate::signal_flow::SignalFlow,
     /// Lays out the pages not opened yet while the app is still.
     pub rehearsal: crate::rehearsal::Rehearsal,
     /// When the preset list was opened, while it shows.
@@ -293,6 +295,12 @@ pub struct AppState {
     pub chain_wrap: bool,
     pub chain_icons_mode: bool,
     pub chain_area_height: f32,
+    /// Whether the user picked cards or tiles for a compact window, which otherwise picks itself.
+    pub chain_size_chosen: bool,
+    /// Whether the chain was last drawn as tiles, and its stage's height.
+    pub chain_shown: std::cell::Cell<(bool, f32)>,
+    /// The window's width less the chain stage's, as last laid out.
+    pub chain_stage_inset: f32,
 
     // Popovers, sheets & modals
     pub preset_chooser_open: bool,
@@ -402,6 +410,8 @@ pub struct AppState {
     pub tones_local_search: TextEdit,
     pub tones_local_filter: PresetFilter,
     pub tones_local_sort_rating: bool,
+    /// The list of places to look in Models & IRs, opened from its toolbar in the compact layout.
+    pub tones_lib_places_open: bool,
     pub tones_local_setlist_open: bool,
     pub tones_t3k_mode: usize, // 0=Discover, 1=Search, 2=Favourites
     pub tones_t3k_search: TextEdit,
@@ -484,6 +494,10 @@ pub struct AppState {
     // Performance: throttle telemetry-only repaints
     pub last_telemetry_paint: Instant,
     pub last_input_mode_rect: Option<[f32; 4]>,
+    /// The widths of the wide control bar's left and right groups, as last laid out.
+    pub control_bar_sides: [f32; 2],
+    /// The window's width less the compact top bar's, as last laid out.
+    pub compact_strip_inset: f32,
 
     // Last node for which we requested a frequency response / IR alignment
     pub last_response_node_id: String,
@@ -763,6 +777,7 @@ impl AppState {
             proto,
             assets,
             live_levels: Default::default(),
+            signal_flow: Default::default(),
             rehearsal: Default::default(),
             preset_list_opened: None,
             preset_rows_ahead: false,
@@ -778,6 +793,9 @@ impl AppState {
             chain_wrap: true,
             chain_icons_mode: false,
             chain_area_height: 150.0,
+            chain_size_chosen: false,
+            chain_shown: std::cell::Cell::new((false, 150.0)),
+            chain_stage_inset: 0.0,
             preset_chooser_open: false,
             preset_chooser_tab: 0,
             preset_chooser_folder: String::new(),
@@ -880,6 +898,7 @@ impl AppState {
             tones_local_search: TextEdit::new(""),
             tones_local_filter: PresetFilter::All,
             tones_local_sort_rating: false,
+            tones_lib_places_open: false,
             tones_local_setlist_open: false,
             tones_t3k_mode: 0,
             tones_t3k_search: TextEdit::new(""),
@@ -942,6 +961,8 @@ impl AppState {
             eq_drag_state: None,
             last_telemetry_paint: Instant::now(),
             last_input_mode_rect: None,
+            control_bar_sides: [322.0, 300.0],
+            compact_strip_inset: 0.0,
             last_response_node_id: String::new(),
             last_response_sig: 0,
             missing_check_due: true,
@@ -1189,6 +1210,31 @@ impl AppState {
     /// Short compact height (`compactMode.ts`: `height <= 500`).
     pub fn is_compact_short(&self) -> bool {
         !self.is_wide() && self.viewport[1] <= 500.0
+    }
+
+    /// A phone held upright, or a window as narrow: the WebView's `max-width: 600px` in compact.
+    pub fn is_narrow(&self) -> bool {
+        !self.is_wide() && self.viewport[0] <= 600.0
+    }
+
+    /// How wide a dialog of width `w` is in this window: all but a margin of a smaller one.
+    pub fn fit_w(&self, w: f32) -> f32 {
+        w.min(self.viewport[0] - 16.0)
+    }
+
+    /// How high a dialog of height `h` is in this window: all but a margin of a smaller one.
+    pub fn fit_h(&self, h: f32) -> f32 {
+        h.min(self.viewport[1] - 16.0)
+    }
+
+    /// The most height a dialog may take; past it the dialog scrolls.
+    pub fn dialog_room(&self) -> f32 {
+        self.fit_h(f32::INFINITY)
+    }
+
+    /// The width of the compact top bar and footer.
+    pub fn compact_strip_width(&self) -> f32 {
+        self.viewport[0] - self.compact_strip_inset
     }
 
     /// Compact split view: shows chain over effect editor simultaneously.
@@ -2241,7 +2287,14 @@ impl AppState {
     pub fn poll_interval(&self) -> std::time::Duration {
         let sg = &self.client.ext.scale_guide;
         // The Scale Guide lights notes as they sound; the rest is timers of half a second and up.
-        std::time::Duration::from_millis(if sg.playing && !sg.play_notes.is_empty() { 33 } else { 250 })
+        let ms = if sg.playing && !sg.play_notes.is_empty() {
+            33
+        } else if self.signal_flow.releasing() {
+            100
+        } else {
+            250
+        };
+        std::time::Duration::from_millis(ms)
     }
 
     pub fn poll_engine(&mut self) -> bool {
@@ -2587,6 +2640,7 @@ impl AppState {
         if drain.levels_changed {
             self.live_levels.update(&self.client.telemetry);
         }
+        self.signal_flow.update(&self.client, Instant::now());
         let view_shows_change = drain.telemetry_changed || (drain.levels_changed && self.live_levels.read_by_view());
         if view_shows_change && !should_repaint {
             let needs_live_telem = self.tuner_modal_open

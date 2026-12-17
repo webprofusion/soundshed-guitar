@@ -6,6 +6,8 @@ use crate::app_state::{AppState, DropdownItem};
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
 use crate::ui_shared;
+use crate::ui::fit_row::{fit_row, icon_or_narrow, narrow_icon};
+use crate::ui::side_menu::tab_strip;
 use crate::ui::widgets::{
     ButtonLook, dropdown, h_slider, icon_el, pill_tab, segmented, skinned_button, toggle_switch,
 };
@@ -19,20 +21,21 @@ use serde_json::json;
 /// 0 = General, 1 = Audio & MIDI, 2 = DSP Performance, 3 = User Interface, 4 = Collections, 5 = Help.
 pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
     // The WebView's left rail (`.equipment-tab-btn`): full-width rows, the open one ringed.
+    let above = !s.is_wide();
+    let narrow = s.is_narrow();
     let tab = |idx: usize, label: &'static str| {
         let active = s.settings_tab == idx;
-        row()
+        let tab = row()
             .key(format!("set/tab/{idx}"))
             .role("tab")
             .focusable(true)
-            .w_full()
             .h(36.0)
             .px(12.0)
             .center_y()
             .radius(8.0)
-            .fill(if active { theme.button_bg() } else { Color::TRANSPARENT })
+            .fill(if active { theme.tab_bg() } else { Color::TRANSPARENT })
             .border(if active { 2.0 } else { 1.0 }, if active { theme.accent() } else { Color::TRANSPARENT })
-            .hover_fill(theme.button_bg())
+            .hover_fill(theme.tab_bg())
             .cursor(Cursor::Pointer)
             .child(text(label).font(theme.ui_font(12.5, 600.0)).color(theme.text()))
             .on_press(move |s: &mut AppState| {
@@ -47,7 +50,8 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 if idx == 4 {
                     s.proto.get_collection_usage();
                 }
-            })
+            });
+        if above { tab } else { tab.w_full() }
     };
 
     let show_col_tab = s.client.ext.are_advanced_library_features_enabled();
@@ -62,17 +66,16 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         _ => build_help_tab(s, theme),
     };
 
-    let mut tabs_row = col()
-        .w(220.0)
-        .gap(4.0)
-        .child(tab(0, tr("common.general")))
-        .child(tab(1, tr("settings.audioMidi")))
-        .child(tab(2, tr("settings.dspPerformance")))
-        .child(tab(3, tr("settings.userInterface")));
+    let mut tabs = vec![
+        tab(0, tr("common.general")),
+        tab(1, tr("settings.audioMidi")),
+        tab(2, tr("settings.dspPerformance")),
+        tab(3, tr("settings.userInterface")),
+    ];
     if show_col_tab {
-        tabs_row = tabs_row.child(tab(4, tr("settings.collections")));
+        tabs.push(tab(4, tr("settings.collections")));
     }
-    tabs_row = tabs_row.child(tab(5, tr("settings.help")));
+    tabs.push(tab(5, tr("settings.help")));
 
     let update_banner = if !s.client.ext.app_info.update_available_version.is_empty() {
         let ver = s.client.ext.app_info.update_available_version.clone();
@@ -103,10 +106,10 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .px(24.0)
-        .pt(18.0)
+        .px(if narrow { 10.0 } else { 24.0 })
+        .pt(if above { 8.0 } else { 18.0 })
         .pb(12.0)
-        .gap(14.0)
+        .gap(if above { 8.0 } else { 14.0 })
         .child(
             row()
                 .w_full()
@@ -122,14 +125,15 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 })),
         )
         .child(update_banner)
+        .children(above.then(|| tab_strip("set/tabs", format!("set/tab/{eff_tab}"), std::mem::take(&mut tabs))))
         .child(
             row()
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
                 .gap(14.0)
-                .child(col().h_full().pt(26.0).child(tabs_row))
-                .child(col().grow(1.0).min_w(0.0).h_full().min_h(0.0).pt(20.0).scroll(ScrollSpec::default()).child(body)),
+                .children((!above).then(|| col().h_full().pt(26.0).child(col().w(220.0).gap(4.0).children(tabs))))
+                .child(col().grow(1.0).min_w(0.0).h_full().min_h(0.0).pt(if above { 0.0 } else { 20.0 }).scroll(ScrollSpec::default()).child(body)),
         )
 }
 
@@ -194,8 +198,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                         .w_full()
                         .center_y()
                         .gap(12.0)
-                        .child(text(tr_args("settings.soundshedGuitar", &[("version", &info.version), ("info", &info.os), ("cpu", &info.cpu)])).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-                        .child(spacer())
+                        .child(text(tr_args("settings.soundshedGuitar", &[("version", &info.version), ("info", &info.os), ("cpu", &info.cpu)])).font(theme.ui_font(12.0, 600.0)).color(theme.text()).w(0.0).grow(1.0).min_w(0.0).wrap())
                         .child(skinned_button("set/check-upd", theme, &s.assets, ButtonLook::Edged, None, Some(if info.update_checking { tr("settings.checking") } else { tr("settings.checkForUpdates") }), None, 26.0, 10.5, info.update_checking, |s| {
                             s.client.ext.app_info.update_checking = true;
                             s.proto.send("checkForUpdates", json!({ "force": true }));
@@ -232,11 +235,12 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                             .gap(12.0)
                             .child(
                                 col()
+                                    .w(0.0)
                                     .grow(1.0)
                                     .min_w(0.0)
                                     .gap(2.0)
                                     .child(text(if oauth.status == "connected" { tr_args("settings.connectedAs", &[("username", &oauth.username)]) } else if oauth.status == "pending" { tr("settings.waitingForBrowserAuthorization").to_string() } else { tr("settings.notConnectedToTone3000").to_string() }).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-                                    .child(text(if !oauth.error.is_empty() { oauth.error.as_str() } else { tr("settings.signInToSyncYour") }).font(theme.ui_font(10.0, 400.0)).color(if !oauth.error.is_empty() { theme.error() } else { theme.text_muted() })),
+                                    .child(text(if !oauth.error.is_empty() { oauth.error.as_str() } else { tr("settings.signInToSyncYour") }).font(theme.ui_font(10.0, 400.0)).color(if !oauth.error.is_empty() { theme.error() } else { theme.text_muted() }).w_full().wrap()),
                             )
                             .child(if oauth.status == "connected" {
                                 row()
@@ -279,10 +283,8 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(10.0)
                 .child(
-                    row()
-                        .w_full()
+                    fit_row(s, "set/data", || row()
                         .gap(8.0)
-                        .wrap()
                         .child(skinned_button("set/open-data", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some(tr("settings.openDataFolder")), None, 28.0, 11.0, false, |s| {
                             s.proto.send("openDataFolder", json!({}));
                         }))
@@ -292,15 +294,15 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                 .child(skinned_button("set/backup-lib", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some(tr("settings.exportUsedLibrary")), None, 28.0, 10.5, false, |s| {
                                     s.proto.send("exportLibraryArchive", json!({ "resources": "used" }));
                                 }))
-                                .child(skinned_button("set/backup-all", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some(tr("settings.exportFullLibrary")), None, 28.0, 10.5, false, |s| {
+                                .child(skinned_button("set/backup-all", theme, &s.assets, ButtonLook::Edged, icon_or_narrow("ui-save", "ui-save-as"), Some(tr("settings.exportFullLibrary")), None, 28.0, 10.5, false, |s| {
                                     s.proto.send("exportLibraryArchive", json!({ "resources": "all" }));
                                 }))
                         } else {
                             el()
                         })
-                        .child(skinned_button("set/import-arc", theme, &s.assets, ButtonLook::Edged, None, Some(tr("settings.importArchive")), None, 28.0, 11.0, false, |s| {
+                        .child(skinned_button("set/import-arc", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-download"), Some(tr("settings.importArchive")), None, 28.0, 11.0, false, |s| {
                             s.proto.import_preset_archive();
-                        })),
+                        }))),
                 )
                 .child(setting_toggle_row(
                     "set/active-idx",
@@ -342,7 +344,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                         .fill(theme.input())
                                         .border(1.0, theme.border())
                                         .child(
-                                            text_input(&s.riff_library_path_edit, theme.ui_font(11.0, 500.0))
+                                            text_input(&s.riff_library_path_edit, theme.ui_font(11.0, 500.0)).single_line()
                                                 .label(tr("settings.enterCustomRiffLibraryFolder"))
                                                 .color(theme.text())
                                                 .grow(1.0)
@@ -794,8 +796,8 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
             col()
                 .w_full()
                 .gap(8.0)
-                .child(text(tr_args("settings.sampleRateHzBlockSize", &[("max", &format!("{:.0}", s.levels().sample_rate.max(48000.0))), ("max2", &s.dsp_perf().block_size.max(512)), ("effectiveMode", &s.client.ext.input_mode.effective_mode)])).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-                .child(text(tr("settings.theHostChoosesTheAudio")).font(theme.ui_font(10.5, 400.0)).color(theme.text_muted())),
+                .child(text(tr_args("settings.sampleRateHzBlockSize", &[("max", &format!("{:.0}", s.levels().sample_rate.max(48000.0))), ("max2", &s.dsp_perf().block_size.max(512)), ("effectiveMode", &s.client.ext.input_mode.effective_mode)])).font(theme.ui_font(12.0, 600.0)).color(theme.text()).w_full().wrap())
+                .child(text(tr("settings.theHostChoosesTheAudio")).font(theme.ui_font(10.5, 400.0)).color(theme.text_muted()).w_full().wrap()),
         ));
     }
 
@@ -823,14 +825,13 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                 move |s| s.proto.set_app_setting(&mut s.client, app_config::AUDIO_SIGNAL_PATH_CHANNEL_MODE_CONTROL, json!(!show_ch)),
             ))
             .child(
-                row()
-                    .w_full()
+                fit_row(s, "set/midi", || row()
                     .center_y()
                     .child(text(tr_args("settings.automationSlotsConfigured", &[("count", &s.client.ext.automation.slots.len())])).font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
                     .child(spacer())
-                    .child(skinned_button("set/open-midi", theme, &s.assets, ButtonLook::Edged, None, Some(tr("settings.openMidiAutomation")), None, 28.0, 11.0, false, |s| {
+                    .child(skinned_button("set/open-midi", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-midi"), Some(tr("settings.openMidiAutomation")), None, 28.0, 11.0, false, |s| {
                         s.midi_modal_open = true;
-                    })),
+                    }))),
             ),
     ))
 }
@@ -859,7 +860,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
             .fill(theme.card())
             .border(1.0, theme.border())
             .child(text(lbl).font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()))
-            .child(text(val).font(theme.title_font(18.0)).color(accent))
+            .child(text(val).font(theme.title_font(if s.is_narrow() { 14.0 } else { 18.0 })).color(accent).w_full().wrap())
     };
 
     let sub_body = match s.settings_perf_subtab {
@@ -1108,7 +1109,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
             let sig_diag = row()
                 .w_full()
                 .gap(10.0)
-                .wrap()
+                .flex_wrap()
                 .center_y()
                 .child(
                     row().gap(4.0).center_y()
@@ -1142,6 +1143,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                                 row()
                                     .w_full()
                                     .center_y()
+                                    .flex_wrap()
                                     .child(text(tr("settings.realTimeBudget")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()))
                                     .child(spacer())
                                     .child(text(rt_label).font(theme.ui_font(10.5, 600.0)).color(budget_col)),
@@ -1177,7 +1179,12 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                             ),
                     )
                     .child(text(tr("settings.perNodeProcessingLatency")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()))
-                    .child(table),
+                    .child(if s.viewport[0] < 760.0 {
+                        // Its columns keep their widths, so a small window scrolls it sideways.
+                        row().key("set/perf-table").w_full().min_w(0.0).scroll_x().child(table.w(640.0))
+                    } else {
+                        table
+                    }),
             )
         }
         1 => {
@@ -1324,7 +1331,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                 .child(summary_tile(tr("settings.peakLoadCaps"), format!("{:.1}%", dp.peak_dsp_load_percent), theme.warning()))
                 .child(summary_tile(tr("settings.iOLatencyCaps"), tr_args("common.msSmp", &[("latMs", &format!("{:.2}", lat_ms)), ("latSamp", &dp.total_latency_samples)]), theme.info_col())),
         )
-        .child(row().gap(6.0).child(sub_btn(0, tr("common.diagnostics"))).child(sub_btn(1, tr("settings.processing"))).child(sub_btn(2, tr("settings.levelsSwitching"))))
+        .child(row().w_full().gap(6.0).flex_wrap().child(sub_btn(0, tr("common.diagnostics"))).child(sub_btn(1, tr("settings.processing"))).child(sub_btn(2, tr("settings.levelsSwitching"))))
         .child(sub_body)
 }
 
@@ -1349,21 +1356,22 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
         };
         let bg_fade = s.client.ext.visualizer_bg_fade.clamp(0.0, 0.9);
 
+        let narrow = s.is_narrow();
         let mut theme_grid = col().w_full().gap(8.0);
-        for chunk in THEMES.chunks(4) {
+        for chunk in THEMES.chunks(if narrow { 2 } else { 4 }) {
             let mut r = row().w_full().gap(8.0);
             for tinfo in chunk {
                 let active = s.client.theme == tinfo.id;
                 let tid = tinfo.id;
                 let thumb_rel = format!("images/themes/thumbnails/{tid}.jpg");
-                let mut preview = el().w(140.0).h(62.0).fill(argb(tinfo.tokens.bg_primary));
+                let preview = el().h(62.0).fill(argb(tinfo.tokens.bg_primary));
+                let mut preview = if narrow { preview.w_full() } else { preview.w(140.0) };
                 if let Some(px) = s.assets.image_sized(&thumb_rel, 140.0, 1.5) {
                     preview = preview.pixels_fit(&px, SurfaceFit::Fill);
                 }
+                let tile = col().key(format!("set/theme/{tid}"));
                 r = r.child(
-                    col()
-                        .key(format!("set/theme/{tid}"))
-                        .w(140.0)
+                    if narrow { tile.w(0.0).grow(1.0) } else { tile.w(140.0) }
                         .radius(8.0)
                         .fill(theme.surface())
                         .border(if active { 2.0 } else { 1.0 }, if active { theme.accent() } else { theme.border() })
@@ -1501,8 +1509,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                     .w_full()
                     .gap(8.0)
                     .child(
-                        row()
-                            .w_full()
+                        fit_row(s, "set/bg", || row()
                             .center_y()
                             .gap(8.0)
                             .child(text(tr("settings.effectPanelBackground")).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
@@ -1521,12 +1528,12 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                                 el()
                             })
                             .child(spacer())
-                            .child(skinned_button("set/bg-pick", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.chooseImage")), None, 26.0, 10.5, false, |s| {
+                            .child(skinned_button("set/bg-pick", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-folder"), Some(tr("common.chooseImage")), None, 26.0, 10.5, false, |s| {
                                 s.proto.send("browseUiBackgroundImage", json!({}));
                             }))
-                            .child(skinned_button("set/bg-clear", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.remove")), None, 26.0, 10.5, bg_img.is_empty(), |s| {
+                            .child(skinned_button("set/bg-clear", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-trash"), Some(tr("common.remove")), None, 26.0, 10.5, bg_img.is_empty(), |s| {
                                 s.proto.clear_ui_background_image(&mut s.client);
-                            })),
+                            }))),
                     )
                     .child(
                         row()
@@ -1684,7 +1691,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
 
     let layout_count: usize = s.client.ext.layout_library.by_effect_type.values().map(|v| v.len()).sum();
 
-    let mut sub_tabs = row().w_full().gap(6.0).center_y().wrap();
+    let mut sub_tabs = row().w_full().gap(6.0).center_y().flex_wrap();
     if show_comp {
         sub_tabs = sub_tabs.child(sub_btn(0, tr("common.compositeEffects"), s.client.ext.composites.len()));
     }
@@ -1699,18 +1706,16 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
     }
     sub_tabs = sub_tabs
         .child(spacer())
-        .child(skinned_button("set/col-lib", theme, &s.assets, ButtonLook::Edged, None, Some(tr("settings.openModelsIrsLibrary")), None, 26.0, 10.5, false, |s| {
+        .child(skinned_button("set/col-lib", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-list"), Some(tr("settings.openModelsIrsLibrary")), None, 26.0, 10.5, false, |s| {
             s.page = Page::Tones;
             s.tones_tab = 3;
         }));
 
     let col_q = s.settings_col_search.text.trim().to_lowercase();
-    let tools_bar = row()
-        .w_full()
+    let tools_bar = fit_row(s, "set/col-tools", || row()
         .max_w(1080.0)
         .gap(8.0)
         .center_y()
-        .wrap()
         .child(
             row()
                 .w(240.0)
@@ -1721,7 +1726,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.border())
                 .child(
-                    text_input(&s.settings_col_search, theme.ui_font(11.0, 500.0))
+                    text_input(&s.settings_col_search, theme.ui_font(11.0, 500.0)).single_line()
                         .label(tr("settings.filterCollections"))
                         .placeholder(tr("settings.filterCollections2"), theme.text_muted())
                         .color(theme.text())
@@ -1734,7 +1739,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
         .child(skinned_button("set/col-usage", theme, &s.assets, ButtonLook::Edged, Some("ui-refresh"), Some(tr("settings.checkUsage")), None, 26.0, 10.5, false, |s| {
             s.proto.get_collection_usage();
         }))
-        .child(skinned_button("set/col-namz", theme, &s.assets, if s.settings_col_namz_open { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-folder"), Some(tr("settings.importNamzBlend")), None, 26.0, 10.5, false, |s| {
+        .child(skinned_button("set/col-namz", theme, &s.assets, if s.settings_col_namz_open { ButtonLook::Active } else { ButtonLook::Edged }, icon_or_narrow("ui-folder", "ui-sliders"), Some(tr("settings.importNamzBlend")), None, 26.0, 10.5, false, |s| {
             s.settings_col_namz_open = !s.settings_col_namz_open;
         }))
         .child(skinned_button("set/col-arc", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some(tr("settings.importPresetArchive")), None, 26.0, 10.5, false, |s| {
@@ -1746,7 +1751,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
             })
         } else {
             el()
-        });
+        }));
 
     let eff_sub = match s.settings_col_subtab {
         0 if show_comp => 0,
@@ -1890,7 +1895,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                 );
             }
             if s.client.ext.blends.is_empty() {
-                list = list.child(text(tr("settings.noNamBlendsCreatedYet")).font(theme.ui_font(11.5, 400.0)).color(theme.text_muted()));
+                list = list.child(text(tr("settings.noNamBlendsCreatedYet")).font(theme.ui_font(11.5, 400.0)).color(theme.text_muted()).w_full().wrap());
             }
             section_card(
                 tr_upper("settings.namBlends"),
@@ -2069,7 +2074,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                     .fill(theme.input())
                     .border(1.0, theme.border())
                     .child(
-                        text_input(&s.settings_col_namz_path, theme.ui_font(11.0, 500.0))
+                        text_input(&s.settings_col_namz_path, theme.ui_font(11.0, 500.0)).single_line()
                             .label(tr("settings.pathToNamzBlendArchive"))
                             .placeholder(tr("settings.pastePathToNamzFile"), theme.text_muted())
                             .color(theme.text())

@@ -61,13 +61,20 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(control_bar::build_compact_top_bar(s, &theme))
             .child(hairline());
         if !split && matches!(s.page, Page::Chain | Page::Effect | Page::Setlist) {
-            c = c.child(build_compact_stage_tabs(s, &theme)).child(hairline());
+            c = c
+                .child(build_compact_stage_tabs(s, &theme).key("stack/tabs"))
+                .child(hairline().key("stack/tabs-line"));
         }
-        c = c.child(stage_content);
+        // Keyed, as only Play has the tabs: by their place in the column, what is below them would
+        // be taken for other elements on every change of page, and slide there.
+        c = c.child(stage_content.key("stack/page"));
         if s.looper_strip_open {
-            c = c.child(hairline()).child(tools_modals::build_looper_strip(s, &theme));
+            c = c
+                .child(hairline().key("stack/looper-line"))
+                .child(tools_modals::build_looper_strip(s, &theme));
         }
-        c.child(hairline()).child(footer::build_compact_footer(s, &theme))
+        c.child(hairline().key("stack/footer-line"))
+            .child(el().key("stack/footer").w_full().child(footer::build_compact_footer(s, &theme)))
     } else {
         let hairline = || el().w_full().h(1.0).fill(set_alpha(theme.text(), 0.08));
         let vline = || el().w(1.0).h_full().fill(set_alpha(theme.text(), 0.08));
@@ -538,6 +545,9 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
 fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
     let play_active = matches!(s.page, Page::Chain | Page::Effect);
 
+    // A phone held sideways: the rail closes up so Settings, its last button, stays on it.
+    let short = s.viewport[1] < 440.0;
+    let (item_h, tool_h, gap) = if short { (42.0, 32.0, 2.0) } else { (48.0, 38.0, 6.0) };
     let rail_item = |key: &str, icon_name: &str, label_str: &str, active: bool, target: Page| {
         let ink = if active { theme.accent() } else { theme.text_secondary() };
         let mut btn = col()
@@ -545,9 +555,9 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
             .role("tab")
             .focusable(true)
             .w(48.0)
-            .h(48.0)
+            .h(item_h)
             .center()
-            .gap(4.0)
+            .gap(if short { 2.0 } else { 4.0 })
             .radius(8.0)
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
@@ -575,7 +585,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
         el().key(key)
             .role("button")
             .focusable(true)
-            .size(38.0, 38.0)
+            .size(38.0, tool_h)
             .center()
             .radius(8.0)
             .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
@@ -586,7 +596,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
             .child(icon_el(&s.assets, icon_name, 17.0, ink))
     };
 
-    let mut top_items = col().items_center().gap(6.0);
+    let mut top_items = col().items_center().gap(gap);
     if split {
         top_items = top_items.child(rail_item("rail/play", "ui-chain", tr("common.playCaps"), play_active, Page::Chain));
     } else {
@@ -603,7 +613,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
 
     let mut bottom_items = col()
         .items_center()
-        .gap(6.0)
+        .gap(gap)
         .child(tool_btn("rail/tuner", "ui-tuner", s.tuner_modal_open, |s| {
             let open = !s.tuner_modal_open;
             s.close_all_popovers();
@@ -647,8 +657,8 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
         .w(60.0)
         .h_full()
         .min_h(0.0)
-        .py(8.0)
-        .gap(6.0)
+        .py(if short { 4.0 } else { 8.0 })
+        .gap(gap)
         .items_center()
         .scroll(ScrollSpec::default())
         .child(top_items)
@@ -816,12 +826,16 @@ fn play_split_handle(theme: &Theme) -> El {
             use rune::Phase;
             match drag.phase {
                 Phase::Down => {
+                    let (tiles, height) = s.chain_shown.get();
                     if drag.clicks >= 2 {
-                        s.chain_icons_mode = !s.chain_icons_mode;
+                        s.chain_icons_mode = !tiles;
+                        s.chain_size_chosen |= !s.is_wide();
                     }
-                    drag.data = s.chain_area_height;
+                    drag.data = if tiles { 92.0 } else { height };
                 }
+                Phase::Move if drag.dy.abs() < 3.0 => {}
                 Phase::Move => {
+                    s.chain_size_chosen |= !s.is_wide();
                     let wanted = (drag.data + drag.dy).clamp(64.0, 420.0);
                     s.chain_icons_mode = wanted < 104.0;
                     if !s.chain_icons_mode {
@@ -1158,10 +1172,9 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    let card_w = 540.0_f32.min((s.viewport[0] - 32.0).max(320.0));
+    let card_w = s.fit_w(540.0);
     let card = col()
         .w(card_w)
-        .max_h((s.viewport[1] - 120.0).max(280.0))
         .padding(14.0)
         .gap(10.0)
         .radius(12.0)
@@ -1181,7 +1194,7 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, theme.accent())
                 .child(icon_el(&s.assets, "ui-search", 14.0, theme.accent()))
                 .child(
-                    text_input(&s.command_palette_query, theme.ui_font(13.0, 500.0))
+                    text_input(&s.command_palette_query, theme.ui_font(13.0, 500.0)).single_line()
                         .placeholder(tr("app.jumpToPresetAddEffect"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)
@@ -1195,10 +1208,9 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
         )
         .child(
-            el().w_full()
-                .grow(1.0)
-                .min_h(120.0)
-                .max_h(360.0)
+            col()
+                .w_full()
+                .max_h((s.viewport[1] - 76.0 - 74.0 - 16.0).clamp(120.0, 360.0))
                 .scroll(ScrollSpec::default())
                 .child(if count == 0 {
                     el().w_full().py(24.0).center().child(
@@ -1211,7 +1223,7 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
                 }),
         );
 
-    el().key("cmd-palette-backdrop")
+    col().key("cmd-palette-backdrop")
         .absolute(0.0, 0.0)
         .size(s.viewport[0], s.viewport[1])
         .fill(argb(0x66000000))

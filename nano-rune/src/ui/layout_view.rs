@@ -324,7 +324,7 @@ pub fn build_custom_layout_view(
                 .key("cl-default-skinned")
                 .w(scaled_w)
                 .gap((10.0 * eff_scale).max(4.0))
-                .wrap()
+                .flex_wrap()
                 .justify_center()
                 .items_end();
             for (pi, p) in visible_params.iter().enumerate() {

@@ -7,6 +7,7 @@ use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, apply_control_box, argb, backdrop_layers, set_alpha};
 use crate::ui_shared;
+use crate::ui::control_bar::label_width;
 use crate::ui::widgets::{
     ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, record_anchor, segmented,
     skinned_button,
@@ -149,6 +150,7 @@ fn ab_switch(s: &AppState, theme: &Theme) -> El {
 }
 
 pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
+    let narrow = s.viewport[0] < 1180.0;
     let divider = || el().w(1.0).h(24.0).fill(set_alpha(theme.text_secondary(), 0.24));
 
     let b_live = s.client.chain_history.active_slot_b;
@@ -183,7 +185,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         s,
         theme,
         &demo_clip_label(s),
-        Some(146.0),
+        Some(if narrow { 120.0 } else { 146.0 }),
         FT_BTN,
         choices.iter().map(|(id, l)| DropdownItem::new(l.as_str(), *id == cur_id)).collect(),
         move |s, i| {
@@ -377,9 +379,10 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         "anchor/theme",
     );
 
-    // `.footer-group { flex: 1 1 0 }` with a hairline and 16 px before each group.
+    // `.footer-group { flex: 1 1 0 }` with a hairline and 16 px before each group. No group is
+    // narrower than its buttons: where an equal share would be, the others give up the difference.
     let group = |content: El, align: u8| {
-        let r = row().grow(1.0).min_w(0.0).h_full().center_y();
+        let r = row().grow(1.0).h_full().center_y();
         let r = match align {
             1 => r.justify_center(),
             2 => r.justify_end(),
@@ -392,7 +395,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h(FOOTER_H)
         .px(12.0)
-        .gap(16.0)
+        .gap(if narrow { 10.0 } else { 16.0 })
         .center_y()
         .child(history_group)
         .child(divider())
@@ -409,17 +412,86 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         .h(FOOTER_H)
 }
 
+/// What the compact footer shows besides the demo clip, its play button and OPTIONS, the last to go
+/// first. What doesn't fit is in the OPTIONS sheet (`footerFit.ts`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum CompactItem {
+    Record,
+    Tempo,
+    Metronome,
+    Repeat,
+    Undo,
+}
+
+struct CompactFit {
+    shown: Vec<CompactItem>,
+    /// OPTIONS says so in words only when that costs none of the others their place.
+    options_label: bool,
+    /// The clip chooser's width, which gives way before the recorder, tempo and metronome do.
+    clip_w: f32,
+}
+
+impl CompactFit {
+    const PAD: f32 = 10.0;
+    const GAP: f32 = 6.0;
+    const KEY: f32 = 24.0;
+    const CLIP: std::ops::RangeInclusive<f32> = 76.0..=124.0;
+
+    fn new(strip: f32, riffs: bool, tempo_w: f32, options_w: f32) -> Self {
+        let all = if riffs { 5 } else { 4 };
+        let labelled = Self::with_options(strip, riffs, tempo_w, options_w, true);
+        if labelled.shown.len() == all {
+            labelled
+        } else {
+            Self::with_options(strip, riffs, tempo_w, Self::KEY, false)
+        }
+    }
+
+    fn with_options(strip: f32, riffs: bool, tempo_w: f32, options_w: f32, options_label: bool) -> Self {
+        use CompactItem::*;
+        // The chooser, play, the space before the tempo and OPTIONS are always there.
+        let fixed = 2.0 * Self::PAD + Self::KEY + options_w + 3.0 * Self::GAP;
+        let mut room = strip - fixed - Self::CLIP.start();
+        let mut shown = Vec::new();
+        for item in [Record, Tempo, Metronome, Repeat, Undo] {
+            if item == Record && !riffs {
+                continue;
+            }
+            let w = Self::GAP + if item == Tempo { tempo_w } else { Self::KEY };
+            // Repeat and undo are a tap away in the sheet, so the clip's name comes before them.
+            let clip = if matches!(item, Repeat | Undo) { Self::CLIP.end() - Self::CLIP.start() } else { 0.0 };
+            if w + clip > room {
+                break;
+            }
+            room -= w;
+            shown.push(item);
+        }
+        Self { shown, options_label, clip_w: (Self::CLIP.start() + room).clamp(*Self::CLIP.start(), *Self::CLIP.end()) }
+    }
+
+    fn has(&self, item: CompactItem) -> bool {
+        self.shown.contains(&item)
+    }
+}
+
 /// Compact 36 px footer (shares demo clip dropdown & repeat with wide footer).
 pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
     let choices = demo_clip_choices(s);
     let cur_id = s.client.active_demo_clip_id.clone();
     let ids: Vec<String> = choices.iter().map(|(id, _)| id.clone()).collect();
+    let bpm_label = tr_args("common.bpm", &[("tempo", &format!("{:.0}", s.client.ext.metronome.bpm))]);
+    let fit = CompactFit::new(
+        s.compact_strip_width(),
+        s.client.ext.feature_enabled("riffLibrary"),
+        label_width(&bpm_label) + 20.0,
+        label_width(tr("app.options")) + 20.0,
+    );
     let clip_dd = dropdown(
         "cft/demo-clip",
         s,
         theme,
         &demo_clip_label(s),
-        Some(124.0),
+        Some(fit.clip_w),
         24.0,
         choices.iter().map(|(id, l)| DropdownItem::new(l.as_str(), *id == cur_id)).collect(),
         move |s, i| {
@@ -449,7 +521,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
             false,
             |s| s.proto.toggle_demo_play(&mut s.client),
         ))
-        .child(skinned_button(
+        .children(fit.has(CompactItem::Repeat).then(|| skinned_button(
             "cft/repeat",
             theme,
             &s.assets,
@@ -461,10 +533,10 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
             11.0,
             false,
             |s| s.client.demo_repeat = !s.client.demo_repeat,
-        ))
-        .child(skinned_button("cft/undo", theme, &s.assets, ButtonLook::Tool, Some("ui-undo"), None, Some(24.0), 24.0, 11.5, s.client.chain_history.undo_stack.is_empty(), |s| s.undo_chain()))
+        )))
+        .children(fit.has(CompactItem::Undo).then(|| skinned_button("cft/undo", theme, &s.assets, ButtonLook::Tool, Some("ui-undo"), None, Some(24.0), 24.0, 11.5, s.client.chain_history.undo_stack.is_empty(), |s| s.undo_chain())))
         // Riff capture is part of the Riff Library, so it goes when that feature is off (as the full footer).
-        .child(if s.client.ext.feature_enabled("riffLibrary") {
+        .children(fit.has(CompactItem::Record).then(|| {
             skinned_button(
                 "cft/rec",
                 theme,
@@ -481,11 +553,9 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                     s.jam_riff_capture_open = true;
                 },
             )
-        } else {
-            el()
-        })
+        }))
         .child(spacer())
-        .child({
+        .children(fit.has(CompactItem::Tempo).then(|| {
             let metro_editable = s.client.ext.metronome.editable;
             skinned_button(
                 "cft/bpm",
@@ -493,7 +563,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 &s.assets,
                 ButtonLook::Tool,
                 None,
-                Some(&tr_args("common.bpm", &[("tempo", &format!("{:.0}", s.client.ext.metronome.bpm))])),
+                Some(&bpm_label),
                 None,
                 24.0,
                 10.5,
@@ -503,8 +573,8 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                     s.metronome_modal_open = true;
                 },
             )
-        })
-        .child({
+        }))
+        .children(fit.has(CompactItem::Metronome).then(|| {
             let metro_editable = s.client.ext.metronome.editable;
             skinned_button(
                 "cft/metronome",
@@ -519,25 +589,26 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 !metro_editable,
                 |s| s.proto.toggle_metronome(&mut s.client),
             )
-        })
+        }))
         .child(record_anchor(
             skinned_button(
                 "cft/options",
                 theme,
                 &s.assets,
                 if s.options_sheet_open { ButtonLook::Active } else { ButtonLook::Edged },
-                None,
-                Some(tr("app.options")),
-                None,
+                (!fit.options_label).then_some("ui-more"),
+                fit.options_label.then_some(tr("app.options")),
+                (!fit.options_label).then_some(24.0),
                 24.0,
-                11.0,
+                13.0,
                 false,
                 |s| {
                     let open = !s.options_sheet_open;
                     s.close_all_popovers();
                     s.options_sheet_open = open;
                 },
-            ),
+            )
+            .help(tr("app.options")),
             "anchor/options",
         ));
 
@@ -558,7 +629,9 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
     let bpm = s.client.ext.metronome.bpm;
     let card = col()
         .key("bpm-pop/card")
-        .w(240.0)
+        .w(s.fit_w(240.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(12.0)
         .gap(8.0)
         .radius(10.0)
@@ -610,7 +683,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
                         .child(
-                            text_input(&s.metronome_bpm_edit, theme.ui_font(11.5, 600.0))
+                            text_input(&s.metronome_bpm_edit, theme.ui_font(11.5, 600.0)).single_line()
                                 .placeholder(&format!("{bpm:.1}"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .w_full()
@@ -644,17 +717,21 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
 
 /// Theme Flyout (`themeFlyout.ts`): Zoom selector + 4×2 visual theme tiles + Layout density selector.
 pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
+    let card_w = s.fit_w(540.0);
+    // A phone held upright has two tiles to a row, across the card.
+    let narrow = s.is_narrow();
+    let tile_w = if narrow { (card_w - 28.0 - 8.0) * 0.5 } else { 122.0 };
     let make_tile = |tinfo: &'static crate::theme::ThemeInfo| {
         let active = s.client.theme == tinfo.id;
         let tid = tinfo.id;
         let thumb_rel = format!("images/themes/thumbnails/{tid}.jpg");
-        let mut preview = el().w(122.0).h(58.0).fill(argb(tinfo.tokens.bg_primary));
+        let mut preview = el().w(tile_w).h(58.0).fill(argb(tinfo.tokens.bg_primary));
         if let Some(px) = s.assets.image_sized(&thumb_rel, 144.0, 1.5) {
             preview = preview.pixels_fit(&px, SurfaceFit::Fill);
         }
         col()
             .key(format!("flyout/theme/{tid}"))
-            .w(122.0)
+            .w(tile_w)
             .radius(8.0)
             .fill(theme.modal_bg_raised())
             .border(if active { 2.0 } else { 1.0 }, if active { theme.accent() } else { theme.modal_border() })
@@ -681,7 +758,7 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     let mut grid = col().w_full().gap(8.0);
-    for chunk in THEMES.chunks(4) {
+    for chunk in THEMES.chunks(if narrow { 2 } else { 4 }) {
         let mut r = row().w_full().gap(8.0);
         for tinfo in chunk {
             r = r.child(make_tile(tinfo));
@@ -732,10 +809,11 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let is_native = s.client.ext.setting_bool(app_config::UI_NATIVE_EDITOR, true);
     let section = |t: &str| text(t).font(theme.ui_font(10.0, 700.0).tracking(1.0)).color(theme.modal_text_secondary());
 
-    let card_w = 540.0_f32.min((s.viewport[0] - 24.0).max(320.0));
     let mut card = col()
         .key("theme-flyout/card")
         .w(card_w)
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(14.0)
         .gap(10.0)
         .radius(12.0)
@@ -794,10 +872,11 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             );
     }
 
-    let x = (s.viewport[0] - 556.0).max(12.0);
+    let x = (s.viewport[0] - 556.0).max(8.0);
     let y = (s.viewport[1] - if show_app_ui { 420.0 } else { 350.0 }).max(40.0);
 
-    let (tx, ty) = anchored_popover_pos(s, "anchor/theme", 548.0, if show_app_ui { 410.0 } else { 340.0 }, true, x, y);
+    let card_h = if narrow { 110.0 + THEMES.len().div_ceil(2) as f32 * 90.0 } else { 340.0 } + if show_app_ui { 70.0 } else { 0.0 };
+    let (tx, ty) = anchored_popover_pos(s, "anchor/theme", card_w + 8.0, s.fit_h(card_h), true, x, y);
     el().key("theme-flyout/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
@@ -830,7 +909,9 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("demo-menu/card")
-        .w(280.0)
+        .w(s.fit_w(280.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(10.0)
         .gap(8.0)
         .radius(10.0)
@@ -868,9 +949,12 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
 
 /// Compact Options sheet.
 pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
+    let card_w = s.fit_w(360.0);
     let card = col()
         .key("options/card")
-        .w(360.0)
+        .w(card_w)
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(16.0)
         .gap(12.0)
         .radius(12.0)
@@ -940,6 +1024,21 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     s.proto.render_demo_audio(&s.client);
                 })),
         )
+        // On the bar where there is room for them.
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(skinned_button("opt/repeat", theme, &s.assets, if s.client.demo_repeat { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-repeat"), Some(tr("common.repeatDemoAudio")), None, 28.0, 11.0, false, |s| {
+                    s.client.demo_repeat = !s.client.demo_repeat;
+                }))
+                .children(s.client.ext.feature_enabled("riffLibrary").then(|| {
+                    skinned_button("opt/rec", theme, &s.assets, ButtonLook::Edged, Some("ui-dot"), Some(tr("app.recordRiff")), None, 28.0, 11.0, false, |s| {
+                        s.close_all_popovers();
+                        s.jam_riff_capture_open = true;
+                    })
+                })),
+        )
         .child(
             row()
                 .w_full()
@@ -971,10 +1070,10 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 })),
         );
 
-    let x = (s.viewport[0] - 376.0).max(12.0);
-    let y = (s.viewport[1] - 270.0).max(40.0);
+    let x = (s.viewport[0] - 376.0).max(8.0);
+    let y = (s.viewport[1] - 310.0).max(40.0);
 
-    let (ox, oy) = anchored_popover_pos(s, "anchor/options", 360.0, 290.0, true, x, y);
+    let (ox, oy) = anchored_popover_pos(s, "anchor/options", card_w, 330.0, true, x, y);
     el().key("options/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
@@ -1107,7 +1206,9 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     // Left folder tree sidebar (recursive with nested subfolders & total counts)
-    let mut folder_tree = col().w(176.0).gap(3.0);
+    let narrow = s.is_narrow();
+    let mut folder_tree = col().gap(3.0);
+    folder_tree = if narrow { folder_tree.w_full() } else { folder_tree.w(176.0) };
     let make_folder_row = |id: String, name: String, count: usize, depth: usize| {
         let active = s.preset_chooser_folder == id;
         let id_click = id.clone();
@@ -1261,7 +1362,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.preset_new_folder_name, theme.ui_font(10.5, 400.0))
+                    text_input(&s.preset_new_folder_name, theme.ui_font(10.5, 400.0)).single_line()
                         .label(tr("common.newFolderName"))
                         .placeholder(tr("common.newFolder"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -1326,7 +1427,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                     .fill(theme.input())
                                     .border(1.0, theme.modal_border())
                                     .child(
-                                        text_input(&s.multi_rig_save_name, theme.ui_font(11.5, 500.0))
+                                        text_input(&s.multi_rig_save_name, theme.ui_font(11.5, 500.0)).single_line()
                                             .placeholder(tr("app.multiRigMixName"), theme.modal_text_muted())
                                             .color(theme.modal_text())
                                             .grow(1.0)
@@ -1364,7 +1465,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                     .fill(theme.input())
                                     .border(1.0, theme.modal_border())
                                     .child(
-                                        text_input(&s.multi_rig_save_desc, theme.ui_font(10.5, 400.0))
+                                        text_input(&s.multi_rig_save_desc, theme.ui_font(10.5, 400.0)).single_line()
                                             .label(tr("app.multiRigDescription"))
                                             .placeholder(tr("app.descriptionOptional"), theme.modal_text_muted())
                                             .color(theme.modal_text())
@@ -1383,7 +1484,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                     .fill(theme.input())
                                     .border(1.0, theme.modal_border())
                                     .child(
-                                        text_input(&s.multi_rig_save_tags, theme.ui_font(10.5, 400.0))
+                                        text_input(&s.multi_rig_save_tags, theme.ui_font(10.5, 400.0)).single_line()
                                             .label(tr("app.multiRigTags"))
                                             .placeholder(tr("app.tagsCommaSep"), theme.modal_text_muted())
                                             .color(theme.modal_text())
@@ -1631,30 +1732,16 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             move |s| s.proto.export_preset_archive(&all_user_ids, tr("app.allUserPresets")),
         ));
 
-        row()
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .gap(10.0)
-            .child(
-                col()
-                    .w(172.0)
-                    .h_full()
-                    .min_h(0.0)
-                    .gap(6.0)
-                    .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(folder_tree))
-                    .child(export_row),
-            )
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h_full()
-                    .min_h(0.0)
-                    .gap(8.0)
-                    .child(new_folder_bar)
-                    .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list)),
-            )
+        let scroller = |inner: El| col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(inner);
+        let folders = col().min_h(0.0).gap(6.0).child(scroller(folder_tree)).child(export_row);
+        let presets = col().grow(1.0).min_w(0.0).min_h(0.0).gap(8.0).child(new_folder_bar).child(scroller(list));
+        // A phone held upright has the folders over the list, a few of them in view.
+        if narrow {
+            let folders_h = (s.viewport[1] * 0.28).min(180.0);
+            col().w_full().grow(1.0).min_h(0.0).gap(8.0).child(folders.w_full().h(folders_h)).child(presets.w_full())
+        } else {
+            row().w_full().grow(1.0).min_h(0.0).gap(10.0).child(folders.w(172.0).h_full()).child(presets.h_full())
+        }
     };
 
     let search_box = row()
@@ -1667,7 +1754,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(theme.input())
         .border(1.0, theme.modal_border())
         .child(
-            text_input(&s.preset_search, theme.ui_font(11.5, 400.0))
+            text_input(&s.preset_search, theme.ui_font(11.5, 400.0)).single_line()
                 .label(tr("app.searchPresets"))
                 .placeholder(tr("common.searchPresets"), theme.modal_text_muted())
                 .color(theme.modal_text())
@@ -1676,13 +1763,37 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .on_edit(|s: &mut AppState| &mut s.preset_search),
         );
 
-    let card_w = (s.viewport[0] - 80.0).clamp(560.0, 760.0);
+    let card_w = s.fit_w((s.viewport[0] - 80.0).clamp(560.0, 760.0));
     // Below the preset bar, as the WebView's chooser drops from it.
-    let top = if s.viewport[1] >= 700.0 { 176.0 } else { 56.0 };
+    let card_h = s.fit_h((s.viewport[1] - if s.viewport[1] >= 700.0 { 236.0 } else { 116.0 }).clamp(360.0, 600.0));
+    let top = if s.viewport[1] >= 700.0 { 176.0 } else { 56.0_f32.min(s.viewport[1] - card_h - 8.0) };
+    let head = || row().w_full().center_y().gap(8.0);
+    let tabs = |head: El| {
+        head
+            .child(pc_pill("pc/tab-p", theme, tr("common.presets"), s.preset_chooser_tab == 0, |s| s.preset_chooser_tab = 0))
+            .child(if s.client.ext.feature_enabled("multiRig") {
+                pc_pill("pc/tab-mr", theme, tr("common.multiRig"), s.preset_chooser_tab == 1, |s| s.preset_chooser_tab = 1)
+            } else {
+                el()
+            })
+    };
+    let finds = |head: El| {
+        head
+            .child(search_box.w(0.0).grow(1.0).min_w(0.0))
+            .child(if s.preset_chooser_tab == 0 { chip(tr("common.all"), PresetFilter::All) } else { el() })
+            .child(if s.preset_chooser_tab == 0 { chip(tr("common.user"), PresetFilter::User) } else { el() })
+            .child(if s.preset_chooser_tab == 0 && factory_on { chip(tr("common.factory"), PresetFilter::Factory) } else { el() })
+    };
+    let close = skinned_button("pc/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.5, false, |s| s.preset_chooser_open = false);
+    let header = if narrow {
+        col().w_full().gap(8.0).child(tabs(head()).child(spacer()).child(close)).child(finds(head()))
+    } else {
+        finds(tabs(head())).child(close)
+    };
     let card = col()
         .key("preset-chooser/card")
         .w(card_w)
-        .h((s.viewport[1] - top - 60.0).clamp(360.0, 600.0))
+        .h(card_h)
         .padding(14.0)
         .gap(10.0)
         .radius(12.0)
@@ -1690,25 +1801,9 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .shadow(12.0, 32.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(8.0)
-                .child(pc_pill("pc/tab-p", theme, tr("common.presets"), s.preset_chooser_tab == 0, |s| s.preset_chooser_tab = 0))
-                .child(if s.client.ext.feature_enabled("multiRig") {
-                    pc_pill("pc/tab-mr", theme, tr("common.multiRig"), s.preset_chooser_tab == 1, |s| s.preset_chooser_tab = 1)
-                } else {
-                    el()
-                })
-                .child(search_box.grow(1.0).min_w(0.0))
-                .child(if s.preset_chooser_tab == 0 { chip(tr("common.all"), PresetFilter::All) } else { el() })
-                .child(if s.preset_chooser_tab == 0 { chip(tr("common.user"), PresetFilter::User) } else { el() })
-                .child(if s.preset_chooser_tab == 0 && factory_on { chip(tr("common.factory"), PresetFilter::Factory) } else { el() })
-                .child(skinned_button("pc/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.5, false, |s| s.preset_chooser_open = false)),
-        )
+        .child(header)
         .child(if s.preset_chooser_tab == 0 {
-            let mut tags = row().w_full().gap(4.0).center_y().wrap();
+            let mut tags = row().w_full().gap(4.0).center_y().flex_wrap();
             for tg in ui_shared::STANDARD_PRESET_TAGS {
                 let on = s.preset_chooser_tags.iter().any(|t| t.eq_ignore_ascii_case(tg));
                 let tg_owned = tg.to_string();
@@ -1749,7 +1844,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         })
         .child(body);
 
-    let x = ((s.viewport[0] - card_w) * 0.5).max(12.0);
+    let x = ((s.viewport[0] - card_w) * 0.5).max(8.0);
     el().key("preset-chooser/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
@@ -1757,4 +1852,37 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(argb(0x55000000))
         .on_press(|s: &mut AppState| s.preset_chooser_open = false)
         .child(card.absolute(x, top))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_compact_footer_fits_every_phone() {
+        for strip in 290..980 {
+            let fit = CompactFit::new(strip as f32, true, 80.0, 80.0);
+            let items: f32 = fit.shown.iter().map(|i| 6.0 + if *i == CompactItem::Tempo { 80.0 } else { 24.0 }).sum();
+            let options = if fit.options_label { 80.0 } else { 24.0 };
+            assert!(20.0 + fit.clip_w + 24.0 + options + 18.0 + items <= strip as f32, "{strip}: {:?}", fit.shown);
+        }
+        assert_eq!(CompactFit::new(600.0, true, 80.0, 80.0).shown.len(), 5);
+    }
+
+    #[test]
+    fn undo_leaves_the_compact_footer_first_and_record_last() {
+        use CompactItem::*;
+        let shown = |strip| CompactFit::new(strip, true, 80.0, 80.0).shown;
+        assert_eq!(shown(390.0), [Record, Tempo, Metronome, Repeat]);
+        assert_eq!(shown(320.0), [Record, Tempo, Metronome]);
+        assert_eq!(shown(290.0), [Record, Tempo]);
+    }
+
+    #[test]
+    fn options_is_an_icon_before_anything_leaves_the_bar() {
+        let fit = |strip| CompactFit::new(strip, true, 80.0, 80.0);
+        assert!(fit(472.0).options_label);
+        assert!(!fit(471.0).options_label);
+        assert_eq!(fit(471.0).shown.len(), 5);
+    }
 }

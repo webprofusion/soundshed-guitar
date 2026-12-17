@@ -6,6 +6,7 @@ use crate::model::*;
 use crate::model_ext::*;
 use crate::theme::{Theme, apply_control_box, mix, set_alpha};
 use crate::ui_shared;
+use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::widgets::{
     ButtonLook, fill_circle, icon_el, param_knob, rotary_knob_editable,
     skinned_button, toggle_switch, with_midi_learn,
@@ -539,7 +540,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                                 .border(1.0, theme.border())
                                 .child(icon_el(&s.assets, "ui-search", 11.0, theme.text_muted()))
                                 .child(
-                                    text_input(&s.ir_drawer_search, theme.ui_font(10.5, 400.0))
+                                    text_input(&s.ir_drawer_search, theme.ui_font(10.5, 400.0)).single_line()
                                         .label(tr("customEffects.filterIrs"))
                                         .placeholder(tr("customEffects.filterIrs2"), theme.text_muted())
                                         .color(theme.text())
@@ -650,11 +651,9 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             .fill(theme.surface())
             .border(1.0, theme.border())
             .child(
-                row()
-                    .w_full()
+                fit_row(s, "ira/nudge", || row()
                     .center_y()
                     .gap(6.0)
-                    .wrap()
                     .child(text(tr("customEffects.dualIrPhaseDelayAlignment")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
                     .child(text(tr_args("customEffects.match", &[("matchScore", &format!("{:.0}", ia.match_score * 100.0))])).font(theme.ui_font(10.5, 700.0)).color(if ia.match_score >= 0.7 { theme.success() } else { theme.warning() }))
                     .child(text(tr_args("customEffects.cm", &[("distCm", &format!("{:+.1}", dist_cm))])).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()))
@@ -683,7 +682,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                                 .fill(theme.input())
                                 .border(1.0, theme.accent())
                                 .child(
-                                    text_input(ed, theme.ui_font(10.5, 700.0))
+                                    text_input(ed, theme.ui_font(10.5, 700.0)).single_line()
                                         .label(tr("customEffects.slotBOffsetMs"))
                                         .color(theme.accent())
                                         .w(58.0)
@@ -738,7 +737,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                         s.proto.set_node_param(&mut s.client, &nid_n4, "slotBOffset", (offset_ms + 0.1).clamp(-10.0, 10.0));
                         s.request_response_if_needed();
                     }))
-                    .child(skinned_button("ira/auto", theme, &s.assets, ButtonLook::Primary, None, Some(tr("common.autoAlign")), None, 24.0, 10.0, false, move |s| {
+                    .child(skinned_button("ira/auto", theme, &s.assets, ButtonLook::Primary, narrow_icon("ui-waveform"), Some(tr("common.autoAlign")), None, 24.0, 10.0, false, move |s| {
                         s.proto.set_node_param(&mut s.client, &nid_auto, "slotBOffset", aligned_ms);
                         s.proto.set_node_param(&mut s.client, &nid_auto, "slotBPolarity", if target_inv_b { 1.0 } else { 0.0 });
                         s.request_response_if_needed();
@@ -746,7 +745,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                     .child(skinned_button("ira/zero", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.zero")), None, 24.0, 10.0, false, move |s| {
                         s.proto.set_node_param(&mut s.client, &nid_zero, "slotBOffset", 0.0);
                         s.request_response_if_needed();
-                    })),
+                    }))),
             )
             .child(wave_stage);
 
@@ -1237,7 +1236,7 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                 .fill(theme.input())
                 .border(1.0, theme.accent())
                 .child(
-                    text_input(ed, theme.ui_font(9.5, 700.0))
+                    text_input(ed, theme.ui_font(9.5, 700.0)).single_line()
                         .label(tr("customEffects.bandGainDb"))
                         .color(theme.text())
                         .w(40.0)
@@ -1312,7 +1311,7 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                     .fill(theme.input())
                     .border(1.0, theme.accent())
                     .child(
-                        text_input(ed, theme.ui_font(9.5, 600.0))
+                        text_input(ed, theme.ui_font(9.5, 600.0)).single_line()
                             .label(tr("customEffects.bandFrequencyHz"))
                             .color(theme.text())
                             .w(42.0)
@@ -2546,25 +2545,23 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
         .padding(12.0)
         .gap(10.0)
         .child(
-            row()
-                .w_full()
+            fit_row(s, "hp/bar", || row()
                 .center_y()
                 .gap(6.0)
-                .wrap()
                 .child(text(tr("customEffects.hostedPlugin")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
-                .child(text(if is_loading { tr_args("customEffects.loading", &[("curName", &cur_name)]) } else { cur_name }).font(theme.ui_font(11.5, 600.0)).color(theme.accent()).truncate().grow(1.0).min_w(0.0))
+                .child(text(if is_loading { tr_args("customEffects.loading", &[("curName", &cur_name)]) } else { cur_name }).font(theme.ui_font(11.5, 600.0)).color(theme.accent()).truncate().w(0.0).grow(1.0).min_w(90.0))
                 .child(skinned_button("hp/browse", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some(tr("common.browse3")), None, 26.0, 10.5, is_loading, move |s| {
                     s.client.ext.hosted_plugin_errors.remove(&nid_br);
                     s.client.ext.hosted_plugin_loading_node = nid_br.clone();
                     s.proto.browse_node_resource(&nid_br, "plugin", 0);
                 }))
-                .child(skinned_button("hp/open", theme, &s.assets, ButtonLook::Primary, None, Some(tr("customEffects.openPluginEditor")), None, 26.0, 10.5, cur_id.is_empty() || is_loading, move |s| {
+                .child(skinned_button("hp/open", theme, &s.assets, ButtonLook::Primary, narrow_icon("ui-external"), Some(tr("customEffects.openPluginEditor")), None, 26.0, 10.5, cur_id.is_empty() || is_loading, move |s| {
                     s.proto.open_hosted_plugin_editor(&nid_open);
                 }))
                 .child(skinned_button("hp/clr", theme, &s.assets, ButtonLook::Edged, Some("ui-close"), None, Some(26.0), 26.0, 11.0, cur_id.is_empty(), move |s| {
                     s.client.ext.hosted_plugin_errors.remove(&nid_clr);
                     s.proto.set_node_resource(&mut s.client, &nid_clr, "plugin", "", 0);
-                })),
+                }))),
         );
     if let Some(err_msg) = load_err {
         card = card.child(
@@ -2664,11 +2661,9 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
         .padding(12.0)
         .gap(10.0)
         .child(
-            row()
-                .w_full()
+            fit_row(s, "nb/bar", || row()
                 .center_y()
                 .gap(8.0)
-                .wrap()
                 .child(text(tr("common.namBlend")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.accent()))
                 .child(
                     text(blend.as_ref().map(|b| b.name.as_str()).unwrap_or(tr("common.unassigned")))
@@ -2711,7 +2706,7 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                     })
                 } else {
                     el()
-                }),
+                })),
         )
         .child(
             row()
@@ -2769,7 +2764,7 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
             }
         }
         if !active_params.is_empty() {
-            let mut knobs = row().w_full().gap(14.0).wrap();
+            let mut knobs = row().w_full().gap(14.0).flex_wrap();
             for (pk, plbl, ticks) in active_params {
                 let pmin = ticks.first().copied().unwrap_or(0.0).min(0.0);
                 let pmax = ticks.last().copied().unwrap_or(1.0).max(1.0);
@@ -2926,7 +2921,7 @@ fn build_pickup_match_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInf
 
     // Conditional Custom Pickup Design blocks + physical model summary from engine response
     let build_design = |side: &'static str, title: &'static str| {
-        let mut knobs = row().w_full().gap(10.0).wrap();
+        let mut knobs = row().w_full().gap(10.0).flex_wrap();
         for suffix in ["Resistance", "CapacitanceTrim"] {
             let key = format!("{side}{suffix}");
             if let Some(p) = info.find_param(&key) {
@@ -2934,7 +2929,7 @@ fn build_pickup_match_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInf
                 knobs = knobs.child(param_knob(s, &node.id, p, &p.name, v, theme));
             }
         }
-        let mut enums = row().w_full().gap(6.0).wrap();
+        let mut enums = row().w_full().gap(6.0).flex_wrap();
         for suffix in ["DesignType", "Gauge", "Magnet", "Cover", "Wiring"] {
             let key = format!("{side}{suffix}");
             if let Some(p) = info.find_param(&key) {
@@ -3057,7 +3052,7 @@ fn build_pitch_shift_range_panel(s: &AppState, node: &GraphNode, theme: &Theme) 
         .padding(12.0)
         .gap(14.0)
         .center_y()
-        .wrap()
+        .flex_wrap()
         .child(with_midi_learn(
             rotary_knob_editable(
                 s,

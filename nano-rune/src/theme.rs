@@ -202,6 +202,12 @@ impl Theme {
     pub fn modal_text_muted(&self) -> Color { argb(self.t().modal_text_muted) }
 
     pub fn button_bg(&self) -> Color { argb(self.t().button_bg) }
+    /// The key colour for something lettered in `text()`. A theme whose keys have their own ink
+    /// (cream keys in a dark theme) gives its raised surface instead, or the text would not show.
+    pub fn tab_bg(&self) -> Color {
+        let (a, b) = (luminance(self.button_bg()) + 0.05, luminance(self.text()) + 0.05);
+        if a.max(b) / a.min(b) >= 3.0 { self.button_bg() } else { self.elevated() }
+    }
     pub fn button_border(&self) -> Color { argb(self.t().button_border) }
     pub fn preset_favorite(&self) -> Color { argb(self.t().preset_favorite) }
     pub fn preset_unsaved_ink(&self) -> Color { argb(self.t().preset_unsaved_ink) }

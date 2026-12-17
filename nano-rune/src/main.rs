@@ -1,14 +1,73 @@
 use soundshed_nano_rune_ui::i18n::tr;
 use soundshed_nano_rune_ui::app_config;
 use rune::AppSpec;
-use soundshed_nano_rune_ui::app_state::AppState;
+use soundshed_nano_rune_ui::app_state::{AppState, ConfirmAction, PendingPresetAction};
 use soundshed_nano_rune_ui::assets::EMBEDDED_FONTS;
 use soundshed_nano_rune_ui::model::{self, DensityMode};
+use soundshed_nano_rune_ui::model_ext;
 use soundshed_nano_rune_ui::{on_key_app as on_key, poll_app as poll, setup_app as setup, ui};
 
 #[cfg(target_os = "ios")]
 #[global_allocator]
 static ALLOC: soundshed_nano_rune_ui::small_alloc::SmallAlloc = soundshed_nano_rune_ui::small_alloc::SmallAlloc;
+
+/// Runs the engine for up to `seconds`, or until `done`.
+fn pump(s: &mut AppState, seconds: f32, done: impl Fn(&AppState) -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f32(seconds);
+    while std::time::Instant::now() < deadline && !done(s) {
+        s.poll_engine();
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+}
+
+/// A chain long enough to wrap at any window size, with a split in it and effects on both branches.
+fn long_split_chain(s: &mut AppState) {
+    use model_ext::{GUID_DYNAMICS_GATE, GUID_HARMONIZER, GUID_MULTIBAND_COMP, GUID_MULTIBAND_DIST, GUID_PITCH_SHIFT};
+    s.client.theme = "dark".to_string();
+    s.client.density = DensityMode::Auto;
+    let nodes = |s: &AppState| s.client.active_preset.as_ref().map_or(0, |p| p.graph.nodes.len());
+    let into_output = |s: &AppState| {
+        let graph = &s.client.active_preset.as_ref()?.graph;
+        graph.edges.iter().find(|e| e.to == model::OUTPUT_NODE_ID).cloned()
+    };
+    let add = |s: &mut AppState, guid: &str| {
+        let had = nodes(s);
+        s.proto.add_node_end(&mut s.client, guid);
+        pump(s, 1.0, |s| nodes(s) > had);
+    };
+    for guid in [GUID_DYNAMICS_GATE, GUID_MULTIBAND_COMP, model::GUID_PARAMETRIC_EQ] {
+        add(s, guid);
+    }
+    if let Some(edge) = into_output(s) {
+        let had = nodes(s);
+        s.proto.split_edge(&edge);
+        pump(s, 1.0, |s| nodes(s) > had);
+    }
+    let splitter = s.client.active_preset.as_ref().and_then(|p| {
+        p.graph.nodes.iter().find(|n| model::is_splitter_type(&n.node_type)).map(|n| n.id.clone())
+    });
+    if let Some(splitter) = splitter {
+        for (port, guid) in [(0, GUID_MULTIBAND_DIST), (1, GUID_PITCH_SHIFT), (1, GUID_HARMONIZER)] {
+            let edge = s.client.active_preset.as_ref().and_then(|p| {
+                p.graph.edges.iter().find(|e| e.from == splitter && e.from_port == port).cloned()
+            });
+            if let Some(edge) = edge {
+                let had = nodes(s);
+                s.proto.add_node_on_edge(&mut s.client, guid, &edge);
+                pump(s, 1.0, |s| nodes(s) > had);
+            }
+        }
+    }
+    for guid in [model::GUID_GRAPHIC_EQ, model::GUID_SIMPLE_CAB, model_ext::GUID_SPATIAL_3D] {
+        add(s, guid);
+    }
+}
+
+/// What every `dialog-*` scene has under its dialog.
+fn dialog_scene(s: &mut AppState) {
+    s.client.theme = "dark".to_string();
+    s.client.density = DensityMode::Auto;
+}
 
 fn main() {
     #[cfg(target_os = "ios")]
@@ -36,29 +95,29 @@ fn main() {
             }),
             ("studio-1973", |s| {
                 s.client.theme = "studio-1973".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
             }),
             ("light", |s| {
                 s.client.theme = "light".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
             }),
             ("studio-2003", |s| {
                 s.client.theme = "studio-2003".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
             }),
             ("theme-flyout", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.theme_flyout_open = true;
             }),
             ("fx-picker", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.effect_picker = Some(model::PickerTarget::AppendEnd);
             }),
             ("eq-view", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 // Ensure a Parametric EQ node is present and selected so the interactive EQ plot renders
                 let existing = s.client.active_preset.as_ref().and_then(|p| {
                     p.graph
@@ -89,33 +148,41 @@ fn main() {
                 }
                 s.request_response_if_needed();
             }),
+            ("chain-split", long_split_chain),
+            ("chain-split-playing", |s| {
+                // The demo clip through it, so the cables are lit. Take it with --realtime.
+                long_split_chain(s);
+                s.client.demo_repeat = true;
+                s.proto.toggle_demo_play(&mut s.client);
+                pump(s, 3.0, |s| s.client.telemetry.output.rms_db > -40.0);
+            }),
             ("preset-chooser", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.preset_chooser_open = true;
             }),
             ("tones-presets", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
                 s.tones_tab = 1;
             }),
             ("tones-library", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
                 s.tones_tab = 3;
             }),
             ("jam-scales", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
                 s.jam_section = 2;
             }),
             ("jam-scales-playing", |s| {
                 // Play's note following: every dot on frets 0-24 lit, as if the run were sounding.
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
                 s.jam_section = 2;
                 let sg = &mut s.client.ext.scale_guide;
@@ -126,7 +193,7 @@ fn main() {
             ("tones-library-bulk", |s| {
                 // The bulk bar with its tag box: the first three library entries selected.
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
                 s.tones_tab = 3;
                 let ids: Vec<String> = s.client.resources.values().flatten().take(3).map(|r| format!("lib:{}", r.id)).collect();
@@ -135,25 +202,25 @@ fn main() {
             }),
             ("jam-practice", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
                 s.jam_section = 4;
                 s.jam_practice_tab = 2;
             }),
             ("setlist", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Setlist;
             }),
             ("settings-dsp", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Settings;
                 s.settings_tab = 2;
             }),
             ("tuner", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.tuner_modal_open = true;
                 s.client.ext.tuner.detected = true;
                 s.client.ext.tuner.note_name = "E".to_string();
@@ -163,12 +230,12 @@ fn main() {
             }),
             ("metronome", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.metronome_modal_open = true;
             }),
             ("metronome-7-8", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.metronome_modal_open = true;
                 let m = &mut s.client.ext.metronome;
                 m.time_sig_num = 7;
@@ -178,13 +245,13 @@ fn main() {
             }),
             ("looper", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.looper_strip_open = true;
                 s.looper_layers_open = true;
             }),
             ("ir-cab", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.proto.add_node_end(&mut s.client, model::GUID_IR_CAB);
                 let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
                 while std::time::Instant::now() < deadline {
@@ -204,19 +271,19 @@ fn main() {
             }),
             ("midi-modal", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.midi_modal_open = true;
                 s.midi_add_target_open = true;
             }),
             ("settings-collections", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Settings;
                 s.settings_tab = 4;
             }),
             ("setlist-effects", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Setlist;
                 s.client
                     .ext
@@ -226,26 +293,26 @@ fn main() {
             }),
             ("jam-riffs", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
                 s.jam_section = 3;
             }),
             ("tones-community", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
                 s.tones_tab = 0;
             }),
             ("tones-t3k", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
                 s.tones_tab = 2;
                 s.tones_t3k_mode = 0;
             }),
             ("tones-t3k-search", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
                 s.tones_tab = 2;
                 s.tones_t3k_mode = 1;
@@ -253,7 +320,7 @@ fn main() {
             }),
             ("tones-t3k-detail", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
                 s.tones_tab = 2;
                 s.tones_t3k_mode = 0;
@@ -274,13 +341,13 @@ fn main() {
             }),
             ("jam-backing", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
                 s.jam_section = 0;
             }),
             ("jam-backing-player", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
                 s.jam_section = 0;
                 let api_key = s.client.ext.setting_str(app_config::JAM_YOUTUBE_API_KEY, "");
@@ -301,7 +368,7 @@ fn main() {
             }),
             ("jam-riffs-populated", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
                 s.jam_section = 3;
                 s.client.ext.riffs.riffs = vec![
@@ -345,7 +412,7 @@ fn main() {
             }),
             ("jam-practice-stems", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
                 s.jam_section = 4;
                 s.jam_practice_tab = 2;
@@ -379,7 +446,7 @@ fn main() {
             }),
             ("noise-gate", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 if let Some(id) = s.client.active_preset.as_ref().and_then(|p| {
                     p.graph.nodes.iter().find(|n| n.node_type.eq_ignore_ascii_case(soundshed_nano_rune_ui::model_ext::GUID_DYNAMICS_GATE)).map(|n| n.id.clone())
                 }) {
@@ -388,7 +455,7 @@ fn main() {
             }),
             ("graphic-eq", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.proto.add_node_end(&mut s.client, model::GUID_GRAPHIC_EQ);
                 let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
                 while std::time::Instant::now() < deadline {
@@ -405,7 +472,7 @@ fn main() {
             }),
             ("mixer-node", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.proto.add_node_end(&mut s.client, model::GUID_MIXER);
                 let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
                 while std::time::Instant::now() < deadline {
@@ -421,7 +488,7 @@ fn main() {
             }),
             ("resource-picker-t3k", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 let nid = s.selected_node_id.clone();
                 s.resource_picker_tab = 2;
                 s.rp_t3k_category = "amp".to_string();
@@ -436,31 +503,122 @@ fn main() {
             }),
             ("gate-flyout", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.gate_settings_flyout_open = true;
             }),
             ("output-status", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.output_status_flyout_open = true;
             }),
             ("settings-general", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Settings;
                 s.settings_tab = 0;
             }),
             ("settings-ui", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Settings;
                 s.settings_tab = 3;
             }),
             ("settings-help", |s| {
                 s.client.theme = "dark".to_string();
-                s.client.density = DensityMode::Full;
+                s.client.density = DensityMode::Auto;
                 s.page = model::Page::Settings;
                 s.settings_tab = 5;
+            }),
+            ("dialog-save-preset", |s| {
+                dialog_scene(s);
+                ui::control_bar::open_save_modal(s, true);
+            }),
+            ("dialog-unsaved-changes", |s| {
+                dialog_scene(s);
+                s.pending_preset_action = Some(PendingPresetAction::StepPreset(1));
+            }),
+            ("dialog-preset-details", |s| {
+                dialog_scene(s);
+                let id = s.client.active_preset_id.clone();
+                s.open_preset_details(&id);
+            }),
+            ("dialog-update-dialog", |s| {
+                dialog_scene(s);
+                s.client.ext.app_info.update_available_version = "9.9.9".to_string();
+                s.update_modal_open = true;
+            }),
+            ("dialog-input-level", |s| {
+                dialog_scene(s);
+                s.input_levelling_modal_open = true;
+            }),
+            ("dialog-global-eq", |s| {
+                dialog_scene(s);
+                s.global_eq_open = true;
+            }),
+            ("dialog-blend-editor", |s| {
+                dialog_scene(s);
+                s.blend_editor_open = true;
+            }),
+            ("dialog-composite-editor", |s| {
+                dialog_scene(s);
+                ui::designers::open_composite_editor_for_active(s, "");
+            }),
+            ("dialog-layout-designer", |s| {
+                dialog_scene(s);
+                let node_type = s.client.active_preset.as_ref().and_then(|p| p.graph.find_node(&s.selected_node_id)).map(|n| n.node_type.clone());
+                ui::designers::open_layout_designer_for(s, &node_type.unwrap_or_default(), "", "", tr("common.layout"));
+            }),
+            ("dialog-effect-designer", |s| {
+                dialog_scene(s);
+                s.wasm_designer_open = true;
+            }),
+            ("dialog-layout-picker", |s| {
+                dialog_scene(s);
+                s.layout_picker_open = true;
+            }),
+            ("dialog-practice-eq", |s| {
+                dialog_scene(s);
+                s.practice_eq_modal_open = true;
+            }),
+            ("dialog-riff-capture", |s| {
+                dialog_scene(s);
+                s.jam_riff_capture_open = true;
+            }),
+            ("dialog-confirm", |s| {
+                dialog_scene(s);
+                s.ask_confirm(tr("app.clearLooper"), tr("app.clearAllRecordedLayersFrom"), tr("common.clear"), ConfirmAction::ClearLooper);
+            }),
+            ("dialog-sharing-sign-in", |s| {
+                dialog_scene(s);
+                s.ts_auth_modal_open = true;
+            }),
+            ("dialog-sharing-publish", |s| {
+                dialog_scene(s);
+                s.ts_publish_modal_open = true;
+            }),
+            ("dialog-sharing-pack", |s| {
+                dialog_scene(s);
+                s.ts_pack_modal_open = true;
+            }),
+            ("dialog-sharing-profile", |s| {
+                dialog_scene(s);
+                s.ts_profile_modal_open = true;
+            }),
+            ("dialog-sharing-item", |s| {
+                dialog_scene(s);
+                s.client.ext.community_item_detail = Some(model_ext::CommunityItem {
+                    id: "item".to_string(),
+                    kind: "preset".to_string(),
+                    title: tr("app.ambientCleanArpeggio").to_string(),
+                    description: tr("midi.mapAutomationSlotsToMidi").to_string(),
+                    creator_name: tr("common.user").to_string(),
+                    tags: ["clean", "edge", "ambient"].map(String::from).to_vec(),
+                    ..Default::default()
+                });
+            }),
+            ("dialog-command-palette", |s| {
+                dialog_scene(s);
+                s.command_palette_open = true;
             }),
         ],
     });

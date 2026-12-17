@@ -7,18 +7,32 @@ use crate::app_state::{AppState, DropdownItem, PendingPresetAction};
 use crate::model::{LevelReading, TelemetryState};
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
 use crate::ui_shared;
+use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::plots;
 use crate::ui::widgets::{
     ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, icon_rect_el, level_meter,
     mini_toggle_switch, record_anchor, rotary_knob_editable, segmented, skinned_button,
     toggle_switch, with_midi_learn,
 };
-use rune::{Align, Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, canvas, col, el, row, spacer, text, text_input};
+use rune::{Align, Color, Cursor, El, LineCap, Link, Path, ScrollSpec, Shape, Span, canvas, col, el, rich, row, spacer, text, text_input};
 use serde_json::json;
 
 /// Compact 40 px top bar (identical to `nq-ref-dark.png`: `<`, preset pill + heart + Factory badge, `>`, New, Edit, Save, Random, Share, More, CONTROLS).
 pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
-    let preset_pill = build_preset_pill(s, theme, 30.0);
+    // As the WebView's `@media (max-width: 540px)`: the preset has the first line to itself, with
+    // CONTROLS and the actions under it.
+    let strip = s.compact_strip_width();
+    let two_lines = s.viewport[0] <= 540.0;
+    let pill_beside = |controls_w: f32| strip - 2.0 * COMPACT_PAD - 7.0 * 33.0 - 5.0 - controls_w;
+    let controls_w = label_width(tr("app.controls")) + 20.0;
+    // CONTROLS is its icon where its label would leave the preset's name too little room.
+    let controls_icon = !two_lines && pill_beside(controls_w) < COMPACT_NAME_ROOM;
+    let pill_w = if two_lines {
+        strip - 2.0 * COMPACT_PAD - 2.0 * 33.0
+    } else {
+        pill_beside(if controls_icon { 28.0 } else { controls_w })
+    };
+    let preset_pill = build_preset_pill(s, theme, 30.0, pill_w >= COMPACT_BADGE_ROOM);
     let can_modify = s.client.active_preset.is_some();
     let is_factory = s
         .client
@@ -26,14 +40,8 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
         .is_some_and(|p| p.source == "factory")
         && !s.client.ext.feature_enabled("factoryPresetArchives");
 
-    let bar = row()
-        .w_full()
-        .min_h(42.0)
-        .px(8.0)
-        .py(5.0)
-        .gap(5.0)
-        .center_y()
-        .wrap()
+    let line = || row().w_full().gap(5.0).center_y();
+    let selector = line()
         .child(skinned_button(
             "top/prev",
             theme,
@@ -47,7 +55,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             false,
             |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
         ))
-        .child(preset_pill.grow(1.0).min_w(110.0))
+        .child(preset_pill.grow(1.0).min_w(0.0))
         .child(skinned_button(
             "top/next",
             theme,
@@ -60,7 +68,10 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             16.0,
             false,
             |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
-        ))
+        ));
+    let actions = row()
+        .gap(5.0)
+        .center_y()
         .child(record_anchor(
             skinned_button(
                 "top/new",
@@ -163,24 +174,31 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             )
             .help(tr("app.morePresetActions")),
             "anchor/tb-more",
-        ))
-        .child(skinned_button(
-            "top/controls",
-            theme,
-            &s.assets,
-            if s.controls_sheet_open { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(tr("app.controls")),
-            None,
-            28.0,
-            12.0,
-            false,
-            |s| {
-                let open = !s.controls_sheet_open;
-                s.close_all_popovers();
-                s.controls_sheet_open = open;
-            },
         ));
+    let controls = skinned_button(
+        "top/controls",
+        theme,
+        &s.assets,
+        if s.controls_sheet_open { ButtonLook::Active } else { ButtonLook::Edged },
+        controls_icon.then_some("ui-sliders"),
+        (!controls_icon).then_some(tr("app.controls")),
+        controls_icon.then_some(28.0),
+        28.0,
+        14.0,
+        false,
+        |s| {
+            let open = !s.controls_sheet_open;
+            s.close_all_popovers();
+            s.controls_sheet_open = open;
+        },
+    )
+    .help(tr("app.controls"));
+    let bar = col().w_full().min_h(42.0).px(COMPACT_PAD).py(5.0).gap(4.0).justify_center();
+    let bar = if two_lines {
+        bar.child(selector).child(line().child(controls).child(spacer()).child(actions))
+    } else {
+        bar.child(line().child(selector.w(0.0).grow(1.0).min_w(0.0)).child(actions).child(controls))
+    };
 
     dressed(
         theme,
@@ -192,6 +210,63 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     )
     .w_full()
     .min_h(42.0)
+    .on_layout(|s: &mut AppState, r| {
+        let inset = s.viewport[0] - r[2];
+        if (s.compact_strip_inset - inset).abs() > 0.5 {
+            s.compact_strip_inset = inset;
+        }
+    })
+}
+
+/// Either side of the wide control bar, and between its three groups.
+const BAR_PAD: f32 = 14.0;
+const BAR_GAP: f32 = 12.0;
+/// Either side of the compact top bar.
+const COMPACT_PAD: f32 = 8.0;
+/// The preset's badges show in a pill this wide or wider: the name needs the room more.
+const COMPACT_BADGE_ROOM: f32 = 340.0;
+/// The least a pill beside a labelled CONTROLS is left with.
+const COMPACT_NAME_ROOM: f32 = 240.0;
+const BADGE_ROOM: f32 = 280.0;
+
+/// How the preset keys are drawn in the room between the two knob groups. A row wider than that
+/// would run under them, where no press reaches its ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PresetKeys {
+    /// SAVE and SAVE AS spelt out beside their icons.
+    labels: bool,
+    dividers: bool,
+    gap: f32,
+}
+
+impl PresetKeys {
+    /// The sizes of a key, and of one with a caret, with the labels and without.
+    const KEY: [f32; 2] = [30.0, 28.0];
+    const MENU: [f32; 2] = [46.0, 38.0];
+    const GAP: f32 = 6.0;
+
+    /// The fullest row that fits `room`: without the labels, then closer, then without dividers.
+    fn that_fit(room: f32, sharing: bool) -> Self {
+        // Edit, random, back, forward and share, and a divider between each group.
+        let share = if sharing { 1.0 } else { 0.0 };
+        let (plain, dividers) = (4.0 + share, 3.0 + share);
+        let spelt = 2.0 * (18.0 + 14.0 + 6.0) + label_width(tr_upper("common.save")) + label_width(tr_upper("common.saveAs"));
+        let gaps = plain + dividers + 3.0;
+        if 2.0 * Self::MENU[0] + plain * Self::KEY[0] + spelt + dividers + gaps * Self::GAP <= room {
+            return Self { labels: true, dividers: true, gap: Self::GAP };
+        }
+        let keys = 2.0 * Self::MENU[1] + (plain + 2.0) * Self::KEY[1];
+        let divided = (room - keys - dividers) / gaps;
+        if divided >= 3.0 {
+            return Self { labels: false, dividers: true, gap: divided.min(Self::GAP) };
+        }
+        Self { labels: false, dividers: false, gap: ((room - keys) / (gaps - dividers)).clamp(1.0, Self::GAP) }
+    }
+}
+
+/// No less than a key's label takes, so a row said to fit does.
+pub(super) fn label_width(label: &str) -> f32 {
+    label.chars().map(|c| if c.is_ascii() { 8.5 } else { 12.0 }).sum()
 }
 
 /// Wide collapsible Control Bar (`WideFrame.cpp`: input meter + IN / GATE / TRANSPOSE | preset toolbar + selector | EQ / DOUBLER / OUT + output meter & mute).
@@ -471,9 +546,19 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         },
     );
 
+    // The web UI's spacing (`.control-bar-group`): 1.6% of the window's width.
+    let cell_gap = (s.viewport[0] * 0.016).clamp(12.0, 20.0);
+    let measured = |side: usize| {
+        move |s: &mut AppState, r: [f32; 4]| {
+            if (s.control_bar_sides[side] - r[2]).abs() > 0.5 {
+                s.control_bar_sides[side] = r[2];
+            }
+        }
+    };
     let left_group = row()
         .center_y()
-        .gap(20.0)
+        .gap(cell_gap)
+        .on_layout(measured(0))
         .child(in_meter)
         .child(in_knob)
         .child(gate_cell)
@@ -482,7 +567,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     // Centre: Preset Toolbar over Preset Selector
     let can_back = s.client.preset_trail_pos > 0;
     let can_fwd = s.client.preset_trail_pos + 1 < s.client.preset_trail.len();
-    let vdiv = || el().w(1.0).h(24.0).fill(set_alpha(theme.text(), 0.12));
+    let sharing = s.client.ext.feature_enabled("toneSharing");
+    let room = s.viewport[0] - 2.0 * (BAR_PAD + BAR_GAP) - s.control_bar_sides[0] - s.control_bar_sides[1];
+    let keys = PresetKeys::that_fit(room, sharing);
+    let labelled = |label: &'static str| keys.labels.then_some(label);
+    let vdiv = || keys.dividers.then(|| el().w(1.0).h(24.0).fill(set_alpha(theme.text(), 0.12)));
 
     let is_factory = s
         .client
@@ -493,9 +582,9 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let save_disabled = s.client.active_preset.is_none() || is_factory;
     let toolbar = row()
         .center_y()
-        .gap(6.0)
+        .gap(keys.gap)
         .child(record_anchor(
-            tb_btn("tb/new", s, theme, Some("ui-new"), None, true, TbLook::Boxed(s.new_preset_menu_open), false, |s| {
+            tb_btn("tb/new", s, theme, Some("ui-new"), None, true, !keys.labels, TbLook::Boxed(s.new_preset_menu_open), false, |s| {
                 let open = !s.new_preset_menu_open;
                 s.close_all_popovers();
                 s.new_preset_menu_open = open;
@@ -504,7 +593,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             "anchor/tb-new",
         ))
         .child(
-            tb_btn("tb/edit", s, theme, Some("ui-edit"), None, false, TbLook::Boxed(false), save_disabled && !s.client.ext.composite_edit.active, |s| {
+            tb_btn("tb/edit", s, theme, Some("ui-edit"), None, false, !keys.labels, TbLook::Boxed(false), save_disabled && !s.client.ext.composite_edit.active, |s| {
                 if s.client.ext.composite_edit.active {
                     let cid = s.client.ext.composite_edit.composite_id.clone();
                     crate::ui::designers::open_composite_editor_for_active(s, &cid);
@@ -520,8 +609,9 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 s,
                 theme,
                 Some("ui-save"),
-                Some(tr_upper("common.save")),
+                labelled(tr_upper("common.save")),
                 false,
+                !keys.labels,
                 if (s.client.active_preset_dirty && !save_disabled) || (s.client.ext.composite_edit.active && s.client.ext.composite_edit.dirty) { TbLook::Unsaved } else { TbLook::Flat },
                 save_disabled && !s.client.ext.composite_edit.active,
                 |s| {
@@ -554,19 +644,19 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             .help(tr("common.savePreset2")),
         )
         .child(
-            tb_btn("tb/save-as", s, theme, Some("ui-save-as"), Some(tr_upper("common.saveAs")), false, TbLook::Boxed(false), s.client.active_preset.is_none(), |s| open_save_modal(s, true))
+            tb_btn("tb/save-as", s, theme, Some("ui-save-as"), labelled(tr_upper("common.saveAs")), false, !keys.labels, TbLook::Boxed(false), s.client.active_preset.is_none(), |s| open_save_modal(s, true))
                 .help(tr("app.saveAsANewPreset")),
         )
-        .child(vdiv())
+        .children(vdiv())
         .child(
-            tb_btn("tb/random", s, theme, Some("ui-random"), None, false, TbLook::Boxed(false), false, |s| {
+            tb_btn("tb/random", s, theme, Some("ui-random"), None, false, !keys.labels, TbLook::Boxed(false), false, |s| {
                 s.request_preset_action(PendingPresetAction::RandomPreset)
             })
             .help(tr("app.randomPreset")),
         )
-        .child(vdiv())
+        .children(vdiv())
         .child(
-            tb_btn("tb/back", s, theme, Some("ui-undo"), None, false, TbLook::Flat, !can_back, |s| {
+            tb_btn("tb/back", s, theme, Some("ui-undo"), None, false, !keys.labels, TbLook::Flat, !can_back, |s| {
                 if s.client.preset_trail_pos > 0 {
                     let target = s.client.preset_trail_pos - 1;
                     s.request_preset_action(PendingPresetAction::TrailNav(target));
@@ -575,7 +665,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             .help(tr("app.backToPreviousPreset")),
         )
         .child(
-            tb_btn("tb/fwd", s, theme, Some("ui-redo"), None, false, TbLook::Flat, !can_fwd, |s| {
+            tb_btn("tb/fwd", s, theme, Some("ui-redo"), None, false, !keys.labels, TbLook::Flat, !can_fwd, |s| {
                 if s.client.preset_trail_pos + 1 < s.client.preset_trail.len() {
                     let target = s.client.preset_trail_pos + 1;
                     s.request_preset_action(PendingPresetAction::TrailNav(target));
@@ -583,19 +673,17 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             })
             .help(tr("app.forwardToNextPreset")),
         )
-        .child(vdiv())
-        .child(if s.client.ext.feature_enabled("toneSharing") {
-            tb_btn("tb/publish", s, theme, Some("ui-share"), None, false, TbLook::Share, false, |s| {
+        .children(vdiv())
+        .children(sharing.then(|| {
+            tb_btn("tb/publish", s, theme, Some("ui-share"), None, false, !keys.labels, TbLook::Share, false, |s| {
                 s.close_all_popovers();
                 crate::ui::tones::open_publish_modal(s);
             })
             .help(tr("common.publishPreset"))
-        } else {
-            el()
-        })
-        .child(if s.client.ext.feature_enabled("toneSharing") { vdiv() } else { el() })
+        }))
+        .children(vdiv().filter(|_| sharing))
         .child(record_anchor(
-            tb_btn("tb/more", s, theme, Some("ui-more"), None, true, TbLook::Boxed(s.preset_extra_menu_open), false, |s| {
+            tb_btn("tb/more", s, theme, Some("ui-more"), None, true, !keys.labels, TbLook::Boxed(s.preset_extra_menu_open), false, |s| {
                 let open = !s.preset_extra_menu_open;
                 s.close_all_popovers();
                 s.preset_extra_menu_open = open;
@@ -625,7 +713,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             "preset.previous".to_string(),
             tr("common.previousPreset").to_string(),
         ))
-        .child(build_preset_pill(s, theme, 36.0).grow(1.0).min_w(180.0))
+        .child(build_preset_pill(s, theme, 36.0, room.min(620.0) - 68.0 >= BADGE_ROOM).grow(1.0).min_w(0.0))
         .child(with_midi_learn(
             skinned_button(
                 "sel/next",
@@ -646,7 +734,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
     let mut centre = col()
         .grow(1.0)
-        .min_w(320.0)
+        .min_w(280.0)
         .max_w(620.0)
         .items_center()
         .gap(6.0)
@@ -894,7 +982,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
     let right_group = row()
         .center_y()
-        .gap(20.0)
+        .gap(cell_gap)
+        .on_layout(measured(1))
         .child(eq_cell)
         .child(doubler_cell)
         .child(out_knob)
@@ -903,7 +992,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let bar_body = col()
         .w_full()
         .h(134.0)
-        .px(14.0)
+        .px(BAR_PAD)
         .pt(3.0)
         .pb(6.0)
         .child(row().w_full().child(fold_btn))
@@ -913,7 +1002,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 .grow(1.0)
                 .center_y()
                 .justify_between()
-                .gap(12.0)
+                .gap(BAR_GAP)
                 .child(left_group)
                 .child(centre)
                 .child(right_group),
@@ -932,7 +1021,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 }
 
 /// Skinned preset selector pill (using `presetDisplay` DisplaySkin — e.g., LCD screen in Studio 2003, warm amber glow in Studio 1973, sleek dark pill in Dark).
-pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32) -> El {
+pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> El {
     let title = s.client.preset_title();
     let pid = s.client.active_preset_id.clone();
     let fav = s.client.favorite_preset_ids.contains(&pid);
@@ -1024,7 +1113,7 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32) -> El {
 
     pill = pill.child(heart).child(name_el);
 
-    if !badge_text.is_empty() {
+    if badges && !badge_text.is_empty() {
         pill = pill.child(
             el().px(7.0)
                 .py(2.0)
@@ -1038,7 +1127,7 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32) -> El {
                 ),
         );
     }
-    if s.client.active_preset_dirty {
+    if badges && s.client.active_preset_dirty {
         pill = pill.child(
             el().px(6.0)
                 .py(2.0)
@@ -1070,7 +1159,7 @@ enum TbLook {
 
 /// A WebView preset-toolbar button (`preset-toolbar.css`): 30 px, an icon, an optional label and
 /// an optional menu chevron.
-fn tb_btn<F>(key: &str, s: &AppState, theme: &Theme, icon: Option<&str>, label: Option<&str>, chevron: bool, look: TbLook, disabled: bool, on_click: F) -> El
+fn tb_btn<F>(key: &str, s: &AppState, theme: &Theme, icon: Option<&str>, label: Option<&str>, chevron: bool, tight: bool, look: TbLook, disabled: bool, on_click: F) -> El
 where
     F: Fn(&mut AppState) + 'static,
 {
@@ -1081,13 +1170,14 @@ where
         TbLook::Unsaved => (set_alpha(theme.preset_unsaved_border(), 0.16), theme.preset_unsaved_border(), theme.preset_unsaved_ink()),
         TbLook::Share => (set_alpha(theme.accent(), 0.22), set_alpha(theme.accent(), 0.10), theme.text()),
     };
+    let (size, menu) = if tight { (PresetKeys::KEY[1], PresetKeys::MENU[1]) } else { (PresetKeys::KEY[0], PresetKeys::MENU[0]) };
     let mut b = row()
         .key(key)
         .role("button")
-        .h(30.0)
-        .min_w(30.0)
-        .px(if label.is_some() || chevron { 9.0 } else { 0.0 })
-        .gap(6.0)
+        .h(size)
+        .min_w(if chevron { menu } else { size })
+        .px(if label.is_some() { 9.0 } else { 0.0 })
+        .gap(if tight { 4.0 } else { 6.0 })
         .center()
         .radius(8.0)
         .fill(fill)
@@ -1145,10 +1235,12 @@ fn meter_readout(
 /// Compact Controls popover sheet (opened by the `CONTROLS` button in compact mode).
 pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
     let gc = &s.client.global_chain;
-    let card_w = 540.0_f32.min((s.viewport[0] - 24.0).max(300.0));
+    let card_w = s.fit_w(540.0);
     let card = col()
         .key("controls-sheet/card")
         .w(card_w)
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(14.0)
         .radius(12.0)
@@ -1183,7 +1275,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 .justify_around()
                 .center_y()
                 .gap(10.0)
-                .wrap()
+                .flex_wrap()
                 .child(
                     col()
                         .items_center()
@@ -1351,7 +1443,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .gap(8.0)
-                .wrap()
+                .flex_wrap()
                 .child(skinned_button("sheet/in-mode", theme, &s.assets, ButtonLook::Edged, None, Some(tr("app.inputMode")), None, 26.0, 10.5, false, |s| {
                     s.controls_sheet_open = false;
                     s.input_mode_flyout_open = true;
@@ -1404,7 +1496,12 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
         (tr("common.highMid2"), "eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 500.0, 8000.0, 2000.0, 1.0),
         (tr("common.high"), "eq.highGain", "eq.highFreq", "eq.highQ", 2000.0, 16000.0, 8000.0, 0.707),
     ];
+    let card_w = s.fit_w(900.0);
+    let narrow = s.is_narrow();
     let mut bands_row = row().w_full().justify_around().gap(10.0);
+    if card_w < 900.0 {
+        bands_row = bands_row.flex_wrap();
+    }
     for (idx, band) in gc.eq_bands.iter().enumerate() {
         let (lbl, gk, fk, qk, fmin, fmax, fdef, qdef) = specs[idx];
         let f_norm = ((band.freq_hz.max(fmin) / fmin).ln() / (fmax / fmin).ln()).clamp(0.0, 1.0) as f32;
@@ -1527,12 +1624,14 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
             .child(head)
             .child(el().w_full().h(1.0).fill(theme.border()))
             .child(knobs);
-        bands_row = bands_row.child(band_col);
+        bands_row = bands_row.child(if narrow { band_col.w_full() } else { band_col });
     }
 
     let card = col()
         .key("geq/card")
-        .w(900.0_f32.min((s.viewport[0] - 24.0).max(320.0)))
+        .w(card_w)
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -1675,7 +1774,9 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
     };
     let card = col()
         .key("new-preset-menu/card")
-        .w(230.0)
+        .w(s.fit_w(230.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(6.0)
         .gap(2.0)
         .radius(8.0)
@@ -1736,7 +1837,9 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
 
     let mut card = col()
         .key("preset-extra/card")
-        .w(218.0)
+        .w(s.fit_w(218.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(6.0)
         .gap(2.0)
         .radius(8.0)
@@ -1991,7 +2094,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .fill(theme.input())
                     .border(1.0, theme.modal_border())
                     .child(
-                        text_input(&s.preset_new_folder_name, theme.ui_font(11.0, 400.0))
+                        text_input(&s.preset_new_folder_name, theme.ui_font(11.0, 400.0)).single_line()
                             .label(tr("common.newFolderName"))
                             .placeholder(tr("app.createNewFolder"), theme.modal_text_muted())
                             .color(theme.modal_text())
@@ -2093,7 +2196,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.save_preset_tags, theme.ui_font(11.0, 400.0))
+                    text_input(&s.save_preset_tags, theme.ui_font(11.0, 400.0)).single_line()
                         .label(tr("app.addCustomTag"))
                         .placeholder(tr("app.addCustomTagEnter"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -2157,7 +2260,9 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .child(
             col()
+                .w(0.0)
                 .grow(1.0)
+                .min_w(0.0)
                 .gap(2.0)
                 .child(text(tr_upper("presets.inputPeakLevel")).font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
                 .child(
@@ -2165,7 +2270,9 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .map(|p| format!("{p:.1} dBFS"))
                             .unwrap_or_else(|| "—".to_string())))]))
                     .font(theme.ui_font(11.0, 500.0))
-                    .color(theme.modal_text()),
+                    .color(theme.modal_text())
+                    .w_full()
+                    .wrap(),
                 ),
         )
         .child(skinned_button("sp/apply-peak", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.applyCurrent")), None, 24.0, 10.0, live_peak <= -80.0, move |s| {
@@ -2188,7 +2295,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .child(folder_section)
             .child(field(
                 tr_upper("common.presetName"),
-                text_input(&s.save_preset_name, theme.ui_font(12.0, 500.0))
+                text_input(&s.save_preset_name, theme.ui_font(12.0, 500.0)).single_line()
                     .label(tr("common.presetName"))
                     .placeholder(tr("app.enterPresetName"), theme.modal_text_muted())
                     .color(theme.modal_text())
@@ -2200,7 +2307,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ))
             .child(field(
                 tr_upper("common.category"),
-                text_input(&s.save_preset_category, theme.ui_font(12.0, 500.0))
+                text_input(&s.save_preset_category, theme.ui_font(12.0, 500.0)).single_line()
                     .label(tr("common.category"))
                     .placeholder("e.g. High Gain, Clean, Crunch, User…", theme.modal_text_muted())
                     .color(theme.modal_text())
@@ -2211,7 +2318,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ))
             .child(field(
                 tr_upper("common.description"),
-                text_input(&s.save_preset_desc, theme.ui_font(12.0, 400.0))
+                text_input(&s.save_preset_desc, theme.ui_font(12.0, 400.0)).single_line()
                     .label(tr("common.description"))
                     .placeholder(tr("app.optionalToneNotes"), theme.modal_text_muted())
                     .color(theme.modal_text())
@@ -2368,9 +2475,9 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("save-preset/card")
-        .w(540.0)
+        .w(s.fit_w(540.0))
         // A fixed height: its scroll body grows into it (with only max_h it collapses to 0).
-        .h((s.viewport[1] - 48.0).clamp(360.0, 720.0))
+        .h(s.fit_h((s.viewport[1] - 48.0).clamp(360.0, 720.0)))
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -2434,7 +2541,9 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("unsaved-modal/card")
-        .w(420.0)
+        .w(s.fit_w(420.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -2456,7 +2565,9 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             text(tr_args("app.hasUnsavedChangesDoYou", &[("presetName", &preset_name)]))
             .font(theme.ui_font(12.0, 400.0))
-            .color(theme.modal_text_secondary()),
+            .color(theme.modal_text_secondary())
+            .w_full()
+            .wrap(),
         )
         .child(
             row()
@@ -2520,7 +2631,7 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let tags: Vec<String> = hydrated.map(|p| p.tags.clone()).unwrap_or_default();
 
     let mut nodes_col = col().w_full().gap(4.0);
-    let mut scenes_row = row().w_full().gap(6.0).wrap();
+    let mut scenes_row = row().w_full().gap(6.0).flex_wrap();
     let mut missing_res: Vec<String> = Vec::new();
     let mut ref_resources: Vec<(String, String, bool)> = Vec::new(); // (type, name, missing)
     let mut active_scene_id_for_lvl = String::new();
@@ -2590,7 +2701,7 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .radius(5.0)
                     .fill(theme.modal_bg_raised())
                     .border(1.0, theme.modal_border())
-                    .child(text(dname).font(theme.ui_font(11.0, 600.0)).color(theme.modal_text()))
+                    .child(text(dname).font(theme.ui_font(11.0, 600.0)).color(theme.modal_text()).truncate())
                     .child(if !res_label.is_empty() {
                         text(res_label).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted()).truncate().grow(1.0).min_w(0.0)
                     } else {
@@ -2603,7 +2714,7 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
         nodes_col = nodes_col.child(text(tr("app.loadingPresetDetails")).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text_muted()));
     }
 
-    let mut folder_chips = row().w_full().gap(5.0).wrap();
+    let mut folder_chips = row().w_full().gap(5.0).flex_wrap();
     let pid_mv_all = pid.clone();
     folder_chips = folder_chips.child(skinned_button("pdet/mv/all", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.noFolder")), None, 22.0, 9.5, false, move |s| {
         s.proto.move_preset_to_folder(&pid_mv_all, "__all__");
@@ -2632,8 +2743,8 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let pid_fav = pid.clone();
     let mut card = col()
         .key("pdet/card")
-        .w(560.0)
-        .h((s.viewport[1] - 48.0).clamp(360.0, 720.0))
+        .w(s.fit_w(560.0))
+        .h(s.fit_h((s.viewport[1] - 48.0).clamp(360.0, 720.0)))
         .padding(18.0)
         .gap(10.0)
         .radius(12.0)
@@ -2676,7 +2787,7 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(text(tr_args("app.category", &[("category", &category), ("description", &(if !description.is_empty() { format!(" · {description}") } else { String::new() }))])).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_secondary()));
 
     if !tags.is_empty() {
-        let mut tr = row().w_full().gap(5.0).wrap();
+        let mut tr = row().w_full().gap(5.0).flex_wrap();
         for t in &tags {
             tr = tr.child(el().px(7.0).py(2.0).radius(10.0).fill(theme.accent_tint()).child(text(t.as_str()).font(theme.ui_font(9.5, 600.0)).color(theme.accent())));
         }
@@ -2808,10 +2919,8 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
     card = card
         .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(details_body))
         .child(
-            row()
-                .w_full()
+            fit_row(s, "pdet/actions", || row()
                 .gap(6.0)
-                .wrap()
                 .child(skinned_button("pdet/export", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some(tr("common.export")), None, 26.0, 10.5, false, move |s| {
                     s.proto.export_preset_archive(&[pid_exp.clone()], &title_exp);
                 }))
@@ -2843,10 +2952,10 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("pdet/audition", theme, &s.assets, ButtonLook::Edged, Some(if s.client.demo_playing { "ui-stop" } else { "ui-play" }), Some(if s.client.demo_playing { tr("app.stopDemo") } else { tr("app.demo") }), None, 26.0, 10.5, false, |s| {
                     s.proto.toggle_demo_play(&mut s.client);
                 }))
-                .child(skinned_button("pdet/load", theme, &s.assets, ButtonLook::Primary, None, Some(tr("common.loadPreset")), None, 26.0, 10.5, false, move |s| {
+                .child(skinned_button("pdet/load", theme, &s.assets, ButtonLook::Primary, narrow_icon("ui-check"), Some(tr("common.loadPreset")), None, 26.0, 10.5, false, move |s| {
                     s.preset_details_id = None;
                     s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
-                })),
+                }))),
         );
 
     el().key("pdet/backdrop")
@@ -2881,77 +2990,43 @@ fn is_newer_semver(current: &str, candidate: &str) -> bool {
     }
 }
 
-/// Renders a single markdown inline line supporting `**bold**`, `*italic*`, and `[label](url)`.
+/// A line of markdown as one wrapping text: `**bold**`, `*italic*` and `[label](url)`.
 fn render_markdown_inline_row(line: &str, theme: &Theme, base_col: Color) -> El {
-    let mut out = row().w_full().gap(0.0).center_y().wrap();
-    let bytes = line.as_bytes();
-    let mut i = 0usize;
-    let mut plain = String::new();
-    let flush_plain = |out: El, buf: &mut String| -> El {
-        if buf.is_empty() {
-            return out;
-        }
-        let s = std::mem::take(buf);
-        out.child(text(s).font(theme.ui_font(11.0, 400.0)).color(base_col))
-    };
-    while i < bytes.len() {
-        if line[i..].starts_with("**") {
-            if let Some(end) = line[i + 2..].find("**") {
-                out = flush_plain(out, &mut plain);
-                let bold_txt = &line[i + 2..i + 2 + end];
-                out = out.child(text(bold_txt.to_string()).font(theme.ui_font(11.0, 700.0)).color(theme.modal_text()));
-                i += 2 + end + 2;
-                continue;
+    let mut shown = String::new();
+    let mut spans = Vec::new();
+    let mut links = Vec::new();
+    let mut rest = line;
+    while let Some(ch) = rest.chars().next() {
+        let from = shown.len();
+        if let Some((bold, after)) = rest.strip_prefix("**").and_then(|r| r.split_once("**")) {
+            shown.push_str(bold);
+            spans.push(Span::new(from, shown.len()).weight(700.0).color(theme.modal_text()));
+            rest = after;
+        } else if let Some((italic, after)) = rest.strip_prefix('*').and_then(|r| r.split_once('*')).filter(|(t, _)| !t.is_empty()) {
+            shown.push_str(italic);
+            spans.push(Span::new(from, shown.len()).italic().color(theme.modal_text_secondary()));
+            rest = after;
+        } else if let Some((label, (href, after))) =
+            rest.strip_prefix('[').and_then(|r| r.split_once("](")).and_then(|(label, r)| Some((label, r.split_once(')')?)))
+        {
+            shown.push_str(label);
+            let safe = is_safe_http_url(href);
+            spans.push(Span::new(from, shown.len()).weight(600.0).color(if safe { theme.accent() } else { base_col }));
+            if safe {
+                links.push(Link::new(from..shown.len(), href.trim()).help(href.trim()));
             }
+            rest = after;
+        } else {
+            shown.push(ch);
+            rest = &rest[ch.len_utf8()..];
         }
-        if bytes[i] == b'*' && !line[i..].starts_with("**") {
-            if let Some(end) = line[i + 1..].find('*') {
-                if end > 0 {
-                    out = flush_plain(out, &mut plain);
-                    let it_txt = &line[i + 1..i + 1 + end];
-                    out = out.child(
-                        text(it_txt.to_string())
-                            .font(theme.ui_font(11.0, 500.0))
-                            .color(theme.modal_text_secondary()),
-                    );
-                    i += 1 + end + 1;
-                    continue;
-                }
-            }
-        }
-        if bytes[i] == b'[' {
-            if let Some(mid) = line[i + 1..].find("](") {
-                let after = i + 1 + mid + 2;
-                if let Some(close) = line[after..].find(')') {
-                    let lbl = &line[i + 1..i + 1 + mid];
-                    let href = line[after..after + close].trim().to_string();
-                    out = flush_plain(out, &mut plain);
-                    if is_safe_http_url(&href) {
-                        let href_click = href.clone();
-                        out = out.child(
-                            el().px(2.0)
-                                .radius(3.0)
-                                .hover_fill(set_alpha(theme.accent(), 0.14))
-                                .cursor(Cursor::Pointer)
-                                .help(href)
-                                .on_press(move |s: &mut AppState| {
-                                    s.proto.open_url(&href_click);
-                                })
-                                .child(text(lbl.to_string()).font(theme.ui_font(11.0, 600.0)).color(theme.accent())),
-                        );
-                    } else {
-                        out = out.child(text(lbl.to_string()).font(theme.ui_font(11.0, 600.0)).color(base_col));
-                    }
-                    i = after + close + 1;
-                    continue;
-                }
-            }
-        }
-        let ch = line[i..].chars().next().unwrap();
-        plain.push(ch);
-        i += ch.len_utf8();
     }
-    flush_plain(out, &mut plain)
+    let line = rich(shown, spans)
+        .font(theme.ui_font(11.0, 400.0))
+        .color(base_col)
+        .w_full()
+        .on_link(|s: &mut AppState, href, _tx| s.proto.open_url(href));
+    links.into_iter().fold(line, El::link)
 }
 
 /// Update Available Modal (`update-modal.html`).
@@ -2965,8 +3040,8 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let is_newer = is_newer_semver(&ai.version, &ai.update_available_version);
     let card = col()
         .key("upd-modal/card")
-        .w(480.0)
-        .max_h((s.viewport[1] - 64.0).max(300.0))
+        .w(s.fit_w(480.0))
+        .max_h(s.fit_h((s.viewport[1] - 64.0).max(300.0)))
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -2986,9 +3061,12 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         tr_args("app.soundshedGuitarVUpTo", &[("version", &ai.version)])
                     })
                     .font(theme.title_font(15.0))
-                    .color(theme.modal_text()),
+                    .color(theme.modal_text())
+                    .w(0.0)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .wrap(),
                 )
-                .child(spacer())
                 .child(skinned_button("upd/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
                     s.update_modal_open = false;
                 })),
@@ -3139,7 +3217,9 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 
     let mut card = col()
         .key("imode/card")
-        .w(316.0)
+        .w(s.fit_w(316.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(10.0)
         .gap(6.0)
         .radius(10.0)
@@ -3202,7 +3282,9 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("imode-hint/card")
-        .w(258.0)
+        .w(s.fit_w(258.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(10.0)
         .gap(8.0)
         .radius(10.0)
@@ -3370,7 +3452,9 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 
     let mut card = col()
         .key("il/card")
-        .w(340.0)
+        .w(s.fit_w(340.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(12.0)
         .gap(10.0)
         .radius(10.0)
@@ -3645,7 +3729,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
                         .child(
-                            text_input(&s.pickup_guitar_name, theme.ui_font(10.5, 400.0))
+                            text_input(&s.pickup_guitar_name, theme.ui_font(10.5, 400.0)).single_line()
                                 .label(tr("app.guitarName"))
                                 .placeholder(tr("pickup.guitarNameEGMy"), theme.modal_text_muted())
                                 .color(theme.modal_text())
@@ -3709,7 +3793,9 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let il = &s.client.ext.input_levelling;
     let card = col()
         .key("il-mod/card")
-        .w(440.0)
+        .w(s.fit_w(440.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -3728,7 +3814,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     s.proto.send("stopInputLevellingTraining", json!({}));
                 })),
         )
-        .child(text(tr("app.strumHardOpenChordsOn")).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_secondary()))
+        .child(text(tr("app.strumHardOpenChordsOn")).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_secondary()).w_full().wrap())
         .child(
             row()
                 .w_full()
@@ -3753,7 +3839,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.input_levelling_name, theme.ui_font(12.0, 500.0))
+                    text_input(&s.input_levelling_name, theme.ui_font(12.0, 500.0)).single_line()
                         .label(tr("app.guitarProfileName"))
                         .placeholder(tr("app.profileNameEGStrat"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -3772,7 +3858,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.input_levelling_desc, theme.ui_font(11.5, 400.0))
+                    text_input(&s.input_levelling_desc, theme.ui_font(11.5, 400.0)).single_line()
                         .label(tr("app.profileDescription"))
                         .placeholder(tr("app.optionalNotesEGInterface"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -3782,15 +3868,14 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
         )
         .child(
-            row()
-                .w_full()
+            fit_row(s, "ilm/foot", || row()
                 .justify_end()
                 .gap(8.0)
                 .child(skinned_button("ilm/cancel", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.cancel")), None, 28.0, 11.5, false, |s| {
                     s.input_levelling_modal_open = false;
                     s.proto.send("stopInputLevellingTraining", json!({}));
                 }))
-                .child(skinned_button("ilm/reset", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.resetPeakHold")), None, 28.0, 11.5, false, |s| {
+                .child(skinned_button("ilm/reset", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-refresh"), Some(tr("common.resetPeakHold")), None, 28.0, 11.5, false, |s| {
                     s.proto.send("resetInputLevellingTraining", json!({}));
                 }))
                 .child(skinned_button(
@@ -3814,7 +3899,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         s.proto.send("stopInputLevellingTraining", json!({}));
                         s.input_levelling_modal_open = false;
                     },
-                )),
+                ))),
         );
 
     el().key("il-mod/backdrop")
@@ -3835,7 +3920,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let gc = &s.client.global_chain;
     let gl = &s.client.ext.gate_learn;
     let listening = gl.state == "listening" && gl.scope == "global";
-    let meter_w = 312.0_f32;
+    let meter_w = s.fit_w(340.0) - 28.0;
     let min_db = -80.0_f64;
     let max_db = 0.0_f64;
     let db_to_x = |db: f64| -> f32 {
@@ -3909,7 +3994,9 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("gate-fly/card")
-        .w(340.0)
+        .w(s.fit_w(340.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(14.0)
         .gap(10.0)
         .radius(10.0)
@@ -4438,7 +4525,9 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("out-stat/card")
-        .w(356.0)
+        .w(s.fit_w(356.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(14.0)
         .gap(10.0)
         .radius(10.0)
@@ -4461,7 +4550,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         )
         .child(tiles_grid);
 
-    let x = (s.viewport[0] - 372.0).max(16.0);
+    let x = (s.viewport[0] - 372.0).max(8.0);
     let (ax, ay) = anchored_popover_pos(s, "anchor/out-status", 360.0, 320.0, false, x, 152.0);
     el().key("out-stat/backdrop")
         .absolute(0.0, 0.0)
@@ -4485,4 +4574,38 @@ fn metric_tile(label: &str, value: &str, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .child(text(label).font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
         .child(text(value).font(theme.ui_font(12.0, 700.0)).color(theme.modal_text()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a row drawn as `keys` says takes, its labels at their estimate.
+    fn row_width(keys: PresetKeys, sharing: bool) -> f32 {
+        let share = if sharing { 1.0 } else { 0.0 };
+        let size = if keys.labels { 0 } else { 1 };
+        let (plain, dividers) = (4.0 + share, if keys.dividers { 3.0 + share } else { 0.0 });
+        let saves = if keys.labels {
+            76.0 + label_width(tr_upper("common.save")) + label_width(tr_upper("common.saveAs"))
+        } else {
+            2.0 * PresetKeys::KEY[1]
+        };
+        2.0 * PresetKeys::MENU[size] + plain * PresetKeys::KEY[size] + saves + dividers + (plain + dividers + 3.0) * keys.gap
+    }
+
+    #[test]
+    fn the_preset_keys_fit_the_room_between_the_knobs() {
+        for sharing in [false, true] {
+            for room in 285..700 {
+                let keys = PresetKeys::that_fit(room as f32, sharing);
+                assert!(row_width(keys, sharing) <= room as f32 + 0.1, "{room}: {keys:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_labels_go_first_and_then_the_dividers() {
+        let shown = [600.0, 400.0, 290.0].map(|room| PresetKeys::that_fit(room, true)).map(|k| (k.labels, k.dividers));
+        assert_eq!(shown, [(true, true), (false, true), (false, false)]);
+    }
 }

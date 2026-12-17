@@ -1,8 +1,10 @@
 pub mod chain;
+mod chain_strip;
 pub mod control_bar;
 pub mod custom_effects;
 pub mod designers;
 pub mod effect_panel;
+pub mod fit_row;
 pub mod footer;
 pub mod jam;
 pub mod layout_view;
@@ -10,6 +12,7 @@ pub mod plots;
 pub mod setlist;
 pub mod settings;
 pub mod shell;
+pub mod side_menu;
 pub mod tones;
 pub mod tones_t3k;
 pub mod tools_modals;

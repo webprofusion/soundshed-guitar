@@ -104,7 +104,8 @@ would avoid that.
 
 **Nano Q while playing.** It paints 46 times a second and covers 11.6 windows' worth of area each second.
 The moving light on the signal cables is part of that. Rune redraws about 21 times a second and only
-tints the cables, so some of its advantage is that it draws less.
+tints the cables, so some of its advantage is that it draws less. (Since 2026-12-17 Rune runs the same
+light along its cables, so every "audio playing" figure for Rune here is from before that.)
 
 ## After the host fix
 

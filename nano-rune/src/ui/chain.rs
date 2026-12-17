@@ -4,7 +4,7 @@ use crate::name_order::compare_names;
 use crate::i18n::{tr, tr_args, tr_upper, tr_text};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu};
-use crate::chain_layout::{ChainBranch, ChainItem, build_chain_layout};
+use crate::chain_layout::{ChainItem, build_chain_layout};
 use crate::layouts::{parse_preference_rules, resolve_layout_for_node};
 use crate::model::*;
 use crate::model_ext::{
@@ -13,14 +13,16 @@ use crate::model_ext::{
 };
 use crate::protocol_ext::fx_item_key;
 use crate::theme::{
-    Theme, apply_control_box, argb, backdrop_layers, branch_colour, color_to_argb,
+    Theme, apply_control_box, argb, backdrop_layers, color_to_argb,
     node_class_accent, saturate, set_alpha,
 };
+use crate::ui::chain_strip::{Piece, build_strip};
+use crate::ui::side_menu::tab_strip;
 use crate::ui::widgets::{
     ButtonLook, dressed, dropdown, icon_el, record_anchor, rotary_knob_editable, skinned_button,
 };
 use rune::{
-    Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, SurfaceFit, canvas, canvas_live, col, el, row, spacer,
+    Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer,
     text, text_input,
 };
 use serde_json::json;
@@ -33,8 +35,8 @@ struct SceneDrag {
 }
 
 #[derive(Clone, Debug)]
-struct ChainNodeDrag {
-    node_id: String,
+pub(super) struct ChainNodeDrag {
+    pub(super) node_id: String,
     visual_index: usize,
 }
 
@@ -87,11 +89,30 @@ fn node_visual_order(preset: &Preset) -> Vec<String> {
     out
 }
 
-const PLAIN_CARD_H: f32 = 72.0;
+pub(super) const PLAIN_CARD_H: f32 = 72.0;
 const THUMB_CARD_H: f32 = 86.0;
-const ROW_H: f32 = 94.0;
-const CONNECTOR_W: f32 = 36.0;
-const ICON_CARD_SZ: f32 = 42.0;
+/// How far a card's artwork stands over its top edge.
+const THUMB_OVERHANG: f32 = 5.0;
+pub(super) const ICON_CARD_SZ: f32 = 42.0;
+
+const SCENE_BAR_H: f32 = 32.0;
+const COMPOSITE_BANNER_H: f32 = 34.0;
+const MULTI_RIG_TABS_H: f32 = 28.0;
+/// A compact stage shorter than this shows the chain as tiles.
+const SHORT_STAGE: f32 = 480.0;
+
+/// The tallest the chain's stage may grow to show its lines, so the editor under it keeps its room.
+fn stage_height_cap(s: &AppState) -> f32 {
+    let height = s.viewport[1];
+    let cap = if s.is_wide() { (height * 0.5).min(height - 370.0) } else { compact_stage_height(s) * 0.45 };
+    cap.max(138.0)
+}
+
+/// A compact window's height, less its header and tab bar.
+fn compact_stage_height(s: &AppState) -> f32 {
+    let portrait = s.viewport[1] >= s.viewport[0];
+    s.viewport[1] - if portrait { 120.0 } else { 82.0 }
+}
 
 pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
     if s.chain_collapsed && !full_height {
@@ -130,18 +151,26 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
     } else {
         build_scene_bar(s, theme)
     };
-    let compact_short_auto = !full_height
-        && !s.is_wide()
-        && s.viewport[1] < 660.0
-        && !s.selected_node_id.is_empty()
-        && s.chain_area_height <= 150.5;
-    let icons_mode = s.chain_icons_mode || compact_short_auto;
     let multi_rig_on = s.client.ext.feature_enabled("multiRig") && !in_composite_edit;
     let multi_rig_tabs = if multi_rig_on { build_multi_rig_tabs(s, theme) } else { None };
-    let (chain_body, chain_rows) = if multi_rig_on && s.chain_mixer_view && s.client.ext.mixer.active_preset_ids.len() >= 2 {
-        (build_multi_rig_mixer_view(s, theme), 1)
+    let bars = if in_composite_edit { COMPOSITE_BANNER_H } else { SCENE_BAR_H }
+        + if multi_rig_tabs.is_some() { MULTI_RIG_TABS_H } else { 0.0 };
+    let cap = stage_height_cap(s);
+    let mixer_view = multi_rig_on && s.chain_mixer_view && s.client.ext.mixer.active_preset_ids.len() >= 2;
+    let mut icons_mode = s.chain_icons_mode;
+    let (chain_body, chain_h) = if mixer_view {
+        (build_multi_rig_mixer_view(s, theme), 0.0)
     } else {
-        build_chain_rows(s, theme, icons_mode)
+        // A compact split shows tiles where cards would crowd out the editor, unless the user has
+        // picked the size.
+        let may_shrink = !full_height && !s.is_wide() && !s.chain_size_chosen;
+        icons_mode |= may_shrink && compact_stage_height(s) < SHORT_STAGE;
+        let mut strip = build_strip(s, theme, icons_mode);
+        if may_shrink && !icons_mode && strip.h + bars > cap {
+            icons_mode = true;
+            strip = build_strip(s, theme, true);
+        }
+        (strip.el, strip.h)
     };
 
     // Floating circular '+' button at bottom-right of chain stage: opens Add FX / Add Scene menu
@@ -240,13 +269,10 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
 
     if full_height {
         box_el = box_el.grow(1.0).min_h(0.0);
-    } else if icons_mode {
-        box_el = box_el.h(92.0);
     } else {
-        let cap = (s.viewport[1] * 0.42).clamp(160.0, 320.0);
-        // A wrapped chain (a narrow window) needs room for each extra row of nodes.
-        let wanted = s.chain_area_height.max(150.0 + chain_rows.saturating_sub(1) as f32 * 96.0);
-        let h = wanted.clamp(138.0, cap);
+        let wanted = (chain_h + bars).max(if icons_mode { 0.0 } else { s.chain_area_height.max(150.0) });
+        let h = wanted.min(cap);
+        s.chain_shown.set((icons_mode, h));
         box_el = box_el.h(h);
     }
     box_el
@@ -339,7 +365,7 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
             if is_renaming {
                 chip = chip
                     .child(
-                        text_input(&s.scene_rename_edit, theme.ui_font(11.0, 600.0))
+                        text_input(&s.scene_rename_edit, theme.ui_font(11.0, 600.0)).single_line()
                             .label(tr("effects.sceneName"))
                             .color(theme.text())
                             .w(88.0)
@@ -535,440 +561,15 @@ fn build_composite_edit_banner(s: &AppState, theme: &Theme) -> El {
         }))
 }
 
-fn card_width_for(name: &str, detail: &str, icons_mode: bool) -> f32 {
-    if icons_mode {
-        return ICON_CARD_SZ;
-    }
+fn card_width_for(name: &str, detail: &str) -> f32 {
     let nc = name.chars().count() as f32;
     let dc = detail.chars().count() as f32;
     let wanted = (nc * 7.8).max(dc * 5.0).min(164.0) + 28.0;
     wanted.clamp(82.0, 192.0)
 }
 
-fn estimate_item_width(s: &AppState, item: &ChainItem, icons_mode: bool) -> f32 {
-    match item {
-        ChainItem::Node { node_id } => {
-            if icons_mode {
-                return ICON_CARD_SZ;
-            }
-            if node_id == INPUT_NODE_ID || node_id == OUTPUT_NODE_ID {
-                return 76.0;
-            }
-            if let Some(node) = s.client.active_preset.as_ref().and_then(|p| p.graph.find_node(node_id)) {
-                let name = s.client.node_display_name(node);
-                let sub = s.client.node_subtitle(node);
-                card_width_for(&name, &sub, false)
-            } else {
-                92.0
-            }
-        }
-        ChainItem::Parallel { branches, .. } => {
-            let max_branch_w = branches
-                .iter()
-                .map(|b| {
-                    let items_w: f32 = b.items.iter().map(|it| estimate_item_width(s, it, icons_mode)).sum();
-                    let cables_w = b.edges.len().max(1) as f32 * CONNECTOR_W;
-                    items_w + cables_w + 24.0
-                })
-                .fold(80.0_f32, f32::max);
-            // split card + split rail + box + join rail + join card
-            let end_w = if icons_mode { ICON_CARD_SZ } else { 82.0 };
-            end_w * 2.0 + 64.0 + max_branch_w
-        }
-    }
-}
-
-/// The chain's rows of nodes, and how many rows the chain wrapped onto.
-fn build_chain_rows(s: &AppState, theme: &Theme, icons_mode: bool) -> (El, usize) {
-    let Some(preset) = &s.client.active_preset else {
-        return (el().w_full().h_full(), 1);
-    };
-    let layout = build_chain_layout(&preset.graph);
-    let avail_w = if s.is_wide() {
-        (s.viewport[0] - 72.0).max(320.0)
-    } else {
-        (s.viewport[0] - 116.0).min(800.0).max(320.0)
-    };
-
-    // Group items + preceding edges into wrapped rows (with 36px elbow safety margin so rows never clip!)
-    let mut rows_spec: Vec<(Vec<(Option<GraphEdge>, ChainItem)>, f32)> = Vec::new();
-    let mut cur_row: Vec<(Option<GraphEdge>, ChainItem)> = Vec::new();
-    let mut cur_w = 0.0_f32;
-    let wrap_limit = (avail_w - 36.0).max(260.0);
-
-    for (idx, item) in layout.items.iter().enumerate() {
-        let edge = if idx > 0 {
-            layout.edges.get(idx - 1).cloned()
-        } else {
-            None
-        };
-        let item_w = estimate_item_width(s, item, icons_mode) + 4.0;
-        let seg_w = item_w + if edge.is_some() { CONNECTOR_W } else { 0.0 };
-
-        if s.chain_wrap && !cur_row.is_empty() && cur_w + seg_w > wrap_limit {
-            rows_spec.push((cur_row, cur_w));
-            cur_row = vec![(edge, item.clone())];
-            cur_w = seg_w;
-        } else {
-            cur_row.push((edge, item.clone()));
-            cur_w += seg_w;
-        }
-    }
-    if !cur_row.is_empty() {
-        rows_spec.push((cur_row, cur_w));
-    }
-
-    let cable_col = theme.cable_colour();
-    let row_count = rows_spec.len();
-    let max_row_w = rows_spec.iter().map(|(_, w)| *w).fold(0.0_f32, f32::max);
-    let fits_centered = max_row_w <= avail_w;
-    let mut stack = col()
-        .w_full()
-        .px(18.0)
-        .py(4.0)
-        .gap(0.0);
-    if fits_centered {
-        stack = stack.items_center();
-    } else {
-        stack = stack.items_start();
-    }
-
-    for (r_idx, (segments, row_w)) in rows_spec.into_iter().enumerate() {
-        let has_next_row = r_idx + 1 < row_count;
-        let has_prev_row = r_idx > 0;
-
-        let mut row_el = row().center_y().gap(0.0);
-
-        // If continuing from a wrapped previous row, render incoming left elbow
-        if has_prev_row {
-            row_el = row_el.child(build_wrap_left_in(cable_col, icons_mode));
-        }
-
-        for (seg_idx, (edge_opt, item)) in segments.into_iter().enumerate() {
-            if let Some(edge) = edge_opt {
-                // First segment of wrapped row still shows its cable with '+' insert dot!
-                row_el = row_el.child(build_connector(
-                    s,
-                    theme,
-                    &edge,
-                    cable_col,
-                    icons_mode,
-                    format!("edge/{r_idx}/{seg_idx}/{}->{}", edge.from, edge.to),
-                ));
-            }
-            row_el = row_el.child(build_chain_item(s, theme, &item, icons_mode));
-        }
-
-        // If wrapping to a next row, render outgoing right elbow
-        if has_next_row {
-            row_el = row_el.child(build_wrap_right_out(cable_col, icons_mode));
-        }
-
-        stack = stack.child(row_el);
-
-        // Return pipe running cleanly right-to-left between wrapped rows (matches nq-ref-dark.png!)
-        if has_next_row {
-            let span_w = (row_w + 32.0).min(avail_w).max(200.0);
-            stack = stack.child(build_wrap_return_bar(span_w, cable_col));
-        }
-    }
-
-    let body = if s.chain_wrap {
-        col().w_full().h_full().min_h(0.0).scroll(ScrollSpec::default()).child(stack)
-    } else {
-        row().w_full().h_full().min_w(0.0).scroll_x().center_y().child(stack)
-    };
-    (body, row_count)
-}
-
-fn build_wrap_right_out(cable_col: Color, icons_mode: bool) -> El {
-    let h = if icons_mode { ICON_CARD_SZ + 12.0 } else { ROW_H };
-    let w = 18.0;
-    let mid = h * 0.5;
-    let p = Path::new()
-        .move_to([0.0, mid])
-        .line_to([8.0, mid])
-        .quad_to([16.0, mid], [16.0, mid + 8.0])
-        .line_to([16.0, h]);
-    let sh = Shape::new().view_box(w, h).stroke_path(&p, 2.0, LineCap::Round, cable_col);
-    canvas(sh).size(w, h)
-}
-
-fn build_wrap_left_in(cable_col: Color, icons_mode: bool) -> El {
-    let h = if icons_mode { ICON_CARD_SZ + 12.0 } else { ROW_H };
-    let w = 18.0;
-    let mid = h * 0.5;
-    let p = Path::new()
-        .move_to([2.0, 0.0])
-        .line_to([2.0, mid - 8.0])
-        .quad_to([2.0, mid], [10.0, mid])
-        .line_to([w, mid]);
-    let sh = Shape::new().view_box(w, h).stroke_path(&p, 2.0, LineCap::Round, cable_col);
-    canvas(sh).size(w, h)
-}
-
-fn build_wrap_return_bar(width: f32, cable_col: Color) -> El {
-    let h = 18.0;
-    let p = Path::new()
-        .move_to([width - 2.0, 0.0])
-        .line_to([width - 2.0, 3.0])
-        .quad_to([width - 2.0, 9.0], [width - 10.0, 9.0])
-        .line_to([10.0, 9.0])
-        .quad_to([2.0, 9.0], [2.0, 15.0])
-        .line_to([2.0, h]);
-    let sh = Shape::new()
-        .view_box(width, h)
-        .stroke_path(&p, 2.0, LineCap::Round, cable_col);
-    canvas(sh).size(width, h)
-}
-
-/// 36 px cable connector with arrowhead and clickable `+` insert dot (matches nq-ref-dark.png).
-fn build_connector(
-    s: &AppState,
-    theme: &Theme,
-    edge: &GraphEdge,
-    cable_col: Color,
-    icons_mode: bool,
-    key: String,
-) -> El {
-    let w = if icons_mode { 26.0 } else { CONNECTOR_W };
-    let h = if icons_mode { ICON_CARD_SZ } else { PLAIN_CARD_H };
-    let mid = h * 0.5;
-
-    let is_drop_hover = s.drag_hover_target.as_deref() == Some(key.as_str());
-    // GPU-driven live signal-flow modulation: cables glow warm accent proportional to upstream RMS > -54 dBFS
-    let accent_col = theme.accent();
-    let upstream = edge.from.clone();
-    let arrow = Path::new()
-        .move_to([w - 6.0, mid - 4.0])
-        .line_to([w - 1.5, mid])
-        .line_to([w - 6.0, mid + 4.0]);
-    let cable = s.live_levels.shape(&key, &s.client.telemetry, move |t, sh| {
-        let upstream_rms = if upstream == INPUT_NODE_ID {
-            t.input.rms_db
-        } else {
-            t.nodes.get(&upstream).map(|r| r.rms_db).unwrap_or(-120.0)
-        };
-        let flow_energy = (((upstream_rms + 54.0) / 48.0).clamp(0.0, 1.0)) as f32;
-        let (draw_col, stroke_w) = if is_drop_hover {
-            (accent_col, 3.0)
-        } else if flow_energy > 0.04 {
-            (
-                crate::theme::mix(cable_col, accent_col, (flow_energy * 0.85).clamp(0.0, 0.85)),
-                1.8 + flow_energy * 1.1,
-            )
-        } else {
-            (cable_col, 1.8)
-        };
-        sh.view_box(w, h)
-            .line([0.0, mid], [w - 2.0, mid], stroke_w, LineCap::Butt, draw_col)
-            .stroke_path(&arrow, stroke_w, LineCap::Round, draw_col)
-    });
-
-    let edge_clone = edge.clone();
-    let edge_accept = edge.clone();
-    let edge_drop = edge.clone();
-    let hover_key = key.clone();
-    let plus_dot = el()
-        .key(format!("{key}/plus"))
-        .size(16.0, 16.0)
-        .radius(8.0)
-        .center()
-        .absolute((w - 16.0) * 0.5 - 2.0, mid - 8.0)
-        .fill(if is_drop_hover { theme.accent() } else { theme.bar() })
-        .border(1.0, if is_drop_hover { theme.accent() } else { set_alpha(cable_col, 0.65) })
-        .hover_fill(theme.accent())
-        .hover_border(theme.accent())
-        .cursor(Cursor::Pointer)
-        .help(tr("effects.clickToInsertEffectRight"))
-        .on_press(move |s: &mut AppState| {
-            s.close_all_popovers();
-            s.effect_picker = Some(PickerTarget::InsertOnEdge(edge_clone.clone()));
-        })
-        .on_secondary_press({
-            let edge_sp = edge.clone();
-            move |s: &mut AppState, _ev, _tx| {
-                s.proto.split_edge(&edge_sp);
-            }
-        })
-        .child(icon_el(
-            &s.assets,
-            "ui-plus",
-            9.0,
-            if is_drop_hover { theme.on_accent() } else { theme.text_secondary() },
-        ));
-
-    let mut conn = el()
-        .key(key)
-        .size(w, h)
-        .accepts_payload(move |_s: &AppState, payload| {
-            payload
-                .downcast_ref::<ChainNodeDrag>()
-                .is_some_and(|d| d.node_id != edge_accept.from && d.node_id != edge_accept.to)
-        })
-        .on_payload_hover(move |s: &mut AppState, hover, _tx| {
-            if hover.left() {
-                if s.drag_hover_target.as_deref() == Some(hover_key.as_str()) {
-                    s.drag_hover_target = None;
-                }
-            } else {
-                s.drag_hover_target = Some(hover_key.clone());
-            }
-        })
-        .on_payload_drop_as::<AppState, ChainNodeDrag>(move |s, drag, _pt, _tx| {
-            s.dragging_node_id = None;
-            s.drag_hover_target = None;
-            s.proto.reorder_node_to_edge(&mut s.client, &drag.node_id, &edge_drop);
-        })
-        .child(canvas_live(&cable).size(w, h))
-        .child(plus_dot);
-
-    if is_drop_hover {
-        conn = conn.child(
-            el().w(3.0)
-                .h(h * 0.72)
-                .radius(1.5)
-                .absolute((w - 3.0) * 0.5 - 2.0, h * 0.14)
-                .fill(theme.accent()),
-        );
-    }
-    conn
-}
-
-fn build_chain_item(s: &AppState, theme: &Theme, item: &ChainItem, icons_mode: bool) -> El {
-    match item {
-        ChainItem::Node { node_id } => build_node_card(s, theme, node_id, icons_mode),
-        ChainItem::Parallel {
-            split_node_id,
-            join_node_id,
-            branches,
-            ..
-        } => build_parallel_block(s, theme, split_node_id, join_node_id, branches, icons_mode),
-    }
-}
-
-fn build_parallel_block(
-    s: &AppState,
-    theme: &Theme,
-    split_id: &str,
-    join_id: &str,
-    branches: &[ChainBranch],
-    icons_mode: bool,
-) -> El {
-    let mut branch_col = col().gap(8.0).padding(6.0);
-    for (b_idx, branch) in branches.iter().enumerate() {
-        let bcol = branch_colour(b_idx);
-        let branch_key = format!("branch/{split_id}/{b_idx}");
-        let is_branch_hover = s.drag_hover_target.as_deref() == Some(branch_key.as_str());
-        let drop_edge = branch.edges.last().or_else(|| branch.edges.first()).cloned();
-        let mut brow = row()
-            .key(branch_key.clone())
-            .px(8.0)
-            .py(4.0)
-            .min_w(72.0)
-            .center_y()
-            .radius(8.0)
-            .fill(set_alpha(if is_branch_hover { theme.accent() } else { bcol }, if is_branch_hover { 0.2 } else { 0.08 }))
-            .border(
-                if is_branch_hover { 1.5 } else { 1.0 },
-                if is_branch_hover { theme.accent() } else { set_alpha(bcol, 0.35) },
-            );
-
-        if let Some(edge) = drop_edge {
-            let e_acc = edge.clone();
-            let e_drop = edge;
-            let bkey = branch_key;
-            brow = brow
-                .accepts_payload(move |_s: &AppState, payload| {
-                    payload
-                        .downcast_ref::<ChainNodeDrag>()
-                        .is_some_and(|d| d.node_id != e_acc.from && d.node_id != e_acc.to)
-                })
-                .on_payload_hover(move |s: &mut AppState, hover, _tx| {
-                    if hover.left() {
-                        if s.drag_hover_target.as_deref() == Some(bkey.as_str()) {
-                            s.drag_hover_target = None;
-                        }
-                    } else {
-                        s.drag_hover_target = Some(bkey.clone());
-                    }
-                })
-                .on_payload_drop_as::<AppState, ChainNodeDrag>(move |s, drag, _pt, _tx| {
-                    s.dragging_node_id = None;
-                    s.drag_hover_target = None;
-                    s.proto.reorder_node_to_edge(&mut s.client, &drag.node_id, &e_drop);
-                });
-        }
-
-        for (idx, it) in branch.items.iter().enumerate() {
-            if let Some(edge) = branch.edges.get(idx) {
-                brow = brow.child(build_connector(
-                    s,
-                    theme,
-                    edge,
-                    bcol,
-                    icons_mode,
-                    format!("bedge/{split_id}/{b_idx}/{idx}"),
-                ));
-            }
-            brow = brow.child(build_chain_item(s, theme, it, icons_mode));
-        }
-        if let Some(last_edge) = branch.edges.last() {
-            if branch.items.is_empty() || branch.edges.len() > branch.items.len() {
-                brow = brow.child(build_connector(
-                    s,
-                    theme,
-                    last_edge,
-                    bcol,
-                    icons_mode,
-                    format!("bedge/{split_id}/{b_idx}/tail"),
-                ));
-            }
-        }
-        branch_col = branch_col.child(brow);
-    }
-
-    let branch_box = el()
-        .radius(10.0)
-        .border(1.0, set_alpha(theme.text_muted(), 0.45))
-        .border_dash(4.0, 4.0)
-        .child(branch_col);
-
-    // Fan-out and fan-in rails (32 px)
-    let branch_n = branches.len().max(2);
-    let rail_h = (branch_n as f32) * (if icons_mode { 56.0 } else { 96.0 });
-    let make_rail = |is_split: bool| {
-        let mut sh = Shape::new().view_box(24.0, rail_h);
-        let mid_y = rail_h * 0.5;
-        for i in 0..branch_n {
-            let y = rail_h * ((i as f32 + 0.5) / branch_n as f32);
-            let col = branch_colour(i);
-            let p = if is_split {
-                Path::new()
-                    .move_to([0.0, mid_y])
-                    .cubic_to([12.0, mid_y], [12.0, y], [24.0, y])
-            } else {
-                Path::new()
-                    .move_to([0.0, y])
-                    .cubic_to([12.0, y], [12.0, mid_y], [24.0, mid_y])
-            };
-            sh = sh.stroke_path(&p, 2.0, LineCap::Round, col);
-        }
-        canvas(sh).size(24.0, rail_h)
-    };
-
-    row()
-        .center_y()
-        .gap(0.0)
-        .child(build_node_card(s, theme, split_id, icons_mode))
-        .child(make_rail(true))
-        .child(branch_box)
-        .child(make_rail(false))
-        .child(build_node_card(s, theme, join_id, icons_mode))
-}
-
 /// Skinned signal chain node card (`NodeCard.h` + `NodeSkin` from `ThemeControls.generated.h`).
-fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool) -> El {
+pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool) -> Piece {
     let is_input = node_id == INPUT_NODE_ID;
     let is_output = node_id == OUTPUT_NODE_ID;
     let is_boundary = is_input || is_output;
@@ -1034,7 +635,7 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
     };
 
     // Equipment artwork thumbnail: prefer active custom layout thumbnailDataUrl over stock equipment art
-    let equip_img = if !is_boundary && !icons_mode {
+    let equip_img = if !is_boundary {
         node.and_then(|n| {
             let rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
             let disp = s.client.node_display_name(n);
@@ -1072,16 +673,16 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
     let is_drop_hover = s.drag_hover_target.as_deref() == Some(node_drop_key.as_str());
 
     // Telemetry LED state
-    let led_col = enabled.then(|| {
-        let (clip, on, idle) = (theme.error(), theme.success(), set_alpha(theme.text_muted(), 0.45));
+    let led = |name: &str, clip: Color, on: Color, idle: Color| {
         let id = node_id.to_string();
-        s.live_levels.color(&format!("led/{node_id}"), &s.client.telemetry, move |t| {
+        let scoped = format!("{}::{node_id}", s.client.active_preset_id);
+        s.live_levels.color(&format!("{name}/{node_id}"), &s.client.telemetry, move |t| {
             let reading = if is_input {
                 t.input
             } else if is_output {
                 t.output
             } else {
-                t.nodes.get(&id).copied().unwrap_or_default()
+                t.nodes.get(&scoped).or_else(|| t.nodes.get(&id)).copied().unwrap_or_default()
             };
             if reading.clipped {
                 clip
@@ -1091,6 +692,11 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
                 idle
             }
         })
+    };
+    let led_col = enabled.then(|| led("led", theme.error(), theme.success(), set_alpha(theme.text_muted(), 0.45)));
+    let led_glow = enabled.then(|| {
+        let lit = |colour| set_alpha(colour, 0.7);
+        led("led-glow", lit(theme.error()), lit(theme.success()), Color::TRANSPARENT)
     });
 
     let node_skin = if selected {
@@ -1130,7 +736,10 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
             .opacity(if is_being_dragged { 0.35 } else if enabled { 1.0 } else { 0.45 })
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| s.select_node(nid.clone()))
-            .child(icon_el(&s.assets, &icon_name, 19.0, accent));
+            .child(match &equip_img {
+                Some(px) => el().size(36.0, 36.0).radius(6.0).pixels_fit(px, SurfaceFit::Fit),
+                None => icon_el(&s.assets, &icon_name, 19.0, accent),
+            });
         if !is_protected {
             let drag_nid = node_id.to_string();
             let drag_lbl = title.clone();
@@ -1163,22 +772,24 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
                     apply_node_drop_on_node(s, &drag.node_id, drag.visual_index, &drop_nid, visual_index);
                 });
         }
-        if let Some(led) = &led_col {
+        if let (Some(led), Some(glow)) = (&led_col, &led_glow) {
             tile = tile.child(
                 el().size(5.0, 5.0)
                     .radius(2.5)
                     .fill(led.get())
                     .live_fill(led)
+                    .shadow(0.0, 6.0, glow.get())
+                    .live_shadow(glow)
                     .absolute(ICON_CARD_SZ - 9.0, ICON_CARD_SZ - 9.0),
             );
         }
-        return tile;
+        return Piece { el: tile, w: ICON_CARD_SZ, h: ICON_CARD_SZ };
     }
 
     let card_w = if is_boundary {
         76.0
     } else {
-        card_width_for(&title, &subtitle, false)
+        card_width_for(&title, &subtitle)
     };
     let has_thumb = equip_img.is_some();
     let card_h = if has_thumb { THUMB_CARD_H } else { PLAIN_CARD_H };
@@ -1221,6 +832,9 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
         .cursor(Cursor::Pointer);
 
     card = apply_control_box(card, &card_box, Some(10.0));
+    if !selected && !is_drop_hover && !missing && !node_skin.fixed_border {
+        card = card.hover_border(accent);
+    }
     for layer in backdrop_layers(node_bd, 10.0, |rel| s.assets.image(rel)) {
         card = card.child(layer);
     }
@@ -1242,7 +856,7 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
         let th = 32.0;
         card = card.child(
             el().size(tw, th)
-                .absolute((card_w - tw) * 0.5, -5.0)
+                .absolute((card_w - tw) * 0.5, -THUMB_OVERHANG)
                 .radius(5.0)
                 .shadow(3.0, 8.0, argb(0x77000000))
                 .pixels_fit(&px, SurfaceFit::Fit),
@@ -1296,12 +910,14 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
     }
 
     // Signal LED dot at bottom-right
-    if let Some(led) = &led_col {
+    if let (Some(led), Some(glow)) = (&led_col, &led_glow) {
         card = card.child(
             el().size(6.0, 6.0)
                 .radius(3.0)
                 .fill(led.get())
                 .live_fill(led)
+                .shadow(0.0, 6.0, glow.get())
+                .live_shadow(glow)
                 .absolute(card_w - 12.0, card_h - 12.0),
         );
     }
@@ -1476,8 +1092,9 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
             });
     }
 
-    // Wrapper centers the 72 px or 86 px card inside the 94 px row height so cables stay aligned
-    el().h(ROW_H).center_y().child(card)
+    // The artwork's overhang is counted at both ends, so the cables still meet the card's middle.
+    let h = if has_thumb { card_h + 2.0 * THUMB_OVERHANG } else { card_h };
+    Piece { el: card, w: card_w, h }
 }
 
 fn apply_node_drop_on_node(
@@ -1569,7 +1186,9 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
 
     let mut menu = col()
         .key("ctx-menu/card")
-        .w(200.0)
+        .w(s.fit_w(200.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(6.0)
         .gap(2.0)
         .radius(8.0)
@@ -2124,13 +1743,16 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     // Category sidebar
-    let mut cat_list = col().w(160.0).gap(3.0);
+    let narrow = s.is_narrow();
+    let mut cats: Vec<El> = Vec::new();
     let make_cat_row = |id: String, name: String, count: usize, dot_col: Color| {
         let active = s.picker_category == id;
         let id_click = id.clone();
-        row()
+        let name = text(name)
+            .font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 }))
+            .color(if active { theme.accent() } else { theme.modal_text() });
+        let cat = row()
             .key(format!("fxp/cat/{id}"))
-            .w_full()
             .h(28.0)
             .px(10.0)
             .gap(8.0)
@@ -2142,19 +1764,13 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| s.picker_category = id_click.clone())
             .child(el().size(7.0, 7.0).radius(3.5).fill(dot_col))
-            .child(
-                text(name)
-                    .font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 }))
-                    .color(if active { theme.accent() } else { theme.modal_text() })
-                    .truncate()
-                    .grow(1.0)
-                    .min_w(0.0),
-            )
+            .child(if narrow { name } else { name.truncate().grow(1.0).min_w(0.0) })
             .child(
                 text(format!("{count}"))
                     .font(theme.ui_font(10.0, 600.0))
                     .color(theme.modal_text_muted()),
-            )
+            );
+        if narrow { cat } else { cat.w_full() }
     };
 
     // Count favourites and recents across ALL allowed FX items (catalog, blends, custom WASM, composites)
@@ -2172,11 +1788,13 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
 
     let make_mark_row = |id: &'static str, name: &'static str, icon_name: &'static str, count: usize, icon_col: Color| {
         let active = s.picker_category == id;
-        row()
+        let name = text(name)
+            .font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 }))
+            .color(if active { theme.accent() } else { theme.modal_text() });
+        let cat = row()
             .key(format!("fxp/cat/{id}"))
             .role("tab")
             .focusable(true)
-            .w_full()
             .h(28.0)
             .px(10.0)
             .gap(8.0)
@@ -2188,31 +1806,20 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| s.picker_category = id.to_string())
             .child(icon_el(&s.assets, icon_name, 12.0, if active { theme.accent() } else { icon_col }))
-            .child(
-                text(name)
-                    .font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 }))
-                    .color(if active { theme.accent() } else { theme.modal_text() })
-                    .truncate()
-                    .grow(1.0)
-                    .min_w(0.0),
-            )
+            .child(if narrow { name } else { name.truncate().grow(1.0).min_w(0.0) })
             .child(
                 text(format!("{count}"))
                     .font(theme.ui_font(10.0, 600.0))
                     .color(theme.modal_text_muted()),
-            )
+            );
+        if narrow { cat } else { cat.w_full() }
     };
 
-    cat_list = cat_list
-        .child(make_mark_row("favorites", tr("common.favourites"), "ui-star-filled", fav_count, theme.warning()))
-        .child(make_mark_row("recent", tr("common.recent"), "ui-clock", rec_count, theme.modal_text_secondary()))
-        .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
-        .child(make_cat_row(
-            "all".to_string(),
-            tr("effects.allEffects").to_string(),
-            total_allowed,
-            theme.accent(),
-        ));
+    cats.push(make_mark_row("favorites", tr("common.favourites"), "ui-star-filled", fav_count, theme.warning()));
+    cats.push(make_mark_row("recent", tr("common.recent"), "ui-clock", rec_count, theme.modal_text_secondary()));
+    let rule = el().fill(theme.modal_border());
+    cats.push(if narrow { rule.w(1.0).h(16.0).mx(2.0) } else { rule.w_full().h(1.0).my(3.0) });
+    cats.push(make_cat_row("all".to_string(), tr("effects.allEffects").to_string(), total_allowed, theme.accent()));
     let mut emitted_cats: HashSet<String> = HashSet::new();
     for cat_id in &s.assets.presentation.category_order {
         if let Some(&cnt) = counts.get(cat_id) {
@@ -2226,7 +1833,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     .map(|c| tr_text(&c.name).to_string())
                     .unwrap_or_else(|| cat_id.clone());
                 let ccol = s.assets.presentation.category_colour(cat_id);
-                cat_list = cat_list.child(make_cat_row(cat_id.clone(), cname, cnt, ccol));
+                cats.push(make_cat_row(cat_id.clone(), cname, cnt, ccol));
             }
         }
     }
@@ -2240,7 +1847,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 .map(|c| tr_text(&c.name).to_string())
                 .unwrap_or_else(|| cat_id.clone());
             let ccol = s.assets.presentation.category_colour(cat_id);
-            cat_list = cat_list.child(make_cat_row(cat_id.clone(), cname, cnt, ccol));
+            cats.push(make_cat_row(cat_id.clone(), cname, cnt, ccol));
         }
     }
 
@@ -2374,7 +1981,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
             ),
         );
     }
-    let cols = 3;
+    let cols = if !narrow { 3 } else if s.viewport[0] >= 480.0 { 2 } else { 1 };
     let mut iter = cards.into_iter();
     loop {
         let mut r = row().w_full().gap(8.0);
@@ -2395,7 +2002,9 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let search_bar = row()
-        .w(240.0)
+        .w(0.0)
+        .grow(1.0)
+        .max_w(240.0)
         .h(28.0)
         .px(8.0)
         .gap(6.0)
@@ -2405,7 +2014,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .child(icon_el(&s.assets, "ui-search", 12.0, theme.modal_text_muted()))
         .child(
-            text_input(&s.picker_search, theme.ui_font(11.5, 400.0))
+            text_input(&s.picker_search, theme.ui_font(11.5, 400.0)).single_line()
                 .label(tr("effects.searchEffects"))
                 .placeholder(tr("common.searchEffects"), theme.modal_text_muted())
                 .color(theme.modal_text())
@@ -2421,10 +2030,16 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let panel_w = (s.viewport[0] - 80.0).clamp(560.0, 860.0);
     let panel_h = (s.viewport[1] - 110.0).clamp(360.0, 560.0);
 
+    // Beside the title a phone leaves no room to read what is typed.
+    let (head_search, own_search) = if narrow {
+        (None, Some(row().w_full().child(search_bar.max_w(f32::INFINITY))))
+    } else {
+        (Some(search_bar), None)
+    };
     let modal = col()
         .key("fxp/modal")
-        .w(panel_w)
-        .h(panel_h)
+        .w(s.fit_w(panel_w))
+        .h(s.fit_h(panel_h))
         .padding(16.0)
         .gap(12.0)
         .radius(12.0)
@@ -2439,7 +2054,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(10.0)
                 .child(text(heading).font(theme.title_font(14.5)).color(theme.modal_text()))
                 .child(spacer())
-                .child(search_bar)
+                .children(head_search)
                 .child(skinned_button(
                     "fxp/close",
                     theme,
@@ -2454,16 +2069,27 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     |s| s.effect_picker = None,
                 )),
         )
-        .child(
+        .children(own_search)
+        .child(if narrow {
+            let strip = tab_strip("fxp/cats", format!("fxp/cat/{}", s.picker_category), cats);
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .gap(8.0)
+                .child(strip)
+                .child(el().w_full().h(1.0).fill(theme.modal_border()))
+                .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(grid))
+        } else {
             row()
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
                 .gap(12.0)
-                .child(col().w(166.0).h_full().min_h(0.0).scroll(ScrollSpec::default()).child(cat_list))
+                .child(col().w(166.0).h_full().min_h(0.0).scroll(ScrollSpec::default()).child(col().w(160.0).gap(3.0).children(cats)))
                 .child(el().w(1.0).h_full().fill(theme.modal_border()))
-                .child(col().grow(1.0).min_w(0.0).h_full().min_h(0.0).scroll(ScrollSpec::default()).child(grid)),
-        );
+                .child(col().grow(1.0).min_w(0.0).h_full().min_h(0.0).scroll(ScrollSpec::default()).child(grid))
+        });
 
     el().key("fxp/backdrop")
         .absolute(0.0, 0.0)

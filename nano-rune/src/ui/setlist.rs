@@ -398,7 +398,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         }
 
         // Effect Assignment Bar for the selected pad (persisted per preset in performancePads.assignments)
-        let mut node_chips = row().gap(6.0).wrap().grow(1.0);
+        let mut node_chips = row().gap(6.0).flex_wrap().grow(1.0);
         for (nid, etype, nname, _) in &toggleable_nodes {
             let nid_c = nid.clone();
             let et_c = etype.clone();
@@ -567,7 +567,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                         .fill(theme.input())
                         .border(1.0, theme.accent())
                         .child(
-                            text_input(&s.setlist_bank_name_edit, theme.ui_font(12.0, 600.0))
+                            text_input(&s.setlist_bank_name_edit, theme.ui_font(12.0, 600.0)).single_line()
                                 .label(tr("setlist.bankName"))
                                 .color(theme.text())
                                 .grow(1.0)

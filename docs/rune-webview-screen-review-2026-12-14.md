@@ -77,6 +77,80 @@ Following the second pass, a full four-phase parity sweep closed almost every re
 | 3 | Jam (Practice, Riffs, Backing Tracks, Scales) | Rebuilt Practice Tool stems from 6 columns into 6 stacked horizontal rows with per-stem interactive waveforms, loop region, playhead, card-wrapped tabs and active Quick Mix highlight; auto-reopens `practiceTool.lastProjectId` on startup; collapsed Riff Library row buttons into `Play` + `Star`/`Used`/`Edit`/`More ▾` dropdown and `Export: Auto ▾`; added auto-loaded 4-column YouTube Backing Tracks thumbnail grid (removed Clear YT Key) and global floating WebView2-backed YouTube player (`RuneBridge.cpp` + `RuneUiEditor.cpp`); taller 256 px Scale Guide fretboard and `"Listen marks the whole neck"` option. |
 | 4 | Compact chain, FX Library, Output Status, MIDI, Settings | Compact icon-tile signal chain in short compact windows (`920×600`) so the effect panel stays visible; added `Composite Effects` category and user composites to FX Library; customisable Output Status flyout tiles persisted to `ui.outputStatus.items` with per-tile remove and `+ Add` dropdown; roomy `820×620` MIDI & Automation modal with underlined tabs, checkboxes, always-visible Channel and Bank Select dropdowns and slot table headers; segmented `Layout Density` control in Settings → User Interface and WebView's 6 Help Topic cards in Settings → Help. |
 
+## Signal chain review (2026-12-17)
+
+| Fault | Cause | Now |
+| --- | --- | --- |
+| The cable between wrapped lines came apart | It was three pieces, each placed on its own, that only met by chance | One path from the end of a line to the start of the next, drawn from the same measurements as the cards (`chain_strip.rs`) |
+| Lines started at different places, and broke at the wrong card | Each line was centred alone, and breaks used estimated card widths and a guessed window width | Every line starts at the same left edge and the block is centred; breaks use the built cards' sizes and the measured stage |
+| Extra lines were cut off | The stage grew by a fixed amount per line, whatever was on it | The stage fits its lines up to half the window (45% in a compact window), then scrolls |
+| A short branch's cable stopped before the mixer | Branch cables had one fixed length | The last cable runs to the end of the branch, with routes in and out of the splitter and mixer |
+| Cables only changed tint with the level | No signal-flow model | Cables and return cables light green, branch cables in their own colour, with pulses running along them. They light above -54 dB and go out 400 ms after the signal stops (`signal_flow.rs`, the WebView's rules) |
+
+The pulses stop when the signal does, so a quiet chain still draws no frames. While audio plays, Rune now
+draws at the display's rate instead of about 21 times a second: 1.0 ms of CPU a frame (median) for a 13-effect
+chain at 1280x820 in the headless run.
+
+A compact window shows tiles when cards would take more than their share of the height, until the user picks a
+size with the handle. This replaces the rule added in the third pass for windows under 660 px high.
+
+Checked with the `chain-split` and `chain-split-playing` scenes from 400x800 to 1920x1080, not inside the JUCE
+window.
+
+## Control bar and footer in narrow full windows (2026-12-17)
+
+Between 980 and about 1150 px wide, the preset keys ran under TRANSPOSE and EQ, and the footer's demo buttons ran
+into the tools. The keys now fit the measured room between the two knob groups: SAVE and SAVE AS lose their labels
+first, then the keys close up, then the dividers go. The knobs' spacing follows the window's width, as on the
+WebView, and no footer group is narrower than its buttons. Checked from 985 to 1600 px, and with Studio 1973's
+wider meters.
+
+## Phone widths (2026-12-17)
+
+- **Top bar**: up to 540 px wide the preset has its own line, with CONTROLS and the actions under it, as on the WebView.
+  The Factory and Unsaved badges show only where the name has room beside them.
+  CONTROLS becomes an icon when its label would squeeze the preset's name on a one-line bar.
+- **Footer**: it shows what fits, as `footerFit.ts` does. OPTIONS becomes an icon before anything leaves the bar. After
+  that undo goes first, then repeat, the metronome, the tempo and the recorder. All of them are in the OPTIONS sheet, which gained Repeat demo audio and Record riff.
+- **CONTROLS sheet**: its knobs and buttons wrap. They ran off the side, so Doubler, Out, EQ and Mute were out of reach.
+- **Phone held sideways**: the rail closes up under 440 px high, so Settings stays on it without scrolling.
+
+Checked from 320x640 to 920x600.
+
+## Rows that ran off the side (2026-12-17)
+
+`.wrap()` on a Rune row wraps text only and leaves its children on one line; `.flex_wrap()` wraps the children. About 75
+rows had the wrong one, and others had neither.
+
+- **Rows of buttons** use `fit_row` (`ui/fit_row.rs`). The row is measured with its labels. Where they don't fit, every
+  button that has an icon shows the icon alone, with its name as the tooltip and accessible name. Only what still doesn't
+  fit goes to another line. `narrow_icon` gives a text-only button an icon for this.
+- **Rows of chips, tags, values and dropdowns** wrap. So do the layout designer's Add buttons, which share one plus icon.
+- **Search boxes** in a wrapping row have a least width, so they no longer shrink to nothing.
+- Tool buttons take the ink of a theme that draws their key. In Studio 1973 their icons were cream on cream.
+
+Checked at 700 and 1000 px wide in the full layout and at 760x420 in the compact one.
+
+## Dialogs and side menus on phones (2026-12-17)
+
+- **Dialogs and flyouts**: every one takes its width and height from `fit_w` and `fit_h` (`app_state.rs`), so it never goes
+  past the window. Wide tables, the Scale Guide neck and the layout designer's stage scroll sideways inside theirs. On a
+  window under 700 px high, or on a phone with its picker open, the MIDI Mappings tab scrolls as a whole, since its list
+  had no room under what is over it.
+- **Side menus**: in the compact layout the menus of Tones, Jam, Settings and the FX Library become a strip of tabs over
+  the page (`ui/side_menu.rs`). The strip scrolls sideways and brings the open tab into view. The Library's places are
+  behind a button in its toolbar. The WebView keeps its side menus at these widths.
+- **Preset lists** (Your Presets and the preset chooser): up to 600 px wide the folders are over the list.
+- **Text fields**: one-line fields are now one line. They wrapped, so a long hint or name pushed the field taller.
+- **Page changes**: in the upright layout the old page slid down and the footer rode up for about 0.2 s, so a quick tap
+  could land on the footer. The parts of the stack now have keys and stay where they are.
+- **Command palette**: centred. It was at the left edge, and its list could close up to nothing.
+- **Selected tabs in Studio 1973**: cream text on a cream tab, at every size. `tab_bg` gives the raised surface where a
+  theme's key colour would hide the text.
+
+Checked at 320x640, 390x844, 740x360 and 760x420. At 1280x800 only the Jam search box changed, which is wider. Not
+checked on a real phone.
+
 ## Open work items (Rune)
 
 Resolved in the third pass from the list below: 2, 5, 12, 13 (Composite Effects), 17 (taller fretboard + Listen all positions), 19, 20, 22, 23, 24, 25, 27, 28, 29, 30.

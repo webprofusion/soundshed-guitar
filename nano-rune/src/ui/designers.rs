@@ -9,6 +9,7 @@ use crate::model_ext::{
 };
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui_shared;
+use crate::ui::fit_row::{fit_row, icon_or_narrow, narrow_icon};
 use crate::ui::widgets::{ButtonLook, h_slider, icon_el, skinned_button, toggle_switch};
 use crate::text_field::TextEdit;
 use rune::{Color, Cursor, Drag, El, Phase, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, text, text_input};
@@ -326,7 +327,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         cols.truncate(6);
     }
 
-    let mut axis_row = row().w_full().gap(4.0).center_y().wrap()
+    let mut axis_row = row().w_full().gap(4.0).center_y().flex_wrap()
         .child(text(if is_sweep { tr("app.sweepOrder") } else { tr("app.columns") }).font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.modal_text_muted()));
     if !is_sweep {
         for spec in ui_shared::BLEND_PARAM_SPECS {
@@ -365,7 +366,9 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         axis_row = axis_row.child(
             text(tr("app.modelsAreInterpolatedInTop"))
                 .font(theme.ui_font(10.0, 400.0))
-                .color(theme.modal_text_muted()),
+                .color(theme.modal_text_muted())
+                .w_full()
+                .wrap(),
         );
     }
 
@@ -415,6 +418,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(text(tr("app.trimDb")).font(theme.ui_font(8.5, 700.0)).color(theme.modal_text_muted()).w(86.0))
         .child(el().w(24.0));
 
+    // Its columns keep their widths, so where they don't all fit the table scrolls sideways.
+    let table_w = 320.0 + cols.len() as f32 * 84.0;
     let mut mapped_col = col().w_full().gap(4.0).child(header_r);
     for (idx, m) in draft.model_mappings.iter().enumerate() {
         let trim_v = m.level_trim_db;
@@ -512,13 +517,22 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         mapped_col = mapped_col.child(
             text(tr("app.noModelsAddedYetPick"))
                 .font(theme.ui_font(11.0, 400.0))
-                .color(theme.modal_text_muted()),
+                .color(theme.modal_text_muted())
+                .w_full()
+                .wrap(),
         );
     }
 
+    let table_scrolls = !draft.model_mappings.is_empty() && table_w > s.fit_w(780.0) - 36.0;
+    let mapped_table = if table_scrolls {
+        row().key("be/table").w_full().min_w(0.0).scroll_x().child(mapped_col.w(table_w))
+    } else {
+        mapped_col
+    };
+
     // Live Try Audition Strip (preview blend weights & send live node params if active node uses this blend)
     let try_strip = if s.blend_editor_try_active && !draft.model_mappings.is_empty() {
-        let mut sliders = row().w_full().gap(10.0).wrap().center_y();
+        let mut sliders = row().w_full().gap(10.0).flex_wrap().center_y();
         for c_key in &cols {
             let tv = s.blend_editor_try_values.get(c_key).copied().unwrap_or(0.5);
             let ck = c_key.clone();
@@ -659,7 +673,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         }
     }
     packs.sort();
-    let mut pack_chips = row().w_full().gap(4.0).wrap().center_y();
+    let mut pack_chips = row().w_full().gap(4.0).flex_wrap().center_y();
     if !packs.is_empty() {
         pack_chips = pack_chips.child(skinned_button("be/pk/all", theme, &s.assets, if pack_filter.is_empty() { ButtonLook::Active } else { ButtonLook::Tool }, None, Some(tr("common.allFolders")), None, 20.0, 9.0, false, |s| {
             s.blend_editor_pack_filter.clear();
@@ -683,8 +697,9 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("blend-ed/card")
-        .w(780.0)
-        .max_h((s.viewport[1] - 40.0).max(440.0))
+        .w(s.fit_w(780.0))
+        .max_h(s.fit_h((s.viewport[1] - 40.0).max(440.0)))
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(9.0)
         .radius(12.0)
@@ -693,8 +708,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
         .child(
-            row()
-                .w_full()
+            fit_row(s, "be/head", || row()
                 .center_y()
                 .gap(8.0)
                 .child(text(tr("app.namBlendEditor")).font(theme.title_font(15.0)).color(theme.modal_text()))
@@ -707,17 +721,15 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 }))
                 .child(skinned_button("be/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
                     s.blend_editor_open = false;
-                })),
+                }))),
         )
         .child(
-            row()
-                .w_full()
+            fit_row(s, "be/bar", || row()
                 .gap(6.0)
                 .center_y()
-                .wrap()
                 .child(
                     row().grow(1.0).min_w(180.0).h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.blend_editor_name, theme.ui_font(12.0, 600.0))
+                        text_input(&s.blend_editor_name, theme.ui_font(12.0, 600.0)).single_line()
                             .label(tr("common.blendName"))
                             .color(theme.modal_text())
                             .grow(1.0)
@@ -729,7 +741,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("be/axis-s", theme, &s.assets, if is_sweep { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.sweep")), None, 26.0, 10.0, false, |s| s.blend_editor_draft.axis = "sweep".to_string()))
                 .child(skinned_button("be/mode-i", theme, &s.assets, if draft.mode == "interpolate" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.interpolate")), None, 26.0, 10.0, false, |s| s.blend_editor_draft.mode = "interpolate".to_string()))
                 .child(skinned_button("be/mode-s", theme, &s.assets, if draft.mode == "snap" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.snap")), None, 26.0, 10.0, false, |s| s.blend_editor_draft.mode = "snap".to_string()))
-                .child(skinned_button("be/match-lvl", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.matchLevels")), None, 26.0, 10.0, draft.model_mappings.len() < 2, |s| {
+                .child(skinned_button("be/match-lvl", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-eq-bars"), Some(tr("common.matchLevels")), None, 26.0, 10.0, draft.model_mappings.len() < 2, |s| {
                     let models: Vec<serde_json::Value> = s.blend_editor_draft.model_mappings.iter().map(|m| json!({ "modelId": m.resource_id })).collect();
                     s.proto.blend_tool_action(json!({ "action": "matchLevels", "models": models }));
                 }))
@@ -737,7 +749,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     let mappings: Vec<serde_json::Value> = s.blend_editor_draft.model_mappings.iter().map(|m| json!({ "modelId": m.resource_id, "modelName": m.name, "values": m.parameters })).collect();
                     s.proto.blend_tool_action(json!({ "action": "validate", "blend": { "mappings": mappings } }));
                 }))
-                .child(skinned_button("be/autofill", theme, &s.assets, ButtonLook::Edged, None, Some(tr("app.autoFill")), None, 26.0, 10.0, false, |s| {
+                .child(skinned_button("be/autofill", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-list"), Some(tr("app.autoFill")), None, 26.0, 10.0, false, |s| {
                     let n = s.blend_editor_draft.model_mappings.len().max(1);
                     for (i, m) in s.blend_editor_draft.model_mappings.iter_mut().enumerate() {
                         let parsed = auto_parse_param_tokens(&m.name);
@@ -755,7 +767,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             m.parameters.insert("gain".to_string(), v);
                         }
                     }
-                })),
+                }))),
         )
         .child(axis_row)
         .child(try_strip)
@@ -850,17 +862,17 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
             el()
         })
         .child(text(tr_args("app.mappedModels", &[("count", &draft.model_mappings.len())])).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-        .child(col().w_full().max_h(190.0).scroll(ScrollSpec::default()).child(mapped_col))
+        .child(col().w_full().max_h(190.0).scroll(ScrollSpec::default()).child(mapped_table))
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(
-            row()
-                .w_full()
+            fit_row(s, "be/find", || row()
                 .gap(6.0)
                 .center_y()
                 .child(
                     row()
+                        .w(0.0)
                         .grow(1.0)
-                        .min_w(0.0)
+                        .min_w(160.0)
                         .h(28.0)
                         .px(8.0)
                         .gap(6.0)
@@ -870,7 +882,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .border(1.0, theme.modal_border())
                         .child(icon_el(&s.assets, "ui-search", 12.0, theme.modal_text_muted()))
                         .child(
-                            text_input(&s.blend_editor_search, theme.ui_font(11.5, 400.0))
+                            text_input(&s.blend_editor_search, theme.ui_font(11.5, 400.0)).single_line()
                                 .label(tr("app.searchNamModelsToAdd"))
                                 .placeholder(tr("app.searchNamLibraryToAdd"), theme.modal_text_muted())
                                 .color(theme.modal_text())
@@ -918,7 +930,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     })
                 } else {
                     el()
-                }),
+                })),
         )
         .child(pack_chips)
         .child(col().w_full().grow(1.0).min_h(90.0).scroll(ScrollSpec::default()).child(nam_list))
@@ -972,7 +984,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         return el();
     }
     let cats = ["channel", "amp", "drive", "eq", "modulation", "delay", "reverb", "dynamics", "utility"];
-    let mut cat_row = row().w_full().gap(4.0).wrap();
+    let mut cat_row = row().w_full().gap(4.0).flex_wrap();
     for c in cats {
         let active = s.composite_editor_category == c;
         cat_row = cat_row.child(skinned_button(&format!("ce/cat/{c}"), theme, &s.assets, if active { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(c), None, 22.0, 9.5, false, move |s| {
@@ -1195,8 +1207,9 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("comp-ed/card")
-        .w(680.0)
-        .max_h((s.viewport[1] - 40.0).max(440.0))
+        .w(s.fit_w(680.0))
+        .max_h(s.fit_h((s.viewport[1] - 40.0).max(440.0)))
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(9.0)
         .radius(12.0)
@@ -1231,7 +1244,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .child(
                     row().grow(1.5).min_w(0.0).h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.composite_editor_name, theme.ui_font(12.0, 600.0))
+                        text_input(&s.composite_editor_name, theme.ui_font(12.0, 600.0)).single_line()
                             .label(tr("app.compositeEffectName"))
                             .color(theme.modal_text())
                             .grow(1.0)
@@ -1241,7 +1254,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(
                     row().grow(1.0).min_w(0.0).h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.composite_editor_author, theme.ui_font(11.0, 400.0))
+                        text_input(&s.composite_editor_author, theme.ui_font(11.0, 400.0)).single_line()
                             .label(tr("common.author"))
                             .placeholder(tr("app.author"), theme.modal_text_muted())
                             .color(theme.modal_text())
@@ -1258,7 +1271,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .child(
                     row().grow(1.5).min_w(0.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.composite_editor_desc, theme.ui_font(11.5, 400.0))
+                        text_input(&s.composite_editor_desc, theme.ui_font(11.5, 400.0)).single_line()
                             .label(tr("common.description"))
                             .placeholder(tr("app.describeThisCompositeEffect"), theme.modal_text_muted())
                             .color(theme.modal_text())
@@ -1269,7 +1282,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(
                     row().grow(1.0).min_w(0.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.composite_editor_tags, theme.ui_font(11.0, 400.0))
+                        text_input(&s.composite_editor_tags, theme.ui_font(11.0, 400.0)).single_line()
                             .label(tr("common.commaSeparatedTags"))
                             .placeholder(tr("common.commaSeparatedTags"), theme.modal_text_muted())
                             .color(theme.modal_text())
@@ -1286,19 +1299,17 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
             el()
         })
         .child(
-            row()
-                .w_full()
+            fit_row(s, "ce/exposed", || row()
                 .center_y()
                 .child(text(tr_args("app.exposedParamsResources", &[("count", &s.composite_editor_params.len()), ("total", &s.composite_editor_resources.len())])).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
                 .child(spacer())
                 .child(skinned_button("ce/adv-tog", theme, &s.assets, if s.composite_editor_show_advanced { ButtonLook::Active } else { ButtonLook::Tool }, None, Some(tr("app.showAdvancedParams")), None, 20.0, 9.0, false, |s| {
                     s.composite_editor_show_advanced = !s.composite_editor_show_advanced;
-                })),
+                }))),
         )
         .child(col().w_full().grow(1.0).min_h(160.0).gap(6.0).scroll(ScrollSpec::default()).child(exposed_editor).child(el().w_full().h(1.0).fill(theme.modal_border())).child(params_list).child(res_list))
         .child(
-            row()
-                .w_full()
+            fit_row(s, "ce/foot", || row()
                 .justify_end()
                 .gap(8.0)
                 .child(skinned_button("ce/cancel-edit", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.close")), None, 28.0, 11.0, false, move |s| {
@@ -1319,7 +1330,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     }
                     s.composite_editor_open = false;
                 }))
-                .child(skinned_button("ce/save-new", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some(tr("app.saveAsNew")), None, 28.0, 11.0, s.composite_editor_name.text.trim().is_empty() || dup_err.is_some(), move |s| {
+                .child(skinned_button("ce/save-new", theme, &s.assets, ButtonLook::Edged, icon_or_narrow("ui-save", "ui-copy"), Some(tr("app.saveAsNew")), None, 28.0, 11.0, s.composite_editor_name.text.trim().is_empty() || dup_err.is_some(), move |s| {
                     let name = s.composite_editor_name.text.trim().to_string();
                     let cat = s.composite_editor_category.clone();
                     let desc = s.composite_editor_desc.text.trim().to_string();
@@ -1335,7 +1346,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     let tags = parse_tags(&s.composite_editor_tags.text);
                     s.proto.save_active_as_composite(id.is_empty(), &id, &name, &cat, &desc, &tags, &s.composite_editor_params, &s.composite_editor_resources);
                     s.composite_editor_open = false;
-                })),
+                }))),
         );
 
     el().key("comp-ed/backdrop")
@@ -1875,11 +1886,9 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         ("overlay", Some(idx)) if idx < s.layout_designer_overlays.len() => {
             let ov = s.layout_designer_overlays[idx].clone();
             let o_len = s.layout_designer_overlays.len();
-            row()
-                .w_full()
+            fit_row(s, "ld/overlay", || row()
                 .gap(5.0)
                 .center_y()
-                .wrap()
                 .child(text(tr_args("app.overlay", &[("value", &format!("{:.0}", ov.x)), ("value2", &format!("{:.0}", ov.y)), ("width", &format!("{:.0}", ov.width)), ("height", &format!("{:.0}", ov.height))])).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
                 .child(skinned_button("ld/ov-vis", theme, &s.assets, ButtonLook::Edged, None, Some(&tr_args("app.vis", &[("visibilityMode", &ov.visibility_mode)])), None, 22.0, 9.0, false, move |s| {
                     if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
@@ -1890,7 +1899,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         };
                     }
                 }))
-                .child(skinned_button("ld/ov-bp", theme, &s.assets, if ov.toggle_bypass_on_click { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("app.clickBypass")), None, 22.0, 9.0, false, move |s| {
+                .child(skinned_button("ld/ov-bp", theme, &s.assets, if ov.toggle_bypass_on_click { ButtonLook::Active } else { ButtonLook::Edged }, narrow_icon("ui-power"), Some(tr("app.clickBypass")), None, 22.0, 9.0, false, move |s| {
                     if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
                         o.toggle_bypass_on_click = !o.toggle_bypass_on_click;
                     }
@@ -1911,18 +1920,16 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     if idx < s.layout_designer_overlays.len() { s.layout_designer_overlays.remove(idx); }
                     s.layout_designer_selected_idx = None;
                 }))
-        }
+        )}
         ("label", Some(idx)) if idx < s.layout_designer_text_labels.len() => {
             let tl = s.layout_designer_text_labels[idx].clone();
-            row()
-                .w_full()
+            fit_row(s, "ld/label", || row()
                 .gap(5.0)
                 .center_y()
-                .wrap()
                 .child(text(tr("app.label")).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
                 .child(
                     row().w(140.0).h(24.0).px(6.0).center_y().radius(5.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.layout_designer_label_text_edit, theme.ui_font(10.5, 500.0))
+                        text_input(&s.layout_designer_label_text_edit, theme.ui_font(10.5, 500.0)).single_line()
                             .label(tr("app.labelText"))
                             .color(theme.modal_text())
                             .grow(1.0)
@@ -1959,15 +1966,13 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     if idx < s.layout_designer_text_labels.len() { s.layout_designer_text_labels.remove(idx); }
                     s.layout_designer_selected_idx = None;
                 }))
-        }
+        )}
         (_, Some(idx)) if idx < s.layout_designer_controls.len() => {
             let (pk, x, y, kind) = s.layout_designer_controls[idx].clone();
             let c_len = s.layout_designer_controls.len();
-            row()
-                .w_full()
+            fit_row(s, "ld/control", || row()
                 .gap(5.0)
                 .center_y()
-                .wrap()
                 .child(text(format!("{pk} ({:.0}, {:.0})", x, y)).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
                 .child(skinned_button("ld/type-k", theme, &s.assets, if kind == "knob" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.knob")), None, 20.0, 9.0, false, move |s| { push_ld_undo(s); if let Some(c) = s.layout_designer_controls.get_mut(idx) { c.3 = "knob".into(); } }))
                 .child(skinned_button("ld/type-s", theme, &s.assets, if kind == "slider" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.slider")), None, 20.0, 9.0, false, move |s| { push_ld_undo(s); if let Some(c) = s.layout_designer_controls.get_mut(idx) { c.3 = "slider".into(); } }))
@@ -1988,18 +1993,20 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     if idx < s.layout_designer_controls.len() { s.layout_designer_controls.remove(idx); }
                     s.layout_designer_selected_idx = None;
                 }))
-        }
+        )}
         _ => text(if snap_grid {
             tr("app.dragControlsOverlaysOrLabels")
         } else {
             tr("app.dragElementsFreelyGridSnap")
         })
         .font(theme.ui_font(10.0, 400.0))
-        .color(theme.modal_text_muted()),
+        .color(theme.modal_text_muted())
+        .w_full()
+        .wrap(),
     };
 
     // Add elements & unplaced parameters bar
-    let mut add_bar = row().w_full().gap(4.0).wrap().center_y()
+    let mut add_bar = row().w_full().gap(4.0).flex_wrap().center_y()
         .child(skinned_button("ld/add-lbl", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some(tr("common.textLabel")), None, 20.0, 9.0, false, |s| {
             let n = s.layout_designer_text_labels.len();
             s.layout_designer_text_labels.push(LayoutTextLabel {
@@ -2083,7 +2090,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     // Image Library Picker drawer (when toggled open)
     let img_picker = if s.layout_designer_img_picker_open {
         let cats = ["all", "backgrounds", "knobs", "switches", "overlays", "general"];
-        let mut cat_bar = row().w_full().gap(4.0).center_y().wrap()
+        let mut cat_bar = row().w_full().gap(4.0).center_y().flex_wrap()
             .child(text(tr("app.imageLibrary")).font(theme.ui_font(9.0, 700.0)).color(theme.accent()));
         for c in cats {
             let active = s.layout_designer_img_cat == c;
@@ -2100,7 +2107,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .child(skinned_button("ld/ic-clr", theme, &s.assets, ButtonLook::Tool, None, Some(tr("app.clearBg")), None, 20.0, 9.0, s.layout_designer_bg_image_id.is_empty(), |s| {
                 s.layout_designer_bg_image_id.clear();
             }));
-        let mut thumbs = row().w_full().gap(6.0).wrap();
+        let mut thumbs = row().w_full().gap(6.0).flex_wrap();
         for img in s.client.ext.layout_images.iter().filter(|im| s.layout_designer_img_cat == "all" || im.category.eq_ignore_ascii_case(&s.layout_designer_img_cat)).take(24) {
             let iid = img.id.clone();
             let iid_cat = img.id.clone();
@@ -2147,10 +2154,42 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         el()
     };
 
+    let title = text(tr("app.customEffectLayoutDesigner")).font(theme.title_font(15.0)).color(theme.modal_text());
+    let tools = |head: El| {
+        head
+            .child(skinned_button("ld/mode-prev", theme, &s.assets, if s.layout_designer_preview { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-play"), Some(if s.layout_designer_preview { tr("app.livePreview") } else { tr("common.preview") }), None, 24.0, 9.5, false, |s| {
+                s.layout_designer_preview = !s.layout_designer_preview;
+            }))
+            .child(skinned_button("ld/z-", theme, &s.assets, ButtonLook::Tool, None, Some("-"), Some(20.0), 22.0, 9.5, zoom <= 0.5, |s| s.layout_designer_zoom = (s.layout_designer_zoom - 0.25).max(0.5)))
+            .child(text(format!("{:.0}%", zoom * 100.0)).font(theme.ui_font(9.5, 600.0)).color(theme.modal_text_secondary()))
+            .child(skinned_button("ld/z+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(20.0), 22.0, 9.5, zoom >= 1.5, |s| s.layout_designer_zoom = (s.layout_designer_zoom + 0.25).min(1.5)))
+            .child(spacer())
+            .child(skinned_button("ld/dup", theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some(tr("common.duplicate")), None, 24.0, 9.5, false, |s| {
+                let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(1);
+                s.layout_designer_id = format!("layout-{ts}");
+                s.layout_designer_name = TextEdit::new(&tr_args("common.copy", &[("forkedFrom", &s.layout_designer_name.text.trim())]));
+                s.client.set_toast(tr("app.duplicatedDraftAsNewLayout").to_string());
+            }))
+            .child(skinned_button("ld/reset", theme, &s.assets, ButtonLook::Tool, None, Some(tr("common.reset")), None, 24.0, 9.5, false, |s| {
+                push_ld_undo(s);
+                let et = s.layout_designer_effect_type.clone();
+                let bid = s.layout_designer_blend_id.clone();
+                let nm = s.layout_designer_name.text.clone();
+                open_layout_designer_for(s, &et, &bid, "", &nm);
+            }))
+    };
+    let close = skinned_button("ld/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| s.layout_designer_open = false);
+    let header = if s.is_narrow() {
+        let tools = fit_row(s, "ld/head", || tools(row().gap(6.0).center_y()));
+        col().w_full().gap(8.0).child(row().w_full().center_y().child(title).child(spacer()).child(close)).child(tools)
+    } else {
+        tools(row().w_full().center_y().gap(6.0).child(title)).child(close)
+    };
     let card = col()
         .key("ld/card")
-        .w(820.0)
-        .max_h((s.viewport[1] - 32.0).max(480.0))
+        .w(s.fit_w(820.0))
+        .max_h(s.fit_h((s.viewport[1] - 32.0).max(480.0)))
+        .scroll(ScrollSpec::default())
         .padding(16.0)
         .gap(8.0)
         .radius(12.0)
@@ -2158,43 +2197,14 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
+        .child(header)
         .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(6.0)
-                .child(text(tr("app.customEffectLayoutDesigner")).font(theme.title_font(15.0)).color(theme.modal_text()))
-                .child(skinned_button("ld/mode-prev", theme, &s.assets, if s.layout_designer_preview { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-play"), Some(if s.layout_designer_preview { tr("app.livePreview") } else { tr("common.preview") }), None, 24.0, 9.5, false, |s| {
-                    s.layout_designer_preview = !s.layout_designer_preview;
-                }))
-                .child(skinned_button("ld/z-", theme, &s.assets, ButtonLook::Tool, None, Some("-"), Some(20.0), 22.0, 9.5, zoom <= 0.5, |s| s.layout_designer_zoom = (s.layout_designer_zoom - 0.25).max(0.5)))
-                .child(text(format!("{:.0}%", zoom * 100.0)).font(theme.ui_font(9.5, 600.0)).color(theme.modal_text_secondary()))
-                .child(skinned_button("ld/z+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(20.0), 22.0, 9.5, zoom >= 1.5, |s| s.layout_designer_zoom = (s.layout_designer_zoom + 0.25).min(1.5)))
-                .child(spacer())
-                .child(skinned_button("ld/dup", theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some(tr("common.duplicate")), None, 24.0, 9.5, false, |s| {
-                    let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(1);
-                    s.layout_designer_id = format!("layout-{ts}");
-                    s.layout_designer_name = TextEdit::new(&tr_args("common.copy", &[("forkedFrom", &s.layout_designer_name.text.trim())]));
-                    s.client.set_toast(tr("app.duplicatedDraftAsNewLayout").to_string());
-                }))
-                .child(skinned_button("ld/reset", theme, &s.assets, ButtonLook::Tool, None, Some(tr("common.reset")), None, 24.0, 9.5, false, |s| {
-                    push_ld_undo(s);
-                    let et = s.layout_designer_effect_type.clone();
-                    let bid = s.layout_designer_blend_id.clone();
-                    let nm = s.layout_designer_name.text.clone();
-                    open_layout_designer_for(s, &et, &bid, "", &nm);
-                }))
-                .child(skinned_button("ld/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| s.layout_designer_open = false)),
-        )
-        .child(
-            row()
-                .w_full()
+            fit_row(s, "ld/bar", || row()
                 .gap(6.0)
                 .center_y()
-                .wrap()
                 .child(
                     row().w(170.0).h(26.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.layout_designer_name, theme.ui_font(11.0, 600.0))
+                        text_input(&s.layout_designer_name, theme.ui_font(11.0, 600.0)).single_line()
                             .label(tr("common.layoutName"))
                             .color(theme.modal_text())
                             .grow(1.0)
@@ -2204,7 +2214,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(
                     row().w(84.0).h(26.0).px(6.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.layout_designer_bg_hex, theme.ui_font(10.5, 500.0))
+                        text_input(&s.layout_designer_bg_hex, theme.ui_font(10.5, 500.0)).single_line()
                             .label(tr("app.bgHex"))
                             .color(theme.modal_text())
                             .grow(1.0)
@@ -2214,7 +2224,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(
                     row().w(140.0).h(26.0).px(6.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.layout_designer_bg_grad, theme.ui_font(10.0, 400.0))
+                        text_input(&s.layout_designer_bg_grad, theme.ui_font(10.0, 400.0)).single_line()
                             .label(tr("common.gradient"))
                             .placeholder(tr("app.gradient111333"), theme.modal_text_muted())
                             .color(theme.modal_text())
@@ -2263,10 +2273,15 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("ld/w-", theme, &s.assets, ButtonLook::Tool, None, Some("W-"), None, 20.0, 8.5, s.layout_designer_w <= 280.0, |s| s.layout_designer_w = (s.layout_designer_w - 40.0).max(280.0)))
                 .child(skinned_button("ld/w+", theme, &s.assets, ButtonLook::Tool, None, Some("W+"), None, 20.0, 8.5, s.layout_designer_w >= 880.0, |s| s.layout_designer_w = (s.layout_designer_w + 40.0).min(880.0)))
                 .child(skinned_button("ld/h-", theme, &s.assets, ButtonLook::Tool, None, Some("H-"), None, 20.0, 8.5, s.layout_designer_h <= 180.0, |s| s.layout_designer_h = (s.layout_designer_h - 20.0).max(180.0)))
-                .child(skinned_button("ld/h+", theme, &s.assets, ButtonLook::Tool, None, Some("H+"), None, 20.0, 8.5, s.layout_designer_h >= 520.0, |s| s.layout_designer_h = (s.layout_designer_h + 20.0).min(520.0))),
+                .child(skinned_button("ld/h+", theme, &s.assets, ButtonLook::Tool, None, Some("H+"), None, 20.0, 8.5, s.layout_designer_h >= 520.0, |s| s.layout_designer_h = (s.layout_designer_h + 20.0).min(520.0)))),
         )
         .child(img_picker)
-        .child(el().w_full().center().child(stage_box))
+        .child(if cw > s.fit_w(820.0) - 32.0 {
+            // Wider than the dialog: it scrolls sideways in place of being cut off.
+            row().key("ld/stage-scroll").w_full().min_w(0.0).scroll_x().child(stage_box)
+        } else {
+            el().w_full().center().child(stage_box)
+        })
         .child(inspector)
         .child(add_bar)
         .child(if !s.layout_designer_save_error.is_empty() {
@@ -2276,8 +2291,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             el()
         })
         .child(
-            row()
-                .w_full()
+            fit_row(s, "ld/foot", || row()
                 .gap(8.0)
                 .child(skinned_button("ld/export", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some(tr("app.exportZip")), None, 28.0, 10.5, false, |s| {
                     let lj = build_designer_layout_json(s);
@@ -2320,7 +2334,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         bid_opt,
                         lj,
                     );
-                })),
+                }))),
         );
 
     el().key("ld/backdrop")
@@ -2344,7 +2358,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         return el();
     }
     let cats = ["utility", "drive", "eq", "modulation", "delay", "reverb", "dynamics", "amp"];
-    let mut cat_row = row().w_full().gap(4.0).wrap();
+    let mut cat_row = row().w_full().gap(4.0).flex_wrap();
     for c in cats {
         let active = s.wasm_designer_category == c;
         cat_row = cat_row.child(skinned_button(&format!("wd/cat/{c}"), theme, &s.assets, if active { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(c), None, 22.0, 9.5, false, move |s| {
@@ -2354,7 +2368,9 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("wasm-ed/card")
-        .w(460.0)
+        .w(s.fit_w(460.0))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -2372,7 +2388,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         )
         .child(
             row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                text_input(&s.wasm_designer_name, theme.ui_font(12.0, 600.0))
+                text_input(&s.wasm_designer_name, theme.ui_font(12.0, 600.0)).single_line()
                     .label(tr("app.customEffectName"))
                     .color(theme.modal_text())
                     .grow(1.0)
@@ -2383,7 +2399,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(cat_row)
         .child(
             row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                text_input(&s.wasm_designer_desc, theme.ui_font(11.5, 400.0))
+                text_input(&s.wasm_designer_desc, theme.ui_font(11.5, 400.0)).single_line()
                     .label(tr("common.description"))
                     .placeholder(tr("app.describeYourWasmEffect"), theme.modal_text_muted())
                     .color(theme.modal_text())
@@ -2394,7 +2410,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         )
         .child(
             row().w_full().h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                text_input(&s.wasm_designer_tags, theme.ui_font(11.0, 400.0))
+                text_input(&s.wasm_designer_tags, theme.ui_font(11.0, 400.0)).single_line()
                     .label(tr("common.commaSeparatedTags"))
                     .placeholder(tr("app.tagsEGFuzzVintage"), theme.modal_text_muted())
                     .color(theme.modal_text())
@@ -2404,8 +2420,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ),
         )
         .child(
-            row()
-                .w_full()
+            fit_row(s, "wd/foot", || row()
                 .center_y()
                 .gap(8.0)
                 .child(skinned_button("wd/imp", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some(tr("app.importBundle")), None, 26.0, 10.0, false, |s| {
@@ -2437,7 +2452,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     let tags: Vec<String> = s.wasm_designer_tags.text.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
                     s.proto.save_current_custom_effect(&nid, &name, &cat, &desc, &tags);
                     s.wasm_designer_open = false;
-                })),
+                }))),
         );
 
     el().key("wasm-ed/backdrop")
