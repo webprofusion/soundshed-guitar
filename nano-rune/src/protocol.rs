@@ -730,6 +730,17 @@ impl ProtocolClient {
         }
     }
 
+    pub fn load_preset_with_scene(&self, preset_id: &str, scene_id: &str) {
+        if preset_id.is_empty() {
+            return;
+        }
+        if scene_id.is_empty() {
+            self.send("loadPreset", json!({ "presetId": preset_id }));
+        } else {
+            self.send("loadPreset", json!({ "presetId": preset_id, "sceneId": scene_id }));
+        }
+    }
+
     pub fn step_preset(&self, state: &ClientState, delta: isize) {
         // Steps through the presets the source filter shows (and no factory preset while the
         // packs feature is off), as the WebView's arrows step its filtered list.

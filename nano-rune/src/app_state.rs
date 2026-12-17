@@ -346,6 +346,7 @@ pub struct AppState {
     pub pickup_guitar_name: TextEdit,
     pub pickup_custom_open: bool,
     pub preset_details_scene_idx: usize,
+    pub community_detail_scene_idx: usize,
     pub multi_rig_save_desc: TextEdit,
     pub multi_rig_save_tags: TextEdit,
     pub midi_edit_slot_id: Option<String>,
@@ -843,6 +844,7 @@ impl AppState {
             pickup_guitar_name: TextEdit::new(""),
             pickup_custom_open: false,
             preset_details_scene_idx: 0,
+            community_detail_scene_idx: 0,
             multi_rig_save_desc: TextEdit::new(""),
             multi_rig_save_tags: TextEdit::new(""),
             midi_edit_slot_id: None,
@@ -1778,15 +1780,45 @@ impl AppState {
         self.midi_add_target_open = false;
         self.client.ext.community_pack_detail = None;
         self.client.ext.community_item_detail = None;
+        self.client.ext.community_item_detail_data = crate::model_ext::CommunityItemDetailData::default();
     }
 
     pub fn open_preset_details(&mut self, preset_id: &str) {
         self.preset_details_id = Some(preset_id.to_string());
-        if self.client.active_preset.as_ref().is_some_and(|p| p.id == preset_id) {
-            self.client.ext.inspected_preset = self.client.active_preset.clone();
+        self.preset_details_scene_idx = 0;
+        if let Some(active) = self.client.active_preset.as_ref().filter(|p| p.id == preset_id) {
+            if let Some(idx) = active.scenes.iter().position(|sc| sc.id == self.client.active_scene_id) {
+                self.preset_details_scene_idx = idx;
+            }
+            self.client.ext.inspected_preset = Some(active.clone());
         } else {
             self.client.ext.inspected_preset = None;
             self.proto.get_preset_by_id(preset_id);
+        }
+    }
+
+    pub fn open_community_item_detail(&mut self, item: crate::model_ext::CommunityItem) {
+        let iid = item.id.clone();
+        self.community_detail_scene_idx = 0;
+        self.client.ext.community_item_detail = Some(item);
+        self.client.ext.community_item_detail_data = crate::model_ext::CommunityItemDetailData {
+            item_id: iid.clone(),
+            loading: true,
+            ..Default::default()
+        };
+        self.proto.tone_sharing_action(serde_json::json!({ "action": "fetchItemDetail", "itemId": iid }));
+    }
+
+    pub fn stop_community_preview(&mut self) {
+        if self.client.demo_playing {
+            self.client.demo_playing = false;
+            self.proto.send("stopDemoAudio", serde_json::json!({}));
+        }
+        self.client.ext.previewing_community_title.clear();
+        self.client.ext.previewing_community_item_id.clear();
+        let restore = std::mem::take(&mut self.client.ext.prior_preset_before_preview);
+        if !restore.is_empty() {
+            self.proto.load_preset(&restore);
         }
     }
 

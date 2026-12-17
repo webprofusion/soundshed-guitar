@@ -9,6 +9,7 @@ pub mod footer;
 pub mod jam;
 pub mod layout_view;
 pub mod plots;
+pub mod preset_details;
 pub mod setlist;
 pub mod settings;
 pub mod shell;

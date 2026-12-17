@@ -1825,16 +1825,31 @@ pub struct CommunityItem {
     pub creator_name: String,
     pub creator_handle: String,
     pub creator_avatar_url: String,
+    pub creator_bio: String,
     pub downloads: i64,
     pub favorites: i64,
     pub rating: f64,
+    pub rating_count: i64,
     pub tags: Vec<String>,
     pub thumbnail_url: String,
     pub archive_url: String,
     pub installed: bool,
     pub preset_count: usize,
     pub moderation_status: String,
+    pub moderation_note: String,
     pub featured: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CommunityItemDetailData {
+    pub item_id: String,
+    pub loading: bool,
+    pub error: String,
+    pub preset: Option<crate::model::Preset>,
+    pub resource_names: HashMap<String, String>,
+    pub blend_names: HashMap<String, String>,
+    pub bundled_resource_ids: HashSet<String>,
+    pub remote_resource_names: HashMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -2027,7 +2042,8 @@ pub struct ExtendedState {
     pub community_has_more: bool,
     pub community_tag_filter: String,
     pub community_item_detail: Option<CommunityItem>,
-    pub community_item_detail_preset: Option<serde_json::Value>,
+    pub community_item_detail_data: CommunityItemDetailData,
+    pub previewing_community_item_id: String,
     pub community_consent_accepted: Option<bool>,
     pub composite_edit: CompositeEditState,
     pub folder_browser_path: String,
@@ -2199,7 +2215,8 @@ impl Default for ExtendedState {
             community_has_more: false,
             community_tag_filter: String::new(),
             community_item_detail: None,
-            community_item_detail_preset: None,
+            community_item_detail_data: CommunityItemDetailData::default(),
+            previewing_community_item_id: String::new(),
             community_consent_accepted: None,
             composite_edit: CompositeEditState::default(),
             folder_browser_path: String::new(),

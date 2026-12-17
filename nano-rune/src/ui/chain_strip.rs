@@ -6,11 +6,11 @@
 //! Everything here is measured before it is placed: a piece carries the size it was built at, so
 //! a line breaks where its pieces really end and the cable back meets both its ends.
 
-use super::chain::{ChainNodeDrag, build_node_card};
+use super::chain::{ChainNodeDrag, ReadOnlyChainOpts, build_node_card, build_readonly_node_card};
 use crate::app_state::AppState;
 use crate::chain_layout::{ChainBranch, ChainItem, build_chain_layout};
 use crate::i18n::tr;
-use crate::model::{GraphEdge, PickerTarget};
+use crate::model::{GraphEdge, PickerTarget, SignalGraph};
 use crate::theme::{Theme, argb, branch_colour, mix, set_alpha};
 use crate::ui::widgets::icon_el;
 use rune::{
@@ -574,6 +574,200 @@ fn build_lane(s: &AppState, theme: &Theme, split_id: &str, index: usize, branch:
         s.drag_hover_target = None;
         s.proto.reorder_node_to_edge(&mut s.client, &drag.node_id, &edge);
     })
+}
+
+/// Read-only mini signal chain diagram for Preset Details modals (local & community),
+/// matching WebView's `.preset-details-chain-stage` and Nano Q's `BuildReadOnlyChain`.
+pub fn build_readonly_strip(
+    s: &AppState,
+    theme: &Theme,
+    graph: &SignalGraph,
+    opts: &ReadOnlyChainOpts<'_>,
+) -> El {
+    let m = Metrics::new(false);
+    let layout = build_chain_layout(graph);
+
+    let mut parts: Vec<El> = Vec::new();
+    let mut total_w = 0.0_f32;
+    let mut total_h = m.card;
+
+    for (i, item) in layout.items.iter().enumerate() {
+        if i > 0 {
+            let cw = 26.0;
+            parts.push(build_readonly_cable(theme, None, cw, &m));
+            total_w += cw;
+        }
+        let piece = build_readonly_item(s, theme, graph, item, opts, &m);
+        total_w += piece.w;
+        total_h = total_h.max(piece.h);
+        parts.push(piece.el);
+    }
+
+    let strip = row().size(total_w, total_h).center_y().children(parts);
+    let content = row()
+        .min_w(total_w + 32.0)
+        .h(total_h + 38.0)
+        .px(16.0)
+        .pt(22.0)
+        .pb(16.0)
+        .center_y()
+        .justify_center()
+        .child(strip);
+
+    row()
+        .w_full()
+        .min_h(118.0)
+        .radius(10.0)
+        .fill(theme.panel())
+        .border(1.0, theme.modal_border())
+        .scroll_x()
+        .child(content)
+}
+
+fn build_readonly_item(
+    s: &AppState,
+    theme: &Theme,
+    graph: &SignalGraph,
+    item: &ChainItem,
+    opts: &ReadOnlyChainOpts<'_>,
+    m: &Metrics,
+) -> Piece {
+    match item {
+        ChainItem::Node { node_id } => build_readonly_node_card(s, theme, graph, node_id, opts),
+        ChainItem::Parallel { split_node_id, join_node_id, branches, .. } => {
+            build_readonly_parallel_block(s, theme, graph, split_node_id, join_node_id, branches, opts, m)
+        }
+    }
+}
+
+fn build_readonly_cable(theme: &Theme, branch: Option<Color>, w: f32, m: &Metrics) -> El {
+    let h = m.card;
+    let mid = h * 0.5;
+    let route = branch.unwrap_or_else(|| theme.cable_colour());
+    let head = Path::new()
+        .move_to([w - 5.0, mid - 3.5])
+        .line_to([w - 1.5, mid])
+        .line_to([w - 5.0, mid + 3.5]);
+    let shape = Shape::new()
+        .view_box(w, h)
+        .line([1.5, mid], [w - 1.5, mid], CABLE_WIDTH, LineCap::Round, set_alpha(route, 0.55))
+        .stroke_path(&head, 1.5, LineCap::Round, route);
+    canvas(shape).size(w, h)
+}
+
+fn build_readonly_parallel_block(
+    s: &AppState,
+    theme: &Theme,
+    graph: &SignalGraph,
+    split_id: &str,
+    join_id: &str,
+    branches: &[ChainBranch],
+    opts: &ReadOnlyChainOpts<'_>,
+    m: &Metrics,
+) -> Piece {
+    let cable_w = 24.0;
+    let lanes: Vec<(Vec<Piece>, f32, f32)> = branches
+        .iter()
+        .map(|branch| {
+            let pieces: Vec<Piece> = branch
+                .items
+                .iter()
+                .map(|it| build_readonly_item(s, theme, graph, it, opts, m))
+                .collect();
+            let edge_count = branch.edges.len().max(pieces.len() + 1);
+            let w = pieces.iter().map(|p| p.w).sum::<f32>() + edge_count as f32 * cable_w;
+            let h = pieces.iter().map(|p| p.h).fold(m.card, f32::max);
+            (pieces, w, h)
+        })
+        .collect();
+    let lane_w = lanes.iter().map(|(_, w, _)| *w).fold(2.0 * cable_w, f32::max);
+    let heights: Vec<f32> = lanes.iter().map(|(_, _, h)| h + 2.0 * LANE_PAD[1]).collect();
+
+    let mut stack = col().gap(m.lane_gap);
+    for (index, ((pieces, w, h), branch)) in lanes.into_iter().zip(branches).enumerate() {
+        let colour = branch_colour(index);
+        let (ground, alphas, outline) = if theme.is_light() {
+            (argb(0xFFEBEEF5), [0.55, 0.45, 0.4], set_alpha(mix(argb(0xFF8094B4), colour, 0.3), 0.24))
+        } else {
+            (argb(0xFF2E2E38), [0.28, 0.18, 0.12], set_alpha(mix(Color::WHITE, colour, 0.67), 0.17))
+        };
+        let mut lane = row()
+            .px(LANE_PAD[0])
+            .center_y()
+            .radius(6.0)
+            .size(lane_w + 2.0 * LANE_PAD[0], h + 2.0 * LANE_PAD[1])
+            .linear_gradient(
+                FRAC_PI_2,
+                [
+                    (0.0, set_alpha(mix(ground, colour, 0.05), alphas[0])),
+                    (0.42, set_alpha(ground, alphas[1])),
+                    (1.0, set_alpha(ground, alphas[2])),
+                ],
+            )
+            .border(1.0, outline);
+        let spare = lane_w - w;
+        let edge_count = branch.edges.len().max(pieces.len() + 1);
+        let mut pieces = pieces.into_iter();
+        for i in 0..edge_count {
+            let last = i + 1 == edge_count;
+            lane = lane.child(build_readonly_cable(theme, Some(colour), cable_w + if last { spare } else { 0.0 }, m));
+            if let Some(piece) = pieces.next() {
+                lane = lane.child(piece.el);
+            }
+        }
+        stack = stack.child(lane);
+    }
+
+    let gaps = heights.len().saturating_sub(1) as f32 * m.lane_gap;
+    let h = heights.iter().sum::<f32>() + gaps + 2.0 * (m.box_pad[1] + 1.0);
+    let box_w = lane_w + 2.0 * (LANE_PAD[0] + m.box_pad[0] + 1.0);
+    let branch_box = el()
+        .size(box_w, h)
+        .px(m.box_pad[0] + 1.0)
+        .py(m.box_pad[1] + 1.0)
+        .radius(8.0)
+        .fill(argb(0x145A5A68))
+        .border(1.0, set_alpha(theme.border_medium(), 0.55))
+        .border_dash(4.0, 3.0)
+        .child(stack);
+
+    let split = build_readonly_node_card(s, theme, graph, split_id, opts);
+    let join = build_readonly_node_card(s, theme, graph, join_id, opts);
+    let w = split.w + join.w + 2.0 * m.rail + box_w;
+    let card_h = split.h.max(join.h);
+    let inside = m.rail + 1.0 + m.box_pad[0] + LANE_PAD[0] + 1.5;
+    let mut routes = Shape::new().view_box(w, h);
+    let mut top = m.box_pad[1] + 1.0;
+    let middles: Vec<f32> = heights
+        .iter()
+        .map(|lane_h| {
+            let middle = top + lane_h * 0.5;
+            top += lane_h + m.lane_gap;
+            middle
+        })
+        .collect();
+    for (spine, end) in [
+        (split.w - m.tuck, split.w + inside),
+        (w - join.w + m.tuck, w - join.w - inside),
+    ] {
+        for (index, path) in branch_routes(&middles, h * 0.5, card_h, spine, end).into_iter().enumerate() {
+            routes = routes.stroke_path(&path, ROUTE_WIDTH, LineCap::Butt, set_alpha(branch_colour(index), 0.72));
+        }
+    }
+    let el = el()
+        .size(w, h)
+        .child(canvas(routes).size(w, h).absolute(0.0, 0.0))
+        .child(
+            row()
+                .size(w, h)
+                .center_y()
+                .child(split.el)
+                .child(el().w(m.rail))
+                .child(branch_box)
+                .child(el().w(m.rail))
+                .child(join.el),
+        );
+    Piece { el, w, h }
 }
 
 #[cfg(test)]

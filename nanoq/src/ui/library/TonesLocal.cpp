@@ -131,7 +131,6 @@ class LocalPresetCard final : public Pressable
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds.inset(0.5f, 0.5f);
         constexpr float kRadius = 12.0f;
-        const auto accent = tone_cards::AccentFor(mC.id);
         const el::rect footer{b.left, b.bottom - kFooterHeight, b.right, b.bottom};
 
         {
@@ -241,7 +240,7 @@ class LocalPresetCard final : public Pressable
         FillText(cnv, label, Font(Weight::SemiBold).size(11.0f), mC.active ? mTheme.Ink() : mTheme.OnAccent(), load,
                  HAlign::Centre);
 
-        // The edge: the accent for the one playing, the card's accent mixed in under the pointer.
+        // The edge: the theme accent for the one playing, a muted accent under the pointer.
         if (mC.active)
         {
             cnv.stroke_style(mTheme.Accent());
@@ -250,7 +249,7 @@ class LocalPresetCard final : public Pressable
         }
         else
         {
-            cnv.stroke_style(mHover ? accent.opacity(0.7f) : mTheme.Border());
+            cnv.stroke_style(mHover ? mTheme.Accent().opacity(0.55f) : mTheme.Border());
             cnv.line_width(1.0f);
             cnv.stroke_round_rect(b, kRadius);
         }

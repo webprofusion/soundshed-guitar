@@ -6,7 +6,7 @@ use crate::app_state::AppState;
 use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
-use crate::ui::{chain, control_bar, designers, effect_panel, footer, jam, setlist, settings, tones, tools_modals, widgets};
+use crate::ui::{chain, control_bar, designers, effect_panel, footer, jam, preset_details, setlist, settings, tones, tools_modals, widgets};
 use rune::{Color, Cursor, Cx, El, HelpLook, ScrollSpec, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
@@ -141,7 +141,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(control_bar::build_save_preset_modal_overlay(s, &theme));
     }
     if s.preset_details_id.is_some() {
-        root = root.child(control_bar::build_preset_details_modal_overlay(s, &theme));
+        root = root.child(preset_details::build_local_preset_details_modal(s, &theme));
     }
     if s.input_mode_flyout_open {
         root = root.child(control_bar::build_input_mode_flyout_overlay(s, &theme));
@@ -239,7 +239,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(tones::build_ts_pack_detail_modal_overlay(s, &theme));
     }
     if s.client.ext.community_item_detail.is_some() {
-        root = root.child(tones::build_ts_item_detail_modal_overlay(s, &theme));
+        root = root.child(preset_details::build_community_preset_details_modal(s, &theme));
     }
     if s.practice_eq_modal_open {
         root = root.child(jam::build_practice_eq_modal_overlay(s, &theme));

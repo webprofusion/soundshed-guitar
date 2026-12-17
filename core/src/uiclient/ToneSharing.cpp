@@ -106,10 +106,36 @@ Tone ParseTone(const nlohmann::json& object, Tone::Kind kind)
     tone.creatorId = Text(object, "creatorUserId");
     tone.creatorName = Trimmed(Text(object, "creatorDisplayName"));
     tone.creatorHandle = CreatorHandle(object);
+    tone.creatorBio = Trimmed(Text(object, "creatorBio"));
     tone.moderationStatus = Text(object, "moderationStatus");
+
+    if (const auto note = object.find("moderationNote"); note != object.end() && note->is_object())
+    {
+        tone.moderationNote = Trimmed(Text(*note, "notes"));
+    }
+
     tone.sourcePresetId = Text(object, "sourcePresetId");
     tone.featured = Flag(object, "featured");
     tone.downloads = kind == Tone::Kind::Pack ? -1 : Downloads(object);
+
+    if (const auto avg = object.find("averageRating"); avg != object.end() && avg->is_number())
+    {
+        tone.averageRating = avg->get<double>();
+    }
+
+    if (const auto rc = object.find("ratingCount"); rc != object.end() && rc->is_number())
+    {
+        tone.ratingCount = std::max(0, rc->get<int>());
+    }
+
+    for (const char* key : {"favoriteCount", "favoritesCount"})
+    {
+        if (const auto fc = object.find(key); fc != object.end() && fc->is_number())
+        {
+            tone.favoriteCount = std::max(0, fc->get<int>());
+            break;
+        }
+    }
 
     for (const char* key : {"creatorAvatarUrl", "avatarUrl"})
     {

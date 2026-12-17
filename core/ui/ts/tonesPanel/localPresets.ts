@@ -23,7 +23,7 @@ import { onPresetUIRendered } from "../presets/refresh.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } from "../presets/sorting.js";
 import { uiState } from "../state.js";
 import type { Preset } from "../types.js";
-import { escapeHtml, idAccentColor } from "../utils.js";
+import { escapeHtml } from "../utils.js";
 import { collectPresetTags, describePresetCount, flattenPresetFolders, isLocalPresetSort, sortLocalPresets } from "./localPresetsModel.js";
 import type { LocalPresetSort } from "./localPresetsModel.js";
 import { initSetlistBuilder, refreshSetlistBuilder } from "./setlistBuilder.js";
@@ -211,9 +211,6 @@ function renderLocalPresets(): void {
   // Redrawing must not throw the reader back to the top of a long folder.
   const scrollTop = grid.scrollTop;
   grid.innerHTML = presets.length ? presets.map(renderCard).join("") : renderEmpty(inFolder.length);
-  grid.querySelectorAll<HTMLElement>(".tones-local-card").forEach((card) => {
-    card.style.setProperty("--tone-card-accent", idAccentColor(card.dataset.presetId ?? ""));
-  });
   grid.scrollTop = scrollTop;
 }
 

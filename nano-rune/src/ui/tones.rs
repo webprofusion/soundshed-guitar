@@ -117,13 +117,7 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
             .border(1.0, theme.accent())
             .child(text(tr_args("common.previewing3", &[("title", &s.client.ext.previewing_community_title)])).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
             .child(skinned_button("tones/stop-prev", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 9.0, false, |s| {
-                s.client.ext.previewing_community_title.clear();
-                // Put back the preset loaded before the preview. With none remembered there is
-                // nothing to restore: reloading the active id would only reload the preview.
-                let restore = std::mem::take(&mut s.client.ext.prior_preset_before_preview);
-                if !restore.is_empty() {
-                    s.proto.load_preset(&restore);
-                }
+                s.stop_community_preview();
             }))
     } else if s.client.ext.t3k_preview_active {
         row()
@@ -523,8 +517,10 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         for item in &s.client.ext.community_items {
             let is_pack = item.kind.eq_ignore_ascii_case("pack");
             let already_installed = !item.installed && installed_lookup.contains(&item.kind, &item.id);
-            let is_previewing = !s.client.ext.previewing_community_title.is_empty()
-                && s.client.ext.previewing_community_title == item.title;
+            let is_previewing = (!s.client.ext.previewing_community_item_id.is_empty()
+                && s.client.ext.previewing_community_item_id == item.id)
+                || (!s.client.ext.previewing_community_title.is_empty()
+                    && s.client.ext.previewing_community_title == item.title);
             let accent = if is_pack { argb(0xFF8F77FF) } else { id_accent_color(&item.id) };
             let iid = item.id.clone();
             let title = item.title.clone();
@@ -596,10 +592,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         if item_for_view.kind.eq_ignore_ascii_case("pack") {
                             s.proto.ts_fetch_pack_detail(&mut s.client, &item_for_view);
                         } else {
-                            let iid_f = item_for_view.id.clone();
-                            s.client.ext.community_item_detail = Some(item_for_view.clone());
-                            s.client.ext.community_item_detail_preset = None;
-                            s.proto.tone_sharing_action(json!({ "action": "fetchItemDetail", "itemId": iid_f }));
+                            s.open_community_item_detail(item_for_view.clone());
                         }
                     })
                     .help(if is_pack { tr("common.openPack") } else { tr("common.viewPresetDetails") }),
@@ -624,6 +617,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                                 if s.client.ext.prior_preset_before_preview.is_empty() {
                                     s.client.ext.prior_preset_before_preview = s.client.active_preset_id.clone();
                                 }
+                                s.client.ext.previewing_community_item_id = id_prev.clone();
                                 s.client.ext.previewing_community_title = title_prev.clone();
                                 s.proto.send("previewCommunityItem", json!({ "itemId": id_prev, "title": title_prev }));
                                 s.client.set_toast(tr_args("tones.downloadingPreviewFor", &[("titlePrev", &title_prev)]));
@@ -715,10 +709,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         if item_for_click.kind.eq_ignore_ascii_case("pack") {
                             s.proto.ts_fetch_pack_detail(&mut s.client, &item_for_click);
                         } else {
-                            let iid_f = item_for_click.id.clone();
-                            s.client.ext.community_item_detail = Some(item_for_click.clone());
-                            s.client.ext.community_item_detail_preset = None;
-                            s.proto.tone_sharing_action(json!({ "action": "fetchItemDetail", "itemId": iid_f }));
+                            s.open_community_item_detail(item_for_click.clone());
                         }
                     })
                     .child(el().w(4.0).h_full().fill(accent))
@@ -817,10 +808,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         if item_for_click.kind.eq_ignore_ascii_case("pack") {
                             s.proto.ts_fetch_pack_detail(&mut s.client, &item_for_click);
                         } else {
-                            let iid_f = item_for_click.id.clone();
-                            s.client.ext.community_item_detail = Some(item_for_click.clone());
-                            s.client.ext.community_item_detail_preset = None;
-                            s.proto.tone_sharing_action(json!({ "action": "fetchItemDetail", "itemId": iid_f }));
+                            s.open_community_item_detail(item_for_click.clone());
                         }
                     })
                     // Subtle deterministic top accent bar (--tone-card-accent)
@@ -969,7 +957,6 @@ fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetSummary) -> 
     let active = p.id == s.client.active_preset_id;
     let fav = s.client.favorite_preset_ids.contains(&p.id);
     let rating = s.client.ext.preset_ratings.get(&p.id).copied().unwrap_or(0);
-    let accent = id_accent_color(&p.id);
     let pid_load = p.id.clone();
     let pid_fav = p.id.clone();
     let pid_det = p.id.clone();
@@ -1019,12 +1006,9 @@ fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetSummary) -> 
         .clip_rounded(8.0)
         .fill(theme.card())
         .border(if active { 1.5 } else { 1.0 }, if active { theme.accent() } else { theme.border() })
-        .hover_border(theme.accent())
+        .hover_border(if active { theme.accent() } else { set_alpha(theme.accent(), 0.55) })
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut AppState| {
-            if !s.client.active_preset_dirty {
-                s.page = Page::Chain;
-            }
             s.request_preset_action(PendingPresetAction::LoadPreset(pid_card.clone()));
         })
         // Drag the card onto a pad of the setlist builder beside it.
@@ -1038,13 +1022,9 @@ fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetSummary) -> 
             s.dragging_preset = None;
         })
         .help(if p.description.is_empty() { p.name.clone() } else { p.description.clone() })
-        // The content's insets, with the 3 pt accent bar laid over the top one.
         .px(12.0)
-        .pt(12.0)
-        .pb(10.0)
+        .py(10.0)
         .gap(4.0)
-        // Deterministic top accent bar matching localPresets.ts (`--tone-card-accent`)
-        .child(el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(3.0).fill(accent))
         .child(
             row()
                 .w_full()
@@ -1086,9 +1066,6 @@ fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetSummary) -> 
                     s.open_preset_details(&pid_det);
                 }))
                 .child(skinned_button(&format!("tl/load/{}", p.id), theme, &s.assets, if active { ButtonLook::Edged } else { ButtonLook::Primary }, narrow_icon(if active { "ui-check" } else { "ui-next" }), Some(if active { tr("common.loaded") } else { tr("common.load") }), (!icons_only()).then_some(68.0), 26.0, 10.5, false, move |s| {
-                    if !s.client.active_preset_dirty {
-                        s.page = Page::Chain;
-                    }
                     s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
                 }))),
         )
@@ -3972,6 +3949,12 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
             let t_p = it.title.clone();
             let iid_i = it.item_id.clone();
             let t_i = it.title.clone();
+            let seed_item = crate::ui::preset_details::community_item_from_pack_entry(
+                &it.item_id,
+                &it.title,
+                &it.description,
+                &pd.creator_name,
+            );
             let installed = s.client.preset_list.iter().any(|p| p.name.eq_ignore_ascii_case(&it.title));
             items_col = items_col.child(
                 row()
@@ -4002,10 +3985,14 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                 el()
                             }),
                     )
+                    .child(skinned_button(&format!("tspd/det/{}", it.item_id), theme, &s.assets, ButtonLook::Edged, Some("ui-eye"), Some(tr("common.details")), None, 24.0, 10.0, false, move |s| {
+                        s.open_community_item_detail(seed_item.clone());
+                    }))
                     .child(skinned_button(&format!("tspd/prev/{}", it.item_id), theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some(tr("common.preview")), None, 24.0, 10.0, false, move |s| {
                         if s.client.ext.prior_preset_before_preview.is_empty() {
                             s.client.ext.prior_preset_before_preview = s.client.active_preset_id.clone();
                         }
+                        s.client.ext.previewing_community_item_id = iid_p.clone();
                         s.client.ext.previewing_community_title = t_p.clone();
                         s.proto.send("previewCommunityItem", json!({ "itemId": iid_p, "title": t_p }));
                     }))
@@ -4248,163 +4235,6 @@ pub fn build_ts_profile_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .center()
         .fill(crate::theme::argb(0x66000000))
         .on_press(|s: &mut AppState| s.ts_profile_modal_open = false)
-        .child(card)
-}
-
-/// Community Item Detail Modal (full description, tags, creator stats, Preview, Install, Open in Web).
-pub fn build_ts_item_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    let Some(item) = &s.client.ext.community_item_detail else {
-        return el();
-    };
-    let iid_prev = item.id.clone();
-    let title_prev = item.title.clone();
-    let iid_inst = item.id.clone();
-    let title_inst = item.title.clone();
-    let iid_web = item.id.clone();
-    let is_pack = item.kind.eq_ignore_ascii_case("pack");
-
-    let mut tags_row = row().w_full().gap(5.0).flex_wrap();
-    for tg in &item.tags {
-        tags_row = tags_row.child(
-            el().px(6.0)
-                .py(2.0)
-                .radius(4.0)
-                .fill(set_alpha(theme.text(), 0.08))
-                .child(text(format!("#{tg}")).font(theme.ui_font(9.5, 600.0)).color(theme.modal_text_secondary())),
-        );
-    }
-
-    let rating_str = if item.rating > 0.05 {
-        format!(" · ★ {:.1}", item.rating)
-    } else {
-        String::new()
-    };
-    let fav_str = if item.favorites > 0 {
-        format!(" · ♥ {}", item.favorites)
-    } else {
-        String::new()
-    };
-
-    let card = col()
-        .key("ts-item/card")
-        .w(s.fit_w(500.0))
-        .max_h(s.fit_h((s.viewport[1] - 64.0).max(320.0)))
-        .scroll(ScrollSpec::default())
-        .padding(18.0)
-        .gap(12.0)
-        .radius(12.0)
-        .fill(theme.modal_bg())
-        .border(1.0, theme.modal_border())
-        .on_press(|_: &mut AppState| {})
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(8.0)
-                .child(text(item.title.as_str()).font(theme.title_font(15.5)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
-                .child(
-                    el().px(6.0)
-                        .py(2.0)
-                        .radius(4.0)
-                        .fill(theme.accent_tint())
-                        .child(text(item.kind.to_uppercase()).font(theme.ui_font(8.5, 700.0)).color(theme.accent())),
-                )
-                .child(skinned_button("tsid/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
-                    s.client.ext.community_item_detail = None;
-                })),
-        )
-        .child(
-            text(tr_args("tones.byDownloads", &[("creatorName", &item.creator_name), ("downloads", &item.downloads), ("ratingStr", &rating_str), ("favStr", &fav_str)]))
-                .font(theme.ui_font(10.5, 500.0))
-                .color(theme.modal_text_muted()),
-        )
-        .child(if !item.description.is_empty() {
-            text(item.description.as_str()).font(theme.ui_font(12.0, 400.0)).color(theme.modal_text_secondary()).w_full().wrap()
-        } else {
-            text(tr("common.noDescriptionProvided")).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_muted())
-        })
-        .child(if !item.tags.is_empty() { tags_row } else { el() })
-        .child(if let Some(preset_val) = &s.client.ext.community_item_detail_preset {
-            let nodes = preset_val
-                .get("nodes")
-                .and_then(|v| v.as_array())
-                .map(|a| a.as_slice())
-                .unwrap_or(&[]);
-            let scenes = preset_val
-                .get("scenes")
-                .and_then(|v| v.as_array())
-                .map(|a| a.len())
-                .unwrap_or(0);
-            let mut chain_row = row().w_full().gap(5.0).flex_wrap();
-            for n in nodes {
-                let lbl = n
-                    .get("label")
-                    .or_else(|| n.get("name"))
-                    .or_else(|| n.get("type"))
-                    .and_then(|v| v.as_str())
-                    .unwrap_or(tr("common.effect"));
-                let enabled = n.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
-                chain_row = chain_row.child(
-                    el().px(7.0)
-                        .py(3.0)
-                        .radius(5.0)
-                        .fill(if enabled { theme.modal_bg_raised() } else { set_alpha(theme.text(), 0.04) })
-                        .border(1.0, theme.modal_border())
-                        .child(
-                            text(lbl)
-                                .font(theme.ui_font(10.0, if enabled { 600.0 } else { 400.0 }))
-                                .color(if enabled { theme.modal_text() } else { theme.modal_text_muted() }),
-                        ),
-                );
-            }
-            col()
-                .w_full()
-                .gap(5.0)
-                .child(
-                    text(if scenes > 0 {
-                        tr_args("tones.signalChainEffectsScenes", &[("count", &nodes.len()), ("scenes", &scenes)])
-                    } else {
-                        tr_args("tones.signalChainEffects", &[("count", &nodes.len())])
-                    })
-                    .font(theme.ui_font(9.0, 700.0).tracking(0.6))
-                    .color(theme.modal_text_muted()),
-                )
-                .child(chain_row)
-        } else {
-            el()
-        })
-        .child(
-            fit_row(s, "tsid/foot", || row()
-                .gap(8.0)
-                .pt(4.0)
-                .child(skinned_button("tsid/web", theme, &s.assets, ButtonLook::Tool, Some("ui-share"), Some(tr("tones.openInBrowser")), None, 28.0, 10.5, false, move |s| {
-                    let seg = if is_pack { "pack" } else { "item" };
-                    s.proto.open_url(&format!("{}{seg}/{iid_web}", app_config::LINK_TONE_SHARING_SHARE));
-                }))
-                .child(spacer())
-                .child(skinned_button("tsid/prev", theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some(tr("common.preview")), None, 28.0, 10.5, is_pack, move |s| {
-                    if s.client.ext.prior_preset_before_preview.is_empty() {
-                        s.client.ext.prior_preset_before_preview = s.client.active_preset_id.clone();
-                    }
-                    s.client.ext.previewing_community_title = title_prev.clone();
-                    s.proto.send("previewCommunityItem", json!({ "itemId": iid_prev, "title": title_prev }));
-                    s.client.set_toast(tr_args("tones.downloadingPreviewFor", &[("titlePrev", &title_prev)]));
-                    s.client.ext.community_item_detail = None;
-                }))
-                .child(skinned_button("tsid/inst", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(tr("common.install")), None, 28.0, 10.5, false, move |s| {
-                    s.proto.send("installCommunityItem", json!({ "itemId": iid_inst, "title": title_inst }));
-                    s.client.set_toast(tr_args("tones.installing", &[("titleInst", &title_inst)]));
-                    s.client.ext.community_item_detail = None;
-                }))),
-        );
-
-    el().key("ts-item/backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center()
-        .fill(crate::theme::argb(0x66000000))
-        .on_press(|s: &mut AppState| s.client.ext.community_item_detail = None)
         .child(card)
 }
 

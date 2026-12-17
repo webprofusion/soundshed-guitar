@@ -64,10 +64,15 @@ struct Tone
     std::string creatorName;
     std::string creatorHandle; // "@name", or empty
     std::string creatorAvatarUrl;
+    std::string creatorBio;
     std::string thumbnailUrl; // absolute, or empty
     std::string moderationStatus;
+    std::string moderationNote;
     std::string sourcePresetId;  // local preset id this item was published from, if any
     std::int64_t downloads = -1; // -1 where the service does not say (packs)
+    std::optional<double> averageRating;
+    int ratingCount = 0;
+    int favoriteCount = 0;
     bool featured = false;
 
     [[nodiscard]] bool IsPack() const noexcept

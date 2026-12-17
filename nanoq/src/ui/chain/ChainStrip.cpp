@@ -1307,11 +1307,11 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
     totalWidth += outputW;
 
     const float padX = 16.0f;
-    const float padTop = 18.0f;
+    const float padTop = 22.0f;
     const float padBottom = 14.0f;
     auto inner = Pad(padX, padTop, padX, padBottom, FixedWidth(totalWidth, FixedHeight(totalHeight, Row(rowParts))));
     const float boxHeight = totalHeight + padTop + padBottom + 10.0f;
-    return FixedHeight(boxHeight, Over(HScroll(inner), el::share(Surface(mTheme.Panel(), mTheme.Border(), 10.0f))));
+    return FixedHeight(boxHeight, Over(HScroll(inner), el::share(Surface(mTheme.Panel(), mTheme.ModalRule(), 10.0f))));
 }
 
 namespace

@@ -76,6 +76,19 @@ std::optional<nlohmann::json> ExtractPresetJsonFromZip(const std::string& zipByt
         return std::nullopt;
     }
 
+    // Some downloads may return raw preset JSON directly rather than a ZIP archive.
+    if (static_cast<unsigned char>(zipBytes[0]) != 0x50 || static_cast<unsigned char>(zipBytes[1]) != 0x4b)
+    {
+        auto parsed = nlohmann::json::parse(zipBytes, nullptr, false);
+
+        if (!parsed.is_discarded() && parsed.is_object())
+        {
+            return parsed;
+        }
+
+        return std::nullopt;
+    }
+
     mz_zip_archive zip{};
 
     if (!mz_zip_reader_init_mem(&zip, zipBytes.data(), zipBytes.size(), 0))
@@ -96,8 +109,11 @@ std::optional<nlohmann::json> ExtractPresetJsonFromZip(const std::string& zipByt
         }
 
         const std::string name(st.m_filename);
+        const bool isPresetFile = name == "preset.json" || name == "presets.json" ||
+                                  (name.size() > 12 && name.ends_with("/preset.json")) ||
+                                  (name.size() > 13 && name.ends_with("/presets.json"));
 
-        if (name == "preset.json" || (name.size() > 12 && name.ends_with("/preset.json")))
+        if (isPresetFile)
         {
             std::size_t outSize = 0;
             void* raw = mz_zip_reader_extract_to_heap(&zip, i, &outSize, 0);
