@@ -67,7 +67,12 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
     /// `window` and `display` as rune_ui_create takes them.
     void startRune(void* window, void* display, int pixelWidth, int pixelHeight);
     void runeFailedToStart();
-    void pumpFrame();
+    /// The display shows a new frame. Draws the next one if anything changed.
+    void displayRefreshed();
+    /// Draws what changed, now or at the next refresh: at most one frame for each, as another would
+    /// hold the message thread until the display had taken the last.
+    void requestFrame();
+    void drawFrame();
 #if !JUCE_WINDOWS
     void placeSurface();
     void movePointer(const juce::MouseEvent& e);
@@ -82,6 +87,7 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
     bool mStartFailed = false;
     bool mSwitchEditor = false;
     std::unique_ptr<Placement> mPlacement;
+    std::unique_ptr<juce::VBlankAttachment> mRefresh;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RuneUiEditor)
 };

@@ -132,6 +132,26 @@ Checked in the running app: notifications time out, hover and page changes draw,
 nothing, and it is correct again when restored. Not checked: a silent engine, since it sends about 22
 messages a second even with no audio device.
 
+### One frame for each refresh (2026-12-17)
+
+Once Rune moved a light along the signal cables, playing made it draw all the time, and the waiting came back. A
+60 Hz timer asked for frames slightly faster than the display took them, and every click, key and wheel notch
+asked for another, so the queue was always full and each frame waited in the driver. `RuneUiEditor` now draws at
+most one frame for each refresh, timed by `juce::VBlankAttachment`. Same PC, window and library as above, in the
+Stage theme, with one run of each build:
+
+| Rune | Before | After |
+|---|---|---|
+| Audio playing: message thread CPU | 99% | 20% |
+| Audio playing: message thread delay, p50 / p95 | 10 / 28 ms | 0.1 / 2.6 ms |
+| Audio playing: select an effect, first change p50 | 132 ms | 51 ms |
+| Audio playing: knob to screen, p50 / p95 | 60 / 85 ms | 18 / 22 ms |
+| Knob drag, quiet: message thread CPU | 99% | 50% |
+| Preset list after 2 s of wheel at 120 notches a second: keeps moving for | 2.1 s | 0 s |
+| Live resize, layouts per second | 11 | 19 |
+
+Input was posted to the window, not made with a real mouse. Not measured in a DAW, or on macOS or Linux.
+
 ## iOS Simulator
 
 Measured later the same day on an iPad Air 13-inch (M3) Simulator, iOS 26.3, on an Intel Mac, with Release

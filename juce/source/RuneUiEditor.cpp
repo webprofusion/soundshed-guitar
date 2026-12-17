@@ -428,15 +428,19 @@ struct RuneUiEditor::Impl
 #endif
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
     std::atomic<bool> wakePending{false};
-    /// Something changed since the last frame. Set from any thread; pumpFrame() clears it.
+    /// Something changed since the last frame. Set from any thread; drawFrame() clears it.
     std::atomic<bool> frameDue{true};
-    /// The last frame left something moving, so the next tick draws again.
+    /// No frame has been drawn since the display last refreshed. Rune queues a frame for each
+    /// refresh, and holds the message thread until there is room for one more.
+    bool refreshFree = true;
+    /// When the display last refreshed (Time::getMillisecondCounterHiRes()).
+    double refreshedAtMs = 0.0;
+    /// The last frame left something moving, so the next refresh draws again.
     bool animating = false;
     /// When Rune's next timer is due (Time::getMillisecondCounterHiRes()), or negative for none.
     double wakeAtMs = -1.0;
 
-    /// Whether the idle tick has a frame to draw. A frame always waits for the display, so drawing
-    /// on every tick holds the message thread the whole time.
+    /// Whether there is a frame to draw.
     [[nodiscard]] bool needsFrame() const
     {
         return animating || frameDue.load(std::memory_order_acquire) ||
@@ -570,7 +574,7 @@ struct RuneUiEditor::Impl
 
                     if (implPtr->owner != nullptr)
                     {
-                        implPtr->owner->pumpFrame();
+                        implPtr->owner->requestFrame();
                     }
                 }
             });
@@ -662,16 +666,16 @@ struct RuneUiEditor::Impl
 
             self->wakePending.store(false, std::memory_order_release);
 
-            // A click, key or tick may have drawn it since.
+            // A click or key may have drawn it since.
             if (self->owner != nullptr && self->frameDue.load(std::memory_order_acquire))
             {
-                self->owner->pumpFrame();
+                self->owner->requestFrame();
             }
         });
 
         if (!posted)
         {
-            // The idle tick draws it instead.
+            // The next refresh draws it instead.
             self->wakePending.store(false, std::memory_order_release);
         }
     }
@@ -715,8 +719,8 @@ struct RuneUiEditor::Impl
                 self->api.pointerMove(self->runeInst, x, y);
             }
 
-            // Coalesce high-frequency pointer moves (up to 1000 Hz) onto the message loop instead of
-            // blocking every WM_MOUSEMOVE with a synchronous GPU submit.
+            // From the message loop, so that the moves already waiting (up to 1000 a second) share
+            // its frame.
             cbWakeHost(self);
 
             return 0;
@@ -732,7 +736,7 @@ struct RuneUiEditor::Impl
 
             if (self->owner)
             {
-                self->owner->pumpFrame();
+                self->owner->requestFrame();
             }
 
             return 0;
@@ -758,7 +762,7 @@ struct RuneUiEditor::Impl
 
             if (self->owner)
             {
-                self->owner->pumpFrame();
+                self->owner->requestFrame();
             }
 
             return 0;
@@ -785,7 +789,7 @@ struct RuneUiEditor::Impl
 
             if (self->owner)
             {
-                self->owner->pumpFrame();
+                self->owner->requestFrame();
             }
 
             return 0;
@@ -820,7 +824,7 @@ struct RuneUiEditor::Impl
 
             if (self->owner)
             {
-                self->owner->pumpFrame();
+                self->owner->requestFrame();
             }
 
             return 0;
@@ -840,7 +844,7 @@ struct RuneUiEditor::Impl
 
             if (self->owner)
             {
-                self->owner->pumpFrame();
+                self->owner->requestFrame();
             }
 
             return TRUE;
@@ -858,7 +862,7 @@ struct RuneUiEditor::Impl
 
             if (self->owner)
             {
-                self->owner->pumpFrame();
+                self->owner->requestFrame();
             }
 
             return TRUE;
@@ -920,7 +924,7 @@ struct RuneUiEditor::Impl
 
             if (self->owner)
             {
-                self->owner->pumpFrame();
+                self->owner->requestFrame();
             }
 
             return msg == WM_SYSKEYDOWN ? DefWindowProcW(hwnd, msg, wParam, lParam) : 0;
@@ -945,7 +949,7 @@ struct RuneUiEditor::Impl
 
             if (self->owner)
             {
-                self->owner->pumpFrame();
+                self->owner->requestFrame();
             }
 
             return 0;
@@ -1102,6 +1106,7 @@ RuneUiEditor::RuneUiEditor(PluginProcessorAdapter& processor, std::unique_ptr<Im
 #endif
     applyInitialEditorSize();
     mPlacement = std::make_unique<Placement>(*this);
+    mRefresh = std::make_unique<juce::VBlankAttachment>(this, [this] { displayRefreshed(); });
 
     if (isShowing())
     {
@@ -1112,6 +1117,7 @@ RuneUiEditor::RuneUiEditor(PluginProcessorAdapter& processor, std::unique_ptr<Im
 RuneUiEditor::~RuneUiEditor()
 {
     mImpl->alive->store(false, std::memory_order_release);
+    mRefresh.reset();
     mPlacement.reset();
     detachFromPeer();
     mImpl->httpWorkers.reset();
@@ -1185,9 +1191,33 @@ void RuneUiEditor::idleTick()
 
 #endif
 
+    // Refreshes stop being reported with the display off, for one.
+    constexpr double refreshesStoppedMs = 100.0;
+
+    if (juce::Time::getMillisecondCounterHiRes() - mImpl->refreshedAtMs > refreshesStoppedMs)
+    {
+        displayRefreshed();
+    }
+}
+
+void RuneUiEditor::displayRefreshed()
+{
+    mImpl->refreshedAtMs = juce::Time::getMillisecondCounterHiRes();
+    mImpl->refreshFree = true;
+
     if (isShowing() && mImpl->needsFrame())
     {
-        pumpFrame();
+        drawFrame();
+    }
+}
+
+void RuneUiEditor::requestFrame()
+{
+    mImpl->frameDue.store(true, std::memory_order_release);
+
+    if (mImpl->refreshFree)
+    {
+        drawFrame();
     }
 }
 
@@ -1292,7 +1322,7 @@ void RuneUiEditor::startRune(void* window, void* display, int pixelWidth, int pi
         mImpl->api.pushMessage(mImpl->runeInst, msg.c_str());
     }
 
-    pumpFrame();
+    drawFrame();
     notifyReadyToShow();
 }
 
@@ -1399,7 +1429,7 @@ void RuneUiEditor::placeChildWindow()
 
         mImpl->api.resize(mImpl->runeInst, static_cast<float>(area.getWidth()) / scale,
                           static_cast<float>(area.getHeight()) / scale, scale);
-        pumpFrame();
+        drawFrame();
 #if JUCE_WINDOWS
         // That frame covered the whole window, so it needs no WM_PAINT for the resize as well.
         ValidateRect(mImpl->childHwnd, nullptr);
@@ -1428,7 +1458,7 @@ void RuneUiEditor::pressPointer(const juce::MouseEvent& e, bool down)
     {
         const auto at = e.position * mImpl->placedScale;
         mImpl->api.pointerButton(mImpl->runeInst, at.x, at.y, mImpl->pressedButton, down ? 1 : 0);
-        pumpFrame();
+        requestFrame();
     }
 }
 
@@ -1459,7 +1489,7 @@ void RuneUiEditor::mouseExit(const juce::MouseEvent&)
     if (mImpl->runeInst != nullptr && mImpl->api.pointerLeave != nullptr)
     {
         mImpl->api.pointerLeave(mImpl->runeInst);
-        pumpFrame();
+        requestFrame();
     }
 }
 
@@ -1479,7 +1509,7 @@ void RuneUiEditor::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWh
     #endif
     const auto at = e.position * mImpl->placedScale;
     mImpl->api.wheel(mImpl->runeInst, at.x, at.y, wheel.deltaX * notches, wheel.deltaY * notches, runeMods(e.mods));
-    pumpFrame();
+    requestFrame();
 }
 
 bool RuneUiEditor::keyPressed(const juce::KeyPress& key)
@@ -1523,7 +1553,7 @@ bool RuneUiEditor::keyPressed(const juce::KeyPress& key)
         }
     }
 
-    pumpFrame();
+    requestFrame();
     return true;
 }
 
@@ -1623,10 +1653,11 @@ void RuneUiEditor::showRuneCursor()
 
 #endif
 
-void RuneUiEditor::pumpFrame()
+void RuneUiEditor::drawFrame()
 {
     if (mImpl->runeInst != nullptr && mImpl->api.frame != nullptr)
     {
+        mImpl->refreshFree = false;
         // Cleared first, so a wake that arrives during the frame asks for another.
         mImpl->frameDue.store(false, std::memory_order_release);
         constexpr uint32_t animatingFlag = 2;
@@ -1644,7 +1675,7 @@ void RuneUiEditor::openSettings()
     if (mImpl && mImpl->runeInst != nullptr && mImpl->api.pushMessage != nullptr)
     {
         mImpl->api.pushMessage(mImpl->runeInst, R"({"type":"openSettings"})");
-        pumpFrame();
+        requestFrame();
     }
 }
 
@@ -1660,6 +1691,6 @@ void RuneUiEditor::handleDeepLinkFromAnotherInstance(const juce::String& url)
         };
         const auto dumped = msg.dump();
         mImpl->api.pushMessage(mImpl->runeInst, dumped.c_str());
-        pumpFrame();
+        requestFrame();
     }
 }
