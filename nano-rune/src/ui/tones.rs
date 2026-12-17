@@ -6,6 +6,7 @@ use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::model::Page;
 use crate::model_ext::InstalledToneSharing;
+use crate::saved_filters::{LibraryFilter, SavedFilter, to_setting, with_saved};
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui_shared;
 use crate::ui::fit_row::{as_icons, fit_row, icons_only, narrow_icon};
@@ -1974,7 +1975,9 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
     let src = s.tones_lib_source.as_str();
     let is_folder_source = src == "all_folders" || src.starts_with("folder:");
     let include_library = src == "all" || src == "library" || src == "favorites";
-    let include_index = src == "all" || is_folder_source;
+    let extra = &s.tones_lib_extra_filter;
+    // A saved filter's further conditions are the library's: the folder index cannot answer them.
+    let include_index = (src == "all" || is_folder_source) && !extra.is_active();
 
     let mut lib_tags: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for list in s.client.resources.values() {
@@ -2005,6 +2008,9 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     continue;
                 }
                 if s.tones_lib_arch != "any" && !r.architecture_version.eq_ignore_ascii_case(&s.tones_lib_arch) {
+                    continue;
+                }
+                if !extra.admits(r) {
                     continue;
                 }
                 if !tag_filter.is_empty() && !r.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag_filter)) {
@@ -2134,6 +2140,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
                 s.tones_lib_source = id_c.clone();
+                s.tones_lib_extra_filter = LibraryFilter::default();
                 s.tones_lib_places_open = false;
                 s.tones_lib_page = 0;
                 s.client.ext.local_index.last_query_sig.clear();
@@ -2223,6 +2230,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
     if !folder_list.is_empty() {
         for (wf_path, wf_lbl) in folder_list {
             let wf_rm = wf_path.clone();
+            let wf_lbl_rm = wf_lbl.clone();
             let id = format!("folder:{wf_path}");
             let active = s.tones_lib_source == id;
             let id_c = id.clone();
@@ -2244,6 +2252,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         s.tones_lib_source = id_c.clone();
+                        s.tones_lib_extra_filter = LibraryFilter::default();
                         s.tones_lib_places_open = false;
                         s.tones_lib_browse_dir = wf_click.clone();
                         s.tones_lib_page = 0;
@@ -2271,16 +2280,15 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         8.5,
                         false,
                         move |s| {
-                            s.client.ext.folder_roots.retain(|r| !r.path.eq_ignore_ascii_case(&wf_rm));
-                            s.client.ext.watch_folders.retain(|p| !p.eq_ignore_ascii_case(&wf_rm));
-                            if s.tones_lib_source == format!("folder:{wf_rm}") {
-                                s.tones_lib_source = "all".to_string();
-                            }
-                            s.proto.persist_folder_roots(&mut s.client);
-                            s.proto.send("reindexLocalFolders", json!({}));
-                            s.client.ext.local_index.last_query_sig.clear();
+                            s.ask_confirm(
+                                tr("library.removeFromList2"),
+                                tr_args("library.removeFromTheListIts", &[("label", &wf_lbl_rm)]),
+                                tr("common.remove"),
+                                ConfirmAction::RemoveLibraryFolder(wf_rm.clone()),
+                            );
                         },
-                    )),
+                    )
+                    .help(tr("library.removeFromList2"))),
             );
         }
     }
@@ -2323,28 +2331,13 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
     }
     // Saved Filters sidebar section (`resources.savedFilters`)
     {
-        let saved_filters: Vec<(String, String, serde_json::Value)> = s
-            .client
-            .ext
-            .app_settings
-            .get(app_config::RESOURCES_SAVED_FILTERS)
-            .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|f| {
-                        let id = f.get("id").and_then(|x| x.as_str())?.to_string();
-                        let name = f.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string();
-                        Some((id, name, f.clone()))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
         rail = rail.child(rail_heading(tr("tones.savedFilters")));
-        for (sf_id, sf_name, sf_val) in saved_filters {
-            let sf_id_del = sf_id.clone();
+        for SavedFilter { name, filter } in s.saved_library_filters() {
+            let name_del = name.clone();
+            let described = filter.describe();
             rail = rail.child(
                 row()
-                    .key(format!("tlib/sf/{sf_id}"))
+                    .key(format!("tlib/sf/{name}"))
                     .w_full()
                     .h(24.0)
                     .px(8.0)
@@ -2353,25 +2346,18 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     .radius(5.0)
                     .hover_fill(set_alpha(theme.text(), 0.06))
                     .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| {
-                        if let Some(q) = sf_val.get("search").and_then(|v| v.as_str()) {
-                            s.tones_lib_search = crate::text_field::TextEdit::new(q);
-                        }
-                        if let Some(k) = sf_val.get("kind").and_then(|v| v.as_str()) {
-                            s.tones_lib_kind = k.to_string();
-                        }
-                        if let Some(a) = sf_val.get("arch").and_then(|v| v.as_str()) {
-                            s.tones_lib_arch = a.to_string();
-                        }
-                        if let Some(t) = sf_val.get("tag").and_then(|v| v.as_str()) {
-                            s.tones_lib_tag_filter = t.to_string();
-                        }
-                        s.tones_lib_page = 0;
+                    .help(described)
+                    .on_press(move |s: &mut AppState| s.apply_library_filter(&filter))
+                    .child(text(&name).font(theme.ui_font(10.5, 500.0)).color(theme.text_secondary()).truncate().grow(1.0).min_w(0.0))
+                    .child(skinned_button(&format!("tlib/sf-del/{name}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(16.0), 16.0, 8.0, false, move |s| {
+                        s.ask_confirm(
+                            tr("library.deleteSavedFilter"),
+                            tr_args("library.deleteTheSavedFilter", &[("name", &name_del)]),
+                            tr("common.delete"),
+                            ConfirmAction::DeleteSavedFilter(name_del.clone()),
+                        );
                     })
-                    .child(text(sf_name).font(theme.ui_font(10.5, 500.0)).color(theme.text_secondary()).truncate().grow(1.0).min_w(0.0))
-                    .child(skinned_button(&format!("tlib/sf-del/{sf_id}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(16.0), 16.0, 8.0, false, move |s| {
-                        s.proto.delete_resource_filter(&sf_id_del);
-                    })),
+                    .help(tr("library.deleteThisSavedFilter"))),
             );
         }
         rail = rail.child(
@@ -2403,21 +2389,8 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("tlib/sf-save", theme, &s.assets, ButtonLook::Tool, Some("ui-plus"), None, Some(22.0), 22.0, 9.5, s.tones_lib_saved_filter_name.text.trim().is_empty(), |s| {
                     let name = s.tones_lib_saved_filter_name.text.trim().to_string();
                     if !name.is_empty() {
-                        let id = format!(
-                            "flt-{}",
-                            std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|d| d.as_millis())
-                                .unwrap_or(1)
-                        );
-                        s.proto.save_resource_filter(json!({
-                            "id": id,
-                            "name": name,
-                            "search": s.tones_lib_search.text.trim(),
-                            "kind": s.tones_lib_kind,
-                            "arch": s.tones_lib_arch,
-                            "tag": s.tones_lib_tag_filter,
-                        }));
+                        let filters = with_saved(s.saved_library_filters(), &name, s.library_filter());
+                        s.proto.set_app_setting(&mut s.client, app_config::RESOURCES_SAVED_FILTERS, to_setting(&filters));
                         s.tones_lib_saved_filter_name = crate::text_field::TextEdit::new("");
                         s.client.set_toast(tr_args("tones.savedFilter", &[("name", &name)]));
                     }
@@ -2546,6 +2519,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 s.tones_lib_kind = "all".to_string();
                 s.tones_lib_arch = "any".to_string();
                 s.tones_lib_tag_filter.clear();
+                s.tones_lib_extra_filter = LibraryFilter::default();
                 s.tones_lib_tag_filters.clear();
                 s.tones_lib_status_filter = "all".to_string();
                 s.tones_lib_page = 0;
@@ -3569,6 +3543,13 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         .padding(14.0)
         .gap(8.0)
         .child(toolbar);
+    if extra.is_active() {
+        let chip = skinned_button("tlib/extra-clr", theme, &s.assets, ButtonLook::Active, Some("ui-close"), Some(&extra.describe()), None, 24.0, 10.5, false, |s| {
+            s.tones_lib_extra_filter = LibraryFilter::default();
+            s.tones_lib_page = 0;
+        });
+        lib_center = lib_center.child(row().w_full().child(chip.help(tr("common.clearFilter"))));
+    }
     if !s.client.ext.resource_tag_facets.is_empty() {
         lib_center = lib_center.child(lib_tag_bar);
     }

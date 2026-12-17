@@ -14,7 +14,9 @@ import { normaliseLicenceId } from "../ts/remoteResources.js";
 import { compareNames } from "../ts/resourceBrowser/nameOrder.js";
 import { suggestTags } from "../ts/resourceBrowser/tagSuggestions.js";
 import { formatTone3000CompactCount } from "../ts/tone3000DiscoverModel.js";
+import { describeLibraryFilter, parseSavedLibraryFilters } from "../ts/tonesPanel/savedFilters.js";
 import { describeTone3000Licence } from "../ts/tone3000TonePageModel.js";
+import type { AppSettingValue } from "../ts/types.js";
 import { formatCents, fretReading, intonationAdvice, intonationQuality, stringAdvice } from "../ts/tunerIntonation.js";
 
 type ParamCase = { unit: string; min: number; max: number; step?: number; labels?: string[]; logTaper?: boolean; value: number; text: string; flyout: string };
@@ -89,5 +91,11 @@ describe("shared logic cases", () => {
 
   it.each(cases.suggestedTags)("suggests tags for $subject.name", ({ subject, known, siblings, tags }) => {
     expect(suggestTags(subject, known, siblings)).toEqual(tags);
+  });
+
+  it.each(cases.savedFilters)("reads saved filters: $says", ({ setting, reads, says }) => {
+    const filters = parseSavedLibraryFilters(setting as unknown as AppSettingValue);
+    expect(filters).toEqual(reads);
+    expect(filters.map(describeLibraryFilter)).toEqual(says);
   });
 });

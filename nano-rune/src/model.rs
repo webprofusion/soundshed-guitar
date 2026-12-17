@@ -217,6 +217,10 @@ pub struct LibraryResource {
     /// True when the app keeps its own copy of the file (imported or downloaded), as the
     /// engine's `inAppData` says. Only these are candidates for "Remove unused".
     pub in_app_data: Option<bool>,
+    /// Whether a preset or blend uses it, as the engine's `inUse` says.
+    pub in_use: bool,
+    /// Where it came from: "tone3000", "built-in", "local", "imported" or "unknown".
+    pub origin: String,
     /// The pack it came with (`resourceBrowser/libraryPacks.ts` `libraryPackOf`): its TONE3000
     /// tone (`tone:<id>`) or its factory archive (`archive:<key>`); empty for the user's own files.
     pub pack_key: String,

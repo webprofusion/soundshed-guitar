@@ -1741,7 +1741,33 @@ void PickerLibraryPane::OpenFolderMenu(const SavedFolder& folder, el::rect ancho
     items.push_back(std::move(rescan));
     items.push_back({Tr("library.showInFileManager"), false, false,
                      [this, path = folder.path] { s.mSession.Commands().RevealFileInFolder(path); }});
-    items.push_back({Tr("library.removeFromList2"), false, false, remove});
+    // Asked in a drop-down: a confirm dialog would take the picker's place.
+    const auto confirm = [this, folder, anchor, remove] {
+        s.OpenDropdown(anchor,
+                       {{Tr("library.removeFromList2"), false, true, {}},
+                        {Tr("library.removeFromYourFoldersIts", {{"label", folder.label}}),
+                         false,
+                         false,
+                         {},
+                         {},
+                         {},
+                         0,
+                         {},
+                         false,
+                         true},
+                        {Tr("common.remove"), false, false, remove},
+                        {Tr("common.cancel"), false, false, [] {}}},
+                       320.0f);
+    };
+    items.push_back({Tr("library.removeFromList"), false, false, [this, confirm] {
+                         s.mSession.View().post(
+                             [confirm, weak = weak_from_this(), alive = std::weak_ptr<bool>(s.mAlive)] {
+                                 if (const auto self = weak.lock(); self && alive.lock() && self->mOpen)
+                                 {
+                                     confirm();
+                                 }
+                             });
+                     }});
     s.OpenDropdown(anchor, std::move(items), 210.0f);
 }
 

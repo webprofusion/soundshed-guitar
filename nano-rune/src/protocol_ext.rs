@@ -5104,14 +5104,6 @@ impl ProtocolClient {
         self.send("getResourceTagFacets", json!({ "resourceType": resource_type }));
     }
 
-    pub fn save_resource_filter(&self, filter: Value) {
-        self.send("saveResourceFilter", json!({ "filter": filter }));
-    }
-
-    pub fn delete_resource_filter(&self, id: &str) {
-        self.send("deleteResourceFilter", json!({ "id": id }));
-    }
-
     pub fn move_preset_folder(&self, folder_id: &str, new_parent_id: &str) {
         self.send(
             "movePresetFolder",

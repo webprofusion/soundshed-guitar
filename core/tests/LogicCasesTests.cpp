@@ -254,6 +254,25 @@ void TestSuggestedTags(const nlohmann::json& cases)
                item["tags"], "tags for \"" + subject.name + "\"");
     }
 }
+
+void TestSavedFilters(const nlohmann::json& cases)
+{
+    namespace lm = ui::library_manager;
+
+    for (const auto& item : cases)
+    {
+        const auto filters = lm::ParseSavedFilters(item["setting"]);
+        auto says = nlohmann::json::array();
+
+        for (const auto& saved : filters)
+        {
+            says.push_back(lm::DescribeFilter(saved.filter));
+        }
+
+        Expect(lm::SavedFiltersJson(filters), item["reads"], "saved filters");
+        Expect(says, item["says"], "saved filters in words");
+    }
+}
 } // namespace
 
 int main()
@@ -269,6 +288,7 @@ int main()
     TestIntonation(cases["intonation"]);
     TestBlendMix(cases["blendMix"]);
     TestSuggestedTags(cases["suggestedTags"]);
+    TestSavedFilters(cases["savedFilters"]);
 
     if (gFailures == 0)
     {

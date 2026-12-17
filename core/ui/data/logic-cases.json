@@ -500,5 +500,32 @@
     {"subject": {"name": "Amp", "gear": "amp-make amp-model", "toneType": "Unknown", "tags": []}, "known": [], "siblings": [], "tags": []},
     {"subject": {"name": "Hi-Gain Boosted lead", "tags": []}, "known": [], "siblings": [], "tags": ["high gain", "lead", "boost"]},
     {"subject": {"name": "take 1", "folder": "Twin Reverb", "tags": []}, "known": ["twin", "take it"], "siblings": [], "tags": ["twin"]}
+  ],
+  "savedFilters": [
+    {
+      "setting": [
+        {
+          "name": "Dark cabs", "query": "v30", "type": "ir", "category": "cab", "architecture": "all", "creator": "Sam",
+          "source": "tone3000", "usage": "unused", "sort": "recent", "favoritesOnly": true, "tags": ["dark", "4x12"]
+        }
+      ],
+      "reads": [
+        {
+          "name": "Dark cabs", "query": "v30", "type": "ir", "category": "cab", "architecture": "all", "creator": "Sam",
+          "source": "tone3000", "usage": "unused", "sort": "recent", "favoritesOnly": true, "tags": ["dark", "4x12"]
+        }
+      ],
+      "says": ["★ IRs cab by Sam Tone3000 Unused #dark #4x12 \"v30\""]
+    },
+    {
+      "setting": [{"name": " Amps ", "type": "nam", "architecture": "A2", "tags": ["", 3]}, {"query": "no name"}, "text", null],
+      "reads": [
+        {
+          "name": "Amps", "query": "", "type": "nam", "category": "all", "architecture": "A2", "creator": "all",
+          "source": "all", "usage": "all", "sort": "name", "favoritesOnly": false, "tags": []
+        }
+      ],
+      "says": ["Models A2"]
+    }
   ]
 }

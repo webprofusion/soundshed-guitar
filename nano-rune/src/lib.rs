@@ -21,6 +21,7 @@ pub mod practice_projects;
 pub mod protocol;
 pub mod protocol_ext;
 pub mod rehearsal;
+pub mod saved_filters;
 pub mod signal_flow;
 pub mod small_alloc;
 pub mod text_field;

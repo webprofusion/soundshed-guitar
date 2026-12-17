@@ -14,6 +14,7 @@ use crate::model_ext::{
     string_advice,
 };
 use crate::name_order::compare_names;
+use crate::saved_filters;
 use crate::ui::tones_t3k::format_compact_count;
 
 fn cases(section: &str) -> Vec<Value> {
@@ -98,6 +99,16 @@ fn intonation_gives_the_same_verdicts() {
             .collect();
         let says: Vec<&str> = case["says"].as_array().unwrap().iter().map(text).collect();
         assert_eq!(string_advice(&frets), says, "{case}");
+    }
+}
+
+#[test]
+fn saved_filters_are_kept_in_the_shared_format() {
+    for case in cases("savedFilters") {
+        let filters = saved_filters::parse(Some(&case["setting"]));
+        assert_eq!(saved_filters::to_setting(&filters), case["reads"]);
+        let says: Vec<String> = filters.iter().map(|f| f.filter.describe()).collect();
+        assert_eq!(Value::from(says), case["says"]);
     }
 }
 

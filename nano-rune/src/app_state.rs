@@ -6,6 +6,7 @@ use crate::assets::{Assets, resolve_ui_asset_root};
 use crate::bridge::{EmbeddedHostLink, EngineBridge, EngineTransport};
 use crate::model::*;
 use crate::protocol::ProtocolClient;
+use crate::saved_filters::{self, LibraryFilter, SavedFilter};
 use crate::theme::Theme;
 use crate::text_field::TextEdit;
 use std::collections::{BTreeMap, HashSet};
@@ -75,6 +76,10 @@ pub enum ConfirmAction {
     DeleteRiff(String),
     DeletePracticeProject(String),
     DeleteFolder(String),
+    /// Take a model/IR folder (by path) off the library's list; its files stay on disk.
+    RemoveLibraryFolder(String),
+    /// A saved library filter, by name.
+    DeleteSavedFilter(String),
     DeleteLibraryResource(String, String), // (resource_type, resource_id)
     /// Several library entries at once (the bulk bar), as (resource_type, resource_id).
     DeleteLibraryResources(Vec<(String, String)>),
@@ -615,6 +620,8 @@ pub struct AppState {
     pub tones_local_hover_folder: Option<String>,
     pub tones_local_rename_edit: TextEdit,
     pub tones_lib_tag_filter: String,
+    /// What an applied saved filter asks for that the toolbar has no control for, shown as a chip.
+    pub tones_lib_extra_filter: LibraryFilter,
     pub tones_lib_expanded_id: Option<String>,
     /// Library packs the user opened (or closed, when the pack starts open): pack key → open.
     pub tones_lib_pack_open: std::collections::HashMap<String, bool>,
@@ -1069,6 +1076,7 @@ impl AppState {
             tones_local_hover_folder: None,
             tones_local_rename_edit: TextEdit::new(""),
             tones_lib_tag_filter: String::new(),
+            tones_lib_extra_filter: LibraryFilter::default(),
             tones_lib_expanded_id: None,
             tones_lib_pack_open: std::collections::HashMap::new(),
             tones_lib_editing_id: None,
@@ -1505,6 +1513,40 @@ impl AppState {
         );
     }
 
+    pub fn saved_library_filters(&self) -> Vec<SavedFilter> {
+        saved_filters::parse(self.client.ext.app_settings.get(app_config::RESOURCES_SAVED_FILTERS))
+    }
+
+    /// The library's filters as they are set now, as a saved filter keeps them.
+    pub fn library_filter(&self) -> LibraryFilter {
+        let first_tag = Some(self.tones_lib_tag_filter.trim().to_string()).filter(|t| !t.is_empty());
+        LibraryFilter {
+            query: self.tones_lib_search.text.trim().to_string(),
+            kind: self.tones_lib_kind.clone(),
+            architecture: if self.tones_lib_arch == "any" { "all".to_string() } else { self.tones_lib_arch.clone() },
+            sort: if self.tones_lib_sort == "modified" { "recent".to_string() } else { self.tones_lib_sort.clone() },
+            favorites_only: self.tones_lib_source == "favorites",
+            tags: first_tag.into_iter().chain(self.tones_lib_extra_filter.tags.iter().cloned()).collect(),
+            ..self.tones_lib_extra_filter.clone()
+        }
+    }
+
+    /// Shows the library through a saved filter, in place of the filters set now.
+    pub fn apply_library_filter(&mut self, filter: &LibraryFilter) {
+        let one_of = |value: &str, allowed: &[&str], fallback: &str| {
+            if allowed.contains(&value) { value.to_string() } else { fallback.to_string() }
+        };
+        self.tones_lib_source = if filter.favorites_only { "favorites" } else { "library" }.to_string();
+        self.tones_lib_search = TextEdit::new(&filter.query);
+        self.tones_lib_kind = one_of(&filter.kind, &["nam", "ir"], "all");
+        self.tones_lib_arch = one_of(&filter.architecture, &["A1", "A2"], "any");
+        self.tones_lib_sort = if filter.sort == "recent" { "modified".to_string() } else { one_of(&filter.sort, &["size"], "name") };
+        self.tones_lib_tag_filter = filter.tags.first().cloned().unwrap_or_default();
+        self.tones_lib_extra_filter = filter.without_toolbar_fields();
+        self.tones_lib_places_open = false;
+        self.tones_lib_page = 0;
+    }
+
     pub fn execute_confirm_action(&mut self, action: ConfirmAction) {
         match action {
             ConfirmAction::DeletePreset(id) => {
@@ -1527,6 +1569,21 @@ impl AppState {
                 if self.tones_local_folder == id {
                     self.tones_local_folder.clear();
                 }
+            }
+            ConfirmAction::RemoveLibraryFolder(path) => {
+                self.client.ext.folder_roots.retain(|r| !r.path.eq_ignore_ascii_case(&path));
+                self.client.ext.watch_folders.retain(|p| !p.eq_ignore_ascii_case(&path));
+                if self.tones_lib_source == format!("folder:{path}") {
+                    self.tones_lib_source = "all".to_string();
+                }
+                self.proto.persist_folder_roots(&mut self.client);
+                self.proto.send("reindexLocalFolders", serde_json::json!({}));
+                self.client.ext.local_index.last_query_sig.clear();
+            }
+            ConfirmAction::DeleteSavedFilter(name) => {
+                let mut filters = self.saved_library_filters();
+                filters.retain(|f| f.name != name);
+                self.proto.set_app_setting(&mut self.client, app_config::RESOURCES_SAVED_FILTERS, saved_filters::to_setting(&filters));
             }
             ConfirmAction::DeleteLibraryResource(rtype, id) => {
                 self.proto.delete_library_resource(&rtype, &id);
@@ -2301,6 +2358,12 @@ impl AppState {
         let drain = self.proto.drain_with_kind(&mut self.client);
         let mut should_repaint = drain.state_changed;
         self.missing_check_due |= drain.other_messages;
+        if drain.state_changed {
+            let saved = self.client.ext.app_settings.get(app_config::RESOURCES_SAVED_FILTERS);
+            if let Some(upgraded) = saved_filters::upgraded(saved) {
+                self.proto.set_app_setting(&mut self.client, app_config::RESOURCES_SAVED_FILTERS, upgraded);
+            }
+        }
         if self.update_preset_rows_ahead(Instant::now()) {
             should_repaint = true;
         }
