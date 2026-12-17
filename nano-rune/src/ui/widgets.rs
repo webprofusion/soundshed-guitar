@@ -94,6 +94,25 @@ pub fn skinned_button<F>(
 where
     F: Fn(&mut AppState) + 'static,
 {
+    let btn = button_face(key, theme, assets, look, icon_name, label_text, w, h, icon_size, disabled);
+    if disabled { btn } else { btn.on_press(on_click) }
+}
+
+/// Everything of a [`skinned_button`] but its handler. Not generic: each button has a handler type
+/// of its own, and a copy of all this for every one made up a fifth of the library.
+#[allow(clippy::too_many_arguments)]
+fn button_face(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    look: ButtonLook,
+    icon_name: Option<&str>,
+    label_text: Option<&str>,
+    w: Option<f32>,
+    h: f32,
+    icon_size: f32,
+    disabled: bool,
+) -> El {
     // In a row with no room for labels (see `fit_row`) the icon stands for the button.
     let collapsed = label_text.filter(|_| icon_name.is_some() && w.is_none() && icons_only());
     let label_text = label_text.filter(|_| collapsed.is_none());
@@ -257,11 +276,10 @@ where
     }
 
     if disabled {
-        btn = btn.opacity(0.38).disabled(true).focusable(false);
+        btn.opacity(0.38).disabled(true).focusable(false)
     } else {
-        btn = btn.focusable(true).cursor(Cursor::Pointer).on_press(on_click);
+        btn.focusable(true).cursor(Cursor::Pointer)
     }
-    btn
 }
 
 /// Compact 16×10 control-bar mini toggle switch matching WebView `.mini-toggle-control .toggle-switch`
@@ -608,7 +626,7 @@ where
         accent_override,
         None,
         None,
-        on_change,
+        Rc::new(on_change),
     )
 }
 
@@ -651,12 +669,13 @@ where
         accent_override,
         Some((active_edit, raw_numeric)),
         Some(commit),
-        on_change,
+        Rc::new(on_change),
     )
 }
 
+/// Not generic, for the same reason as [`button_face`].
 #[allow(clippy::too_many_arguments)]
-fn rotary_knob_core<F>(
+fn rotary_knob_core(
     key: &str,
     theme: &Theme,
     assets: &Assets,
@@ -668,11 +687,8 @@ fn rotary_knob_core<F>(
     accent_override: Option<Color>,
     inline_edit: Option<(Option<&TextEdit>, String)>,
     on_typed: Option<std::rc::Rc<dyn Fn(&mut AppState, f64)>>,
-    on_change: F,
-) -> El
-where
-    F: Fn(&mut AppState, f32) + Clone + 'static,
-{
+    on_change: Rc<dyn Fn(&mut AppState, f32)>,
+) -> El {
     let ks = &theme.skin.knob;
     let scale = size / ks.size.max(1.0);
     let face_inset = ks.inset.max(0.0) * scale;

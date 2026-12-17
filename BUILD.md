@@ -173,9 +173,9 @@ The three build scripts build it with [tools/build-rune-ui.mjs](tools/build-rune
 | macOS | `libsoundshed_nano_rune_ui.dylib` | `/Library/Application Support/Soundshed Guitar/resources` |
 | Linux | `libsoundshed_nano_rune_ui.so` | `/opt/Soundshed/soundshed-guitar`, beside the app |
 
-This is the one part of the build that needs **Rust** ([rustup.rs](https://rustup.rs)). Without Rust the scripts stop with an error; `--no-rune` builds without the Rune UI, as a 32-bit Windows build always is (Rune does not compile for it). A first build takes several minutes, later ones a few.
+This is the one part of the build that needs **Rust** ([rustup.rs](https://rustup.rs)). Without Rust the scripts stop with an error; `--no-rune` builds without the Rune UI, as a 32-bit Windows build always is (Rune does not compile for it). It builds the `dist` profile in [nano-rune/Cargo.toml](nano-rune/Cargo.toml), which optimizes the whole library for size (about 42 MB on Windows x64). That takes 10 minutes or more, every time Rune's code has changed.
 
-CMake does not build the library. A development build run from this repository loads the one in `nano-rune/target/release`, so after changing Rune's code run:
+CMake does not build the library. A development build run from this repository loads the one in `nano-rune/target/release`, so after changing Rune's code run this, which is quicker and makes a larger library with Rune's development tools in it:
 
 ```powershell
 cargo build --release --lib --manifest-path nano-rune/Cargo.toml

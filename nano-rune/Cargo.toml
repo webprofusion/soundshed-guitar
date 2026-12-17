@@ -13,8 +13,14 @@ crate-type = ["cdylib", "rlib"]
 name = "soundshed-nano-rune"
 path = "src/main.rs"
 
+[features]
+default = ["standalone"]
+# The rest of Rune, for the standalone program: its own window, and the --scene and --snap tools. The
+# library the app and plugins load is built without it (tools/build-rune-ui.mjs).
+standalone = ["rune/default", "rune/tooling"]
+
 [dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1", features = ["tooling"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1", default-features = false, features = ["gif", "icc", "jpeg", "media", "metal-backend", "png", "svg", "webp", "x11"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 libloading = "0.8"
@@ -26,3 +32,11 @@ sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98
 parley_engine = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
 wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
 naga = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
+
+# What tools/build-rune-ui.mjs ships: small, but slow to build. Panics must still unwind, because
+# embed_ffi.rs catches them rather than take the DAW down.
+[profile.dist]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1

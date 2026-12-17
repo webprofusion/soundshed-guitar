@@ -92,6 +92,22 @@ cargo build --release --lib
 cmake --build c:\Work\GIT\soundshed-guitar\juce\Builds --config Release --target SoundshedGuitar_Standalone -- /m
 ```
 
+## Library Size
+
+`tools/build-rune-ui.mjs` ships the `dist` profile without the `standalone` feature. Windows x64, 2026-12-17, median of 5 rounds on a Ryzen 7 8845HS at 1280x820, UI-thread CPU:
+
+| Library | Size | Compressed (xz) | Resize frame | Knob drag frame |
+|---|---|---|---|---|
+| Before (`release`, all features) | 72.5 MB | 15.1 MB | 4.50 ms | 3.44 ms |
+| `dist` at `opt-level = 3` | 51.1 MB | 13.5 MB | 4.46 ms | 3.25 ms |
+| `dist`, size for this crate, speed for the rest | 48.2 MB | 12.8 MB | 4.67 ms | 3.41 ms |
+| **`dist` as shipped** (`opt-level = "s"`) | 41.9 MB | 11.0 MB | 4.82 ms | 3.47 ms |
+
+- The "before" library also had a full copy of `skinned_button` (about 14.6 KB, plus its cleanup code) for each of nearly 700 buttons, because it was generic over the click handler. A widget that takes a handler should do its work in a function that is not generic, as `button_face` does.
+- Panics must unwind (`embed_ffi.rs` catches them), so `panic = "abort"` is not an option.
+- The Linux x64 library is 35.6 MB, built and drawn under Xvfb with Mesa's software Vulkan driver. macOS has only been type-checked (both architectures).
+- `media` stays on although nothing here plays media: without it this Rune revision does not compile on Windows.
+
 ## Building & Running Standalone (Windows PowerShell)
 
 ### 1. Build the C++ Bridge DLL

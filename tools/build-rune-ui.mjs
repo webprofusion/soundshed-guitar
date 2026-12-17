@@ -11,8 +11,9 @@
 // build_windows.bat, build_macos.sh and build_linux.sh run this, then put the library in the
 // installer or archive. It needs Rust (https://rustup.rs), and adds a missing target with rustup.
 //
-// A build for this computer's own platform uses nano-rune/target/release, so it shares what a plain
-// `cargo build --release` made there. CARGO_TARGET_DIR moves the build tree.
+// It uses the dist profile, and leaves out what only the standalone program needs of Rune: the result
+// is far smaller than what `cargo build --release` makes, and takes longer to build. CARGO_TARGET_DIR
+// moves the build tree.
 
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
@@ -151,9 +152,24 @@ function buildLibrary(target) {
   console.log(`  Building the Rune UI for ${target}...`);
   const cross = target === host ? [] : ["--target", target];
   // In the crate's folder: cargo reads .cargo/config.toml from where it runs.
-  run("cargo", ["build", "--release", "--locked", "--lib", ...cross], { cwd: CRATE });
+  // Only as a cdylib: Cargo skips link-time optimization for a library that is also built as an rlib.
+  run(
+    "cargo",
+    [
+      "rustc",
+      "--profile",
+      "dist",
+      "--no-default-features",
+      "--locked",
+      "--lib",
+      "--crate-type",
+      "cdylib",
+      ...cross,
+    ],
+    { cwd: CRATE },
+  );
   const tree = path.resolve(CRATE, env.CARGO_TARGET_DIR ?? "target");
-  const built = path.join(tree, ...(cross.length > 0 ? [target] : []), "release", lib);
+  const built = path.join(tree, ...(cross.length > 0 ? [target] : []), "dist", lib);
   if (!existsSync(built)) {
     fail(`cargo reported success but there is no ${built}`);
   }
