@@ -115,15 +115,16 @@ without the emulation:
 
 | Rune | Before | After |
 |---|---|---|
-| Idle: CPU / GPU | 99.7% / 4.3% | 9.5% / 1.3% |
+| Idle: CPU / GPU | 99.7% / 4.3% | 9.6% / 1.4% |
 | Audio playing: CPU / GPU | 99.5% / 6% | 12% / 2.4% |
-| Scrolling a 36-preset folder: CPU / frame rate | 99.5% / 60 fps | 61-65% / 57 fps |
+| Scrolling a 36-preset folder: CPU / frame rate | 99.5% / 60 fps | 61% / 57 fps |
 | Knob drag to screen, p50 / p95 | 68 / 85 ms | 18 / 35 ms |
-| Live resize, layouts per second | 7 | 21 |
-| Message thread delay at idle, p50 / p95 | 10.8 / 27.8 ms | 0.1 / 1-2 ms |
+| Live resize, layouts per second | 7 | 19 |
+| Message thread delay at idle, p50 / p95 | 10.8 / 27.8 ms | 0.1 / 1.4 ms |
 
-These are from two rounds. A third was lost because the app was closed early in it. The log shows a normal
-close and no crash, but what closed it was not recorded. Seven repeats of the same steps stayed open.
+Medians of three rounds. Two other runs ended early because the app was closed. The log shows a normal close
+and no crash each time, but what closed it was not recorded. Six repeats of the same steps stayed open for
+their full 25 seconds, and so did a complete benchmark round.
 
 Dragging a knob still shows 99% of a core, because drawing at 60 fps waits in the driver as before.
 At idle Rune draws about 20 frames a second, one for each batch of engine messages.
