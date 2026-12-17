@@ -823,6 +823,14 @@ Ptr Shell::BuildSettingsPage()
                 [&commands](int i) {
                     commands.SetSetting(kTouchControlsSetting, i == 1 ? "on" : i == 2 ? "off" : "auto");
                 });
+            toggle(
+                Tr("settings.transitionAnimations"),
+                [boolOr] {
+                    return boolOr(guitarfx::settings::kUiTransitionAnimations,
+                                  guitarfx::settings::kUiTransitionAnimationsDefault);
+                },
+                setBool(guitarfx::settings::kUiTransitionAnimations));
+            describe(Tr("settings.transitionAnimationsHint"));
             endCard();
             beginCard(Tr("common.controls"));
             toggle(

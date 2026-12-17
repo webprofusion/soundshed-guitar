@@ -226,6 +226,9 @@ inline constexpr const char* kUiSignalPathHeight = "ui.signalPathHeight";
 /// Nano Q only.
 inline constexpr const char* kUiTouchControls = "ui.touchControls";
 inline constexpr const char* kUiTouchControlsDefault = "auto";
+/// Whether a change of view may be animated. Only Rune's page changes follow it so far; a new one, in any UI, should too.
+inline constexpr const char* kUiTransitionAnimations = "ui.transitionAnimations";
+inline constexpr bool kUiTransitionAnimationsDefault = false;
 inline constexpr const char* kUiVisualizerBackgroundFade = "ui.visualizerBackground.fade";
 inline constexpr int kUiVisualizerBackgroundFadeDefault = 30;
 inline constexpr int kUiVisualizerBackgroundFadeMin = 0;

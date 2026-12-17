@@ -485,6 +485,8 @@ pub struct AppState {
     pub scale_guide_was_visible: bool,
     /// The view last saved to the host, so a change is sent once.
     last_view_saved: Option<SavedRuneView>,
+    /// The page and tabs the last view build showed.
+    page_shown: std::cell::Cell<Option<(Page, [usize; 4])>>,
 
     // Drag-to-reorder state on signal chain & scenes
     pub dragging_node_id: Option<String>,
@@ -960,6 +962,7 @@ impl AppState {
             practice_loop_save_at: None,
             scale_guide_was_visible: false,
             last_view_saved: None,
+            page_shown: Default::default(),
             dragging_node_id: None,
             drag_hover_target: None,
             scene_drag_hover: None,
@@ -2282,6 +2285,19 @@ impl AppState {
         }
     }
 
+    /// The "Transition animations" setting: whether a change of view may be animated.
+    pub fn transition_animations(&self) -> bool {
+        self.client.ext.setting_bool(app_config::UI_TRANSITION_ANIMATIONS, app_config::UI_TRANSITION_ANIMATIONS_DEFAULT)
+    }
+
+    /// Whether the view being built shows another page, or another tab of one, than the last build
+    /// did. Call it once for each build.
+    pub fn page_changed(&self) -> bool {
+        let tabs = [self.tones_tab, self.jam_section, self.jam_practice_tab, self.settings_tab];
+        let page = Some((self.page, tabs));
+        self.page_shown.replace(page) != page
+    }
+
     /// The startup update check, as the web UI makes it: once, after the settings have arrived,
     /// and only when "Check for updates on startup" (`app.updateCheckEnabled`) is on.
     fn maybe_check_for_updates(&mut self) {
@@ -3347,6 +3363,19 @@ mod saved_rune_view_tests {
         assert_eq!(SavedRuneView::from_view_state(&serde_json::json!({ "native": {} })), None);
         // Settings is never restored as the page: the page behind it is saved instead.
         assert_eq!(page_from_key("settings"), None);
+    }
+
+    #[test]
+    fn a_page_change_is_seen_once() {
+        let mut s = AppState::for_tests();
+        s.page_changed();
+        assert!(!s.page_changed(), "the same page again");
+        s.page = Page::Jam;
+        assert!(s.page_changed());
+        assert!(!s.page_changed());
+        s.jam_section += 1;
+        assert!(s.page_changed(), "a tab of a page counts");
+        assert!(!s.transition_animations(), "off unless switched on");
     }
 
     #[test]

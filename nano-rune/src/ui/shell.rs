@@ -108,6 +108,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .pb(safe_bottom)
         .pl(safe_left)
         .child(frame);
+    // Rune fades in what is new over 0.3 s. A page appears at once instead, as in the other UIs,
+    // unless transition animations are on.
+    let page_changed = s.page_changed();
+    let frame = if page_changed && !s.transition_animations() { frame.instant_changes() } else { frame };
 
     let mut root = el()
         .key("root")

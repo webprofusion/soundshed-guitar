@@ -221,6 +221,9 @@ pub const UI_SIGNAL_PATH_HEIGHT: &str = "ui.signalPathHeight";
 /// Nano Q only.
 pub const UI_TOUCH_CONTROLS: &str = "ui.touchControls";
 pub const UI_TOUCH_CONTROLS_DEFAULT: &str = "auto";
+/// Whether a change of view may be animated. Only Rune's page changes follow it so far; a new one, in any UI, should too.
+pub const UI_TRANSITION_ANIMATIONS: &str = "ui.transitionAnimations";
+pub const UI_TRANSITION_ANIMATIONS_DEFAULT: bool = false;
 pub const UI_VISUALIZER_BACKGROUND_FADE: &str = "ui.visualizerBackground.fade";
 pub const UI_VISUALIZER_BACKGROUND_FADE_DEFAULT: i32 = 30;
 pub const UI_VISUALIZER_BACKGROUND_FADE_MIN: i32 = 0;

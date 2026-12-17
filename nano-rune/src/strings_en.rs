@@ -5408,6 +5408,8 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "settings.train", one: "", other: "TRAIN" },
     StringEntry { key: "settings.trainInputLevel", one: "", other: "Train Input Level" },
     StringEntry { key: "settings.trainingBypassActive", one: "", other: "Training bypass active" },
+    StringEntry { key: "settings.transitionAnimations", one: "", other: "Transition animations" },
+    StringEntry { key: "settings.transitionAnimationsHint", one: "", other: "Fades each page in when you change page. When off, pages change at once. For now only the Rune UI has these animations." },
     StringEntry { key: "settings.turnOffToStopThe", one: "", other: "Turn off to stop the scroll wheel changing knobs and sliders as the pointer passes over them, so it only scrolls the page." },
     StringEntry { key: "settings.uiSettings", one: "", other: "UI settings" },
     StringEntry { key: "settings.uiZoom", one: "", other: "UI Zoom" },

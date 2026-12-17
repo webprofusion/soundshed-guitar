@@ -152,6 +152,12 @@ Stage theme, with one run of each build:
 
 Input was posted to the window, not made with a real mouse. Not measured in a DAW, or on macOS or Linux.
 
+**Page changes are instant since the same day.** They started within about 30 ms but took 0.2-0.5 s to settle,
+because Rune fades new elements in over 0.3 s by default. The shell now turns that off in the build that shows
+another page, or another tab of Tones, Jam or Settings (`AppState::page_changed`). Overlays still fade.
+Settings > User Interface > Transition animations (off by default) brings the page fade back. Time to
+settle, p50 of 8 changes: Play and Settings 459 to 31 ms, Play and Tones 499 to 49 ms, Play and Jam 217 to 25 ms.
+
 ## iOS Simulator
 
 Measured later the same day on an iPad Air 13-inch (M3) Simulator, iOS 26.3, on an Intel Mac, with Release

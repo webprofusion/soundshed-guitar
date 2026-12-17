@@ -699,7 +699,10 @@ UI collects what changes how the app looks and behaves rather than how it sounds
 sub-tabs (`activateSettingsSubTab` in `core/ui/ts/settings/tabs.ts`; markup in
 `ui-components/panels/settings-ui.html`):
 
-- **Interface**: Layout Density, Mouse wheel adjusts controls and Effect Panel Background. The
+- **Interface**: Layout Density, Transition animations, Mouse wheel adjusts controls and Effect
+  Panel Background. Transition animations (`ui.transitionAnimations`, off by default, in all three
+  UIs) says whether a change of view may be animated. So far only Rune's page changes follow it
+  (`AppState::transition_animations`); any transition added to a UI later should too. The
   choice between the standard and native UI is the theme flyout's App UI (below).
 - **Features**: the feature toggles (`settings-features.html`) and the Factory Preset Archives
   options. A saved view or link that names the old `features` section tab opens here

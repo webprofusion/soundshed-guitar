@@ -1344,6 +1344,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
 
     let body = if s.settings_ui_subtab == 0 {
         let wheel_adj = s.client.ext.setting_bool(app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS, app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT);
+        let transitions = s.transition_animations();
         let native_ui = s.client.ext.setting_bool(app_config::UI_NATIVE_EDITOR, false);
         // Unset means off, as the host reads it (PluginProcessorAdapter::wantsRuneNativeEditor).
         let rune_ui = s.client.ext.setting_bool(app_config::UI_RUNE_NATIVE_EDITOR, app_config::UI_RUNE_NATIVE_EDITOR_DEFAULT);
@@ -1504,6 +1505,9 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             })
             .child(setting_toggle_row("set/wheel", tr("settings.mouseWheelAdjustsControls"), tr("settings.allowScrollingOverKnobsAnd"), wheel_adj, theme, move |s| {
                 s.proto.set_app_setting(&mut s.client, app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS, json!(!wheel_adj));
+            }))
+            .child(setting_toggle_row("set/transitions", tr("settings.transitionAnimations"), tr("settings.transitionAnimationsHint"), transitions, theme, move |s| {
+                s.proto.set_app_setting(&mut s.client, app_config::UI_TRANSITION_ANIMATIONS, json!(!transitions));
             }))
             .child(
                 col()

@@ -138,6 +138,8 @@ export const AppSetting = {
   uiSignalPathHeight: "ui.signalPathHeight",
   /** Nano Q only. */
   uiTouchControls: "ui.touchControls",
+  /** Whether a change of view may be animated. Only Rune's page changes follow it so far; a new one, in any UI, should too. */
+  uiTransitionAnimations: "ui.transitionAnimations",
   uiVisualizerBackgroundFade: "ui.visualizerBackground.fade",
   uiVisualizerBackgroundImage: "ui.visualizerBackground.image",
 } as const;
@@ -208,6 +210,7 @@ export const AppSettingDefault = {
   uiNativeEditorBetaNoticeShown: false,
   uiRuneNativeEditor: false,
   uiTouchControls: "auto",
+  uiTransitionAnimations: false,
   uiVisualizerBackgroundFade: 30,
 } as const;
 
