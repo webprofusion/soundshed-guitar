@@ -88,42 +88,50 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
 
         if (draft->pickingPreset)
         {
+            auto listSlot = MakeSlot();
+            auto refillList = [this, draft, listSlot, scheduleRebuild] {
+                std::vector<Ptr> rows;
+                auto addChoice = [&](const std::string& id, const std::string& rawName, const std::string& display) {
+                    auto btn = std::make_shared<Button>(
+                        mTheme, display,
+                        [draft, id, rawName, scheduleRebuild] {
+                            draft->presetId = id;
+                            draft->presetName = id.empty() ? std::string{} : rawName;
+                            draft->pickingPreset = false;
+                            scheduleRebuild();
+                        },
+                        Button::Style::Flat);
+                    btn->Selected(draft->presetId == id).TextSize(11.5f);
+                    rows.push_back(FixedHeight(30, btn));
+                    rows.push_back(VGap(2));
+                };
+
+                addChoice("", "", Tr("riffs.noneUseActivePreset"));
+
+                for (const auto* p : FilterPresetsForRiff(mState.presetList, draft->presetSearch))
+                {
+                    const std::string rawName = p->name.empty() ? p->id : p->name;
+                    addChoice(p->id, rawName,
+                              p->id == mState.activePresetId ? Tr("riffs.active", {{"label", rawName}}) : rawName);
+                }
+
+                Fill(*listSlot, Col(std::move(rows)));
+            };
+            refillList();
+
             auto [searchEl, searchBox] = el::input_box(Tr("common.searchPresets"), Font(Weight::Regular), 1.0f);
             std::shared_ptr<el::basic_input_box> search = searchBox;
             search->set_text(draft->presetSearch);
-            search->on_text = [draft, search, scheduleRebuild](std::string_view) {
-                draft->presetSearch = search->get_utf8();
-                scheduleRebuild();
+            search->on_text = [this, draft, refillList](std::string_view text) {
+                draft->presetSearch = std::string(text);
+                refillList();
+                mSession.View().layout();
+                mSession.View().refresh();
             };
             search->on_escape = [draft, scheduleRebuild] {
                 draft->pickingPreset = false;
                 scheduleRebuild();
             };
-
-            std::vector<Ptr> rows;
-            auto addChoice = [&](const std::string& id, const std::string& rawName, const std::string& display) {
-                auto btn = std::make_shared<Button>(
-                    mTheme, display,
-                    [draft, id, rawName, scheduleRebuild] {
-                        draft->presetId = id;
-                        draft->presetName = id.empty() ? std::string{} : rawName;
-                        draft->pickingPreset = false;
-                        scheduleRebuild();
-                    },
-                    Button::Style::Flat);
-                btn->Selected(draft->presetId == id).TextSize(11.5f);
-                rows.push_back(FixedHeight(30, btn));
-                rows.push_back(VGap(2));
-            };
-
-            addChoice("", "", Tr("riffs.noneUseActivePreset"));
-
-            for (const auto* p : FilterPresetsForRiff(mState.presetList, draft->presetSearch))
-            {
-                const std::string rawName = p->name.empty() ? p->id : p->name;
-                addChoice(p->id, rawName,
-                          p->id == mState.activePresetId ? Tr("riffs.active", {{"label", rawName}}) : rawName);
-            }
 
             auto backBtn = std::make_shared<Button>(
                 mTheme, Tr("common.back"),
@@ -136,7 +144,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
 
             ShowDialog({.title = Tr("riffs.chooseRiffPreset"),
                         .body = Col({FixedHeight(34, PadXY(0, 1, el::share(std::move(searchEl)))), VGap(8),
-                                     KeptVScroll(Pad(0, 0, 12, 0, Col(std::move(rows))), *presetScroll)}),
+                                     KeptVScroll(Pad(0, 0, 12, 0, listSlot), *presetScroll)}),
                         .actions = {backBtn},
                         .width = 500.0f,
                         .height = 480.0f,

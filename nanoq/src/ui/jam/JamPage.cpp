@@ -413,8 +413,10 @@ void Shell::RunJamSearch()
     Mark(kPage);
     const auto rawQuery = mJamQuery;
     mSession.Tones().SearchBackingTracks(
-        query, key, [this, generation, rawQuery](const std::vector<jam::Video>& videos, const std::string& error) {
-            if (generation != mJamGeneration)
+        query, key,
+        [this, alive = std::weak_ptr<bool>(mAlive), generation, rawQuery](const std::vector<jam::Video>& videos,
+                                                                          const std::string& error) {
+            if (alive.expired() || generation != mJamGeneration)
             {
                 return;
             }

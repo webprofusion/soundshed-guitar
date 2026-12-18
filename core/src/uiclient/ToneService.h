@@ -442,6 +442,8 @@ class ToneService
 
     // The preview (ToneServicePreview.cpp).
     std::string mPreviewItemId, mPreviewTitle;
+    std::string mPrevPreviewItemId, mPrevPreviewTitle;
+    std::string mPreviewStartingPresetId;
     std::string mPreviewSceneId;
     std::function<void(bool ok)> mPreviewOnReady;
     std::string mPriorPresetId; // what played before the first preview, put back by StopPreview

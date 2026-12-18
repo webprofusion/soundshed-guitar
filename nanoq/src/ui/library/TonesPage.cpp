@@ -462,7 +462,7 @@ Ptr Shell::BuildTonesCommunity()
             }
             else
             {
-                actions.push_back({"ui-play", false, true, {}, [this, tone] { mSession.Tones().Preview(tone); }});
+                actions.push_back({"ui-play", false, true, {}, [this, tone] { PreviewToneWithConfirm(tone); }});
             }
         }
 
@@ -948,8 +948,8 @@ void Shell::OpenToneAccount(el::rect)
                                                   : text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
             };
             const auto bioBox = bio.lock();
-            nlohmann::json body{{"displayName", trimmed(read(name)).substr(0, 80)},
-                                {"bio", trimmed(bioBox ? bioBox->get_utf8() : std::string()).substr(0, 600)}};
+            nlohmann::json body{{"displayName", TruncateUtf8(trimmed(read(name)), 80)},
+                                {"bio", TruncateUtf8(trimmed(bioBox ? bioBox->get_utf8() : std::string()), 600)}};
             profileStatus->Set(Tr("common.savingProfile"));
 
             if (const auto button = weakSave.lock())

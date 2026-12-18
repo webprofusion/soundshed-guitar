@@ -535,8 +535,12 @@ std::string MidiLearnMenuTitle(const AutomationState& automation, const MidiLear
 }
 
 std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& state, MidiLearnMenuAction action,
-                                   const MidiLearnTarget& target)
+                                   const MidiLearnTarget& target, bool* refused)
 {
+    if (refused != nullptr)
+    {
+        *refused = false;
+    }
     const auto& automation = state.automation;
     const std::string& presetId = state.activePresetId;
     const auto* slot = FindSlotForAddress(automation.slots, target.address);
@@ -603,6 +607,11 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
     {
         if (CountPresetSlots(automation.slots, presetId) >= automation.maxPresetSlots)
         {
+            if (refused != nullptr)
+            {
+                *refused = true;
+            }
+
             return Tr("midi.midiLearnUnavailableThisPreset", {{"maxPresetSlots", automation.maxPresetSlots}});
         }
 
@@ -619,6 +628,11 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
     {
         if (CountCustomSlots(automation.slots) >= automation.maxCustomSlots)
         {
+            if (refused != nullptr)
+            {
+                *refused = true;
+            }
+
             return Tr("midi.midiLearnUnavailableAllCustom", {{"maxCustomSlots", automation.maxCustomSlots}});
         }
 

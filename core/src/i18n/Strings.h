@@ -102,4 +102,22 @@ struct Translation
 /// `entry` with its placeholders filled in; one that `args` does not have stays as it is.
 [[nodiscard]] std::string FormatString(const StringEntry& entry, std::initializer_list<TrArg> args);
 [[nodiscard]] std::string FormatString(const StringEntry& entry, const TrArg* args, std::size_t count);
+
+/// Cuts `text` at `maxCodePoints` UTF-8 code points without splitting a multi-byte sequence.
+[[nodiscard]] inline std::string TruncateUtf8(std::string_view text, std::size_t maxCodePoints)
+{
+    std::size_t end = 0;
+
+    for (std::size_t count = 0; end < text.size() && count < maxCodePoints; ++count)
+    {
+        ++end;
+
+        while (end < text.size() && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
+        {
+            ++end;
+        }
+    }
+
+    return std::string(text.substr(0, end));
+}
 } // namespace guitarfx

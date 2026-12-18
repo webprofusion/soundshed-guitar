@@ -10,4 +10,5 @@ namespace nanoq
 using guitarfx::Tr;
 using guitarfx::TrText;
 using guitarfx::TrUpper;
+using guitarfx::TruncateUtf8;
 } // namespace nanoq

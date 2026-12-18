@@ -6,8 +6,10 @@
 #include "ui/debug/DrawProbe.h"
 #include "ui/input/SystemPreferences.h"
 #include "ui/library/ModelsIrsPage.h"
-#include "ui/widgets/Tooltip.h"
 #include "ui/widgets/ControlSkin.h"
+#include "ui/widgets/LongPress.h"
+#include "ui/widgets/Tooltip.h"
+#include "ui/widgets/TouchHold.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/VisualizerBackground.h"
 #include "uiclient/NodeLabels.h"
@@ -90,6 +92,8 @@ Shell::Shell(UiSession& session)
 Shell::~Shell()
 {
     *mAlive = false;
+    LongPress::Reset();
+    TouchHold::Reset();
     mTheme.UseImages(nullptr);
 
     if (mKeyboard)
@@ -319,6 +323,12 @@ void Shell::Subscribe()
 
     // MIDI and key learns, the slots and the MIDI Log (Automation.cpp).
     mSubscriptions.push_back(client.Subscribe(Topic::Automation, [this] { SyncAutomation(); }));
+    mSubscriptions.push_back(client.Subscribe(Topic::Session, [this] {
+        if (mMidiDialogOpen)
+        {
+            SyncAutomation();
+        }
+    }));
 
     // Tuner opened or closed from the engine (e.g. a MIDI footswitch).
     mSubscriptions.push_back(client.Subscribe(Topic::Tuner, [this] {

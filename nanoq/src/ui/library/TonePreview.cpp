@@ -396,7 +396,7 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
             }
             else
             {
-                mSession.Tones().Preview(item);
+                PreviewToneWithConfirm(item);
             }
         };
         auto install =

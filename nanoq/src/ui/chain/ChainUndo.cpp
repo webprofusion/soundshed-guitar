@@ -58,10 +58,60 @@ void Shell::CommitChainHistory()
                                      [this](const guitarfx::GraphNode& node) { return NodeDisplayName(mState, node); });
     auto snapshot = MakeSnapshot(preset->graph, mState.activePresetId, mState.activeSceneId, std::move(label));
 
-    // Inside the settle window a graph that differs only in what no node message could carry (a
-    // resource ref filled in, an edge normalised) is the engine's echo of the restore.
+    // Inside the settle window a graph with the same topology, node identities/names, resource
+    // IDs and no targeted param/config/bypass value diffs (only e.g. a filled-in resource filePath
+    // or normalized edge gain) is the engine's echo of the restore — never a topology, rename,
+    // resource-swap or parameter edit the user made immediately after restoring.
     const bool echo = UiSession::Now() < mHistorySettleUntil && current != nullptr && [&] {
-        const auto changes = DiffNodeStates(current->graph, preset->graph);
+        const auto& expected = current->graph;
+        const auto& live = preset->graph;
+
+        if (expected.nodes.size() != live.nodes.size() || expected.edges.size() != live.edges.size())
+        {
+            return false;
+        }
+
+        for (std::size_t i = 0; i < expected.nodes.size(); ++i)
+        {
+            const auto& a = expected.nodes[i];
+            const auto& b = live.nodes[i];
+
+            if (a.id != b.id || a.type != b.type || a.label != b.label || a.title != b.title ||
+                a.resources.size() != b.resources.size())
+            {
+                return false;
+            }
+
+            for (std::size_t r = 0; r < a.resources.size(); ++r)
+            {
+                if (a.resources[r].resourceType != b.resources[r].resourceType ||
+                    a.resources[r].resourceId != b.resources[r].resourceId)
+                {
+                    return false;
+                }
+            }
+        }
+
+        const auto edgeTopology = [](const guitarfx::SignalGraph& g) {
+            std::vector<std::string> keys;
+            keys.reserve(g.edges.size());
+
+            for (const auto& e : g.edges)
+            {
+                keys.push_back(e.from + ">" + e.to + ":" + std::to_string(e.fromPort) + "/" +
+                               std::to_string(e.toPort));
+            }
+
+            std::sort(keys.begin(), keys.end());
+            return keys;
+        };
+
+        if (edgeTopology(expected) != edgeTopology(live))
+        {
+            return false;
+        }
+
+        const auto changes = DiffNodeStates(expected, live);
         return !changes || changes->empty();
     }();
 

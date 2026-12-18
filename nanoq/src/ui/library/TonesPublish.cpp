@@ -576,7 +576,8 @@ void Shell::OpenPublishPresetModal()
     cancelBtn->OnClick([this, st] {
         if (!st->busy)
         {
-            CloseOverlay();
+            st->closed = true;
+            DismissOverlay();
         }
     });
 
@@ -978,6 +979,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
     struct PackModalState
     {
         bool busy = false;
+        bool closed = false;
         bool isFolderPack = false;
         std::string editingPackId;
         std::string preCheckItemId;
@@ -1243,7 +1245,8 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
     cancelBtn->OnClick([this, st] {
         if (!st->busy)
         {
-            CloseOverlay();
+            st->closed = true;
+            DismissOverlay();
         }
     });
 
@@ -1343,22 +1346,33 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
             }
         }
 
-        auto executeSave = [this, alive, st, title, description, publish, uploadCount, statusText, setBusy]() {
-            const bool updatingPack = !st->editingPackId.empty();
-            const bool lockForm = publish || uploadCount > 0;
+        const bool initialUpdatingPack = !st->editingPackId.empty();
+        setBusy(true, publish ? (initialUpdatingPack ? Tr("toneSharing.submittingPackForApproval")
+                                                     : Tr("toneSharing.publishingPack"))
+                              : Tr("toneSharing.savingPack"));
+        statusText->Set(initialUpdatingPack ? Tr("common.saving") : Tr("toneSharing.creatingPack"));
+        mSession.View().refresh();
 
-            if (lockForm)
+        auto executeSave = [this, alive, st, title, description, publish, statusText, setBusy]() {
+            if (!alive.lock() || st->closed)
             {
-                setBusy(true, publish ? (updatingPack ? Tr("toneSharing.submittingPackForApproval")
-                                                      : Tr("toneSharing.publishingPack"))
-                                      : Tr("toneSharing.savingPack"));
+                return;
             }
 
+            const bool updatingPack = !st->editingPackId.empty();
+            setBusy(true, publish ? (updatingPack ? Tr("toneSharing.submittingPackForApproval")
+                                                  : Tr("toneSharing.publishingPack"))
+                                  : Tr("toneSharing.savingPack"));
             statusText->Set(updatingPack ? Tr("common.saving") : Tr("toneSharing.creatingPack"));
             mSession.View().refresh();
 
-            auto finishWithItemIds = [this, alive, st, title, description, publish, updatingPack, lockForm, statusText,
+            auto finishWithItemIds = [this, alive, st, title, description, publish, updatingPack, statusText,
                                       setBusy](std::vector<std::string> itemIds) {
+                if (!alive.lock() || st->closed)
+                {
+                    return;
+                }
+
                 std::set<std::string> draftSet;
 
                 for (const auto& item : st->myItems)
@@ -1389,9 +1403,9 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                 req.thumbnailBytes = st->imageBytes;
                 req.publish = publish;
 
-                mSession.Tones().SavePack(req, [this, alive, st, publish, updatingPack, lockForm, statusText,
+                mSession.Tones().SavePack(req, [this, alive, st, publish, updatingPack, statusText,
                                                 setBusy](const ToneService::PackSaveResult& res) {
-                    if (!alive.lock())
+                    if (!alive.lock() || st->closed)
                     {
                         return;
                     }
@@ -1403,10 +1417,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                             st->editingPackId = res.conflictPackId;
                         }
 
-                        if (lockForm)
-                        {
-                            setBusy(false, {});
-                        }
+                        setBusy(false, {});
 
                         statusText->Set(
                             Tr("toneSharing.failed",
@@ -1422,11 +1433,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                     }
 
                     st->editingPackId = res.packId;
-
-                    if (lockForm)
-                    {
-                        setBusy(false, {});
-                    }
+                    setBusy(false, {});
 
                     if (publish)
                     {
@@ -1435,7 +1442,8 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                                                                     : Tr("toneSharing.packUpdatedAndSubmittedFor"))
                                                         : (res.live ? Tr("toneSharing.packPublished")
                                                                     : Tr("toneSharing.packSubmittedForReviewIt"));
-                        CloseOverlay();
+                        st->closed = true;
+                        DismissOverlay();
                         ShowToast(outcome, {}, false);
                     }
                     else
@@ -1480,10 +1488,11 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
 
             auto pos = std::make_shared<std::size_t>(0);
             auto step = std::make_shared<std::function<void()>>();
-            *step = [this, alive, st, pendingIdx, pos, step, publish, lockForm, statusText, setBusy,
+            *step = [this, alive, st, pendingIdx, pos, step, publish, statusText, setBusy,
                      finishWithItemIds]() {
-                if (!alive.lock())
+                if (!alive.lock() || st->closed)
                 {
+                    *step = nullptr;
                     return;
                 }
 
@@ -1499,7 +1508,9 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                         }
                     }
 
-                    finishWithItemIds(std::move(ids));
+                    auto finish = finishWithItemIds;
+                    *step = nullptr;
+                    finish(std::move(ids));
                     return;
                 }
 
@@ -1522,19 +1533,18 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                     meta.tags = entry.fullPreset->tags;
                 }
 
-                auto onUploaded = [this, alive, st, entryIndex, step, publish, lockForm, statusText,
+                auto onUploaded = [this, alive, st, entryIndex, step, publish, statusText,
                                    setBusy](const std::optional<tones::Tone>& item, const std::string& err) {
-                    if (!alive.lock())
+                    if (!alive.lock() || st->closed)
                     {
+                        *step = nullptr;
                         return;
                     }
 
                     if (!err.empty() || !item)
                     {
-                        if (lockForm)
-                        {
-                            setBusy(false, {});
-                        }
+                        *step = nullptr;
+                        setBusy(false, {});
 
                         statusText->Set(
                             Tr("common.failed",
@@ -1572,15 +1582,22 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
             (*step)();
         };
 
-        auto afterTitleCheck = [this, alive, uploadCount, publish, statusText, executeSave]() {
+        auto afterTitleCheck = [this, alive, st, uploadCount, publish, statusText, setBusy, executeSave]() {
+            if (!alive.lock() || st->closed)
+            {
+                return;
+            }
+
             if (uploadCount > 0)
             {
-                EnsurePublishConsent(executeSave, [this, alive, publish, statusText](const std::string& reason) {
-                    if (!alive.lock())
+                EnsurePublishConsent(executeSave, [this, alive, st, publish, statusText,
+                                                   setBusy](const std::string& reason) {
+                    if (!alive.lock() || st->closed)
                     {
                         return;
                     }
 
+                    setBusy(false, {});
                     statusText->Set(Tr("toneSharing.cancelled",
                                        {{"publish", std::string(publish ? Tr("common.publish") : Tr("common.save"))},
                                         {"message", reason}}));
@@ -1596,14 +1613,16 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
         if (st->editingPackId.empty())
         {
             mSession.Tones().Get(
-                tones::kMyPacksPath, [this, alive, st, title, statusText, afterTitleCheck](const tones::Response& r) {
-                    if (!alive.lock())
+                tones::kMyPacksPath,
+                [this, alive, st, title, statusText, setBusy, afterTitleCheck](const tones::Response& r) {
+                    if (!alive.lock() || st->closed)
                     {
                         return;
                     }
 
                     if (!r.ok)
                     {
+                        setBusy(false, {});
                         statusText->Set(Tr("toneSharing.couldNotCheckYourPacks", {{"message", r.error}}));
                         mSession.View().refresh();
                         return;
@@ -1617,28 +1636,36 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                         const std::string detail = Tr("toneSharing.youAlreadyHaveAPack", {{"title", same->title}});
                         auto body = std::make_shared<Paragraph>(mTheme, detail, width - 40.0f, metrics::kTextSize);
                         body->Colour(mTheme.ModalTextSecondary());
+                        auto cancelConflict = [this, alive, st, statusText, setBusy] {
+                            DismissOverlay();
+
+                            if (alive.lock() && !st->closed)
+                            {
+                                setBusy(false, {});
+                                statusText->Set(Tr("toneSharing.notSaved"));
+                                mSession.View().refresh();
+                            }
+                        };
                         mNextOverlayInterrupts = true;
                         ShowDialog({.title = Tr("toneSharing.updatePack"),
                                     .body = Col({body, Stretch()}),
-                                    .actions = {DialogButton(
-                                                    Tr("common.cancel"),
-                                                    [this, statusText] {
-                                                        DismissOverlay();
-                                                        statusText->Set(Tr("toneSharing.notSaved"));
-                                                        mSession.View().refresh();
-                                                    },
-                                                    false),
+                                    .actions = {DialogButton(Tr("common.cancel"), cancelConflict, false),
                                                 DialogButton(
                                                     Tr("common.update"),
-                                                    [this, st, id = same->id, afterTitleCheck] {
+                                                    [this, alive, st, id = same->id, afterTitleCheck] {
                                                         DismissOverlay();
-                                                        st->editingPackId = id;
-                                                        afterTitleCheck();
+
+                                                        if (alive.lock() && !st->closed)
+                                                        {
+                                                            st->editingPackId = id;
+                                                            afterTitleCheck();
+                                                        }
                                                     },
                                                     true)},
                                     .width = width,
                                     .height = 250.0f,
-                                    .description = detail});
+                                    .description = detail,
+                                    .onClose = cancelConflict});
                         return;
                     }
 
@@ -1660,7 +1687,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                                                weakTitle = std::weak_ptr<el::basic_input_box>(titleBox),
                                                weakDesc = std::weak_ptr<el::basic_text_box>(descBox), statusText,
                                                rebuildList](const tones::Response& r) {
-        if (!alive.lock())
+        if (!alive.lock() || st->closed)
         {
             return;
         }
@@ -1739,7 +1766,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                 const std::string pid = st->folderEntries[i].presetId;
                 mSession.Client().RequestPresetById(
                     pid, [this, alive, st, i, remaining, statusText, rebuildList](std::optional<guitarfx::Preset> p) {
-                        if (!alive.lock())
+                        if (!alive.lock() || st->closed)
                         {
                             return;
                         }
@@ -1769,7 +1796,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
         {
             mSession.Tones().Get(tones::PackPath(packId), [this, alive, st, weakTitle, weakDesc, statusText,
                                                            rebuildList](const tones::Response& pr) {
-                if (!alive.lock())
+                if (!alive.lock() || st->closed)
                 {
                     return;
                 }
@@ -1849,8 +1876,10 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                 .onClose = [this, st] {
                     if (!st->busy)
                     {
-                        CloseOverlay();
+                        st->closed = true;
+                        DismissOverlay();
                     }
                 }});
+    mOnOverlayClosed = [st] { st->closed = true; };
 }
 } // namespace nanoq::ui

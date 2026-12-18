@@ -34,9 +34,26 @@ void Shell::LoadWithConfirm(const std::string& presetId)
     ConfirmDiscardThen(
         Tr("common.load2", {{"name", (summary != nullptr ? summary->name : std::string(Tr("presets.thisPreset")))}}),
         [this, presetId] {
+            mLoadingPresetId = presetId;
             mSession.Commands().LoadPreset(presetId);
             ShowPage(Page::Chain);
+            RebuildPresetChooser();
         });
+}
+
+void Shell::PreviewToneWithConfirm(const guitarfx::uiclient::tones::Tone& item, std::string sceneId,
+                                   std::function<void(bool ok)> onReady)
+{
+    if (!mSession.Tones().PreviewItemId().empty() || !mState.activePresetDirty)
+    {
+        mSession.Tones().Preview(item, std::move(sceneId), std::move(onReady));
+        return;
+    }
+
+    ConfirmDiscardThen(Tr("common.previewPreset"), [this, item, sceneId = std::move(sceneId),
+                                                    onReady = std::move(onReady)]() mutable {
+        mSession.Tones().Preview(item, std::move(sceneId), std::move(onReady));
+    });
 }
 
 void Shell::ConfirmDiscardThen(const std::string& what, std::function<void()> proceed)

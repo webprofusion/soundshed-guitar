@@ -60,20 +60,20 @@ void Shell::OpenLayoutEditor(const std::string& nodeId, LayoutEditorStart start,
         return;
     }
 
-    OpenLayoutEditorForEffectType(node->type, start, layoutId);
+    OpenLayoutEditorForEffectType(node->type, start, layoutId, nodeId);
 
     if (mLayoutEditor)
     {
-        mLayoutEditor->nodeId = nodeId;
-        mLayoutEditor->blendId = LayoutBlendId(*node);
         mLayoutEditor->lastNodeEnabled = node->enabled;
     }
 }
 
 void Shell::OpenLayoutEditorForEffectType(const std::string& effectType, LayoutEditorStart start,
-                                          const std::string& layoutId)
+                                          const std::string& layoutId, const std::string& targetNodeId)
 {
-    const auto* node = SelectedNode();
+    const auto* node = !targetNodeId.empty() && mState.activePreset
+                           ? mState.activePreset->graph.FindNode(targetNodeId)
+                           : SelectedNode();
 
     if (node != nullptr && node->type != effectType)
     {
@@ -340,7 +340,8 @@ void Shell::SyncLayoutEditor()
                         style = nlohmann::json::object();
                     }
 
-                    if (!style.contains("imageId") || style["imageId"].get<std::string>().empty())
+                    if (!style.contains("imageId") || !style["imageId"].is_string() ||
+                        style["imageId"].get<std::string>().empty())
                     {
                         style["backgroundOpacity"] = 0.0;
                         style["borderWidth"] = 0.0;

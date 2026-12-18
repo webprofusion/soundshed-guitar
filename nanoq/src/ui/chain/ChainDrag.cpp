@@ -450,10 +450,20 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
         return;
     }
 
-    const auto applyId = [this, hitNode, resourceType = drag.resourceType, slot = *hitSlot](const std::string& id) {
+    const std::string activePresetId = mState.activePreset ? mState.activePreset->id : std::string();
+    const auto alive = std::weak_ptr<bool>(mAlive);
+    const auto applyId = [this, activePresetId, hitNode, resourceType = drag.resourceType,
+                          slot = *hitSlot](const std::string& id) {
+        if (!mState.activePreset || (!activePresetId.empty() && mState.activePreset->id != activePresetId) ||
+            mState.activePreset->graph.FindNode(hitNode) == nullptr)
+        {
+            return false;
+        }
+
         mSession.Commands().SetNodeResource(hitNode, resourceType, id, slot.resourceIndex);
         NoteChainEdit();
         Mark(kChain | kPage);
+        return true;
     };
 
     switch (drag.kind)
@@ -496,7 +506,12 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
             drag.resourceType == "ir" ? (drag.tone.gear == "space" ? "reverb" : "cab") : drag.tone.gear;
         mSession.Tones().ImportTone3000(
             drag.tone, drag.model, drag.resourceType, cat,
-            [this, applyId, name = drag.name](const std::string& id, const std::string& error) {
+            [this, alive, applyId, name = drag.name](const std::string& id, const std::string& error) {
+                if (alive.expired())
+                {
+                    return;
+                }
+
                 if (!error.empty() || id.empty())
                 {
                     ShowToast(Tr("common.tone3000"),
@@ -504,8 +519,10 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
                     return;
                 }
 
-                applyId(id);
-                ShowToast(Tr("common.tone3000"), Tr("library.loadedIntoSignalChain", {{"name", name}}), false);
+                if (applyId(id))
+                {
+                    ShowToast(Tr("common.tone3000"), Tr("library.loadedIntoSignalChain", {{"name", name}}), false);
+                }
             });
         break;
     }
@@ -515,9 +532,14 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
         const auto tone = drag.tone;
         const auto resourceType = drag.resourceType;
         const auto name = drag.name;
-        mSession.Tones().Tone3000Models(tone.id, [this, tone, resourceType, name, applyId](
+        mSession.Tones().Tone3000Models(tone.id, [this, alive, tone, resourceType, name, applyId](
                                                      const std::vector<guitarfx::uiclient::tone3000::Model>& models,
                                                      const std::string& error) {
+            if (alive.expired())
+            {
+                return;
+            }
+
             if (!error.empty() || models.empty())
             {
                 ShowToast(Tr("common.tone3000"),
@@ -540,10 +562,13 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
 
             if (mState.FindLibraryResource(resourceType, existingId) != nullptr)
             {
-                applyId(existingId);
-                ShowToast(Tr("common.tone3000"),
-                          Tr("library.loadedIntoSignalChain", {{"name", (chosen->name.empty() ? name : chosen->name)}}),
-                          false);
+                if (applyId(existingId))
+                {
+                    ShowToast(Tr("common.tone3000"),
+                              Tr("library.loadedIntoSignalChain",
+                                 {{"name", (chosen->name.empty() ? name : chosen->name)}}),
+                              false);
+                }
                 return;
             }
 
@@ -551,7 +576,12 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
             const std::string chosenName = chosen->name.empty() ? name : chosen->name;
             mSession.Tones().ImportTone3000(
                 tone, *chosen, resourceType, cat,
-                [this, applyId, chosenName](const std::string& id, const std::string& importErr) {
+                [this, alive, applyId, chosenName](const std::string& id, const std::string& importErr) {
+                    if (alive.expired())
+                    {
+                        return;
+                    }
+
                     if (!importErr.empty() || id.empty())
                     {
                         ShowToast(Tr("common.tone3000"),
@@ -561,9 +591,11 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
                         return;
                     }
 
-                    applyId(id);
-                    ShowToast(Tr("common.tone3000"), Tr("library.loadedIntoSignalChain", {{"name", chosenName}}),
-                              false);
+                    if (applyId(id))
+                    {
+                        ShowToast(Tr("common.tone3000"), Tr("library.loadedIntoSignalChain", {{"name", chosenName}}),
+                                  false);
+                    }
                 });
         });
         break;

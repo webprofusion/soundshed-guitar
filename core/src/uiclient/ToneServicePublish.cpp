@@ -449,7 +449,15 @@ void ToneService::AddItemToExistingPack(const std::string& packId, const std::st
 
 void ToneService::SavePack(const PackSaveRequest& request, std::function<void(const PackSaveResult& result)> callback)
 {
-    auto afterThumbnail = [this, request, cb = std::move(callback)](const std::string& thumbnailAssetId) {
+    auto sharedCb = std::make_shared<std::function<void(const PackSaveResult& result)>>(std::move(callback));
+    auto cb = [sharedCb](const PackSaveResult& result) {
+        if (*sharedCb)
+        {
+            (*sharedCb)(result);
+        }
+    };
+
+    auto afterThumbnail = [this, request, cb](const std::string& thumbnailAssetId) {
         auto afterPackRecord = [this, request, cb](const std::string& packId) {
             Post(tones::PackItemsPath(packId), nlohmann::json{{"itemIds", request.itemIds}},
                  [this, request, packId, cb](const Response& itemsResp) {
@@ -480,6 +488,7 @@ void ToneService::SavePack(const PackSaveRequest& request, std::function<void(co
                              PublishItem(draftId, [step, cb, packId](bool ok, bool, const std::string& err) {
                                  if (!ok)
                                  {
+                                     *step = nullptr;
                                      cb({false, packId, false, {}, err});
                                      return;
                                  }
@@ -489,21 +498,25 @@ void ToneService::SavePack(const PackSaveRequest& request, std::function<void(co
                              return;
                          }
 
-                         Post(tones::PackPublishPath(packId), nlohmann::json::object(),
-                              [packId, cb](const Response& pubResp) {
-                                  if (!pubResp.ok)
-                                  {
-                                      cb({false,
-                                          packId,
-                                          false,
-                                          {},
-                                          pubResp.error.empty() ? Tr("toneSharing.failedToPublishPack")
-                                                                : pubResp.error});
-                                      return;
-                                  }
+                         auto* self = this;
+                         auto id = packId;
+                         auto done = cb;
+                         *step = nullptr;
+                         self->Post(tones::PackPublishPath(id), nlohmann::json::object(),
+                                    [id, done](const Response& pubResp) {
+                                        if (!pubResp.ok)
+                                        {
+                                            done({false,
+                                                  id,
+                                                  false,
+                                                  {},
+                                                  pubResp.error.empty() ? Tr("toneSharing.failedToPublishPack")
+                                                                        : pubResp.error});
+                                            return;
+                                        }
 
-                                  cb({true, packId, IsLiveModeration(pubResp.data), {}, {}});
-                              });
+                                        done({true, id, IsLiveModeration(pubResp.data), {}, {}});
+                                    });
                      };
                      (*step)();
                  });
@@ -582,7 +595,7 @@ void ToneService::SavePack(const PackSaveRequest& request, std::function<void(co
     if (!request.thumbnailBytes.empty())
     {
         UploadAsset("thumbnail", request.thumbnailMimeType, request.thumbnailBytes,
-                    [afterThumbnail, cb = callback](const std::string& assetId, const std::string& err) {
+                    [afterThumbnail, cb](const std::string& assetId, const std::string& err) {
                         if (!err.empty())
                         {
                             cb({false, {}, false, {}, err});

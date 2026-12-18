@@ -54,7 +54,7 @@ const NAMES = new Set(('Inter,Oswald,Archivo,Fraunces,Georgia,Helvetica,Arial,Ve
   + 'Hz,LUFS,BPM,NAM,AU,CLAP,PC,CC,PB,PBend,NoteOn,NoteOff,II,III,IV,VI,VII,I-V-vi-IV,WAV,CSV,JSON,LM,HM,ML,MR,ST,Ag,NSWorkspace,'
   + 'Elements,Soundshed,Frameworks,Preset-Archive-Session,Uncategorized,DesignType,Magnet,Gauge,Resistance,Bearer').split(','));
 /** …and these are too in a table's first column or a path, though a button may also say them. */
-const KEYS = new Set(['Tab', 'Home', 'End', 'Resources']);
+const KEYS = new Set(['Tab', 'Home', 'End', 'Delete', 'Pause', 'Control', 'Resources']);
 const STORED = /^=?:?(category|type|origin|mode|method|unit|font\w*|scope|source|id|key)$/i;
 /** Calls in C++ or Rust that take a one-word literal as a name: a parameter, a header, a window class. */
 const NATIVE_NAME = /^(http_request|\w*Request|get|write|FindParam|ParamOr|BandKey|SetString|objc_getClass|measure_text|font_descr|FormatTaperedValue|AccessShortcut|join|Named|insert)[({]/;

@@ -349,7 +349,12 @@ void Shell::OpenTuner(bool sendStart)
     intonationBtn->OnClick([this] {
         gTunerIntonation = !gTunerIntonation;
         // The dialog changes height: it opens again, after this click is done with its button.
-        mSession.PostToUi([this] {
+        mSession.PostToUi([this, alive = std::weak_ptr<bool>(mAlive)] {
+            if (alive.expired() || !mTunerOpen)
+            {
+                return;
+            }
+
             gTunerReopening = true;
             OpenTuner();
         });

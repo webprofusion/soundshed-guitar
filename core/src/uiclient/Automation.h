@@ -162,7 +162,7 @@ struct MidiLearnMenuItem
 /// to show the user ("Cleared MIDI mapping for Gain"), or why it could not ("all 16 custom slots
 /// are in use"); empty for a learn that started.
 std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& state, MidiLearnMenuAction action,
-                                   const MidiLearnTarget& target);
+                                   const MidiLearnTarget& target, bool* refused = nullptr);
 
 // ── The panel ─────────────────────────────────────────────────────────────────────
 

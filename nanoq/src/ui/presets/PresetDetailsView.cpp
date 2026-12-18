@@ -1390,13 +1390,13 @@ void Shell::ShowPresetDetailModal()
                 }
                 else
                 {
-                    mSession.Tones().Preview(st->communityTone, selectedSceneId,
-                                             [alive = std::weak_ptr<bool>(mAlive), startDemoClip](bool ok) {
-                                                 if (ok && alive.lock())
-                                                 {
-                                                     startDemoClip();
-                                                 }
-                                             });
+                    PreviewToneWithConfirm(st->communityTone, selectedSceneId,
+                                           [alive = std::weak_ptr<bool>(mAlive), startDemoClip](bool ok) {
+                                               if (ok && alive.lock())
+                                               {
+                                                   startDemoClip();
+                                               }
+                                           });
                 }
             }
             else
@@ -1513,7 +1513,7 @@ void Shell::ShowPresetDetailModal()
             }
             else
             {
-                mSession.Tones().Preview(st->communityTone, selectedSceneId);
+                PreviewToneWithConfirm(st->communityTone, selectedSceneId);
             }
         };
         actions.push_back(previewBtn);

@@ -32,11 +32,14 @@ UiRoot::UiRoot(UiLink& link, cycfi::elements::view& view, Options options)
 
 UiRoot::~UiRoot()
 {
-    // The shell holds elements the view still draws; drop the callbacks first, then the
-    // shell, then the session (which tells the engine no view is showing).
+    // The shell holds elements the view still draws; drop the callbacks and detach the root from
+    // the view while the shell is still alive so focus teardown cannot touch freed Shell state,
+    // then destroy the shell, then the session (which tells the engine no view is showing).
     mSession->onTick = nullptr;
     mSession->getZoom = nullptr;
     mSession->setZoom = nullptr;
+    mSession->View().relinquish_focus();
+    mSession->View().content().clear();
     mShell.reset();
     mSession.reset();
 }

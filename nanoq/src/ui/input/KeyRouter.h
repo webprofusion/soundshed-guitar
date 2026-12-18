@@ -24,6 +24,7 @@
 #include "ui/widgets/LongPress.h"
 #include "ui/widgets/TouchHold.h"
 #include "ui/widgets/Tooltip.h"
+#include "ui/widgets/VirtualList.h"
 
 #include <elements.hpp>
 
@@ -857,15 +858,22 @@ class KeyRouter final : public cycfi::elements::proxy_base
     static cycfi::elements::element* FindTextBox(
         cycfi::elements::element& e, std::vector<std::pair<cycfi::elements::composite_base*, std::size_t>>& path)
     {
-        if (dynamic_cast<cycfi::elements::basic_text_box*>(&e) != nullptr)
+        if (auto* box = dynamic_cast<cycfi::elements::basic_text_box*>(&e))
         {
-            return &e;
+            return (box->editable() && box->wants_focus()) ? &e : nullptr;
         }
 
         if (auto* c = dynamic_cast<cycfi::elements::composite_base*>(&e))
         {
+            const auto* rows = dynamic_cast<const VirtualList*>(c);
+
             for (std::size_t i = 0; i < c->size(); ++i)
             {
+                if (rows != nullptr && !rows->Held(i))
+                {
+                    continue;
+                }
+
                 path.emplace_back(c, i);
 
                 if (auto* found = FindTextBox(c->at(i), path))

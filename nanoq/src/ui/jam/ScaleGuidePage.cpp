@@ -140,6 +140,8 @@ std::string Shell::ScaleGuideSignature() const
            (progressions != mState.appSettings.end() ? progressions->dump() : std::string()) + "|" +
            std::to_string(mScaleGuideStep) + "|" + std::to_string(mScaleGuideAnchor) + "|" +
            std::to_string(mScaleGuidePrevious.size()) + (ScaleGuidePlaying() ? "|playing" : "") +
+           (mScaleGuideListening ? "|listening" : "") + (mScaleGuideHeard.hasKey ? "|heardKey" : "") +
+           (mScaleGuideHeard.hasChord ? "|heardChord" : "") + "|" + std::to_string(mScaleGuideRound) +
            // A draft's chords and id, not its name: typing the name never rebuilds the page.
            (mScaleGuideDraft ? "|draft" + mScaleGuideDraft->id + "|" + std::to_string(mScaleGuideDraftDegree) +
                                    mScaleGuideDraftQuality + "|" + nlohmann::json(mScaleGuideDraft->chords).dump()
@@ -300,9 +302,9 @@ Ptr Shell::BuildScaleGuideEditor()
 
     // Add a chord: a degree (with the note it lands on in this key) and a quality.
     const auto keys = catalog["keys"];
-    const auto degreeText = [&](int offset) {
+    const auto degreeText = [keys, key = settings.key](int offset) {
         return sg::DisplayNumeral(sg::kDegreeNumerals[static_cast<std::size_t>(offset)]) + " \xC2\xB7 " +
-               keys[static_cast<std::size_t>((settings.key + offset) % 12)].get<std::string>();
+               keys[static_cast<std::size_t>((key + offset) % 12)].get<std::string>();
     };
     auto degree = std::make_shared<PickerField>(mTheme, mIcons);
     degree->Set(degreeText(mScaleGuideDraftDegree));

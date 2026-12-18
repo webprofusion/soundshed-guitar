@@ -408,14 +408,20 @@ void Shell::OpenDropdownColumns(el::rect anchor, std::vector<std::vector<MenuIte
     // Opened from the keys, it starts on the row chosen now (the web's listbox), not the first.
     if (Focusable::FocusVisible() && !chosen.expired())
     {
-        mSession.View().post([this, chosen, layer = std::weak_ptr<el::element>(mDropdown)] {
-            const auto row = chosen.lock();
+        mSession.View().post(
+            [this, alive = std::weak_ptr<bool>(mAlive), chosen, layer = std::weak_ptr<el::element>(mDropdown)] {
+                if (alive.expired())
+                {
+                    return;
+                }
 
-            if (row && layer.lock() == mDropdown)
-            {
-                FocusInView(mSession.View(), *row);
-            }
-        });
+                const auto row = chosen.lock();
+
+                if (row && layer.lock() == mDropdown)
+                {
+                    FocusInView(mSession.View(), *row);
+                }
+            });
     }
 }
 } // namespace nanoq::ui

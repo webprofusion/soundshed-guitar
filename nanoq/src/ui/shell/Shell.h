@@ -679,7 +679,7 @@ class Shell
     };
     void OpenLayoutEditor(const std::string& nodeId, LayoutEditorStart start, const std::string& layoutId = {});
     void OpenLayoutEditorForEffectType(const std::string& effectType, LayoutEditorStart start,
-                                       const std::string& layoutId = {});
+                                       const std::string& layoutId = {}, const std::string& targetNodeId = {});
     /// `ask`: unsaved changes are kept unless the user says to discard them.
     void CloseLayoutEditor(bool ask);
     /// Per tick: the engine's answers, and the parts an edit left to build again.
@@ -1043,6 +1043,9 @@ class Shell
     Ptr BuildPresetListContent();
     void RebuildPresetList();
     void LoadWithConfirm(const std::string& presetId);
+    /// Starts a community tone preview, asking first if the active non-preview preset has unsaved edits.
+    void PreviewToneWithConfirm(const guitarfx::uiclient::tones::Tone& item, std::string sceneId = {},
+                                std::function<void(bool ok)> onReady = {});
     /// Runs `proceed` (a switch to another preset), asking first when the one playing has unsaved
     /// changes, as the web UI does for every switch it makes: `what` names it ("Load Clean Amp").
     void ConfirmDiscardThen(const std::string& what, std::function<void()> proceed);

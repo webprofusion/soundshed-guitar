@@ -17,6 +17,7 @@
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/input/Focus.h"
 #include "ui/performance/MetronomeWidgets.h"
+#include "ui/widgets/DragScroll.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/Looper.h"
 #include "uiclient/UiShared.generated.h"
@@ -795,7 +796,7 @@ el::color StemAccentColour(const Theme& theme, const std::string& id)
 
 /// Clickable per-stem waveform lane with a colour-coded left accent, active loop tint, and
 /// live playhead indicator (mirrors .practice-tool-stem-wave in the web UI).
-class StemWave final : public el::element, public Drawn
+class StemWave final : public el::element, public Drawn, public TapTarget
 {
   public:
     StemWave(const Theme& theme, el::color accent, std::vector<float> peaks, double duration, bool silenced)
@@ -809,6 +810,11 @@ class StemWave final : public el::element, public Drawn
     }
 
     std::function<void(double seconds)> onSeek;
+
+    bool wants_control() const override
+    {
+        return true;
+    }
 
     el::view_limits limits(const el::basic_context&) const override
     {
@@ -870,7 +876,21 @@ class StemWave final : public el::element, public Drawn
 
     bool click(const el::context& ctx, el::mouse_button btn) override
     {
-        if (btn.state != el::mouse_button::left || !btn.down || mDuration <= 0.0 || !onSeek)
+        if (btn.state != el::mouse_button::left || mDuration <= 0.0 || !onSeek)
+        {
+            return false;
+        }
+
+        if (btn.down)
+        {
+            mDown = true;
+            return true;
+        }
+
+        const bool wasDown = mDown;
+        mDown = false;
+
+        if (!wasDown || ReleasedAway(btn) || !ctx.bounds.includes(btn.pos))
         {
             return false;
         }
@@ -887,6 +907,7 @@ class StemWave final : public el::element, public Drawn
     std::vector<float> mPeaks;
     double mDuration = 0.0;
     bool mSilenced = false;
+    bool mDown = false;
     StemWaveShown mShown;
 };
 

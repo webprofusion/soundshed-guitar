@@ -78,12 +78,24 @@ void ToneService::Preview(const tones::Tone& item, std::string sceneId, std::fun
         return;
     }
 
-    // Only the first preview remembers what was playing: a second one goes back to the same.
-    if (mPreviewItemId.empty())
+    // Only the first preview remembers what was playing: a second one goes back to the same,
+    // and keeps the currently playing preview so a failed second preview restores it cleanly.
+    const bool wasPlayingPreview =
+        !mPreviewItemId.empty() && mClient.State().activePresetId == PreviewPresetId(mPreviewItemId);
+
+    if (wasPlayingPreview)
     {
+        mPrevPreviewItemId = mPreviewItemId;
+        mPrevPreviewTitle = mPreviewTitle;
+    }
+    else if (mPreviewItemId.empty())
+    {
+        mPrevPreviewItemId.clear();
+        mPrevPreviewTitle.clear();
         mPriorPresetId = mClient.State().activePresetId;
     }
 
+    mPreviewStartingPresetId = mClient.State().activePresetId;
     mPreviewItemId = item.id;
     mPreviewTitle = item.title;
     mPreviewSceneId = std::move(sceneId);
@@ -239,16 +251,23 @@ void ToneService::PreviewFailed(int generation, const std::string& reason)
     }
 
     const auto title = mPreviewTitle;
+    const auto& active = mClient.State().activePresetId;
     // Back to what was there before: a preview already playing goes on playing.
-    const bool playing = mClient.State().activePresetId == PreviewPresetId(mPreviewItemId);
-
-    if (!playing)
+    if (!mPrevPreviewItemId.empty() && active == PreviewPresetId(mPrevPreviewItemId))
+    {
+        mPreviewItemId = std::exchange(mPrevPreviewItemId, {});
+        mPreviewTitle = std::exchange(mPrevPreviewTitle, {});
+    }
+    else if (active != PreviewPresetId(mPreviewItemId))
     {
         mPreviewItemId.clear();
         mPreviewTitle.clear();
+        mPrevPreviewItemId.clear();
+        mPrevPreviewTitle.clear();
         mPriorPresetId.clear();
     }
 
+    mPreviewStartingPresetId.clear();
     mPreviewSceneId.clear();
     auto cb = std::exchange(mPreviewOnReady, nullptr);
     mPreviewLoading = false;
@@ -362,6 +381,9 @@ void ToneService::StopPreview()
     const bool playing = mClient.State().activePresetId == PreviewPresetId(mPreviewItemId);
     mPreviewItemId.clear();
     mPreviewTitle.clear();
+    mPrevPreviewItemId.clear();
+    mPrevPreviewTitle.clear();
+    mPreviewStartingPresetId.clear();
     mPreviewSceneId.clear();
     mPreviewOnReady = nullptr;
     mPriorPresetId.clear();
@@ -385,6 +407,10 @@ void ToneService::OnActivePresetChanged()
 
     if (active == PreviewPresetId(mPreviewItemId))
     {
+        mPrevPreviewItemId.clear();
+        mPrevPreviewTitle.clear();
+        mPreviewStartingPresetId.clear();
+
         if (mPreviewLoading)
         {
             mPreviewLoading = false;
@@ -394,15 +420,28 @@ void ToneService::OnActivePresetChanged()
         return;
     }
 
-    // Another preset was loaded over the preview (or before it arrived, when not still loading):
-    // the preview is over, and there is nothing to put back.
-    if (!mPreviewLoading)
+    // While a preview is downloading, edits/updates to the starting preset keep it in flight;
+    // loading any other preset cancels the preview so it cannot later overwrite the user's pick.
+    if (mPreviewLoading && active == mPreviewStartingPresetId)
     {
-        ++mPreviewGeneration;
-        mPreviewItemId.clear();
-        mPreviewTitle.clear();
-        mPriorPresetId.clear();
-        Changed();
+        return;
+    }
+
+    ++mPreviewGeneration;
+    mPreviewItemId.clear();
+    mPreviewTitle.clear();
+    mPrevPreviewItemId.clear();
+    mPrevPreviewTitle.clear();
+    mPreviewStartingPresetId.clear();
+    mPreviewSceneId.clear();
+    mPriorPresetId.clear();
+    mPreviewLoading = false;
+    auto cb = std::exchange(mPreviewOnReady, nullptr);
+    Changed();
+
+    if (cb)
+    {
+        cb(false);
     }
 }
 

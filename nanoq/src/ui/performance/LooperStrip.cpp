@@ -8,6 +8,7 @@
 // (uiclient/Looper.h, Topic::Looper) and sends its commands. The Loop button in the footer shows
 // only while the Looper feature is on and the app is the standalone one.
 
+#include "ui/Drawn.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
@@ -32,7 +33,7 @@ using guitarfx::uiclient::Topic;
 
 /// Over the strip's display: the loop's progress along its foot (.looper-progress, 3 px) and,
 /// while it counts in, the beats left as a big number over a veil (.looper-countin).
-class LooperDisplayFace final : public el::element
+class LooperDisplayFace final : public el::element, public Drawn
 {
   public:
     explicit LooperDisplayFace(const Theme& theme) : mTheme(theme)
@@ -52,6 +53,7 @@ class LooperDisplayFace final : public el::element
 
     void draw(const el::context& ctx) override
     {
+        NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds;
         const el::rect bar{b.left, b.bottom - 3.0f, b.right, b.bottom};
@@ -735,7 +737,7 @@ Ptr Shell::BuildLooperLayers()
                 auto title = button(layer.title.empty() ? id : layer.title, [this, id, current = layer.title] {
                     OpenPrompt(Tr("looper.renameLayer"), current, Tr("common.rename"),
                                [this, id](const std::string& text) {
-                                   mSession.Commands().SetLooperLayer(id, {{"title", text.substr(0, 80)}});
+                                   mSession.Commands().SetLooperLayer(id, {{"title", TruncateUtf8(text, 80)}});
                                });
                 });
                 title->Flexible(true).MinWidth(70).Alignment(HAlign::Left);

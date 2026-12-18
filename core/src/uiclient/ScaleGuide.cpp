@@ -160,7 +160,7 @@ std::vector<UserProgression> LoadProgressions(const nlohmann::json& appSettings)
         }
 
         p.name = entry.value("name", std::string());
-        p.name = p.name.substr(0, 40);
+        p.name = TruncateUtf8(p.name, 40);
         p.name = p.name.empty() ? Tr("common.myProgression") : p.name;
         out.push_back(std::move(p));
     }
