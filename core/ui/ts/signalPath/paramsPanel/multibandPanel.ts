@@ -14,6 +14,8 @@ import {
   MB_BAND_COUNT,
   MB_CROSSOVER_KEYS,
   MB_DEFAULT_THRESHOLD_DB,
+  MB_GRAB_DISTANCE_PX,
+  MB_TOUCH_GRAB_DISTANCE_PX,
   DepthDisplay,
   bandStates,
   crossoverAt,
@@ -187,7 +189,11 @@ function bindDrag(canvas: HTMLCanvasElement, node: GraphNode): void {
   };
 
   canvas.addEventListener("pointerdown", (event) => {
-    const index = crossoverAt(canvasX(canvas, event), orderedCrossovers(params()), multibandPlotAxis(canvas.width));
+    // A finger needs more room than a mouse: the grab distance is in CSS pixels, scaled to the canvas.
+    const rect = canvas.getBoundingClientRect();
+    const cssToCanvas = rect.width > 0 ? canvas.width / rect.width : 1;
+    const grab = (event.pointerType === "mouse" ? MB_GRAB_DISTANCE_PX : MB_TOUCH_GRAB_DISTANCE_PX) * cssToCanvas;
+    const index = crossoverAt(canvasX(canvas, event), orderedCrossovers(params()), multibandPlotAxis(canvas.width), grab);
     if (index < 0) {
       return;
     }

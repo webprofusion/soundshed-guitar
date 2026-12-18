@@ -53,6 +53,8 @@ const STRIP_HEIGHT = 16;
 const STRIP_GAP = 6;
 /** How close, in canvas pixels, a pointer has to be to grab a crossover. */
 export const MB_GRAB_DISTANCE_PX = 6;
+/** The same for a finger or pen, which lands less precisely and shows no hover cue first. */
+export const MB_TOUCH_GRAB_DISTANCE_PX = 18;
 
 /** The crossovers the engine will use for `params`: each pushed a third of an
  * octave above the one below (OrderedSplits, without the Nyquist guard, which
@@ -87,10 +89,10 @@ export function draggedCrossover(index: number, freq: number, splits: readonly n
   return clamped < 1000 ? Math.round(clamped) : Math.round(clamped / 10) * 10;
 }
 
-/** The crossover a pointer at canvas `x` would grab, or -1. */
-export function crossoverAt(x: number, splits: readonly number[], axis: EqFrequencyAxis): number {
+/** The crossover a pointer at canvas `x` would grab, or -1: the nearest within `grabDistance`. */
+export function crossoverAt(x: number, splits: readonly number[], axis: EqFrequencyAxis, grabDistance = MB_GRAB_DISTANCE_PX): number {
   let best = -1;
-  let bestDistance = MB_GRAB_DISTANCE_PX;
+  let bestDistance = grabDistance;
   splits.forEach((freq, index) => {
     const distance = Math.abs(axis.toX(freq) - x);
     if (distance <= bestDistance) {

@@ -594,7 +594,12 @@ export function bindIrAlignmentControls(node: GraphNode): void {
   const input = root.querySelector<HTMLInputElement>(".ir-alignment-offset-input");
   input?.addEventListener("change", () => {
     const value = Number.parseFloat(input.value);
-    setOffset(node, Number.isFinite(value) ? value : 0);
+    if (Number.isFinite(value)) {
+      setOffset(node, value);
+    } else {
+      // A cleared or unreadable field puts the offset back, as the Graphic EQ's fields do.
+      input.value = String(Number(offsetOf(node).toFixed(3)));
+    }
   });
   root.querySelectorAll<HTMLButtonElement>("[data-nudge]").forEach((button) => {
     button.addEventListener("click", () => setOffset(node, offsetOf(node) + Number.parseFloat(button.dataset.nudge ?? "0")));
