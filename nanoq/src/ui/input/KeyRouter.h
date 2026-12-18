@@ -413,6 +413,31 @@ class KeyRouter final : public cycfi::elements::proxy_base
         }
     }
 
+    /// After a drop-down closes with the focus: the topmost router takes it back with what it had
+    /// focused before the list opened (the control that opened it, a field typed in), where Retake
+    /// would start a dialog again at its first text box. UI thread.
+    static void Restore(cycfi::elements::view& view)
+    {
+        auto& content = view.content();
+
+        if (content.focus_index() != -1)
+        {
+            return;
+        }
+
+        for (auto i = static_cast<int>(content.size()) - 1; i >= 0; --i)
+        {
+            if (const auto* router = dynamic_cast<KeyRouter*>(&content.at(static_cast<std::size_t>(i)));
+                router != nullptr && !router->Retired())
+            {
+                content.focus(static_cast<std::size_t>(i));
+                content.at(static_cast<std::size_t>(i)).begin_focus(focus_request::restore_previous);
+                view.refresh();
+                return;
+            }
+        }
+    }
+
     /// The router of the layer holding focus, or null. UI thread.
     static KeyRouter* Focused(cycfi::elements::view& view)
     {

@@ -284,10 +284,13 @@ void Shell::CloseDropdown()
         return;
     }
 
-    // As CloseOverlay: taken out once the event that closed it is done.
+    // As CloseOverlay: taken out once the event that closed it is done. Then the layer under
+    // has the focus back where it was, posted after the step that takes the list out.
     auto dropdown = std::move(mDropdown);
     mDropdown.reset();
     RemoveLayer(std::move(dropdown));
+    auto& view = mSession.View();
+    view.post([&view] { KeyRouter::Restore(view); });
 }
 
 void Shell::OpenDropdown(el::rect anchor, std::vector<MenuItem> items, float width, bool above)
