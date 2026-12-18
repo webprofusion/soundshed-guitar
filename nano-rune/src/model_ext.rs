@@ -1833,6 +1833,8 @@ pub struct ToneSharingPublishState {
     pub public_asset_id: String,
     pub private_asset_id: String,
     pub published_item_id: String,
+    /// The user's pack to add the item to once it is published ("" for none).
+    pub pack_id: String,
 }
 #[derive(Clone, Debug, Default)]
 pub struct CommunityItem {

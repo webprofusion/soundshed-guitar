@@ -5056,8 +5056,9 @@ impl ProtocolClient {
         );
     }
 
-    pub fn ts_begin_publish(&self, state: &mut ClientState, preset_id: &str, title: &str, description: &str, tags: Vec<String>) {
+    pub fn ts_begin_publish(&self, state: &mut ClientState, preset_id: &str, title: &str, description: &str, tags: Vec<String>, pack_id: &str) {
         state.ext.community_publish = ToneSharingPublishState {
+            pack_id: pack_id.to_string(),
             preset_id: preset_id.to_string(),
             title: title.to_string(),
             description: description.to_string(),
@@ -5121,6 +5122,14 @@ impl ProtocolClient {
                 .ok()
                 .and_then(|v| v.get("error").and_then(|e| e.get("message")).and_then(|s| s.as_str()).map(String::from))
                 .unwrap_or_else(|| tr_args("app.publishFailedAtHttp", &[("reqId", &req_id), ("status", &status)]));
+            if req_id.starts_with("ts-pub:pack-") {
+                // The preset is published; only adding it to the pack failed.
+                state.set_toast(tr_args(
+                    "toneSharing.thePackUpdateFailed",
+                    &[("outcome", &tr("toneSharing.presetPublished")), ("message", &api_err), ("shareNote", &"")],
+                ));
+                return;
+            }
             state.ext.community_publish.step = "error".to_string();
             state.ext.community_publish.error = api_err;
             return;
@@ -5190,7 +5199,33 @@ impl ProtocolClient {
             "ts-pub:publish" => {
                 state.ext.community_publish.step = "done".to_string();
                 state.ext.community_publish.error.clear();
-                state.set_toast(tr_args("app.publishedToToneSharing", &[("title", &state.ext.community_publish.title)]));
+                let pack_id = state.ext.community_publish.pack_id.clone();
+                if pack_id.is_empty() {
+                    state.set_toast(tr_args("app.publishedToToneSharing", &[("title", &state.ext.community_publish.title)]));
+                } else {
+                    // Into the pack chosen in the dialog: its items as they are, plus this one, as the
+                    // web UI's addItemToExistingPack.
+                    let hdrs = Self::ts_headers(state, false);
+                    self.http_get(&format!("ts-pub:pack-get:{pack_id}"), &format!("{TONE_SHARING_API}/packs/{pack_id}"), &hdrs, false);
+                }
+            }
+            _ if req_id.starts_with("ts-pub:pack-get:") => {
+                let pack_id = req_id.trim_start_matches("ts-pub:pack-get:");
+                let mut ids: Vec<String> = d
+                    .get("items")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|it| it.get("itemId").or_else(|| it.get("id")).and_then(|x| x.as_str()).map(String::from)).collect())
+                    .unwrap_or_default();
+                let item_id = state.ext.community_publish.published_item_id.clone();
+                if !ids.contains(&item_id) {
+                    ids.push(item_id);
+                }
+                let hdrs = Self::ts_headers(state, true);
+                let body = json!({ "itemIds": ids }).to_string();
+                self.http_request(&format!("ts-pub:pack-add:{pack_id}"), "POST", &format!("{TONE_SHARING_API}/packs/{pack_id}/items"), &hdrs, body.as_bytes(), false);
+            }
+            _ if req_id.starts_with("ts-pub:pack-add:") => {
+                state.set_toast(tr_args("toneSharing.addedToThePack", &[("outcome", &tr("toneSharing.presetPublished")), ("shareNote", &"")]));
             }
             _ => {}
         }

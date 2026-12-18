@@ -3580,6 +3580,7 @@ pub fn open_publish_modal(s: &mut AppState) {
         s.ts_publish_selected_tags.clear();
     }
     s.client.ext.community_publish = crate::model_ext::ToneSharingPublishState::default();
+    s.ts_publish_pack_id.clear();
     s.proto.tone_sharing_action(json!({ "action": "getConsent" }));
     s.ts_publish_modal_open = true;
 }
@@ -3906,14 +3907,21 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     28.0,
                     11.0,
                     busy
+                        || pub_st.step == "done"
                         || s.ts_publish_title.text.trim().is_empty()
                         || s.client.ext.community_consent_accepted == Some(false),
                     |s| {
+                        // Once per opening: a second press while it runs, or after, would publish a
+                        // second copy.
+                        if !matches!(s.client.ext.community_publish.step.as_str(), "" | "error") {
+                            return;
+                        }
                         let pid = s.client.active_preset_id.clone();
                         let title = s.ts_publish_title.text.trim().to_string();
                         let desc = s.ts_publish_desc.text.trim().to_string();
                         let tags = s.ts_publish_selected_tags.clone();
-                        s.proto.ts_begin_publish(&mut s.client, &pid, &title, &desc, tags);
+                        let pack_id = s.ts_publish_pack_id.clone();
+                        s.proto.ts_begin_publish(&mut s.client, &pid, &title, &desc, tags, &pack_id);
                     },
                 )),
         );
