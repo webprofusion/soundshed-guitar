@@ -2111,7 +2111,8 @@ void PickerLibraryPane::IdentifyListedOnTone3000()
         }
     };
     lookup.Start(mListedFiles, changed,
-                 [this, changed, alive = std::weak_ptr<bool>(s.mAlive)](const FolderToneLookup::Summary& summary) {
+                 // The Shell, not this pane: the dialog, and the pane with it, may be gone by the end.
+                 [&s = s, changed, alive = std::weak_ptr<bool>(s.mAlive)](const FolderToneLookup::Summary& summary) {
                      if (!alive.lock())
                      {
                          return;

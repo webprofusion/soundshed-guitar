@@ -301,9 +301,19 @@ Ptr PickerLibraryPane::BuildAllList()
 
                      Shell::DetailsHooks hooks;
                      hooks.onOpenTone = openTone;
-                     hooks.redraw = [this] { Refresh(kList); };
-                     hooks.onMatched = [this](const std::string& resourceId, const std::string& toneId) {
-                         RevealLibraryEntry(resourceId, "tone:" + toneId);
+                     hooks.redraw = [weak = weak_from_this()] {
+            // A lookup's reply can land after the dialog closed and took this pane with it.
+            if (const auto self = weak.lock(); self && self->mOpen)
+            {
+                self->Refresh(kList);
+            }
+        };
+                     hooks.onMatched = [weak = weak_from_this()](const std::string& resourceId,
+                                                                 const std::string& toneId) {
+                         if (const auto self = weak.lock(); self && self->mOpen)
+                         {
+                             self->RevealLibraryEntry(resourceId, "tone:" + toneId);
+                         }
                      };
                      auto panel = s.LibraryDetailsPanel(mResourceType, id, std::max(220.0f, listWidth), hooks);
                      return Col({row, panel});
@@ -385,7 +395,13 @@ Ptr PickerLibraryPane::BuildAllList()
                                 }
 
                                 Shell::DetailsHooks hooks;
-                                hooks.redraw = [this] { Refresh(kList); };
+                                hooks.redraw = [weak = weak_from_this()] {
+            // A lookup's reply can land after the dialog closed and took this pane with it.
+            if (const auto self = weak.lock(); self && self->mOpen)
+            {
+                self->Refresh(kList);
+            }
+        };
                                 auto panel =
                                     s.FolderFileDetailsPanel(file, details, std::max(220.0f, listWidth), hooks);
                                 return Col({row, panel});
@@ -527,9 +543,18 @@ Ptr PickerLibraryPane::BuildLibraryList()
 
         Shell::DetailsHooks hooks;
         hooks.onOpenTone = openTone;
-        hooks.redraw = [this] { Refresh(kList); };
-        hooks.onMatched = [this](const std::string& resourceId, const std::string& toneId) {
-            RevealLibraryEntry(resourceId, "tone:" + toneId);
+        hooks.redraw = [weak = weak_from_this()] {
+            // A lookup's reply can land after the dialog closed and took this pane with it.
+            if (const auto self = weak.lock(); self && self->mOpen)
+            {
+                self->Refresh(kList);
+            }
+        };
+        hooks.onMatched = [weak = weak_from_this()](const std::string& resourceId, const std::string& toneId) {
+            if (const auto self = weak.lock(); self && self->mOpen)
+            {
+                self->RevealLibraryEntry(resourceId, "tone:" + toneId);
+            }
         };
         const float indent = groupMember ? ResourceRow::kGroupIndent : 0.0f;
         const float width = std::max(220.0f, listWidth - 2.0f * indent);
@@ -798,7 +823,13 @@ Ptr PickerLibraryPane::BuildFoldersList()
         }
 
         Shell::DetailsHooks hooks;
-        hooks.redraw = [this] { Refresh(kList); };
+        hooks.redraw = [weak = weak_from_this()] {
+            // A lookup's reply can land after the dialog closed and took this pane with it.
+            if (const auto self = weak.lock(); self && self->mOpen)
+            {
+                self->Refresh(kList);
+            }
+        };
         const float indent = groupMember ? ResourceRow::kGroupIndent : 0.0f;
         const float width = std::max(220.0f, listWidth - 2.0f * indent);
         auto panel = s.FolderFileDetailsPanel(file, details, width, hooks);
