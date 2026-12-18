@@ -78,6 +78,20 @@ pub fn build_setlist_page(s: &AppState, theme: &Theme) -> El {
         .child(build_setlist_bank_view(s, theme, false))
 }
 
+/// Adds a bank under the first free number and opens its name editor. The engine takes the id
+/// given here and makes the bank current, so the editor opens on it, not on the bank shown now.
+fn add_bank_and_name_it(s: &mut AppState) {
+    let sl = &s.client.ext.setlists;
+    let used: std::collections::HashSet<i32> = sl.banks.iter().map(|b| b.bank_number).collect();
+    let n = (1..).find(|k| !used.contains(k)).unwrap_or(1);
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let id = format!("bank-{stamp:x}-{n}");
+    let name = tr_args("common.bank", &[("bank", &n)]);
+    s.proto.send("createSetlist", json!({ "name": name, "bank": n, "id": id }));
+    s.setlist_bank_name_edit = crate::text_field::TextEdit::new(&name);
+    s.setlist_editing_bank = Some(id);
+}
+
 /// Shared Setlist Bank View reused by both Play → Performance Pads (`builder = false`)
 /// and Tones → Your Presets → Setlist Builder sidebar (`builder = true`).
 pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El {
@@ -123,12 +137,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             .hover_border(theme.accent())
             .cursor(Cursor::Pointer)
             .on_press(|s: &mut AppState| {
-                let used: std::collections::HashSet<i32> = s.client.ext.setlists.banks.iter().map(|b| b.bank_number).collect();
-                let n = (1..).find(|k| !used.contains(k)).unwrap_or(1);
-                let name = tr_args("common.bank", &[("bank", &n)]);
-                s.proto.send("createSetlist", json!({ "name": name, "bank": n }));
-                s.setlist_bank_name_edit = crate::text_field::TextEdit::new(&name);
-                s.setlist_editing_bank = true;
+                add_bank_and_name_it(s);
             })
             .child(text(tr("setlist.addBank")).font(theme.ui_font(10.5, 700.0)).color(theme.text()));
             let bank_jump_dd = if sl.banks.len() > 1 {
@@ -223,12 +232,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .hover_border(theme.accent())
                     .cursor(Cursor::Pointer)
                     .on_press(|s: &mut AppState| {
-                        let used: std::collections::HashSet<i32> = s.client.ext.setlists.banks.iter().map(|b| b.bank_number).collect();
-                        let n = (1..).find(|k| !used.contains(k)).unwrap_or(1);
-                        let name = tr_args("common.bank", &[("bank", &n)]);
-                        s.proto.send("createSetlist", json!({ "name": name, "bank": n }));
-                        s.setlist_bank_name_edit = crate::text_field::TextEdit::new(&name);
-                        s.setlist_editing_bank = true;
+                        add_bank_and_name_it(s);
                     })
                     .child(text(tr("setlist.addBank")).font(theme.ui_font(10.5, 700.0)).color(theme.text()))
             } else {
@@ -534,6 +538,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         let bid_save_ent = bank.id.clone();
         let bid_del = bank.id.clone();
         let bname_init = bank.name.clone();
+        let bid_edit = bank.id.clone();
         let bname_del = bank.name.clone();
         let filled = bank.slots.iter().filter(|x| !x.trim().is_empty()).count();
         let summary = if builder {
@@ -553,7 +558,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             .radius(10.0)
             .fill(theme.card())
             .border(1.0, theme.border());
-        if s.setlist_editing_bank {
+        if s.setlist_editing_bank.as_deref() == Some(bank.id.as_str()) {
             card.gap(6.0)
                 .child(
                     row()
@@ -577,11 +582,11 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                                     if !name.is_empty() {
                                         s.proto.send("updateSetlist", json!({ "setlistId": bid_save_ent, "name": name }));
                                     }
-                                    s.setlist_editing_bank = false;
+                                    s.setlist_editing_bank = None;
                                 })
                                 .on_key(|s: &mut AppState, ev, _tx| {
                                     if ev.key == Key::Escape {
-                                        s.setlist_editing_bank = false;
+                                        s.setlist_editing_bank = None;
                                         true
                                     } else {
                                         false
@@ -597,13 +602,13 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             if !name.is_empty() {
                                 s.proto.send("updateSetlist", json!({ "setlistId": bid_save, "name": name }));
                             }
-                            s.setlist_editing_bank = false;
+                            s.setlist_editing_bank = None;
                         }))
                         .child(skinned_button("sl/bcancel", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.cancel")), None, 22.0, 10.0, false, |s| {
-                            s.setlist_editing_bank = false;
+                            s.setlist_editing_bank = None;
                         }))
                         .child(skinned_button("sl/bdel", theme, &s.assets, ButtonLook::Unsaved, None, Some(tr("common.delete")), None, 22.0, 10.0, false, move |s| {
-                            s.setlist_editing_bank = false;
+                            s.setlist_editing_bank = None;
                             s.ask_confirm(
                                 tr("setlist.deleteSetlistBank"),
                                 tr_args("setlist.deleteBankAndItsPad", &[("bnameDel", &bname_del)]),
@@ -626,7 +631,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             .w(44.0)
                             .justify_end()
                             .child(skinned_button(&format!("sl/bedit/{builder}"), theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.edit")), None, 20.0, 9.5, false, move |s| {
-                                s.setlist_editing_bank = true;
+                                s.setlist_editing_bank = Some(bid_edit.clone());
                                 s.setlist_bank_name_edit = crate::text_field::TextEdit::new(&bname_init);
                             })),
                     ),

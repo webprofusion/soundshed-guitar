@@ -470,7 +470,9 @@ pub struct AppState {
     pub jam_riff_save_title: TextEdit,
 
     // Setlist / Performance Pads state
-    pub setlist_editing_bank: bool,
+    /// The bank whose name is being edited: an existing bank's id, or the id Add Bank gave the
+    /// bank it created. Its editor shows only on that bank (`setlist_bank_editor_open`).
+    pub setlist_editing_bank: Option<String>,
     pub setlist_bank_name_edit: TextEdit,
 
     // Settings panel state
@@ -960,7 +962,7 @@ impl AppState {
             jam_riff_filter: 0,
             jam_riff_capture_open: false,
             jam_riff_save_title: TextEdit::new(tr("common.newRiff")),
-            setlist_editing_bank: false,
+            setlist_editing_bank: None,
             setlist_bank_name_edit: TextEdit::new(""),
             settings_tab: 0,
             settings_perf_subtab: 0,
@@ -1244,6 +1246,14 @@ impl AppState {
         w.min(self.viewport[0] - 16.0)
     }
 
+    /// Whether the bank name editor is showing: it shows on the bank it was opened for, once that
+    /// bank is the current one.
+    pub fn setlist_bank_editor_open(&self) -> bool {
+        let sl = &self.client.ext.setlists;
+        let current = sl.banks.iter().find(|b| b.id == sl.active_setlist_id).or(sl.banks.first());
+        self.setlist_editing_bank.as_ref().is_some_and(|id| current.is_some_and(|b| &b.id == id))
+    }
+
     /// How high a dialog of height `h` is in this window: all but a margin of a smaller one.
     pub fn fit_h(&self, h: f32) -> f32 {
         h.min(self.viewport[1] - 16.0)
@@ -1289,7 +1299,7 @@ impl AppState {
             || self.layout_designer_open
             || self.wasm_designer_open
             || self.input_levelling_modal_open
-            || self.setlist_editing_bank
+            || self.setlist_bank_editor_open()
             || self.looper_layer_rename_id.is_some()
             || self.tones_local_renaming_folder.is_some()
             || self.tones_lib_editing_id.is_some()

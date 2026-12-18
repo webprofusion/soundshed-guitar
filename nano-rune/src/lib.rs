@@ -271,8 +271,8 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 s.metronome_bpm_editing = false;
                 return true;
             }
-            if s.setlist_editing_bank {
-                s.setlist_editing_bank = false;
+            if s.setlist_bank_editor_open() {
+                s.setlist_editing_bank = None;
                 return true;
             }
             if s.confirm_modal.is_some() {
