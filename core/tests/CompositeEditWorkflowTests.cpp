@@ -96,16 +96,19 @@ void TestPresetBackedCompositeWorkflow(const fs::path& root)
 
     // 1. Create a new composite effect — loads directly as the active preset with preset.composite!
     host.ClearMessages();
-    controller.HandleUIMessage(nlohmann::json{{"type", "newComposite"}, {"name", "Drive Strip"}, {"category", "drive"}}.dump());
+    controller.HandleUIMessage(
+        nlohmann::json{{"type", "newComposite"}, {"name", "Drive Strip"}, {"category", "drive"}}.dump());
     host.Pump();
 
     const auto* stateMsg = host.FindLastMessage("state");
     Check(stateMsg != nullptr && stateMsg->contains("preset"), "newComposite broadcasts preset in state");
     std::string draftId;
+
     if (stateMsg && stateMsg->contains("preset") && (*stateMsg)["preset"].is_object())
     {
         const auto presetOpt = PresetStorage::DeserializeFromJson((*stateMsg)["preset"].dump());
         Check(presetOpt.has_value() && presetOpt->composite.has_value(), "activePreset carries CompositeSpec");
+
         if (presetOpt)
         {
             draftId = presetOpt->id;
@@ -116,15 +119,18 @@ void TestPresetBackedCompositeWorkflow(const fs::path& root)
     // 2. Edit it like any other preset: add overdrive, adjust drive param, process live audio!
     host.ClearMessages();
     controller.HandleUIMessage(
-        nlohmann::json{{"type", "addSignalPathNode"}, {"effectType", "overdrive"}, {"insertAfter", "__input__"}}.dump());
+        nlohmann::json{{"type", "addSignalPathNode"}, {"effectType", "overdrive"}, {"insertAfter", "__input__"}}
+            .dump());
     host.Pump();
 
     stateMsg = host.FindLastMessage("state");
     std::string driveNodeId;
+
     if (stateMsg && stateMsg->contains("preset") && (*stateMsg)["preset"].is_object())
     {
         Check(stateMsg->value("activePresetId", "") == (*stateMsg)["preset"].value("id", ""),
               "activePresetId matches composite preset id so live edits hit the active mixer slot");
+
         if (const auto presetOpt = PresetStorage::DeserializeFromJson((*stateMsg)["preset"].dump()))
         {
             for (const auto& n : presetOpt->graph.nodes)
@@ -137,47 +143,58 @@ void TestPresetBackedCompositeWorkflow(const fs::path& root)
             }
         }
     }
+
     Check(!driveNodeId.empty(), "inner overdrive node added to composite preset");
 
     auto measurePeak = [&]() {
         std::vector<float> inL(kBlock), inR(kBlock), outL(kBlock, 0.0f), outR(kBlock, 0.0f);
+
         for (int i = 0; i < kBlock; ++i)
         {
-            const float s = 0.25f * std::sin(2.0f * 3.14159265f * 440.0f * static_cast<float>(i) / static_cast<float>(kSampleRate));
+            const float s =
+                0.25f * std::sin(2.0f * 3.14159265f * 440.0f * static_cast<float>(i) / static_cast<float>(kSampleRate));
             inL[i] = s;
             inR[i] = s;
         }
+
         float* ins[2] = {inL.data(), inR.data()};
         float* outs[2] = {outL.data(), outR.data()};
+
         for (int b = 0; b < 12; ++b)
         {
             controller.ProcessAudio(ins, outs, kBlock);
         }
+
         float peak = 0.0f;
-        for (float s : outL) peak = std::max(peak, std::abs(s));
+
+        for (float s : outL)
+        {
+            peak = std::max(peak, std::abs(s));
+        }
+
         return peak;
     };
 
-    controller.HandleUIMessage(
-        nlohmann::json{{"type", "updateSignalPathNodeParam"}, {"nodeId", driveNodeId}, {"paramKey", "drive"}, {"value", 0.8}}
-            .dump());
-    controller.HandleUIMessage(
-        nlohmann::json{{"type", "updateSignalPathNodeParam"}, {"nodeId", driveNodeId}, {"paramKey", "level"}, {"value", 12.0}}
-            .dump());
+    controller.HandleUIMessage(nlohmann::json{
+        {"type", "updateSignalPathNodeParam"}, {"nodeId", driveNodeId}, {"paramKey", "drive"}, {"value", 0.8}}
+                                   .dump());
+    controller.HandleUIMessage(nlohmann::json{
+        {"type", "updateSignalPathNodeParam"}, {"nodeId", driveNodeId}, {"paramKey", "level"}, {"value", 12.0}}
+                                   .dump());
     host.Pump();
     const float peakHigh = measurePeak();
     Check(peakHigh > 0.05f, "active composite preset processes live audio natively");
 
-    controller.HandleUIMessage(
-        nlohmann::json{{"type", "updateSignalPathNodeParam"}, {"nodeId", driveNodeId}, {"paramKey", "level"}, {"value", -24.0}}
-            .dump());
+    controller.HandleUIMessage(nlohmann::json{
+        {"type", "updateSignalPathNodeParam"}, {"nodeId", driveNodeId}, {"paramKey", "level"}, {"value", -24.0}}
+                                   .dump());
     host.Pump();
     const float peakLow = measurePeak();
     Check(peakLow < peakHigh * 0.25f, "live node param edit immediately changes composite audio before saving");
 
-    controller.HandleUIMessage(
-        nlohmann::json{{"type", "updateSignalPathNodeParam"}, {"nodeId", driveNodeId}, {"paramKey", "level"}, {"value", 0.0}}
-            .dump());
+    controller.HandleUIMessage(nlohmann::json{
+        {"type", "updateSignalPathNodeParam"}, {"nodeId", driveNodeId}, {"paramKey", "level"}, {"value", 0.0}}
+                                   .dump());
     host.Pump();
 
     // 3. Update composite spec (exposedParams & exposedResources) and save via standard savePreset!
@@ -188,24 +205,23 @@ void TestPresetBackedCompositeWorkflow(const fs::path& root)
         {"description", "Custom drive channel"},
         {"author", "Tester"},
         {"tags", nlohmann::json::array({"drive", "custom"})},
-        {"exposedParams",
-         nlohmann::json::array({{{"paramId", "gain"},
-                                 {"displayName", "Gain"},
-                                 {"nodeId", driveNodeId},
-                                 {"nodeParamKey", "drive"},
-                                 {"minValue", 0.0},
-                                 {"maxValue", 1.0},
-                                 {"defaultValue", 0.5},
-                                 {"unit", ""},
-                                 {"curve", "log"}}})},
-        {"exposedResources",
-         nlohmann::json::array({{{"resourceId", "mainModel"},
-                                 {"displayName", "Model"},
-                                 {"nodeId", driveNodeId},
-                                 {"resourceType", "nam"},
-                                 {"resourceIndex", 0},
-                                 {"allowBrowseFile", true}}})},
-    }.dump());
+        {"exposedParams", nlohmann::json::array({{{"paramId", "gain"},
+                                                  {"displayName", "Gain"},
+                                                  {"nodeId", driveNodeId},
+                                                  {"nodeParamKey", "drive"},
+                                                  {"minValue", 0.0},
+                                                  {"maxValue", 1.0},
+                                                  {"defaultValue", 0.5},
+                                                  {"unit", ""},
+                                                  {"curve", "log"}}})},
+        {"exposedResources", nlohmann::json::array({{{"resourceId", "mainModel"},
+                                                     {"displayName", "Model"},
+                                                     {"nodeId", driveNodeId},
+                                                     {"resourceType", "nam"},
+                                                     {"resourceIndex", 0},
+                                                     {"allowBrowseFile", true}}})},
+    }
+                                   .dump());
     host.Pump();
 
     host.ClearMessages();
@@ -215,6 +231,7 @@ void TestPresetBackedCompositeWorkflow(const fs::path& root)
     const auto* added = host.FindLastMessage("compositeDefinitionAdded");
     Check(added != nullptr, "standard savePreset on composite preset emits compositeDefinitionAdded");
     std::string savedId;
+
     if (added && added->contains("definition"))
     {
         const auto savedDef = DeserializeCompositeEffectDefinition((*added)["definition"]);
@@ -234,6 +251,7 @@ void TestPresetBackedCompositeWorkflow(const fs::path& root)
     // 4. Verify live GetParam on registered CompositeEffectProcessor.
     auto proc = EffectRegistry::Instance().Create("composite:" + savedId);
     Check(proc != nullptr, "saved composite is registered in EffectRegistry");
+
     if (proc)
     {
         proc->Prepare(kSampleRate, kBlock);
@@ -243,9 +261,9 @@ void TestPresetBackedCompositeWorkflow(const fs::path& root)
 
     // 5. Self-nesting inside the active composite preset must be rejected.
     host.ClearMessages();
-    controller.HandleUIMessage(
-        nlohmann::json{{"type", "addSignalPathNode"}, {"effectType", "composite:" + savedId}, {"insertAfter", "__input__"}}
-            .dump());
+    controller.HandleUIMessage(nlohmann::json{
+        {"type", "addSignalPathNode"}, {"effectType", "composite:" + savedId}, {"insertAfter", "__input__"}}
+                                   .dump());
     host.Pump();
     Check(host.FindLastMessage("error") != nullptr, "self-nesting composite inside itself is rejected");
 
@@ -269,13 +287,15 @@ void TestPresetBackedCompositeWorkflow(const fs::path& root)
 
     // 8. Cancel composite edit reverts to the previous regular preset without modifying the saved composite.
     host.ClearMessages();
-    controller.HandleUIMessage(nlohmann::json{{"type", "updateActiveCompositeSpec"}, {"name", "Unsaved Rename"}}.dump());
+    controller.HandleUIMessage(
+        nlohmann::json{{"type", "updateActiveCompositeSpec"}, {"name", "Unsaved Rename"}}.dump());
     host.Pump();
     host.ClearMessages();
     controller.HandleUIMessage(nlohmann::json{{"type", "cancelCompositeEdit"}}.dump());
     host.Pump();
     const auto* afterCancel = host.FindLastMessage("state");
     bool revertedToNonComposite = false;
+
     if (afterCancel && afterCancel->contains("preset") && (*afterCancel)["preset"].is_object())
     {
         if (const auto presetOpt = PresetStorage::DeserializeFromJson((*afterCancel)["preset"].dump()))
@@ -283,6 +303,7 @@ void TestPresetBackedCompositeWorkflow(const fs::path& root)
             revertedToNonComposite = !presetOpt->composite.has_value();
         }
     }
+
     Check(revertedToNonComposite, "cancelCompositeEdit exits composite mode and restores a non-composite preset");
 }
 
@@ -309,6 +330,7 @@ void TestUiClientRoundTrip(const fs::path& root)
             {
                 clientPtr->Enqueue(m.dump());
             }
+
             clientPtr->DrainPending();
         }
     });
@@ -322,6 +344,7 @@ void TestUiClientRoundTrip(const fs::path& root)
 
     commands.AddNode("overdrive", "__input__");
     std::string innerNodeId;
+
     if (client.State().activePreset)
     {
         for (const auto& n : client.State().activePreset->graph.nodes)
@@ -332,6 +355,7 @@ void TestUiClientRoundTrip(const fs::path& root)
             }
         }
     }
+
     Check(!innerNodeId.empty(), "UiCommands::AddNode adds effect directly into activePreset graph");
 
     CompositeEffectDefinition saveMeta;

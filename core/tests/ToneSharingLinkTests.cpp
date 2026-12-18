@@ -110,12 +110,14 @@ void TestPackDetailEntries()
 
 void TestPublishMatchingAndConsent()
 {
-    const nlohmann::json itemsData = {
-        {"items",
-         {{{"id", "itm_keyed"}, {"title", "Old Name"}, {"sourcePresetId", "preset-1"}, {"moderationStatus", "approved"}},
-          {{"id", "itm_rej"}, {"title", "Crunch"}, {"moderationStatus", "rejected"}},
-          {{"id", "itm_draft"}, {"title", "Crunch"}, {"moderationStatus", "draft"}},
-          {{"id", "itm_live"}, {"title", "Crunch"}, {"moderationStatus", "approved"}}}}};
+    const nlohmann::json itemsData = {{"items",
+                                       {{{"id", "itm_keyed"},
+                                         {"title", "Old Name"},
+                                         {"sourcePresetId", "preset-1"},
+                                         {"moderationStatus", "approved"}},
+                                        {{"id", "itm_rej"}, {"title", "Crunch"}, {"moderationStatus", "rejected"}},
+                                        {{"id", "itm_draft"}, {"title", "Crunch"}, {"moderationStatus", "draft"}},
+                                        {{"id", "itm_live"}, {"title", "Crunch"}, {"moderationStatus", "approved"}}}}};
     const auto items = tones::ParseItems(itemsData);
     Expect(items.size() == 4 && items[0].sourcePresetId == "preset-1", "sourcePresetId is parsed from items");
 
@@ -144,7 +146,8 @@ void TestPublishMatchingAndConsent()
     };
     const auto consent = tones::ReadLocalPublishConsent(settings);
     Expect(consent && consent->version == 1 && consent->userId == "u1", "ReadLocalPublishConsent reads stored consent");
-    Expect(tones::IsPresetRepublishBlocked(settings, "installed-1"), "installed Tone Sharing preset is republish-blocked");
+    Expect(tones::IsPresetRepublishBlocked(settings, "installed-1"),
+           "installed Tone Sharing preset is republish-blocked");
     Expect(!tones::IsPresetRepublishBlocked(settings, "local-1"), "local preset is not republish-blocked");
 }
 

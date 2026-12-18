@@ -123,15 +123,18 @@ void TestRuneViewSurvivesSaveAndRestore(const fs::path& root)
     controller.OnIdle(); // the state broadcast goes out on the next idle tick
     host.Pump();
     bool broadcast = false;
+
     for (const auto& raw : host.sentMessages)
     {
         const auto message = nlohmann::json::parse(raw, nullptr, false);
+
         if (message.is_object() && message.value("type", "") == "state" && message.contains("uiViewState"))
         {
-            broadcast = message["uiViewState"].contains("rune")
-                        && message["uiViewState"]["rune"].value("page", "") == "jam";
+            broadcast =
+                message["uiViewState"].contains("rune") && message["uiViewState"]["rune"].value("page", "") == "jam";
         }
     }
+
     Check(broadcast, "the full state broadcast carries the Rune view");
 }
 } // namespace

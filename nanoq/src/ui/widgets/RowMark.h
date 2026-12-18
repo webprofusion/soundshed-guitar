@@ -49,8 +49,9 @@ class RowMark final : public el::element
 };
 
 /// A row with no surface of its own, marked: the mark is drawn around it, a little taller than
-/// the row (its left edge is the list's, where a scroller would cut anything wider). With `reveal`, the ScrollAnchor holding the row brings it into view at its first
-/// layout, `clearBelow` pixels clear of the foot of the list (what lies over it there).
+/// the row (its left edge is the list's, where a scroller would cut anything wider). With `reveal`, the ScrollAnchor
+/// holding the row brings it into view at its first layout, `clearBelow` pixels clear of the foot of the list (what
+/// lies over it there).
 class MarkedRow final : public el::proxy_base
 {
   public:

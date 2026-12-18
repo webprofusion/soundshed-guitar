@@ -23,13 +23,13 @@ enum class PresetInputSource
 {
     switch (source)
     {
-        case PresetInputSource::Input1:
-            return "input1";
-        case PresetInputSource::Input2:
-            return "input2";
-        case PresetInputSource::All:
-        default:
-            return "all";
+    case PresetInputSource::Input1:
+        return "input1";
+    case PresetInputSource::Input2:
+        return "input2";
+    case PresetInputSource::All:
+    default:
+        return "all";
     }
 }
 

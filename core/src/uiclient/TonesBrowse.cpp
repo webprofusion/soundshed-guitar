@@ -406,10 +406,12 @@ std::string Tone3000ResultsCache::Key(const Tone3000ResultsRequest& request)
 
     std::string key = "search|" + request.categoryId + "|" + Lower(Trim(request.query)) + "|" + request.sort + "|" +
                       std::to_string(request.page);
+
     if (!request.architecture.empty())
     {
         key += "|arch=" + request.architecture;
     }
+
     return key;
 }
 

@@ -1417,8 +1417,8 @@ bool IsSafeCompositeId(const std::string& id)
 
     for (unsigned char ch : id)
     {
-        const bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
-                        ch == '-' || ch == '_' || ch == '.';
+        const bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-' ||
+                        ch == '_' || ch == '.';
 
         if (!ok)
         {
@@ -1688,10 +1688,12 @@ void PluginController::HandleCancelCompositeEditRequest()
         mPresetBeforeCompositeEdit.reset();
         mActivePresetId = std::exchange(mPresetIdBeforeCompositeEdit, {});
         mActiveSceneId = std::exchange(mSceneIdBeforeCompositeEdit, {});
+
         if (mActivePresetId.empty())
         {
             mActivePresetId = restored.id;
         }
+
         ApplyPreset(restored);
         CaptureActivePresetBaseline();
         AppendSessionLog("Cancelled composite edit; restored preset: " + restored.name);
@@ -2160,10 +2162,12 @@ std::optional<std::string> PluginController::FindFirstBlendUsage(const std::stri
     }
 
     const auto& globalChain = mPresetMixer.GetGlobalChainConfig();
+
     if (GraphPlaysBlend(globalChain.preChainGraph, blendId))
     {
         return Tr("engine.usedByGlobalPreChain");
     }
+
     if (GraphPlaysBlend(globalChain.postChainGraph, blendId))
     {
         return Tr("engine.usedByGlobalPostChain");

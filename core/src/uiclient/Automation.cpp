@@ -585,7 +585,8 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
         break;
     }
 
-    const bool forPreset = action == MidiLearnMenuAction::LearnPreset || action == MidiLearnMenuAction::LearnPresetToggle;
+    const bool forPreset =
+        action == MidiLearnMenuAction::LearnPreset || action == MidiLearnMenuAction::LearnPresetToggle;
 
     if (forPreset && presetId.empty())
     {

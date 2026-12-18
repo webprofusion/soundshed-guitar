@@ -165,9 +165,9 @@ Ptr Shell::WithSectionNav(SectionNav nav, Ptr content)
         const bool compactSide = !mWide;
         const float padLeft = compactSide ? 12.0f : 24.0f;
         const float padRight = compactSide ? 10.0f : 12.0f;
-        const float totalWidth = compactSide
-                                     ? (nav.sideWidth > 0.0f ? nav.sideWidth : (StageWidth() >= 760.0f ? 180.0f : 160.0f))
-                                     : (208.0f + 36.0f);
+        const float totalWidth =
+            compactSide ? (nav.sideWidth > 0.0f ? nav.sideWidth : (StageWidth() >= 760.0f ? 180.0f : 160.0f))
+                        : (208.0f + 36.0f);
         const float kWidth = totalWidth - padLeft - padRight;
         std::vector<Ptr> column{VGap(nav.top)};
 

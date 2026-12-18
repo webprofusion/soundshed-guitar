@@ -61,8 +61,7 @@ constexpr const char* kRecentsFolderId = "__recents__";
 constexpr const char* kEffectPresetsDocument = "effect-presets.json";
 constexpr const char* kFactoryArchiveToolsSettingKey = settings::kFeaturesFactoryPresetArchivesEnabled;
 constexpr const char* kLegacyAdvancedOptionsSettingKey = settings::kUiAdvancedOptionsEnabled;
-constexpr const char* kExportEffectPresetsSettingKey =
-    settings::kFactoryPresetsExportIncludesEffectPresets;
+constexpr const char* kExportEffectPresetsSettingKey = settings::kFactoryPresetsExportIncludesEffectPresets;
 constexpr std::size_t kMaxArchiveFileNameLength = 120;
 
 using IdMap = std::unordered_map<std::string, std::string>;
@@ -1006,9 +1005,9 @@ std::optional<RemoteAttribution> ReadRemoteAttribution(const LibraryResource& re
     RemoteAttribution out;
     out.provider = provider;
     out.providerKey = providerKey;
-    const std::string rawLicence =
-        !MetaString(resource.metadata, "licence").empty() ? MetaString(resource.metadata, "licence")
-                                                          : MetaString(resource.metadata, "license");
+    const std::string rawLicence = !MetaString(resource.metadata, "licence").empty()
+                                       ? MetaString(resource.metadata, "licence")
+                                       : MetaString(resource.metadata, "license");
     out.licence = NormaliseLicenceId(rawLicence);
     out.licenceUrl = MetaString(resource.metadata, "licenceUrl");
     out.creatorName = !MetaString(resource.metadata, "creatorName").empty()
@@ -1116,12 +1115,8 @@ bool BuildArchiveRemoteRef(const LibraryResource& resource, const std::string& t
     }
 
     outRef["providerData"] = {{"toneId", toneId}, {"modelId", modelId}};
-    outLegacy = nlohmann::json{{"id", resource.id},
-                               {"name", resource.name},
-                               {"category", resource.category},
-                               {"type", type},
-                               {"toneId", toneId},
-                               {"modelId", modelId}};
+    outLegacy = nlohmann::json{{"id", resource.id}, {"name", resource.name}, {"category", resource.category},
+                               {"type", type},      {"toneId", toneId},      {"modelId", modelId}};
 
     if (const std::string creatorId = MetaString(resource.metadata, "creatorId"); !creatorId.empty())
     {
@@ -1712,10 +1707,8 @@ void PluginController::HandleBuildToneSharingPresetArchivesRequest(const nlohman
     const std::string presetId = payload.value("presetId", std::string{});
 
     const auto fail = [this, &requestId, &presetId](const std::string& message) {
-        SendMessageToUI(nlohmann::json{{"type", "toneSharingPresetArchives"},
-                                       {"requestId", requestId},
-                                       {"presetId", presetId},
-                                       {"error", message}}
+        SendMessageToUI(nlohmann::json{
+            {"type", "toneSharingPresetArchives"}, {"requestId", requestId}, {"presetId", presetId}, {"error", message}}
                             .dump());
     };
 
@@ -1877,12 +1870,10 @@ void PluginController::HandleBuildToneSharingPresetArchivesRequest(const nlohman
         return BuildArchiveZip(files, "preset.json", DumpArchiveJson(archive));
     };
 
-    const auto privateZip =
-        buildZip(sourcePreset, blendDefs, privateIdMap, privateResources, nlohmann::json::array(),
-                 nlohmann::json::array(), privateFiles);
-    const auto publicZip =
-        buildZip(sourcePreset, blendDefs, publicIdMap, publicResources, remoteResources, tone3000Resources,
-                 publicFiles);
+    const auto privateZip = buildZip(sourcePreset, blendDefs, privateIdMap, privateResources, nlohmann::json::array(),
+                                     nlohmann::json::array(), privateFiles);
+    const auto publicZip = buildZip(sourcePreset, blendDefs, publicIdMap, publicResources, remoteResources,
+                                    tone3000Resources, publicFiles);
 
     if (!privateZip || !publicZip)
     {
@@ -1901,72 +1892,68 @@ void PluginController::HandleBuildToneSharingPresetArchivesRequest(const nlohman
 void PluginController::HandleBrowsePackImageRequest(const nlohmann::json& payload)
 {
     const std::string requestId = payload.value("requestId", std::string{});
-    mHost.BrowseFileAsync(BrowseFileType::ImageFile, Tr("engine.choosePackImage"),
-                          [this, requestId](const BrowseFileResult& result) {
-                              if (!result.success || result.path.empty())
-                              {
-                                  SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
-                                                                 {"requestId", requestId},
-                                                                 {"cancelled", true}}
-                                                      .dump());
-                                  return;
-                              }
+    mHost.BrowseFileAsync(
+        BrowseFileType::ImageFile, Tr("engine.choosePackImage"), [this, requestId](const BrowseFileResult& result) {
+            if (!result.success || result.path.empty())
+            {
+                SendMessageToUI(
+                    nlohmann::json{{"type", "packImagePicked"}, {"requestId", requestId}, {"cancelled", true}}.dump());
+                return;
+            }
 
-                              const std::string ext = ToLowerAscii(util::PathToUtf8(result.path.extension()));
-                              std::string mimeType;
+            const std::string ext = ToLowerAscii(util::PathToUtf8(result.path.extension()));
+            std::string mimeType;
 
-                              if (ext == ".png")
-                              {
-                                  mimeType = "image/png";
-                              }
-                              else if (ext == ".jpg" || ext == ".jpeg")
-                              {
-                                  mimeType = "image/jpeg";
-                              }
-                              else if (ext == ".webp")
-                              {
-                                  mimeType = "image/webp";
-                              }
-                              else if (ext == ".gif")
-                              {
-                                  mimeType = "image/gif";
-                              }
+            if (ext == ".png")
+            {
+                mimeType = "image/png";
+            }
+            else if (ext == ".jpg" || ext == ".jpeg")
+            {
+                mimeType = "image/jpeg";
+            }
+            else if (ext == ".webp")
+            {
+                mimeType = "image/webp";
+            }
+            else if (ext == ".gif")
+            {
+                mimeType = "image/gif";
+            }
 
-                              if (mimeType.empty())
-                              {
-                                  SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
-                                                                 {"requestId", requestId},
-                                                                 {"error", Tr("engine.packImagesTakePngJpeg")}}
-                                                      .dump());
-                                  return;
-                              }
+            if (mimeType.empty())
+            {
+                SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
+                                               {"requestId", requestId},
+                                               {"error", Tr("engine.packImagesTakePngJpeg")}}
+                                    .dump());
+                return;
+            }
 
-                              const auto bytes = util::ReadFileBytes(result.path);
+            const auto bytes = util::ReadFileBytes(result.path);
 
-                              if (bytes.empty())
-                              {
-                                  SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
-                                                                 {"requestId", requestId},
-                                                                 {"error", Tr("engine.theImageFileCouldNot")}}
-                                                      .dump());
-                                  return;
-                              }
+            if (bytes.empty())
+            {
+                SendMessageToUI(nlohmann::json{
+                    {"type", "packImagePicked"}, {"requestId", requestId}, {"error", Tr("engine.theImageFileCouldNot")}}
+                                    .dump());
+                return;
+            }
 
-                              if (bytes.size() > 10u * 1024u * 1024u)
-                              {
-                                  SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
-                                                                 {"requestId", requestId},
-                                                                 {"error", Tr("engine.packImageMustBe10")}}
-                                                      .dump());
-                                  return;
-                              }
+            if (bytes.size() > 10u * 1024u * 1024u)
+            {
+                SendMessageToUI(nlohmann::json{
+                    {"type", "packImagePicked"}, {"requestId", requestId}, {"error", Tr("engine.packImageMustBe10")}}
+                                    .dump());
+                return;
+            }
 
-                              SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
-                                                             {"requestId", requestId},
-                                                             {"fileName", util::PathToUtf8(result.path.filename())},
-                                                             {"mimeType", mimeType},
-                                                             {"base64", util::EncodeBase64(bytes)}}
-                                                  .dump());
-                          });
+            SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
+                                           {"requestId", requestId},
+                                           {"fileName", util::PathToUtf8(result.path.filename())},
+                                           {"mimeType", mimeType},
+                                           {"base64", util::EncodeBase64(bytes)}}
+                                .dump());
+        });
 }
 } // namespace guitarfx

@@ -187,6 +187,7 @@ void TestArmedStopBeforeANote()
     const auto audio = recorder.Release();
     Check(audio.length == 0 && !recorder.Busy(), "and the recorder is free");
 }
+
 /// Mono folds duplicate the chosen input (or L+R sum) onto both channels of the take.
 void TestMonoInputFolds()
 {

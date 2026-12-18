@@ -313,12 +313,9 @@ std::string PluginController::BuildHostState(HostedPluginStateSource source) con
     {
         const auto& id = cfg.id;
         activePresetIds.push_back(id);
-        presetConfigs[id] = {{"name", cfg.name},
-                             {"mix", cfg.mix},
-                             {"pan", cfg.pan},
-                             {"mute", cfg.mute},
-                             {"solo", cfg.solo},
-                             {"inputSource", PresetInputSourceToString(cfg.inputSource)}};
+        presetConfigs[id] = {{"name", cfg.name}, {"mix", cfg.mix},
+                             {"pan", cfg.pan},   {"mute", cfg.mute},
+                             {"solo", cfg.solo}, {"inputSource", PresetInputSourceToString(cfg.inputSource)}};
 
         // The focused slot already rides in state["preset"] with its runtime state folded in.
         if (mActivePreset && id == mActivePresetId)

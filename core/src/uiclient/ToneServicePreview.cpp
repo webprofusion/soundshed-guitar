@@ -74,6 +74,7 @@ void ToneService::Preview(const tones::Tone& item, std::string sceneId, std::fun
         {
             onReady(false);
         }
+
         return;
     }
 
@@ -91,114 +92,114 @@ void ToneService::Preview(const tones::Tone& item, std::string sceneId, std::fun
     const int generation = ++mPreviewGeneration;
     Changed();
 
-    Request(
-        "GET", tones::ResolveUrl(tones::ItemDownloadPath(item.id)), {}, false,
-        [this, generation, item](const HttpResult& result) {
-            if (generation != mPreviewGeneration)
-            {
-                return;
-            }
-
-            if (result.status != 200 || result.body.empty())
-            {
-                PreviewFailed(generation, result.status == 0 ? result.error
-                                                             : tones::ParseResponse(result.status, result.body).error);
-                return;
-            }
-
-            // Read here first only to find what to fetch; the engine reads it again to play it.
-            std::string error;
-            const std::vector<std::uint8_t> bytes(result.body.begin(), result.body.end());
-
-            if (!controller_detail::ParseFactoryPresetArchive(util::PathFromUtf8("preview"), bytes, error))
-            {
-                PreviewFailed(generation, error.empty() ? std::string(Tr("tones.theDownloadIsNotA")) : error);
-                return;
-            }
-
-            std::vector<tone3000::RemoteRef> missing;
-            auto pending = std::make_shared<PreviewFetch>();
-            pending->archive = result.body;
-
-            for (auto& ref : tone3000::MissingRemoteRefs(mClient.State(), result.body))
-            {
-                if (ref.provider == "tone3000" && !ref.toneId.empty() && !ref.modelId.empty())
-                {
-                    missing.push_back(std::move(ref));
-                }
-                else
-                {
-                    pending->unavailable.push_back(ref.name.empty() ? ref.id : ref.name);
-                }
-            }
-
-            if (missing.empty())
-            {
-                SendPreview(generation, item, pending->archive, pending->fetched);
-                return;
-            }
-
-            pending->remaining = missing.size();
-            const auto finishOne = [this, generation, item, pending] {
-                if (--pending->remaining > 0 || generation != mPreviewGeneration)
+    Request("GET", tones::ResolveUrl(tones::ItemDownloadPath(item.id)), {}, false,
+            [this, generation, item](const HttpResult& result) {
+                if (generation != mPreviewGeneration)
                 {
                     return;
                 }
 
-                if (!pending->unavailable.empty() && mHost.toast)
+                if (result.status != 200 || result.body.empty())
                 {
-                    std::string names;
-
-                    for (const auto& name : pending->unavailable)
-                    {
-                        names += (names.empty() ? "" : ", ") + name;
-                    }
-
-                    mHost.toast(Tr("tones.thePreviewPlaysWithoutSome"),
-                                Tr("tones.couldNotBeFetchedInstalling", {{"names", names}}), true);
+                    PreviewFailed(generation, result.status == 0
+                                                  ? result.error
+                                                  : tones::ParseResponse(result.status, result.body).error);
+                    return;
                 }
 
-                SendPreview(generation, item, pending->archive, pending->fetched);
-            };
+                // Read here first only to find what to fetch; the engine reads it again to play it.
+                std::string error;
+                const std::vector<std::uint8_t> bytes(result.body.begin(), result.body.end());
 
-            for (const auto& ref : missing)
-            {
-                Tone3000Models(ref.toneId, [this, ref, pending, finishOne](const std::vector<tone3000::Model>& models,
-                                                                           const std::string&) {
-                    const auto name = ref.name.empty() ? ref.id : ref.name;
-                    const auto model = std::find_if(models.begin(), models.end(), [&ref](const tone3000::Model& m) {
-                        return m.id == ref.modelId && !m.modelUrl.empty();
-                    });
+                if (!controller_detail::ParseFactoryPresetArchive(util::PathFromUtf8("preview"), bytes, error))
+                {
+                    PreviewFailed(generation, error.empty() ? std::string(Tr("tones.theDownloadIsNotA")) : error);
+                    return;
+                }
 
-                    if (model == models.end())
+                std::vector<tone3000::RemoteRef> missing;
+                auto pending = std::make_shared<PreviewFetch>();
+                pending->archive = result.body;
+
+                for (auto& ref : tone3000::MissingRemoteRefs(mClient.State(), result.body))
+                {
+                    if (ref.provider == "tone3000" && !ref.toneId.empty() && !ref.modelId.empty())
                     {
-                        pending->unavailable.push_back(name);
-                        finishOne();
+                        missing.push_back(std::move(ref));
+                    }
+                    else
+                    {
+                        pending->unavailable.push_back(ref.name.empty() ? ref.id : ref.name);
+                    }
+                }
+
+                if (missing.empty())
+                {
+                    SendPreview(generation, item, pending->archive, pending->fetched);
+                    return;
+                }
+
+                pending->remaining = missing.size();
+                const auto finishOne = [this, generation, item, pending] {
+                    if (--pending->remaining > 0 || generation != mPreviewGeneration)
+                    {
                         return;
                     }
 
-                    Tone3000Get(model->modelUrl, [ref, name, pending, finishOne](const HttpResult& download) {
-                        const auto file = download.status == 200 && !download.body.empty()
-                                              ? ModelFile(download.body, ref.type)
-                                              : std::nullopt;
+                    if (!pending->unavailable.empty() && mHost.toast)
+                    {
+                        std::string names;
 
-                        if (file)
+                        for (const auto& name : pending->unavailable)
                         {
-                            pending->fetched.push_back({{"resourceType", ref.type},
-                                                        {"resourceId", ref.id},
-                                                        {"name", name},
-                                                        {"data", Base64Of(*file)}});
+                            names += (names.empty() ? "" : ", ") + name;
                         }
-                        else
+
+                        mHost.toast(Tr("tones.thePreviewPlaysWithoutSome"),
+                                    Tr("tones.couldNotBeFetchedInstalling", {{"names", names}}), true);
+                    }
+
+                    SendPreview(generation, item, pending->archive, pending->fetched);
+                };
+
+                for (const auto& ref : missing)
+                {
+                    Tone3000Models(ref.toneId, [this, ref, pending, finishOne](
+                                                   const std::vector<tone3000::Model>& models, const std::string&) {
+                        const auto name = ref.name.empty() ? ref.id : ref.name;
+                        const auto model = std::find_if(models.begin(), models.end(), [&ref](const tone3000::Model& m) {
+                            return m.id == ref.modelId && !m.modelUrl.empty();
+                        });
+
+                        if (model == models.end())
                         {
                             pending->unavailable.push_back(name);
+                            finishOne();
+                            return;
                         }
 
-                        finishOne();
+                        Tone3000Get(model->modelUrl, [ref, name, pending, finishOne](const HttpResult& download) {
+                            const auto file = download.status == 200 && !download.body.empty()
+                                                  ? ModelFile(download.body, ref.type)
+                                                  : std::nullopt;
+
+                            if (file)
+                            {
+                                pending->fetched.push_back({{"resourceType", ref.type},
+                                                            {"resourceId", ref.id},
+                                                            {"name", name},
+                                                            {"data", Base64Of(*file)}});
+                            }
+                            else
+                            {
+                                pending->unavailable.push_back(name);
+                            }
+
+                            finishOne();
+                        });
                     });
-                });
-            }
-        });
+                }
+            });
 }
 
 void ToneService::SendPreview(int generation, const tones::Tone& item, const std::string& archive,
@@ -217,11 +218,13 @@ void ToneService::SendPreview(int generation, const tones::Tone& item, const std
                                           {"title", item.title},
                                           {"data", Base64Of(archive)},
                                           {"fetchedResources", fetched}});
+
     if (!mPreviewSceneId.empty())
     {
         const auto sceneId = std::exchange(mPreviewSceneId, {});
         mCommands.SelectScene(sceneId);
     }
+
     if (auto cb = std::exchange(mPreviewOnReady, nullptr))
     {
         cb(true);
@@ -263,8 +266,7 @@ void ToneService::PreviewFailed(int generation, const std::string& reason)
 }
 
 void ToneService::FetchItemArchive(
-    const std::string& itemId,
-    std::function<void(std::optional<ItemArchiveDetail>, const std::string& error)> callback)
+    const std::string& itemId, std::function<void(std::optional<ItemArchiveDetail>, const std::string& error)> callback)
 {
     if (itemId.empty() || !callback)
     {
@@ -281,17 +283,17 @@ void ToneService::FetchItemArchive(
             [this, itemId, cb = std::move(callback)](const HttpResult& result) {
                 if (result.status != 200 || result.body.empty())
                 {
-                    const auto err = result.status == 0
-                                         ? result.error
-                                         : tones::ParseResponse(result.status, result.body).error;
+                    const auto err =
+                        result.status == 0 ? result.error : tones::ParseResponse(result.status, result.body).error;
                     cb(std::nullopt, err.empty() ? std::string(Tr("tones.failedToDownloadPresetArchive")) : err);
                     return;
                 }
 
                 std::string error;
                 const std::vector<std::uint8_t> bytes(result.body.begin(), result.body.end());
-                auto parsed = controller_detail::ParseFactoryPresetArchive(
-                    util::PathFromUtf8("detail"), bytes, error, /*withResourceBytes=*/false);
+                auto parsed = controller_detail::ParseFactoryPresetArchive(util::PathFromUtf8("detail"), bytes, error,
+                                                                           /*withResourceBytes=*/false);
+
                 if (!parsed || parsed->presets.empty())
                 {
                     cb(std::nullopt, error.empty() ? std::string(Tr("tones.archiveDidNotContainA")) : error);
@@ -300,36 +302,42 @@ void ToneService::FetchItemArchive(
 
                 ItemArchiveDetail detail;
                 detail.preset = std::move(parsed->presets.front());
+
                 for (const auto& res : parsed->resources)
                 {
                     if (!res.id.empty())
                     {
                         detail.bundledResourceIds.insert(res.id);
                         const std::string label = !res.name.empty() ? res.name : res.fileName;
+
                         if (!label.empty())
                         {
                             detail.resourceNames[res.id] = label;
                         }
                     }
                 }
+
                 for (const auto& blend : parsed->blends)
                 {
                     if (blend.is_object())
                     {
                         const auto id = blend.value("id", std::string{});
                         const auto name = blend.value("name", std::string{});
+
                         if (!id.empty() && !name.empty())
                         {
                             detail.blendNames[id] = name;
                         }
                     }
                 }
+
                 for (const auto& ref : tone3000::MissingRemoteRefs(mClient.State(), result.body))
                 {
                     if (!ref.id.empty())
                     {
                         const std::string label = !ref.name.empty() ? ref.name : ref.id;
                         detail.remoteResourceNames[ref.id] = label;
+
                         if (detail.resourceNames.find(ref.id) == detail.resourceNames.end())
                         {
                             detail.resourceNames[ref.id] = label;

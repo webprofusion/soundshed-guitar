@@ -33,8 +33,7 @@ class MockHttpTransport final : public guitarfx::net::HttpTransport
   public:
     std::function<guitarfx::net::HttpResponse(const guitarfx::net::HttpRequest&)> handler;
 
-    guitarfx::net::HttpResponse Perform(const guitarfx::net::HttpRequest& request,
-                                        guitarfx::net::CancelToken&) override
+    guitarfx::net::HttpResponse Perform(const guitarfx::net::HttpRequest& request, guitarfx::net::CancelToken&) override
     {
         return handler ? handler(request) : guitarfx::net::HttpResponse{};
     }
@@ -62,9 +61,9 @@ void TestAuthorizeUrlAndCallbackParsing()
     pkce.codeChallenge = "challenge456";
     pkce.state = "state789";
 
-    const auto url = guitarfx::net::BuildTone3000AuthorizeUrl(
-        "https://www.tone3000.com/", "t3k_pub_demo", "https://api-guitar.soundshed.com/v1/tone3000/oauth/callback",
-        pkce);
+    const auto url =
+        guitarfx::net::BuildTone3000AuthorizeUrl("https://www.tone3000.com/", "t3k_pub_demo",
+                                                 "https://api-guitar.soundshed.com/v1/tone3000/oauth/callback", pkce);
 
     CHECK(url.find("https://www.tone3000.com/api/v1/oauth/authorize?") == 0);
     CHECK(url.find("client_id=t3k_pub_demo") != std::string::npos);
@@ -85,8 +84,8 @@ void TestAuthorizeUrlAndCallbackParsing()
     CHECK(canceled.canceled);
     CHECK(canceled.code.empty());
 
-    const auto err = guitarfx::net::ParseTone3000OAuthCallback(
-        "/callback?error=access_denied&error_description=User+denied+access");
+    const auto err =
+        guitarfx::net::ParseTone3000OAuthCallback("/callback?error=access_denied&error_description=User+denied+access");
     CHECK(err.error == "access_denied");
     CHECK(err.errorDescription == "User denied access");
 }
@@ -162,6 +161,7 @@ void TestRelaySignInServiceFlow()
 
     transport->handler = [&](const guitarfx::net::HttpRequest& req) {
         guitarfx::net::HttpResponse resp;
+
         if (req.method == "POST" && req.url == "https://relay.test/v1/tone3000/oauth/start")
         {
             resp.status = 200;
@@ -169,6 +169,7 @@ void TestRelaySignInServiceFlow()
                 R"({"ok":true,"data":{"state":"relay-state-1","pollToken":"relay-poll-secret","redirectUri":"https://relay.test/v1/tone3000/oauth/callback","pollIntervalMs":10}})";
             return resp;
         }
+
         if (req.method == "GET" && req.url == "https://relay.test/v1/tone3000/oauth/poll?state=relay-state-1")
         {
             for (const auto& [k, v] : req.headers)
@@ -178,8 +179,10 @@ void TestRelaySignInServiceFlow()
                     sawPollBearer = true;
                 }
             }
+
             const int n = ++pollCalls;
             resp.status = 200;
+
             if (n == 1)
             {
                 resp.body = R"({"ok":true,"data":{"status":"pending"}})";
@@ -189,24 +192,29 @@ void TestRelaySignInServiceFlow()
                 resp.body =
                     R"({"ok":true,"data":{"status":"ready","state":"relay-state-1","code":"auth-code-99","error":"","errorDescription":"","canceled":false}})";
             }
+
             return resp;
         }
+
         if (req.method == "POST" && req.url == "https://tone3000.test/api/v1/oauth/token")
         {
-            sawTokenExchange = req.body.find("code=auth-code-99") != std::string::npos &&
-                               req.body.find("code_verifier=") != std::string::npos &&
-                               req.body.find("redirect_uri=https%3A%2F%2Frelay.test%2Fv1%2Ftone3000%2Foauth%2Fcallback") !=
-                                   std::string::npos;
+            sawTokenExchange =
+                req.body.find("code=auth-code-99") != std::string::npos &&
+                req.body.find("code_verifier=") != std::string::npos &&
+                req.body.find("redirect_uri=https%3A%2F%2Frelay.test%2Fv1%2Ftone3000%2Foauth%2Fcallback") !=
+                    std::string::npos;
             resp.status = 200;
             resp.body = R"({"access_token":"at-relay","refresh_token":"rt-relay","expires_in":3600})";
             return resp;
         }
+
         if (req.method == "GET" && req.url == "https://tone3000.test/api/v1/users/me")
         {
             resp.status = 200;
             resp.body = R"({"username":"chris"})";
             return resp;
         }
+
         resp.status = 404;
         return resp;
     };
@@ -220,17 +228,22 @@ void TestRelaySignInServiceFlow()
 
     guitarfx::Tone3000OAuthService::Callbacks callbacks;
     callbacks.postToMainThread = [](std::function<void()> fn) {
-        if (fn) fn();
+        if (fn)
+        {
+            fn();
+        }
     };
     callbacks.sendToUI = [&](const std::string& raw) {
         std::lock_guard<std::mutex> lock(mutex);
         auto parsed = nlohmann::json::parse(raw, nullptr, false);
+
         if (parsed.is_object())
         {
             if (parsed.value("status", "") == "connected")
             {
                 connected = true;
             }
+
             uiMessages.push_back(std::move(parsed));
             cv.notify_all();
         }
@@ -240,6 +253,7 @@ void TestRelaySignInServiceFlow()
         {
             return nlohmann::json("t3k_pub_test");
         }
+
         return std::nullopt;
     };
     callbacks.persistSession = [&](const guitarfx::net::Tone3000OAuthTokens& tokens, const std::string& username) {
@@ -322,6 +336,7 @@ int main()
         std::cout << "Tone3000OAuthTests: ALL PASSED\n";
         return 0;
     }
+
     std::cerr << "Tone3000OAuthTests: " << gFailures << " failure(s)\n";
     return 1;
 }

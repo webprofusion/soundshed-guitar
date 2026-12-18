@@ -333,6 +333,7 @@ std::vector<std::pair<std::string, std::string>> ResourceLibrary::GetResourceCon
     for (const auto& [key, resource] : mResources)
     {
         const auto it = resource.metadata.find("contentHash");
+
         if (it != resource.metadata.end() && !it->second.empty())
         {
             result.emplace_back(it->second, resource.id);

@@ -143,47 +143,43 @@ bool RiffRecorder::Process(float** inputs, int numSamples, InputFold fold) noexc
 
     switch (fold)
     {
-        case InputFold::Left:
+    case InputFold::Left: {
+        const float* mono = inL ? inL : inR;
+        mEngine.NoteInput(mono, nullptr, numSamples, 1.0f);
+        break;
+    }
+    case InputFold::Right: {
+        const float* mono = inR ? inR : inL;
+        mEngine.NoteInput(mono, nullptr, numSamples, 1.0f);
+        break;
+    }
+    case InputFold::Sum: {
+        if (inL && inR && !mMonoScratch.empty())
+        {
+            const int n = std::min(numSamples, static_cast<int>(mMonoScratch.size()));
+
+            for (int i = 0; i < n; ++i)
+            {
+                mMonoScratch[static_cast<std::size_t>(i)] = 0.5f * (inL[i] + inR[i]);
+            }
+
+            mEngine.NoteInput(mMonoScratch.data(), nullptr, n, 1.0f);
+        }
+        else
         {
             const float* mono = inL ? inL : inR;
             mEngine.NoteInput(mono, nullptr, numSamples, 1.0f);
-            break;
         }
-        case InputFold::Right:
-        {
-            const float* mono = inR ? inR : inL;
-            mEngine.NoteInput(mono, nullptr, numSamples, 1.0f);
-            break;
-        }
-        case InputFold::Sum:
-        {
-            if (inL && inR && !mMonoScratch.empty())
-            {
-                const int n = std::min(numSamples, static_cast<int>(mMonoScratch.size()));
 
-                for (int i = 0; i < n; ++i)
-                {
-                    mMonoScratch[static_cast<std::size_t>(i)] = 0.5f * (inL[i] + inR[i]);
-                }
-
-                mEngine.NoteInput(mMonoScratch.data(), nullptr, n, 1.0f);
-            }
-            else
-            {
-                const float* mono = inL ? inL : inR;
-                mEngine.NoteInput(mono, nullptr, numSamples, 1.0f);
-            }
-
-            break;
-        }
-        case InputFold::Stereo:
-        default:
-        {
-            const float* left = inL ? inL : inR;
-            const float* right = inR ? inR : left;
-            mEngine.NoteInput(left, right, numSamples, 1.0f);
-            break;
-        }
+        break;
+    }
+    case InputFold::Stereo:
+    default: {
+        const float* left = inL ? inL : inR;
+        const float* right = inR ? inR : left;
+        mEngine.NoteInput(left, right, numSamples, 1.0f);
+        break;
+    }
     }
 
     mEngine.Process(nullptr, nullptr, numSamples, false);

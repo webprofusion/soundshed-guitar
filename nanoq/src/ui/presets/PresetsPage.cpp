@@ -254,10 +254,12 @@ void Shell::OpenFolderMenu(const std::string& folderId)
 
              PostMenu(Tr("presets.move", {{"name", name}}), std::move(rows));
          }});
+
     if (IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ToneSharing))
     {
         items.push_back({Tr("common.createPack3"), false, false, [this, folderId] { OpenFolderPackFlow(folderId); }});
     }
+
     items.push_back({Tr("common.delete3"), false, false, [this, folderId, name] {
                          mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), folderId, name] {
                              if (alive.lock())

@@ -660,13 +660,26 @@ std::optional<SvgIcon> ParseSvgIcon(const std::string& svg)
         if (const auto fillIt = attributes.find("fill"); fillIt != attributes.end())
         {
             const auto& hex = fillIt->second;
+
             if (hex.size() == 7 && hex[0] == '#')
             {
                 const auto hexByte = [&](std::size_t idx) -> int {
                     auto nibble = [](char c) -> int {
-                        if (c >= '0' && c <= '9') return c - '0';
-                        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-                        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+                        if (c >= '0' && c <= '9')
+                        {
+                            return c - '0';
+                        }
+
+                        if (c >= 'a' && c <= 'f')
+                        {
+                            return c - 'a' + 10;
+                        }
+
+                        if (c >= 'A' && c <= 'F')
+                        {
+                            return c - 'A' + 10;
+                        }
+
                         return -1;
                     };
                     const int hi = nibble(hex[idx]);
@@ -674,6 +687,7 @@ std::optional<SvgIcon> ParseSvgIcon(const std::string& svg)
                     return (hi >= 0 && lo >= 0) ? ((hi << 4) | lo) : -1;
                 };
                 const int r = hexByte(1), g = hexByte(3), b = hexByte(5);
+
                 if (r >= 0 && g >= 0 && b >= 0)
                 {
                     shape.fillColour = el::color(static_cast<std::uint8_t>(r), static_cast<std::uint8_t>(g),

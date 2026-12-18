@@ -129,7 +129,7 @@ struct MidiModeOption
 enum class MidiLearnMenuAction
 {
     Learn,
-    LearnToggle,       // on global.tuner: each press switches it (Learn is the latch there)
+    LearnToggle, // on global.tuner: each press switches it (Learn is the latch there)
     LearnPreset,
     LearnPresetToggle, // on an effect's on/off: each press switches it (LearnPreset is the latch there)
     Cancel,

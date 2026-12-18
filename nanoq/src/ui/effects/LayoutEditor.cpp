@@ -61,6 +61,7 @@ void Shell::OpenLayoutEditor(const std::string& nodeId, LayoutEditorStart start,
     }
 
     OpenLayoutEditorForEffectType(node->type, start, layoutId);
+
     if (mLayoutEditor)
     {
         mLayoutEditor->nodeId = nodeId;
@@ -73,6 +74,7 @@ void Shell::OpenLayoutEditorForEffectType(const std::string& effectType, LayoutE
                                           const std::string& layoutId)
 {
     const auto* node = SelectedNode();
+
     if (node != nullptr && node->type != effectType)
     {
         node = nullptr;

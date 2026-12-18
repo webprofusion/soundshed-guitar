@@ -52,6 +52,7 @@ void PluginController::OpenLocalResourceIndex() const
     (void)mHost.GetUserDataPath();
     const auto dbPath = ResolveLocalResourceIndexPath();
     std::string error;
+
     if (!mLocalIndex.Open(dbPath, error))
     {
         AppendSessionLog("Could not open local resource index at " + util::PathToUtf8(dbPath) + ": " + error);

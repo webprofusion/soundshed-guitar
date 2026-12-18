@@ -279,14 +279,15 @@ bool TestMonoRightCapturePlaysBothChannels(const fs::path& sandbox)
     bool passed = true;
     controller.HandleUIMessage(
         nlohmann::json{{"type", "setInputMode"}, {"monoMode", true}, {"inputChannel", 1}, {"dualMono", false}}.dump());
-    controller.HandleUIMessage(nlohmann::json{{"type", "startRiffCapture"},
-                                              {"tempoBpm", 240.0},
-                                              {"timeSigNum", 4},
-                                              {"timeSigDen", 4},
-                                              {"bars", 1},
-                                              {"countInBars", 0},
-                                              {"metronomeClickEnabled", false}}
-                                   .dump());
+    controller.HandleUIMessage(nlohmann::json{
+        {"type", "startRiffCapture"},
+        {"tempoBpm", 240.0},
+        {"timeSigNum", 4},
+        {"timeSigDen", 4},
+        {"bars", 1},
+        {"countInBars", 0},
+        {"metronomeClickEnabled",
+         false}}.dump());
     (void)host.Take();
 
     // Feed silence on Left (input 1) and a sine tone on Right (input 2).
