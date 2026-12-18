@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Debug)]
 pub enum PendingPresetAction {
     LoadPreset(String),
+    LoadPresetWithScene(String, String),
+    PreviewCommunityItem(String, String),
     StepPreset(i32),
     RandomPreset,
     NewPreset(String),
@@ -102,6 +104,14 @@ pub enum ConfirmAction {
     Noop,
     RenamePresetFolder(String),
     DeleteMultiRigPreset(String),
+    DeleteScaleProgression(String),
+    DeleteMidiSlot(String),
+    DeleteLooperLayer(String),
+    DiscardBlendEditor,
+    DiscardCompositeEditor,
+    DiscardLayoutDesigner,
+    ResetLayoutDesigner,
+    DiscardRiffEdit,
 }
 
 impl ConfirmAction {
@@ -1273,7 +1283,7 @@ impl AppState {
 
     /// How wide a dialog of width `w` is in this window: all but a margin of a smaller one.
     pub fn fit_w(&self, w: f32) -> f32 {
-        w.min(self.viewport[0] - 16.0)
+        w.min((self.viewport[0] - 16.0).max(1.0)).max(1.0)
     }
 
     /// Whether the bank name editor is showing: it shows on the bank it was opened for, once that
@@ -1292,7 +1302,7 @@ impl AppState {
 
     /// How high a dialog of height `h` is in this window: all but a margin of a smaller one.
     pub fn fit_h(&self, h: f32) -> f32 {
-        h.min(self.viewport[1] - 16.0)
+        h.min((self.viewport[1] - 16.0).max(1.0)).max(1.0)
     }
 
     /// The most height a dialog may take; past it the dialog scrolls.
@@ -1329,6 +1339,8 @@ impl AppState {
             || self.command_palette_open
             || self.ts_auth_modal_open
             || self.ts_publish_modal_open
+            || self.ts_pack_modal_open
+            || self.ts_profile_modal_open
             || self.jam_riff_capture_open
             || self.blend_editor_open
             || self.composite_editor_open
@@ -1440,14 +1452,34 @@ impl AppState {
             changed = true;
         }
 
-        if let Some((nid, rtype, rid, ridx)) = self.client.ext.completed_resource_assign.take() {
-            if self.resource_picker_for_cab_match {
-                self.client.ext.simple_cab_match_preset_id = self.client.active_preset_id.clone();
-                self.proto.match_simple_cab_to_ir(&rid);
-                self.resource_picker_for_cab_match = false;
-            } else {
-                self.proto.set_node_resource(&mut self.client, &nid, &rtype, &rid, ridx);
-                self.request_response_if_needed();
+        if let Some(scene_id) = self.client.ext.preview_play_demo_now.take() {
+            if !scene_id.is_empty() && scene_id != self.client.active_scene_id {
+                self.proto.select_scene(&mut self.client, &scene_id);
+            }
+
+            self.client.demo_playing = true;
+            self.proto.play_demo_source(&mut self.client);
+            changed = true;
+        }
+
+        if let Some(done) = self.client.ext.completed_resource_assign.take() {
+            let same_preset = done.preset_id.is_empty() || done.preset_id == self.client.active_preset_id;
+
+            if same_preset {
+                if done.for_cab_match {
+                    self.client.ext.simple_cab_match_preset_id = self.client.active_preset_id.clone();
+                    self.proto.match_simple_cab_to_ir(&done.resource_id);
+                    self.resource_picker_for_cab_match = false;
+                } else {
+                    self.proto.set_node_resource(
+                        &mut self.client,
+                        &done.node_id,
+                        &done.resource_type,
+                        &done.resource_id,
+                        done.resource_index,
+                    );
+                    self.request_response_if_needed();
+                }
             }
 
             changed = true;
@@ -1863,6 +1895,48 @@ impl AppState {
                 self.proto
                     .send("removeCompositePreset", serde_json::json!({ "id": id }));
             }
+            ConfirmAction::DeleteScaleProgression(del_id) => {
+                self.proto
+                    .scale_guide_progression_action(serde_json::json!({ "action": "delete", "id": del_id }));
+                self.client
+                    .ext
+                    .scale_guide
+                    .user_progressions
+                    .retain(|(id, _, _)| id != &del_id);
+                self.client.ext.scale_guide.progression.clear();
+                self.proto.scale_guide_view(&self.client.ext.scale_guide);
+                self.proto.save_scale_guide_settings(&mut self.client);
+            }
+            ConfirmAction::DeleteMidiSlot(slot_id) => {
+                self.proto
+                    .send("removeAutomationSlot", serde_json::json!({ "slotId": slot_id }));
+            }
+            ConfirmAction::DeleteLooperLayer(layer_id) => {
+                self.proto.remove_looper_layer(&layer_id);
+            }
+            ConfirmAction::DiscardBlendEditor => {
+                self.blend_editor_open = false;
+            }
+            ConfirmAction::DiscardCompositeEditor => {
+                self.composite_editor_open = false;
+            }
+            ConfirmAction::DiscardLayoutDesigner => {
+                self.layout_designer_saving = false;
+                self.layout_designer_open = false;
+            }
+            ConfirmAction::ResetLayoutDesigner => {
+                crate::ui::designers::reset_layout_designer_in_place(self);
+            }
+            ConfirmAction::DiscardRiffEdit => {
+                if self.client.ext.riffs.capture.active || self.client.ext.riffs.capture.armed {
+                    self.proto
+                        .send("stopRiffCapture", serde_json::json!({ "canceled": true }));
+                }
+
+                self.proto.send("stopDemoAudio", serde_json::json!({}));
+                self.jam_riff_capture_open = false;
+                self.jam_riff_edit_id = None;
+            }
             ConfirmAction::Noop | ConfirmAction::RenamePresetFolder(_) => {}
         }
     }
@@ -1953,6 +2027,8 @@ impl AppState {
         self.update_modal_open = false;
         self.ts_auth_modal_open = false;
         self.ts_publish_modal_open = false;
+        self.ts_pack_modal_open = false;
+        self.ts_profile_modal_open = false;
         self.practice_eq_modal_open = false;
         self.blend_editor_open = false;
         self.composite_editor_open = false;
@@ -2017,9 +2093,18 @@ impl AppState {
         close!(self.confirm_modal.is_some(), self.confirm_modal = None);
         close!(self.command_palette_open, self.command_palette_open = false);
         close!(self.wasm_designer_open, self.wasm_designer_open = false);
-        close!(self.layout_designer_open, self.layout_designer_open = false);
-        close!(self.composite_editor_open, self.composite_editor_open = false);
-        close!(self.blend_editor_open, self.blend_editor_open = false);
+        close!(
+            self.layout_designer_open,
+            crate::ui::designers::request_close_layout_designer(self)
+        );
+        close!(
+            self.composite_editor_open,
+            crate::ui::designers::request_close_composite_editor(self)
+        );
+        close!(
+            self.blend_editor_open,
+            crate::ui::designers::request_close_blend_editor(self)
+        );
         close!(self.practice_eq_modal_open, self.practice_eq_modal_open = false);
         close!(self.client.ext.community_item_detail.is_some(), {
             self.client.ext.community_item_detail = None;
@@ -2029,6 +2114,8 @@ impl AppState {
             self.client.ext.community_pack_detail.is_some(),
             self.client.ext.community_pack_detail = None
         );
+        close!(self.ts_profile_modal_open, self.ts_profile_modal_open = false);
+        close!(self.ts_pack_modal_open, self.ts_pack_modal_open = false);
         close!(self.ts_publish_modal_open, self.ts_publish_modal_open = false);
         close!(self.ts_auth_modal_open, self.ts_auth_modal_open = false);
         close!(self.update_modal_open, self.update_modal_open = false);
@@ -2136,6 +2223,8 @@ impl AppState {
             .take()
             .is_some_and(|(id, _)| id == pending);
         ext.previewing_community_title.clear();
+        ext.preview_play_demo_pending = None;
+        ext.preview_play_demo_now = None;
         let restore = std::mem::take(&mut ext.prior_preset_before_preview);
         // A preview still downloading may load after this: `preview_cancelled` undoes it then.
         ext.preview_cancelled =
@@ -2147,8 +2236,23 @@ impl AppState {
     }
 
     /// Loads community item `item_id` for preview, keeping the preset to go back to when none is
-    /// being previewed yet.
+    /// being previewed yet. Prompts to save/discard first if the active preset has unsaved edits.
     pub fn start_community_preview(&mut self, item_id: &str, title: &str) {
+        if self.client.ext.prior_preset_before_preview.is_empty()
+            && self.client.active_preset_dirty
+            && self.client.active_preset.is_some()
+        {
+            self.request_preset_action(PendingPresetAction::PreviewCommunityItem(
+                item_id.to_string(),
+                title.to_string(),
+            ));
+            return;
+        }
+
+        self.start_community_preview_unchecked(item_id, title);
+    }
+
+    fn start_community_preview_unchecked(&mut self, item_id: &str, title: &str) {
         let ext = &mut self.client.ext;
 
         if ext.prior_preset_before_preview.is_empty() {
@@ -2253,6 +2357,7 @@ impl AppState {
 
                         if ia_sig != self.last_ir_align_sig {
                             self.last_ir_align_sig = ia_sig;
+                            self.client.ext.ir_alignment = crate::model_ext::IrAlignmentData::default();
                             self.proto.analyze_ir_alignment(ir_a, ir_b);
                         }
 
@@ -2291,6 +2396,8 @@ impl AppState {
             || self.update_modal_open
             || self.ts_auth_modal_open
             || self.ts_publish_modal_open
+            || self.ts_pack_modal_open
+            || self.ts_profile_modal_open
             || self.jam_riff_capture_open
             || self.input_levelling_modal_open
             || self.controls_sheet_open
@@ -2345,6 +2452,14 @@ impl AppState {
                 self.proto.load_preset(&id);
                 self.preset_chooser_open = false;
                 self.preset_details_id = None;
+            }
+            PendingPresetAction::LoadPresetWithScene(id, scene_id) => {
+                self.proto.load_preset_with_scene(&id, &scene_id);
+                self.preset_chooser_open = false;
+                self.preset_details_id = None;
+            }
+            PendingPresetAction::PreviewCommunityItem(item_id, title) => {
+                self.start_community_preview_unchecked(&item_id, &title);
             }
             PendingPresetAction::StepPreset(delta) => {
                 self.proto.step_preset(&self.client, delta as isize);
@@ -2545,6 +2660,22 @@ impl AppState {
     }
 
     fn import_dropped_riff_audio(&mut self, path: &str, file_name: &str) {
+        const MAX_DROP_AUDIO_BYTES: u64 = 50 * 1024 * 1024;
+
+        match std::fs::metadata(path) {
+            Ok(meta) if meta.len() > MAX_DROP_AUDIO_BYTES => {
+                self.client
+                    .set_toast(tr_args("app.theAudioFileCouldNot", &[("value", &"> 50 MB")]));
+                return;
+            }
+            Err(e) => {
+                self.client
+                    .set_toast(tr_args("app.theAudioFileCouldNot", &[("value", &e)]));
+                return;
+            }
+            Ok(_) => {}
+        }
+
         match std::fs::read(path) {
             Ok(bytes) => {
                 let met = &self.client.ext.metronome;
@@ -3007,9 +3138,7 @@ impl AppState {
                         tone_group_title: String::new(),
                         model_mappings: mappings,
                     };
-                    self.blend_editor_name = TextEdit::new(&draft.name);
-                    self.blend_editor_draft = draft;
-                    self.blend_editor_open = true;
+                    crate::ui::designers::open_blend_editor(self, draft);
                     self.client
                         .set_toast(tr_args("app.blendReadyToArrangeSave", &[("title", &pbi.title)]));
                     should_repaint = true;
@@ -3464,14 +3593,20 @@ impl AppState {
                 || self.tones_lib_source.starts_with("folder:");
 
             if needs_index {
-                let (scope, folder_path, library_filter) =
-                    if let Some(fp) = self.tones_lib_source.strip_prefix("folder:") {
-                        ("subfolders", fp, "")
-                    } else if self.tones_lib_source == "all_folders" {
-                        ("all", "", "")
+                let (scope, folder_path, library_filter) = if let Some(fp) =
+                    self.tones_lib_source.strip_prefix("folder:")
+                {
+                    let dir = if !self.tones_lib_browse_dir.is_empty() && self.tones_lib_browse_dir.starts_with(fp) {
+                        self.tones_lib_browse_dir.as_str()
                     } else {
-                        ("all", "", "notIn")
+                        fp
                     };
+                    ("subfolders", dir, "")
+                } else if self.tones_lib_source == "all_folders" {
+                    ("all", "", "")
+                } else {
+                    ("all", "", "notIn")
+                };
                 let tags = crate::ui::tones::library_query_tags(self);
                 let sig = format!(
                     "tlib|{}|{}|{}|{}|{}|{}|{}|{}",

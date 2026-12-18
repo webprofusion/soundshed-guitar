@@ -189,6 +189,7 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 .children((!above).then(|| col().h_full().pt(26.0).child(col().w(220.0).gap(4.0).children(tabs))))
                 .child(
                     col()
+                        .key(format!("set/scroll/{}", s.settings_tab))
                         .grow(1.0)
                         .min_w(0.0)
                         .h_full()
@@ -314,10 +315,10 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                         s.proto
                             .set_app_setting(&mut s.client, app_config::APP_UPDATE_CHECK_ENABLED, json!(!auto_upd));
 
-                        // Turning it on checks now, as the web UI does.
+                        // Turning it on checks now (non-forced, so avoid sticking `update_checking`
+                        // if the engine throttles or skips a background check).
                         if !auto_upd && !s.client.ext.app_info.update_checking && !s.client.ext.app_info.update_checked
                         {
-                            s.client.ext.app_info.update_checking = true;
                             s.proto.send("checkForUpdates", json!({ "force": false }));
                         }
                     },
@@ -1789,7 +1790,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                             .get(node_id)
                             .map(|b| format!(" [{b}]"))
                             .unwrap_or_default();
-                        let ch_m = ch_badge(node_opt.and_then(|n| n.config.get("channelMode").map(|s| s.as_str())));
+                        let ch_m = ch_badge(node_opt.map(|n| n.channel_mode.as_str()).filter(|m| !m.is_empty()));
                         (format!("{base}{br}"), ch_m)
                     } else {
                         let pname = s
@@ -1872,7 +1873,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                         let pk10 = dp.node_peak_10s.get(&scoped).map(|(p, _)| *p);
                         let base = s.client.node_display_name(node);
                         let lbl = if br.is_empty() { base } else { format!("{base} [{br}]") };
-                        let ch_m = ch_badge(node.config.get("channelMode").map(|s| s.as_str()));
+                        let ch_m = ch_badge((!node.channel_mode.is_empty()).then_some(node.channel_mode.as_str()));
                         table = table.child(make_perf_row(lbl, ch_m, lvl.peak_db, pk10, us, lat, clips));
                     }
                 }
@@ -3410,6 +3411,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
     let body = match eff_sub {
         0 => {
             let mut list = col().w_full().gap(6.0);
+            let mut shown_comps = 0usize;
 
             for comp in &s.client.ext.composites {
                 if !col_q.is_empty()
@@ -3418,6 +3420,8 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                 {
                     continue;
                 }
+
+                shown_comps += 1;
 
                 let cid1 = comp.id.clone();
                 let cid2 = comp.id.clone();
@@ -3527,11 +3531,15 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                 );
             }
 
-            if s.client.ext.composites.is_empty() {
+            if shown_comps == 0 {
                 list = list.child(
-                    text(tr("settings.noCompositeEffectsSavedYet"))
-                        .font(theme.ui_font(11.5, 400.0))
-                        .color(theme.text_muted()),
+                    text(if s.client.ext.composites.is_empty() {
+                        tr("settings.noCompositeEffectsSavedYet")
+                    } else {
+                        tr("app.noMatchWasFound")
+                    })
+                    .font(theme.ui_font(11.5, 400.0))
+                    .color(theme.text_muted()),
                 );
             }
 
@@ -3581,11 +3589,14 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
         }
         1 => {
             let mut list = col().w_full().gap(6.0);
+            let mut shown_blends = 0usize;
 
             for b in &s.client.ext.blends {
                 if !col_q.is_empty() && !b.name.to_lowercase().contains(&col_q) {
                     continue;
                 }
+
+                shown_blends += 1;
 
                 let b_edit = b.clone();
                 let bid_del = b.id.clone();
@@ -3647,9 +3658,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                             10.0,
                             false,
                             move |s| {
-                                s.blend_editor_name = crate::text_field::TextEdit::new(&b_edit.name);
-                                s.blend_editor_draft = b_edit.clone();
-                                s.blend_editor_open = true;
+                                crate::ui::designers::open_blend_editor(s, b_edit.clone());
                             },
                         ))
                         .child(if !b.factory {
@@ -3680,13 +3689,17 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                 );
             }
 
-            if s.client.ext.blends.is_empty() {
+            if shown_blends == 0 {
                 list = list.child(
-                    text(tr("settings.noNamBlendsCreatedYet"))
-                        .font(theme.ui_font(11.5, 400.0))
-                        .color(theme.text_muted())
-                        .w_full()
-                        .wrap(),
+                    text(if s.client.ext.blends.is_empty() {
+                        tr("settings.noNamBlendsCreatedYet")
+                    } else {
+                        tr("app.noMatchWasFound")
+                    })
+                    .font(theme.ui_font(11.5, 400.0))
+                    .color(theme.text_muted())
+                    .w_full()
+                    .wrap(),
                 );
             }
 
@@ -3712,15 +3725,16 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                 .duration_since(std::time::UNIX_EPOCH)
                                 .map(|d| d.as_millis())
                                 .unwrap_or(1);
-                            s.blend_editor_draft = crate::model_ext::BlendDefinition {
-                                id: format!("blend-{ts}"),
-                                name: tr("common.newNamBlend").to_string(),
-                                mode: "interpolate".to_string(),
-                                axis: "params".to_string(),
-                                ..Default::default()
-                            };
-                            s.blend_editor_name = crate::text_field::TextEdit::new(tr("common.newNamBlend"));
-                            s.blend_editor_open = true;
+                            crate::ui::designers::open_blend_editor(
+                                s,
+                                crate::model_ext::BlendDefinition {
+                                    id: format!("blend-{ts}"),
+                                    name: tr("common.newNamBlend").to_string(),
+                                    mode: "interpolate".to_string(),
+                                    axis: "params".to_string(),
+                                    ..Default::default()
+                                },
+                            );
                         },
                     )))
                     .child(list),
@@ -3912,6 +3926,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
         }
         _ => {
             let mut list = col().w_full().gap(6.0);
+            let mut shown_wasm = 0usize;
 
             for ce in &s.client.ext.custom_effects {
                 if !col_q.is_empty()
@@ -3920,6 +3935,8 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                 {
                     continue;
                 }
+
+                shown_wasm += 1;
 
                 let id_del = ce.id.clone();
                 list = list.child(
@@ -3956,7 +3973,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                 &format!("col/wdel/{}", ce.id),
                                 theme,
                                 &s.assets,
-                                ButtonLook::Unsaved,
+                                ButtonLook::Danger,
                                 Some("ui-trash"),
                                 None,
                                 Some(24.0),
@@ -3976,11 +3993,15 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                 );
             }
 
-            if s.client.ext.custom_effects.is_empty() {
+            if shown_wasm == 0 {
                 list = list.child(
-                    text(tr("settings.noCustomWasmEffectsSaved"))
-                        .font(theme.ui_font(11.5, 400.0))
-                        .color(theme.text_muted()),
+                    text(if s.client.ext.custom_effects.is_empty() {
+                        tr("settings.noCustomWasmEffectsSaved")
+                    } else {
+                        tr("app.noMatchWasFound")
+                    })
+                    .font(theme.ui_font(11.5, 400.0))
+                    .color(theme.text_muted()),
                 );
             }
 

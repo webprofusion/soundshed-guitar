@@ -177,7 +177,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
     let mixer_view = multi_rig_on && s.chain_mixer_view && s.client.ext.mixer.active_preset_ids.len() >= 2;
     let mut icons_mode = s.chain_icons_mode;
     let (chain_body, chain_h) = if mixer_view {
-        (build_multi_rig_mixer_view(s, theme), 0.0)
+        (build_multi_rig_mixer_view(s, theme), 195.0)
     } else {
         // A compact split shows tiles where cards would crowd out the editor, unless the user has
         // picked the size.
@@ -1071,8 +1071,8 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
         None
     };
 
-    let is_protected = is_boundary
-        || node.is_some_and(|n| is_splitter_type(&n.node_type) || n.node_type.eq_ignore_ascii_case(GUID_MIXER));
+    let is_protected =
+        is_boundary || node.is_some_and(|n| is_splitter_type(&n.node_type) || is_mixer_type(&n.node_type));
     let visual_index = s
         .client
         .active_preset
@@ -1165,11 +1165,76 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
                 0.45
             })
             .cursor(Cursor::Pointer)
+            .help(title.as_str())
             .on_press(move |s: &mut AppState| s.select_node(nid.clone()))
             .child(match &equip_img {
                 Some(px) => el().size(36.0, 36.0).radius(6.0).pixels_fit(px, SurfaceFit::Fit),
                 None => icon_el(&s.assets, &icon_name, 19.0, accent),
             });
+
+        if !is_boundary {
+            let ctx_nid = node_id.to_string();
+            let bp_nid = node_id.to_string();
+            tile = tile.on_secondary_press(move |s: &mut AppState, pt, _tx| {
+                s.close_all_popovers();
+                s.context_menu = Some(ContextMenuState {
+                    node_id: ctx_nid.clone(),
+                    x: pt.x,
+                    y: pt.y,
+                });
+            });
+
+            if selected {
+                tile = tile.child(
+                    el().key(format!("node-tile/{node_id}/pwr"))
+                        .size(14.0, 14.0)
+                        .radius(7.0)
+                        .center()
+                        .absolute(ICON_CARD_SZ - 15.0, 1.0)
+                        .fill(if enabled {
+                            set_alpha(theme.success(), 0.28)
+                        } else {
+                            set_alpha(theme.error(), 0.34)
+                        })
+                        .border(1.0, if enabled { theme.success() } else { theme.error() })
+                        .cursor(Cursor::Pointer)
+                        .help(if enabled {
+                            tr("effects.bypassEffectSpace")
+                        } else {
+                            tr("effects.enableEffectSpace")
+                        })
+                        .on_press(move |s: &mut AppState| {
+                            s.proto.set_node_bypassed(&mut s.client, &bp_nid, enabled);
+                        })
+                        .child(icon_el(
+                            &s.assets,
+                            "ui-power",
+                            8.0,
+                            if enabled { theme.success() } else { theme.error() },
+                        )),
+                );
+
+                if !is_protected {
+                    let rm_nid = node_id.to_string();
+                    tile = tile.child(
+                        el().key(format!("node-tile/{node_id}/rm"))
+                            .size(14.0, 14.0)
+                            .radius(7.0)
+                            .center()
+                            .absolute(1.0, 1.0)
+                            .fill(set_alpha(theme.bg(), 0.85))
+                            .border(1.0, theme.border())
+                            .hover_fill(theme.error())
+                            .cursor(Cursor::Pointer)
+                            .help(tr("effects.removeEffectDelete"))
+                            .on_press(move |s: &mut AppState| {
+                                s.proto.remove_node(&mut s.client, &rm_nid);
+                            })
+                            .child(icon_el(&s.assets, "ui-close", 7.0, theme.text())),
+                    );
+                }
+            }
+        }
 
         if !is_protected {
             let drag_nid = node_id.to_string();
@@ -1393,7 +1458,8 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
 
     // Hover / selected corner controls for non-boundary cards (top-left × remove/collapse, top-right power bypass)
     if !is_boundary {
-        let rest_op = if !enabled { 0.9 } else { 0.0 };
+        let rest_op = if selected || !enabled { 0.95 } else { 0.0 };
+        let rm_rest_op = if selected { 0.9 } else { 0.0 };
         let node_opt = s.client.active_preset.as_ref().and_then(|p| p.graph.find_node(node_id));
         let node_is_splitter = node_opt.is_some_and(|n| is_splitter_type(&n.node_type));
         let node_is_mixer = node_opt.is_some_and(|n| is_mixer_type(&n.node_type));
@@ -1422,7 +1488,7 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
                 .fill(set_alpha(theme.bg(), 0.8))
                 .border(1.0, theme.border())
                 .hover_fill(theme.error())
-                .group_opacity(0.0, 1.0)
+                .group_opacity(rm_rest_op, 1.0)
                 .cursor(Cursor::Pointer)
                 .help(rm_help)
                 .on_press(move |s: &mut AppState| {
@@ -1639,7 +1705,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .as_ref()
         .and_then(|p| p.graph.find_node(&node_id));
     let is_splitter = node_obj.is_some_and(|n| is_splitter_type(&n.node_type));
-    let is_mixer = node_obj.is_some_and(|n| n.node_type.eq_ignore_ascii_case(GUID_MIXER));
+    let is_mixer = node_obj.is_some_and(|n| is_mixer_type(&n.node_type));
     let visual_ids: Vec<String> = s
         .client
         .active_preset
@@ -1684,9 +1750,12 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
             Box::new(move |s| s.proto.set_node_bypassed(&mut s.client, &nid1, enabled)),
         ));
 
+    let mut menu_rows: usize = 1;
+
     if !is_splitter && !is_mixer {
         if let Some(pos) = cur_pos {
             if pos > 0 {
+                menu_rows += 1;
                 // Move earlier = insert onto the incoming edge BEFORE `non_boundary_ids[pos - 1]`
                 let prev_id = non_boundary_ids[pos - 1].clone();
                 let incoming_edge = s
@@ -1710,6 +1779,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
             }
 
             if pos + 1 < non_boundary_ids.len() {
+                menu_rows += 1;
                 let target_r = non_boundary_ids[pos + 1].clone();
                 let outgoing_edge = s
                     .client
@@ -1739,6 +1809,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
             .as_ref()
             .and_then(|p| p.graph.edges.iter().find(|e| e.from == node_id).cloned())
         {
+            menu_rows += 1;
             menu = menu.child(item(
                 "ctx/split-after",
                 "ui-plus",
@@ -1748,6 +1819,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
             ));
         }
 
+        menu_rows += 3;
         menu = menu
             .child(item(
                 "ctx/rename",
@@ -1784,6 +1856,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
             .as_ref()
             .and_then(|p| find_paired_split_for_node(&p.graph, &node_id))
         {
+            menu_rows += 1;
             menu = menu
                 .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
                 .child(item(
@@ -1796,8 +1869,10 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
         }
     }
 
-    let mx = ctx.x.clamp(8.0, (s.viewport[0] - 200.0).max(8.0));
-    let my = ctx.y.clamp(8.0, (s.viewport[1] - 140.0).max(8.0));
+    let menu_w = s.fit_w(200.0);
+    let est_h = ((menu_rows as f32) * 32.0 + 24.0).min(s.dialog_room());
+    let mx = ctx.x.clamp(8.0, (s.viewport[0] - menu_w - 8.0).max(8.0));
+    let my = ctx.y.clamp(8.0, (s.viewport[1] - est_h - 8.0).max(8.0));
 
     el().key("ctx-menu/backdrop")
         .absolute(0.0, 0.0)
@@ -2932,7 +3007,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             {
                                 let pid2b = pid.clone();
                                 move |s, v| {
-                                    let p = (if v.abs() > 1.0 { v / 100.0 } else { v }).clamp(-1.0, 1.0);
+                                    let p = (v / 100.0).clamp(-1.0, 1.0);
                                     s.client.ext.mixer.slots.entry(pid2b.clone()).or_default().pan = p;
                                     s.proto.send("setPresetPan", json!({ "presetId": pid2b, "value": p }));
                                 }
@@ -3091,7 +3166,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                     .iter()
                     .find(|(id, _)| id == &del_id)
                     .map(|(_, name)| name.clone())
-                    .unwrap_or_else(|| "this Multi-Rig mix".to_string());
+                    .unwrap_or_else(|| tr("common.preset").to_string());
                 skinned_button(
                     "mr/del-mix",
                     theme,
@@ -3117,5 +3192,10 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
             }),
     );
 
-    strips
+    col()
+        .key("mr/mixer-scroll")
+        .w_full()
+        .h_full()
+        .scroll(ScrollSpec::default())
+        .child(strips)
 }

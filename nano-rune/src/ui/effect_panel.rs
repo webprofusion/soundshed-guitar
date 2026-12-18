@@ -15,7 +15,8 @@ use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::layout_view;
 use crate::ui::plots;
 use crate::ui::widgets::{
-    ButtonLook, dressed, dropdown, icon_el, param_knob, segmented, skinned_button, toggle_switch, with_midi_learn,
+    ButtonLook, dressed, dropdown, icon_el, param_knob, segmented, skinned_button, toggle_switch, wheel_target,
+    with_midi_learn,
 };
 use rune::{
     Color, Cursor, Drag, El, LineCap, Phase, ScrollSpec, SurfaceFit, Tx, canvas_live, col, el, row, spacer, text,
@@ -29,6 +30,7 @@ pub fn build_effect_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
     let stage_inner = build_effect_shell(s, theme, wide);
 
     let scroll = col()
+        .key(format!("fx-stage/scroll/{}", s.selected_node_id))
         .w_full()
         .h_full()
         .min_h(0.0)
@@ -1390,13 +1392,24 @@ fn build_parameter_groups(s: &AppState, node: &GraphNode, info: &EffectTypeInfo,
                                             Phase::Up => {}
                                         })
                                         .on_wheel(move |s: &mut AppState, w: rune::WheelEvent, _tx: &mut Tx| {
-                                            let step = if w.mods.shift { 0.01 } else { 0.05 };
-                                            let dir = if w.dy > 0.0 { 1.0 } else { -1.0 };
-                                            let next_t = (norm as f64 + dir * step).clamp(0.0, 1.0);
-                                            let v = value_from_norm(&p_w, next_t);
-                                            s.proto.set_node_param(&mut s.client, &nid_w, &p_w.key, v);
-                                            s.request_response_if_needed();
-                                            true
+                                            let wkey = format!("geq-w/{}/{}", nid_w, p_w.key);
+                                            let live_norm = s
+                                                .client
+                                                .active_preset
+                                                .as_ref()
+                                                .and_then(|p| p.graph.find_node(&nid_w))
+                                                .and_then(|n| n.params.get(&p_w.key).copied())
+                                                .map(|v| norm_from_value(&p_w, v) as f32)
+                                                .unwrap_or(norm);
+
+                                            if let Some(next_t) = wheel_target(s, &wkey, live_norm, &w) {
+                                                let v = value_from_norm(&p_w, next_t as f64);
+                                                s.proto.set_node_param(&mut s.client, &nid_w, &p_w.key, v);
+                                                s.request_response_if_needed();
+                                                true
+                                            } else {
+                                                false
+                                            }
                                         })
                                         .child(
                                             el().absolute(0.0, 7.0)
@@ -1762,7 +1775,14 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                                         move |s| {
                                             let req_id = format!("rp-t3k-load-{mid_imp}");
                                             s.client.ext.pending_resource_assign =
-                                                Some((req_id.clone(), nid_imp.clone(), rtype_imp.clone(), ridx));
+                                                Some(crate::model_ext::PendingResourceAssign {
+                                                    request_id: req_id.clone(),
+                                                    node_id: nid_imp.clone(),
+                                                    resource_type: rtype_imp.clone(),
+                                                    resource_index: ridx,
+                                                    for_cab_match: s.resource_picker_for_cab_match,
+                                                    preset_id: s.client.active_preset_id.clone(),
+                                                });
                                             let rtype_str = if rtype_imp == "ir" { "ir" } else { "nam" };
                                             s.proto.send(
                                                 "importRemoteResource",
@@ -1854,20 +1874,53 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     .hover_fill(set_alpha(theme.modal_text(), 0.06))
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
-                        s.proto
-                            .set_node_resource_with_path(&mut s.client, &nid, &rtype, &rid, &fpath, ridx);
-                        s.request_response_if_needed();
+                        if s.resource_picker_for_cab_match {
+                            s.client.ext.simple_cab_match_preset_id = s.client.active_preset_id.clone();
+
+                            if !rid.is_empty() {
+                                s.proto.match_simple_cab_to_ir(&rid);
+                            } else {
+                                s.proto.send(
+                                    "matchSimpleCabToIr",
+                                    json!({ "requestId": "match-cab", "filePath": fpath }),
+                                );
+                            }
+
+                            s.resource_picker_for_cab_match = false;
+                            s.client.set_toast(tr("effects.matchingSimpleCabToIr").to_string());
+                            s.resource_picker = None;
+                        } else {
+                            s.proto
+                                .set_node_resource_with_path(&mut s.client, &nid, &rtype, &rid, &fpath, ridx);
+                            s.request_response_if_needed();
+                        }
                     })
                     .on_double_press(move |s: &mut AppState| {
-                        s.proto.set_node_resource_with_path(
-                            &mut s.client,
-                            &nid_dbl,
-                            &rtype_dbl,
-                            &rid_dbl,
-                            &fpath_dbl,
-                            ridx,
-                        );
-                        s.request_response_if_needed();
+                        if s.resource_picker_for_cab_match {
+                            s.client.ext.simple_cab_match_preset_id = s.client.active_preset_id.clone();
+
+                            if !rid_dbl.is_empty() {
+                                s.proto.match_simple_cab_to_ir(&rid_dbl);
+                            } else {
+                                s.proto.send(
+                                    "matchSimpleCabToIr",
+                                    json!({ "requestId": "match-cab", "filePath": fpath_dbl }),
+                                );
+                            }
+
+                            s.client.set_toast(tr("effects.matchingSimpleCabToIr").to_string());
+                        } else {
+                            s.proto.set_node_resource_with_path(
+                                &mut s.client,
+                                &nid_dbl,
+                                &rtype_dbl,
+                                &rid_dbl,
+                                &fpath_dbl,
+                                ridx,
+                            );
+                            s.request_response_if_needed();
+                        }
+
                         s.resource_picker = None;
                         s.resource_picker_for_cab_match = false;
                     })
@@ -2503,7 +2556,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             .and_then(|n| n.resources.get(rp.resource_index as usize))
             .map(|r| r.resource_id.clone())
             .unwrap_or_default();
-        let mut step_ids: Vec<String> = all_res
+        let mut step_items: Vec<&LibraryResource> = all_res
             .iter()
             .filter(|r| crate::model_ext::in_resource_category(r, &rp.category))
             .filter(|r| !s.rp_favorites_only || s.client.ext.resource_favorites.contains(&r.id))
@@ -2523,24 +2576,20 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     || r.architecture.to_lowercase().contains(&query)
                     || r.tags.iter().any(|t| t.to_lowercase().contains(&query))
             })
-            .map(|r| r.id.clone())
             .collect();
 
-        if s.rp_sort == "name" {
-            step_ids.sort_by(|a, b| {
-                let na = all_res
-                    .iter()
-                    .find(|r| r.id == *a)
-                    .map(|r| r.name.to_lowercase())
-                    .unwrap_or_default();
-                let nb = all_res
-                    .iter()
-                    .find(|r| r.id == *b)
-                    .map(|r| r.name.to_lowercase())
-                    .unwrap_or_default();
-                na.cmp(&nb)
-            });
+        match s.rp_sort.as_str() {
+            "newest" => step_items.sort_by(|a, b| {
+                b.modified_ms
+                    .cmp(&a.modified_ms)
+                    .then_with(|| compare_names(&a.name, &b.name))
+            }),
+            "creator" => step_items
+                .sort_by(|a, b| compare_names(&a.creator, &b.creator).then_with(|| compare_names(&a.name, &b.name))),
+            _ => step_items.sort_by(|a, b| compare_names(&a.name, &b.name)),
         }
+
+        let step_ids: Vec<String> = step_items.into_iter().map(|r| r.id.clone()).collect();
 
         let cur_pos = step_ids.iter().position(|id| *id == cur_id_step);
         let prev_id = if !step_ids.is_empty() {
@@ -3198,6 +3247,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .child(category_row)
         .child(
             col()
+                .key(format!("res-pick/scroll/{active_tab}"))
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
@@ -3903,6 +3953,10 @@ fn set_layout_preference_rule(
     preset_id: &str,
     keyword: &str,
 ) {
+    if scope == "keyword" && keyword.trim().is_empty() {
+        return;
+    }
+
     let mut rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
     rules.retain(|r| {
         if !r.lookup_key.eq_ignore_ascii_case(lookup_key) || r.scope != scope {
@@ -4243,13 +4297,17 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
 
     card = card.child(
         col()
+            .key("lp/scroll")
             .w_full()
             .grow(1.0)
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .child(list),
     );
-    let matching_rules: Vec<_> = rules.iter().filter(|r| r.lookup_key == lookup_key).collect();
+    let matching_rules: Vec<_> = rules
+        .iter()
+        .filter(|r| r.lookup_key.eq_ignore_ascii_case(&lookup_key))
+        .collect();
 
     if !matching_rules.is_empty() {
         let mut rcol = col().w_full().gap(3.0).pt(4.0).child(

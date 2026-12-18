@@ -19,6 +19,42 @@ use rune::{
 };
 use serde_json::json;
 
+fn build_community_preview_banner(s: &AppState, theme: &Theme, key_suffix: &str) -> El {
+    let ptitle = s.client.ext.previewing_community_title.clone();
+    row()
+        .w_full()
+        .px(8.0)
+        .py(3.0)
+        .gap(8.0)
+        .center_y()
+        .radius(5.0)
+        .fill(set_alpha(theme.accent(), 0.16))
+        .border(1.0, set_alpha(theme.accent(), 0.45))
+        .child(
+            text(tr_args("app.previewingToneSharingPreset", &[("ptitle", &ptitle)]))
+                .font(theme.ui_font(10.0, 600.0))
+                .color(theme.accent())
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .child(skinned_button(
+            &format!("ctrl/stop-ts-prev/{key_suffix}"),
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            None,
+            Some(tr("common.stopPreview")),
+            None,
+            20.0,
+            9.0,
+            false,
+            |s| {
+                s.stop_community_preview();
+            },
+        ))
+}
+
 /// Compact 40 px top bar (identical to `nq-ref-dark.png`: `<`, preset pill + heart + Factory badge, `>`, New, Edit, Save, Random, Share, More, CONTROLS).
 pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     // As the WebView's `@media (max-width: 540px)`: the preset has the first line to itself, with
@@ -223,7 +259,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
         .py(5.0)
         .gap(4.0)
         .justify_center();
-    let bar = if two_lines {
+    let mut bar = if two_lines {
         bar.child(selector)
             .child(line().child(controls).child(spacer()).child(actions))
     } else {
@@ -234,6 +270,10 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                 .child(controls),
         )
     };
+
+    if !s.client.ext.previewing_community_title.is_empty() {
+        bar = bar.child(build_community_preview_banner(s, theme, "compact"));
+    }
 
     dressed(
         theme,
@@ -354,7 +394,18 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         ));
 
     if s.controls_collapsed {
-        let collapsed = row().w_full().h(24.0).px(8.0).center_y().child(fold_btn);
+        let mut collapsed = row().w_full().min_h(24.0).px(8.0).gap(8.0).center_y().child(fold_btn);
+        let has_preview = !s.client.ext.previewing_community_title.is_empty();
+
+        if has_preview {
+            collapsed = collapsed.child(
+                build_community_preview_banner(s, theme, "collapsed")
+                    .grow(1.0)
+                    .min_w(0.0),
+            );
+        }
+
+        let bar_h = if has_preview { 30.0 } else { 24.0 };
         return dressed(
             theme,
             &s.assets,
@@ -364,7 +415,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             collapsed,
         )
         .w_full()
-        .h(24.0);
+        .h(bar_h);
     }
 
     let gc = &s.client.global_chain;
@@ -483,7 +534,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             "global.inputTrim".to_string(),
             tr("app.globalInputTrim").to_string(),
         ))
-        .child(
+        .child(record_anchor(
             row()
                 .key("ctrl/in-mode")
                 .role("button")
@@ -500,9 +551,6 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 })
                 .hover_fill(set_alpha(theme.text(), 0.08))
                 .cursor(Cursor::Pointer)
-                .on_layout(|s: &mut AppState, r| {
-                    s.last_input_mode_rect = Some(r);
-                })
                 .on_press(|s: &mut AppState| {
                     let open = !s.input_mode_flyout_open;
                     s.close_all_popovers();
@@ -516,7 +564,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 .help(mode_label)
                 .child(text(mode_label).font(theme.ui_font(10.5, 500.0)).color(mode_ink))
                 .child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted())),
-        );
+            "anchor/input-mode",
+        ));
 
     let gate_cell = col()
         .items_center()
@@ -912,41 +961,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .child(selector_row);
 
     if !s.client.ext.previewing_community_title.is_empty() {
-        let ptitle = s.client.ext.previewing_community_title.clone();
-        centre = centre.child(
-            row()
-                .w_full()
-                .px(8.0)
-                .py(3.0)
-                .gap(8.0)
-                .center_y()
-                .radius(5.0)
-                .fill(set_alpha(theme.accent(), 0.16))
-                .border(1.0, set_alpha(theme.accent(), 0.45))
-                .child(
-                    text(tr_args("app.previewingToneSharingPreset", &[("ptitle", &ptitle)]))
-                        .font(theme.ui_font(10.0, 600.0))
-                        .color(theme.accent())
-                        .truncate()
-                        .grow(1.0)
-                        .min_w(0.0),
-                )
-                .child(skinned_button(
-                    "ctrl/stop-ts-prev",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("common.stopPreview")),
-                    None,
-                    20.0,
-                    9.0,
-                    false,
-                    |s| {
-                        s.stop_community_preview();
-                    },
-                )),
-        );
+        centre = centre.child(build_community_preview_banner(s, theme, "wide"));
     } else if s.client.ext.preset_archive_session.active {
         let pas = &s.client.ext.preset_archive_session;
         centre = centre.child(
@@ -2938,7 +2953,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 text_input(&s.save_preset_category, theme.ui_font(12.0, 500.0))
                     .single_line()
                     .label(tr("common.category"))
-                    .placeholder("e.g. High Gain, Clean, Crunch, User…", theme.modal_text_muted())
+                    .placeholder(tr("common.category"), theme.modal_text_muted())
                     .color(theme.modal_text())
                     .grow(1.0)
                     .min_w(0.0)
@@ -3818,19 +3833,23 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             el().w_full().px(6.0).pt(4.0).child(
                 text(im.note.as_str())
                     .font(theme.ui_font(10.0, 400.0))
-                    .color(theme.modal_text_muted()),
+                    .color(theme.modal_text_muted())
+                    .wrap(),
             ),
         );
     }
 
-    let (ax, ay) = if let Some(r) = s.last_input_mode_rect {
-        // on_layout reports [x, y, width, height]: open under the trigger's bottom edge.
+    let (ax, ay) = if let Some(r) = s.anchor_rects.get("anchor/input-mode").copied() {
+        // record_anchor reports [x, y, width, height]: open under the trigger's bottom edge.
         (
-            r[0].clamp(12.0, (s.viewport[0] - 328.0).max(12.0)),
-            (r[1] + r[3] + 6.0).min(s.viewport[1] - 260.0),
+            r[0].clamp(8.0, (s.viewport[0] - s.fit_w(316.0) - 8.0).max(8.0)),
+            (r[1] + r[3] + 6.0).clamp(8.0, (s.viewport[1] - 260.0).max(8.0)),
         )
     } else {
-        (56.0, 152.0)
+        (
+            56.0_f32.min((s.viewport[0] - 8.0).max(8.0)),
+            152.0_f32.min((s.viewport[1] - 8.0).max(8.0)),
+        )
     };
 
     el().key("imode/backdrop")
@@ -3934,14 +3953,17 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
             },
         ));
 
-    let (ax, ay) = if let Some(r) = s.last_input_mode_rect {
+    let (ax, ay) = if let Some(r) = s.anchor_rects.get("anchor/input-mode").copied() {
         let cx = r[0] + r[2] * 0.5 - 129.0;
         (
-            cx.clamp(10.0, (s.viewport[0] - 268.0).max(10.0)),
-            (r[1] + r[3] + 6.0).min(s.viewport[1] - 110.0),
+            cx.clamp(8.0, (s.viewport[0] - s.fit_w(258.0) - 8.0).max(8.0)),
+            (r[1] + r[3] + 6.0).clamp(8.0, (s.viewport[1] - 110.0).max(8.0)),
         )
     } else {
-        (50.0, 152.0)
+        (
+            50.0_f32.min((s.viewport[0] - 8.0).max(8.0)),
+            152.0_f32.min((s.viewport[1] - 8.0).max(8.0)),
+        )
     };
 
     card.absolute(ax, ay)
@@ -4828,7 +4850,8 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(
                     text(tr("app.inputClippedLowerYourAudio"))
                         .font(theme.ui_font(10.5, 600.0))
-                        .color(theme.error()),
+                        .color(theme.error())
+                        .wrap(),
                 )
         } else {
             el().size(0.0, 0.0)
@@ -5041,7 +5064,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     meter = meter.child(
-        el().absolute((thr_x - 1.0).clamp(0.0, meter_w - 2.0), 0.0)
+        el().absolute((thr_x - 1.0).clamp(0.0, (meter_w - 2.0).max(0.0)), 0.0)
             .w(2.0)
             .h(18.0)
             .fill(theme.accent()),
@@ -5548,7 +5571,13 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     format!("{rms_db:.1} dBFS")
                 }
             }
-            "headroom" => format!("{:.1} dB", -peak_db),
+            "headroom" => {
+                if !peak_db.is_finite() || peak_db <= -119.5 {
+                    "∞ dB".into()
+                } else {
+                    format!("{:.1} dB", -peak_db)
+                }
+            }
             "momentary" => crate::model_ext::LoudnessReading::fmt_lufs(mom),
             "shortTerm" => crate::model_ext::LoudnessReading::fmt_lufs(st),
             "integrated" => crate::model_ext::LoudnessReading::fmt_lufs(integ),

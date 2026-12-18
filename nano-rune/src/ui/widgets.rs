@@ -8,7 +8,9 @@ use crate::model::{
     EffectParamInfo, LevelReading, TelemetryState, format_param_value, norm_from_value, value_from_norm,
 };
 use crate::text_field::TextEdit;
-use crate::theme::{Backdrop, KeySkin, Theme, apply_control_box, argb, backdrop_layers, mix, set_alpha, visible};
+use crate::theme::{
+    Backdrop, KeySkin, Theme, apply_control_box, argb, backdrop_layers, contrast_ink, mix, set_alpha, visible,
+};
 use crate::ui::fit_row::icons_only;
 use rune::tok::motion;
 use rune::{
@@ -360,9 +362,14 @@ where
     track = apply_control_box(track, &sw.slot, Some(h * 0.5));
 
     if with_on_label {
+        let on_ink = if visible(sw.slot.fill_top) || visible(sw.slot.fill_bottom) {
+            contrast_ink(mix(argb(sw.slot.fill_top), argb(sw.slot.fill_bottom), 0.5))
+        } else {
+            theme.on_accent()
+        };
         let lbl = text(if on { tr("common.on") } else { tr("common.offCaps") })
             .font(theme.ui_font(9.0, 700.0).tracking(0.5))
-            .color(if on { Color::WHITE } else { theme.text_muted() })
+            .color(if on { on_ink } else { theme.text_muted() })
             .absolute(if on { 7.0 } else { w - 24.0 }, (h - 11.0) * 0.5);
         track = track.child(lbl);
     }
@@ -486,7 +493,7 @@ pub fn parse_typed_number(raw: &str) -> Option<f64> {
         return Some(0.0);
     }
 
-    if let Some(rest) = lc.strip_prefix('l') {
+    if let Some(rest) = lc.strip_prefix('l').or_else(|| lc.strip_suffix('l')) {
         if let Ok(v) = rest.trim().trim_end_matches('%').parse::<f64>() {
             if v.is_finite() {
                 return Some(-(v / 100.0).clamp(0.0, 1.0));
@@ -494,7 +501,7 @@ pub fn parse_typed_number(raw: &str) -> Option<f64> {
         }
     }
 
-    if let Some(rest) = lc.strip_prefix('r') {
+    if let Some(rest) = lc.strip_prefix('r').or_else(|| lc.strip_suffix('r')) {
         if let Ok(v) = rest.trim().trim_end_matches('%').parse::<f64>() {
             if v.is_finite() {
                 return Some((v / 100.0).clamp(0.0, 1.0));
@@ -617,7 +624,7 @@ where
 /// moves it by how far it scrolled, a notch per 48 points, and with Shift (which turns scrolling
 /// sideways) still by the vertical scroll. Steps that come in quick succession, before the control
 /// shows the last value, add to that value, not to the one shown.
-fn wheel_target(s: &mut AppState, key: &str, shown: f32, wheel: &rune::WheelEvent) -> Option<f32> {
+pub fn wheel_target(s: &mut AppState, key: &str, shown: f32, wheel: &rune::WheelEvent) -> Option<f32> {
     if !s.client.ext.setting_bool(
         app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS,
         app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT,
@@ -1298,16 +1305,18 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
         })
         .sum::<f32>()
         + 10.0;
-    let below = s.viewport[1] - (ay + ah) - 10.0;
-    let above = ay - 10.0;
-    let cap = 380.0_f32;
+    let below = (s.viewport[1] - (ay + ah) - 10.0).max(0.0);
+    let above = (ay - 10.0).max(0.0);
+    let cap = 380.0_f32.min(s.dialog_room().max(80.0));
     let (y, max_h) = if below >= content_h.min(cap) || below >= above {
-        (ay + ah + 4.0, below.min(cap).max(80.0))
+        let hh = below.min(cap).max(80.0);
+        let top = (ay + ah + 4.0).clamp(8.0, (s.viewport[1] - hh - 8.0).max(8.0));
+        (top, hh)
     } else {
-        let hh = content_h.min(above).min(cap);
-        ((ay - 4.0 - hh).max(8.0), hh)
+        let hh = content_h.min(above).min(cap).max(80.0);
+        ((ay - 4.0 - hh).clamp(8.0, (s.viewport[1] - hh - 8.0).max(8.0)), hh)
     };
-    let x = ax.clamp(8.0, (s.viewport[0] - width - 8.0).max(8.0));
+    let x = ax.clamp(8.0, (s.viewport[0] - s.fit_w(width) - 8.0).max(8.0));
 
     let mut list = col().w_full().gap(1.0);
 
@@ -1424,8 +1433,9 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
         .on_press(|_: &mut AppState| {})
         .child(
             col()
+                .key(format!("dd/scroll/{}", dd.key))
                 .w_full()
-                .max_h(max_h - 8.0)
+                .max_h((max_h - 8.0).max(40.0))
                 .scroll(ScrollSpec::default())
                 .child(list),
         );
@@ -1535,8 +1545,10 @@ where
 
     let add_submit = add_rc.clone();
     let add_btn_cb = add_rc.clone();
-    let cur_txt = input_state.text.clone();
-    let cur_txt_btn = cur_txt.clone();
+    let edit_rc = Rc::new(on_edit);
+    let edit_input = edit_rc.clone();
+    let edit_submit = edit_rc.clone();
+    let edit_btn = edit_rc;
     let input_row = row()
         .w_full()
         .gap(6.0)
@@ -1555,9 +1567,9 @@ where
                         .placeholder(placeholder, theme.modal_text_muted())
                         .color(theme.modal_text())
                         .w_full()
-                        .on_edit(move |s: &mut AppState| &mut **on_edit(s))
+                        .on_edit(move |s: &mut AppState| &mut **edit_input(s))
                         .on_submit(move |s: &mut AppState, _tx| {
-                            let val = cur_txt.trim().to_string();
+                            let val = edit_submit(s).text.trim().to_string();
 
                             if !val.is_empty() {
                                 add_submit(s, val);
@@ -1577,7 +1589,7 @@ where
             10.0,
             input_state.text.trim().is_empty(),
             move |s| {
-                let val = cur_txt_btn.trim().to_string();
+                let val = edit_btn(s).text.trim().to_string();
 
                 if !val.is_empty() {
                     add_btn_cb(s, val);

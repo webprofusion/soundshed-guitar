@@ -360,7 +360,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         } else {
             tr_args("app.pressAKeyToMap", &[("label", &label)])
         };
-        let pill_w = 340.0_f32;
+        let pill_w = s.fit_w(340.0);
         root = root.child(
             row()
                 .key("learn-hud")
@@ -748,9 +748,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
                         json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }),
                     );
                     s.proto
-                        .tuner_action("setLiveMode", json!({ "enabled": s.client.ext.tuner.live_mode }));
-                } else {
-                    s.proto.tuner_action("stop", json!({}));
+                        .tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
                 }
             }));
 
@@ -912,9 +910,7 @@ fn build_portrait_nav_bar(s: &AppState, theme: &Theme) -> El {
                         json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }),
                     );
                     s.proto
-                        .tuner_action("setLiveMode", json!({ "enabled": s.client.ext.tuner.live_mode }));
-                } else {
-                    s.proto.tuner_action("stop", json!({}));
+                        .tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
                 }
             },
         ))
@@ -1151,10 +1147,17 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )),
         )
         .child(
-            text(cm.message.as_str())
-                .font(theme.ui_font(12.0, 400.0))
-                .color(theme.modal_text_muted())
-                .wrap(),
+            col()
+                .key("confirm/body-scroll")
+                .w_full()
+                .max_h((s.dialog_room() - 160.0).max(80.0))
+                .scroll(ScrollSpec::default())
+                .child(
+                    text(cm.message.as_str())
+                        .font(theme.ui_font(12.0, 400.0))
+                        .color(theme.modal_text_muted())
+                        .wrap(),
+                ),
         );
 
     if let Some((ph, edit)) = &cm.prompt {
@@ -1169,6 +1172,7 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, theme.accent())
                 .child(
                     rune::text_input(edit, theme.ui_font(12.5, 400.0))
+                        .single_line()
                         .placeholder(ph.as_str(), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .w_full()
@@ -1283,18 +1287,12 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
                     json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }),
                 );
                 s.proto
-                    .tuner_action("setLiveMode", json!({ "enabled": s.client.ext.tuner.live_mode }));
+                    .tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
             },
         ),
         (tr("app.tool"), tr("app.openMetronome"), tr("app.bpmBeatGrid"), |s| {
             s.metronome_modal_open = true
         }),
-        (
-            tr("app.tool"),
-            tr("app.toggleLooperStrip"),
-            tr("app.multiLayerLooper"),
-            |s| s.toggle_looper_strip(),
-        ),
         (
             tr("app.tool"),
             tr("app.openMidiAutomation"),
@@ -1331,9 +1329,6 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
             tr("common.browse"),
             |s| s.page = Page::Tones,
         ),
-        (tr("app.page"), tr("app.goToJamScaleGuide"), tr("app.practice"), |s| {
-            s.page = Page::Jam
-        }),
         (
             tr("app.page"),
             tr("app.goToSetlistPerformancePads"),
@@ -1355,6 +1350,34 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
                 (*lbl).to_string(),
                 (*hint).to_string(),
                 Box::new(fn_ptr),
+            );
+        }
+    }
+
+    if s.looper_available() {
+        let (badge, lbl, hint) = (tr("app.tool"), tr("app.toggleLooperStrip"), tr("app.multiLayerLooper"));
+
+        if matches_q(&format!("{badge} {lbl} {hint}")) {
+            push(
+                "cmd/act/looper".to_string(),
+                badge,
+                lbl.to_string(),
+                hint.to_string(),
+                Box::new(|s| s.toggle_looper_strip()),
+            );
+        }
+    }
+
+    if s.client.ext.is_jam_experience_enabled() {
+        let (badge, lbl, hint) = (tr("app.page"), tr("app.goToJamScaleGuide"), tr("app.practice"));
+
+        if matches_q(&format!("{badge} {lbl} {hint}")) {
+            push(
+                "cmd/act/jam".to_string(),
+                badge,
+                lbl.to_string(),
+                hint.to_string(),
+                Box::new(|s| s.page = Page::Jam),
             );
         }
     }
@@ -1503,7 +1526,8 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
                         .font(theme.ui_font(12.0, 500.0))
                         .color(theme.modal_text())
                         .truncate()
-                        .grow(1.0),
+                        .grow(1.0)
+                        .min_w(0.0),
                 )
                 .child(
                     text(entry.hint)

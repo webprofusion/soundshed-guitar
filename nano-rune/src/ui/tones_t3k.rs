@@ -913,9 +913,9 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                         .border(1.0, set_alpha(theme.success(), 0.6))
                         .child(
                             text(if hero_lib_status == "imported" {
-                                "✓ In your library"
+                                format!("✓ {}", tr("common.inLibrary"))
                             } else {
-                                tr("common.partlyImported")
+                                tr("common.partlyImported").to_string()
                             })
                             .font(theme.ui_font(9.5, 700.0))
                             .color(argb(0xFFFFFFFF)),
@@ -1481,7 +1481,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                 }),
         );
     } else {
-        let cols = 3usize;
+        let cols = ((s.viewport[0] - 48.0) / 260.0).floor().clamp(1.0, 4.0) as usize;
 
         let mut tones_sorted: Vec<&Tone3000Tone> = s.client.ext.t3k_tones.iter().collect();
 
@@ -1655,11 +1655,11 @@ fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_deta
         .gap(4.0)
         .items_start()
         .child(if owned {
-            el().px(6.0)
-                .py(2.0)
-                .radius(4.0)
-                .fill(argb(0xCC164A28))
-                .child(text("✓ Owned").font(theme.ui_font(8.5, 700.0)).color(argb(0xFFFFFFFF)))
+            el().px(6.0).py(2.0).radius(4.0).fill(argb(0xCC164A28)).child(
+                text(format!("✓ {}", tr("common.inLibrary")))
+                    .font(theme.ui_font(8.5, 700.0))
+                    .color(argb(0xFFFFFFFF)),
+            )
         } else {
             el()
         })

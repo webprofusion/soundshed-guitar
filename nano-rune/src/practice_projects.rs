@@ -175,7 +175,7 @@ impl AppState {
             "gain": pt.gain,
             "balance": pt.balance,
             "speed": pt.speed,
-            "pitchSemitones": pt.pitch_st,
+            "pitchSemitones": ((pt.pitch_st as f64 + self.pt_pitch_fine) * 10.0).round() / 10.0,
             "eq": eq_json(pt),
             "savedAt": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0),
         });
@@ -241,6 +241,7 @@ impl AppState {
         if same_path(&path, &self.client.ext.practice.file_path) {
             self.apply_practice_project(&proj);
         } else if !path.is_empty() {
+            self.client.ext.practice_load_failed = false;
             self.proto.send("loadPracticeToolFile", json!({ "path": path }));
             self.pt_pending_project = Some(proj);
         }
@@ -298,10 +299,21 @@ impl AppState {
 
     /// Called every poll: applies a pending recall once its track is the loaded one.
     pub fn apply_pending_practice_project(&mut self) {
+        if self.client.ext.practice_load_failed {
+            self.client.ext.practice_load_failed = false;
+            self.pt_pending_project = None;
+        }
+
         // A newly opened track (not a recall) suggests its title as the project name and clears
         // the picked project, as suggestPracticeToolProjectName does.
         if self.client.ext.practice.file_path != self.pt_last_file {
             self.pt_last_file = self.client.ext.practice.file_path.clone();
+
+            if let Some(pending) = &self.pt_pending_project {
+                if !same_path(str_of(pending, "filePath"), &self.pt_last_file) {
+                    self.pt_pending_project = None;
+                }
+            }
 
             if self.pt_pending_project.is_none() && !self.pt_last_file.is_empty() {
                 let owned = stored(self).iter().any(|p| {
@@ -365,7 +377,9 @@ impl AppState {
         pt.gain = n("gain", 1.0);
         pt.balance = n("balance", 0.0);
         pt.speed = n("speed", 1.0);
-        pt.pitch_st = n("pitchSemitones", 0.0).round() as i32;
+        let raw_pitch = (n("pitchSemitones", 0.0).clamp(-12.0, 12.0) * 10.0).round() / 10.0;
+        pt.pitch_st = raw_pitch.trunc() as i32;
+        self.pt_pitch_fine = ((raw_pitch - raw_pitch.trunc()) * 10.0).round() / 10.0;
         // A project saved before the EQ existed recalls the flat default, as sanitizePracticeToolEq does.
         let eq = proj.get("eq");
         let params = eq.and_then(|e| e.get("params"));
@@ -393,7 +407,8 @@ impl AppState {
         let active = pt
             .active_loop_idx
             .map(|i| (pt.saved_loops[i].start_sec, pt.saved_loops[i].end_sec));
-        let (gain, balance, speed, pitch) = (pt.gain, pt.balance, pt.speed, pt.pitch_st);
+        let (gain, balance, speed) = (pt.gain, pt.balance, pt.speed);
+        let pitch = ((pt.pitch_st as f64 + self.pt_pitch_fine) * 10.0).round() / 10.0;
 
         match active {
             Some((a, b)) => {

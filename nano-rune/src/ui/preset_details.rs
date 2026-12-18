@@ -1159,7 +1159,10 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
                 s.preset_details_id = None;
 
                 if s.client.active_preset_dirty && s.client.active_preset.is_some() {
-                    s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
+                    s.request_preset_action(PendingPresetAction::LoadPresetWithScene(
+                        pid_load.clone(),
+                        sc_load.clone(),
+                    ));
                 } else {
                     s.proto.load_preset_with_scene(&pid_load, &sc_load);
                 }
@@ -1240,10 +1243,8 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         &s.client.preset_list,
     );
     let is_installed = item.installed || installed_lookup.contains(&item.kind, &item.id);
-    let is_previewing = (!s.client.ext.previewing_community_item_id.is_empty()
-        && s.client.ext.previewing_community_item_id == item.id)
-        || (!s.client.ext.previewing_community_title.is_empty()
-            && s.client.ext.previewing_community_title == item.title);
+    let is_previewing =
+        !s.client.ext.previewing_community_item_id.is_empty() && s.client.ext.previewing_community_item_id == item.id;
     let is_pack = item.kind.eq_ignore_ascii_case("pack");
 
     let title = if !item.title.trim().is_empty() {
@@ -1413,16 +1414,23 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
     let footer_left = if !is_pack {
         build_demo_audio_controls(s, theme, "tsid", move |s| {
             let already_prev = s.client.ext.previewing_community_item_id == iid_aud
-                || s.client.ext.previewing_community_title == title_aud;
+                && s.client
+                    .ext
+                    .previewing_community_confirmed
+                    .as_ref()
+                    .is_some_and(|(id, _)| id == &iid_aud);
 
             if !already_prev {
+                s.client.ext.preview_play_demo_pending = Some((iid_aud.clone(), sc_aud.clone()));
                 s.start_community_preview(&iid_aud, &title_aud);
-            } else if !sc_aud.is_empty() && sc_aud != s.client.active_scene_id {
-                s.proto.select_scene(&mut s.client, &sc_aud);
-            }
+            } else {
+                if !sc_aud.is_empty() && sc_aud != s.client.active_scene_id {
+                    s.proto.select_scene(&mut s.client, &sc_aud);
+                }
 
-            s.client.demo_playing = true;
-            s.proto.play_demo_source(&mut s.client);
+                s.client.demo_playing = true;
+                s.proto.play_demo_source(&mut s.client);
+            }
         })
     } else {
         el()
@@ -1521,7 +1529,6 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
     ];
 
     let iid_sc = item.id.clone();
-    let title_sc = title.clone();
     render_details_modal(
         s,
         theme,
@@ -1556,9 +1563,7 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             on_select_scene: Box::new(move |s, idx, scene_id| {
                 s.community_detail_scene_idx = idx;
 
-                if s.client.ext.previewing_community_item_id == iid_sc
-                    || s.client.ext.previewing_community_title == title_sc
-                {
+                if !iid_sc.is_empty() && s.client.ext.previewing_community_item_id == iid_sc {
                     s.proto.select_scene(&mut s.client, &scene_id);
                 }
             }),

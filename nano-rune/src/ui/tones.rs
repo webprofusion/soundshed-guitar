@@ -809,35 +809,43 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 ),
         );
     } else if s.client.ext.community_items.is_empty() {
-        feed = feed.child(
-            col()
-                .w_full()
-                .py(40.0)
-                .items_center()
-                .gap(10.0)
-                .child(
-                    text(tr("tones.browseCommunityGuitarPresetsPacks"))
-                        .font(theme.ui_font(12.5, 500.0))
-                        .color(theme.text_secondary()),
-                )
-                .child(skinned_button(
-                    "com/load-now",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Primary,
-                    None,
-                    Some(tr("tones.loadCommunityFeed")),
-                    None,
-                    30.0,
-                    11.5,
-                    false,
-                    |s| {
-                        s.proto.fetch_community(&mut s.client, "items", "");
-                    },
-                )),
+        let is_unfiltered_browse = s.tones_community_section <= 1 && s.tones_community_search.text.trim().is_empty();
+        let mut empty_col = col().w_full().py(40.0).items_center().gap(10.0).child(
+            text(if is_unfiltered_browse {
+                tr("tones.browseCommunityGuitarPresetsPacks")
+            } else {
+                tr("app.noMatchWasFound")
+            })
+            .font(theme.ui_font(12.5, 500.0))
+            .color(theme.text_secondary())
+            .wrap(),
         );
+
+        if is_unfiltered_browse {
+            empty_col = empty_col.child(skinned_button(
+                "com/load-now",
+                theme,
+                &s.assets,
+                ButtonLook::Primary,
+                None,
+                Some(tr("tones.loadCommunityFeed")),
+                None,
+                30.0,
+                11.5,
+                false,
+                |s| {
+                    s.proto.fetch_community(&mut s.client, "items", "");
+                },
+            ));
+        }
+
+        feed = feed.child(empty_col);
     } else {
-        let cols = if s.tones_community_list_view { 1 } else { 3 };
+        let cols = if s.tones_community_list_view {
+            1
+        } else {
+            ((s.viewport[0] - 48.0) / 280.0).floor().clamp(1.0, 4.0) as usize
+        };
         let mut cards: Vec<El> = Vec::new();
         let installed_lookup = InstalledToneSharing::build(
             s.client.ext.app_settings.get(app_config::TONE_SHARING_INSTALLED_PACKS),
@@ -847,10 +855,8 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         for item in &s.client.ext.community_items {
             let is_pack = item.kind.eq_ignore_ascii_case("pack");
             let already_installed = !item.installed && installed_lookup.contains(&item.kind, &item.id);
-            let is_previewing = (!s.client.ext.previewing_community_item_id.is_empty()
-                && s.client.ext.previewing_community_item_id == item.id)
-                || (!s.client.ext.previewing_community_title.is_empty()
-                    && s.client.ext.previewing_community_title == item.title);
+            let is_previewing = !s.client.ext.previewing_community_item_id.is_empty()
+                && s.client.ext.previewing_community_item_id == item.id;
             let accent = if is_pack {
                 argb(0xFF8F77FF)
             } else {
@@ -2292,8 +2298,6 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
             "tones.ofPresets",
             &[("count", &filtered.len()), ("inFolderCount", &in_folder_count)],
         )
-    } else if filtered.len() == 1 {
-        "1 preset".to_string()
     } else {
         tr_args("mixer.presets", &[("count", &filtered.len())])
     };
@@ -2325,7 +2329,10 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                             .color(theme.text())
                             .grow(1.0)
                             .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.tones_local_search),
+                            .on_edit(|s: &mut AppState| {
+                                s.tones_presets_page = 0;
+                                &mut s.tones_local_search
+                            }),
                     ),
             )
             .child(filter_seg)
@@ -3793,9 +3800,9 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             DropdownItem::header(tr("tones.display")),
             DropdownItem::new(
                 if group_packs_on {
-                    "✓ Group Packs"
+                    format!("✓ {}", tr("common.groupPacks"))
                 } else {
-                    tr("common.groupPacks")
+                    tr("common.groupPacks").to_string()
                 },
                 group_packs_on,
             ),
@@ -3932,7 +3939,10 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         .color(theme.text())
                         .grow(1.0)
                         .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.tones_lib_search),
+                        .on_edit(|s: &mut AppState| {
+                            s.tones_lib_page = 0;
+                            &mut s.tones_lib_search
+                        }),
                 ),
         )
         .children(places)
@@ -4888,7 +4898,11 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     .py(2.0)
                     .radius(4.0)
                     .fill(set_alpha(theme.error(), 0.18))
-                    .child(text("⚠ not found").font(theme.ui_font(8.0, 700.0)).color(theme.error())),
+                    .child(
+                        text(format!("⚠ {}", tr("common.missing")))
+                            .font(theme.ui_font(8.0, 700.0))
+                            .color(theme.error()),
+                    ),
             );
         } else if r.index_status.eq_ignore_ascii_case("offline") {
             row_el = row_el.child(
@@ -4896,7 +4910,11 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     .py(2.0)
                     .radius(4.0)
                     .fill(set_alpha(theme.warning(), 0.18))
-                    .child(text("⚠ offline").font(theme.ui_font(8.0, 700.0)).color(theme.warning())),
+                    .child(
+                        text(tr_args("tones.offline", &[("wfLbl", &"⚠")]))
+                            .font(theme.ui_font(8.0, 700.0))
+                            .color(theme.warning()),
+                    ),
             );
         }
 

@@ -744,7 +744,7 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
             );
     }
 
-    let pw = 380.0_f32;
+    let pw = s.fit_w(380.0);
     let vh = 214.0_f32;
     let hh = 36.0_f32;
     let total_h = hh + vh;
@@ -772,13 +772,23 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
         .cursor(Cursor::Grab)
         .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
             Phase::Down => {
-                if s.backing_player_pos[0] < 0.0 {
-                    s.backing_player_pos = [x, y];
-                }
+                let start_x = if s.backing_player_pos[0] >= 0.0 {
+                    s.backing_player_pos[0]
+                } else {
+                    x
+                };
+                let start_y = if s.backing_player_pos[1] >= 0.0 {
+                    s.backing_player_pos[1]
+                } else {
+                    y
+                };
+                d.set_data_xy([start_x, start_y]);
+                s.backing_player_pos = [start_x, start_y];
             }
             Phase::Move => {
-                let nx = (x + d.dx).clamp(8.0, (s.viewport[0] - pw - 8.0).max(8.0));
-                let ny = (y + d.dy).clamp(48.0, (s.viewport[1] - total_h - 48.0).max(48.0));
+                let [sx, sy] = d.data_xy();
+                let nx = (sx + d.dx).clamp(8.0, (s.viewport[0] - pw - 8.0).max(8.0));
+                let ny = (sy + d.dy).clamp(48.0, (s.viewport[1] - total_h - 48.0).max(48.0));
                 s.backing_player_pos = [nx, ny];
             }
             Phase::Up => {
@@ -2020,7 +2030,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 .on_press(|s: &mut AppState| {
                     let g = &s.client.ext.scale_guide;
 
-                    if g.playing {
+                    if g.play_busy() {
                         s.proto.send("scaleGuide", json!({ "action": "stop" }));
                     } else {
                         s.proto.scale_guide_play(g);
@@ -2363,15 +2373,12 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                             10.5,
                             false,
                             move |s| {
-                                s.proto
-                                    .scale_guide_progression_action(json!({ "action": "delete", "id": del_id }));
-                                s.client
-                                    .ext
-                                    .scale_guide
-                                    .user_progressions
-                                    .retain(|(id, _, _)| id != &del_id);
-                                s.client.ext.scale_guide.progression.clear();
-                                sg_commit(s);
+                                s.ask_confirm(
+                                    tr("jam.deleteCurrent"),
+                                    tr("jam.deleteCurrent"),
+                                    tr("common.delete"),
+                                    crate::app_state::ConfirmAction::DeleteScaleProgression(del_id.clone()),
+                                );
                             },
                         )
                     } else {
@@ -3187,7 +3194,10 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         rates
                             .iter()
                             .map(|r| {
-                                DropdownItem::new(tr_args("jam.export", &[("label", &r.label)]), r.value == cur.value)
+                                DropdownItem::new(
+                                    tr_args("jam.export", &[("label", &tr_text(r.label))]),
+                                    r.value == cur.value,
+                                )
                             })
                             .collect(),
                         move |s, i| {
@@ -3481,6 +3491,8 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                     "setPracticeToolLoopRegion",
                                     json!({ "startSec": a, "endSec": b, "restart": false }),
                                 );
+                                s.proto
+                                    .practice_cmd("setPracticeToolLooping", json!({ "enabled": true }));
                             }
                         },
                     ))
@@ -3506,6 +3518,8 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                     "setPracticeToolLoopRegion",
                                     json!({ "startSec": a, "endSec": pos, "restart": false }),
                                 );
+                                s.proto
+                                    .practice_cmd("setPracticeToolLooping", json!({ "enabled": true }));
                             }
                         },
                     ))
@@ -3840,7 +3854,21 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             move |s| {
                                 if i < s.client.ext.practice.saved_loops.len() {
                                     s.client.ext.practice.saved_loops.remove(i);
-                                    s.client.ext.practice.active_loop_idx = None;
+
+                                    match s.client.ext.practice.active_loop_idx {
+                                        Some(active) if active == i => {
+                                            s.client.ext.practice.active_loop_idx = None;
+                                            s.client.ext.practice.looping = false;
+                                            s.proto
+                                                .practice_cmd("setPracticeToolLooping", json!({ "enabled": false }));
+                                            s.proto.practice_cmd("setPracticeToolLoopRegion", json!({}));
+                                        }
+                                        Some(active) if active > i => {
+                                            s.client.ext.practice.active_loop_idx = Some(active - 1);
+                                        }
+                                        _ => {}
+                                    }
+
                                     s.proto.save_practice_loops(&mut s.client);
                                 }
                             },
@@ -4923,6 +4951,8 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                                 "setPracticeToolLoopRegion",
                                                 json!({ "startSec": a, "endSec": b, "restart": false }),
                                             );
+                                            s.proto
+                                                .practice_cmd("setPracticeToolLooping", json!({ "enabled": true }));
                                         }
                                     }
                                 }
@@ -4966,8 +4996,9 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                     .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
                                         Phase::Down => d.data = a0 as f32,
                                         Phase::Move => {
-                                            let na = ((d.data as f64) + (d.dx as f64 / ww as f64) * dur)
-                                                .clamp(0.0, s.client.ext.practice.loop_end_sec - 0.25);
+                                            let hi = (s.client.ext.practice.loop_end_sec - 0.25).max(0.0);
+                                            let na = ((d.data as f64) + (d.dx as f64 / ww.max(1.0) as f64) * dur)
+                                                .clamp(0.0, hi);
                                             s.client.ext.practice.loop_start_sec = na;
                                         }
                                         Phase::Up => {
@@ -4988,8 +5019,10 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                     .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
                                         Phase::Down => d.data = b0 as f32,
                                         Phase::Move => {
-                                            let nb = ((d.data as f64) + (d.dx as f64 / ww as f64) * dur)
-                                                .clamp(s.client.ext.practice.loop_start_sec + 0.25, dur);
+                                            let lo = (s.client.ext.practice.loop_start_sec + 0.25).min(dur.max(0.0));
+                                            let hi = dur.max(lo);
+                                            let nb = ((d.data as f64) + (d.dx as f64 / ww.max(1.0) as f64) * dur)
+                                                .clamp(lo, hi);
                                             s.client.ext.practice.loop_end_sec = nb;
                                         }
                                         Phase::Up => {
@@ -5228,12 +5261,15 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                     10.0,
                                     false,
                                     |s| {
-                                        let p =
-                                            PRACTICE_PITCH.clamp((s.client.ext.practice.pitch_st - 1) as f64) as i32;
-                                        s.client.ext.practice.pitch_st = p;
-                                        let total = PRACTICE_PITCH.clamp(p as f64 + s.pt_pitch_fine);
+                                        let total = (((s.client.ext.practice.pitch_st as f64 + s.pt_pitch_fine) - 1.0)
+                                            * 10.0)
+                                            .round()
+                                            / 10.0;
+                                        let clamped = PRACTICE_PITCH.clamp(total);
+                                        s.client.ext.practice.pitch_st = clamped.trunc() as i32;
+                                        s.pt_pitch_fine = ((clamped - clamped.trunc()) * 10.0).round() / 10.0;
                                         s.proto
-                                            .practice_cmd("setPracticeToolPitch", json!({ "semitones": total }));
+                                            .practice_cmd("setPracticeToolPitch", json!({ "semitones": clamped }));
                                     },
                                 ))
                                 .child(skinned_button(
@@ -5310,12 +5346,15 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                     10.0,
                                     false,
                                     |s| {
-                                        let p =
-                                            PRACTICE_PITCH.clamp((s.client.ext.practice.pitch_st + 1) as f64) as i32;
-                                        s.client.ext.practice.pitch_st = p;
-                                        let total = PRACTICE_PITCH.clamp(p as f64 + s.pt_pitch_fine);
+                                        let total = (((s.client.ext.practice.pitch_st as f64 + s.pt_pitch_fine) + 1.0)
+                                            * 10.0)
+                                            .round()
+                                            / 10.0;
+                                        let clamped = PRACTICE_PITCH.clamp(total);
+                                        s.client.ext.practice.pitch_st = clamped.trunc() as i32;
+                                        s.pt_pitch_fine = ((clamped - clamped.trunc()) * 10.0).round() / 10.0;
                                         s.proto
-                                            .practice_cmd("setPracticeToolPitch", json!({ "semitones": total }));
+                                            .practice_cmd("setPracticeToolPitch", json!({ "semitones": clamped }));
                                     },
                                 )),
                         ),
@@ -5630,22 +5669,28 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                     s.client.ext.practice.eq_bands_db[b] = 0.0;
                                     s.client.ext.practice.eq_freqs[b] = fdef;
                                     s.proto.send_practice_eq(&s.client.ext.practice);
-                                    d.data = -999.0;
+                                    d.set_data_xy([-999.0, 0.0]);
                                 } else {
-                                    d.data = (s.client.ext.practice.eq_freqs[b].ln() - log_min) as f32;
+                                    d.set_data_xy([
+                                        (s.client.ext.practice.eq_freqs[b].ln() - log_min) as f32,
+                                        s.client.ext.practice.eq_bands_db[b] as f32,
+                                    ]);
                                 }
 
                                 return;
                             }
 
-                            if d.data < -500.0 {
+                            let [start_log, start_g] = d.data_xy();
+
+                            if start_log < -500.0 {
                                 return;
                             }
 
-                            let start_tx = (d.data as f64 / log_span).clamp(0.0, 1.0);
-                            let new_tx = (start_tx + (d.dx as f64 / eq_w as f64)).clamp(0.0, 1.0);
+                            let start_tx = (start_log as f64 / log_span).clamp(0.0, 1.0);
+                            let new_tx = (start_tx + (d.dx as f64 / eq_w.max(1.0) as f64)).clamp(0.0, 1.0);
                             let new_f = (log_min + new_tx * log_span).exp().clamp(fmin, fmax);
-                            let new_g = (g - (d.dy as f64 / eq_h as f64) * 24.0).clamp(-12.0, 12.0);
+                            let new_g =
+                                (start_g as f64 - (d.dy as f64 / eq_h.max(1.0) as f64) * 24.0).clamp(-12.0, 12.0);
                             s.client.ext.practice.eq_freqs[b] = new_f;
                             s.client.ext.practice.eq_bands_db[b] = new_g;
                             s.proto.send_practice_eq(&s.client.ext.practice);
@@ -5738,8 +5783,8 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         d.data = sr as f32;
                     }
                     Phase::Move => {
-                        let nr = (d.data as f64 + (d.dx / wf_w) as f64)
-                            .clamp(0.0, s.client.ext.riffs.capture.end_ratio - 0.01);
+                        let hi = (s.client.ext.riffs.capture.end_ratio - 0.01).max(0.0);
+                        let nr = (d.data as f64 + (d.dx / wf_w.max(1.0)) as f64).clamp(0.0, hi);
                         s.client.ext.riffs.capture.start_ratio = nr;
                     }
                     Phase::Up => {
@@ -5769,8 +5814,8 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         d.data = er as f32;
                     }
                     Phase::Move => {
-                        let nr = (d.data as f64 + (d.dx / wf_w) as f64)
-                            .clamp(s.client.ext.riffs.capture.start_ratio + 0.01, 1.0);
+                        let lo = (s.client.ext.riffs.capture.start_ratio + 0.01).min(1.0);
+                        let nr = (d.data as f64 + (d.dx / wf_w.max(1.0)) as f64).clamp(lo, 1.0);
                         s.client.ext.riffs.capture.end_ratio = nr;
                     }
                     Phase::Up => {
@@ -5916,14 +5961,18 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                     })
                                     .on_submit(|s: &mut AppState, _tx| {
                                         if let Some(k) = s.editing_knob.take() {
-                                            if let Ok(v) = k.edit.text.trim().parse::<f64>() {
+                                            if let Ok(v) = k.edit.text.trim().parse::<f64>()
+                                                && v.is_finite()
+                                            {
                                                 s.client.ext.riffs.capture.tempo_bpm = v.clamp(40.0, 260.0);
                                             }
                                         }
                                     })
                                     .on_focus_lost(|s: &mut AppState, _tx| {
                                         if let Some(k) = s.editing_knob.take() {
-                                            if let Ok(v) = k.edit.text.trim().parse::<f64>() {
+                                            if let Ok(v) = k.edit.text.trim().parse::<f64>()
+                                                && v.is_finite()
+                                            {
                                                 s.client.ext.riffs.capture.tempo_bpm = v.clamp(40.0, 260.0);
                                             }
                                         }
@@ -6360,12 +6409,11 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         cur_pid.clone()
                     }
                 });
-            let preset_ids: Vec<String> = s.client.preset_list.iter().take(40).map(|p| p.id.clone()).collect();
+            let preset_ids: Vec<String> = s.client.preset_list.iter().map(|p| p.id.clone()).collect();
             let preset_items: Vec<DropdownItem> = s
                 .client
                 .preset_list
                 .iter()
-                .take(40)
                 .map(|p| DropdownItem::new(p.name.as_str(), p.id == cur_pid))
                 .collect();
             let pid_load = cur_pid.clone();
@@ -6624,12 +6672,27 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .center()
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
-            if s.client.ext.riffs.capture.active || s.client.ext.riffs.capture.armed {
-                s.proto.send("stopRiffCapture", json!({ "canceled": true }));
-            }
+            let cap = &s.client.ext.riffs.capture;
+            let has_unsaved = !cap.editing_riff_id.is_empty()
+                || !cap.take_id.is_empty()
+                || !s.jam_riff_save_title.text.trim().is_empty()
+                || !s.jam_riff_edit_categories.text.trim().is_empty();
 
-            s.proto.send("stopDemoAudio", json!({}));
-            s.close_all_popovers();
+            if has_unsaved {
+                s.ask_confirm(
+                    tr("common.unsavedChanges"),
+                    tr("common.discardUnsavedChanges"),
+                    tr("common.discard"),
+                    crate::app_state::ConfirmAction::DiscardRiffEdit,
+                );
+            } else {
+                if cap.active || cap.armed {
+                    s.proto.send("stopRiffCapture", json!({ "canceled": true }));
+                }
+
+                s.proto.send("stopDemoAudio", json!({}));
+                s.close_all_popovers();
+            }
         })
         .child(card)
 }

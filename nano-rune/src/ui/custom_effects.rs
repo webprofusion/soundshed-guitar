@@ -115,7 +115,16 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
     let ir_b = node.resource_at(1).map(|r| r.resource_id.clone()).unwrap_or_default();
     let has_a = !ir_a.is_empty();
     let has_b = !ir_b.is_empty();
-    let ir_list: &[LibraryResource] = s.client.resources.get("ir").map(Vec::as_slice).unwrap_or_default();
+    let ir_list: Vec<&LibraryResource> = s
+        .client
+        .resources
+        .get("ir")
+        .map(|v| {
+            v.iter()
+                .filter(|r| !crate::model_ext::in_resource_category(r, "reverb"))
+                .collect()
+        })
+        .unwrap_or_default();
 
     let share_a = if !has_a {
         tr("common.empty").to_string()
@@ -1001,6 +1010,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                                             if let Some(k) = s.editing_knob.take() {
                                                 if let Ok(v) =
                                                     k.edit.text.trim().trim_end_matches("ms").trim().parse::<f64>()
+                                                    && v.is_finite()
                                                 {
                                                     s.proto.set_node_param(
                                                         &mut s.client,
@@ -1016,6 +1026,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                                             if let Some(k) = s.editing_knob.take() {
                                                 if let Ok(v) =
                                                     k.edit.text.trim().trim_end_matches("ms").trim().parse::<f64>()
+                                                    && v.is_finite()
                                                 {
                                                     s.proto.set_node_param(
                                                         &mut s.client,
@@ -1102,7 +1113,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                         None,
                         24.0,
                         10.0,
-                        failed,
+                        failed || ia.waveform_a.is_empty() || ia.waveform_b.is_empty(),
                         move |s| {
                             s.proto
                                 .set_node_param(&mut s.client, &nid_auto, "slotBOffset", aligned_ms);
@@ -1644,8 +1655,12 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
             format!("{:.0}", freq.round())
         };
 
+        let nid_w = node.id.clone();
+        let p_w = p.clone();
+        let fader_key = format!("geq/fader/{}/{}", node.id, p.key);
+        let fader_key_w = fader_key.clone();
         let fader = with_midi_learn(
-            el().key(format!("geq/fader/{}/{}", node.id, p.key))
+            el().key(fader_key)
                 .w(28.0)
                 .h(track_h)
                 .cursor(Cursor::ResizeNs)
@@ -1676,6 +1691,25 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                         s.request_response_if_needed();
                     }
                     Phase::Up => {}
+                })
+                .on_wheel(move |s: &mut AppState, w: rune::WheelEvent, _tx: &mut Tx| {
+                    let live_norm = s
+                        .client
+                        .active_preset
+                        .as_ref()
+                        .and_then(|pr| pr.graph.find_node(&nid_w))
+                        .and_then(|n| n.params.get(&p_w.key).copied())
+                        .map(|v| norm_from_value(&p_w, v) as f32)
+                        .unwrap_or(norm);
+
+                    if let Some(next_t) = crate::ui::widgets::wheel_target(s, &fader_key_w, live_norm, &w) {
+                        let v = value_from_norm(&p_w, next_t as f64);
+                        s.proto.set_node_param(&mut s.client, &nid_w, &p_w.key, v);
+                        s.request_response_if_needed();
+                        true
+                    } else {
+                        false
+                    }
                 })
                 // Rail groove
                 .child(
@@ -1746,7 +1780,9 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                         })
                         .on_submit(move |s: &mut AppState, _tx| {
                             if let Some(k) = s.editing_knob.take() {
-                                if let Ok(v) = k.edit.text.trim().trim_end_matches("dB").trim().parse::<f64>() {
+                                if let Ok(v) = k.edit.text.trim().trim_end_matches("dB").trim().parse::<f64>()
+                                    && v.is_finite()
+                                {
                                     s.proto.set_node_param(&mut s.client, &nid_s, &pk_s, v.clamp(lo, hi));
                                     s.request_response_if_needed();
                                 }
@@ -1754,7 +1790,9 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                         })
                         .on_focus_lost(move |s: &mut AppState, _tx| {
                             if let Some(k) = s.editing_knob.take() {
-                                if let Ok(v) = k.edit.text.trim().trim_end_matches("dB").trim().parse::<f64>() {
+                                if let Ok(v) = k.edit.text.trim().trim_end_matches("dB").trim().parse::<f64>()
+                                    && v.is_finite()
+                                {
                                     s.proto.set_node_param(&mut s.client, &nid_b, &pk_b, v.clamp(lo, hi));
                                     s.request_response_if_needed();
                                 }
@@ -1798,11 +1836,12 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                     let t = txt.trim().to_lowercase();
                     let t = t.trim_end_matches("hz").trim();
 
-                    if let Some(k) = t.strip_suffix('k') {
+                    let parsed = if let Some(k) = t.strip_suffix('k') {
                         k.trim().parse::<f64>().ok().map(|v| v * 1000.0)
                     } else {
                         t.parse::<f64>().ok()
-                    }
+                    };
+                    parsed.filter(|v| v.is_finite())
                 };
                 el().key(format!("{fk}/ed"))
                     .w(48.0)
@@ -2355,11 +2394,7 @@ fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: 
         };
         let val = node.param(&key, if is_dist { 12.0 } else { -24.0 });
         let ny = if is_dist {
-            let norm_drv = if val > 1.0 {
-                (val / 36.0).clamp(0.0, 1.0)
-            } else {
-                val.clamp(0.0, 1.0)
-            };
+            let norm_drv = (val / 36.0).clamp(0.0, 1.0);
             h * (1.0 - (norm_drv as f32) * 0.78 - 0.1)
         } else {
             h * (((-val).clamp(0.0, 60.0) / 60.0) as f32 * 0.78 + 0.1)
@@ -2511,7 +2546,8 @@ fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: 
                         d.data = cx;
                     }
                     Phase::Move => {
-                        let new_hz = x2f(d.data + d.dx).clamp(lo_hz, hi_hz).round();
+                        let hi = hi_hz.max(lo_hz);
+                        let new_hz = x2f(d.data + d.dx).clamp(lo_hz, hi).round();
                         s.proto.set_node_param(&mut s.client, &nid, key, new_hz);
                     }
                     Phase::Up => {}
@@ -2691,6 +2727,10 @@ fn build_signal_analyzer_panel(s: &AppState, node: &GraphNode, theme: &Theme) ->
         let col_w = (plot_w / cols.max(1) as f32).max(2.0);
 
         for (ci, frame) in az.spectrogram_rows.iter().enumerate() {
+            if frame.is_empty() {
+                continue;
+            }
+
             let x = ci as f32 * col_w + col_w * 0.5;
             let bins = frame.len().min(32).max(1);
             let bin_h = sh_h / bins as f32;
@@ -3433,6 +3473,7 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
             } else {
                 p.creator.clone()
             };
+            let pname_del = p.name.clone();
             let mut item_row = row()
                 .key(format!("hp/{}/{}", node.id, p.id))
                 .w_full()
@@ -3503,7 +3544,15 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
                     9.0,
                     false,
                     move |s| {
-                        s.proto.delete_library_resource("plugin", &pid_del);
+                        s.ask_confirm(
+                            tr("tones.deleteLibraryResource"),
+                            tr_args("tones.removeFromYourResourceLibrary", &[("rnameDel", &pname_del)]),
+                            tr("common.delete"),
+                            crate::app_state::ConfirmAction::DeleteLibraryResource(
+                                "plugin".to_string(),
+                                pid_del.clone(),
+                            ),
+                        );
                     },
                 ));
             list = list.child(item_row);
@@ -3750,9 +3799,7 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                                     ..Default::default()
                                 }
                             });
-                            s.blend_editor_name = crate::text_field::TextEdit::new(&draft.name);
-                            s.blend_editor_draft = draft;
-                            s.blend_editor_open = true;
+                            crate::ui::designers::open_blend_editor(s, draft);
                         },
                     )
                 } else {
@@ -3893,7 +3940,7 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                                     apply_blend_val(s, &nid_k, &pk_s, v, &mappings_snap);
                                 },
                                 move |s, typed| {
-                                    let v = if pmax <= 1.0 && typed > 1.0 {
+                                    let v = if pmax <= 1.0 {
                                         (typed / 10.0).clamp(pmin, pmax)
                                     } else {
                                         typed.clamp(pmin, pmax)

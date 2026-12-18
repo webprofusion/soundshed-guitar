@@ -2442,7 +2442,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                         .ext
                         .pending_resource_assign
                         .as_ref()
-                        .is_some_and(|(r, _, _, _)| r == rid)
+                        .is_some_and(|p| p.request_id == rid)
                     {
                         state.ext.pending_resource_assign = None;
                     }
@@ -3816,8 +3816,13 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             } else {
                 item.to_string()
             };
-            state.ext.previewing_community_confirmed = Some((id, title.to_string()));
+            state.ext.previewing_community_confirmed = Some((id.clone(), title.to_string()));
             state.ext.previewing_community_title = title.to_string();
+
+            if let Some((_, scene_id)) = state.ext.preview_play_demo_pending.take_if(|(pid, _)| pid == &id) {
+                state.ext.preview_play_demo_now = Some(scene_id);
+            }
+
             state.set_toast(tr_args("common.previewing3", &[("title", &title)]));
             true
         }
@@ -3850,11 +3855,18 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     .ext
                     .pending_resource_assign
                     .as_ref()
-                    .is_some_and(|(expected, _, _, _)| !expected.is_empty() && expected == req_id);
+                    .is_some_and(|p| !p.request_id.is_empty() && p.request_id == req_id);
 
                 if matched {
-                    if let Some((_, nid, rtype, ridx)) = state.ext.pending_resource_assign.take() {
-                        state.ext.completed_resource_assign = Some((nid, rtype, rid.to_string(), ridx));
+                    if let Some(p) = state.ext.pending_resource_assign.take() {
+                        state.ext.completed_resource_assign = Some(CompletedResourceAssign {
+                            node_id: p.node_id,
+                            resource_type: p.resource_type,
+                            resource_id: rid.to_string(),
+                            resource_index: p.resource_index,
+                            for_cab_match: p.for_cab_match,
+                            preset_id: p.preset_id,
+                        });
                     }
                 }
 
@@ -3885,6 +3897,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             true
         }
         "error" => {
+            state.ext.practice_load_failed = true;
             // Shown as "message: detail", as the WebView's onError does. Any error used to stop
             // the demo display too, though the engine reports the demo's own state separately
             // (previewStopped / previewComplete), so that is left to those.
@@ -5302,6 +5315,8 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                     "items": cached_items,
                 }));
             }
+        } else {
+            state.ext.backing_error = tr("app.anErrorOccurred").to_string();
         }
 
         return true;

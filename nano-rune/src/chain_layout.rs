@@ -152,13 +152,15 @@ fn build_parallel(g: &GraphIndex<'_>, split_id: &str, depth: usize) -> Option<Ch
             edges: Vec::new(),
         };
         let mut edge = Some(first.clone());
+        let mut visited: HashSet<String> = HashSet::new();
+        visited.insert(split_id.to_string());
 
         for _ in 0..200 {
             let Some(cur_edge) = edge else { break };
             branch.edges.push(cur_edge.clone());
             let next_id = cur_edge.to.clone();
 
-            if next_id == join_id || next_id == OUTPUT_NODE_ID {
+            if next_id == join_id || next_id == OUTPUT_NODE_ID || !visited.insert(next_id.clone()) {
                 break;
             }
 

@@ -233,6 +233,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             false,
             |s| {
                 s.tuner_modal_open = false;
+                s.tuner_ref_editing = false;
                 s.client.ext.tuner.intonation.reset_readings();
                 s.client.ext.tuner_cent_history.clear();
                 s.proto.tuner_action("stop", json!({}));
@@ -770,6 +771,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
             s.tuner_modal_open = false;
+            s.tuner_ref_editing = false;
             s.client.ext.tuner.intonation.reset_readings();
             s.client.ext.tuner_cent_history.clear();
             s.proto.tuner_action("stop", json!({}));
@@ -1346,7 +1348,10 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     26.0,
                     13.0,
                     false,
-                    |s| s.metronome_modal_open = false,
+                    |s| {
+                        s.metronome_modal_open = false;
+                        s.metronome_bpm_editing = false;
+                    },
                 )),
         )
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
@@ -1463,7 +1468,10 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| s.metronome_modal_open = false)
+        .on_press(|s: &mut AppState| {
+            s.metronome_modal_open = false;
+            s.metronome_bpm_editing = false;
+        })
         .child(card)
 }
 
@@ -1889,7 +1897,14 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                         24.0,
                                         12.0,
                                         false,
-                                        move |s| s.proto.send("removeAutomationSlot", json!({ "slotId": sid2 })),
+                                        move |s| {
+                                            s.ask_confirm(
+                                                tr("app.deleteAutomationSlot"),
+                                                tr("app.deleteAutomationSlot"),
+                                                tr("common.delete"),
+                                                crate::app_state::ConfirmAction::DeleteMidiSlot(sid2.clone()),
+                                            );
+                                        },
                                     )
                                     .help(tr("app.deleteAutomationSlot")),
                                 );
@@ -2547,6 +2562,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         )
                         .child(
                             col()
+                                .key("midi/pick-scroll")
                                 .w_full()
                                 .grow(1.0)
                                 .min_h(0.0)
@@ -2556,8 +2572,9 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 );
             }
 
-            let scroller = |inner: El| {
+            let scroller = |k: &'static str, inner: El| {
                 col()
+                    .key(k)
                     .w_full()
                     .grow(1.0)
                     .min_h(0.0)
@@ -2566,15 +2583,17 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
             };
 
             if low {
-                scroller(out_col.child(list))
+                scroller("midi/map-scroll-low", out_col.child(list))
             } else {
-                out_col.grow(1.0).min_h(0.0).child(scroller(list))
+                out_col.grow(1.0).min_h(0.0).child(scroller("midi/map-scroll", list))
             }
         }
         1 => {
             let mut list = col().w_full().gap(4.0);
+            let mut key_slot_count = 0usize;
 
             for slot in auto.slots.iter().filter(|sl| sl.preset_id.is_empty()) {
+                key_slot_count += 1;
                 let sid = slot.slot_id.clone();
                 let sid_clr = slot.slot_id.clone();
                 let lbl_clr = slot.label.clone();
@@ -2677,7 +2696,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 list = list.child(krow);
             }
 
-            if auto.slots.is_empty() {
+            if key_slot_count == 0 {
                 list = list.child(
                     el().w_full().py(28.0).center().child(
                         text(tr("app.createAutomationSlotsInMappings"))
@@ -2688,6 +2707,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
             }
 
             col()
+                .key("midi/key-scroll")
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
@@ -4352,7 +4372,12 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                         10.0,
                         false,
                         move |s| {
-                            s.proto.remove_looper_layer(&lid5);
+                            s.ask_confirm(
+                                tr("common.delete"),
+                                tr("layouts.deleteLayer"),
+                                tr("common.delete"),
+                                crate::app_state::ConfirmAction::DeleteLooperLayer(lid5.clone()),
+                            );
                         },
                     ));
                 lrow

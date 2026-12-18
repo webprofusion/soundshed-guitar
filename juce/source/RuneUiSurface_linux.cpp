@@ -3,17 +3,21 @@
 #include "RuneUiSurface.h"
 
 #include <X11/Xlib.h>
+#include <dlfcn.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
+#include <mutex>
 
 namespace
 {
-int trappedError = 0;
+std::mutex errorTrapMutex;
+std::atomic<int> trappedError{0};
 
 int trapError(Display*, XErrorEvent* event)
 {
-    trappedError = event->error_code;
+    trappedError.store(event->error_code, std::memory_order_relaxed);
     return 0;
 }
 
@@ -22,10 +26,10 @@ int trapError(Display*, XErrorEvent* event)
 class ErrorTrap
 {
   public:
-    explicit ErrorTrap(Display* display) : mDisplay(display)
+    explicit ErrorTrap(Display* display) : mLock(errorTrapMutex), mDisplay(display)
     {
         XSync(mDisplay, False);
-        trappedError = 0;
+        trappedError.store(0, std::memory_order_relaxed);
         mPrevious = XSetErrorHandler(trapError);
     }
 
@@ -41,13 +45,36 @@ class ErrorTrap
     [[nodiscard]] bool failed() const
     {
         XSync(mDisplay, False);
-        return trappedError != 0;
+        return trappedError.load(std::memory_order_relaxed) != 0;
     }
 
   private:
+    std::unique_lock<std::mutex> mLock;
     Display* mDisplay;
     XErrorHandler mPrevious = nullptr;
 };
+
+void setEmptyInputShape(Display* display, Window window)
+{
+    using FnCombineRects = void (*)(Display*, Window, int, int, int, XRectangle*, int, int, int);
+    static FnCombineRects fn = []() -> FnCombineRects {
+        void* handle = dlopen("libXext.so.6", RTLD_LAZY | RTLD_LOCAL);
+
+        if (handle == nullptr)
+        {
+            handle = dlopen("libXext.so", RTLD_LAZY | RTLD_LOCAL);
+        }
+
+        return handle != nullptr ? reinterpret_cast<FnCombineRects>(dlsym(handle, "XShapeCombineRectangles")) : nullptr;
+    }();
+
+    if (fn != nullptr)
+    {
+        // ShapeInput = 2, ShapeSet = 0, Unsorted = 0: makes the child window transparent to
+        // pointer hits and XDND drops so JUCE's parent window receives them directly.
+        fn(display, window, 2, 0, 0, nullptr, 0, 0, 0);
+    }
+}
 } // namespace
 
 struct RuneUiSurface::Impl
@@ -80,6 +107,7 @@ RuneUiSurface::RuneUiSurface(void* parent) : mImpl(std::make_unique<Impl>())
 
     if (!trap.failed())
     {
+        setEmptyInputShape(mImpl->display, window);
         mImpl->window = window;
     }
 }

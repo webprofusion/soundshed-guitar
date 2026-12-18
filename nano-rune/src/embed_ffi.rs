@@ -356,13 +356,15 @@ fn decode_mods(bits: u8) -> Mods {
     let ctrl = (bits & 2) != 0;
     let alt = (bits & 4) != 0;
     let win = (bits & 8) != 0;
+    // On Windows/Linux, AltGr arrives as Ctrl+Alt; never treat it as a Cmd/Ctrl shortcut.
+    let alt_gr = cfg!(not(target_os = "macos")) && ctrl && alt;
     Mods {
         shift,
         ctrl,
         alt,
         logo: win,
-        // The modifier of most shortcuts: Command on macOS, Ctrl elsewhere.
-        cmd: win || (ctrl && cfg!(not(target_os = "macos"))),
+        // The modifier of most shortcuts: Command on macOS, Ctrl elsewhere (excluding AltGr).
+        cmd: win || (ctrl && !alt_gr && cfg!(not(target_os = "macos"))),
     }
 }
 
@@ -383,24 +385,33 @@ pub unsafe extern "C" fn rune_ui_wheel(
         let inst = unsafe { &mut *inst };
         let (x, y) = to_view_pt(inst, phys_x, phys_y);
         let scale_pt = 48.0_f32;
+        let is_smooth = (mods_bits & 0x10) != 0;
+        let mods = decode_mods(mods_bits);
+        // Only fold horizontal wheel into ticks when Shift is held, so horizontal trackpad swipes
+        // do not turn vertical knobs.
+        let ticks = if dy_notches != 0.0 {
+            Some(dy_notches)
+        } else if mods.shift && dx_notches != 0.0 {
+            Some(dx_notches)
+        } else {
+            None
+        };
         let ev = WheelEvent::new(dx_notches * scale_pt, dy_notches * scale_pt)
             .at(x, y)
-            .mods(decode_mods(mods_bits))
-            .notch(true)
-            .ticks(Some(if dy_notches.abs() >= dx_notches.abs() {
-                dy_notches
-            } else {
-                dx_notches
-            }));
+            .mods(mods)
+            .notch(!is_smooth)
+            .ticks(ticks);
         inst.host.runtime_mut().wheel_event(ev);
     }));
 }
 
 fn map_vk_to_key(vk: u32, mods: Mods, is_key_up: bool) -> Option<Key> {
     // With Option alone a Mac key types a character, which comes through `rune_ui_char`.
+    // On Windows/Linux, Ctrl+Alt is AltGr and also types a character via `rune_ui_char`.
     let mac = cfg!(target_os = "macos");
-    let shortcut = mods.ctrl || (mac && mods.cmd);
-    let allow_printable = is_key_up || shortcut || (mods.alt && !mac);
+    let alt_gr = !mac && mods.ctrl && mods.alt;
+    let shortcut = (!alt_gr && mods.ctrl) || (mac && mods.cmd);
+    let allow_printable = is_key_up || shortcut || (!alt_gr && mods.alt && !mac);
 
     match vk {
         0x08 => Some(Key::Backspace),
@@ -417,7 +428,7 @@ fn map_vk_to_key(vk: u32, mods: Mods, is_key_up: bool) -> Option<Key> {
         0x28 => Some(Key::Down),
         0x2E => Some(Key::Delete),
         // Function keys F1..F12 (needed for F2 scene/node rename & Automation Key Learn)
-        0x70..=0x7B => Some(Key::Text(format!("F{}", vk - 0x6F))),
+        0x70..=0x7B => Some(Key::Function((vk - 0x6F) as u8)),
         // Numpad +/- for zoom shortcuts when Ctrl is held
         0x6B if shortcut => Some(Key::Text("+".to_string())),
         0x6D if shortcut => Some(Key::Text("-".to_string())),
@@ -490,10 +501,10 @@ pub unsafe extern "C" fn rune_ui_takes_key(inst: *mut RuneUiInstance, vk: u32, m
 
         match key {
             Some(key) => u8::from(takes_key(&inst.host.runtime().state, &KeyEvent { key, mods })),
-            None => 1,
+            None => 0,
         }
     }))
-    .unwrap_or(1)
+    .unwrap_or(0)
 }
 
 #[unsafe(no_mangle)]
@@ -528,8 +539,16 @@ pub unsafe extern "C" fn rune_ui_char(inst: *mut RuneUiInstance, utf16_unit: u32
 
         if let Some(c) = ch {
             let mut mods = decode_mods(mods_bits);
-            // Option went into choosing the character.
-            mods.alt &= cfg!(not(target_os = "macos"));
+
+            // Option on macOS and AltGr (Ctrl+Alt) on Windows/Linux went into choosing the character.
+            if cfg!(target_os = "macos") {
+                mods.alt = false;
+            } else if mods.ctrl && mods.alt {
+                mods.ctrl = false;
+                mods.alt = false;
+                mods.cmd = false;
+            }
+
             let ev = KeyEvent {
                 key: Key::Text(c.to_string()),
                 mods,

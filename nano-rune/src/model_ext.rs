@@ -126,7 +126,7 @@ impl PresetFolder {
 }
 
 // ── Multi-Rig Mixer ────────────────────────────────────────────────────────────
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct MixerSlotState {
     pub preset_id: String,
     pub mix: f64,
@@ -134,6 +134,39 @@ pub struct MixerSlotState {
     pub muted: bool,
     pub solo: bool,
     pub input_source: String, // "all" | "left" | "right"
+}
+
+impl Default for MixerSlotState {
+    fn default() -> Self {
+        Self {
+            preset_id: String::new(),
+            mix: 1.0,
+            pan: 0.0,
+            muted: false,
+            solo: false,
+            input_source: "all".to_string(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct PendingResourceAssign {
+    pub request_id: String,
+    pub node_id: String,
+    pub resource_type: String,
+    pub resource_index: i32,
+    pub for_cab_match: bool,
+    pub preset_id: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct CompletedResourceAssign {
+    pub node_id: String,
+    pub resource_type: String,
+    pub resource_id: String,
+    pub resource_index: i32,
+    pub for_cab_match: bool,
+    pub preset_id: String,
 }
 
 #[derive(Clone, Debug)]
@@ -2288,10 +2321,16 @@ pub struct ExtendedState {
     /// Ids sent for import; when one lands the preset's slots are reloaded.
     pub missing_importing: HashSet<String>,
     pub missing_reload_pending: bool,
-    /// Resource-picker TONE3000 import: (request_id, node_id, resource_type, resource_index).
-    pub pending_resource_assign: Option<(String, String, String, i32)>,
-    /// Populated once `resourceImported` arrives for `pending_resource_assign`: (node_id, rtype, rid, ridx).
-    pub completed_resource_assign: Option<(String, String, String, i32)>,
+    /// Resource-picker TONE3000 import pending completion.
+    pub pending_resource_assign: Option<PendingResourceAssign>,
+    /// Populated once `resourceImported` arrives for `pending_resource_assign`.
+    pub completed_resource_assign: Option<CompletedResourceAssign>,
+    /// Deferred Community Preset Details demo play: `(item_id, scene_id)` waiting for `presetArchivePreviewed`.
+    pub preview_play_demo_pending: Option<(String, String)>,
+    /// Consumed by `AppState` once `presetArchivePreviewed` confirms the preview loaded.
+    pub preview_play_demo_now: Option<String>,
+    /// Set when the engine reports an error while loading a Practice Tool audio file.
+    pub practice_load_failed: bool,
     pub backing_tracks: Vec<BackingTrackVideo>,
     pub backing_favorites: Vec<BackingTrackVideo>,
     pub backing_loading: bool,
@@ -2475,6 +2514,9 @@ impl Default for ExtendedState {
             missing_reload_pending: false,
             pending_resource_assign: None,
             completed_resource_assign: None,
+            preview_play_demo_pending: None,
+            preview_play_demo_now: None,
+            practice_load_failed: false,
             backing_tracks: Vec::new(),
             backing_favorites: Vec::new(),
             backing_loading: false,

@@ -331,13 +331,7 @@ impl Theme {
     }
 
     pub fn on_accent(&self) -> Color {
-        let white_contrast = 1.05 / (luminance(self.accent_fill()) + 0.05);
-
-        if white_contrast >= 4.5 {
-            Color::WHITE
-        } else {
-            argb(0xFF16161C)
-        }
+        contrast_ink(self.accent_fill())
     }
 
     pub fn accent_tint(&self) -> Color {
@@ -370,6 +364,17 @@ impl Theme {
 }
 
 /// Applies a `ControlBox` (vertical fill/gradient, border, radius, ring, drop shadow, inset lines) to a Rune `El`.
+/// Contrasting foreground ink (white or dark charcoal) chosen from background luminance.
+pub fn contrast_ink(bg: Color) -> Color {
+    let white_contrast = 1.05 / (luminance(bg) + 0.05);
+
+    if white_contrast >= 4.5 {
+        Color::WHITE
+    } else {
+        argb(0xFF16161C)
+    }
+}
+
 pub fn apply_control_box(mut node: El, b: &ControlBox, radius_override: Option<f32>) -> El {
     let r = radius_override.unwrap_or(b.radius).max(0.0);
 

@@ -472,8 +472,9 @@ void PluginController::HandleMatchSimpleCabToIrRequest(const nlohmann::json& pay
     ResourceRef ref;
     ref.resourceType = "ir";
     ref.resourceId = StringField(payload, "resourceId");
+    ref.filePath = StringField(payload, "filePath");
 
-    if (ref.resourceId.empty())
+    if (ref.resourceId.empty() && ref.filePath.empty())
     {
         fail(Tr("engine.noIrChosen"));
         return;

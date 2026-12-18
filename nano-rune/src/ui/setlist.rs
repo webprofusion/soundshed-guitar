@@ -373,7 +373,13 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         } else {
             4
         };
-        let mut grid = col().w_full().grow(1.0).min_h(0.0).gap(10.0);
+        let mut grid = col()
+            .key("sl/fxpads-scroll")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .gap(10.0)
+            .scroll(ScrollSpec::default());
 
         for row_i in 0..((pad_count + cols - 1) / cols) {
             let mut r = row().w_full().grow(1.0).min_h(116.0).gap(10.0);
@@ -553,9 +559,15 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             let et_c = etype.clone();
             let nm_c = nname.clone();
             let pid_c = active_pid.clone();
-            let assigned_here = saved_for_preset
-                .and_then(|l| l.iter().find(|a| a.pad_index == selected_assign_pad))
-                .is_some_and(|a| a.node_id == *nid);
+            let assigned_here = if let Some(list) = saved_for_preset {
+                list.iter()
+                    .find(|a| a.pad_index == selected_assign_pad)
+                    .is_some_and(|a| a.node_id == *nid)
+            } else {
+                toggleable_nodes
+                    .get(selected_assign_pad)
+                    .is_some_and(|(auto_nid, _, _, _)| auto_nid == nid)
+            };
             node_chips = node_chips.child(skinned_button(
                 &format!("sl/fxassign/{selected_assign_pad}/{nid}"),
                 theme,

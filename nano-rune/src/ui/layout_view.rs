@@ -5,13 +5,14 @@
 
 #![allow(dead_code)]
 
-use crate::app_config;
 use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args};
 use crate::layouts::{EffectLayout, LayoutControl, LayoutControlShadow, LayoutImageStrip, compute_layout_scale};
 use crate::model::*;
 use crate::theme::{Theme, argb, set_alpha};
-use crate::ui::widgets::{ButtonLook, icon_el, param_knob_sized, skinned_button, toggle_switch, with_midi_learn};
+use crate::ui::widgets::{
+    ButtonLook, icon_el, param_knob_sized, skinned_button, toggle_switch, wheel_target, with_midi_learn,
+};
 use rune::{Color, Cursor, Drag, El, Phase, PixelsWrap, SurfaceFit, Tx, col, el, row, text};
 use std::f32::consts::PI;
 
@@ -41,6 +42,10 @@ pub fn parse_css_color(raw: &str) -> Option<Color> {
     }
 
     if let Some(hex) = s.strip_prefix('#') {
+        if !hex.is_ascii() {
+            return None;
+        }
+
         if hex.len() == 3 {
             let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
             let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
@@ -829,20 +834,18 @@ fn build_layout_control_inner(
                 .or_else(|| layout.switch_image.as_ref().map(|sw| &sw.toggle));
 
             let sw_el = if let Some(ti) = toggle_img {
-                let tw = (ctrl
+                let raw_w = ctrl
                     .style
                     .toggle_width
                     .or_else(|| layout.switch_image.as_ref().and_then(|sw| sw.width))
-                    .unwrap_or(36.0)
-                    * scale)
-                    .max(18.0);
-                let th = (ctrl
+                    .unwrap_or(36.0);
+                let raw_h = ctrl
                     .style
                     .toggle_height
                     .or_else(|| layout.switch_image.as_ref().and_then(|sw| sw.height))
-                    .unwrap_or(tw * ti.aspect.unwrap_or(1.0))
-                    * scale)
-                    .max(14.0);
+                    .unwrap_or(raw_w * ti.aspect.unwrap_or(1.0));
+                let tw = (raw_w * scale).max(18.0);
+                let th = (raw_h * scale).max(14.0);
 
                 if let Some(strip) = &ti.strip {
                     let frame = if on { strip.frames.saturating_sub(1) } else { 0 };
@@ -1043,8 +1046,12 @@ fn build_layout_control_inner(
                 (ctrl.height.unwrap_or(18.0) * scale).max(14.0)
             };
 
+            let sl_key = format!("cl-sl/{}/{idx}", param.key);
+            let nid_w = node.id.clone();
+            let p_wheel = param.clone();
+            let sl_key_w = sl_key.clone();
             let mut sl_el = el()
-                .key(format!("cl-sl/{}/{idx}", param.key))
+                .key(sl_key)
                 .role("slider")
                 .focusable(true)
                 .size(sw, sh)
@@ -1074,6 +1081,25 @@ fn build_layout_control_inner(
                         s.request_response_if_needed();
                     }
                     Phase::Up => {}
+                })
+                .on_wheel(move |s: &mut AppState, wheel, _tx| {
+                    let live_norm = s
+                        .client
+                        .active_preset
+                        .as_ref()
+                        .and_then(|p| p.graph.find_node(&nid_w))
+                        .and_then(|n| n.params.get(&p_wheel.key).copied())
+                        .map(|v| norm_from_value(&p_wheel, v) as f32)
+                        .unwrap_or(norm);
+
+                    if let Some(next) = wheel_target(s, &sl_key_w, live_norm, &wheel) {
+                        let v = value_from_norm(&p_wheel, next as f64);
+                        s.proto.set_node_param(&mut s.client, &nid_w, &p_wheel.key, v);
+                        s.request_response_if_needed();
+                        true
+                    } else {
+                        false
+                    }
                 });
 
             let mut drew_custom_sl = false;
@@ -1255,9 +1281,11 @@ fn build_layout_control_inner(
                 let nid_w = node.id.clone();
                 let p_drag = param.clone();
                 let p_wheel = param.clone();
+                let k_key = format!("cl-k/{}/{idx}", param.key);
+                let k_key_w = k_key.clone();
                 let interactive_dial = with_midi_learn(
                     dial_art
-                        .key(format!("cl-k/{}/{idx}", param.key))
+                        .key(k_key)
                         .role("slider")
                         .focusable(true)
                         .cursor(Cursor::ResizeNs)
@@ -1291,24 +1319,17 @@ fn build_layout_control_inner(
                             Phase::Up => {}
                         })
                         .on_wheel(move |s: &mut AppState, wheel, _tx| {
-                            if !s.client.ext.setting_bool(
-                                app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS,
-                                app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT,
-                            ) {
-                                return false;
-                            }
+                            let live_norm = s
+                                .client
+                                .active_preset
+                                .as_ref()
+                                .and_then(|p| p.graph.find_node(&nid_w))
+                                .and_then(|n| n.params.get(&p_wheel.key).copied())
+                                .map(|v| norm_from_value(&p_wheel, v) as f32)
+                                .unwrap_or(norm);
 
-                            let step = if wheel.mods.shift { 0.005 } else { 0.03 };
-                            let delta = if wheel.dy > 0.0 {
-                                step
-                            } else if wheel.dy < 0.0 {
-                                -step
-                            } else {
-                                0.0
-                            };
-
-                            if delta != 0.0 {
-                                let v = value_from_norm(&p_wheel, (norm + delta).clamp(0.0, 1.0) as f64);
+                            if let Some(next) = wheel_target(s, &k_key_w, live_norm, &wheel) {
+                                let v = value_from_norm(&p_wheel, next as f64);
                                 s.proto.set_node_param(&mut s.client, &nid_w, &p_wheel.key, v);
                                 s.request_response_if_needed();
                                 true

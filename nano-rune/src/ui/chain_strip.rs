@@ -280,14 +280,21 @@ pub(super) fn build_strip(s: &AppState, theme: &Theme, icons: bool) -> Strip {
         .pb(BOTTOM_PAD)
         .child(strip);
     let stage = if overflows {
-        row().scroll_x().child(if s.chain_wrap {
+        row().key("chain-strip/scroll-x").scroll_x().child(if s.chain_wrap {
             // One parallel block wider than the stage: the lines scroll both ways.
-            col().h_full().scroll(ScrollSpec::default()).child(centred)
+            col()
+                .key("chain-strip/scroll-xy")
+                .h_full()
+                .scroll(ScrollSpec::default())
+                .child(centred)
         } else {
             centred.h_full()
         })
     } else {
-        col().scroll(ScrollSpec::default()).child(centred.w_full())
+        col()
+            .key("chain-strip/scroll-y")
+            .scroll(ScrollSpec::default())
+            .child(centred.w_full())
     };
     let stage = stage
         .w_full()

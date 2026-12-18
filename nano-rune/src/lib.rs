@@ -75,7 +75,7 @@ pub fn poll_app(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
 fn chord_char(ev: &KeyEvent) -> Option<char> {
     match &ev.key {
         Key::Command(c) => Some(c.to_ascii_lowercase()),
-        Key::Text(t) if ev.mods.ctrl || ev.mods.cmd => {
+        Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && !ev.mods.alt => {
             let mut it = t.chars();
 
             match (it.next(), it.next()) {
@@ -113,12 +113,10 @@ pub fn takes_key(s: &AppState, ev: &KeyEvent) -> bool {
     let typing = s.text_focused || s.has_active_text_input();
 
     if let Some(c) = chord_char(ev) {
-        // Rune's own shortcuts (`on_key_app`) and a text field's editing chords.
-        return typing
-            || matches!(
-                c,
-                'k' | 'o' | ',' | 's' | 'z' | 'y' | '=' | '+' | '-' | '0' | 'a' | 'c' | 'v' | 'x'
-            );
+        // Rune's own shortcuts (`on_key_app`) and text-field editing chords only while an input
+        // actually has keyboard focus — never swallow host shortcuts (Cmd+Q, Cmd+W, Cmd+H, Cmd+`).
+        return matches!(c, 'k' | 'o' | ',' | 's' | 'z' | 'y' | '=' | '+' | '-' | '0')
+            || (s.text_focused && matches!(c, 'a' | 'c' | 'v' | 'x'));
     }
 
     let space = matches!(&ev.key, Key::Text(t) if t == " ") && !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd;
@@ -181,6 +179,10 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Down => {
                 if let Some(dd) = &mut s.dropdown {
                     dd.move_highlight(1);
+
+                    if let Some(idx) = dd.highlighted {
+                        tx.scroll_into_view(&format!("dd/{}/{idx}", dd.key));
+                    }
                 }
 
                 return true;
@@ -188,6 +190,10 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Up => {
                 if let Some(dd) = &mut s.dropdown {
                     dd.move_highlight(-1);
+
+                    if let Some(idx) = dd.highlighted {
+                        tx.scroll_into_view(&format!("dd/{}/{idx}", dd.key));
+                    }
                 }
 
                 return true;
@@ -195,6 +201,10 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Home => {
                 if let Some(dd) = &mut s.dropdown {
                     dd.jump_first();
+
+                    if let Some(idx) = dd.highlighted {
+                        tx.scroll_into_view(&format!("dd/{}/{idx}", dd.key));
+                    }
                 }
 
                 return true;
@@ -202,6 +212,10 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             Key::End => {
                 if let Some(dd) = &mut s.dropdown {
                     dd.jump_last();
+
+                    if let Some(idx) = dd.highlighted {
+                        tx.scroll_into_view(&format!("dd/{}/{idx}", dd.key));
+                    }
                 }
 
                 return true;
@@ -229,7 +243,11 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
                     if ch.is_alphanumeric() {
                         if let Some(dd) = &mut s.dropdown {
-                            dd.jump_typeahead(ch);
+                            if dd.jump_typeahead(ch) {
+                                if let Some(idx) = dd.highlighted {
+                                    tx.scroll_into_view(&format!("dd/{}/{idx}", dd.key));
+                                }
+                            }
                         }
 
                         return true;
@@ -700,13 +718,19 @@ mod key_tests {
             mods: Mods::default(),
         };
 
-        // The menu's shortcuts go to the host; Rune's own and the editing chords stay.
+        // The menu's shortcuts go to the host; Rune's own shortcuts stay.
         for c in ["q", "h", "w", "`", "m"] {
             assert!(!takes_key(&s, &chord(c)), "{c}");
         }
 
-        for c in ["k", "o", "s", "z", "c", "v", "0"] {
+        for c in ["k", "o", "s", "z", "0"] {
             assert!(takes_key(&s, &chord(c)), "{c}");
+        }
+
+        // Text-editing chords (a, c, v, x) stay only while a text input is focused, and host
+        // window/app shortcuts (Cmd+Q/W/H/M/`) still pass through even with modals or inputs open.
+        for c in ["a", "c", "v", "x"] {
+            assert!(!takes_key(&s, &chord(c)), "{c}");
         }
 
         assert!(takes_key(&s, &ev(Key::Escape, false)));
@@ -715,13 +739,29 @@ mod key_tests {
         assert!(!takes_key(&s, &space));
         s.text_focused = true;
         assert!(takes_key(&s, &space));
-        assert!(takes_key(&s, &chord("q")));
+        assert!(takes_key(&s, &chord("c")));
+        assert!(takes_key(&s, &chord("v")));
+        assert!(!takes_key(&s, &chord("q")));
         s.text_focused = false;
+        s.save_preset_modal_open = true;
+        assert!(!takes_key(&s, &chord("q")));
+        s.save_preset_modal_open = false;
         s.metronome_modal_open = true;
         assert!(takes_key(&s, &space));
         s.metronome_modal_open = false;
         s.client.ext.environment.standalone = true;
         assert!(takes_key(&s, &space));
+
+        // AltGr (Ctrl+Alt) must never be treated as a Ctrl/Cmd shortcut chord.
+        let alt_gr_q = KeyEvent {
+            key: Key::Text("q".into()),
+            mods: Mods {
+                ctrl: true,
+                alt: true,
+                ..Mods::default()
+            },
+        };
+        assert!(chord_char(&alt_gr_q).is_none());
     }
 
     #[test]

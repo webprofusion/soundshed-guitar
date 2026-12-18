@@ -832,16 +832,20 @@ impl ProtocolClient {
                 state.ext.t3k_preview_active = false;
                 state.ext.t3k_preview_node_id.clear();
                 state.ext.t3k_preview_name.clear();
-
-                // Any non-preview preset load ends an active community preview banner/restore state.
-                if !state.active_preset_id.starts_with("preview-") {
-                    state.ext.previewing_community_item_id.clear();
-                    state.ext.previewing_community_title.clear();
-                    state.ext.previewing_community_confirmed = None;
-                    state.ext.prior_preset_before_preview.clear();
-                }
-
                 state.ext.dsp_perf.input_raw_peak_10s = -120.0;
+            }
+
+            // Any non-preview preset load ends an active community preview banner/restore state.
+            let is_preview_preset = state.active_preset_id.starts_with("preview-")
+                || m.get("isPreview").and_then(|v| v.as_bool()).unwrap_or(false);
+
+            if !is_preview_preset {
+                state.ext.previewing_community_item_id.clear();
+                state.ext.previewing_community_title.clear();
+                state.ext.previewing_community_confirmed = None;
+                state.ext.prior_preset_before_preview.clear();
+                state.ext.preview_play_demo_pending = None;
+                state.ext.preview_play_demo_now = None;
             }
 
             if let Some(sc) = m.get("sceneId").and_then(|v| v.as_str()) {

@@ -476,6 +476,12 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
 
                 let open = !s.bpm_popover_open;
                 s.close_all_popovers();
+
+                if open {
+                    let cur_bpm = s.client.ext.metronome.bpm.clamp(20.0, 300.0);
+                    s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{cur_bpm:.1}"));
+                }
+
                 s.bpm_popover_open = open;
             });
         b = apply_control_box(b, &disp.face.box_, Some(disp.face.box_.radius.min(12.0)));
@@ -497,6 +503,12 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
 
             let open = !s.bpm_popover_open;
             s.close_all_popovers();
+
+            if open {
+                let cur_bpm = s.client.ext.metronome.bpm.clamp(20.0, 300.0);
+                s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{cur_bpm:.1}"));
+            }
+
             s.bpm_popover_open = open;
         })
     };
@@ -997,7 +1009,9 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                                 .w_full()
                                 .on_edit(|s: &mut AppState| &mut s.metronome_bpm_edit)
                                 .on_submit(|s: &mut AppState, _tx| {
-                                    if let Ok(v) = s.metronome_bpm_edit.text.trim().parse::<f64>() {
+                                    if let Ok(v) = s.metronome_bpm_edit.text.trim().parse::<f64>()
+                                        && v.is_finite()
+                                    {
                                         s.proto.set_metronome_bpm(&mut s.client, v.clamp(20.0, 300.0));
                                     }
                                 }),
@@ -1015,7 +1029,9 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                     10.0,
                     s.metronome_bpm_edit.text.trim().is_empty(),
                     |s| {
-                        if let Ok(v) = s.metronome_bpm_edit.text.trim().parse::<f64>() {
+                        if let Ok(v) = s.metronome_bpm_edit.text.trim().parse::<f64>()
+                            && v.is_finite()
+                        {
                             s.proto.set_metronome_bpm(&mut s.client, v.clamp(20.0, 300.0));
                         }
                     },
@@ -1337,7 +1353,7 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let (dx, dy) = anchored_popover_pos(
         s,
         "anchor/demo-more",
-        220.0,
+        s.fit_w(280.0),
         130.0,
         true,
         300.0,
@@ -2308,6 +2324,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         }
 
         col()
+            .key("pc/scroll-mr")
             .w_full()
             .grow(1.0)
             .min_h(0.0)
@@ -2592,7 +2609,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             .filter(|p| p.source != "factory")
             .map(|p| p.id.clone())
             .collect();
-        let mut export_row = row().w_full().gap(5.0).center_y();
+        let mut export_row = row().w_full().gap(5.0).center_y().flex_wrap();
 
         if !export_folder_name.is_empty() && !export_folder_ids.is_empty() {
             let ids = export_folder_ids.clone();
@@ -2626,22 +2643,27 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             move |s| s.proto.export_preset_archive(&all_user_ids, tr("app.allUserPresets")),
         ));
 
-        let scroller = |inner: El| {
+        let scroller = |k: &'static str, inner: El| {
             col()
+                .key(k)
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
                 .child(inner)
         };
-        let folders = col().min_h(0.0).gap(6.0).child(scroller(folder_tree)).child(export_row);
+        let folders = col()
+            .min_h(0.0)
+            .gap(6.0)
+            .child(scroller("pc/scroll-folders", folder_tree))
+            .child(export_row);
         let presets = col()
             .grow(1.0)
             .min_w(0.0)
             .min_h(0.0)
             .gap(8.0)
             .child(new_folder_bar)
-            .child(scroller(list));
+            .child(scroller("pc/scroll-presets", list));
 
         // A phone held upright has the folders over the list, a few of them in view.
         if narrow {
@@ -2681,7 +2703,10 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .color(theme.modal_text())
                 .grow(1.0)
                 .min_w(0.0)
-                .on_edit(|s: &mut AppState| &mut s.preset_search),
+                .on_edit(|s: &mut AppState| {
+                    s.preset_chooser_page = 0;
+                    &mut s.preset_search
+                }),
         );
 
     let card_w = s.fit_w((s.viewport[0] - 80.0).clamp(560.0, 760.0));

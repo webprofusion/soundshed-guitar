@@ -407,8 +407,8 @@ struct RuneUiEditor::Impl
     std::unique_ptr<RuneUiSurface> surface;
     /// The scale Rune was last given, to notice a move to a screen with another one.
     float placedScale = 0.0f;
-    /// The button a press began with: at its release JUCE no longer says.
-    uint8_t pressedButton = 0;
+    /// Bitmask of currently pressed Rune buttons (bits 0..4) so multi-button chords release cleanly.
+    uint8_t pressedButtonsMask = 0;
     uint32_t shownCursor = 0;
     /// Keys Rune was told are down, as JUCE key codes, so it can be told when they come up.
     std::vector<int> keysDown;
@@ -925,17 +925,34 @@ struct RuneUiEditor::Impl
 
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN: {
-            // Always allow Windows system shortcuts (Alt+F4, Alt+Space, Alt+Tab) to behave natively.
-            if (msg == WM_SYSKEYDOWN && (wParam == VK_F4 || wParam == VK_SPACE || wParam == VK_TAB))
+            // Always allow Windows system shortcuts (Alt+F4, Alt+Space, Alt+Tab) and IME composition
+            // keys (VK_PROCESSKEY) to behave natively via DefWindowProcW.
+            if ((msg == WM_SYSKEYDOWN && (wParam == VK_F4 || wParam == VK_SPACE || wParam == VK_TAB)) ||
+                wParam == VK_PROCESSKEY)
             {
                 return DefWindowProcW(hwnd, msg, wParam, lParam);
+            }
+
+            const uint8_t mods = currentWin32Mods();
+            const uint32_t vk = static_cast<uint32_t>(wParam);
+
+            // Ask Rune whether it wants this key so DAW transport Space and host shortcuts pass through.
+            if (self->api.takesKey != nullptr)
+            {
+                const uint32_t typed =
+                    (vk == VK_SPACE) ? static_cast<uint32_t>(' ') : (MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) & 0xFFFFu);
+
+                if (self->api.takesKey(self->runeInst, vk, mods, typed) == 0)
+                {
+                    return DefWindowProcW(hwnd, msg, wParam, lParam);
+                }
             }
 
             const uint8_t repeat = (lParam & (1 << 30)) != 0 ? 1 : 0;
 
             if (self->api.key)
             {
-                self->api.key(self->runeInst, static_cast<uint32_t>(wParam), currentWin32Mods(), 1, repeat);
+                self->api.key(self->runeInst, vk, mods, 1, repeat);
             }
 
             if (self->owner)
@@ -1035,19 +1052,31 @@ struct RuneUiEditor::Impl
         return DefWindowProcW(hwnd, msg, wParam, lParam);
     }
 
+    static HINSTANCE moduleInstance()
+    {
+        HMODULE hMod = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&Impl::wndProc), &hMod);
+        return hMod != nullptr ? hMod : GetModuleHandleW(nullptr);
+    }
+
     static ATOM ensureWindowClass()
     {
         static ATOM atom = 0;
 
         if (atom == 0)
         {
+            const HINSTANCE hInst = moduleInstance();
+            wchar_t className[64]{};
+            _snwprintf_s(className, _countof(className), _TRUNCATE, L"SoundshedRuneChildHost_%p",
+                         static_cast<const void*>(hInst));
             WNDCLASSEXW wc{};
             wc.cbSize = sizeof(wc);
             wc.style = CS_OWNDC | CS_DBLCLKS;
             wc.lpfnWndProc = &Impl::wndProc;
-            wc.hInstance = GetModuleHandleW(nullptr);
+            wc.hInstance = hInst;
             wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-            wc.lpszClassName = L"SoundshedRuneChildHost";
+            wc.lpszClassName = className;
             atom = RegisterClassExW(&wc);
         }
 
@@ -1260,11 +1289,12 @@ void RuneUiEditor::createChildWindow()
     const auto area = pixelArea(*this, *mPeer);
 
 #if JUCE_WINDOWS
-    Impl::ensureWindowClass();
+    const ATOM cls = Impl::ensureWindowClass();
+    const HINSTANCE hInst = Impl::moduleInstance();
     auto* parentHwnd = static_cast<HWND>(mPeer->getNativeHandle());
     mImpl->childHwnd = CreateWindowExW(
-        0, L"SoundshedRuneChildHost", L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, area.getX(),
-        area.getY(), area.getWidth(), area.getHeight(), parentHwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+        0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, area.getX(),
+        area.getY(), area.getWidth(), area.getHeight(), parentHwnd, nullptr, hInst, nullptr);
 
     if (mImpl->childHwnd == nullptr)
     {
@@ -1274,7 +1304,7 @@ void RuneUiEditor::createChildWindow()
 
     SetWindowLongPtrW(mImpl->childHwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(mImpl.get()));
     DragAcceptFiles(mImpl->childHwnd, TRUE);
-    startRune(mImpl->childHwnd, GetModuleHandleW(nullptr), area.getWidth(), area.getHeight());
+    startRune(mImpl->childHwnd, hInst, area.getWidth(), area.getHeight());
 #else
     mImpl->surface = std::make_unique<RuneUiSurface>(mPeer->getNativeHandle());
 
@@ -1470,12 +1500,72 @@ void RuneUiEditor::movePointer(const juce::MouseEvent& e)
 
 void RuneUiEditor::pressPointer(const juce::MouseEvent& e, bool down)
 {
-    if (mImpl->runeInst != nullptr && mImpl->api.pointerButton != nullptr)
+    if (mImpl->runeInst == nullptr || mImpl->api.pointerButton == nullptr)
     {
-        const auto at = e.position * mImpl->placedScale;
-        mImpl->api.pointerButton(mImpl->runeInst, at.x, at.y, mImpl->pressedButton, down ? 1 : 0);
-        requestFrame();
+        return;
     }
+
+    const auto at = e.position * mImpl->placedScale;
+    uint8_t curMask = 0;
+
+    if (e.mods.isLeftButtonDown())
+    {
+        curMask |= static_cast<uint8_t>(1u << (e.mods.isPopupMenu() ? 1u : 0u));
+    }
+
+    if (e.mods.isRightButtonDown())
+    {
+        curMask |= static_cast<uint8_t>(1u << 1u);
+    }
+
+    if (e.mods.isMiddleButtonDown())
+    {
+        curMask |= static_cast<uint8_t>(1u << 2u);
+    }
+
+    if (down)
+    {
+        uint8_t newlyPressed = static_cast<uint8_t>(curMask & ~mImpl->pressedButtonsMask);
+
+        if (newlyPressed == 0)
+        {
+            newlyPressed = static_cast<uint8_t>(1u << runeButton(e.mods));
+        }
+
+        mImpl->pressedButtonsMask |= newlyPressed;
+
+        for (uint8_t b = 0; b < 5; ++b)
+        {
+            if ((newlyPressed & (1u << b)) != 0)
+            {
+                mImpl->api.pointerButton(mImpl->runeInst, at.x, at.y, b, 1);
+            }
+        }
+    }
+    else
+    {
+        // JUCE reports remaining held buttons on mouseUp; fall back to releasing all tracked
+        // buttons if curMask matches pressedButtonsMask (single-button release where mods still has it).
+        uint8_t released = static_cast<uint8_t>(mImpl->pressedButtonsMask & ~curMask);
+
+        if (released == 0)
+        {
+            released = mImpl->pressedButtonsMask != 0 ? mImpl->pressedButtonsMask
+                                                      : static_cast<uint8_t>(1u << runeButton(e.mods));
+        }
+
+        mImpl->pressedButtonsMask = static_cast<uint8_t>(mImpl->pressedButtonsMask & ~released);
+
+        for (uint8_t b = 0; b < 5; ++b)
+        {
+            if ((released & (1u << b)) != 0)
+            {
+                mImpl->api.pointerButton(mImpl->runeInst, at.x, at.y, b, 0);
+            }
+        }
+    }
+
+    requestFrame();
 }
 
 void RuneUiEditor::mouseMove(const juce::MouseEvent& e)
@@ -1491,7 +1581,6 @@ void RuneUiEditor::mouseDrag(const juce::MouseEvent& e)
 void RuneUiEditor::mouseDown(const juce::MouseEvent& e)
 {
     grabKeyboardFocus();
-    mImpl->pressedButton = runeButton(e.mods);
     pressPointer(e, true);
 }
 
@@ -1524,7 +1613,8 @@ void RuneUiEditor::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWh
     const float notches = 256.0f / 50.0f;
     #endif
     const auto at = e.position * mImpl->placedScale;
-    mImpl->api.wheel(mImpl->runeInst, at.x, at.y, wheel.deltaX * notches, wheel.deltaY * notches, runeMods(e.mods));
+    const uint8_t mods = static_cast<uint8_t>(runeMods(e.mods) | (wheel.isSmooth ? 0x10u : 0u));
+    mImpl->api.wheel(mImpl->runeInst, at.x, at.y, wheel.deltaX * notches, wheel.deltaY * notches, mods);
     requestFrame();
 }
 
@@ -1598,6 +1688,13 @@ void RuneUiEditor::focusGained(FocusChangeType)
 
 void RuneUiEditor::focusLost(FocusChangeType)
 {
+    mImpl->pressedButtonsMask = 0;
+
+    if (mImpl->runeInst != nullptr && mImpl->api.pointerCancel != nullptr)
+    {
+        mImpl->api.pointerCancel(mImpl->runeInst);
+    }
+
     mImpl->releaseKeys(true);
     setRuneFocus(false);
 }
