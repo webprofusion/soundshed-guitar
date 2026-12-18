@@ -530,6 +530,7 @@ where
     let thumb_x = (fill_w - thumb_d * 0.5).clamp(0.0, (width - thumb_d).max(0.0));
     let on_drag_cb = on_change.clone();
     let on_wheel_cb = on_change;
+    let wheel_key = key.to_string();
 
     el().key(key)
         .role("slider")
@@ -583,19 +584,37 @@ where
             }
             Phase::Up => {}
         })
-        .on_wheel(move |s: &mut AppState, wheel, _tx| {
-            if !s.client.ext.setting_bool(app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS, app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT) {
-                return false;
-            }
-            let step = if wheel.mods.shift { 0.005 } else { 0.01 };
-            let delta = if wheel.dy > 0.0 { step } else if wheel.dy < 0.0 { -step } else { 0.0 };
-            if delta != 0.0 {
-                on_wheel_cb(s, (n + delta).clamp(0.0, 1.0));
+        .on_wheel(move |s: &mut AppState, wheel, _tx| match wheel_target(s, &wheel_key, n, &wheel) {
+            Some(next) => {
+                on_wheel_cb(s, next);
                 true
-            } else {
-                false
             }
+            None => false,
         })
+}
+
+/// Where the mouse wheel takes the control keyed `key`, showing `shown` (0..1): 1 % a notch, 0.5 %
+/// with Shift, or None when it should scroll the page instead. A free-spinning wheel or trackpad
+/// moves it by how far it scrolled, a notch per 48 points, and with Shift (which turns scrolling
+/// sideways) still by the vertical scroll. Steps that come in quick succession, before the control
+/// shows the last value, add to that value, not to the one shown.
+fn wheel_target(s: &mut AppState, key: &str, shown: f32, wheel: &rune::WheelEvent) -> Option<f32> {
+    if !s.client.ext.setting_bool(app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS, app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT) {
+        return None;
+    }
+    let notches = wheel.ticks.unwrap_or_else(|| wheel.unrouted_dy.unwrap_or(wheel.dy) / 48.0).clamp(-10.0, 10.0);
+    if notches == 0.0 {
+        return None;
+    }
+    let step = if wheel.mods.shift { 0.005 } else { 0.01 };
+    let now = std::time::Instant::now();
+    let base = match &s.wheel_turn {
+        Some((k, was_shown, sent, at)) if k == key && *was_shown == shown && now.duration_since(*at).as_secs_f32() < 0.5 => *sent,
+        _ => shown,
+    };
+    let next = (base + step * notches).clamp(0.0, 1.0);
+    s.wheel_turn = Some((key.to_string(), shown, next, now));
+    Some(next)
 }
 
 /// Interactive skinned rotary knob (vertical drag + double-click reset + wheel + keyboard stepping).
@@ -733,6 +752,7 @@ fn rotary_knob_core(
 
     let on_drag_cb = on_change.clone();
     let on_wheel_cb = on_change.clone();
+    let wheel_key = key.to_string();
     let on_step_cb = on_change.clone();
     let on_key_cb = on_change;
     let key_for_enter = key.to_string();
@@ -765,20 +785,14 @@ fn rotary_knob_core(
                 Phase::Up => {}
             }
         })
-        .on_wheel(move |s: &mut AppState, wheel, _tx| {
-            if !s.client.ext.setting_bool(app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS, app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT) {
-                return false;
-            }
-            let step = if wheel.mods.shift { 0.005 } else { 0.01 };
-            let delta = if wheel.dy > 0.0 { step } else if wheel.dy < 0.0 { -step } else { 0.0 };
-            if delta != 0.0 {
+        .on_wheel(move |s: &mut AppState, wheel, _tx| match wheel_target(s, &wheel_key, norm, &wheel) {
+            Some(next) => {
                 s.knob_nudge = true;
-                on_wheel_cb(s, (norm + delta).clamp(0.0, 1.0));
+                on_wheel_cb(s, next);
                 s.knob_nudge = false;
                 true
-            } else {
-                false
             }
+            None => false,
         })
         .on_step(move |s: &mut AppState, steps, _tx| {
             let step_sz = if steps.abs() >= 10 { 0.01 } else { 0.02 };

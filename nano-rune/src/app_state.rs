@@ -289,6 +289,9 @@ pub struct AppState {
     pub text_focused: bool,
     /// Set while a knob's wheel or arrow-key nudge runs, so a stepped parameter moves a whole step.
     pub knob_nudge: bool,
+    /// The control the mouse wheel last turned, as (key, value shown, value sent, when): wheel
+    /// steps that come before the control shows the last one add to it (`ui::widgets::wheel_target`).
+    pub wheel_turn: Option<(String, f32, f32, std::time::Instant)>,
     /// What the engine was last asked about Scale Guide listening, as (enabled, chroma).
     pub scale_guide_listen_sent: Option<(bool, bool)>,
 
@@ -802,6 +805,7 @@ impl AppState {
             last_automation_key: None,
             text_focused: false,
             knob_nudge: false,
+            wheel_turn: None,
             scale_guide_listen_sent: None,
             page: Page::Chain,
             viewport: [1280.0, 820.0],
