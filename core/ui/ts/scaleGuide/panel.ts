@@ -35,6 +35,7 @@ import { bindSetupMenu, instrumentLabel, showSetupChoices } from "./setupMenu.js
 import { loadSettings, MAX_CAPO, saveSettings, viewRequest, type ProgressionRequest } from "./state.js";
 import type { ScaleGuideCatalog, ScaleGuideLabels, ScaleGuideMode, ScaleGuideSettings, ScaleGuideView } from "./types.js";
 import { tr, trHtml } from "../i18n.js";
+import { topOpenModal } from "../modalEscape.js";
 
 const FALLBACK_KEYS = ["C", "C♯/D♭", "D", "D♯/E♭", "E", "F", "F♯/G♭", "G", "G♯/A♭", "A", "A♯/B♭", "B"];
 const INSTRUMENT_GROUPS: ReadonlyArray<[string, string]> = [
@@ -324,11 +325,14 @@ function bindEvents(root: HTMLElement): void {
     }
   });
 
-  // The arrow keys step a progression, unless a field has them.
+  // The arrow keys step a progression, unless a field or a dialog over the page has them.
   document.addEventListener("keydown", (event) => {
     const target = event.target as HTMLElement | null;
 
     if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || !view?.progression || draft) {
+      return;
+    }
+    if (event.defaultPrevented || topOpenModal()) {
       return;
     }
 
