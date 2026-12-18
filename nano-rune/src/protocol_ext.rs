@@ -1543,6 +1543,14 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                         sg.arpeggio_string_choices = sc.iter().filter_map(|x| x.as_i64().map(|n| n as i32)).collect();
                     }
                 }
+                // A view with no progression or no shapes (another mode) leaves no strip or chord box.
+                if !view.get("progression").is_some_and(|v| v.is_object()) {
+                    sg.progression_chords.clear();
+                    sg.progression_step = 0;
+                }
+                if !view.get("shapes").and_then(|v| v.as_array()).is_some_and(|a| !a.is_empty()) {
+                    sg.current_chord_frets.clear();
+                }
                 if let Some(prog) = view.get("progression").and_then(|v| v.as_object()) {
                     if let Some(chords) = prog.get("chords").and_then(|v| v.as_array()) {
                         sg.progression_chords = chords

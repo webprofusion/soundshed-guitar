@@ -1166,37 +1166,52 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         .child(fretboard);
 
     // Mini Chord Box Diagram (shown when `sg.current_chord_frets` is populated in Chord / Progression mode)
-    let chord_box_el = if !sg.current_chord_frets.is_empty() {
+    let chord_box_el = if sg.current_chord_frets.len() >= 2 {
+        // As the web UI's chordBox.ts: low string on the left (right for a left-handed player), from
+        // the nut (above the capo) when the shape fits in the box, else from its lowest fret, x for
+        // a muted string and o for an open one (at or below the capo).
+        let frets = &sg.current_chord_frets;
+        let nstr = frets.len();
+        let capo = sg.capo.max(0);
+        let fretted: Vec<i32> = frets.iter().copied().filter(|&f| f > capo).collect();
+        let highest = fretted.iter().copied().max().unwrap_or(capo + 1);
+        let base_f = if highest - capo <= 4 { capo + 1 } else { fretted.iter().copied().min().unwrap_or(capo + 1) };
+        let rows = (highest - base_f + 1).max(4);
         let cb_w = 104.0_f32;
         let cb_h = 92.0_f32;
-        let nstr = sg.current_chord_frets.len().clamp(4, 6);
-        let min_f = sg.current_chord_frets.iter().copied().filter(|&f| f > 0).min().unwrap_or(1);
-        let base_f = if min_f > 3 { min_f } else { 1 };
         let mut csh = Shape::new().view_box(cb_w, cb_h);
         let x0 = 16.0_f32;
         let y0 = 18.0_f32;
         let gw = cb_w - 28.0;
         let gh = cb_h - 28.0;
-        let sx = gw / (nstr - 1).max(1) as f32;
-        let fy = gh / 4.0;
+        let sx = gw / (nstr - 1) as f32;
+        let fy = gh / rows as f32;
+        let at_nut = base_f == capo + 1;
+        let string_x = |si: usize| x0 + (if sg.left_handed { nstr - 1 - si } else { si }) as f32 * sx;
         for si in 0..nstr {
-            let x = x0 + si as f32 * sx;
+            let x = string_x(si);
             csh = csh.line([x, y0], [x, y0 + gh], 1.0, LineCap::Butt, set_alpha(theme.text(), 0.4));
         }
-        for fi in 0..=4 {
+        for fi in 0..=rows {
             let y = y0 + fi as f32 * fy;
-            csh = csh.line([x0, y], [x0 + gw, y], if fi == 0 && base_f == 1 { 3.0 } else { 1.0 }, LineCap::Butt, set_alpha(theme.text(), if fi == 0 && base_f == 1 { 0.8 } else { 0.3 }));
+            let nut = fi == 0 && at_nut;
+            csh = csh.line([x0, y], [x0 + gw, y], if nut { 3.0 } else { 1.0 }, LineCap::Butt, set_alpha(theme.text(), if nut { 0.8 } else { 0.3 }));
         }
-        for (si, &fr) in sg.current_chord_frets.iter().take(nstr).enumerate() {
-            let x = x0 + si as f32 * sx;
-            if fr > 0 {
-                let rel = (fr - base_f).clamp(0, 3);
-                let y = y0 + (rel as f32 + 0.5) * fy;
-                csh = fill_circle(csh, [x, y], 5.0, theme.accent());
-            } else if fr == 0 {
+        for (si, &fr) in frets.iter().enumerate() {
+            let x = string_x(si);
+            if fr < 0 {
+                let (c, r) = ([x, y0 - 8.0], 3.0_f32);
+                let col = set_alpha(theme.text(), 0.7);
+                csh = csh.line([c[0] - r, c[1] - r], [c[0] + r, c[1] + r], 1.4, LineCap::Round, col);
+                csh = csh.line([c[0] - r, c[1] + r], [c[0] + r, c[1] - r], 1.4, LineCap::Round, col);
+            } else if fr <= capo {
                 csh = fill_circle(csh, [x, y0 - 8.0], 3.5, theme.info_col());
+            } else {
+                let y = y0 + ((fr - base_f) as f32 + 0.5) * fy;
+                csh = fill_circle(csh, [x, y], (fy * 0.4).min(5.0), theme.accent());
             }
         }
+        let base_f = if at_nut { 1 } else { base_f };
         col()
             .padding(6.0)
             .gap(2.0)
@@ -1488,10 +1503,12 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                     .child(skinned_button("sg/cp-add-chord", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some(tr("jam.append")), None, 24.0, 9.5, false, move |s| {
                         let d = degrees.get(s.sg_custom_deg_idx).copied().unwrap_or("I");
                         let q = quals.get(s.sg_custom_qual_idx).copied().unwrap_or("");
-                        let token = if q == "m" || q == "m7" || q == "dim" {
-                            format!("{}{}", d.to_lowercase(), if q == "m" { "" } else { &q[1..] })
-                        } else {
-                            format!("{d}{q}")
+                        // As the web UI's romanToken writes them: "vi", "ii7", "vii°".
+                        let token = match q {
+                            "m" => d.to_lowercase(),
+                            "m7" => format!("{}7", d.to_lowercase()),
+                            "dim" => format!("{}°", d.to_lowercase()),
+                            _ => format!("{d}{q}"),
                         };
                         let cur = s.sg_custom_prog_chords.text.trim().to_string();
                         let next = if cur.is_empty() { token } else { format!("{cur}, {token}") };
