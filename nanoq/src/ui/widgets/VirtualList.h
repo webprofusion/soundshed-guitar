@@ -90,6 +90,8 @@ class VirtualList final : public el::list
     void StartAt(float scrolled)
     {
         mStartAt = scrolled;
+        // Where it is until drawn: rebuilt again before a layout, the next list starts here too.
+        mScrolled = scrolled;
     }
 
     /// Brings the rows from `top` to `bottom` (pixels down the list) into view at its first
