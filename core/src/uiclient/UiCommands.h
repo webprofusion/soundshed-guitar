@@ -100,8 +100,9 @@ class UiCommands
     /// The folder the preset list shows (a real one, or __all__, __favorites__, __recents__).
     void SelectPresetFolder(const std::string& folderId);
     // ── Setlists, edited by the engine; each is answered by setlists and setlistCursorChanged ──
-    /// A new setlist (with a bank number, or -1 for none); it becomes the active one.
-    void CreateSetlist(const std::string& name, int bank = -1);
+    /// A new setlist (with a bank number, or -1 for none); it becomes the active one. With `id`, it
+    /// is made under that id (one already taken gets the engine's own), so the UI can tell it apart.
+    void CreateSetlist(const std::string& name, int bank = -1, const std::string& id = {});
     /// A setlist's name and bank (-1 for none); an empty id is the active setlist.
     void UpdateSetlist(const std::string& setlistId, const std::string& name, int bank);
     void DeleteSetlist(const std::string& setlistId);

@@ -116,11 +116,12 @@ Ptr Shell::BuildPadsView()
 
 void Shell::AddSetlistBank()
 {
-    // Bank N, the next free number; it opens in its editor once the engine has made it.
+    // Bank N, the next free number; it opens in its editor once the engine has made it. Asked
+    // for by its id: one the engine refused never comes, and the bank stepped to next is not it.
     const int bank = NextSetlistBank(mState.setlists);
-    const auto* current = ActiveSetlist(mState);
-    mPadsEditAfterCreate = current != nullptr ? current->id : std::string();
-    mSession.Commands().CreateSetlist(Tr("common.bank", {{"bank", bank}}), bank);
+    const auto id = guitarfx::uiclient::layout_edit::NewId("setlist");
+    mPadsEditAfterCreate = id;
+    mSession.Commands().CreateSetlist(Tr("common.bank", {{"bank", bank}}), bank, id);
 }
 
 Ptr Shell::BuildSetlistBankStrip(bool compact)
@@ -128,7 +129,7 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
     const Setlist* setlist = ActiveSetlist(mState);
 
     // A bank just added opens in its editor once the engine has made it.
-    if (mPadsEditAfterCreate && setlist != nullptr && setlist->id != *mPadsEditAfterCreate)
+    if (mPadsEditAfterCreate && setlist != nullptr && setlist->id == *mPadsEditAfterCreate)
     {
         mPadsEditAfterCreate.reset();
         mPadsEditingId = setlist->id;

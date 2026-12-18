@@ -1839,7 +1839,7 @@ class Shell
     std::shared_ptr<el::basic_input_box> mFolderNameBox; // its New Folder Name, kept across rebuilds
     Ptr mFolderNameElement;
     std::string mPadsEditingId;                        // the setlist the pads' bank editor is open on
-    std::optional<std::string> mPadsEditAfterCreate;   // Add bank: edit the new one, not this one, once made
+    std::optional<std::string> mPadsEditAfterCreate;   // Add bank: the new one's id, edited once made
     std::shared_ptr<el::basic_input_box> mPadsNameBox; // the bank editor's name, kept across rebuilds
     Ptr mPadsNameElement;
     guitarfx::uiclient::EffectPadDraft mPadsDraft; // the Effects mode's assignment panel: pad, type, node

@@ -269,9 +269,16 @@ void UiCommands::SelectPresetFolder(const std::string& folderId)
     mClient.Send("selectPresetFolder", {{"folderId", state.activePresetFolderId}});
 }
 
-void UiCommands::CreateSetlist(const std::string& name, int bank)
+void UiCommands::CreateSetlist(const std::string& name, int bank, const std::string& id)
 {
-    mClient.Send("createSetlist", {{"name", name}, {"bank", bank >= 0 ? nlohmann::json(bank) : nlohmann::json()}});
+    nlohmann::json payload{{"name", name}, {"bank", bank >= 0 ? nlohmann::json(bank) : nlohmann::json()}};
+
+    if (!id.empty())
+    {
+        payload["id"] = id;
+    }
+
+    mClient.Send("createSetlist", std::move(payload));
 }
 
 void UiCommands::UpdateSetlist(const std::string& setlistId, const std::string& name, int bank)
