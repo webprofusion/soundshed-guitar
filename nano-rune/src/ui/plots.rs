@@ -626,7 +626,8 @@ fn build_eq_response_card(
                             .and_then(|p| p.graph.find_node(&nid_w))
                             .map(|n| n.param(&qk, q_val))
                             .unwrap_or(q_val);
-                        let next = ((cur * step).clamp(q_bounds.0, q_bounds.1) * 10.0).round() / 10.0;
+                        // To 0.01: at 0.1 a step from 0.4 (to 0.448 or 0.357) rounds back to 0.4.
+                        let next = ((cur * step).clamp(q_bounds.0, q_bounds.1) * 100.0).round() / 100.0;
                         s.proto.set_node_param(&mut s.client, &nid_w, &qk, next);
                         s.request_response_if_needed();
                         true
