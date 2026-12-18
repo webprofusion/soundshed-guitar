@@ -1293,7 +1293,7 @@ void RuneUiEditor::createChildWindow()
     const HINSTANCE hInst = Impl::moduleInstance();
     auto* parentHwnd = static_cast<HWND>(mPeer->getNativeHandle());
     mImpl->childHwnd = CreateWindowExW(
-        0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, area.getX(),
+        0, MAKEINTRESOURCEW(cls), L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, area.getX(),
         area.getY(), area.getWidth(), area.getHeight(), parentHwnd, nullptr, hInst, nullptr);
 
     if (mImpl->childHwnd == nullptr)

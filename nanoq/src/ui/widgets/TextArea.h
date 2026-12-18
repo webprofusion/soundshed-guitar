@@ -40,7 +40,7 @@ class TextArea : public el::basic_text_box
             const auto m = get_font().metrics();
             cnv.add_rect(ctx.bounds);
             cnv.clip();
-            cnv.text_align(artist::canvas::left | artist::canvas::baseline);
+            cnv.text_align(cycfi::artist::canvas::left | cycfi::artist::canvas::baseline);
             cnv.font(get_font());
             cnv.fill_style(el::get_theme().inactive_font_color);
             cnv.fill_text(mPlaceholder, {ctx.bounds.left, ctx.bounds.top + m.ascent});
