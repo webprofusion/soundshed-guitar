@@ -94,6 +94,7 @@ pub enum ConfirmAction {
     LoadLooperProject(String),
     DeleteLooperProject(String),
     DeleteCommunityItem(String),
+    UninstallCommunityPack(String, String), // (id, title)
     DeleteBlend(String),
     DeleteComposite(String),
     DeleteLayout(String, String, String), // (effect_type, layout_id, blend_id)
@@ -453,35 +454,48 @@ pub struct AppState {
     pub tones_t3k_search: TextEdit,
     pub tones_t3k_category: String,
     pub tones_t3k_sort: String,
-    pub tones_lib_source: String, // "all"|"library"|"favorites"
-    pub tones_lib_kind: String,   // "all"|"nam"|"ir"
+    pub tones_lib_source: String, // "all"|"library"|"favorites"|"all_folders"|"folder:<path>"
+    pub tones_lib_kind: String,   // "all"|"nam"|"ir"|"cat:<category>"
+    pub tones_lib_favorites_only: bool,
+    pub tones_lib_source_filter: String, // "any"|"built-in"|"tone3000"|"imported"|"local"
+    pub tones_lib_creator_filter: String,
     pub tones_lib_search: TextEdit,
     /// The tag the Models & IRs bulk bar adds to or removes from the selected rows.
     pub tones_lib_bulk_tag: TextEdit,
     pub tones_lib_arch: String, // "any"|"A1"|"A2"
-    pub tones_lib_sort: String, // "name"|"modified"|"size"
+    pub tones_lib_sort: String, // "name"|"modified"|"size"|"creator"|"in_use"
     pub tones_lib_page: usize,
     pub tones_lib_selected: std::collections::HashSet<String>,
     pub tones_presets_page: usize,
     pub preset_chooser_page: usize,
     /// The chooser's multi-select tag chip filters (empty = any tag; AND semantics).
     pub preset_chooser_tags: std::collections::HashSet<String>,
-    pub resource_picker_tab: usize, // 0=Library, 1=Folders/Index, 2=TONE3000
+    pub resource_picker_tab: usize, // 0=Library (consolidated with Folders rail), 1=TONE3000
     pub resource_picker_index_sig: String,
     pub ir_drawer_search: TextEdit,
+    pub rp_source: String, // "all"|"library"|"favorites"|"all_folders"|"folder:<path>"
+    pub rp_browse_dir: String,
+    pub rp_places_open: bool,
     pub rp_favorites_only: bool,
     pub rp_tag_filter: String,
+    pub rp_creator_filter: String,
+    pub rp_source_filter: String, // "any"|"built-in"|"tone3000"|"imported"|"local"
+    pub rp_status_filter: String, // "all"|"in_use"|"unused"|"not_found"
     pub rp_sort: String,
     pub rp_arch_filter: String,
     pub rp_index_limit: usize,
     pub rp_folder_filter: String,
+    pub rp_expanded_id: Option<String>,
+    pub rp_pack_open: std::collections::HashMap<String, bool>,
     pub rp_editing_meta_id: Option<String>,
     pub rp_edit_name: TextEdit,
     pub rp_edit_tags: TextEdit,
-    pub rp_t3k_mode: usize, // 0=Search, 1=Favourites
+    pub rp_edit_category: TextEdit,
+    pub rp_t3k_mode: usize, // 0=Browse, 1=Favourites
     pub rp_t3k_category: String,
     pub rp_t3k_sort: String,
     pub rp_t3k_expanded_tone_id: Option<String>,
+    pub rp_t3k_detail_tab: usize, // 0=Models, 1=Details
     pub rp_t3k_sig: String,
 
     // Jam panel state
@@ -962,6 +976,9 @@ impl AppState {
             tones_t3k_sort: "popular".to_string(),
             tones_lib_source: "all".to_string(),
             tones_lib_kind: "all".to_string(),
+            tones_lib_favorites_only: false,
+            tones_lib_source_filter: "any".to_string(),
+            tones_lib_creator_filter: String::new(),
             tones_lib_search: TextEdit::new(""),
             tones_lib_bulk_tag: TextEdit::new(""),
             tones_lib_arch: "any".to_string(),
@@ -974,19 +991,29 @@ impl AppState {
             resource_picker_tab: 0,
             resource_picker_index_sig: String::new(),
             ir_drawer_search: TextEdit::new(""),
+            rp_source: "all".to_string(),
+            rp_browse_dir: String::new(),
+            rp_places_open: false,
             rp_favorites_only: false,
             rp_tag_filter: String::new(),
+            rp_creator_filter: String::new(),
+            rp_source_filter: "any".to_string(),
+            rp_status_filter: "all".to_string(),
             rp_sort: "name".to_string(),
             rp_arch_filter: "any".to_string(),
             rp_index_limit: 120,
             rp_folder_filter: String::new(),
+            rp_expanded_id: None,
+            rp_pack_open: std::collections::HashMap::new(),
             rp_editing_meta_id: None,
             rp_edit_name: TextEdit::new(""),
             rp_edit_tags: TextEdit::new(""),
+            rp_edit_category: TextEdit::new(""),
             rp_t3k_mode: 0,
             rp_t3k_category: "all".to_string(),
             rp_t3k_sort: "popular".to_string(),
             rp_t3k_expanded_tone_id: None,
+            rp_t3k_detail_tab: 0,
             rp_t3k_sig: String::new(),
             jam_section: 2, // Default to Scale Guide (interactive fretboard ready immediately)
             jam_backing_search: TextEdit::new(""),
@@ -1842,6 +1869,26 @@ impl AppState {
             }
             ConfirmAction::DeleteCommunityItem(id) => {
                 self.proto.ts_delete_item(&self.client, &id);
+            }
+            ConfirmAction::UninstallCommunityPack(id, title) => {
+                self.proto
+                    .send("deleteInstalledPresetArchive", serde_json::json!({ "id": id }));
+                let archive = self
+                    .client
+                    .ext
+                    .app_settings
+                    .get(crate::app_config::TONE_SHARING_INSTALLED_PACKS)
+                    .and_then(|v| v.as_array())
+                    .and_then(|a| {
+                        a.iter()
+                            .find(|e| e.get("id").and_then(|x| x.as_str()) == Some(id.as_str()))
+                    })
+                    .and_then(|e| e.get("archivePath").and_then(|x| x.as_str()))
+                    .unwrap_or("")
+                    .to_string();
+                self.proto.delete_imported_tone_sharing_pack(&archive);
+                self.client
+                    .set_toast(tr_args("tones.uninstalling", &[("titleUn", &title)]));
             }
             ConfirmAction::DeleteBlend(id) => {
                 self.proto.delete_blend_definition(&id);
@@ -3608,16 +3655,31 @@ impl AppState {
                     ("all", "", "notIn")
                 };
                 let tags = crate::ui::tones::library_query_tags(self);
+
+                let index_kind = match self.tones_lib_kind.as_str() {
+                    "nam" | "ir" => self.tones_lib_kind.as_str(),
+                    "cat:cab" | "cat:reverb" => "ir",
+                    k if k.starts_with("cat:") => "nam",
+                    _ => "all",
+                };
+
+                let index_sort = match self.tones_lib_sort.as_str() {
+                    "modified" | "newest" => "modified",
+                    "size" => "size",
+                    _ => "name",
+                };
+
                 let sig = format!(
-                    "tlib|{}|{}|{}|{}|{}|{}|{}|{}",
+                    "tlib|{}|{}|{}|{}|{}|{}|{}|{}|{}",
                     scope,
                     folder_path,
                     library_filter,
-                    self.tones_lib_kind,
-                    self.tones_lib_sort,
+                    index_kind,
+                    index_sort,
                     self.tones_lib_search.text.trim(),
                     tags.join(","),
                     self.tones_lib_arch,
+                    self.tones_lib_favorites_only,
                 );
 
                 if sig != self.client.ext.local_index.last_query_sig {
@@ -3628,10 +3690,10 @@ impl AppState {
                         scope,
                         folder_path,
                         self.tones_lib_search.text.trim(),
-                        &self.tones_lib_kind,
+                        index_kind,
                         library_filter,
-                        false,
-                        &self.tones_lib_sort,
+                        self.tones_lib_favorites_only,
+                        index_sort,
                         &tags,
                         0,
                         200,
@@ -3640,55 +3702,67 @@ impl AppState {
             }
         }
 
-        // 2. Resource Picker modal (All Folders / Index tab & TONE3000 tab)
+        // 2. Resource Picker modal (0 = consolidated Library + Folders rail, 1 = TONE3000)
         if let Some(rp) = self.resource_picker.clone() {
-            if self.resource_picker_tab == 1 {
-                let lim = self.rp_index_limit.max(120);
-                let src = if self.rp_folder_filter.is_empty() {
-                    "all"
-                } else {
-                    "folder"
-                };
+            if self.resource_picker_tab == 0 {
+                let needs_index =
+                    self.rp_source == "all" || self.rp_source == "all_folders" || self.rp_source.starts_with("folder:");
 
-                let sort = match self.rp_sort.as_str() {
-                    "newest" => "modified",
-                    _ => "name",
-                };
-
-                let sig = format!(
-                    "rp|{}|{}|{}|{}|{}|{}|{}",
-                    rp.resource_type,
-                    self.resource_search.text.trim(),
-                    self.rp_folder_filter,
-                    self.rp_favorites_only,
-                    sort,
-                    self.rp_tag_filter,
-                    lim
-                );
-
-                if sig != self.resource_picker_index_sig {
-                    self.resource_picker_index_sig = sig;
-                    self.client.ext.local_index.last_query_sig.clear();
-                    let tags: Vec<String> = if self.rp_tag_filter.is_empty() {
-                        Vec::new()
+                if needs_index {
+                    let lim = self.rp_index_limit.max(120);
+                    let (src, folder) = if let Some(fp) = self.rp_source.strip_prefix("folder:") {
+                        let active_dir = if !self.rp_browse_dir.is_empty() {
+                            self.rp_browse_dir.as_str()
+                        } else {
+                            fp
+                        };
+                        ("folder", active_dir)
                     } else {
-                        vec![self.rp_tag_filter.clone()]
+                        ("all", "")
                     };
-                    self.proto.query_local_index(
-                        &mut self.client,
-                        src,
-                        &self.rp_folder_filter,
+
+                    let sort = match self.rp_sort.as_str() {
+                        "newest" | "modified" => "modified",
+                        "size" => "size",
+                        _ => "name",
+                    };
+
+                    let sig = format!(
+                        "rp|{}|{}|{}|{}|{}|{}|{}|{}",
+                        rp.resource_type,
+                        self.rp_source,
+                        folder,
                         self.resource_search.text.trim(),
-                        &rp.resource_type,
-                        "",
                         self.rp_favorites_only,
                         sort,
-                        &tags,
-                        0,
-                        lim,
+                        self.rp_tag_filter,
+                        lim
                     );
+
+                    if sig != self.resource_picker_index_sig {
+                        self.resource_picker_index_sig = sig;
+                        self.client.ext.local_index.last_query_sig.clear();
+                        let tags: Vec<String> = if self.rp_tag_filter.is_empty() {
+                            Vec::new()
+                        } else {
+                            vec![self.rp_tag_filter.clone()]
+                        };
+                        self.proto.query_local_index(
+                            &mut self.client,
+                            src,
+                            folder,
+                            self.resource_search.text.trim(),
+                            &rp.resource_type,
+                            &self.rp_arch_filter,
+                            self.rp_favorites_only,
+                            sort,
+                            &tags,
+                            0,
+                            lim,
+                        );
+                    }
                 }
-            } else if self.resource_picker_tab == 2 {
+            } else if self.resource_picker_tab == 1 {
                 let mode = if self.rp_t3k_mode == 1 { "favorites" } else { "search" };
                 let q = self.resource_search.text.trim().to_string();
                 let cat = if self.rp_t3k_category.is_empty() {

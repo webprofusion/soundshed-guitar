@@ -455,6 +455,7 @@ pub struct ResourcePickerState {
     pub search: String,
     pub category: String,
     pub original_resource_id: String,
+    pub original_file_path: String,
 }
 
 #[derive(Clone, Debug)]

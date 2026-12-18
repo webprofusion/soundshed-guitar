@@ -111,10 +111,14 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
     let inv_b = node.param("slotBPolarity", node.param("invertB", 0.0)) >= 0.5;
     let offset_ms = node.param("slotBOffset", node.param("delayMs", 0.0));
 
-    let ir_a = node.resource_at(0).map(|r| r.resource_id.clone()).unwrap_or_default();
-    let ir_b = node.resource_at(1).map(|r| r.resource_id.clone()).unwrap_or_default();
-    let has_a = !ir_a.is_empty();
-    let has_b = !ir_b.is_empty();
+    let ir_a_ref = node.resource_at(0);
+    let ir_b_ref = node.resource_at(1);
+    let ir_a = ir_a_ref.map(|r| r.resource_id.clone()).unwrap_or_default();
+    let ir_a_path = ir_a_ref.map(|r| r.file_path.clone()).unwrap_or_default();
+    let ir_b = ir_b_ref.map(|r| r.resource_id.clone()).unwrap_or_default();
+    let ir_b_path = ir_b_ref.map(|r| r.file_path.clone()).unwrap_or_default();
+    let has_a = !ir_a.is_empty() || !ir_a_path.is_empty();
+    let has_b = !ir_b.is_empty() || !ir_b_path.is_empty();
     let ir_list: Vec<&LibraryResource> = s
         .client
         .resources
@@ -149,27 +153,15 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                            label: &str,
                            share: String,
                            res_id: String,
+                           file_path: String,
                            inverted: bool,
                            inv_key: &'static str,
                            lvl_key: &'static str,
                            pan_key: &'static str,
                            rad_key: &'static str,
                            prox_key: &'static str| {
-        let name = if res_id.is_empty() {
-            tr("customEffects.chooseAnIr").to_string()
-        } else {
-            s.client
-                .find_library_resource("ir", &res_id)
-                .map(|r| r.name.clone())
-                .unwrap_or_else(|| res_id.clone())
-        };
-        let nid_pick = node.id.clone();
-        let nid_clr = node.id.clone();
+        let has_slot = !res_id.is_empty() || !file_path.is_empty();
         let nid_inv = node.id.clone();
-        let nid_br = node.id.clone();
-        let nid_prev = node.id.clone();
-        let nid_next = node.id.clone();
-        let cur_id = res_id.clone();
         let cur_pos = ir_list.iter().position(|r| r.id == res_id);
         let prev_ir = if !ir_list.is_empty() {
             let i = cur_pos
@@ -194,7 +186,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                 if u.is_empty() {
                     None
                 } else if u.starts_with("http://") || u.starts_with("https://") {
-                    s.assets.remote_image(u, 128.0)
+                    s.assets.remote_image(u, 256.0)
                 } else {
                     s.assets.image(u)
                 }
@@ -210,7 +202,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             .fill(theme.surface())
             .border(
                 1.0,
-                if !res_id.is_empty() {
+                if has_slot {
                     set_alpha(theme.accent(), 0.4)
                 } else {
                     theme.border()
@@ -241,48 +233,6 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             .child(spacer())
             .child(
                 skinned_button(
-                    &format!("ir/prev/{}/{idx}", node.id),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-chevron-left"),
-                    None,
-                    Some(22.0),
-                    22.0,
-                    10.0,
-                    prev_ir.is_none(),
-                    move |s| {
-                        if let Some(id) = &prev_ir {
-                            s.proto.set_node_resource(&mut s.client, &nid_prev, "ir", id, idx);
-                            s.request_response_if_needed();
-                        }
-                    },
-                )
-                .help(tr("customEffects.previousIrInLibrary")),
-            )
-            .child(
-                skinned_button(
-                    &format!("ir/next/{}/{idx}", node.id),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-chevron-right"),
-                    None,
-                    Some(22.0),
-                    22.0,
-                    10.0,
-                    next_ir.is_none(),
-                    move |s| {
-                        if let Some(id) = &next_ir {
-                            s.proto.set_node_resource(&mut s.client, &nid_next, "ir", id, idx);
-                            s.request_response_if_needed();
-                        }
-                    },
-                )
-                .help(tr("customEffects.nextIrInLibrary")),
-            )
-            .child(
-                skinned_button(
                     &format!("ir/inv/{}/{idx}", node.id),
                     theme,
                     &s.assets,
@@ -292,7 +242,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                     Some(26.0),
                     24.0,
                     12.0,
-                    res_id.is_empty(),
+                    !has_slot,
                     move |s| {
                         s.proto
                             .set_node_param(&mut s.client, &nid_inv, inv_key, if inverted { 0.0 } else { 1.0 });
@@ -302,83 +252,19 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                 .help(tr("customEffects.invertSlotPolarity180Phase")),
             );
 
-        let picker_row = row()
-            .w_full()
-            .gap(4.0)
-            .center_y()
-            .child(
-                row()
-                    .key(format!("ir/pick/{}/{idx}", node.id))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(28.0)
-                    .px(8.0)
-                    .gap(6.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(theme.input())
-                    .border(1.0, theme.border())
-                    .hover_border(theme.accent())
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| {
-                        s.close_all_popovers();
-                        s.resource_search = crate::text_field::TextEdit::new("");
-                        s.resource_picker = Some(ResourcePickerState {
-                            node_id: nid_pick.clone(),
-                            resource_type: "ir".to_string(),
-                            resource_index: idx,
-                            search: String::new(),
-                            category: "all".to_string(),
-                            original_resource_id: cur_id.clone(),
-                        });
-                    })
-                    .child(
-                        text(name)
-                            .font(theme.ui_font(11.0, 500.0))
-                            .color(theme.text())
-                            .truncate()
-                            .grow(1.0)
-                            .min_w(0.0),
-                    )
-                    .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted())),
-            )
-            .child(
-                skinned_button(
-                    &format!("ir/br/{}/{idx}", node.id),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Soft,
-                    Some("ui-folder"),
-                    None,
-                    Some(26.0),
-                    28.0,
-                    12.0,
-                    false,
-                    move |s| {
-                        s.proto.browse_node_resource(&nid_br, "ir", idx);
-                    },
-                )
-                .help(tr("customEffects.browseLocalIrFile")),
-            )
-            .child(
-                skinned_button(
-                    &format!("ir/clr/{}/{idx}", node.id),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Soft,
-                    Some("ui-close"),
-                    None,
-                    Some(26.0),
-                    28.0,
-                    11.0,
-                    res_id.is_empty(),
-                    move |s| {
-                        s.proto.set_node_resource(&mut s.client, &nid_clr, "ir", "", idx);
-                        s.request_response_if_needed();
-                    },
-                )
-                .help(tr("customEffects.clearIrSlot")),
-            );
+        let picker_row = crate::ui::resource_rows::build_inline_resource_slot(
+            s,
+            theme,
+            &node.id,
+            "ir",
+            idx,
+            "cab".to_string(),
+            res_id,
+            file_path,
+            idx == 1,
+            prev_ir,
+            next_ir,
+        );
 
         let mut knobs = row().w_full().justify_around().center_y().gap(6.0);
 
@@ -450,24 +336,29 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             knobs = knobs.child(prox_k);
         }
 
-        if res_id.is_empty() {
+        if !has_slot {
             knobs = knobs.opacity(0.45);
         }
 
-        let mut top_row = row().w_full().gap(10.0).center_y();
-
+        // Top full-width landscape cab artwork banner (ir-ab.css:69-98), faded when empty
         if let Some(px) = cab_px {
-            top_row = top_row.child(
-                el().size(56.0, 48.0)
-                    .radius(6.0)
-                    .fill(theme.input())
-                    .pixels_fit(&px, SurfaceFit::Fit),
-            );
+            let mut art = el()
+                .w_full()
+                .h(72.0)
+                .radius(6.0)
+                .clip_rounded(6.0)
+                .fill(theme.input())
+                .center()
+                .child(el().w_full().h(72.0).pixels_fit(&px, SurfaceFit::Fit));
+
+            if !has_slot {
+                art = art.opacity(0.32);
+            }
+
+            card = card.child(art);
         }
 
-        top_row = top_row.child(col().grow(1.0).min_w(0.0).gap(6.0).child(head).child(picker_row));
-
-        card.child(top_row).child(knobs)
+        card.child(head).child(picker_row).child(knobs)
     };
 
     let nid_lr = node.id.clone();
@@ -596,6 +487,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             tr("common.irA"),
             share_a,
             ir_a.clone(),
+            ir_a_path.clone(),
             inv_a,
             "slotAPolarity",
             "slotAGain",
@@ -609,6 +501,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             tr("common.irB"),
             share_b,
             ir_b.clone(),
+            ir_b_path.clone(),
             inv_b,
             "slotBPolarity",
             "slotBGain",
@@ -2011,8 +1904,9 @@ fn build_simple_cab_actions(s: &AppState, node: &GraphNode, theme: &Theme) -> El
                     resource_type: "ir".to_string(),
                     resource_index: 0,
                     search: String::new(),
-                    category: String::new(),
+                    category: "cab".to_string(),
                     original_resource_id: String::new(),
+                    original_file_path: String::new(),
                 });
             },
         ))

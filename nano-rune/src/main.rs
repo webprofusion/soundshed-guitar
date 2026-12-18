@@ -575,7 +575,7 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 let nid = s.selected_node_id.clone();
-                s.resource_picker_tab = 2;
+                s.resource_picker_tab = 1;
                 s.rp_t3k_category = "amp".to_string();
                 s.resource_picker = Some(model::ResourcePickerState {
                     node_id: nid,
@@ -584,6 +584,7 @@ fn main() {
                     search: String::new(),
                     category: "all".to_string(),
                     original_resource_id: String::new(),
+                    original_file_path: String::new(),
                 });
             }),
             ("gate-flyout", |s| {

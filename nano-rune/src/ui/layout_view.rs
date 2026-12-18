@@ -606,11 +606,24 @@ fn build_layout_control_inner(
         let ridx = ctrl.resource_index.max(0);
         let cur_ref = node.resource_at(ridx as usize);
         let cur_id = cur_ref.map(|r| r.resource_id.clone()).unwrap_or_default();
+        let cur_fp = cur_ref.map(|r| r.file_path.clone()).unwrap_or_default();
         let disp = cur_ref
             .and_then(|r| {
                 s.client
                     .find_library_resource(&r.resource_type, &r.resource_id)
                     .map(|lr| lr.name.clone())
+                    .or_else(|| {
+                        if !r.file_path.is_empty() {
+                            std::path::Path::new(&r.file_path)
+                                .file_stem()
+                                .and_then(|st| st.to_str())
+                                .map(|st| st.to_string())
+                        } else if !r.resource_id.is_empty() {
+                            Some(r.resource_id.clone())
+                        } else {
+                            None
+                        }
+                    })
             })
             .unwrap_or_else(|| tr_args("common.select3", &[("label", &rtype.to_uppercase())]));
         let w = (ctrl.width.unwrap_or(220.0) * scale).max(130.0);
@@ -694,6 +707,7 @@ fn build_layout_control_inner(
                                 search: String::new(),
                                 category: "all".to_string(),
                                 original_resource_id: cur_id.clone(),
+                                original_file_path: cur_fp.clone(),
                             });
                         })
                         .child(

@@ -261,26 +261,81 @@ fn compat_node_id(s: &AppState, rt: &str) -> String {
 }
 
 pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
-    // 1. Tone Detail Page (stackable, matching core/ui/ts/tone3000TonePage.ts)
-    if let Some(tone) = &s.client.ext.t3k_selected_tone {
-        return build_tone_detail_page(s, theme, tone);
-    }
+    let in_detail = s.client.ext.t3k_selected_tone.is_some();
 
-    // 2. Top Mode Bar: Discover | Search | By Audio | Favourites + Refresh + Powered by TONE3000
-    let mode_btn = |idx: usize, lbl: &'static str, icon: Option<&'static str>| {
-        let active = s.tones_t3k_mode == idx;
-        skinned_button(
-            &format!("t3k/mode/{idx}"),
-            theme,
-            &s.assets,
-            if active { ButtonLook::Active } else { ButtonLook::Edged },
-            icon,
-            Some(lbl),
-            None,
-            28.0,
-            11.0,
-            false,
-            move |s| {
+    // 1. Brand header row (tones-tone3000.html:5-11)
+    let logo = match s.assets.image_sized("images/icons/tone3000-logo.svg", 92.0, 2.0) {
+        Some(px) => el().w(84.0).h(14.0).pixels_fit(&px, SurfaceFit::Fit),
+        None => text(tr("common.tone3000Caps"))
+            .font(theme.ui_font(11.0, 700.0))
+            .color(theme.text()),
+    };
+
+    let brand_row = row()
+        .w_full()
+        .px(16.0)
+        .pt(10.0)
+        .pb(4.0)
+        .gap(8.0)
+        .center_y()
+        .flex_wrap()
+        .child(
+            text(tr("common.poweredBy"))
+                .font(theme.ui_font(10.5, 500.0))
+                .color(theme.text_muted()),
+        )
+        .child(
+            row()
+                .key("t3k/powered")
+                .px(6.0)
+                .py(2.0)
+                .gap(4.0)
+                .center_y()
+                .radius(5.0)
+                .hover_fill(set_alpha(theme.text(), 0.06))
+                .cursor(Cursor::Pointer)
+                .help(tr("common.visitTone3000"))
+                .on_press(|s: &mut AppState| s.proto.open_url(app_config::LINK_TONE3000))
+                .child(logo),
+        )
+        .children((s.viewport[0] >= 780.0).then(|| {
+            text(tr("tone3000.browseCommunityNamModelsAnd"))
+                .font(theme.ui_font(10.5, 400.0))
+                .color(theme.text_muted())
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0)
+        }));
+
+    // 2. Persistent Mode Tabs + inline Search Controls (tones-tone3000.html:12-31)
+    let mode_btn = |idx: usize, lbl: &'static str| {
+        let active = !in_detail && s.tones_t3k_mode == idx;
+        row()
+            .key(format!("t3k/mode/{idx}"))
+            .role("button")
+            .focusable(true)
+            .h(30.0)
+            .px(12.0)
+            .center()
+            .radius(6.0)
+            .fill(if active {
+                theme.accent_tint()
+            } else {
+                set_alpha(theme.text(), 0.04)
+            })
+            .border(
+                1.0,
+                if active {
+                    set_alpha(theme.accent(), 0.55)
+                } else {
+                    theme.border()
+                },
+            )
+            .hover_border(theme.accent())
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                s.client.ext.t3k_selected_tone = None;
+                s.client.ext.t3k_tone_stack.clear();
                 s.tones_t3k_mode = idx;
 
                 match idx {
@@ -288,7 +343,6 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                         s.proto.fetch_tone3000_discover(&mut s.client, false);
                     }
                     1 => {
-                        // The list may be Favourites' or a creator's: show a search's.
                         let showing_search = s.client.ext.t3k_request.starts_with("t3k:search:");
 
                         if (s.client.ext.t3k_tones.is_empty() || !showing_search)
@@ -314,34 +368,198 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                     }
                     _ => {}
                 }
-            },
-        )
+            })
+            .child(
+                text(lbl)
+                    .font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 }))
+                    .color(if active { theme.accent() } else { theme.text() }),
+            )
     };
 
-    let top_bar = fit_row(s, "t3k/modes", || {
+    let run_t3k_search = |s: &mut AppState| {
+        s.client.ext.t3k_selected_tone = None;
+        s.client.ext.t3k_tone_stack.clear();
+        s.tones_t3k_mode = 1;
+        s.client.ext.t3k_page = 1;
+        let q = s.tones_t3k_search.text.clone();
+        let sort = s.tones_t3k_sort.clone();
+        let cat = s.tones_t3k_category.clone();
+        let cr = s
+            .t3k_creator_filter
+            .as_ref()
+            .map(|(u, _)| u.clone())
+            .unwrap_or_default();
+        s.proto
+            .fetch_tone3000_with_creator(&mut s.client, "search", &q, &sort, &cat, &cr);
+    };
+
+    let sort_options = [
+        ("downloads-all-time", tr("common.mostPopular")),
+        ("downloads-weekly", tr("common.trending")),
+        ("newest", tr("common.newest")),
+        ("relevance", tr("common.bestMatch")),
+        ("name-az", tr("common.nameAZ")),
+    ];
+    let cur_sort_val = if s.tones_t3k_sort == "popular" {
+        "downloads-all-time"
+    } else {
+        s.tones_t3k_sort.as_str()
+    };
+    let cur_sort_label = sort_options
+        .iter()
+        .find(|(v, _)| *v == cur_sort_val)
+        .map(|(_, l)| *l)
+        .unwrap_or(tr("common.mostPopular"));
+    let sort_dd = dropdown(
+        "t3k/sort-dd",
+        s,
+        theme,
+        cur_sort_label,
+        Some(132.0),
+        30.0,
+        sort_options
+            .iter()
+            .map(|(v, l)| DropdownItem::new(*l, *v == cur_sort_val))
+            .collect(),
+        move |s, i| {
+            let val = sort_options.get(i).map(|(v, _)| *v).unwrap_or("downloads-all-time");
+            s.tones_t3k_sort = val.to_string();
+            s.client.ext.t3k_selected_tone = None;
+            s.client.ext.t3k_tone_stack.clear();
+            s.tones_t3k_mode = 1;
+            s.client.ext.t3k_page = 1;
+
+            if val != "name-az" {
+                let q = s.tones_t3k_search.text.clone();
+                let cat = s.tones_t3k_category.clone();
+                let cr = s
+                    .t3k_creator_filter
+                    .as_ref()
+                    .map(|(u, _)| u.clone())
+                    .unwrap_or_default();
+                s.proto
+                    .fetch_tone3000_with_creator(&mut s.client, "search", &q, val, &cat, &cr);
+            }
+        },
+    );
+
+    let arch_options = [
+        ("", tr("tone3000.anyArch")),
+        ("2", tr("tone3000.a2Latest")),
+        ("1", "A1"),
+    ];
+    let cur_arch = s.client.ext.t3k_arch.as_str();
+    let cur_arch_label = arch_options
+        .iter()
+        .find(|(v, _)| *v == cur_arch)
+        .map(|(_, l)| *l)
+        .unwrap_or(tr("tone3000.anyArch"));
+    let arch_dd = dropdown(
+        "t3k/arch-dd",
+        s,
+        theme,
+        cur_arch_label,
+        Some(110.0),
+        30.0,
+        arch_options
+            .iter()
+            .map(|(v, l)| DropdownItem::new(*l, *v == cur_arch))
+            .collect(),
+        move |s, i| {
+            let val = arch_options.get(i).map(|(v, _)| *v).unwrap_or("");
+            s.client.ext.t3k_arch = val.to_string();
+            run_t3k_search(s);
+        },
+    );
+
+    let show_search_controls = in_detail || s.tones_t3k_mode == 0 || s.tones_t3k_mode == 1;
+    let search_controls = if show_search_controls {
         row()
-            .px(16.0)
-            .py(10.0)
+            .grow(1.0)
+            .min_w(240.0)
             .gap(6.0)
             .center_y()
-            .child(mode_btn(0, tr("tone3000.discover"), None))
-            .child(mode_btn(1, tr("common.search"), Some("ui-search")))
-            .child(mode_btn(2, tr("common.byAudio"), Some("ui-waveform")))
-            .child(mode_btn(3, tr("common.favourites"), Some("ui-heart")))
-            .child(spacer())
             .child(
-                skinned_button(
-                    "t3k/refresh",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-refresh"),
-                    None,
-                    Some(28.0),
-                    28.0,
-                    11.0,
-                    false,
-                    |s| match s.tones_t3k_mode {
+                row()
+                    .w(0.0)
+                    .grow(1.0)
+                    .min_w(130.0)
+                    .h(30.0)
+                    .px(10.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(theme.input())
+                    .border(1.0, theme.border())
+                    .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
+                    .child(
+                        text_input(&s.tones_t3k_search, theme.ui_font(11.5, 400.0))
+                            .single_line()
+                            .label(tr("tone3000.searchTone3000"))
+                            .placeholder(tr("tone3000.searchTones"), theme.text_muted())
+                            .color(theme.text())
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .on_edit(|s: &mut AppState| &mut s.tones_t3k_search)
+                            .on_submit(move |s: &mut AppState, _tx| run_t3k_search(s)),
+                    ),
+            )
+            .child(sort_dd)
+            .child(arch_dd)
+            .child(skinned_button(
+                "t3k/go",
+                theme,
+                &s.assets,
+                ButtonLook::Primary,
+                None,
+                Some(tr("common.search")),
+                None,
+                30.0,
+                11.0,
+                false,
+                move |s| run_t3k_search(s),
+            ))
+    } else {
+        spacer()
+    };
+
+    let controls_bar = row()
+        .w_full()
+        .px(16.0)
+        .py(8.0)
+        .gap(8.0)
+        .center_y()
+        .flex_wrap()
+        .child(
+            row()
+                .gap(5.0)
+                .center_y()
+                .child(mode_btn(0, tr("tone3000.discover")))
+                .child(mode_btn(1, tr("common.search")))
+                .child(mode_btn(2, tr("common.byAudio")))
+                .child(mode_btn(3, tr("common.favourites"))),
+        )
+        .child(search_controls)
+        .child(
+            skinned_button(
+                "t3k/refresh",
+                theme,
+                &s.assets,
+                ButtonLook::Tool,
+                Some("ui-refresh"),
+                None,
+                Some(30.0),
+                30.0,
+                11.0,
+                false,
+                |s| {
+                    if let Some(tone) = s.client.ext.t3k_selected_tone.clone() {
+                        s.proto.fetch_tone3000_models(&tone.id);
+                        s.proto.fetch_tone3000_tone_rows(&mut s.client, &tone);
+                        return;
+                    }
+
+                    match s.tones_t3k_mode {
                         0 => s.proto.fetch_tone3000_discover(&mut s.client, true),
                         3 => {
                             s.client.ext.t3k_query_cache.clear();
@@ -366,41 +584,28 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                             s.proto
                                 .fetch_tone3000_with_creator(&mut s.client, "search", &q, &sort, &cat, &cr);
                         }
-                    },
-                )
-                .help(tr("effects.refreshTone3000Results")),
+                    }
+                },
             )
-            .child(
-                row()
-                    .key("t3k/powered")
-                    .px(8.0)
-                    .py(4.0)
-                    .gap(4.0)
-                    .center_y()
-                    .radius(5.0)
-                    .hover_fill(set_alpha(theme.text(), 0.05))
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut AppState| s.proto.open_url(app_config::LINK_TONE3000))
-                    .child(
-                        text(tr("effects.poweredByTone3000"))
-                            .font(theme.ui_font(10.0, 600.0))
-                            .color(theme.text_muted()),
-                    )
-                    .child(icon_el(&s.assets, "ui-external", 10.0, theme.text_muted())),
-            )
-    });
+            .help(tr("effects.refreshTone3000Results")),
+        );
 
-    let mode_body = match s.tones_t3k_mode {
-        0 => build_discover_view(s, theme),
-        2 => build_audio_search_view(s, theme),
-        _ => build_search_view(s, theme, s.tones_t3k_mode == 3),
+    let mode_body = if let Some(tone) = &s.client.ext.t3k_selected_tone {
+        build_tone_detail_page(s, theme, tone)
+    } else {
+        match s.tones_t3k_mode {
+            0 => build_discover_view(s, theme),
+            2 => build_audio_search_view(s, theme),
+            _ => build_search_view(s, theme, s.tones_t3k_mode == 3),
+        }
     };
 
     col()
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .child(top_bar)
+        .child(brand_row)
+        .child(controls_bar)
         .child(el().w_full().h(1.0).fill(theme.border()))
         .child(mode_body)
 }
@@ -522,6 +727,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                 )
         };
         let tone_open = tone.clone();
+        let is_fav_row = s.client.ext.t3k_favorites_ids.contains(&tone.id);
         chart_list = chart_list.child(
             row()
                 .key(format!("t3k/chart/{idx}"))
@@ -579,6 +785,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                                 .truncate(),
                         ),
                 )
+                .children(is_fav_row.then(|| icon_el(&s.assets, "ui-heart-filled", 11.0, theme.preset_favorite())))
                 .child(
                     text(format!("↓ {}", format_compact_count(tone.downloads)))
                         .font(theme.ui_font(10.0, 600.0))
@@ -587,8 +794,9 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
         );
     }
 
+    let stack_discover = s.viewport[0] < 900.0;
     let chart_card = col()
-        .w(340.0)
+        .w(if stack_discover { f32::INFINITY } else { 340.0 })
         .padding(12.0)
         .gap(8.0)
         .radius(12.0)
@@ -956,7 +1164,8 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
         );
 
     let hero_card = el()
-        .grow(1.0)
+        .w(if stack_discover { f32::INFINITY } else { 0.0 })
+        .grow(if stack_discover { 0.0 } else { 1.0 })
         .min_w(0.0)
         .h(hero_h)
         .radius(12.0)
@@ -966,69 +1175,24 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
         .child(hero_scrim)
         .child(hero_overlay);
 
-    // Bottom: Creators Strip
+    // Bottom: Horizontally scrollable Creators Strip
     let mut creators_section = col().w_full().gap(10.0);
     let visible_creators: Vec<&Tone3000Creator> = creators.iter().filter(|c| !c.username.is_empty()).collect();
-    let per_page = 5usize;
-    let max_off = visible_creators.len().saturating_sub(per_page);
-    let off = s.t3k_creators_scroll_offset.min(max_off);
 
     creators_section = creators_section.child(
-        row()
+        col()
             .w_full()
-            .center_y()
+            .gap(2.0)
             .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(2.0)
-                    .child(
-                        text(tr("common.creators"))
-                            .font(theme.title_font(15.0))
-                            .color(theme.text()),
-                    )
-                    .child(
-                        text(tr("tone3000.whoIsBehindTheMost"))
-                            .font(theme.ui_font(11.0, 400.0))
-                            .color(theme.text_muted()),
-                    ),
+                text(tr("common.creators"))
+                    .font(theme.title_font(15.0))
+                    .color(theme.text()),
             )
-            .child(if visible_creators.len() > per_page {
-                row()
-                    .gap(6.0)
-                    .child(skinned_button(
-                        "t3k/cr-prev",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-chevron-left"),
-                        None,
-                        Some(28.0),
-                        28.0,
-                        11.0,
-                        off == 0,
-                        |s| {
-                            s.t3k_creators_scroll_offset = s.t3k_creators_scroll_offset.saturating_sub(3);
-                        },
-                    ))
-                    .child(skinned_button(
-                        "t3k/cr-next",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-chevron-right"),
-                        None,
-                        Some(28.0),
-                        28.0,
-                        11.0,
-                        off >= max_off,
-                        move |s| {
-                            s.t3k_creators_scroll_offset = (s.t3k_creators_scroll_offset + 3).min(max_off);
-                        },
-                    ))
-            } else {
-                el()
-            }),
+            .child(
+                text(tr("tone3000.whoIsBehindTheMost"))
+                    .font(theme.ui_font(11.0, 400.0))
+                    .color(theme.text_muted()),
+            ),
     );
 
     if visible_creators.is_empty() {
@@ -1042,10 +1206,9 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             .color(theme.text_muted()),
         );
     } else {
-        let mut cr_row = row().w_full().gap(10.0);
-        let mut shown = 0usize;
+        let mut cr_row = row().w_full().gap(10.0).scroll_x();
 
-        for c in visible_creators.iter().skip(off).take(per_page) {
+        for c in &visible_creators {
             let uname = c.username.clone();
             let lbl = c.name.clone();
             let bio_tip = if c.bio.is_empty() {
@@ -1056,8 +1219,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             cr_row = cr_row.child(
                 col()
                     .key(format!("t3k/creator/{}", c.username))
-                    .grow(1.0)
-                    .min_w(0.0)
+                    .w(156.0)
                     .padding(12.0)
                     .gap(6.0)
                     .items_center()
@@ -1099,15 +1261,21 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                             .color(theme.text_secondary()),
                     ),
             );
-            shown += 1;
-        }
-
-        for _ in shown..per_page {
-            cr_row = cr_row.child(el().grow(1.0).min_w(0.0));
         }
 
         creators_section = creators_section.child(cr_row);
     }
+
+    let top_stage = if stack_discover {
+        col().w_full().gap(14.0).child(hero_card).child(chart_card)
+    } else {
+        row()
+            .w_full()
+            .gap(14.0)
+            .items_start()
+            .child(chart_card)
+            .child(hero_card)
+    };
 
     col()
         .w_full()
@@ -1116,14 +1284,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
         .scroll(ScrollSpec::default())
         .padding(16.0)
         .gap(18.0)
-        .child(
-            row()
-                .w_full()
-                .gap(14.0)
-                .items_start()
-                .child(chart_card)
-                .child(hero_card),
-        )
+        .child(top_stage)
         .child(creators_section)
 }
 
@@ -1132,15 +1293,21 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
 fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
     let has_creator = s.t3k_creator_filter.is_some();
     let show_sidebar = !favorites_mode && !has_creator;
+    let signed_in = !s
+        .client
+        .ext
+        .setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "")
+        .is_empty();
 
+    // WebView category order (tone3000Browser.ts)
     let cats = [
         ("all", tr("common.allGear")),
-        ("amp", tr("tone3000.amplifiers")),
+        ("pedal", tr("common.pedalsFx")),
+        ("outboard", tr("common.preamps")),
+        ("amp", tr("common.amps")),
         ("full-rig", tr("common.fullRigs")),
-        ("pedal", tr("common.pedals")),
         ("cab-ir", tr("common.cabIrs")),
         ("room-ir", tr("tone3000.roomReverbIrs")),
-        ("outboard", tr("common.outboard")),
     ];
     let above = !s.is_wide();
     let mut tabs = Vec::new();
@@ -1199,164 +1366,6 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
             .children(tabs)
     };
 
-    let sort_options = [
-        ("downloads-all-time", tr("common.mostPopular")),
-        ("downloads-weekly", tr("common.trending")),
-        ("newest", tr("common.newest")),
-        ("relevance", tr("common.bestMatch")),
-        ("name-az", tr("common.nameAZ")),
-    ];
-    let cur_sort_val = if s.tones_t3k_sort == "popular" {
-        "downloads-all-time"
-    } else {
-        s.tones_t3k_sort.as_str()
-    };
-    let cur_sort_label = sort_options
-        .iter()
-        .find(|(v, _)| *v == cur_sort_val)
-        .map(|(_, l)| *l)
-        .unwrap_or(tr("common.mostPopular"));
-    let sort_dd = dropdown(
-        "t3k/sort-dd",
-        s,
-        theme,
-        cur_sort_label,
-        Some(136.0),
-        30.0,
-        sort_options
-            .iter()
-            .map(|(v, l)| DropdownItem::new(*l, *v == cur_sort_val))
-            .collect(),
-        move |s, i| {
-            let val = sort_options.get(i).map(|(v, _)| *v).unwrap_or("downloads-all-time");
-            s.tones_t3k_sort = val.to_string();
-            s.client.ext.t3k_page = 1;
-
-            if val != "name-az" {
-                let q = s.tones_t3k_search.text.clone();
-                let cat = s.tones_t3k_category.clone();
-                let cr = s
-                    .t3k_creator_filter
-                    .as_ref()
-                    .map(|(u, _)| u.clone())
-                    .unwrap_or_default();
-                s.proto
-                    .fetch_tone3000_with_creator(&mut s.client, "search", &q, val, &cat, &cr);
-            }
-        },
-    );
-
-    let arch_options = [
-        ("", tr("tone3000.anyArch")),
-        ("2", tr("tone3000.a2Latest")),
-        ("1", "A1"),
-    ];
-    let cur_arch = s.client.ext.t3k_arch.as_str();
-    let cur_arch_label = arch_options
-        .iter()
-        .find(|(v, _)| *v == cur_arch)
-        .map(|(_, l)| *l)
-        .unwrap_or(tr("tone3000.anyArch"));
-    let arch_dd = dropdown(
-        "t3k/arch-dd",
-        s,
-        theme,
-        cur_arch_label,
-        Some(114.0),
-        30.0,
-        arch_options
-            .iter()
-            .map(|(v, l)| DropdownItem::new(*l, *v == cur_arch))
-            .collect(),
-        move |s, i| {
-            let val = arch_options.get(i).map(|(v, _)| *v).unwrap_or("");
-            s.client.ext.t3k_arch = val.to_string();
-            s.client.ext.t3k_page = 1;
-            let q = s.tones_t3k_search.text.clone();
-            let sort = s.tones_t3k_sort.clone();
-            let cat = s.tones_t3k_category.clone();
-            let cr = s
-                .t3k_creator_filter
-                .as_ref()
-                .map(|(u, _)| u.clone())
-                .unwrap_or_default();
-            s.proto
-                .fetch_tone3000_with_creator(&mut s.client, "search", &q, &sort, &cat, &cr);
-        },
-    );
-
-    let search_bar = if favorites_mode {
-        el()
-    } else {
-        row()
-            .w_full()
-            .gap(8.0)
-            .center_y()
-            .child(
-                row()
-                    .grow(1.0)
-                    .min_w(180.0)
-                    .h(30.0)
-                    .px(10.0)
-                    .gap(6.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(theme.input())
-                    .border(1.0, theme.border())
-                    .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
-                    .child(
-                        text_input(&s.tones_t3k_search, theme.ui_font(11.5, 400.0))
-                            .single_line()
-                            .label(tr("tone3000.searchTone3000"))
-                            .placeholder(tr("tone3000.searchAmpsPedalsIrsGear"), theme.text_muted())
-                            .color(theme.text())
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.tones_t3k_search)
-                            .on_submit(|s: &mut AppState, _tx| {
-                                s.client.ext.t3k_page = 1;
-                                let q = s.tones_t3k_search.text.clone();
-                                let sort = s.tones_t3k_sort.clone();
-                                let cat = s.tones_t3k_category.clone();
-                                let cr = s
-                                    .t3k_creator_filter
-                                    .as_ref()
-                                    .map(|(u, _)| u.clone())
-                                    .unwrap_or_default();
-                                s.proto
-                                    .fetch_tone3000_with_creator(&mut s.client, "search", &q, &sort, &cat, &cr);
-                            }),
-                    ),
-            )
-            .child(sort_dd)
-            .child(arch_dd)
-            .child(skinned_button(
-                "t3k/go",
-                theme,
-                &s.assets,
-                ButtonLook::Primary,
-                Some("ui-search"),
-                Some(tr("common.search")),
-                None,
-                30.0,
-                11.0,
-                false,
-                |s| {
-                    s.client.ext.t3k_page = 1;
-                    let q = s.tones_t3k_search.text.clone();
-                    let sort = s.tones_t3k_sort.clone();
-                    let cat = s.tones_t3k_category.clone();
-                    let cr = s
-                        .t3k_creator_filter
-                        .as_ref()
-                        .map(|(u, _)| u.clone())
-                        .unwrap_or_default();
-                    s.proto
-                        .fetch_tone3000_with_creator(&mut s.client, "search", &q, &sort, &cat, &cr);
-                },
-            ))
-    };
-
     let creator_chip = if let Some((_, label)) = &s.t3k_creator_filter {
         if !favorites_mode {
             row().gap(6.0).center_y().child(
@@ -1401,7 +1410,37 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
 
     let mut content = col().w_full().gap(10.0);
 
-    if s.client.ext.t3k_loading {
+    if favorites_mode && !signed_in {
+        content = content.child(
+            col()
+                .w_full()
+                .py(44.0)
+                .items_center()
+                .gap(12.0)
+                .child(icon_el(&s.assets, "ui-heart", 26.0, theme.text_muted()))
+                .child(
+                    text(tr("common.signInWithTone3000To"))
+                        .font(theme.ui_font(13.0, 500.0))
+                        .color(theme.text_secondary()),
+                )
+                .child(skinned_button(
+                    "t3k/fav-signin",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-external"),
+                    Some(tr("common.signInWithTone3000")),
+                    None,
+                    32.0,
+                    11.5,
+                    false,
+                    |s| {
+                        s.proto.send("startTone3000OAuth", json!({}));
+                        s.client.set_toast(tr("tone3000.completeSignInInYour"));
+                    },
+                )),
+        );
+    } else if s.client.ext.t3k_loading {
         content = content.child(
             el().w_full().py(40.0).center().child(
                 text(tr("tone3000.loadingTone3000Captures"))
@@ -1414,7 +1453,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
             col()
                 .w_full()
                 .padding(16.0)
-                .gap(6.0)
+                .gap(8.0)
                 .radius(8.0)
                 .fill(theme.card())
                 .border(1.0, theme.warning())
@@ -1430,7 +1469,25 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                     text(tr("tone3000.signInWithTone3000In"))
                         .font(theme.ui_font(11.0, 400.0))
                         .color(theme.text_muted()),
-                ),
+                )
+                .children((!signed_in).then(|| {
+                    skinned_button(
+                        "t3k/err-signin",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Primary,
+                        Some("ui-external"),
+                        Some(tr("common.signInWithTone3000")),
+                        None,
+                        30.0,
+                        11.0,
+                        false,
+                        |s| {
+                            s.proto.send("startTone3000OAuth", json!({}));
+                            s.client.set_toast(tr("tone3000.completeSignInInYour"));
+                        },
+                    )
+                })),
         );
     } else if s.client.ext.t3k_tones.is_empty() {
         content = content.child(
@@ -1481,7 +1538,8 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                 }),
         );
     } else {
-        let cols = ((s.viewport[0] - 48.0) / 260.0).floor().clamp(1.0, 4.0) as usize;
+        let avail_w = s.viewport[0] - if show_sidebar && !above { 200.0 } else { 40.0 };
+        let cols = (avail_w / 245.0).floor().clamp(1.0, 5.0) as usize;
 
         let mut tones_sorted: Vec<&Tone3000Tone> = s.client.ext.t3k_tones.iter().collect();
 
@@ -1492,7 +1550,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
         let mut cards: Vec<El> = Vec::new();
 
         for tone in tones_sorted {
-            cards.push(build_result_card(s, theme, tone, false, "s"));
+            cards.push(build_result_card(s, theme, tone, false, "s", false));
         }
 
         let mut iter = cards.into_iter();
@@ -1607,7 +1665,6 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
         .min_h(0.0)
         .padding(14.0)
         .gap(10.0)
-        .child(search_bar)
         .child(creator_chip)
         .child(
             col()
@@ -1625,11 +1682,28 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
     }
 }
 
-fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_detail: bool, key_prefix: &str) -> El {
+fn build_result_card(
+    s: &AppState,
+    theme: &Theme,
+    tone: &Tone3000Tone,
+    push_detail: bool,
+    key_prefix: &str,
+    compact_tile: bool,
+) -> El {
     let tone_clone = tone.clone();
+    let tone_det = tone.clone();
+    let tone_imp = tone.clone();
     let is_ir = is_ir_tone(tone);
-    let owned = tone_import_status(s, tone) != "none";
-    let thumb_h = 112.0;
+    let lib_status = tone_import_status(s, tone);
+    let owned = lib_status != "none";
+    let signed_in = !s
+        .client
+        .ext
+        .setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "")
+        .is_empty();
+    let favorited = s.client.ext.t3k_favorites_ids.contains(&tone.id);
+    let fav_tid = tone.id.clone();
+    let thumb_h = if compact_tile { 96.0 } else { 112.0 };
 
     let art = if let Some(px) = s.assets.remote_image(&tone.thumbnail_url, 320.0) {
         el().absolute(0.0, 0.0)
@@ -1656,9 +1730,13 @@ fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_deta
         .items_start()
         .child(if owned {
             el().px(6.0).py(2.0).radius(4.0).fill(argb(0xCC164A28)).child(
-                text(format!("✓ {}", tr("common.inLibrary")))
-                    .font(theme.ui_font(8.5, 700.0))
-                    .color(argb(0xFFFFFFFF)),
+                text(if lib_status == "imported" {
+                    format!("✓ {}", tr("common.inLibrary"))
+                } else {
+                    tr("common.partlyImported").to_string()
+                })
+                .font(theme.ui_font(8.5, 700.0))
+                .color(argb(0xFFFFFFFF)),
             )
         } else {
             el()
@@ -1698,10 +1776,14 @@ fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_deta
         )
         .child(col().w_full().child(badges));
 
-    col()
+    let card_root = if compact_tile {
+        col().w(212.0)
+    } else {
+        col().grow(1.0).min_w(0.0)
+    };
+
+    let mut card = card_root
         .key(format!("t3k/card/{key_prefix}/{}", tone.id))
-        .grow(1.0)
-        .min_w(0.0)
         .radius(10.0)
         .clip_rounded(10.0)
         .fill(theme.card())
@@ -1713,6 +1795,7 @@ fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_deta
         .child(
             col()
                 .w_full()
+                .grow(1.0)
                 .padding(10.0)
                 .gap(4.0)
                 .child(
@@ -1758,7 +1841,113 @@ fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_deta
                             el()
                         }),
                 ),
-        )
+        );
+
+    if !compact_tile {
+        let mut foot_row = row()
+            .w_full()
+            .px(8.0)
+            .py(6.0)
+            .gap(6.0)
+            .center_y()
+            .fill(set_alpha(theme.text(), 0.025));
+
+        if signed_in {
+            let pending = s.client.ext.t3k_favorites_pending.contains(&tone.id);
+            foot_row = foot_row.child(
+                el().key(format!("t3k/cfav/{key_prefix}/{}", tone.id))
+                    .size(26.0, 26.0)
+                    .radius(5.0)
+                    .center()
+                    .hover_fill(set_alpha(theme.text(), 0.08))
+                    .cursor(if pending { Cursor::Default } else { Cursor::Pointer })
+                    .help(if favorited {
+                        tr("common.removeFromFavourites")
+                    } else {
+                        tr("common.addToFavourites")
+                    })
+                    .on_press(move |s: &mut AppState| {
+                        if !s.client.ext.t3k_favorites_pending.contains(&fav_tid) {
+                            s.proto.toggle_tone3000_favorite(&mut s.client, &fav_tid);
+                        }
+                    })
+                    .child(icon_el(
+                        &s.assets,
+                        if favorited { "ui-heart-filled" } else { "ui-heart" },
+                        13.0,
+                        if favorited {
+                            theme.preset_favorite()
+                        } else {
+                            theme.text_secondary()
+                        },
+                    )),
+            );
+        }
+
+        foot_row = foot_row
+            .child(spacer())
+            .child(skinned_button(
+                &format!("t3k/cdet/{key_prefix}/{}", tone.id),
+                theme,
+                &s.assets,
+                ButtonLook::Tool,
+                None,
+                Some(tr("common.details")),
+                None,
+                25.0,
+                10.0,
+                false,
+                move |s| open_tone_detail(s, tone_det.clone(), push_detail),
+            ))
+            .child(skinned_button(
+                &format!("t3k/cimp/{key_prefix}/{}", tone.id),
+                theme,
+                &s.assets,
+                if owned { ButtonLook::Edged } else { ButtonLook::Primary },
+                Some("ui-download"),
+                Some(if owned {
+                    tr("common.reImport")
+                } else {
+                    tr("common.import2")
+                }),
+                None,
+                25.0,
+                10.0,
+                false,
+                move |s| {
+                    if tone_imp.models.is_empty() {
+                        open_tone_detail(s, tone_imp.clone(), push_detail);
+                    } else {
+                        let rt = if is_ir_tone(&tone_imp) { "ir" } else { "nam" };
+                        let mut queued = 0usize;
+
+                        for m in &tone_imp.models {
+                            if !m.download_url.is_empty() {
+                                s.proto.send(
+                                    "importRemoteResource",
+                                    crate::model_ext::tone3000_import_request(
+                                        &tone_imp,
+                                        m,
+                                        rt,
+                                        &format!("t3k-imp-{}", m.id),
+                                    ),
+                                );
+                                queued += 1;
+                            }
+                        }
+
+                        s.client.set_toast(tr_args(
+                            "tone3000.importingCapturesFrom",
+                            &[("count", &queued), ("title", &tone_imp.title)],
+                        ));
+                    }
+                },
+            ));
+
+        card = card.child(el().w_full().h(1.0).fill(theme.border())).child(foot_row);
+    }
+
+    card
 }
 
 // ── Mode 2: By Audio / Tone2Vec Similarity ─────────────────────────────────────
@@ -1898,7 +2087,29 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                                             .color(theme.text())
                                             .grow(1.0)
                                             .min_w(0.0)
-                                            .on_edit(|s: &mut AppState| &mut s.t3k_audio_file_path),
+                                            .on_edit(|s: &mut AppState| &mut s.t3k_audio_file_path)
+                                            .on_submit(|s: &mut AppState, _tx| {
+                                                let p = s.t3k_audio_file_path.text.trim().to_string();
+
+                                                if !p.is_empty() && std::path::Path::new(&p).exists() {
+                                                    let name = std::path::Path::new(&p)
+                                                        .file_name()
+                                                        .map(|n| n.to_string_lossy().into_owned())
+                                                        .unwrap_or_else(|| p.clone());
+                                                    s.client.ext.t3k_audio_source_label = format!(
+                                                        "{name} ({:.1}s–{:.1}s)",
+                                                        s.t3k_audio_start_sec, s.t3k_audio_end_sec
+                                                    );
+                                                    s.proto.fetch_tone3000_similar_audio_clip(
+                                                        &mut s.client,
+                                                        &p,
+                                                        s.t3k_audio_start_sec,
+                                                        s.t3k_audio_end_sec,
+                                                    );
+                                                } else {
+                                                    s.client.set_toast(tr("tone3000.audioFileNotFoundEnter"));
+                                                }
+                                            }),
                                     ),
                             )
                             .child(
@@ -1971,40 +2182,6 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                                 false,
                                 |s| {
                                     s.t3k_audio_end_sec = (s.t3k_audio_end_sec + 1.0).min(120.0);
-                                },
-                            ))
-                            .child(skinned_button(
-                                "t3k/aud-pick",
-                                theme,
-                                &s.assets,
-                                ButtonLook::Edged,
-                                Some("ui-search"),
-                                Some(tr("tone3000.matchClip")),
-                                None,
-                                26.0,
-                                10.0,
-                                s.t3k_audio_file_path.text.trim().is_empty(),
-                                |s| {
-                                    let p = s.t3k_audio_file_path.text.trim().to_string();
-
-                                    if std::path::Path::new(&p).exists() {
-                                        let name = std::path::Path::new(&p)
-                                            .file_name()
-                                            .map(|n| n.to_string_lossy().into_owned())
-                                            .unwrap_or_else(|| p.clone());
-                                        s.client.ext.t3k_audio_source_label = format!(
-                                            "{name} ({:.1}s–{:.1}s)",
-                                            s.t3k_audio_start_sec, s.t3k_audio_end_sec
-                                        );
-                                        s.proto.fetch_tone3000_similar_audio_clip(
-                                            &mut s.client,
-                                            &p,
-                                            s.t3k_audio_start_sec,
-                                            s.t3k_audio_end_sec,
-                                        );
-                                    } else {
-                                        s.client.set_toast(tr("tone3000.audioFileNotFoundEnter"));
-                                    }
                                 },
                             )),
                     )
@@ -2298,8 +2475,8 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         .position(|t| t.id == tone.id)
         .map(|i| i + 1);
 
-    let back_label = if !s.client.ext.t3k_tone_stack.is_empty() {
-        tr("common.back").to_string()
+    let back_label = if let Some(prev) = s.client.ext.t3k_tone_stack.last() {
+        tr_args("common.backTo", &[("cleanCurrent", &prev.title)])
     } else if s.tones_t3k_mode == 0 {
         tr("tone3000.backToDiscover").to_string()
     } else if s.tones_t3k_mode == 2 {
@@ -2391,9 +2568,9 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                 .border(1.0, set_alpha(theme.success(), 0.6))
                 .child(
                     text(if lib_status == "imported" {
-                        "✓ In your library"
+                        format!("✓ {}", tr("library.inYourLibrary"))
                     } else {
-                        tr("tone3000.partlyInYourLibrary")
+                        tr("tone3000.partlyInYourLibrary").to_string()
                     })
                     .font(theme.ui_font(9.5, 700.0))
                     .color(argb(0xFFFFFFFF)),
@@ -2548,6 +2725,29 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         banner_actions
     });
 
+    let show_cover_tile = s.viewport[0] >= 640.0;
+    let cover_tile = if show_cover_tile {
+        let art = if let Some(px) = s.assets.remote_image(&tone.thumbnail_url, 360.0) {
+            el().size(164.0, 164.0).pixels_fit(&px, SurfaceFit::Fill)
+        } else {
+            el().size(164.0, 164.0)
+                .center()
+                .fill(set_alpha(theme.accent(), 0.22))
+                .child(
+                    text(tone_initials(&tone.title))
+                        .font(theme.title_font(42.0))
+                        .color(argb(0xAAFFFFFF)),
+                )
+        };
+        el().size(164.0, 164.0)
+            .radius(10.0)
+            .clip_rounded(10.0)
+            .border(1.0, argb(0x44FFFFFF))
+            .child(art)
+    } else {
+        el()
+    };
+
     let hero_banner = el()
         .w_full()
         .h(banner_h)
@@ -2557,60 +2757,73 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         .child(banner_bg)
         .child(banner_scrim)
         .child(
-            col()
+            row()
                 .w_full()
                 .h(banner_h)
                 .padding(18.0)
-                .gap(8.0)
-                .child(facts)
-                .child(spacer())
+                .gap(18.0)
+                .center_y()
+                .child(cover_tile)
                 .child(
-                    text(tone.title.as_str())
-                        .font(theme.title_font(20.0))
-                        .color(argb(0xFFFFFFFF))
-                        .truncate(),
-                )
-                .child(
-                    row()
-                        .gap(10.0)
-                        .center_y()
-                        .child(creator_avatar(s, theme, &tone.creator_avatar_url, &cr_label, 22.0))
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .h_full()
+                        .gap(8.0)
+                        .child(facts)
+                        .child(spacer())
                         .child(
-                            row()
-                                .key("t3k/det-creator")
-                                .gap(4.0)
-                                .center_y()
-                                .px(6.0)
-                                .py(2.0)
-                                .radius(5.0)
-                                .hover_fill(argb(0x28FFFFFF))
-                                .cursor(Cursor::Pointer)
-                                .on_press(move |s: &mut AppState| browse_creator(s, cr_user.clone(), cr_label.clone()))
-                                .child(
-                                    text(creator_label(tone))
-                                        .font(theme.ui_font(12.0, 600.0))
-                                        .color(argb(0xFFFFFFFF)),
-                                )
-                                .child(if tone.creator_verified {
-                                    icon_el(&s.assets, "ui-verified", 12.0, theme.accent())
-                                } else {
-                                    el()
-                                }),
+                            text(tone.title.as_str())
+                                .font(theme.title_font(20.0))
+                                .color(argb(0xFFFFFFFF))
+                                .truncate(),
                         )
                         .child(
-                            text(tr_args(
-                                "tone3000.downloadsFavourites",
-                                &[
-                                    ("downloads", &format_thousands(tone.downloads)),
-                                    ("favorites", &format_thousands(tone.favorites)),
-                                ],
-                            ))
-                            .font(theme.ui_font(11.0, 500.0))
-                            .color(argb(0xCCFFFFFF)),
-                        ),
-                )
-                .child(banner_actions),
+                            row()
+                                .gap(10.0)
+                                .center_y()
+                                .child(creator_avatar(s, theme, &tone.creator_avatar_url, &cr_label, 22.0))
+                                .child(
+                                    row()
+                                        .key("t3k/det-creator")
+                                        .gap(4.0)
+                                        .center_y()
+                                        .px(6.0)
+                                        .py(2.0)
+                                        .radius(5.0)
+                                        .hover_fill(argb(0x28FFFFFF))
+                                        .cursor(Cursor::Pointer)
+                                        .on_press(move |s: &mut AppState| {
+                                            browse_creator(s, cr_user.clone(), cr_label.clone())
+                                        })
+                                        .child(
+                                            text(creator_label(tone))
+                                                .font(theme.ui_font(12.0, 600.0))
+                                                .color(argb(0xFFFFFFFF)),
+                                        )
+                                        .child(if tone.creator_verified {
+                                            icon_el(&s.assets, "ui-verified", 12.0, theme.accent())
+                                        } else {
+                                            el()
+                                        }),
+                                )
+                                .child(
+                                    text(tr_args(
+                                        "tone3000.downloadsFavourites",
+                                        &[
+                                            ("downloads", &format_thousands(tone.downloads)),
+                                            ("favorites", &format_thousands(tone.favorites)),
+                                        ],
+                                    ))
+                                    .font(theme.ui_font(11.0, 500.0))
+                                    .color(argb(0xCCFFFFFF)),
+                                ),
+                        )
+                        .child(banner_actions),
+                ),
         );
+
+    let stack_detail = s.viewport[0] < 840.0;
 
     // Left column: About this tone + Captured gear + Tags + License
     let desc_raw = tone.description.trim();
@@ -2628,7 +2841,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
     };
 
     let mut about_card = col()
-        .w(310.0)
+        .w(if stack_detail { f32::INFINITY } else { 310.0 })
         .padding(14.0)
         .gap(10.0)
         .radius(10.0)
@@ -3036,7 +3249,8 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
     }
 
     let models_card = col()
-        .grow(1.0)
+        .w(if stack_detail { f32::INFINITY } else { 0.0 })
+        .grow(if stack_detail { 0.0 } else { 1.0 })
         .min_w(0.0)
         .padding(14.0)
         .gap(10.0)
@@ -3046,22 +3260,16 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         .child(models_head)
         .child(models_list);
 
-    // Bottom related strips: "More from <creator>" and "Similar tones"
+    // Bottom related strips: "More from <creator>" and "Similar tones" (scrollable up to 12 items)
     let mut related_rows = col().w_full().gap(16.0);
 
     if !s.client.ext.t3k_creator_more_tones.is_empty() {
         let cr_u = tone.creator.clone();
         let cr_l = creator_label(tone);
-        let mut strip = row().w_full().gap(10.0);
-        let mut n = 0;
+        let mut strip = row().w_full().gap(10.0).scroll_x();
 
-        for t in s.client.ext.t3k_creator_more_tones.iter().take(4) {
-            strip = strip.child(build_result_card(s, theme, t, true, "more"));
-            n += 1;
-        }
-
-        for _ in n..4 {
-            strip = strip.child(el().grow(1.0).min_w(0.0));
+        for t in s.client.ext.t3k_creator_more_tones.iter().take(12) {
+            strip = strip.child(build_result_card(s, theme, t, true, "more", true));
         }
 
         related_rows = related_rows.child(
@@ -3099,16 +3307,10 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         let sim_q = s.client.ext.t3k_similar_query.clone();
         let sim_g = tone.gear.clone();
         let sim_lbl = s.client.ext.t3k_similar_label.clone();
-        let mut strip = row().w_full().gap(10.0);
-        let mut n = 0;
+        let mut strip = row().w_full().gap(10.0).scroll_x();
 
-        for t in s.client.ext.t3k_similar_tones.iter().take(4) {
-            strip = strip.child(build_result_card(s, theme, t, true, "sim"));
-            n += 1;
-        }
-
-        for _ in n..4 {
-            strip = strip.child(el().grow(1.0).min_w(0.0));
+        for t in s.client.ext.t3k_similar_tones.iter().take(12) {
+            strip = strip.child(build_result_card(s, theme, t, true, "sim", true));
         }
 
         related_rows = related_rows.child(
@@ -3145,6 +3347,17 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                 .child(strip),
         );
     }
+
+    let detail_columns = if stack_detail {
+        col().w_full().gap(14.0).child(models_card).child(about_card)
+    } else {
+        row()
+            .w_full()
+            .gap(14.0)
+            .items_start()
+            .child(about_card)
+            .child(models_card)
+    };
 
     col()
         .w_full()
@@ -3191,13 +3404,6 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
             },
         )))
         .child(hero_banner)
-        .child(
-            row()
-                .w_full()
-                .gap(14.0)
-                .items_start()
-                .child(about_card)
-                .child(models_card),
-        )
+        .child(detail_columns)
         .child(related_rows)
 }

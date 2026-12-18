@@ -8,9 +8,7 @@ use crate::model_ext::{
 };
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::fit_row::{fit_row, keep_label, narrow_icon};
-use crate::ui::widgets::{
-    ButtonLook, dropdown, fill_circle, h_slider, icon_el, rotary_knob, skinned_button, toggle_switch,
-};
+use crate::ui::widgets::{ButtonLook, dropdown, h_slider, icon_el, rotary_knob, skinned_button, toggle_switch};
 use crate::ui_shared;
 use rune::{Color, Cursor, El, Key, LineCap, ScrollSpec, Shape, canvas, col, el, row, spacer, text, text_input};
 use serde_json::json;
@@ -24,10 +22,9 @@ const NOTE_ENHARMONIC: [&str; 12] = [
 
 fn quality_color(q: IntonationQuality, theme: &Theme) -> Color {
     match q {
-        IntonationQuality::Excellent => theme.success(),
-        IntonationQuality::Good => argb(0xFF4AC8CF),
-        IntonationQuality::Fair => theme.warning(),
-        IntonationQuality::Poor => theme.error(),
+        IntonationQuality::Excellent | IntonationQuality::Good => theme.success(),
+        IntonationQuality::Fair => theme.accent(),
+        IntonationQuality::Poor => theme.warning(),
     }
 }
 
@@ -43,21 +40,14 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let active_cents = fret_readout.as_ref().map(|fr| fr.cents).unwrap_or(t.cent_offset);
     let cents = active_cents.clamp(-50.0, 50.0);
-    let in_tune = t.detected && active_cents.abs() <= 3.0;
-    let close = t.detected && active_cents.abs() <= 10.0;
+    let in_tune = t.detected && active_cents.abs() < 3.0;
 
-    let indicator_col = if !t.detected {
-        theme.modal_text_muted()
-    } else if in_tune {
-        theme.success()
-    } else if close {
-        theme.warning()
-    } else {
-        theme.error()
-    };
+    // Flat/sharp mark colour and in-tune tick colour matching tuner.ts & Instruments.cpp.
+    let off_pitch_col = argb(0xFFE07848);
+    let in_tune_tick_col = argb(0xFF40C080);
 
-    // Main center + adjacent labels: switch to fret-mode (`fret-1 | fret | fret+1`) when open string is set!
-    let (prev_label, main_label, octave_label, next_label) = if let Some(fr) = &fret_readout {
+    // Main center + adjacent labels (base note only, no octave; fret number in fret mode).
+    let (prev_label, main_label, next_label) = if let Some(fr) = &fret_readout {
         let prev = if fr.fret > 0 {
             format!("{}", fr.fret - 1)
         } else {
@@ -68,273 +58,293 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         } else {
             String::new()
         };
-        let main = if fr.fret == 0 {
-            tr("common.open").to_string()
-        } else {
-            format!("{}", fr.fret)
-        };
-        (prev, main, tr("app.fret").to_string(), next)
+        (prev, format!("{}", fr.fret), next)
     } else {
         let primary_note = t.note_name.split('/').next().unwrap_or(t.note_name.as_str()).trim();
         let note_idx = NOTE_NAMES.iter().position(|&n| n.eq_ignore_ascii_case(primary_note));
-        let prev_note = note_idx
-            .map(|i| NOTE_ENHARMONIC[(i + 11) % 12])
-            .unwrap_or("")
-            .to_string();
-        let next_note = note_idx
-            .map(|i| NOTE_ENHARMONIC[(i + 1) % 12])
-            .unwrap_or("")
-            .to_string();
+        let prev_note = if t.detected {
+            note_idx
+                .map(|i| NOTE_ENHARMONIC[(i + 11) % 12])
+                .unwrap_or("-")
+                .to_string()
+        } else {
+            "-".to_string()
+        };
+        let next_note = if t.detected {
+            note_idx
+                .map(|i| NOTE_ENHARMONIC[(i + 1) % 12])
+                .unwrap_or("-")
+                .to_string()
+        } else {
+            "-".to_string()
+        };
         let main = if t.detected {
             t.note_name.clone()
         } else {
-            "--".to_string()
+            "-".to_string()
         };
-        let oct = if t.detected {
-            format!("{}", t.octave)
-        } else {
-            String::new()
-        };
-        (prev_note, main, oct, next_note)
+        (prev_note, main, next_note)
     };
 
-    // Pitch track canvas (-50..+50 cents)
-    let track_w = s.fit_w(520.0) - 70.0;
-    let track_h = 46.0_f32;
-    let mut sh = Shape::new().view_box(track_w, track_h);
-    let mid_x = track_w * 0.5;
-    let mid_y = track_h * 0.5;
-    sh = sh.line(
-        [16.0, mid_y],
-        [track_w - 16.0, mid_y],
-        3.0,
-        LineCap::Round,
-        set_alpha(theme.modal_text(), 0.14),
-    );
+    let card_w = s.fit_w(560.0);
+    let compact_face = t.intonation_mode;
 
-    for tick in -5..=5 {
-        let frac = (tick as f32 + 5.0) / 10.0;
-        let x = 16.0 + frac * (track_w - 32.0);
-        let major = tick == 0 || tick == -5 || tick == 5;
-        let half = if tick == 0 {
-            16.0
-        } else if major {
-            10.0
-        } else {
-            6.0
-        };
-        let col = if tick == 0 {
-            if in_tune {
-                theme.success()
-            } else {
-                set_alpha(theme.modal_text(), 0.45)
-            }
-        } else {
-            set_alpha(theme.modal_text(), 0.22)
-        };
-        sh = sh.line(
-            [x, mid_y - half],
-            [x, mid_y + half],
-            if tick == 0 { 2.5 } else { 1.2 },
-            LineCap::Round,
-            col,
-        );
-    }
+    // Signature sliding puck over fixed 60×60 center target ring (tuner.css & Instruments.cpp).
+    let track_w = (card_w - 120.0).max(160.0);
+    let puck_d = 60.0_f32;
+    let puck_r = puck_d * 0.5;
+    let left_frac = if t.detected {
+        (0.5 + (cents as f32 / 50.0) * 0.45).clamp(0.05, 0.95)
+    } else {
+        0.5
+    };
+    let center_x = (track_w * 0.5 - puck_r).max(0.0);
+    let puck_x = (left_frac * track_w - puck_r).clamp(0.0, (track_w - puck_d).max(0.0));
+    let puck_fill = if !t.detected {
+        set_alpha(theme.modal_border(), 0.5)
+    } else if in_tune {
+        theme.success()
+    } else {
+        theme.accent()
+    };
 
-    if t.detected {
-        let norm = ((cents + 50.0) / 100.0) as f32;
-        let nx = 16.0 + norm * (track_w - 32.0);
-        sh = sh.line(
-            [mid_x, mid_y],
-            [nx, mid_y],
-            4.0,
-            LineCap::Round,
-            set_alpha(indicator_col, 0.5),
+    let pitch_track = el()
+        .w(track_w)
+        .h(80.0)
+        // Center horizontal rail (2px)
+        .child(el().absolute(0.0, 39.0).w(track_w).h(2.0).fill(theme.modal_border()))
+        // Fixed hollow center target ring (60×60)
+        .child(
+            el().absolute(center_x, 10.0)
+                .size(puck_d, puck_d)
+                .radius(puck_r)
+                .border(3.0, theme.modal_border()),
+        )
+        // Sliding solid puck (60×60)
+        .child(
+            el().absolute(puck_x, 10.0)
+                .size(puck_d, puck_d)
+                .radius(puck_r)
+                .fill(puck_fill)
+                .border(3.0, theme.modal_bg_raised())
+                .shadow(4.0, 12.0, argb(0x66000000)),
         );
-        sh = fill_circle(sh, [nx, mid_y], 9.0, indicator_col);
-        sh = fill_circle(sh, [nx, mid_y], 4.0, Color::WHITE);
-    }
 
     let readout = if !t.detected {
-        tr("app.playAString").to_string()
+        "-".to_string()
     } else if t.show_hz {
         tr_args("common.hz", &[("value", &format!("{:.1}", t.frequency))])
-    } else if fret_readout.is_some() {
-        format_intonation_cents(active_cents)
     } else {
-        tr_args("app.cents2", &[("centOffset", &format!("{:+.1}", t.cent_offset))])
+        format!("{:+.1}", active_cents)
     };
 
-    let header = row()
-        .w_full()
-        .center_y()
-        .gap(8.0)
-        .child(
-            text(tr("common.tuner"))
-                .font(theme.title_font(15.5))
-                .color(theme.modal_text()),
+    let dir_mark = if !t.detected {
+        el().w(24.0)
+    } else if in_tune {
+        el().w(24.0)
+            .center()
+            .child(text("✓").font(theme.ui_font(18.0, 700.0)).color(in_tune_tick_col))
+    } else {
+        el().w(24.0).center().child(
+            text(if active_cents < 0.0 { "<" } else { ">" })
+                .font(theme.ui_font(18.0, 700.0))
+                .color(off_pitch_col),
         )
-        .child(spacer())
-        .child(skinned_button(
-            "tuner/intonation",
-            theme,
-            &s.assets,
-            if t.intonation_mode {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Edged
-            },
-            None,
-            Some(tr("common.intonation")),
-            None,
-            26.0,
-            11.0,
-            false,
-            |s| {
-                s.client.ext.tuner.intonation_mode = !s.client.ext.tuner.intonation_mode;
-                s.client.ext.tuner.intonation.reference_hz = s.client.ext.tuner.reference_hz;
-            },
-        ))
-        .child(skinned_button(
-            "tuner/mute",
-            theme,
-            &s.assets,
-            if !t.live_mode {
-                ButtonLook::Unsaved
-            } else {
-                ButtonLook::Edged
-            },
-            Some(if !t.live_mode { "ui-out-muted" } else { "ui-out-speaker" }),
-            Some(if !t.live_mode {
-                tr("common.muted")
-            } else {
-                tr("common.mute")
-            }),
-            None,
-            26.0,
-            11.0,
-            false,
-            |s| {
-                let next_live = !s.client.ext.tuner.live_mode;
-                s.client.ext.tuner.live_mode = next_live;
-                s.proto.tuner_action("setLiveMode", json!({ "liveMode": next_live }));
-            },
-        ))
-        .child(skinned_button(
-            "tuner/close",
-            theme,
-            &s.assets,
-            ButtonLook::Tool,
-            Some("ui-close"),
-            None,
-            Some(26.0),
-            26.0,
-            13.0,
-            false,
-            |s| {
-                s.tuner_modal_open = false;
-                s.tuner_ref_editing = false;
-                s.client.ext.tuner.intonation.reset_readings();
-                s.client.ext.tuner_cent_history.clear();
-                s.proto.tuner_action("stop", json!({}));
-            },
-        ));
+    };
 
+    // Raised header band matching tuner.css (.tuner-header) & Instruments.cpp
+    let header =
+        row()
+            .w_full()
+            .px(20.0)
+            .py(14.0)
+            .center_y()
+            .gap(10.0)
+            .fill(theme.modal_bg_raised())
+            .child(
+                text(tr("common.tuner"))
+                    .font(theme.ui_font(16.0, 600.0))
+                    .color(theme.modal_text()),
+            )
+            .child(spacer())
+            .child(
+                el().key("tuner/intonation")
+                    .role("button")
+                    .focusable(true)
+                    .px(10.0)
+                    .py(5.0)
+                    .radius(6.0)
+                    .fill(if t.intonation_mode {
+                        theme.accent()
+                    } else {
+                        theme.input()
+                    })
+                    .border(
+                        1.0,
+                        if t.intonation_mode {
+                            theme.accent()
+                        } else {
+                            theme.modal_border()
+                        },
+                    )
+                    .hover_fill(if t.intonation_mode {
+                        theme.accent()
+                    } else {
+                        set_alpha(theme.modal_text(), 0.08)
+                    })
+                    .cursor(Cursor::Pointer)
+                    .help(tr("tuner.checkIntonationSetAnOpen"))
+                    .on_press(|s: &mut AppState| {
+                        s.client.ext.tuner.intonation_mode = !s.client.ext.tuner.intonation_mode;
+                        s.client.ext.tuner.intonation.reference_hz = s.client.ext.tuner.reference_hz;
+                    })
+                    .child(text(tr("common.intonation")).font(theme.ui_font(12.0, 500.0)).color(
+                        if t.intonation_mode {
+                            theme.on_accent()
+                        } else {
+                            theme.modal_text_secondary()
+                        },
+                    )),
+            )
+            .child(
+                el().key("tuner/mute")
+                    .role("button")
+                    .focusable(true)
+                    .size(28.0, 28.0)
+                    .center()
+                    .radius(6.0)
+                    .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                    .cursor(Cursor::Pointer)
+                    .help(tr("tuner.muteOutputWhileTuning"))
+                    .label(if !t.live_mode {
+                        tr("common.muted")
+                    } else {
+                        tr("common.mute")
+                    })
+                    .on_press(|s: &mut AppState| {
+                        let next_live = !s.client.ext.tuner.live_mode;
+                        s.client.ext.tuner.live_mode = next_live;
+                        s.proto.tuner_action("setLiveMode", json!({ "liveMode": next_live }));
+                    })
+                    .child(icon_el(
+                        &s.assets,
+                        if !t.live_mode { "ui-out-muted" } else { "ui-speaker" },
+                        19.0,
+                        if !t.live_mode {
+                            theme.accent()
+                        } else {
+                            theme.modal_text_muted()
+                        },
+                    )),
+            )
+            .child(
+                el().key("tuner/close")
+                    .role("button")
+                    .focusable(true)
+                    .size(28.0, 28.0)
+                    .center()
+                    .radius(6.0)
+                    .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                    .cursor(Cursor::Pointer)
+                    .help(tr("tuner.closeTuner"))
+                    .label(tr("tuner.closeTuner"))
+                    .on_press(|s: &mut AppState| {
+                        s.tuner_modal_open = false;
+                        s.tuner_ref_editing = false;
+                        s.client.ext.tuner.intonation.reset_readings();
+                        s.client.ext.tuner_cent_history.clear();
+                        s.proto.tuner_action("stop", json!({}));
+                    })
+                    .child(
+                        text("×")
+                            .font(theme.ui_font(22.0, 400.0))
+                            .color(theme.modal_text_muted()),
+                    ),
+            );
+
+    let main_note_block = col()
+        .items_center()
+        .gap(0.0)
+        .child(if fret_readout.is_some() {
+            text(tr_upper("app.fret"))
+                .font(theme.ui_font(11.0, 600.0).tracking(1.3))
+                .color(theme.modal_text_muted())
+        } else {
+            el()
+        })
+        .child(
+            text(main_label)
+                .font(theme.ui_font(if compact_face { 60.0 } else { 72.0 }, 300.0))
+                .color(if t.detected {
+                    theme.modal_text()
+                } else {
+                    theme.modal_text_muted()
+                }),
+        );
+
+    let display_pad_y = if compact_face { 16.0 } else { 28.0 };
     let note_stage = col()
         .w_full()
-        .py(14.0)
-        .px(16.0)
-        .gap(8.0)
+        .px(20.0)
+        .py(display_pad_y)
+        .gap(if compact_face { 10.0 } else { 18.0 })
         .items_center()
-        .radius(10.0)
-        .fill(theme.input())
-        .border(1.0, if in_tune { theme.success() } else { theme.modal_border() })
+        .fill(theme.modal_bg())
         .child(
             row()
                 .w_full()
+                .px(10.0)
                 .center_y()
                 .justify_between()
                 .child(
                     text("-50")
-                        .font(theme.ui_font(10.0, 600.0))
+                        .font(theme.ui_font(14.0, 400.0))
                         .color(theme.modal_text_muted()),
                 )
-                .child(text(readout).font(theme.ui_font(12.5, 700.0)).color(indicator_col))
+                .child(dir_mark)
+                .child(
+                    el().min_w(80.0).center().child(
+                        text(readout)
+                            .font(theme.ui_font(18.0, 400.0))
+                            .color(theme.modal_text_secondary()),
+                    ),
+                )
                 .child(
                     text("+50")
-                        .font(theme.ui_font(10.0, 600.0))
+                        .font(theme.ui_font(14.0, 400.0))
                         .color(theme.modal_text_muted()),
                 ),
         )
-        .child(canvas(sh).size(track_w, track_h))
+        .child(pitch_track)
         .child(
             row()
                 .w_full()
+                .px(24.0)
+                .pt(if compact_face { 4.0 } else { 12.0 })
                 .center_y()
-                .justify_center()
-                .gap(20.0)
+                .justify_between()
                 .child(
-                    text(prev_label)
-                        .font(theme.ui_font(15.0, 600.0))
-                        .color(set_alpha(theme.modal_text_muted(), 0.55)),
+                    el().min_w(60.0).child(
+                        text(prev_label)
+                            .font(theme.ui_font(24.0, 400.0))
+                            .color(theme.modal_text_muted()),
+                    ),
                 )
+                .child(main_note_block)
                 .child(
-                    text(if t.detected && active_cents < -3.0 { "▶" } else { " " })
-                        .font(theme.ui_font(16.0, 800.0))
-                        .color(indicator_col),
-                )
-                .child(
-                    row()
-                        .items_end()
-                        .gap(4.0)
-                        .child(text(main_label).font(theme.title_font(44.0)).color(if in_tune {
-                            theme.success()
-                        } else {
-                            theme.modal_text()
-                        }))
-                        .child(if !octave_label.is_empty() {
-                            text(octave_label)
-                                .font(theme.ui_font(if fret_readout.is_some() { 11.0 } else { 16.0 }, 700.0))
-                                .color(theme.modal_text_secondary())
-                                .pb(8.0)
-                        } else {
-                            el()
-                        }),
-                )
-                .child(
-                    text(if in_tune {
-                        "✓"
-                    } else if t.detected && active_cents > 3.0 {
-                        "◀"
-                    } else {
-                        " "
-                    })
-                    .font(theme.ui_font(16.0, 800.0))
-                    .color(indicator_col),
-                )
-                .child(
-                    text(next_label)
-                        .font(theme.ui_font(15.0, 600.0))
-                        .color(set_alpha(theme.modal_text_muted(), 0.55)),
+                    el().min_w(60.0).child(
+                        row().w_full().justify_end().child(
+                            text(next_label)
+                                .font(theme.ui_font(24.0, 400.0))
+                                .color(theme.modal_text_muted()),
+                        ),
+                    ),
                 ),
         );
 
-    let mut body = col()
-        .key("tuner/card")
-        .w(s.fit_w(520.0))
-        .max_h(s.fit_h((s.viewport[1] - 48.0).max(380.0)))
-        .scroll(ScrollSpec::default())
-        .padding(16.0)
-        .gap(12.0)
-        .radius(12.0)
-        .fill(theme.modal_bg())
-        .border(1.0, theme.modal_border())
-        .shadow(14.0, 36.0, argb(0x99000000))
-        .on_press(|_: &mut AppState| {})
-        .child(header)
-        .child(note_stage);
+    let mut scroll_body = col().w_full().child(note_stage);
 
-    // 1:1 WebView Guided Intonation Check panel (`tunerIntonationView.ts`)
+    // 1:1 WebView & Nano Q Guided Intonation Check panel (`tunerIntonationView.ts` + `IntonationPanel.cpp`)
     if t.intonation_mode {
         let it = &t.intonation;
         let cur_str = it.current_string();
@@ -365,24 +375,110 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
         let mut int_panel = col()
             .w_full()
-            .padding(10.0)
-            .gap(8.0)
-            .radius(8.0)
-            .fill(theme.modal_bg_raised())
-            .border(1.0, theme.modal_border())
+            .px(20.0)
+            .pt(14.0)
+            .pb(16.0)
+            .gap(10.0)
+            .fill(theme.modal_bg())
             .child(
                 text(hint_msg)
-                    .font(theme.ui_font(11.0, 400.0))
-                    .color(theme.modal_text_secondary()),
+                    .font(theme.ui_font(12.5, 400.0))
+                    .color(theme.modal_text_secondary())
+                    .w_full()
+                    .wrap(),
             );
 
-        // Phase action row ("Set <Note> as open string" OR "New string" + "Clear results")
-        let mut action_row = row().w_full().center_y().gap(6.0);
+        // 1. Live steady measurement card (4px left quality stripe, matching tuner.css:506-540)
+        if in_fret_phase {
+            if let Some(m) = &it.measurement {
+                let qcol = quality_color(m.quality, theme);
+                let fret_lbl = if m.fret == 0 {
+                    tr("common.open").to_string()
+                } else {
+                    tr_args("common.fret", &[("fretFrom", &m.fret)])
+                };
+                let adv = intonation_advice(m.fret, m.cents);
+                int_panel = int_panel.child(
+                    row()
+                        .w_full()
+                        .radius(10.0)
+                        .clip_rounded(10.0)
+                        .fill(theme.modal_bg_raised())
+                        .border(1.0, theme.modal_border())
+                        .child(el().w(4.0).h_full().fill(qcol))
+                        .child(
+                            row()
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .px(14.0)
+                                .py(10.0)
+                                .center_y()
+                                .gap(12.0)
+                                .child(
+                                    text(fret_lbl)
+                                        .font(theme.ui_font(16.0, 600.0))
+                                        .color(theme.modal_text()),
+                                )
+                                .child(
+                                    text(format_intonation_cents(m.cents))
+                                        .font(theme.ui_font(16.0, 400.0))
+                                        .color(theme.modal_text()),
+                                )
+                                .child(spacer())
+                                .child(text(m.quality.label()).font(theme.ui_font(13.0, 600.0)).color(qcol)),
+                        ),
+                );
+
+                // 2. Advice paragraph outside the result card (tuner-modal.html:46)
+                if !adv.is_empty() {
+                    int_panel = int_panel.child(
+                        text(adv)
+                            .font(theme.ui_font(12.5, 400.0))
+                            .color(theme.modal_text_secondary())
+                            .w_full()
+                            .wrap(),
+                    );
+                }
+            } else {
+                int_panel = int_panel.child(
+                    row()
+                        .w_full()
+                        .radius(10.0)
+                        .clip_rounded(10.0)
+                        .fill(theme.modal_bg_raised())
+                        .border(1.0, theme.modal_border())
+                        .child(el().w(4.0).h_full().fill(theme.modal_border()))
+                        .child(
+                            row()
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .px(14.0)
+                                .py(10.0)
+                                .center_y()
+                                .gap(12.0)
+                                .child(
+                                    text(tr("common.fret2"))
+                                        .font(theme.ui_font(15.0, 600.0))
+                                        .color(theme.modal_text_muted()),
+                                )
+                                .child(spacer())
+                                .child(
+                                    text(tr("tuner.waitingForASteadyNote"))
+                                        .font(theme.ui_font(12.5, 400.0))
+                                        .color(theme.modal_text_muted()),
+                                ),
+                        ),
+                );
+            }
+        }
+
+        // 3. Action buttons row (tuner-modal.html:47-51)
+        let mut action_row = row().w_full().center_y().gap(8.0).flex_wrap();
 
         if !in_fret_phase {
             let set_lbl = candidate
                 .as_ref()
-                .map(|(n, _, _)| format!("Set {n} as open string"))
+                .map(|(n, _, _)| tr_args("tuner.setAsOpenString", &[("name", n)]))
                 .unwrap_or_else(|| tr("tuner.setOpenString").to_string());
             action_row = action_row.child(skinned_button(
                 "tuner/int-open",
@@ -392,8 +488,8 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 None,
                 Some(&set_lbl),
                 None,
-                26.0,
-                11.0,
+                30.0,
+                12.5,
                 candidate.is_none(),
                 |s| {
                     s.client.ext.tuner.intonation.set_open_string();
@@ -408,8 +504,8 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 None,
                 Some(tr("common.newString")),
                 None,
-                26.0,
-                11.0,
+                30.0,
+                12.5,
                 false,
                 |s| {
                     s.client.ext.tuner.intonation.new_string();
@@ -417,19 +513,17 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ));
         }
 
-        action_row = action_row.child(spacer());
-
         if !it.strings.is_empty() {
             action_row = action_row.child(skinned_button(
                 "tuner/int-clear",
                 theme,
                 &s.assets,
-                ButtonLook::Tool,
+                ButtonLook::Edged,
                 None,
                 Some(tr("common.clearResults")),
                 None,
-                24.0,
-                10.5,
+                30.0,
+                12.5,
                 false,
                 |s| {
                     s.client.ext.tuner.intonation.clear();
@@ -439,87 +533,9 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
         int_panel = int_panel.child(action_row);
 
-        // Live steady measurement banner in "fret" phase
-        if in_fret_phase {
-            if let Some(m) = &it.measurement {
-                let qcol = quality_color(m.quality, theme);
-                let fret_lbl = if m.fret == 0 {
-                    tr("common.open").to_string()
-                } else {
-                    tr_args("common.fret", &[("fretFrom", &m.fret)])
-                };
-                let adv = intonation_advice(m.fret, m.cents);
-                let mut mcard = col()
-                    .w_full()
-                    .px(10.0)
-                    .py(8.0)
-                    .gap(4.0)
-                    .radius(6.0)
-                    .fill(theme.input())
-                    .border(1.0, set_alpha(qcol, 0.55))
-                    .child(
-                        row()
-                            .w_full()
-                            .center_y()
-                            .gap(10.0)
-                            .child(
-                                text(fret_lbl)
-                                    .font(theme.ui_font(12.5, 700.0))
-                                    .color(theme.modal_text()),
-                            )
-                            .child(
-                                text(format_intonation_cents(m.cents))
-                                    .font(theme.ui_font(12.5, 700.0))
-                                    .color(qcol),
-                            )
-                            .child(spacer())
-                            .child(
-                                el().px(7.0)
-                                    .py(2.0)
-                                    .radius(4.0)
-                                    .fill(set_alpha(qcol, 0.18))
-                                    .child(text(m.quality.label()).font(theme.ui_font(10.0, 700.0)).color(qcol)),
-                            ),
-                    );
-
-                if !adv.is_empty() {
-                    mcard = mcard.child(
-                        text(adv)
-                            .font(theme.ui_font(10.5, 500.0))
-                            .color(theme.modal_text_secondary()),
-                    );
-                }
-
-                int_panel = int_panel.child(mcard);
-            } else {
-                int_panel = int_panel.child(
-                    row()
-                        .w_full()
-                        .px(10.0)
-                        .py(7.0)
-                        .gap(10.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.input())
-                        .border(1.0, theme.modal_border())
-                        .child(
-                            text(tr("common.fret2"))
-                                .font(theme.ui_font(12.0, 700.0))
-                                .color(theme.modal_text_muted()),
-                        )
-                        .child(spacer())
-                        .child(
-                            text(tr("tuner.waitingForASteadyNote"))
-                                .font(theme.ui_font(10.5, 500.0))
-                                .color(theme.modal_text_muted()),
-                        ),
-                );
-            }
-        }
-
-        // Per-string checked frets summary + saddle & nut diagnosis
+        // 4. Per-string checked frets summary (tuner.css:586-645)
         if !it.strings.is_empty() {
-            let mut str_list = col().w_full().max_h(160.0).gap(6.0).scroll(ScrollSpec::default());
+            let mut str_list = col().w_full().max_h(180.0).gap(6.0).scroll(ScrollSpec::default());
 
             for (s_idx, st) in it.strings.iter().enumerate() {
                 let is_cur = it.current_index == Some(s_idx);
@@ -528,22 +544,29 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 if st.frets.is_empty() {
                     fret_chips = fret_chips.child(
                         text(tr("tuner.noFretsCheckedYet"))
-                            .font(theme.ui_font(10.0, 400.0))
+                            .font(theme.ui_font(12.0, 400.0))
                             .color(theme.modal_text_muted()),
                     );
                 } else {
                     for fr in &st.frets {
                         let qcol = quality_color(fr.quality, theme);
                         fret_chips = fret_chips.child(
-                            el().px(6.0)
+                            row()
+                                .px(7.0)
                                 .py(2.0)
-                                .radius(4.0)
-                                .fill(set_alpha(qcol, 0.16))
-                                .border(1.0, set_alpha(qcol, 0.45))
+                                .gap(4.0)
+                                .center_y()
+                                .radius(999.0)
+                                .border(1.0, qcol)
                                 .child(
-                                    text(format!("{} {}", fr.fret, format_intonation_cents(fr.cents)))
-                                        .font(theme.ui_font(10.0, 700.0))
+                                    text(format!("{}", fr.fret))
+                                        .font(theme.ui_font(12.0, 700.0))
                                         .color(qcol),
+                                )
+                                .child(
+                                    text(format_intonation_cents(fr.cents))
+                                        .font(theme.ui_font(12.0, 400.0))
+                                        .color(theme.modal_text()),
                                 ),
                         );
                     }
@@ -555,35 +578,43 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .px(8.0)
                     .py(6.0)
                     .gap(4.0)
-                    .radius(6.0)
-                    .fill(if is_cur { theme.accent_tint() } else { theme.input() })
+                    .radius(8.0)
+                    .fill(if is_cur {
+                        theme.modal_bg_raised()
+                    } else {
+                        Color::TRANSPARENT
+                    })
                     .border(
                         1.0,
                         if is_cur {
-                            set_alpha(theme.accent(), 0.5)
-                        } else {
                             theme.modal_border()
+                        } else {
+                            Color::TRANSPARENT
                         },
                     )
                     .child(
                         row()
                             .w_full()
                             .center_y()
-                            .gap(8.0)
+                            .gap(10.0)
                             .child(
                                 text(st.name.as_str())
-                                    .font(theme.ui_font(11.5, 700.0))
-                                    .color(if is_cur { theme.accent() } else { theme.modal_text() })
-                                    .w(30.0),
+                                    .font(theme.ui_font(13.0, 600.0))
+                                    .color(theme.modal_text())
+                                    .w(36.0),
                             )
                             .child(fret_chips),
                     );
 
                 if !diag.is_empty() {
                     srow = srow.child(
-                        text(diag.join(" "))
-                            .font(theme.ui_font(10.0, 500.0))
-                            .color(theme.modal_text_secondary()),
+                        row().w_full().pl(46.0).child(
+                            text(diag.join(" "))
+                                .font(theme.ui_font(12.0, 400.0))
+                                .color(theme.modal_text_secondary())
+                                .w_full()
+                                .wrap(),
+                        ),
                     );
                 }
 
@@ -593,175 +624,233 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             int_panel = int_panel.child(str_list);
         }
 
-        body = body.child(int_panel);
+        scroll_body = scroll_body
+            .child(el().w_full().h(1.0).fill(theme.modal_border()))
+            .child(int_panel);
     }
 
-    // Bottom controls: Cents/Hz, Live Mode, A4 Reference
-    let controls = fit_row(s, "tuner/controls", || {
-        row()
-            .center_y()
-            .gap(10.0)
-            .child(skinned_button(
-                "tuner/cents",
-                theme,
-                &s.assets,
-                if !t.show_hz {
-                    ButtonLook::Active
+    // Joined Cents | Hz unit buttons (tuner.css:338-366)
+    let unit_group = row()
+        .radius(6.0)
+        .clip_rounded(6.0)
+        .border(1.0, theme.modal_border())
+        .child(
+            el().key("tuner/cents")
+                .role("button")
+                .focusable(true)
+                .px(14.0)
+                .h(32.0)
+                .center()
+                .fill(if !t.show_hz { theme.accent() } else { theme.input() })
+                .hover_fill(if !t.show_hz {
+                    theme.accent()
                 } else {
-                    ButtonLook::Edged
-                },
-                None,
-                Some(tr("common.cents")),
-                None,
-                26.0,
-                11.0,
-                false,
-                |s| s.client.ext.tuner.show_hz = false,
-            ))
-            .child(skinned_button(
-                "tuner/hz",
-                theme,
-                &s.assets,
-                if t.show_hz {
-                    ButtonLook::Active
+                    set_alpha(theme.modal_text(), 0.08)
+                })
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut AppState| s.client.ext.tuner.show_hz = false)
+                .child(
+                    text(tr("common.cents"))
+                        .font(theme.ui_font(13.0, 500.0))
+                        .color(if !t.show_hz {
+                            theme.on_accent()
+                        } else {
+                            theme.modal_text()
+                        }),
+                ),
+        )
+        .child(el().w(1.0).h(32.0).fill(theme.modal_border()))
+        .child(
+            el().key("tuner/hz")
+                .role("button")
+                .focusable(true)
+                .px(14.0)
+                .h(32.0)
+                .center()
+                .fill(if t.show_hz { theme.accent() } else { theme.input() })
+                .hover_fill(if t.show_hz {
+                    theme.accent()
                 } else {
-                    ButtonLook::Edged
-                },
-                None,
-                Some("Hz"),
-                None,
-                26.0,
-                11.0,
-                false,
-                |s| s.client.ext.tuner.show_hz = true,
-            ))
-            .child(
-                row()
-                    .center_y()
-                    .gap(6.0)
-                    .child(
-                        text(tr("common.liveTuner"))
-                            .font(theme.ui_font(11.0, 600.0))
-                            .color(theme.modal_text_secondary()),
-                    )
-                    .child(toggle_switch("tuner/live", theme, t.live_mode, false, |s| {
-                        let lm = !s.client.ext.tuner.live_mode;
-                        s.client.ext.tuner.live_mode = lm;
-                        s.proto.tuner_action("setLiveMode", json!({ "liveMode": lm }));
-                    })),
-            )
-            .child(spacer())
-            .child(
-                row()
-                    .center_y()
-                    .gap(4.0)
-                    .child(
-                        text("A4")
-                            .font(theme.ui_font(11.0, 600.0))
-                            .color(theme.modal_text_secondary()),
-                    )
-                    .child(skinned_button(
-                        "tuner/ref-dec",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        None,
-                        Some("−"),
-                        Some(24.0),
-                        24.0,
-                        12.0,
-                        false,
-                        |s| {
-                            let rf = ((s.client.ext.tuner.reference_hz - 0.1) * 10.0).round() / 10.0;
-                            let rf = rf.clamp(400.0, 480.0);
-                            s.client.ext.tuner.reference_hz = rf;
-                            s.client.ext.tuner.intonation.reference_hz = rf;
-                            s.proto
-                                .tuner_action("setReference", json!({ "referenceFrequency": rf }));
-                        },
-                    ))
-                    .child(if s.tuner_ref_editing {
-                        row()
-                            .w(68.0)
-                            .h(24.0)
-                            .px(6.0)
-                            .center_y()
-                            .radius(4.0)
-                            .fill(theme.input())
-                            .border(1.0, theme.accent())
-                            .child(
-                                text_input(&s.tuner_ref_edit, theme.ui_font(11.0, 700.0))
-                                    .single_line()
-                                    .label(tr("app.a4ReferenceHz"))
-                                    .color(theme.modal_text())
-                                    .grow(1.0)
-                                    .min_w(0.0)
-                                    .autofocus()
-                                    .on_edit(|s: &mut AppState| &mut s.tuner_ref_edit)
-                                    .on_submit(|s: &mut AppState, _tx| {
-                                        if let Some(v) = crate::ui::widgets::parse_typed_number(&s.tuner_ref_edit.text)
-                                        {
-                                            let rf = (v.clamp(400.0, 480.0) * 10.0).round() / 10.0;
-                                            s.client.ext.tuner.reference_hz = rf;
-                                            s.client.ext.tuner.intonation.reference_hz = rf;
-                                            s.proto
-                                                .tuner_action("setReference", json!({ "referenceFrequency": rf }));
-                                        }
+                    set_alpha(theme.modal_text(), 0.08)
+                })
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut AppState| s.client.ext.tuner.show_hz = true)
+                .child(text("Hz").font(theme.ui_font(13.0, 500.0)).color(if t.show_hz {
+                    theme.on_accent()
+                } else {
+                    theme.modal_text()
+                })),
+        );
 
-                                        s.tuner_ref_editing = false;
-                                    })
-                                    .on_key(|s: &mut AppState, ev, _tx| {
-                                        if ev.key == Key::Escape {
-                                            s.tuner_ref_editing = false;
-                                            true
-                                        } else {
-                                            false
-                                        }
-                                    }),
-                            )
+    // Joined reference frequency numeric input + vertical ▲/▼ spinner (tuner.css:377-428)
+    let ref_value_box = if s.tuner_ref_editing {
+        row().w(70.0).h(32.0).px(6.0).center_y().fill(theme.input()).child(
+            text_input(&s.tuner_ref_edit, theme.ui_font(13.5, 500.0))
+                .single_line()
+                .label(tr("app.a4ReferenceHz"))
+                .color(theme.modal_text())
+                .grow(1.0)
+                .min_w(0.0)
+                .autofocus()
+                .on_edit(|s: &mut AppState| &mut s.tuner_ref_edit)
+                .on_submit(|s: &mut AppState, _tx| {
+                    if let Some(v) = crate::ui::widgets::parse_typed_number(&s.tuner_ref_edit.text) {
+                        let rf = (v.clamp(400.0, 480.0) * 10.0).round() / 10.0;
+                        s.client.ext.tuner.reference_hz = rf;
+                        s.client.ext.tuner.intonation.reference_hz = rf;
+                        s.proto
+                            .tuner_action("setReference", json!({ "referenceFrequency": rf }));
+                    }
+
+                    s.tuner_ref_editing = false;
+                })
+                .on_key(|s: &mut AppState, ev, _tx| {
+                    if ev.key == Key::Escape {
+                        s.tuner_ref_editing = false;
+                        true
                     } else {
-                        let cur_rf = t.reference_hz;
-                        el().key("tuner/ref-val")
-                            .px(6.0)
-                            .py(3.0)
-                            .radius(4.0)
-                            .hover_fill(set_alpha(theme.modal_text(), 0.08))
-                            .cursor(Cursor::Text)
-                            .help(tr("app.clickToTypeCustomA4"))
-                            .on_press(move |s: &mut AppState| {
-                                s.tuner_ref_edit = crate::text_field::TextEdit::new(&format!("{cur_rf:.1}"));
-                                s.tuner_ref_editing = true;
-                            })
-                            .child(
-                                text(tr_args("common.hz", &[("value", &format!("{:.1}", t.reference_hz))]))
-                                    .font(theme.ui_font(11.5, 700.0))
-                                    .color(theme.modal_text()),
-                            )
-                    })
-                    .child(skinned_button(
-                        "tuner/ref-inc",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        None,
-                        Some("+"),
-                        Some(24.0),
-                        24.0,
-                        12.0,
-                        false,
-                        |s| {
+                        false
+                    }
+                }),
+        )
+    } else {
+        let cur_rf = t.reference_hz;
+        el().key("tuner/ref-val")
+            .w(70.0)
+            .h(32.0)
+            .center()
+            .fill(theme.input())
+            .hover_fill(set_alpha(theme.modal_text(), 0.06))
+            .cursor(Cursor::Text)
+            .help(tr("app.clickToTypeCustomA4"))
+            .on_press(move |s: &mut AppState| {
+                s.tuner_ref_edit = crate::text_field::TextEdit::new(&format!("{cur_rf:.1}"));
+                s.tuner_ref_editing = true;
+            })
+            .child(
+                text(format!("{:.1}", t.reference_hz))
+                    .font(theme.ui_font(14.0, 400.0))
+                    .color(theme.modal_text()),
+            )
+    };
+
+    let ref_spinner = row()
+        .radius(6.0)
+        .clip_rounded(6.0)
+        .border(
+            1.0,
+            if s.tuner_ref_editing {
+                theme.accent()
+            } else {
+                theme.modal_border()
+            },
+        )
+        .child(ref_value_box)
+        .child(el().w(1.0).h(32.0).fill(theme.modal_border()))
+        .child(
+            col()
+                .w(24.0)
+                .h(32.0)
+                .fill(theme.input())
+                .child(
+                    el().key("tuner/ref-inc")
+                        .role("button")
+                        .focusable(true)
+                        .w_full()
+                        .h(15.5)
+                        .center()
+                        .hover_fill(set_alpha(theme.modal_text(), 0.1))
+                        .cursor(Cursor::Pointer)
+                        .on_press(|s: &mut AppState| {
                             let rf = ((s.client.ext.tuner.reference_hz + 0.1) * 10.0).round() / 10.0;
                             let rf = rf.clamp(400.0, 480.0);
                             s.client.ext.tuner.reference_hz = rf;
                             s.client.ext.tuner.intonation.reference_hz = rf;
                             s.proto
                                 .tuner_action("setReference", json!({ "referenceFrequency": rf }));
-                        },
-                    )),
-            )
-    });
+                        })
+                        .child(
+                            text("▲")
+                                .font(theme.ui_font(8.0, 600.0))
+                                .color(theme.modal_text_secondary()),
+                        ),
+                )
+                .child(el().w_full().h(1.0).fill(theme.modal_border()))
+                .child(
+                    el().key("tuner/ref-dec")
+                        .role("button")
+                        .focusable(true)
+                        .w_full()
+                        .h(15.5)
+                        .center()
+                        .hover_fill(set_alpha(theme.modal_text(), 0.1))
+                        .cursor(Cursor::Pointer)
+                        .on_press(|s: &mut AppState| {
+                            let rf = ((s.client.ext.tuner.reference_hz - 0.1) * 10.0).round() / 10.0;
+                            let rf = rf.clamp(400.0, 480.0);
+                            s.client.ext.tuner.reference_hz = rf;
+                            s.client.ext.tuner.intonation.reference_hz = rf;
+                            s.proto
+                                .tuner_action("setReference", json!({ "referenceFrequency": rf }));
+                        })
+                        .child(
+                            text("▼")
+                                .font(theme.ui_font(8.0, 600.0))
+                                .color(theme.modal_text_secondary()),
+                        ),
+                ),
+        );
 
-    body = body.child(controls);
+    // Raised footer controls bar (tuner.css:323-336): [Cents|Hz]   [Toggle] Live Tuner   [440.0][▲▼]
+    let controls = row()
+        .w_full()
+        .px(20.0)
+        .py(16.0)
+        .gap(12.0)
+        .center_y()
+        .justify_between()
+        .flex_wrap()
+        .fill(theme.modal_bg_raised())
+        .child(unit_group)
+        .child(
+            row()
+                .center_y()
+                .gap(8.0)
+                .child(toggle_switch("tuner/live", theme, t.live_mode, false, |s| {
+                    let lm = !s.client.ext.tuner.live_mode;
+                    s.client.ext.tuner.live_mode = lm;
+                    s.proto.tuner_action("setLiveMode", json!({ "liveMode": lm }));
+                }))
+                .child(
+                    text(tr("common.liveTuner"))
+                        .font(theme.ui_font(13.0, 400.0))
+                        .color(theme.modal_text_secondary()),
+                ),
+        )
+        .child(ref_spinner);
+
+    let body = col()
+        .key("tuner/card")
+        .w(card_w)
+        .max_h(s.fit_h((s.viewport[1] - 48.0).max(380.0)))
+        .radius(16.0)
+        .clip_rounded(16.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(14.0, 36.0, argb(0x99000000))
+        .on_press(|_: &mut AppState| {})
+        .child(header)
+        .child(el().w_full().h(1.0).fill(theme.modal_border()))
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(scroll_body),
+        )
+        .child(el().w_full().h(1.0).fill(theme.modal_border()))
+        .child(controls);
 
     el().key("tuner/backdrop")
         .absolute(0.0, 0.0)
@@ -1025,14 +1114,14 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         sub_dd = sub_dd.opacity(0.45).disabled(true);
     }
 
-    // Beat dots (the WebView's), sized by accent; a press cycles accent → medium → normal → off.
+    // Beat dots (the WebView's), sized by accent; a press cycles accent → medium → normal → silent.
     let beat_count = mt.beat_pattern.len().max(mt.time_sig_num.max(1) as usize);
     let heads = group_heads(mt.time_sig_num, mt.time_sig_den, &mt.grouping);
-    let mut beat_dots = row().gap(10.0).center_y().justify_center().flex_wrap();
+    let mut beat_dots = row().gap(10.0).items_start().justify_center().flex_wrap().py(4.0);
 
     for i in 0..beat_count {
         if i != 0 && heads.contains(&i) {
-            beat_dots = beat_dots.child(el().w(8.0));
+            beat_dots = beat_dots.child(el().w(14.0));
         }
 
         let lvl = mt.beat_pattern.get(i).map(|s| s.as_str()).unwrap_or("normal");
@@ -1040,31 +1129,37 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
         let (d, fill) = match lvl {
             "accent" => (22.0, theme.modal_text()),
-            "medium" => (18.0, set_alpha(theme.modal_text(), 0.7)),
+            "medium" => (19.0, set_alpha(theme.modal_text(), 0.7)),
             "silent" => (16.0, Color::TRANSPARENT),
             _ => (16.0, set_alpha(theme.modal_text(), 0.45)),
         };
 
+        let draw_d = if is_now {
+            d * if lvl == "silent" { 1.1 } else { 1.2 }
+        } else {
+            d
+        };
+        let draw_fill = if is_now && lvl != "silent" {
+            theme.accent()
+        } else {
+            fill
+        };
+
         let mut dot = el()
             .key(format!("metro/beat/{i}"))
-            .size(24.0, 24.0)
+            .size(28.0, 28.0)
             .center()
             .help(tr_args("metronome.beat", &[("index", &(i + 1)), ("level", &lvl)]))
-            .child(
-                el().size(d, d)
-                    .radius(d * 0.5)
-                    .fill(if is_now { theme.accent() } else { fill })
-                    .border(
-                        1.5,
-                        if is_now {
-                            theme.accent()
-                        } else if lvl == "silent" {
-                            theme.modal_text_muted()
-                        } else {
-                            Color::TRANSPARENT
-                        },
-                    ),
-            );
+            .child(el().size(draw_d, draw_d).radius(draw_d * 0.5).fill(draw_fill).border(
+                2.0,
+                if is_now {
+                    theme.accent()
+                } else if lvl == "silent" {
+                    theme.modal_border()
+                } else {
+                    Color::TRANSPARENT
+                },
+            ));
 
         if editable {
             dot = dot.cursor(Cursor::Pointer).on_press(move |s: &mut AppState| {
@@ -1087,31 +1182,24 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             dot = dot.opacity(0.45);
         }
 
+        // Ticks under a beat: one per subdivision AFTER the beat itself (ticks_per_beat - 1).
         if ticks_per_beat > 1 {
-            let mut ticks_row = row().gap(2.0).center();
+            let mut ticks_row = row().gap(3.0).center();
 
-            for t in 0..ticks_per_beat.min(8) {
+            for _t in 1..ticks_per_beat.min(8) {
                 ticks_row = ticks_row.child(
-                    el().size(if t == 0 { 4.0 } else { 3.0 }, if t == 0 { 4.0 } else { 3.0 })
-                        .radius(2.0)
-                        .fill(if is_now {
-                            set_alpha(theme.accent(), 0.85)
-                        } else if t == 0 {
-                            set_alpha(theme.modal_text_secondary(), 0.65)
-                        } else {
-                            set_alpha(theme.modal_text_muted(), 0.45)
-                        }),
+                    el().size(3.0, 3.0)
+                        .radius(1.5)
+                        .fill(set_alpha(theme.modal_text_muted(), 0.7)),
                 );
             }
 
-            beat_dots = beat_dots.child(col().items_center().gap(3.0).child(dot).child(ticks_row));
+            beat_dots = beat_dots.child(col().items_center().gap(4.0).child(dot).child(ticks_row));
         } else {
             beat_dots = beat_dots.child(dot);
         }
     }
 
-    // The space beside the knobs is the first thing a narrow window loses.
-    let roomy = s.viewport[0] >= 760.0;
     let mut vol_knob = rotary_knob(
         "metro/vol",
         theme,
@@ -1120,7 +1208,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         ((mt.volume_db + 60.0) / 72.0).clamp(0.0, 1.0) as f32,
         48.0 / 72.0,
         tr_upper("common.volume"),
-        &format!("{:.1}dB", mt.volume_db),
+        &format!("{:.1} dB", mt.volume_db),
         None,
         move |s, norm| {
             if !s.client.ext.metronome.editable {
@@ -1169,7 +1257,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let bpm_display = if s.metronome_bpm_editing {
         row()
-            .w(140.0)
+            .w(150.0)
             .h(56.0)
             .px(8.0)
             .center_y()
@@ -1177,7 +1265,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .fill(theme.input())
             .border(1.0, theme.accent())
             .child(
-                text_input(&s.metronome_bpm_edit, theme.ui_font(40.0, 700.0))
+                text_input(&s.metronome_bpm_edit, theme.ui_font(42.0, 600.0))
                     .single_line()
                     .label("BPM")
                     .color(theme.accent())
@@ -1187,7 +1275,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .on_edit(|s: &mut AppState| &mut s.metronome_bpm_edit)
                     .on_submit(|s: &mut AppState, _tx| {
                         if let Some(v) = crate::ui::widgets::parse_typed_number(&s.metronome_bpm_edit.text) {
-                            s.proto.set_metronome_bpm(&mut s.client, v.clamp(20.0, 300.0));
+                            s.proto.set_metronome_bpm(&mut s.client, v.clamp(30.0, 300.0));
                         }
 
                         s.metronome_bpm_editing = false;
@@ -1204,6 +1292,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
     } else {
         let cur_bpm = mt.bpm;
         el().key("metro/bpm-val")
+            .min_w(140.0)
             .px(6.0)
             .py(2.0)
             .radius(5.0)
@@ -1218,7 +1307,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             })
             .child(
                 text(format!("{:.1}", mt.bpm))
-                    .font(theme.ui_font(46.0, 700.0))
+                    .font(theme.ui_font(48.0, 600.0))
                     .color(theme.modal_text()),
             )
     };
@@ -1230,13 +1319,13 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .radius(d * 0.5)
             .center()
             .fill(theme.modal_bg_raised())
-            .border(1.5, theme.modal_border())
+            .border(2.0, theme.modal_border())
             .hover_border(theme.accent())
     };
-    let mut tap_btn = round("metro/tap", 64.0).help(tr("app.tapTheTempo")).child(
+    let mut tap_btn = round("metro/tap", 62.0).help(tr("app.tapTheTempo")).child(
         text(tr("common.tap"))
-            .font(theme.ui_font(13.0, 700.0).tracking(0.8))
-            .color(theme.modal_text()),
+            .font(theme.ui_font(12.0, 600.0).tracking(1.0))
+            .color(theme.modal_text_secondary()),
     );
 
     if editable {
@@ -1252,12 +1341,16 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         tap_btn = tap_btn.opacity(0.45);
     }
 
+    // WebView/Nano Q: Play circle stays dark-filled; border and icon turn accent while running.
     let mut play_btn = round("metro/play", 64.0)
-        .fill(if mt.enabled {
-            theme.accent()
-        } else {
-            theme.modal_bg_raised()
-        })
+        .border(
+            2.0,
+            if mt.enabled {
+                theme.accent()
+            } else {
+                theme.modal_border()
+            },
+        )
         .help(if mt.enabled {
             tr("common.stop")
         } else {
@@ -1267,11 +1360,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             if mt.enabled { "ui-stop" } else { "ui-play" },
             18.0,
-            if mt.enabled {
-                theme.on_accent()
-            } else {
-                theme.modal_text()
-            },
+            if mt.enabled { theme.accent() } else { theme.modal_text() },
         ));
 
     if editable {
@@ -1291,12 +1380,12 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ButtonLook::Edged,
             Some(icon),
             None,
-            Some(26.0),
+            Some(28.0),
             24.0,
             10.0,
             !editable,
             move |s| {
-                let b = s.client.ext.metronome.bpm + delta;
+                let b = (s.client.ext.metronome.bpm + delta).clamp(30.0, 300.0);
                 s.proto.set_metronome_bpm(&mut s.client, b);
             },
         )
@@ -1313,8 +1402,8 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .key("metro/card")
         .w(s.fit_w(760.0))
         .max_h(s.fit_h((s.viewport[1] - 40.0).max(400.0)))
-        .scroll(ScrollSpec::default())
-        .radius(12.0)
+        .radius(16.0)
+        .clip_rounded(16.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
         .shadow(14.0, 36.0, argb(0x99000000))
@@ -1323,12 +1412,13 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .px(22.0)
-                .py(16.0)
+                .py(14.0)
                 .center_y()
-                .gap(8.0)
+                .gap(12.0)
+                .fill(theme.modal_bg_raised())
                 .child(
                     text(tr("common.metronome"))
-                        .font(theme.title_font(16.0))
+                        .font(theme.ui_font(16.0, 600.0))
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
@@ -1337,27 +1427,33 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .font(theme.ui_font(11.0, 600.0).tracking(0.8))
                         .color(theme.modal_text_secondary()),
                 )
-                .child(skinned_button(
-                    "metro/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(26.0),
-                    26.0,
-                    13.0,
-                    false,
-                    |s| {
-                        s.metronome_modal_open = false;
-                        s.metronome_bpm_editing = false;
-                    },
-                )),
+                .child(
+                    el().key("metro/close")
+                        .role("button")
+                        .focusable(true)
+                        .size(28.0, 28.0)
+                        .center()
+                        .radius(6.0)
+                        .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                        .cursor(Cursor::Pointer)
+                        .on_press(|s: &mut AppState| {
+                            s.metronome_modal_open = false;
+                            s.metronome_bpm_editing = false;
+                        })
+                        .child(
+                            text("×")
+                                .font(theme.ui_font(22.0, 400.0))
+                                .color(theme.modal_text_muted()),
+                        ),
+                ),
         )
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(
             col()
                 .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
                 .px(22.0)
                 .py(18.0)
                 .gap(16.0)
@@ -1365,23 +1461,20 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     row()
                         .w_full()
                         .center_y()
-                        .gap(24.0)
+                        .justify_between()
+                        .gap(16.0)
                         .flex_wrap()
-                        .children(roomy.then(|| el().w(30.0)))
-                        .child(vol_knob)
-                        .children(roomy.then(|| el().w(30.0)))
+                        .child(el().min_w(100.0).center().child(vol_knob))
                         .child(field(tr_upper("common.timeSignature"), ts_dd))
                         .child(field(tr_upper("metronome.sound"), sound_dd))
-                        .child(spacer())
-                        .child(pan_knob)
-                        .children(roomy.then(|| el().w(30.0))),
+                        .child(el().min_w(100.0).center().child(pan_knob)),
                 )
                 .child(el().w_full().h(1.0).fill(theme.modal_border()))
                 .child(
                     row()
                         .w_full()
                         .center_y()
-                        .gap(24.0)
+                        .gap(20.0)
                         .flex_wrap()
                         .child(
                             col().gap(6.0).child(label("BPM")).child(
@@ -1393,42 +1486,6 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                             .gap(4.0)
                                             .child(step("metro/bpm+1", "ui-caret-up", 1.0))
                                             .child(step("metro/bpm-1", "ui-caret", -1.0)),
-                                    )
-                                    .child(
-                                        col()
-                                            .gap(4.0)
-                                            .child(skinned_button(
-                                                "metro/bpm+01",
-                                                theme,
-                                                &s.assets,
-                                                ButtonLook::Tool,
-                                                None,
-                                                Some("+0.1"),
-                                                Some(32.0),
-                                                24.0,
-                                                9.0,
-                                                !editable,
-                                                |s| {
-                                                    let b = ((s.client.ext.metronome.bpm + 0.1) * 10.0).round() / 10.0;
-                                                    s.proto.set_metronome_bpm(&mut s.client, b);
-                                                },
-                                            ))
-                                            .child(skinned_button(
-                                                "metro/bpm-01",
-                                                theme,
-                                                &s.assets,
-                                                ButtonLook::Tool,
-                                                None,
-                                                Some("-0.1"),
-                                                Some(32.0),
-                                                24.0,
-                                                9.0,
-                                                !editable,
-                                                |s| {
-                                                    let b = ((s.client.ext.metronome.bpm - 0.1) * 10.0).round() / 10.0;
-                                                    s.proto.set_metronome_bpm(&mut s.client, b);
-                                                },
-                                            )),
                                     )
                                     .child(bpm_display),
                             ),
@@ -1446,7 +1503,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .flex_wrap()
                         .child(
                             text(if mt.enabled {
-                                tr("common.playing2")
+                                tr("metronome.running")
                             } else {
                                 tr("common.stopped")
                             })
@@ -1851,68 +1908,73 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                 },
                             ));
 
-                        if !slot.is_default {
+                        if !slot.is_default && slot.preset_id.is_empty() {
                             let sid_ed = slot.slot_id.clone();
                             let lbl_ed = slot.label.clone();
                             let addr_ed = slot.address.clone();
                             let is_editing = s.midi_edit_slot_id.as_deref() == Some(slot.slot_id.as_str());
-                            srow = srow
-                                .child(
-                                    skinned_button(
-                                        &format!("midi/ed/{}", slot.slot_id),
-                                        theme,
-                                        &s.assets,
-                                        if is_editing {
-                                            ButtonLook::Active
+                            srow = srow.child(
+                                skinned_button(
+                                    &format!("midi/ed/{}", slot.slot_id),
+                                    theme,
+                                    &s.assets,
+                                    if is_editing {
+                                        ButtonLook::Active
+                                    } else {
+                                        ButtonLook::Tool
+                                    },
+                                    Some("ui-pencil"),
+                                    None,
+                                    Some(24.0),
+                                    24.0,
+                                    11.0,
+                                    false,
+                                    move |s| {
+                                        if s.midi_edit_slot_id.as_deref() == Some(sid_ed.as_str()) {
+                                            s.midi_edit_slot_id = None;
                                         } else {
-                                            ButtonLook::Tool
-                                        },
-                                        Some("ui-pencil"),
-                                        None,
-                                        Some(24.0),
-                                        24.0,
-                                        11.0,
-                                        false,
-                                        move |s| {
-                                            if s.midi_edit_slot_id.as_deref() == Some(sid_ed.as_str()) {
-                                                s.midi_edit_slot_id = None;
-                                            } else {
-                                                s.midi_edit_slot_id = Some(sid_ed.clone());
-                                                s.midi_edit_label = crate::text_field::TextEdit::new(&lbl_ed);
-                                                s.midi_edit_address = crate::text_field::TextEdit::new(&addr_ed);
-                                            }
-                                        },
-                                    )
-                                    .help(tr("app.editTargetAddressLabel")),
+                                            s.midi_edit_slot_id = Some(sid_ed.clone());
+                                            s.midi_edit_label = crate::text_field::TextEdit::new(&lbl_ed);
+                                            s.midi_edit_address = crate::text_field::TextEdit::new(&addr_ed);
+                                        }
+                                    },
                                 )
-                                .child(
-                                    skinned_button(
-                                        &format!("midi/rm/{}", slot.slot_id),
-                                        theme,
-                                        &s.assets,
-                                        ButtonLook::Tool,
-                                        Some("ui-trash"),
-                                        None,
-                                        Some(24.0),
-                                        24.0,
-                                        12.0,
-                                        false,
-                                        move |s| {
-                                            s.ask_confirm(
-                                                tr("app.deleteAutomationSlot"),
-                                                tr("app.deleteAutomationSlot"),
-                                                tr("common.delete"),
-                                                crate::app_state::ConfirmAction::DeleteMidiSlot(sid2.clone()),
-                                            );
-                                        },
-                                    )
-                                    .help(tr("app.deleteAutomationSlot")),
-                                );
+                                .help(tr("app.editTargetAddressLabel")),
+                            );
+                        }
+
+                        if !slot.is_default {
+                            srow = srow.child(
+                                skinned_button(
+                                    &format!("midi/rm/{}", slot.slot_id),
+                                    theme,
+                                    &s.assets,
+                                    ButtonLook::Tool,
+                                    Some("ui-trash"),
+                                    None,
+                                    Some(24.0),
+                                    24.0,
+                                    12.0,
+                                    false,
+                                    move |s| {
+                                        s.ask_confirm(
+                                            tr("app.deleteAutomationSlot"),
+                                            tr("app.deleteAutomationSlot"),
+                                            tr("common.delete"),
+                                            crate::app_state::ConfirmAction::DeleteMidiSlot(sid2.clone()),
+                                        );
+                                    },
+                                )
+                                .help(tr("app.deleteAutomationSlot")),
+                            );
                         }
 
                         list = list.child(srow);
 
-                        if !slot.is_default && s.midi_edit_slot_id.as_deref() == Some(slot.slot_id.as_str()) {
+                        if !slot.is_default
+                            && slot.preset_id.is_empty()
+                            && s.midi_edit_slot_id.as_deref() == Some(slot.slot_id.as_str())
+                        {
                             let sid_sv = slot.slot_id.clone();
                             let sel_sv = slot.node_selector.clone();
                             let pid_sv = slot.preset_id.clone();
@@ -2274,45 +2336,15 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 ))
                 .child(pc_fields);
 
-            let table_header = row()
-                .w_full()
-                .px(10.0)
-                .py(4.0)
-                .gap(8.0)
-                .center_y()
-                .child(
-                    text(tr_upper("common.target"))
-                        .font(theme.ui_font(9.0, 700.0).tracking(0.7))
-                        .color(theme.modal_text_muted())
-                        .grow(1.0),
-                )
-                .child(
-                    text(tr("app.midiMapping"))
-                        .font(theme.ui_font(9.0, 700.0).tracking(0.7))
-                        .color(theme.modal_text_muted())
-                        .w(110.0),
-                )
-                .child(
-                    text(tr_upper("common.actions"))
-                        .font(theme.ui_font(9.0, 700.0).tracking(0.7))
-                        .color(theme.modal_text_muted())
-                        .w(112.0),
-                );
-
             // Too low a window for the slots to scroll under what is over them: all of it scrolls.
             let low = s.viewport[1] < 700.0 || (s.midi_add_target_open && s.viewport[1] < 900.0 && s.is_narrow());
-            let mut out_col = col()
-                .w_full()
-                .gap(8.0)
-                .child(settings_bar)
-                .child(
-                    text(tr("midi.mapAutomationSlotsToMidi"))
-                        .font(theme.ui_font(10.5, 400.0))
-                        .color(theme.modal_text_muted())
-                        .w_full()
-                        .wrap(),
-                )
-                .child(table_header);
+            let mut out_col = col().w_full().gap(8.0).child(settings_bar).child(
+                text(tr("midi.mapAutomationSlotsToMidi"))
+                    .font(theme.ui_font(11.5, 400.0))
+                    .color(theme.modal_text_muted())
+                    .w_full()
+                    .wrap(),
+            );
 
             // Searchable General Target Picker (Registry targets + Active Preset nodes & parameters)
             if s.midi_add_target_open {
@@ -2589,7 +2621,14 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
             }
         }
         1 => {
-            let mut list = col().w_full().gap(4.0);
+            let mut list = col().w_full().gap(4.0).child(
+                text(tr("midi.mapComputerKeyboardKeysTo"))
+                    .font(theme.ui_font(11.5, 400.0))
+                    .color(theme.modal_text_muted())
+                    .w_full()
+                    .wrap()
+                    .pb(6.0),
+            );
             let mut key_slot_count = 0usize;
 
             for slot in auto.slots.iter().filter(|sl| sl.preset_id.is_empty()) {
@@ -2760,9 +2799,13 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
             if auto.midi_log.is_empty() {
                 rows = rows.child(
                     el().w_full().py(28.0).center().child(
-                        text(tr("app.enableMidiLoggingAndMove"))
-                            .font(theme.ui_font(12.0, 500.0))
-                            .color(theme.modal_text_muted()),
+                        text(if log_en {
+                            tr("midi.noMidiEventsReceivedYet")
+                        } else {
+                            tr("midi.midiLoggingIsDisabledEnable")
+                        })
+                        .font(theme.ui_font(12.0, 500.0))
+                        .color(theme.modal_text_muted()),
                     ),
                 );
             }
@@ -2808,21 +2851,24 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .w_full()
                         .grow(1.0)
                         .min_h(0.0)
+                        .padding(8.0)
+                        .radius(8.0)
+                        .fill(argb(0x4D000000))
+                        .border(1.0, theme.modal_border())
                         .scroll(ScrollSpec::default())
                         .child(rows),
                 )
         }
     };
 
-    let modal_w = (s.viewport[0] - 80.0).clamp(620.0, 820.0);
-    let modal_h = (s.viewport[1] - 80.0).clamp(440.0, 620.0);
+    let modal_w = (s.viewport[0] - 80.0).clamp(620.0, 860.0);
+    let modal_h = (s.viewport[1] - 60.0).clamp(440.0, (s.viewport[1] * 0.85).max(440.0));
     let card = col()
         .key("midi/card")
         .w(s.fit_w(modal_w))
         .h(s.fit_h(modal_h))
-        .padding(18.0)
-        .gap(10.0)
-        .radius(12.0)
+        .radius(16.0)
+        .clip_rounded(16.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
         .shadow(14.0, 36.0, argb(0x99000000))
@@ -2830,45 +2876,61 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             row()
                 .w_full()
+                .px(20.0)
+                .py(14.0)
                 .center_y()
                 .gap(8.0)
+                .fill(theme.modal_bg_raised())
                 .child(
                     text(tr("common.midiAutomation"))
-                        .font(theme.title_font(15.5))
+                        .font(theme.ui_font(16.0, 600.0))
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
-                .child(skinned_button(
-                    "midi/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(26.0),
-                    26.0,
-                    13.0,
-                    false,
-                    |s| {
-                        s.close_all_popovers();
-                    },
-                )),
+                .child(
+                    el().key("midi/close")
+                        .role("button")
+                        .focusable(true)
+                        .size(28.0, 28.0)
+                        .center()
+                        .radius(6.0)
+                        .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                        .cursor(Cursor::Pointer)
+                        .on_press(|s: &mut AppState| {
+                            s.close_all_popovers();
+                        })
+                        .child(
+                            text("×")
+                                .font(theme.ui_font(22.0, 400.0))
+                                .color(theme.modal_text_muted()),
+                        ),
+                ),
         )
+        .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(
             col()
                 .w_full()
-                .gap(0.0)
+                .grow(1.0)
+                .min_h(0.0)
+                .px(18.0)
+                .py(14.0)
+                .gap(10.0)
                 .child(
-                    row()
+                    col()
                         .w_full()
-                        .gap(8.0)
-                        .child(tab_btn(0, tr("midi.mappings")))
-                        .child(tab_btn(1, tr("midi.keyboard")))
-                        .child(tab_btn(2, tr("midi.midiLog"))),
+                        .gap(0.0)
+                        .child(
+                            row()
+                                .w_full()
+                                .gap(8.0)
+                                .child(tab_btn(0, tr("midi.mappings")))
+                                .child(tab_btn(1, tr("midi.keyboard")))
+                                .child(tab_btn(2, tr("midi.midiLog"))),
+                        )
+                        .child(el().w_full().h(1.0).fill(theme.modal_border())),
                 )
-                .child(el().w_full().h(1.0).fill(theme.modal_border())),
-        )
-        .child(body);
+                .child(body),
+        );
 
     el().key("midi/backdrop")
         .absolute(0.0, 0.0)
@@ -2950,15 +3012,55 @@ fn looper_bar_text(l: &LooperState) -> String {
     layers
 }
 
+fn looper_layer_swatch(order: usize) -> Color {
+    let hue = ((order * 67) % 360) as f32;
+    let s = 0.65_f32;
+    let l = 0.56_f32;
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let x = c * (1.0 - ((hue / 60.0) % 2.0 - 1.0).abs());
+    let m = l - c * 0.5;
+    let (r1, g1, b1) = if hue < 60.0 {
+        (c, x, 0.0)
+    } else if hue < 120.0 {
+        (x, c, 0.0)
+    } else if hue < 180.0 {
+        (0.0, c, x)
+    } else if hue < 240.0 {
+        (0.0, x, c)
+    } else if hue < 300.0 {
+        (x, 0.0, c)
+    } else {
+        (c, 0.0, x)
+    };
+    let r = ((r1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
+    let g = ((g1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
+    let b = ((b1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
+    argb(0xFF00_0000 | (r << 16) | (g << 8) | b)
+}
+
 pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
     let l = &s.client.ext.looper;
     let is_rec = l.state == "recording" || l.state == "overdubbing";
-    let is_active_capture = is_rec || l.state == "armed" || l.state == "overdubArmed" || l.state == "countIn";
+    let is_armed = l.state == "armed" || l.state == "overdubArmed";
+    let is_count_in = l.state == "countIn";
+    let is_active_capture = is_rec || is_armed || is_count_in;
     let main_label = looper_main_label(&l.state);
 
-    // Multi-layer waveform display canvas + live recording peaks
-    let wave_w = 148.0_f32;
-    let wave_h = 28.0_f32;
+    // 3 semantic transport button colours matching WebView (looper.css) & Nano Q (LooperStrip.cpp):
+    // Red (#d9444c) for Rec/Armed/CountIn, Green (#3fa864) for Play, Amber (#e0a12a) for Dub.
+    let rec_col = argb(0xFFD9444C);
+    let play_col = argb(0xFF3FA864);
+    let dub_col = argb(0xFFE0A12A);
+
+    let main_bg = match l.state.as_str() {
+        "empty" | "armed" | "countIn" => rec_col,
+        "recording" | "overdubbing" | "stopped" => play_col,
+        _ => dub_col,
+    };
+
+    // Summed multi-layer waveform display canvas + bar grid + live recording peaks (looper/waveform.ts)
+    let wave_w = 180.0_f32;
+    let wave_h = 26.0_f32;
     let mut sh = Shape::new().view_box(wave_w, wave_h);
     let mid = wave_h * 0.5;
     sh = sh.line(
@@ -2968,25 +3070,73 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         LineCap::Butt,
         set_alpha(theme.text(), 0.14),
     );
-    let layer_cols = [theme.accent(), theme.info_col(), theme.success(), theme.warning()];
 
-    for (idx, layer) in l.layers.iter().enumerate() {
-        if layer.muted || layer.peaks.is_empty() {
-            continue;
+    // Bar grid lines when loop has bars
+    let grid_bars = if l.loop_bars > 1 {
+        l.loop_bars
+    } else if l.length_mode == "bars" && l.bars > 1 {
+        l.bars
+    } else {
+        0
+    };
+
+    for b in 1..grid_bars {
+        let bx = (b as f32 / grid_bars as f32) * wave_w;
+        sh = sh.line(
+            [bx, 0.0],
+            [bx, wave_h],
+            1.0,
+            LineCap::Butt,
+            set_alpha(theme.text(), 0.18),
+        );
+    }
+
+    let any_solo = l.layers.iter().any(|ly| ly.solo);
+    let mut max_bins = 0usize;
+
+    for layer in &l.layers {
+        let audible = if any_solo { layer.solo } else { !layer.muted };
+
+        if audible && layer.peaks.len() > max_bins {
+            max_bins = layer.peaks.len();
+        }
+    }
+
+    if max_bins > 0 {
+        let mut summed = vec![0.0_f32; max_bins];
+        let mut peak_max = 0.0_f32;
+
+        for layer in &l.layers {
+            let audible = if any_solo { layer.solo } else { !layer.muted };
+
+            if !audible || layer.peaks.is_empty() {
+                continue;
+            }
+
+            let gain = layer.level.clamp(0.0, 2.0) as f32;
+
+            for (i, &pk) in layer.peaks.iter().enumerate() {
+                let v = summed[i] + pk.max(0.0) * gain;
+                summed[i] = v;
+
+                if v > peak_max {
+                    peak_max = v;
+                }
+            }
         }
 
-        let col = set_alpha(layer_cols[idx % layer_cols.len()], 0.72);
-        let n = layer.peaks.len().max(1);
+        let norm = if peak_max > 1.0 { 1.0 / peak_max } else { 1.0 };
+        let wave_col = set_alpha(theme.accent(), 0.82);
 
-        for (i, &pk) in layer.peaks.iter().enumerate() {
-            let x = (i as f32 / n as f32) * wave_w;
-            let amp = (pk.clamp(0.0, 1.0)) * (wave_h * 0.44);
-            sh = sh.line([x, mid - amp], [x, mid + amp], 1.5, LineCap::Butt, col);
+        for (i, &v) in summed.iter().enumerate() {
+            let x = (i as f32 / max_bins as f32) * wave_w;
+            let amp = (v * norm).clamp(0.0, 1.0) * (wave_h * 0.44);
+            sh = sh.line([x, mid - amp], [x, mid + amp], 1.5, LineCap::Butt, wave_col);
         }
     }
 
     if is_rec && !l.live_peaks.is_empty() {
-        let col = set_alpha(theme.error(), 0.88);
+        let col = set_alpha(rec_col, 0.9);
         let n = l.live_peaks.len().max(1);
 
         for (i, &pk) in l.live_peaks.iter().enumerate() {
@@ -2996,50 +3146,61 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         }
     }
 
+    let progress = if l.length_sec > 0.01 {
+        (l.position_sec / l.length_sec).clamp(0.0, 1.0) as f32
+    } else {
+        0.0
+    };
+
     if l.length_sec > 0.01 {
-        let px = ((l.position_sec / l.length_sec).clamp(0.0, 1.0) as f32) * wave_w;
+        let px = progress * wave_w;
         sh = sh.line(
             [px, 0.0],
             [px, wave_h],
             2.0,
             LineCap::Butt,
-            if is_rec { theme.error() } else { Color::WHITE },
+            if is_rec { rec_col } else { Color::WHITE },
         );
     }
 
-    let status_text = format!(
-        "{} · {} · {}",
-        looper_status_text(l),
-        looper_time_text(l),
-        looper_bar_text(l)
-    );
+    let status_col = if is_rec {
+        rec_col
+    } else if is_armed || is_count_in {
+        dub_col
+    } else {
+        theme.text_secondary()
+    };
 
-    let bpm = s.client.ext.metronome.bpm.max(20.0);
+    let bpm = if l.tempo_bpm > 1.0 {
+        l.tempo_bpm
+    } else {
+        s.client.ext.metronome.bpm.max(30.0)
+    };
     let main_strip = fit_row(s, "loop/strip", || {
         let mut main_strip = row()
-            .min_h(44.0)
+            .min_h(48.0)
             .px(10.0)
             .py(5.0)
-            .gap(5.0)
+            .gap(6.0)
             .center_y()
             .child(keep_label(|| {
-                skinned_button(
-                    "loop/rec-play-dub",
-                    theme,
-                    &s.assets,
-                    if is_rec {
-                        ButtonLook::Unsaved
-                    } else {
-                        ButtonLook::Primary
-                    },
-                    Some(if l.playing { "ui-play" } else { "ui-loop" }),
-                    Some(main_label),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| s.proto.looper_cmd("recPlayDub"),
-                )
+                el().key("loop/rec-play-dub")
+                    .role("button")
+                    .focusable(true)
+                    .min_w(78.0)
+                    .h(34.0)
+                    .px(14.0)
+                    .center()
+                    .radius(7.0)
+                    .fill(main_bg)
+                    .hover_fill(set_alpha(main_bg, 0.88))
+                    .cursor(Cursor::Pointer)
+                    .on_press(|s: &mut AppState| s.proto.looper_cmd("recPlayDub"))
+                    .child(
+                        text(main_label.to_uppercase())
+                            .font(theme.ui_font(11.5, 700.0).tracking(0.6))
+                            .color(Color::WHITE),
+                    )
             }))
             .child(skinned_button(
                 "loop/stop",
@@ -3048,10 +3209,10 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 ButtonLook::Tool,
                 Some("ui-stop"),
                 None,
-                Some(26.0),
-                26.0,
+                Some(28.0),
+                28.0,
                 12.0,
-                false,
+                l.state == "empty",
                 |s| s.proto.looper_cmd("stop"),
             ))
             .child(skinned_button(
@@ -3061,8 +3222,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 ButtonLook::Tool,
                 Some("ui-undo"),
                 None,
-                Some(26.0),
-                26.0,
+                Some(28.0),
+                28.0,
                 12.0,
                 !l.can_undo && !is_active_capture,
                 |s| s.proto.looper_cmd("undo"),
@@ -3074,8 +3235,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 ButtonLook::Tool,
                 Some("ui-redo"),
                 None,
-                Some(26.0),
-                26.0,
+                Some(28.0),
+                28.0,
                 12.0,
                 !l.can_redo,
                 |s| s.proto.looper_cmd("redo"),
@@ -3087,8 +3248,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 ButtonLook::Tool,
                 Some("ui-trash"),
                 None,
-                Some(26.0),
-                26.0,
+                Some(28.0),
+                28.0,
                 12.0,
                 l.state == "empty" && !l.can_redo,
                 |s| {
@@ -3105,76 +3266,94 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                     }
                 },
             ))
-            .child(
-                row()
-                    .h(34.0)
-                    .px(8.0)
-                    .gap(8.0)
-                    .center_y()
+            .child({
+                let mut disp = el()
+                    .h(42.0)
                     .radius(6.0)
+                    .clip_rounded(6.0)
                     .fill(theme.input())
-                    .border(1.0, if is_rec { theme.error() } else { theme.border() })
-                    .child(canvas(sh).size(wave_w, wave_h))
+                    .border(
+                        1.0,
+                        if is_rec {
+                            rec_col
+                        } else if is_armed || is_count_in {
+                            dub_col
+                        } else {
+                            theme.border()
+                        },
+                    )
                     .child(
-                        text(status_text)
-                            .font(theme.ui_font(10.0, 600.0))
-                            .color(theme.text_secondary()),
-                    ),
-            )
-            .child(skinned_button(
+                        col()
+                            .h_full()
+                            .px(8.0)
+                            .py(2.0)
+                            .gap(2.0)
+                            .child(
+                                row().center_y().gap(8.0).child(canvas(sh).size(wave_w, wave_h)).child(
+                                    col()
+                                        .gap(1.0)
+                                        .child(
+                                            text(looper_status_text(l).to_uppercase())
+                                                .font(theme.ui_font(9.5, 700.0).tracking(0.5))
+                                                .color(status_col),
+                                        )
+                                        .child(
+                                            text(format!("{} · {}", looper_time_text(l), looper_bar_text(l)))
+                                                .font(theme.ui_font(9.5, 500.0))
+                                                .color(theme.text_muted()),
+                                        ),
+                                ),
+                            )
+                            .child(
+                                el().w_full()
+                                    .h(3.0)
+                                    .radius(1.5)
+                                    .fill(set_alpha(theme.text(), 0.1))
+                                    .child(el().w(wave_w * progress).h(3.0).radius(1.5).fill(if is_rec {
+                                        rec_col
+                                    } else {
+                                        theme.accent()
+                                    })),
+                            ),
+                    );
+
+                if is_count_in && l.count_in_beats_left > 0 {
+                    disp = disp.child(
+                        el().absolute(0.0, 0.0)
+                            .w_full()
+                            .h_full()
+                            .center()
+                            .fill(argb(0xB3000000))
+                            .child(
+                                text(format!("{}", l.count_in_beats_left))
+                                    .font(theme.ui_font(28.0, 800.0))
+                                    .color(dub_col),
+                            ),
+                    );
+                }
+
+                disp
+            })
+            .child(crate::ui::widgets::segmented(
                 "loop/start-mode",
                 theme,
-                &s.assets,
-                if l.start_mode == "armed" {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Edged
-                },
-                None,
-                Some(if l.start_mode == "armed" {
-                    tr("looper.armed")
-                } else {
-                    tr("looper.press")
-                }),
-                None,
-                24.0,
-                10.0,
-                false,
-                |s| {
-                    let next = if s.client.ext.looper.start_mode == "armed" {
-                        "press"
-                    } else {
-                        "armed"
-                    };
+                &[tr("looper.press").to_string(), tr("looper.armed").to_string()],
+                Some(if l.start_mode == "armed" { 1 } else { 0 }),
+                26.0,
+                |s, idx| {
+                    let next = if idx == 1 { "armed" } else { "press" };
                     s.client.ext.looper.start_mode = next.to_string();
                     s.proto.set_looper(json!({ "start": next }));
                 },
             ))
-            .child(skinned_button(
+            .child(crate::ui::widgets::segmented(
                 "loop/len-mode",
                 theme,
-                &s.assets,
-                if l.length_mode == "bars" {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Edged
-                },
-                None,
-                Some(if l.length_mode == "bars" {
-                    tr("looper.bars2")
-                } else {
-                    tr("looper.free")
-                }),
-                None,
-                24.0,
-                10.0,
-                false,
-                |s| {
-                    let next = if s.client.ext.looper.length_mode == "bars" {
-                        "free"
-                    } else {
-                        "bars"
-                    };
+                &[tr("looper.free").to_string(), tr("looper.bars2").to_string()],
+                Some(if l.length_mode == "bars" { 1 } else { 0 }),
+                26.0,
+                |s, idx| {
+                    let next = if idx == 1 { "bars" } else { "free" };
                     s.client.ext.looper.length_mode = next.to_string();
                     s.proto
                         .set_looper(json!({ "length": next, "bars": s.client.ext.looper.bars }));
@@ -3187,7 +3366,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             let cur_bars = l.bars.clamp(1, max_bars);
             main_strip = main_strip.child(
                 row()
-                    .h(24.0)
+                    .h(26.0)
                     .px(4.0)
                     .gap(4.0)
                     .center_y()
@@ -3239,19 +3418,36 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         main_strip = main_strip
             .child(
                 row()
-                    .h(24.0)
-                    .px(6.0)
+                    .h(26.0)
+                    .px(7.0)
                     .gap(4.0)
                     .center_y()
                     .radius(5.0)
-                    .fill(theme.surface())
-                    .border(1.0, theme.border())
+                    .fill(if l.tempo_locked {
+                        theme.accent_tint()
+                    } else {
+                        theme.surface()
+                    })
+                    .border(1.0, if l.tempo_locked { theme.accent() } else { theme.border() })
                     .cursor(Cursor::Pointer)
+                    .help(if l.tempo_locked {
+                        tr("looper.tempoLockedToTheLoop")
+                    } else {
+                        tr("common.metronome")
+                    })
                     .on_press(|s: &mut AppState| s.metronome_modal_open = true)
                     .child(
-                        text(tr_args("common.bpm", &[("tempo", &format!("{:.0}", bpm))]))
-                            .font(theme.ui_font(10.0, 600.0))
-                            .color(theme.text_secondary()),
+                        text(if l.tempo_locked {
+                            format!("🔒 {}", tr_args("common.bpm", &[("tempo", &format!("{:.0}", bpm))]))
+                        } else {
+                            tr_args("common.bpm", &[("tempo", &format!("{:.0}", bpm))])
+                        })
+                        .font(theme.ui_font(10.0, 600.0))
+                        .color(if l.tempo_locked {
+                            theme.accent()
+                        } else {
+                            theme.text_secondary()
+                        }),
                     ),
             )
             .child(skinned_button(
@@ -4070,7 +4266,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             let bal_norm = ((layer.balance + 1.0) * 0.5).clamp(0.0, 1.0) as f32;
             let bal_lbl = crate::model::format_pan(layer.balance);
             let is_renaming = s.looper_layer_rename_id.as_deref() == Some(layer.id.as_str());
-            let lcol = layer_cols[idx % layer_cols.len()];
+            let lcol = looper_layer_swatch(idx);
 
             // Per-layer mini waveform
             let mw = 68.0_f32;
@@ -4177,21 +4373,36 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                     .radius(6.0)
                     .fill(theme.card())
                     .border(1.0, theme.border())
-                    .child(el().size(6.0, 20.0).radius(3.0).fill(lcol))
+                    .child(el().size(10.0, 20.0).radius(3.0).fill(lcol))
                     .child(title_el)
-                    .child(
+                    .child(if layer.recording {
+                        el().px(6.0)
+                            .py(2.0)
+                            .radius(4.0)
+                            .fill(set_alpha(rec_col, 0.2))
+                            .border(1.0, rec_col)
+                            .child(
+                                text(tr("looper.recording"))
+                                    .font(theme.ui_font(9.0, 700.0))
+                                    .color(rec_col),
+                            )
+                    } else {
                         el().w(mw)
                             .h(mh)
                             .radius(4.0)
                             .fill(theme.input())
-                            .child(canvas(msh).size(mw, mh)),
-                    )
+                            .child(canvas(msh).size(mw, mh))
+                    })
                     .child(skinned_button(
                         &format!("loop/reamp/{}", layer.id),
                         theme,
                         &s.assets,
-                        ButtonLook::Soft,
-                        narrow_icon("ui-refresh"),
+                        if layer.is_reamped {
+                            ButtonLook::Active
+                        } else {
+                            ButtonLook::Soft
+                        },
+                        Some("ui-refresh"),
                         Some(if layer.preset_name.is_empty() {
                             tr("app.reAmp")
                         } else {
@@ -4328,38 +4539,42 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                             s.proto.set_looper_layer(json!({ "layerId": lid3, "solo": !solo }));
                         },
                     ))
-                    .child(skinned_button(
-                        &format!("loop/riff/{}", layer.id),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        narrow_icon("ui-jam"),
-                        Some(tr("common.riff")),
-                        None,
-                        22.0,
-                        9.5,
-                        false,
-                        move |s| {
-                            s.proto
-                                .send("exportLooperLayer", json!({ "layerId": lid9, "as": "riff" }));
-                        },
-                    ))
-                    .child(skinned_button(
-                        &format!("loop/wav/{}", layer.id),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        narrow_icon("ui-save"),
-                        Some("WAV"),
-                        None,
-                        22.0,
-                        9.5,
-                        false,
-                        move |s| {
-                            s.proto
-                                .send("exportLooperLayer", json!({ "layerId": lid4, "as": "wetWav" }));
-                        },
-                    ))
+                    .children((!layer.recording).then(|| {
+                        skinned_button(
+                            &format!("loop/riff/{}", layer.id),
+                            theme,
+                            &s.assets,
+                            ButtonLook::Tool,
+                            narrow_icon("ui-jam"),
+                            Some(tr("common.riff")),
+                            None,
+                            22.0,
+                            9.5,
+                            false,
+                            move |s| {
+                                s.proto
+                                    .send("exportLooperLayer", json!({ "layerId": lid9, "as": "riff" }));
+                            },
+                        )
+                    }))
+                    .children((!layer.recording).then(|| {
+                        skinned_button(
+                            &format!("loop/wav/{}", layer.id),
+                            theme,
+                            &s.assets,
+                            ButtonLook::Tool,
+                            narrow_icon("ui-save"),
+                            Some("WAV"),
+                            None,
+                            22.0,
+                            9.5,
+                            false,
+                            move |s| {
+                                s.proto
+                                    .send("exportLooperLayer", json!({ "layerId": lid4, "as": "wetWav" }));
+                            },
+                        )
+                    }))
                     .child(skinned_button(
                         &format!("loop/del/{}", layer.id),
                         theme,
