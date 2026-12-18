@@ -1546,6 +1546,8 @@ pub struct GateLearnState {
 #[derive(Clone, Debug, Default)]
 pub struct IrAlignmentData {
     pub node_id: String,
+    /// Why the engine could not analyse the pair, if it could not.
+    pub error: String,
     pub sample_rate: f64,
     pub waveform_a: Vec<f32>,
     pub waveform_b: Vec<f32>,

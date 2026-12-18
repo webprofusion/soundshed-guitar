@@ -603,6 +603,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
         let nid_drag = node.id.clone();
         let aligned_ms = ia.aligned_offset_ms;
         let target_inv_b = inv_a != ia.invert_b;
+        let failed = !ia.error.is_empty();
         let dist_cm = offset_ms * 34.3;
 
         let wave_stage = el()
@@ -656,7 +657,11 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                     .center_y()
                     .gap(6.0)
                     .child(text(tr("customEffects.dualIrPhaseDelayAlignment")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
-                    .child(text(tr_args("customEffects.match", &[("matchScore", &format!("{:.0}", ia.match_score * 100.0))])).font(theme.ui_font(10.5, 700.0)).color(if ia.match_score >= 0.7 { theme.success() } else { theme.warning() }))
+                    .child(if failed {
+                        el()
+                    } else {
+                        text(tr_args("customEffects.match", &[("matchScore", &format!("{:.0}", ia.match_score * 100.0))])).font(theme.ui_font(10.5, 700.0)).color(if ia.match_score >= 0.7 { theme.success() } else { theme.warning() })
+                    })
                     .child(text(tr_args("customEffects.cm", &[("distCm", &format!("{:+.1}", dist_cm))])).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()))
                     .child(spacer())
                     .child(skinned_button("ira/n-10", theme, &s.assets, ButtonLook::Tool, None, Some("-0.1"), None, 22.0, 9.5, false, move |s| {
@@ -738,7 +743,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                         s.proto.set_node_param(&mut s.client, &nid_n4, "slotBOffset", (offset_ms + 0.1).clamp(-10.0, 10.0));
                         s.request_response_if_needed();
                     }))
-                    .child(skinned_button("ira/auto", theme, &s.assets, ButtonLook::Primary, narrow_icon("ui-waveform"), Some(tr("common.autoAlign")), None, 24.0, 10.0, false, move |s| {
+                    .child(skinned_button("ira/auto", theme, &s.assets, ButtonLook::Primary, narrow_icon("ui-waveform"), Some(tr("common.autoAlign")), None, 24.0, 10.0, failed, move |s| {
                         s.proto.set_node_param(&mut s.client, &nid_auto, "slotBOffset", aligned_ms);
                         s.proto.set_node_param(&mut s.client, &nid_auto, "slotBPolarity", if target_inv_b { 1.0 } else { 0.0 });
                         s.request_response_if_needed();
@@ -747,8 +752,11 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                         s.proto.set_node_param(&mut s.client, &nid_zero, "slotBOffset", 0.0);
                         s.request_response_if_needed();
                     }))),
-            )
-            .child(wave_stage);
+            );
+        if failed {
+            align_card = align_card.child(text(ia.error.as_str()).font(theme.ui_font(10.5, 600.0)).color(theme.error()).wrap());
+        }
+        align_card = align_card.child(wave_stage);
 
         // Cross-Correlation Match Strip (`ia.match_by_offset`) — signed correlation across -10..+10 ms, interactive scrub
         if ia.match_by_offset.len() >= 4 {

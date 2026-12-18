@@ -709,6 +709,13 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         }
         "irAlignment" => {
             let ia = &mut state.ext.ir_alignment;
+            // Nothing of the last pair's stays up: its waveforms, a 0 % match and a 0 ms Auto-Align.
+            if let Some(err) = m.get("error").and_then(|v| v.as_str()) {
+                let error = if err.is_empty() { tr("app.noAnalysisCameBack").to_string() } else { err.to_string() };
+                *ia = IrAlignmentData { error, ..IrAlignmentData::default() };
+                return true;
+            }
+            ia.error.clear();
             ia.sample_rate = m.get("sampleRate").and_then(|v| v.as_f64()).unwrap_or(48000.0);
             ia.aligned_offset_ms = m.get("alignedOffsetMs").and_then(|v| v.as_f64()).unwrap_or(0.0);
             ia.invert_b = m.get("invertB").and_then(|v| v.as_bool()).unwrap_or(false);
