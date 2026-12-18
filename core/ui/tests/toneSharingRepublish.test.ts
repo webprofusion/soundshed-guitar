@@ -134,6 +134,30 @@ describe("publishing a preset again", () => {
     await uploadAndPublishItem();
     expect(writes()).toEqual(["PATCH /items/itm-old", "POST /items/itm-old/publish"]);
   });
+
+  it("uploads once when Publish is pressed twice before the first press has reached the upload", async () => {
+    serve();
+    await Promise.all([uploadAndPublishItem(), uploadAndPublishItem()]);
+    expect(writes()).toEqual(["POST /items", "POST /items/itm-new/publish"]);
+    // And it can be pressed again once that one has finished.
+    await uploadAndPublishItem();
+    expect(writes()).toHaveLength(4);
+  });
+
+  it("says that unsaved edits are left out, and publishes nothing when the user goes back to save", async () => {
+    serve();
+    uiState.presetDirty = true;
+    showConfirm.mockResolvedValueOnce(false);
+    await uploadAndPublishItem();
+    expect(showConfirm).toHaveBeenCalledWith(expect.stringContaining("unsaved changes"), "Unsaved changes", { ok: "Publish saved version" });
+    expect(writes()).toEqual([]);
+    expect(status()).toBe("Not published.");
+
+    showConfirm.mockResolvedValueOnce(true);
+    await uploadAndPublishItem();
+    expect(writes()).toEqual(["POST /items", "POST /items/itm-new/publish"]);
+    uiState.presetDirty = false;
+  });
 });
 
 describe("saving a pack again", () => {

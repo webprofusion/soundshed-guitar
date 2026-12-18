@@ -5975,6 +5975,8 @@ extern const StringEntry kEnglishStrings[] = {
     {"toneSharing.publishCancelled", nullptr, "Publish cancelled: {message}"},
     {"toneSharing.publishFailed", nullptr, "Publish failed: {message}"},
     {"toneSharing.publishFailed2", nullptr, "Publish failed"},
+    {"toneSharing.publishSavedVersion", nullptr, "Publish saved version"},
+    {"toneSharing.publishUploadsTheSavedVersion", nullptr, "This preset has unsaved changes. Publishing uploads the version you last saved, not what you hear now. Save first to publish your changes."},
     {"toneSharing.publishedPackUpdated", nullptr, "Published pack updated."},
     {"toneSharing.publishedPresetUpdated", nullptr, "Published preset updated."},
     {"toneSharing.publishing", nullptr, "Publishing: {activePreset}"},

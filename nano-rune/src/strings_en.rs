@@ -5973,6 +5973,8 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "toneSharing.publishCancelled", one: "", other: "Publish cancelled: {message}" },
     StringEntry { key: "toneSharing.publishFailed", one: "", other: "Publish failed: {message}" },
     StringEntry { key: "toneSharing.publishFailed2", one: "", other: "Publish failed" },
+    StringEntry { key: "toneSharing.publishSavedVersion", one: "", other: "Publish saved version" },
+    StringEntry { key: "toneSharing.publishUploadsTheSavedVersion", one: "", other: "This preset has unsaved changes. Publishing uploads the version you last saved, not what you hear now. Save first to publish your changes." },
     StringEntry { key: "toneSharing.publishedPackUpdated", one: "", other: "Published pack updated." },
     StringEntry { key: "toneSharing.publishedPresetUpdated", one: "", other: "Published preset updated." },
     StringEntry { key: "toneSharing.publishing", one: "", other: "Publishing: {activePreset}" },

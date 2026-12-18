@@ -146,6 +146,23 @@ export async function uploadAndPublishItem(): Promise<void> {
   if (publishItemInFlight) {
     return;
   }
+  // Busy from the first click: the consent check and the list of the user's items each take a
+  // round trip before the upload starts, and a second click in that time would upload twice.
+  publishItemInFlight = true;
+  const submitButton = element<HTMLButtonElement>("tone-sharing-upload-item");
+  if (submitButton) {
+    submitButton.disabled = true;
+  }
+  try {
+    await publishActivePreset();
+  } finally {
+    if (publishItemInFlight) {
+      setPublishItemBusy(false, tr("toneSharing.uploadingPresetForApproval2"));
+    }
+  }
+}
+
+async function publishActivePreset(): Promise<void> {
   let title = element<HTMLInputElement>("tone-sharing-item-title")?.value.trim() ?? "";
   let description = element<HTMLTextAreaElement>("tone-sharing-item-description")?.value.trim() ?? "";
   const selectedTags = getToneSharingTagsPickerValue();
@@ -189,6 +206,19 @@ export async function uploadAndPublishItem(): Promise<void> {
   if (chainProblem) {
     setUploadStatus(tr("toneSharing.cantPublishYet", { chainProblem }));
     return;
+  }
+
+  // What is uploaded is the preset as last saved (the cache), so edits not yet saved are left out.
+  if (uiState.presetDirty) {
+    const publishSaved = await showConfirm(
+      tr("toneSharing.publishUploadsTheSavedVersion"),
+      tr("common.unsavedChanges"),
+      { ok: tr("toneSharing.publishSavedVersion") },
+    );
+    if (!publishSaved) {
+      setUploadStatus(tr("toneSharing.notPublished"));
+      return;
+    }
   }
 
   try {

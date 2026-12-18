@@ -6208,6 +6208,8 @@
   "toneSharing.publishCancelled": "Publish cancelled: {message}",
   "toneSharing.publishFailed": "Publish failed: {message}",
   "toneSharing.publishFailed2": "Publish failed",
+  "toneSharing.publishSavedVersion": "Publish saved version",
+  "toneSharing.publishUploadsTheSavedVersion": "This preset has unsaved changes. Publishing uploads the version you last saved, not what you hear now. Save first to publish your changes.",
   "toneSharing.publishedPackUpdated": "Published pack updated.",
   "toneSharing.publishedPresetUpdated": "Published preset updated.",
   "toneSharing.publishing": "Publishing: {activePreset}",
