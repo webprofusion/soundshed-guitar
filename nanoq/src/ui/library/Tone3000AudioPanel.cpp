@@ -633,11 +633,14 @@ void RunSimilarByModel(const std::shared_ptr<Tone3000AudioSearchState>& state, c
 
 void RerunWithFiltersIfReady(const std::shared_ptr<Tone3000AudioSearchState>& state, const Tone3000AudioPanelHost& host)
 {
-    if (!state || state->busy)
+    if (!state)
     {
         return;
     }
 
+    // A search under way is replaced, its answer dropped (requestSeq), rather than the change
+    // being lost. A snippet still being analysed needs nothing: the search that follows reads the
+    // filters as they are then.
     if (state->similarTarget)
     {
         RunSimilarByModel(state, host);
@@ -667,6 +670,8 @@ void Tone3000AudioSearchState::SetDefaultGear(const std::string& gearId)
 
 void Tone3000AudioSearchState::ClearModelTarget()
 {
+    ++requestSeq; // the model's search, if still out, answers into nothing
+    busy = false;
     similarTarget.reset();
     status.clear();
     statusError = false;
@@ -724,7 +729,12 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
                 return;
             }
 
+            // Another file: the last one's results, and any search still out for it, go.
+            ++st->requestSeq;
+            st->busy = false;
             st->similarTarget.reset();
+            st->results.clear();
+            st->matchByToneId.clear();
             st->status = Tr("tone3000.decodingAudioFile");
             st->statusError = false;
 
