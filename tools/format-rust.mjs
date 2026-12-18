@@ -13,8 +13,10 @@
  * The blank-line rule, as in the C++: a statement that opens a block with `if`, `for`, `while`,
  * `loop` or `match` (Rust's `do` and `switch`) gets a blank line before it and after the end of
  * its block, unless it is first or last in its enclosing block. A comment or attribute directly
- * above the statement belongs to it, so the blank line goes above that. `let x = match ...` and
- * other blocks inside an expression are left alone, as uncrustify leaves them in the C++.
+ * above the statement belongs to it, so the blank line goes above that. A `let` whose value is a
+ * `match` spread over lines (`let x = match y {`) is spaced the same way, since it reads as a
+ * block too. Other blocks inside an expression (an `if` passed as an argument, `x = loop {`)
+ * are left alone, as uncrustify leaves them in the C++.
  *
  * rustfmt is found through RUSTFMT, then PATH. A file is run through both steps until it stops
  * changing. Its line endings are kept.
@@ -32,6 +34,8 @@ const EDITION = '2024';
 const MAX_PASSES = 4;
 
 const BLOCK_STATEMENT = /^(?:'[A-Za-z_]\w*:\s*)?(?:if|for|while|loop|match)\b(?!\s*<)/;
+// `let x = match y {`, `let (a, b): T = match y {`: the value is a match that opens a block
+const LET_MATCH = /^let\b.*[^=!<>]=\s+match\b.*\{$/;
 
 function inScope(file) {
   return SCOPE.some((dir) => file.startsWith(dir)) && file.endsWith('.rs');
@@ -186,7 +190,10 @@ export function addBlankLines(text) {
     !isBlank(i) && (info[i].lastCode === null || (!info[i].startsInLiteral && /^#!?\[.*\]$/.test(src[i].trim())));
 
   for (let i = 0; i < src.length; i++) {
-    if (info[i].startsInLiteral || !BLOCK_STATEMENT.test(src[i].trim())) continue;
+    const head = src[i].trim();
+    if (info[i].startsInLiteral) continue;
+    const letMatch = LET_MATCH.test(head);
+    if (!letMatch && !BLOCK_STATEMENT.test(head)) continue;
 
     // Only a statement: the code above it ends a statement or opens the block.
     let top = i;

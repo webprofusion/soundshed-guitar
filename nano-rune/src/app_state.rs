@@ -233,6 +233,7 @@ impl DropdownMenu {
         }
 
         let cur_pos = self.highlighted.and_then(|h| pickable.iter().position(|&i| i == h));
+
         let next_pos = match cur_pos {
             Some(pos) => ((pos as isize + delta).rem_euclid(pickable.len() as isize)) as usize,
             None => {
@@ -243,6 +244,7 @@ impl DropdownMenu {
                 }
             }
         };
+
         self.highlighted = Some(pickable[next_pos]);
     }
 
@@ -732,6 +734,7 @@ impl AppState {
     pub fn new() -> Self {
         let asset_root = resolve_ui_asset_root();
         let profile = std::env::var("SOUNDSHED_RUNE_PROFILE").ok();
+
         let bridge = match EngineBridge::load(profile.as_deref(), &asset_root) {
             Ok(b) => Some(EngineTransport::Standalone(b)),
             Err(e) => {
@@ -739,6 +742,7 @@ impl AppState {
                 None
             }
         };
+
         Self::from_transport(asset_root, bridge, true)
     }
 
@@ -1555,6 +1559,7 @@ impl AppState {
             PresetFilter::Factory => "factory",
             _ => "all",
         };
+
         self.proto.set_app_setting(
             &mut self.client,
             app_config::PRESETS_SOURCE_FILTER,
@@ -2748,6 +2753,7 @@ impl AppState {
         }
 
         self.update_check_done = true;
+
         let enabled = match self.client.ext.app_settings.get(app_config::APP_UPDATE_CHECK_ENABLED) {
             None => true,
             Some(v) => v.as_bool().unwrap_or_else(|| v.as_str() == Some("true")),
@@ -3454,10 +3460,12 @@ impl AppState {
                 } else {
                     "folder"
                 };
+
                 let sort = match self.rp_sort.as_str() {
                     "newest" => "modified",
                     _ => "name",
                 };
+
                 let sig = format!(
                     "rp|{}|{}|{}|{}|{}|{}|{}",
                     rp.resource_type,

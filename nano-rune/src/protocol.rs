@@ -327,6 +327,7 @@ impl ProtocolClient {
                     let raw_in = parse_level_tuple(arr, 0, false);
                     state.telemetry.raw_input.update_from(raw_in, now);
                     state.telemetry.has_raw_input = true;
+
                     let next = match state.ext.raw_input_peak_hold {
                         Some((prev, started)) if now.duration_since(started).as_secs_f64() < 10.0 => {
                             if raw_in.peak_db > prev {
@@ -337,6 +338,7 @@ impl ProtocolClient {
                         }
                         _ => (raw_in.peak_db, now),
                     };
+
                     state.ext.raw_input_peak_hold = Some(next);
                     state.ext.dsp_perf.input_raw_peak_10s = next.0;
                 }
@@ -399,6 +401,7 @@ impl ProtocolClient {
                                     }
                                     _ => (r.peak_db, now),
                                 };
+
                                 state.ext.dsp_perf.node_peak_10s.insert(key.clone(), next_pk);
                                 state.telemetry.nodes.insert(key.clone(), r);
                                 state.telemetry.nodes.insert(node_id.clone(), r);
@@ -881,6 +884,7 @@ impl ProtocolClient {
         }
 
         let len = list.len() as isize;
+
         let next = match list.iter().position(|p| p.id == state.active_preset_id) {
             Some(i) => (i as isize + delta).rem_euclid(len),
             None => {
@@ -1452,10 +1456,12 @@ impl ProtocolClient {
             .iter()
             .map(|sc| {
                 let base = raw_scene(&sc.id);
+
                 let mut obj = match base {
                     Some(Value::Object(o)) => Value::Object(o.clone()),
                     _ => json!({}),
                 };
+
                 obj["id"] = json!(sc.id);
                 obj["title"] = json!(sc.title);
 
@@ -1468,6 +1474,7 @@ impl ProtocolClient {
                 obj
             })
             .collect();
+
         let mut preset_obj = match raw {
             Some(Value::Object(o)) => Value::Object(o.clone()),
             _ => json!({}),

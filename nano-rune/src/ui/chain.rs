@@ -2223,6 +2223,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let Some(target) = s.effect_picker.clone() else {
         return el();
     };
+
     let heading = match &target {
         PickerTarget::AppendEnd => tr("effects.fxLibraryAddEffect"),
         PickerTarget::InsertOnEdge(_) => tr("effects.fxLibraryInsertEffect"),

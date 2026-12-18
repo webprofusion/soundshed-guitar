@@ -122,6 +122,7 @@ fn button_face(
     let collapsed = label_text.filter(|_| icon_name.is_some() && w.is_none() && icons_only());
     let label_text = label_text.filter(|_| collapsed.is_none());
     let w = w.or(collapsed.map(|_| h.max(24.0)));
+
     let skin_key: Option<(&KeySkin, &Backdrop)> = match look {
         ButtonLook::Plain | ButtonLook::Edged | ButtonLook::Soft => {
             Some((&theme.skin.keys.plain, &theme.skin.backdrops.key_plain))
@@ -181,6 +182,7 @@ fn button_face(
         .map(|(ks, bd)| (ks, bd, ks.box_.radius.min(h * 0.5)));
     let layers = skin.map_or_else(Vec::new, |(_, bd, r)| backdrop_layers(bd, r, |rel| assets.image(rel)));
     let label = label_text.map(|lbl| text(lbl).font(theme.ui_font(10.5, 600.0).tracking(0.5)).color(ink));
+
     // A label on a plain box is one element, not a box around a text: a page shows dozens of them.
     let (btn, label) = match label {
         Some(label) if icon_name.is_none() && layers.is_empty() && skin.is_none_or(|(ks, _, _)| ks.wall <= 0.0) => {
@@ -188,6 +190,7 @@ fn button_face(
         }
         label => (row().center().gap(5.0), label),
     };
+
     let mut btn = btn
         .key(key)
         .role("button")
@@ -633,6 +636,7 @@ fn wheel_target(s: &mut AppState, key: &str, shown: f32, wheel: &rune::WheelEven
 
     let step = if wheel.mods.shift { 0.005 } else { 0.01 };
     let now = std::time::Instant::now();
+
     let base = match &s.wheel_turn {
         Some((k, was_shown, sent, at))
             if k == key && *was_shown == shown && now.duration_since(*at).as_secs_f32() < 0.5 =>
@@ -641,6 +645,7 @@ fn wheel_target(s: &mut AppState, key: &str, shown: f32, wheel: &rune::WheelEven
         }
         _ => shown,
     };
+
     let next = (base + step * notches).clamp(0.0, 1.0);
     s.wheel_turn = Some((key.to_string(), shown, next, now));
     Some(next)

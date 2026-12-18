@@ -103,6 +103,7 @@ impl LibraryFilter {
             "missing" => r.file_missing,
             _ => true,
         };
+
         usage
             && (self.category == "all" || category_key(&self.category) == category_key(&r.category))
             && (self.creator == "all" || self.creator.trim().to_lowercase() == r.creator.trim().to_lowercase())

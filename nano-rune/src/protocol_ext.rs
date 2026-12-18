@@ -52,6 +52,7 @@ fn decode_base64_bytes(s: &str) -> Vec<u8> {
             b'=' | b' ' | b'\r' | b'\n' | b'\t' => continue,
             _ => continue,
         };
+
         buf = (buf << 6) | (v as u32);
         bits += 6;
 
@@ -1235,6 +1236,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
 
             let active_ch = m.get("activeChannel").and_then(|v| v.as_i64()).unwrap_or(-1) as i32;
             let selected_ch = m.get("selectedChannel").and_then(|v| v.as_i64()).unwrap_or(-1) as i32;
+
             let suggested = match m.get("suggestedMode").and_then(|v| v.as_str()) {
                 Some("mono1") => Some("mono1"),
                 Some("mono2") => Some("mono2"),
@@ -1244,6 +1246,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     _ => None,
                 },
             };
+
             let Some(sugg) = suggested else { return false };
 
             if sugg == cur {
@@ -2207,6 +2210,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             } else {
                 format!("{}", raw_ch + 1)
             };
+
             let ev_type = match m.get("eventType") {
                 Some(Value::String(s)) if !s.is_empty() => s.as_str(),
                 Some(Value::Number(n)) => match n.as_i64().unwrap_or(0) {
@@ -2218,6 +2222,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 },
                 _ => "CC",
             };
+
             let cc = m
                 .get("controller")
                 .or_else(|| m.get("data1"))
@@ -4164,6 +4169,7 @@ fn apply_automation_obj(obj: &serde_json::Map<String, Value>, out: &mut Automati
                         midi_ch = m.get("channel").and_then(|x| x.as_i64()).unwrap_or(0) as i32;
                         midi_cc = m.get("controller").and_then(|x| x.as_i64()).unwrap_or(0) as i32;
                         midi_mode = m.get("mode").and_then(|x| x.as_i64()).unwrap_or(0) as i32;
+
                         let ev = match m.get("eventType") {
                             Some(Value::String(s)) => s.as_str(),
                             Some(Value::Number(n)) => {
@@ -4179,6 +4185,7 @@ fn apply_automation_obj(obj: &serde_json::Map<String, Value>, out: &mut Automati
                             }
                             _ => "CC",
                         };
+
                         let ch_disp = if midi_ch < 0 {
                             tr("common.any").to_string()
                         } else {
@@ -4212,6 +4219,7 @@ fn apply_automation_obj(obj: &serde_json::Map<String, Value>, out: &mut Automati
 
                                 let disp = if raw == " " { "Space" } else { raw };
                                 let mode = k.get("mode").and_then(|x| x.as_i64()).unwrap_or(0);
+
                                 let tag = match mode {
                                     1 => tr_args("app.trig", &[("disp", &disp)]),
                                     2 => tr_args("app.tog", &[("disp", &disp)]),
@@ -4221,6 +4229,7 @@ fn apply_automation_obj(obj: &serde_json::Map<String, Value>, out: &mut Automati
                                     }
                                     _ => disp.to_string(),
                                 };
+
                                 Some(tag)
                             })
                             .collect::<Vec<_>>()
@@ -4866,6 +4875,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
             Some(("del", id)) => (false, id),
             _ => return true,
         };
+
         state.ext.t3k_favorites_pending.remove(tid);
 
         if status >= 200 && status < 300 {
@@ -5605,10 +5615,12 @@ impl ProtocolClient {
         let req_id = format!("lidx-{id}");
         state.ext.local_index.active_request_id = req_id.clone();
         state.ext.local_index.loading = true;
+
         let engine_sort = match sort {
             "newest" => "modified",
             other => other,
         };
+
         let mut payload = json!({
             "requestId": req_id,
             "scope": scope,
@@ -6250,6 +6262,7 @@ impl ProtocolClient {
             4 | 6 | 8 => count,
             _ => 8,
         };
+
         state.ext.setlists.pad_count = c;
         self.set_app_setting(state, app_config::PERFORMANCE_PADS_PAD_COUNT, json!(c));
     }
@@ -6825,6 +6838,7 @@ impl ProtocolClient {
             Some(p) => json!({ "preset": p }),
             None => json!({}),
         };
+
         self.send("validatePreset", payload);
     }
 
@@ -6833,6 +6847,7 @@ impl ProtocolClient {
             Some(p) => json!({ "preset": p }),
             None => json!({}),
         };
+
         self.send("cleanupPreset", payload);
     }
 
@@ -7421,6 +7436,7 @@ impl ProtocolClient {
                 "relevance" => "best-match",
                 s => s,
             };
+
             let api_gear = match category {
                 "full-rig" => "amp-cab",
                 "cab-ir" => "cab",
@@ -7428,6 +7444,7 @@ impl ProtocolClient {
                 "ir" => "cab",
                 c => c,
             };
+
             let mut u = format!("{TONE3000_API}/tones/search?page={page}&page_size=25&sort={api_sort}");
 
             if !query.trim().is_empty() {
@@ -7510,6 +7527,7 @@ impl ProtocolClient {
                 "preamp" => "outboard",
                 g => g,
             };
+
             payload["gear"] = json!([api_g]);
         }
 
@@ -7623,6 +7641,7 @@ pub fn decode_html_entities(raw: &str) -> String {
             if let Some(semi_rel) = raw[i + 1..].find(';') {
                 if semi_rel <= 12 {
                     let ent = &raw[i + 1..i + 1 + semi_rel];
+
                     let decoded = match ent {
                         "amp" => Some("&".to_string()),
                         "quot" => Some("\"".to_string()),
@@ -8281,6 +8300,7 @@ pub fn read_namz_archive(bytes: &[u8]) -> Option<(Value, std::collections::HashM
         }
 
         let raw = &bytes[data_start..data_start + comp_size];
+
         let decoded = match method {
             0 => raw.to_vec(),
             8 => {

@@ -118,6 +118,7 @@ pub fn find_theme(name: &str) -> (&'static ThemeInfo, &'static ControlSkin) {
         "default" | "gritty" | "" => "dark",
         other => other,
     };
+
     let info = THEMES
         .iter()
         .find(|t| t.id == norm)
@@ -749,6 +750,7 @@ pub fn node_class_accent(node_class: &str) -> Color {
         "reverb" => 0x7FA4EE,
         _ => 0x97A1B4,
     };
+
     argb(0xFF00_0000 | rgb)
 }
 

@@ -999,11 +999,13 @@ pub fn compute_layout_scale(
 ) -> (f32, bool) {
     let dw = design_w.max(1.0);
     let dh = design_h.max(1.0);
+
     let raw = match scaling.mode.as_str() {
         "fixed" => 1.0,
         "fit" => (avail_w / dw).min(avail_h / dh),
         _ => avail_w / dw, // "fit-width"
     };
+
     let min_s = if scaling.min_scale > 0.0 {
         scaling.min_scale
     } else {

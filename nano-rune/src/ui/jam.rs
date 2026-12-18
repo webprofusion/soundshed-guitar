@@ -97,6 +97,7 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
         4 if show_pt => 4,
         _ => 2,
     };
+
     let mut sidebar = if above {
         col()
             .w_full()
@@ -1683,6 +1684,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         } else {
             d.note.clone()
         };
+
         let label = match sg.dots_mode.as_str() {
             "intervals" if !d.interval.is_empty() => d.interval.as_str(),
             "degrees" if !d.degree.is_empty() => d.degree.as_str(),
@@ -1690,6 +1692,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             "fingers" => finger_s.as_str(),
             _ => d.note.as_str(),
         };
+
         let midi = d.midi;
         let vol = sg.play_volume;
         fretboard = fretboard.child(
@@ -2221,6 +2224,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                         move |s| {
                             let d = degrees.get(s.sg_custom_deg_idx).copied().unwrap_or("I");
                             let q = quals.get(s.sg_custom_qual_idx).copied().unwrap_or("");
+
                             // As the web UI's romanToken writes them: "vi", "ii7", "vii°".
                             let token = match q {
                                 "m" => d.to_lowercase(),
@@ -2228,6 +2232,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                                 "dim" => format!("{}°", d.to_lowercase()),
                                 _ => format!("{d}{q}"),
                             };
+
                             let cur = s.sg_custom_prog_chords.text.trim().to_string();
                             let next = if cur.is_empty() {
                                 token
@@ -3214,11 +3219,13 @@ fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
     let projects = crate::practice_projects::list(s);
     let has_track = !s.client.ext.practice.file_path.is_empty();
     let sel = projects.iter().position(|p| p.id == s.pt_project_sel);
+
     let label = match sel {
         Some(i) => projects[i].name.clone(),
         None if projects.is_empty() => tr("jam.noSavedProjects").to_string(),
         None => tr("jam.chooseAProject").to_string(),
     };
+
     let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).collect();
     let items: Vec<DropdownItem> = projects
         .iter()
@@ -4402,6 +4409,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                     s.client.ext.practice.smart_metro.time_sig_num,
                                     s.client.ext.practice.smart_metro.time_sig_den,
                                 );
+
                                 let (nn, nd) = match cur {
                                     (4, 4) => (3, 4),
                                     (3, 4) => (6, 8),
@@ -4409,6 +4417,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                     (5, 4) => (7, 8),
                                     _ => (4, 4),
                                 };
+
                                 s.client.ext.practice.smart_metro.time_sig_num = nn;
                                 s.client.ext.practice.smart_metro.time_sig_den = nd;
                                 s.proto.practice_cmd(
@@ -6070,6 +6079,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             s.client.ext.riffs.capture.time_sig_num,
                             s.client.ext.riffs.capture.time_sig_den,
                         );
+
                         let (nn, nd) = match cur {
                             (4, 4) => (3, 4),
                             (3, 4) => (6, 8),
@@ -6078,6 +6088,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             (7, 8) => (12, 8),
                             _ => (4, 4),
                         };
+
                         s.client.ext.riffs.capture.time_sig_num = nn;
                         s.client.ext.riffs.capture.time_sig_den = nd;
                     },

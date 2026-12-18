@@ -195,6 +195,7 @@ pub fn build_custom_layout_view(
                                 "stretch" => SurfaceFit::Fill,
                                 _ => SurfaceFit::Fill,
                             };
+
                             let img_scale = if bg.size == "custom" && bg.scale > 0.05 {
                                 bg.scale
                             } else {
@@ -262,6 +263,7 @@ pub fn build_custom_layout_view(
                             "stretch" => SurfaceFit::Fill,
                             _ => SurfaceFit::Fit,
                         };
+
                         ov_el = ov_el.child(el().absolute(0.0, 0.0).size(ow, oh).pixels_fit(&px, fit));
                     }
                 }
@@ -422,6 +424,7 @@ pub fn build_custom_layout_view(
             .key(format!("cl-lbl/{}/{tl_idx}", tl.id))
             .font(eff_theme.ui_font(fsz, weight))
             .color(col_ink);
+
         let positioned = match tl.align.as_str() {
             "center" => {
                 let half = (tx.min(canvas_w - tx)).max(40.0);
@@ -434,6 +437,7 @@ pub fn build_custom_layout_view(
             "right" => row().absolute(0.0, ty).w(tx.max(20.0)).justify_end().child(lbl_el),
             _ => lbl_el.absolute(tx, ty),
         };
+
         stage = stage.child(positioned);
     }
 
@@ -498,6 +502,7 @@ fn wrap_with_label_and_value(
 ) -> El {
     let lbl_el = || text(label).font(theme.ui_font(lbl_fsz, 600.0)).color(lbl_col);
     let val_el = |vt: &str| text(vt).font(theme.ui_font(val_fsz, 500.0)).color(val_col);
+
     let mut out = match label_pos {
         "left" if !label.is_empty() => {
             let mut inner = col().items_center().gap(2.0).child(widget);

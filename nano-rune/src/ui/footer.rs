@@ -583,11 +583,13 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
     // narrower than its buttons: where an equal share would be, the others give up the difference.
     let group = |content: El, align: u8| {
         let r = row().grow(1.0).h_full().center_y();
+
         let r = match align {
             1 => r.justify_center(),
             2 => r.justify_end(),
             _ => r,
         };
+
         r.child(content)
     };
 

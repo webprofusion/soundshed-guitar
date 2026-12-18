@@ -1383,6 +1383,7 @@ where
             theme.text(),
         ),
     };
+
     let (size, menu) = if tight {
         (PresetKeys::KEY[1], PresetKeys::MENU[1])
     } else {

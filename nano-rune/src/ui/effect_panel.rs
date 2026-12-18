@@ -666,6 +666,7 @@ fn build_effect_header(
             "monoRight" => tr("effects.monoR"),
             _ => tr("effects.follow"),
         };
+
         right = right.child(skinned_button(
             "eff/ch-mode",
             theme,
@@ -684,6 +685,7 @@ fn build_effect_header(
                     "monoRight" => "",
                     _ => "mono",
                 };
+
                 s.proto.set_node_channel_mode(&mut s.client, &nid_ch, next);
             },
         ));
@@ -804,11 +806,13 @@ fn build_resource_slots(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, t
         } else {
             info.resource_type.clone()
         };
+
         let label = match rtype.as_str() {
             "nam" => tr_upper("common.model"),
             "ir" => tr_upper("effects.impulseResponse"),
             _ => tr_upper("common.resource"),
         };
+
         slots.push((label.to_string(), rtype, 0, None));
     }
 
@@ -2860,6 +2864,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         } else {
             s.rp_t3k_category.as_str()
         };
+
         let cat_label = match cat_val {
             "amp" => tr("common.amp"),
             "preamp" => tr("common.preamps"),
@@ -2869,18 +2874,21 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             "outboard" => tr("common.outboard"),
             _ => tr("common.allGear"),
         };
+
         let sort_label = match s.rp_t3k_sort.as_str() {
             "trending" => tr("common.trending"),
             "newest" => tr("common.newest"),
             "best-match" => tr("common.bestMatch"),
             _ => tr("common.mostPopular"),
         };
+
         let arch_label = match s.client.ext.t3k_arch.as_str() {
             "1" => "A1",
             "2" => "A2",
             "custom" => tr("common.custom"),
             _ => tr("effects.allArch"),
         };
+
         let cats = [
             ("all", tr("common.allGear")),
             ("amp", tr("common.amp")),
@@ -3425,7 +3433,9 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
         ),
         None => (((s.viewport[0] - 310.0) * 0.5).max(8.0), None),
     };
+
     let tallest = s.fit_h(380.0);
+
     let (y, room, above) = match below {
         Some((top, bottom)) => {
             let room_below = s.viewport[1] - 8.0 - top;
@@ -4251,6 +4261,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
             let rsc = r.scope.clone();
             let rkw = r.keyword.clone();
             let rpid = r.preset_id.clone();
+
             let desc = match r.scope.as_str() {
                 "preset" => tr_args("effects.preset", &[("layoutId", &r.layout_id)]),
                 "keyword" => tr_args(
@@ -4259,6 +4270,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
                 _ => tr_args("effects.default", &[("layoutId", &r.layout_id)]),
             };
+
             rcol = rcol.child(
                 row()
                     .key(format!("lp/rule/{ri}"))

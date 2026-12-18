@@ -579,6 +579,7 @@ fn decode_base64_inline(s: &str) -> Vec<u8> {
             b'=' | b' ' | b'\r' | b'\n' | b'\t' => continue,
             _ => continue,
         };
+
         buf = (buf << 6) | (v as u32);
         bits += 6;
 

@@ -64,6 +64,7 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
                     3 => "mine",
                     _ => "items",
                 };
+
                 let q = s.tones_community_search.text.clone();
                 s.proto.fetch_community(&mut s.client, sec, &q);
             } else if idx == 1 && s.client.preset_list.is_empty() {
@@ -108,6 +109,7 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
                 .font(theme.ui_font(12.5, 700.0))
                 .color(theme.text_secondary()),
         };
+
         pill_tab_with("tones/tab/2", theme, logo, s.tones_tab == 2, on_tab(2))
     };
 
@@ -205,6 +207,7 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
         3 => 3,
         _ => 1,
     };
+
     let narrow = s.is_narrow();
     let side = if narrow { 10.0 } else { 24.0 };
     let tab_bar = if narrow {
@@ -551,12 +554,14 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
 
     let refetch = |s: &mut AppState| {
         s.client.ext.community_page = 1;
+
         let sec = match s.tones_community_section {
             1 => "packs",
             2 => "installed",
             3 => "mine",
             _ => "items",
         };
+
         let q = s.tones_community_search.text.clone();
         s.proto.fetch_community(&mut s.client, sec, &q);
     };
@@ -1249,12 +1254,14 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             .on_press(move |s: &mut AppState| {
                                 s.client.ext.community_tag_filter = tg_c.clone();
                                 s.client.ext.community_page = 1;
+
                                 let sec = match s.tones_community_section {
                                     1 => "packs",
                                     2 => "installed",
                                     3 => "mine",
                                     _ => "items",
                                 };
+
                                 let q = s.tones_community_search.text.clone();
                                 s.proto.fetch_community(&mut s.client, sec, &q);
                             })
@@ -1419,12 +1426,14 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         p <= 1,
                         |s| {
                             s.client.ext.community_page = (s.client.ext.community_page - 1).max(1);
+
                             let sec = match s.tones_community_section {
                                 1 => "packs",
                                 2 => "installed",
                                 3 => "mine",
                                 _ => "items",
                             };
+
                             let q = s.tones_community_search.text.clone();
                             s.proto.fetch_community(&mut s.client, sec, &q);
                         },
@@ -1447,12 +1456,14 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         !has_more,
                         |s| {
                             s.client.ext.community_page += 1;
+
                             let sec = match s.tones_community_section {
                                 1 => "packs",
                                 2 => "installed",
                                 3 => "mine",
                                 _ => "items",
                             };
+
                             let q = s.tones_community_search.text.clone();
                             s.proto.fetch_community(&mut s.client, sec, &q);
                         },
@@ -2829,6 +2840,7 @@ fn build_audition_bar(s: &AppState, theme: &Theme, combined: &[UnifiedLibRow]) -
             Some(p) => (p as isize + step).rem_euclid(n),
             None => 0,
         };
+
         same_kind.get(i as usize).map(|r| (*r).clone())
     };
     let (prev, next) = (neighbour(-1), neighbour(1));
@@ -3873,6 +3885,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 None => tr("common.all").to_string(),
             },
         };
+
         let look = if s.tones_lib_places_open {
             ButtonLook::Active
         } else {
@@ -4698,6 +4711,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             }
             LibLine::Row(i, ind) => (*i, *ind),
         };
+
         let r = &combined[ri];
         let is_fav = !r.library_id.is_empty() && s.client.ext.resource_favorites.contains(&r.library_id);
         let is_checked = s.tones_lib_selected.contains(&r.key);
@@ -5732,6 +5746,7 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let pub_st = &s.client.ext.community_publish;
     let busy = matches!(pub_st.step.as_str(), "building" | "uploading" | "publishing");
+
     let status_banner = match pub_st.step.as_str() {
         "building" => text(tr("tones.buildingPresetArchiveOnEngine"))
             .font(theme.ui_font(11.5, 600.0))

@@ -168,6 +168,7 @@ fn build_parallel(g: &GraphIndex<'_>, split_id: &str, depth: usize) -> Option<Ch
                         ChainItem::Parallel { join_node_id, .. } => join_node_id.clone(),
                         _ => next_id.clone(),
                     };
+
                     branch.items.push(nested);
                     edge = g.primary(&nested_join).cloned();
                     continue;
@@ -209,6 +210,7 @@ pub fn build_chain_layout(graph: &SignalGraph) -> ChainLayout {
                     ChainItem::Parallel { join_node_id, .. } => join_node_id.clone(),
                     _ => cur.clone(),
                 };
+
                 layout.items.push(par);
                 visited.insert(join_id.clone());
 

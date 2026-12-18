@@ -2843,6 +2843,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                                         2 => (DensityMode::Compact, "compact"),
                                         _ => (DensityMode::Auto, "auto"),
                                     };
+
                                     s.client.density = mode;
                                     s.proto
                                         .set_app_setting(&mut s.client, app_config::UI_DENSITY, json!(wire));

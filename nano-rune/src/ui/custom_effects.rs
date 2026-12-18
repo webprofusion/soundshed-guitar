@@ -1183,6 +1183,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                 .cursor(Cursor::ResizeEw)
                 .on_drag(move |s: &mut AppState, drag: &mut Drag, _tx: &mut Tx| {
                     let sw = s.dynamic_widths.get("ir_align").copied().unwrap_or(520.0).max(200.0);
+
                     let px = match drag.phase {
                         Phase::Down => {
                             drag.data = drag.x;
@@ -1191,6 +1192,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                         Phase::Move => drag.data + drag.dx,
                         Phase::Up => return,
                     };
+
                     let t = (px / sw).clamp(0.0, 1.0) as f64;
                     let ms = ((t * 20.0 - 10.0) * 100.0).round() / 100.0;
                     s.proto

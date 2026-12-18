@@ -1035,12 +1035,14 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
         let lvl = mt.beat_pattern.get(i).map(|s| s.as_str()).unwrap_or("normal");
         let is_now = mt.enabled && mt.current_beat == i as i32;
+
         let (d, fill) = match lvl {
             "accent" => (22.0, theme.modal_text()),
             "medium" => (18.0, set_alpha(theme.modal_text(), 0.7)),
             "silent" => (16.0, Color::TRANSPARENT),
             _ => (16.0, set_alpha(theme.modal_text(), 0.45)),
         };
+
         let mut dot = el()
             .key(format!("metro/beat/{i}"))
             .size(24.0, 24.0)
@@ -4377,10 +4379,12 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let Some((target_spec, label, x, y)) = s.midi_learn_menu.clone() else {
         return el();
     };
+
     let (address, node_selector) = match target_spec.split_once('|') {
         Some((a, sel)) => (a.to_string(), sel.to_string()),
         None => (target_spec.clone(), String::new()),
     };
+
     let addr1 = address.clone();
     let sel1 = node_selector.clone();
     let lbl1 = label.clone();

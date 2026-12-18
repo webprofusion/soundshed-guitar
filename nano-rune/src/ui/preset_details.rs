@@ -451,6 +451,7 @@ fn render_badge(theme: &Theme, b: &Badge) -> El {
         ),
         BadgeKind::Neutral => (theme.elevated(), theme.modal_border(), true),
     };
+
     let label = if uppercase {
         b.label.to_uppercase()
     } else {

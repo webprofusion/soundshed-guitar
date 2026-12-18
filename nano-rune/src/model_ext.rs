@@ -363,6 +363,7 @@ impl NoteSettler {
         let jumped = self
             .last_semitones
             .is_some_and(|prev| (semitones - prev).abs() > INTONATION_NEW_NOTE_SEMITONES);
+
         let plucked = match (level_db, self.last_level_db) {
             (Some(cur), Some(prev)) => (cur - prev) >= INTONATION_NEW_PLUCK_DB,
             _ => false,
@@ -1336,6 +1337,7 @@ impl Default for ScaleGuideState {
 pub fn key_label_pitch_class(label: &str) -> Option<i32> {
     let first = label.split('/').next()?.trim();
     let mut chars = first.chars();
+
     let base = match chars.next()?.to_ascii_uppercase() {
         'C' => 0,
         'D' => 2,
@@ -1346,6 +1348,7 @@ pub fn key_label_pitch_class(label: &str) -> Option<i32> {
         'B' => 11,
         _ => return None,
     };
+
     let shift: i32 = chars
         .map(|c| match c {
             '#' | '♯' => 1,
@@ -2683,6 +2686,7 @@ pub fn tone3000_import_request(
     );
     let source_url = format!("{}{}", app_config::LINK_TONE3000_TONES, tone.id);
     let licence = normalise_licence_id(&tone.license);
+
     let capture_scope = match gear {
         "amp" => "amp",
         "amp-cab" | "full-rig" => "amp+cab",
@@ -2692,6 +2696,7 @@ pub fn tone3000_import_request(
         "space" => "room",
         _ => "",
     };
+
     let mut metadata = serde_json::Map::new();
     let mut put = |k: &str, v: &str| {
         metadata.insert(k.to_string(), serde_json::Value::String(v.to_string()));
