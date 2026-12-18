@@ -1353,18 +1353,38 @@ void ToneService::ImportTone3000(const tone3000::Tone& tone, const tone3000::Mod
         return;
     }
 
-    if (!mImporting.insert(model.id).second)
+    // Asked again while it downloads: told how that import ends, so a count of models done
+    // (Import All, "Importing 2/5") still reaches its total.
+    if (const auto running = mImporting.find(model.id); running != mImporting.end())
     {
+        running->second.push_back(std::move(callback));
         return;
     }
+
+    mImporting[model.id];
 
     Changed();
 
     Tone3000Get(model.modelUrl, [this, tone, model, resourceType, category, callback](const HttpResult& result) {
         const auto finish = [this, model, callback](const std::string& id, const std::string& error) {
-            mImporting.erase(model.id);
+            std::vector<ImportCallback> waiting;
+
+            if (const auto running = mImporting.find(model.id); running != mImporting.end())
+            {
+                waiting = std::move(running->second);
+                mImporting.erase(running);
+            }
+
             Changed();
             callback(id, error);
+
+            for (const auto& waiter : waiting)
+            {
+                if (waiter)
+                {
+                    waiter(id, error);
+                }
+            }
         };
 
         if (result.status != 200 || result.body.empty())

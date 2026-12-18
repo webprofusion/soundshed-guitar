@@ -279,7 +279,8 @@ class ToneService
     using ToneCallback = std::function<void(const std::optional<tone3000::Tone>& tone, const std::string& error)>;
     void Tone3000Tone(const std::string& toneId, ToneCallback callback);
     /// Downloads a model and stores it in the library (an IR zip: its first .wav), then answers
-    /// with its library id; a model already imported answers at once.
+    /// with its library id; a model already imported answers at once, and one being imported
+    /// answers when that import ends.
     void ImportTone3000(const tone3000::Tone& tone, const tone3000::Model& model, const std::string& resourceType,
                         const std::string& category, ImportCallback callback);
     /// The model's file (an IR zip: its first .wav), base64, without importing it: what an
@@ -417,7 +418,8 @@ class ToneService
     std::set<std::string> mImagesRequested;
     std::set<std::string> mDownloading;
     std::map<std::string, std::string> mAwaiting; // entry id -> title: installs sent to the engine
-    std::set<std::string> mImporting;             // Tone3000 model ids being imported
+    // Tone3000 model ids being imported, each with the callers that asked again meanwhile.
+    std::map<std::string, std::vector<ImportCallback>> mImporting;
     // Tone3000 OAuth state (user-scoped requests like Favourites).
     bool mT3OAuthPending = false;
     std::string mT3OAuthError;

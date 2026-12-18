@@ -473,6 +473,46 @@ void TestNotNowFetchesNothing()
            "Not now fetches nothing");
     host.client = nullptr;
 }
+
+/// A model asked for again while its import is under way answers both callers when it ends, so
+/// a count of models done (Import All, "Importing 2/5") reaches its total.
+void TestImportAskedTwiceAnswersBoth()
+{
+    const auto root = Sandbox();
+    LoopbackHost host(root);
+    PluginController controller(host);
+    controller.Initialize();
+    auto network = std::make_shared<FakeTone3000>();
+    Session session(host, controller, network);
+    session.client.Start();
+    Expect(session.PumpUntil([&] { return session.client.State().resourcesKnown; }), "the library arrives");
+
+    tone3000::Tone tone;
+    tone.id = "7";
+    tone.title = "Crunch Tone";
+    tone.platform = "nam";
+    tone3000::Model model;
+    model.id = "55";
+    model.name = "Crunch";
+    model.toneId = "7";
+    model.modelUrl = network->modelUrl;
+
+    std::vector<std::string> answers;
+    const auto answer = [&answers](const std::string& id, const std::string& error) {
+        answers.push_back(error.empty() ? id : "error: " + error);
+    };
+    session.tones.ImportTone3000(tone, model, "nam", {}, answer);
+    Expect(session.tones.IsImporting("55"), "the import is under way");
+    session.tones.ImportTone3000(tone, model, "nam", {}, answer);
+    Expect(session.PumpUntil([&] { return answers.size() == 2; }), "both callers are answered");
+    Expect(answers.size() == 2 && !answers[0].empty() && answers[0].rfind("error: ", 0) != 0 &&
+               answers[0] == answers[1],
+           "with the same library id");
+    Expect(!session.tones.IsImporting("55"), "and the import is over");
+    Expect(std::count(network->urls.begin(), network->urls.end(), network->modelUrl) == 1,
+           "the model is downloaded once");
+    host.client = nullptr;
+}
 } // namespace
 
 int main()
@@ -480,6 +520,7 @@ int main()
     TestFindingLostModels();
     TestLostModelIsFetchedAgain();
     TestNotNowFetchesNothing();
+    TestImportAskedTwiceAnswersBoth();
     std::cout << (gFailures == 0 ? "Missing models client tests passed" : "Missing models client tests FAILED")
               << std::endl;
     return gFailures == 0 ? 0 : 1;
