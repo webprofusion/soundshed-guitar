@@ -549,17 +549,20 @@ void Shell::RefillTonesLocalGrid()
             const bool favourite = c.favourite;
             auto card = std::make_shared<LocalPresetCard>(mTheme, std::move(c), cardWidth, height);
             card->onClick = [this, id, name] {
-                if (id != mState.activePresetId)
-                {
-                    mLoadingPresetId = id;
-                }
-
                 // As the chooser's, it asks first when the chain playing has unsaved changes; the
-                // page stays put.
+                // page stays put. The card shows "Loading..." only once the load is on its way:
+                // Cancel leaves it as it was.
                 ConfirmDiscardThen(
                     Tr("common.load2", {{"name", (name.empty() ? std::string(Tr("presets.thisPreset")) : name)}}),
-                    [this, id] { mSession.Commands().LoadPreset(id); });
-                Mark(kPage);
+                    [this, id] {
+                        if (id != mState.activePresetId)
+                        {
+                            mLoadingPresetId = id;
+                            Mark(kPage);
+                        }
+
+                        mSession.Commands().LoadPreset(id);
+                    });
             };
             card->onRate = [this, id](int rating) { mSession.Commands().SetPresetRating(id, rating); };
             card->onFavourite = [this, id, favourite] { mSession.Commands().SetPresetFavorite(id, !favourite); };
