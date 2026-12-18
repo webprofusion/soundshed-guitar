@@ -22,6 +22,7 @@ import { getNodeResourceAtIndex } from "../nodeResources.js";
 import { requestNodeParamsPanel } from "../render.js";
 import { buildResourceNavKey, pendingResourceNavSelections } from "../resourceControls.js";
 import { resolveResourceContextKey, resolveResourceNavigationCategoryHint } from "../resourceContext.js";
+import { getActivePresetForRender } from "../../state.js";
 import { nodeParamsPanelElement } from "../state.js";
 import { tr, trHtml } from "../../i18n.js";
 
@@ -154,7 +155,13 @@ async function assignToSlot(node: GraphNode, preset: Preset, sourceSlot: number,
   let resourceId = item.resourceId ?? "";
   let filePath = item.filePath ?? "";
   if (!resourceId && !filePath && item.tone3000?.modelId) {
+    const presetId = getActivePresetForRender()?.id ?? preset.id;
     const resolved = await resourceBrowserModal.navigationLists.resolveTone3000(sourceOptions, item.tone3000.toneId, item.tone3000.modelId);
+    // The download takes a while: a preset switched to meanwhile may have a node with this id,
+    // which must not get the IR (nor be marked edited) for a drop made on the one before.
+    if ((getActivePresetForRender()?.id ?? preset.id) !== presetId) {
+      return;
+    }
     resourceId = resolved?.resourceId ?? "";
     filePath = resolved?.filePath ?? "";
   }

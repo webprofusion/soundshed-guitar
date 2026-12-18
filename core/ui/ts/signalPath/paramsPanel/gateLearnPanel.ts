@@ -17,7 +17,7 @@ import {
 } from "../../gateLearn.js";
 import { isNodeBypassed } from "../../graphNodes.js";
 import { EffectTypeRegistry } from "../../presetV2.js";
-import { getSignalPathPreset } from "../../state.js";
+import { getSignalPathPreset, uiState } from "../../state.js";
 import type { GraphNode, Preset } from "../../types.js";
 import { applySignalPathNodeBypassState } from "../bypass.js";
 import { sendSignalPathNodeParamUpdate } from "../commands.js";
@@ -44,8 +44,14 @@ function hasLearn(node: GraphNode): boolean {
   return isNoiseGateNode(node) || isMultibandGateNode(node);
 }
 
+/** The preset a learn is keyed by. A draft with no id of its own is the active preset, which is
+ *  the id the engine fills in and answers with, so the reply finds the meter that asked. */
+function learnPresetId(preset: Preset | null | undefined): string {
+  return preset?.id || uiState.activePresetId || "";
+}
+
 function learnTarget(node: GraphNode, preset: Preset | null | undefined): GateLearnTarget {
-  return { scope: "preset", nodeId: node.id, presetId: preset?.id ?? "" };
+  return { scope: "preset", nodeId: node.id, presetId: learnPresetId(preset) };
 }
 
 function paramDef(effectType: string, key: string) {
@@ -142,7 +148,7 @@ function applyParam(node: GraphNode, key: string, value: number, panelShowsNode:
  */
 function applyLearnedThresholds(target: GateLearnTarget, status: GateLearnStatus): void {
   const preset = getSignalPathPreset();
-  if (!preset || preset.id !== target.presetId) {
+  if (!preset || learnPresetId(preset) !== target.presetId) {
     return;
   }
   const node = preset.graph?.nodes.find((candidate) => candidate.id === target.nodeId);
