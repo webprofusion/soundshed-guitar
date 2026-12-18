@@ -294,6 +294,14 @@ void WindowsBridge::Perform(const Action& action)
         if (auto* box = dynamic_cast<el::basic_text_box*>(target.get()))
         {
             box->set_text(action.text);
+
+            // set_text tells no one: a field's owner hears of typing through on_text (a search
+            // runs, a name is kept), and a screen reader's value is typing too.
+            if (auto* input = dynamic_cast<el::basic_input_box*>(box); input != nullptr && input->on_text)
+            {
+                input->on_text(action.text);
+            }
+
             mView.refresh();
         }
 
