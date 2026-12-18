@@ -8,7 +8,7 @@
 use crate::app_state::AppState;
 use crate::assets::EMBEDDED_FONTS;
 use crate::bridge::{EmbeddedHostLink, RuneHostCallbacks};
-use crate::{on_key_app, poll_app, setup_app, ui};
+use crate::{on_key_app, poll_app, setup_app, takes_key, ui};
 use rune::embed::LayerHost;
 #[cfg(target_os = "linux")]
 use rune::raw_window_handle::{RawDisplayHandle, RawWindowHandle, XlibDisplayHandle, XlibWindowHandle};
@@ -35,7 +35,8 @@ pub struct RuneUiInstance {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rune_ui_abi_version() -> u32 {
-    1
+    // 2: rune_ui_takes_key.
+    2
 }
 
 /// The host's `user_data` for waking it, gone once this is dropped. Rune's worker threads can outlive
@@ -463,6 +464,27 @@ pub unsafe extern "C" fn rune_ui_key(
             rt.key_up(ev);
         }
     }));
+}
+
+/// 1 when Rune has a use for a key press, 0 when the host should have it (`crate::takes_key`).
+/// Asked before the press goes to `rune_ui_key` and `rune_ui_char`, with `vk` and `mods_bits` as
+/// they take them and `typed`, the character the key types (0 for none).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rune_ui_takes_key(inst: *mut RuneUiInstance, vk: u32, mods_bits: u8, typed: u32) -> u8 {
+    if inst.is_null() {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let inst = unsafe { &*inst };
+        let mods = decode_mods(mods_bits);
+        let key = map_vk_to_key(vk, mods, false)
+            .or_else(|| char::from_u32(typed).filter(|c| !c.is_control()).map(|c| Key::Text(c.to_string())));
+        match key {
+            Some(key) => u8::from(takes_key(&inst.host.runtime().state, &KeyEvent { key, mods })),
+            None => 1,
+        }
+    }))
+    .unwrap_or(1)
 }
 
 #[unsafe(no_mangle)]

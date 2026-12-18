@@ -285,6 +285,8 @@ pub struct AppState {
     pub preset_rows_ahead: bool,
     /// The last automation key passed on and when, to tell an OS auto-repeat from a new press.
     pub last_automation_key: Option<(String, std::time::Instant)>,
+    /// A Rune text field that takes typing had focus when the app last polled (`Tx::text_focused`).
+    pub text_focused: bool,
     /// Set while a knob's wheel or arrow-key nudge runs, so a stepped parameter moves a whole step.
     pub knob_nudge: bool,
     /// What the engine was last asked about Scale Guide listening, as (enabled, chroma).
@@ -794,6 +796,7 @@ impl AppState {
             preset_list_opened: None,
             preset_rows_ahead: false,
             last_automation_key: None,
+            text_focused: false,
             knob_nudge: false,
             scale_guide_listen_sent: None,
             page: Page::Chain,

@@ -64,6 +64,7 @@ extern "C"
     using FnWheel = void (*)(void* inst, float x, float y, float dx, float dy, uint8_t mods);
     using FnKey = void (*)(void* inst, uint32_t vk, uint8_t mods, uint8_t down, uint8_t repeat);
     using FnChar = void (*)(void* inst, uint32_t utf16, uint8_t mods);
+    using FnTakesKey = uint8_t (*)(void* inst, uint32_t vk, uint8_t mods, uint32_t typed);
     using FnFocus = void (*)(void* inst, uint8_t focused);
     using FnGetCursor = uint32_t (*)(void* inst);
 }
@@ -98,6 +99,7 @@ struct RuneApi
     FnWheel wheel = nullptr;
     FnKey key = nullptr;
     FnChar onChar = nullptr;
+    FnTakesKey takesKey = nullptr;
     FnFocus focus = nullptr;
     FnGetCursor getCursor = nullptr;
 
@@ -124,10 +126,13 @@ struct RuneApi
         wheel = reinterpret_cast<FnWheel>(lib.getFunction("rune_ui_wheel"));
         key = reinterpret_cast<FnKey>(lib.getFunction("rune_ui_key"));
         onChar = reinterpret_cast<FnChar>(lib.getFunction("rune_ui_char"));
+        takesKey = reinterpret_cast<FnTakesKey>(lib.getFunction("rune_ui_takes_key"));
         focus = reinterpret_cast<FnFocus>(lib.getFunction("rune_ui_focus"));
         getCursor = reinterpret_cast<FnGetCursor>(lib.getFunction("rune_ui_get_cursor"));
-        return abiVersion != nullptr && abiVersion() == 1 && create != nullptr && destroy != nullptr &&
-               pushMessage != nullptr && resize != nullptr && frame != nullptr && wakeAfter != nullptr;
+        // Version 2 added rune_ui_takes_key.
+        return abiVersion != nullptr && abiVersion() == 2 && create != nullptr && destroy != nullptr &&
+               pushMessage != nullptr && resize != nullptr && frame != nullptr && wakeAfter != nullptr &&
+               takesKey != nullptr;
     }
 };
 
@@ -1521,6 +1526,14 @@ bool RuneUiEditor::keyPressed(const juce::KeyPress& key)
 
     const int code = key.getKeyCode();
     const auto mods = runeMods(key.getModifiers());
+
+    // A key Rune has no use for goes back to the host: the menu's shortcuts (Cmd+Q, Cmd+W) and,
+    // in a DAW, Space for its transport.
+    if (mImpl->api.takesKey(mImpl->runeInst, virtualKeyFor(code), mods,
+                            static_cast<uint32_t>(key.getTextCharacter())) == 0)
+    {
+        return false;
+    }
 
     if (const auto vk = virtualKeyFor(code); vk != 0)
     {

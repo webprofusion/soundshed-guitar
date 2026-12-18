@@ -52,6 +52,7 @@ pub fn poll_app(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
         tx.wake_after_key(POLL_WAKE, s.poll_interval());
         return false;
     }
+    s.text_focused = tx.text_focused();
     let repaint = s.poll_engine();
     #[cfg(target_os = "ios")]
     if s.rehearsal_due(repaint) {
@@ -93,6 +94,23 @@ fn same_mapped_key(a: &str, b: &str) -> bool {
     } else {
         a == b
     }
+}
+
+/// Whether Rune has a use for a key press, so that the host can have the rest: the menu's
+/// shortcuts on a Mac (Cmd+Q, Cmd+H, Cmd+W, Cmd+`) and, in a plugin, Space for the DAW's
+/// transport. The embedded host asks before it sends the key, as Rune only handles it on its next
+/// frame.
+pub fn takes_key(s: &AppState, ev: &KeyEvent) -> bool {
+    let typing = s.text_focused || s.has_active_text_input();
+    if let Some(c) = chord_char(ev) {
+        // Rune's own shortcuts (`on_key_app`) and a text field's editing chords.
+        return typing || matches!(c, 'k' | 'o' | ',' | 's' | 'z' | 'y' | '=' | '+' | '-' | '0' | 'a' | 'c' | 'v' | 'x');
+    }
+    let space = matches!(&ev.key, Key::Text(t) if t == " ") && !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd;
+    if space && !s.client.ext.environment.standalone {
+        return typing || s.dropdown.is_some() || s.metronome_modal_open;
+    }
+    true
 }
 
 pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
@@ -412,13 +430,15 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             }
             true
         }
-        // Play-page ergonomic shortcuts: Space = bypass selected node, Delete = remove node / collapse split, F2 = rename
+        // Play-page ergonomic shortcuts: Space = bypass selected node, Delete = remove node / collapse split, F2 = rename.
+        // In a plugin Space is the DAW's transport (`takes_key`).
         Key::Text(t)
             if !in_text
                 && !ev.mods.ctrl
                 && !ev.mods.alt
                 && !ev.mods.cmd
                 && t == " "
+                && s.client.ext.environment.standalone
                 && matches!(s.page, model::Page::Chain | model::Page::Effect)
                 && !s.is_heavy_modal_open() =>
         {
@@ -611,6 +631,33 @@ mod key_tests {
         assert!(is_function_key(&ev(Key::Text("F2".into()), false), 2));
         assert!(!is_function_key(&ev(Key::Text("F12".into()), false), 2));
         assert!(!is_function_key(&ev(Key::Text("f".into()), false), 2));
+    }
+
+    #[test]
+    fn the_host_keeps_the_keys_rune_has_no_use_for() {
+        let mut s = AppState::for_tests();
+        let chord = |c: &str| ev(Key::Text(c.into()), true);
+        let space = KeyEvent { key: Key::Text(" ".into()), mods: Mods::default() };
+        // The menu's shortcuts go to the host; Rune's own and the editing chords stay.
+        for c in ["q", "h", "w", "`", "m"] {
+            assert!(!takes_key(&s, &chord(c)), "{c}");
+        }
+        for c in ["k", "o", "s", "z", "c", "v", "0"] {
+            assert!(takes_key(&s, &chord(c)), "{c}");
+        }
+        assert!(takes_key(&s, &ev(Key::Escape, false)));
+        // In a plugin Space is the DAW's, unless something open here uses it.
+        s.client.ext.environment.standalone = false;
+        assert!(!takes_key(&s, &space));
+        s.text_focused = true;
+        assert!(takes_key(&s, &space));
+        assert!(takes_key(&s, &chord("q")));
+        s.text_focused = false;
+        s.metronome_modal_open = true;
+        assert!(takes_key(&s, &space));
+        s.metronome_modal_open = false;
+        s.client.ext.environment.standalone = true;
+        assert!(takes_key(&s, &space));
     }
 
     #[test]
