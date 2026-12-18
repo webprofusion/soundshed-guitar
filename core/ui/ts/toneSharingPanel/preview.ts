@@ -7,7 +7,8 @@ import { postMessage } from "../bridge.js";
 import type { IncomingPayload } from "../messages/types.js";
 import { showNotification } from "../notifications.js";
 import type { ArchivePreview } from "../presets/archiveTypes.js";
-import { uiState } from "../state.js";
+import { showConfirm } from "../dialogs.js";
+import { setPresetDirty, uiState } from "../state.js";
 import { syncFeedPreviewButton } from "./actionButtons.js";
 import { toneSharingFetch } from "./api.js";
 import { element } from "./dom.js";
@@ -38,6 +39,9 @@ export function hidePreviewIndicator(): void {
  */
 let previewRequestId = 0;
 
+/** The title of the preview before the current one, which plays on if the current one fails. */
+let earlierPreviewTitle: string | null = null;
+
 function clearDetailsModalPreviewButton(): void {
   const btn = document.querySelector<HTMLButtonElement>('#preset-details-footer-actions [data-details-action="preview"]');
   if (btn) {
@@ -59,6 +63,7 @@ export async function clearPreviewPreset(): Promise<void> {
   }
   clearDetailsModalPreviewButton();
   previewState.itemId = null;
+  previewState.title = null;
   hidePreviewIndicator();
   if (previewState.priorPresetId) {
     const priorPreset = uiState.presetCache.get(previewState.priorPresetId);
@@ -83,6 +88,15 @@ export async function clearPreviewPreset(): Promise<void> {
  * One that cannot be had leaves its slot empty for the preview.
  */
 export async function previewPreset(itemId: string, itemTitle: string): Promise<void> {
+  // The first preview replaces the preset being played, and stopping it reloads that preset's
+  // saved copy, so unsaved edits would go either way: ask first, as loading from the library does.
+  if (!previewState.itemId && uiState.presetDirty && uiState.activePresetId) {
+    const discard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
+    if (!discard) {
+      return;
+    }
+    setPresetDirty(false);
+  }
   const requestId = ++previewRequestId;
   // Save original preset ID so we can restore it later (only on first preview)
   if (!previewState.itemId) {
@@ -133,7 +147,12 @@ export async function previewPreset(itemId: string, itemTitle: string): Promise<
     }
   }
 
+  if (previewState.itemId && previewState.itemId !== itemId) {
+    // Kept for the indicator should this preview fail while the earlier one plays on.
+    earlierPreviewTitle = previewState.title;
+  }
   previewState.itemId = itemId;
+  previewState.title = itemTitle;
 
   const newCard = feedEl?.querySelector(`.tone-sharing-card-item[data-id="${CSS.escape(itemId)}"]`) as HTMLElement | null;
   if (newCard) {
@@ -155,7 +174,8 @@ export function onPresetArchivePreviewed(_payload: IncomingPayload): void {
 
 /**
  * The engine could not read the download ("presetArchivePreviewFailed"; its error is shown as a
- * notification already). The indicator comes down; nothing was loaded, so nothing is put back.
+ * notification already). Nothing was loaded, so the engine still plays what it played before the
+ * request: the user's own preset, or an earlier preview, whose indicator and way back are kept.
  */
 export function onPresetArchivePreviewFailed(payload: IncomingPayload): void {
   if (payload.requestId !== previewMessageId(previewRequestId)) {
@@ -169,7 +189,47 @@ export function onPresetArchivePreviewFailed(payload: IncomingPayload): void {
     }
   }
   clearDetailsModalPreviewButton();
+  const stillPreviewing = (uiState.activePresetId ?? "").startsWith(PREVIEW_PRESET_PREFIX);
+  const playingItemId = stillPreviewing ? uiState.activePresetId!.slice(PREVIEW_PRESET_PREFIX.length) : "";
+  if (stillPreviewing && playingItemId && previewState.priorPresetId !== null) {
+    // An earlier preview is still playing: show it again, and keep the way back to the user's preset.
+    previewState.itemId = playingItemId;
+    const card = feedEl?.querySelector(`.tone-sharing-card-item[data-id="${CSS.escape(playingItemId)}"]`) as HTMLElement | null;
+    if (card) {
+      syncFeedPreviewButton(card, true);
+    }
+    previewState.title = earlierPreviewTitle ?? playingItemId;
+    showPreviewIndicator(previewState.title);
+    return;
+  }
   previewState.itemId = null;
+  previewState.title = null;
+  previewState.priorPresetId = null;
+  hidePreviewIndicator();
+}
+
+/** The id the engine plays a preview under: "preview-<item id>" (`PluginControllerTonePreview.cpp`). */
+const PREVIEW_PRESET_PREFIX = "preview-";
+
+/**
+ * A preset that is not a preview has loaded (the library, a pad, MIDI, a setlist): the preview has
+ * ended, so its indicator comes down, and its way back is forgotten so a later × cannot reload the
+ * preset from before the preview over the one just chosen.
+ */
+export function onPresetLoadedDuringPreview(presetId: string): void {
+  if (!previewState.itemId || presetId.startsWith(PREVIEW_PRESET_PREFIX)) {
+    return;
+  }
+  previewRequestId += 1;
+  const card = element<HTMLElement>("tone-sharing-feed")?.querySelector(
+    `.tone-sharing-card-item[data-id="${CSS.escape(previewState.itemId)}"]`,
+  ) as HTMLElement | null;
+  if (card) {
+    syncFeedPreviewButton(card, false);
+  }
+  clearDetailsModalPreviewButton();
+  previewState.itemId = null;
+  previewState.title = null;
   previewState.priorPresetId = null;
   hidePreviewIndicator();
 }

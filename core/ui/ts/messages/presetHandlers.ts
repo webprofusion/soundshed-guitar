@@ -22,6 +22,7 @@ import type { Preset, PresetFolder, Setlist, StoredEffectPreset } from "../types
 import { markIgnoreNextStatePreset } from "./echoGuard.js";
 import { normalizePresetResources } from "./normalize.js";
 import { takePendingSharedPresetHydration } from "./sharedSync.js";
+import { onPresetLoadedDuringPreview } from "../toneSharingPanel/preview.js";
 import type { IncomingPayload } from "./types.js";
 import { tr } from "../i18n.js";
 
@@ -57,6 +58,7 @@ export function onPresetLoaded(payload: IncomingPayload): void {
     // The engine's copy may differ from what the open effect panel shows (a reload of the same
     // preset discarding edits), and the chain's re-render keeps that panel unless told.
     markNodeParamsPanelStale();
+    onPresetLoadedDuringPreview(preset.id);
   }
   const activePresetIds = (payload as { activePresetIds?: string[] }).activePresetIds;
   if (Array.isArray(activePresetIds)) {

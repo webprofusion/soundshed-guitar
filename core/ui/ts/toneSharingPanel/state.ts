@@ -58,5 +58,7 @@ export const browseState = {
 /** The community preset currently auditioned over the user's own tone. */
 export const previewState = {
   itemId: null as string | null,
+  /** The title of the item in `itemId`, so the indicator can be put back after a later preview fails. */
+  title: null as string | null,
   priorPresetId: null as string | null
 };
