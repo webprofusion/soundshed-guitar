@@ -1689,8 +1689,9 @@ fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: 
         sh = sh.line([bx0 + 2.0, 6.0], [bx1 - 2.0, 6.0], 4.0, LineCap::Round, set_alpha(band_cols[i], 0.72 * alpha_mul));
 
         // Live gain-reduction / saturation activity drop bar (engine reports positive gr_db)
-        let mb = &s.client.ext.multiband_bands[i];
-        let activity_db = mb.gr_db.abs();
+        // Telemetry may not have arrived yet, or may carry fewer than four bands.
+        let gr_db = s.client.ext.multiband_bands.get(i).map_or(0.0, |b| b.gr_db);
+        let activity_db = gr_db.abs();
         if active_band && activity_db > 0.2 {
             let gr_h = (activity_db.clamp(0.0, 24.0) / 24.0) as f32 * (h * 0.62);
             let mid_x = (bx0 + bx1) * 0.5;
@@ -1762,14 +1763,14 @@ fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: 
         let bx0 = bounds[i];
         let bx1 = bounds[i + 1];
         let bw = (bx1 - bx0).max(24.0);
-        let mb = &s.client.ext.multiband_bands[i];
+        let gr_db = s.client.ext.multiband_bands.get(i).map_or(0.0, |b| b.gr_db);
         let enabled = node.param(&format!("enable{}", i + 1), 1.0) >= 0.5;
         let solo = node.param(&format!("solo{}", i + 1), 0.0) >= 0.5;
-        let gr_str = if mb.gr_db.abs() > 0.2 {
+        let gr_str = if gr_db.abs() > 0.2 {
             if is_dist {
-                format!("+{:.1} dB", mb.gr_db.abs())
+                format!("+{:.1} dB", gr_db.abs())
             } else {
-                format!("-{:.1} dB", mb.gr_db.abs())
+                format!("-{:.1} dB", gr_db.abs())
             }
         } else {
             String::new()
