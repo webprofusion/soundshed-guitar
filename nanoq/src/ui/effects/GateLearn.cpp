@@ -285,19 +285,19 @@ Ptr Shell::BuildGateLearn(GateLearnTarget target)
         const auto it = mState.analysis.gateLearn.find(key);
         return it != mState.analysis.gateLearn.end() ? &it->second : nullptr;
     };
-    button->onClick = [this, key, address = target.address, ensureEnabled = target.ensureEnabled] {
+    button->onClick = [this, key, target] {
         auto& analysis = mSession.Client().GetAnalysis();
         auto& learn = mSession.Client().MutableState().analysis.gateLearn;
 
         if (const auto it = learn.find(key); it != learn.end() && it->second.state == "listening")
         {
-            analysis.CancelGateLearn(address);
+            analysis.CancelGateLearn(target.address);
             return;
         }
 
-        if (ensureEnabled)
+        if (target.ensureEnabled)
         {
-            ensureEnabled();
+            target.ensureEnabled();
         }
 
         // Listening at once, as the web UI shows it, until the engine's first status. The noise
@@ -316,40 +316,8 @@ Ptr Shell::BuildGateLearn(GateLearnTarget target)
         }
 
         previous = std::move(listening);
-        mGateLearnSeen[key] = "listening";
-        analysis.StartGateLearn(address);
-    };
-
-    // A listen that just finished sets Threshold, or each band's threshold when every band has
-    // one, once, where it measured. Run by the first meter's feed.
-    const auto applyFinished = [this, key, target](const GateLearnStatus* s) {
-        if (s == nullptr)
-        {
-            return;
-        }
-
-        auto& seen = mGateLearnSeen[key];
-
-        if (s->state == "done" && seen == "listening")
-        {
-            if (!target.bandLabels.empty())
-            {
-                const bool everyBand =
-                    !s->bands.empty() && std::all_of(s->bands.begin(), s->bands.end(),
-                                                     [](const auto& b) { return b.thresholdDb.has_value(); });
-
-                if (everyBand && target.applyBands)
-                {
-                    target.applyBands(s->bands);
-                }
-            }
-            else if (s->thresholdDb && target.apply)
-            {
-                target.apply(*s->thresholdDb);
-            }
-        }
-
-        seen = s->state;
+        mGateLearnPending[key] = target;
+        analysis.StartGateLearn(target.address);
     };
 
     // A band's threshold as the gate applies it, and its part of the status.
@@ -362,9 +330,8 @@ Ptr Shell::BuildGateLearn(GateLearnTarget target)
         return s == nullptr ? nullptr : band < s->bands.size() ? &s->bands[band] : &none;
     };
 
-    mLive.Feed(meter, [learnStatus, applyFinished, multiband, bandThreshold, bandStatus, target](GateLearnMeter& m) {
+    mLive.Feed(meter, [learnStatus, multiband, bandThreshold, bandStatus, target](GateLearnMeter& m) {
         const auto* s = learnStatus();
-        applyFinished(s);
 
         if (multiband)
         {
@@ -429,6 +396,49 @@ Ptr Shell::BuildGateLearn(GateLearnTarget target)
     rows.push_back(VGap(kGap));
     rows.push_back(controls);
     return Col(rows);
+}
+
+void Shell::ApplyFinishedGateLearns()
+{
+    // A listen that finished sets Threshold, or each band's threshold when every band has one,
+    // once, where it measured (the target's apply keeps to the preset it was started in), as the
+    // status comes in: not later, when the editor is next opened, over a change made since.
+    for (auto it = mGateLearnPending.begin(); it != mGateLearnPending.end();)
+    {
+        const auto found = mState.analysis.gateLearn.find(it->first);
+
+        if (found != mState.analysis.gateLearn.end() && found->second.state == "listening")
+        {
+            ++it;
+            continue;
+        }
+
+        const auto target = std::move(it->second);
+        it = mGateLearnPending.erase(it);
+
+        if (found == mState.analysis.gateLearn.end() || found->second.state != "done")
+        {
+            continue; // failed or cancelled
+        }
+
+        const auto& s = found->second;
+
+        if (!target.bandLabels.empty())
+        {
+            const bool everyBand =
+                !s.bands.empty() && std::all_of(s.bands.begin(), s.bands.end(),
+                                                [](const auto& b) { return b.thresholdDb.has_value(); });
+
+            if (everyBand && target.applyBands)
+            {
+                target.applyBands(s.bands);
+            }
+        }
+        else if (s.thresholdDb && target.apply)
+        {
+            target.apply(*s.thresholdDb);
+        }
+    }
 }
 
 Shell::GateLearnTarget Shell::NodeGateLearnTarget(const guitarfx::GraphNode& node)

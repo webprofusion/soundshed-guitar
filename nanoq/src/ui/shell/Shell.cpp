@@ -309,6 +309,12 @@ void Shell::Subscribe()
         {
             SyncLiveSection();
         }
+
+        // A gate's Learn that finished sets its threshold now, editor open or not.
+        if (!mGateLearnPending.empty())
+        {
+            ApplyFinishedGateLearns();
+        }
     }));
 
     // MIDI and key learns, the slots and the MIDI Log (Automation.cpp).

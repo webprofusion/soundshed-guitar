@@ -797,7 +797,10 @@ class Shell
     [[nodiscard]] GateLearnTarget NodeGateLearnTarget(const guitarfx::GraphNode& node);
     [[nodiscard]] GateLearnTarget MultibandGateLearnTarget(const guitarfx::GraphNode& node);
     void OpenGlobalGate(el::rect anchor);
-    std::map<std::string, std::string> mGateLearnSeen; // each gate's Learn state when last looked at
+    // Each gate's Learn under way: what sets its threshold when the engine says it is done,
+    // whether the editor is open then or not (ApplyFinishedGateLearns, on each analysis status).
+    std::map<std::string, GateLearnTarget> mGateLearnPending;
+    void ApplyFinishedGateLearns();
     // InputLevelling.cpp: input levelling (the web UI's settings/inputCalibration.ts): the button
     // under the input meter, its flyout of profiles, and the training dialog.
     [[nodiscard]] Ptr BuildInputLevellingButton();
