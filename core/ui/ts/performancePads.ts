@@ -160,6 +160,29 @@ function startEditingSetlist(): void {
   }
   editingSetlistId = setlist.id;
   renderPerformancePads();
+  focusSetlistNameInput();
+}
+
+/** Puts the caret in the bank name field the editor just opened, its text selected to type over. */
+function focusSetlistNameInput(): void {
+  const input = rootElement?.querySelector<HTMLInputElement>("#performance-setlist-name");
+  input?.focus();
+  input?.select();
+}
+
+/** Enter saves the bank name and Escape cancels, as in the Tones setlist builder. */
+function handleSetlistNameKeydown(event: KeyboardEvent): void {
+  if (!(event.target instanceof HTMLInputElement) || event.target.id !== "performance-setlist-name") {
+    return;
+  }
+  if (event.key === "Enter") {
+    event.preventDefault();
+    saveEditedSetlist();
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    cancelEditingSetlist();
+  }
 }
 
 function cancelEditingSetlist(): void {
@@ -193,6 +216,7 @@ function addNewSetlist(): void {
   if (created) {
     editingSetlistId = created.id;
     renderPerformancePads();
+    focusSetlistNameInput();
   }
 }
 
@@ -545,6 +569,14 @@ function handleRootClick(event: MouseEvent): void {
     selectSetlistPad(Number.parseInt(target.dataset.slotIndex ?? "-1", 10));
     return;
   }
+  if (action === "assign-setlist-slot") {
+    // A pointer assigns by holding (handleAssignPointerDown). Enter or Space on the focused
+    // button (a click with no pointer, detail 0) assigns at once, as its label promises.
+    if (event.detail === 0) {
+      void assignSetlistSlot(Number.parseInt(target.dataset.slotIndex ?? "-1", 10), uiState.activePresetId?.trim() ?? "");
+    }
+    return;
+  }
   if (action === "effect-pad") {
     toggleEffectPad(Number.parseInt(target.dataset.padIndex ?? "-1", 10));
     return;
@@ -643,7 +675,9 @@ function handleAssignPointerUp(event: PointerEvent): void {
 }
 
 function handlePerformancePadsKeydown(event: KeyboardEvent): void {
-  if (event.key !== "Delete") {
+  // A focused chain node or mixer card handles its own Delete (and prevents the default), so
+  // one key press never removes an effect and then offers to clear a pad as well.
+  if (event.key !== "Delete" || event.defaultPrevented) {
     return;
   }
   if (!rootElement || mode !== "setlist") {
@@ -697,6 +731,7 @@ export function initializePerformancePads(): void {
   provideSetlistPadCount(() => padCount, (count) => setPadCount(normalizePadCount(count)));
   rootElement.addEventListener("click", handleRootClick);
   rootElement.addEventListener("change", handleRootChange);
+  rootElement.addEventListener("keydown", handleSetlistNameKeydown);
   rootElement.addEventListener("pointerdown", handleAssignPointerDown);
   rootElement.addEventListener("pointerup", handleAssignPointerUp);
   rootElement.addEventListener("pointercancel", cancelLongPress);
