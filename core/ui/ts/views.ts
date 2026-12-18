@@ -776,9 +776,7 @@ function updateSignalPeakHold(diagnostics: SignalLevelDiagnostics): void {
   for (const node of diagnostics.nodes ?? []) {
     const key = nodeDspPerformanceKey(node);
     const existing = hold.nodes[key];
-    if (!existing) {
-      hold.nodes[key] = makeEntry(node.levels.peakDbfs);
-    } else if (now - existing.windowStartedAt > PEAK_HOLD_WINDOW_MS) {
+    if (!existing || now - existing.windowStartedAt > PEAK_HOLD_WINDOW_MS) {
       hold.nodes[key] = makeEntry(node.levels.peakDbfs);
     } else if (node.levels.peakDbfs >= existing.peakDbfs) {
       existing.peakDbfs = node.levels.peakDbfs;
