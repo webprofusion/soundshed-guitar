@@ -18,6 +18,14 @@ files in `core/ui/ts/`, unless a path is given.
 **Severity.** **High**: a crash, lost work or a wrong result most users would meet. **Bug**: wrong
 behaviour with a narrower trigger. **Use**: works, but is hard or confusing to use. **Nit**: small.
 
+**State of the fixes.** Every item was fixed on the same day, one commit per item or tight group,
+except **R11** (IME and dead keys in Rune on macOS), which needs a JUCE `TextInputTarget` on
+`RuneUiEditor` and a new Rune text-input ABI, and could not be tested here. Each commit names its
+item. The checks that ran: `npm run verify` (WebView), `cargo test` (Rune), the `nanoq/build/Release`
+build, `MissingModelsClientTests` and `Tone3000ResourceWorkflowTests`, and a compile of
+`RuneUiEditor.cpp`. None of the fixes has been tried in the running app, and the changed C++ was not
+put through `tools/format-cpp.mjs`, since its pinned clang-format and uncrustify were not installed.
+
 ## The short version
 
 - **Two crashes**: Rune's multiband panel panics on its first frame (R1), and Nano Q's resource browser
@@ -113,7 +121,7 @@ the rest.
 | R8 | Use | `lib.rs:297` | Escape closes every open layer at once: Details opened from the chooser closes the chooser too. | Close the top layer only |
 | R9 | Use | `lib.rs:203`; `ui/shell.rs:1116, 1194` | Command palette: Down has no limit, so Up seems dead after over-pressing; typing doesn't reset the selection, so Enter runs an old row; the highlighted row isn't scrolled into view. | Clamp, reset to 0 on edit, scroll to it |
 | R10 | Use | `ui/widgets.rs:590, 772` | Every wheel event moves a knob or slider 1 %, whatever its size; a macOS trackpad swipe (many small events) sweeps the whole range (*P*). | Scale by `wheel.dy` and read the value from state |
-| R11 *P* | Bug | `juce/source/RuneUiSurface_mac.mm` | No `TextInputTarget`, so IME and dead-key input (é, ü, CJK) probably never reach Rune's text fields on macOS. | Check when the macOS build first runs |
+| R11 *P* (not fixed) | Bug | `juce/source/RuneUiSurface_mac.mm` | No `TextInputTarget`, so IME and dead-key input (é, ü, CJK) probably never reach Rune's text fields on macOS. | Check when the macOS build first runs |
 | R12 ✔ | High | `ui/tones.rs:3530` | Browsing a watch folder in the Library shows no breadcrumbs, subfolder buttons or tag chips: they are all in `lib_tag_bar`, shown only when `resource_tag_facets` is filled, which only Manage Tags does. | Gate only the Manage Tags card |
 | R13 | Bug | `ui/tones.rs:3337-3425` | Library Edit Name & Tags saves a category typed for a different row: `tones_lib_edit_category` isn't set from the row. | Seed it when Edit opens |
 | R14 | Bug | `ui/tones.rs:3829-3866` | Publish's "Add to pack" does nothing: `ts_publish_pack_id` is never sent, or reset between opens. | Send it |
