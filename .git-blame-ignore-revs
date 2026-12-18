@@ -1,0 +1,23 @@
+# Commits that only reformat code. `git blame` skips them and shows who wrote each line before.
+# GitHub reads this file on its own; for local blame, run once:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Add a commit here when it only reformats (a format-cpp.mjs or format-rust.mjs sweep), by its full hash.
+
+# adopt clang format and enforce code style
+db3db699653076864ea1e7c975821df1ceab7560
+# c++ code readability/coolness enhancement (uncrustify's blank lines around control flow)
+935392f7c90d956119dc33e898a48237f070354e
+# Format all of our C++ to the repo standard, Nano Q and juce/ included
+0e87a23cf4fddaa8fcff6b6d2e454f3c28cefca3
+# Format: reflow code committed out of the repo style
+c4f6316668a4c658742968a190d3f807c1c7850d
+# Format juce/source/Main.cpp
+502545135dfa80674e6c39ab482927ddee021a78
+# Format the C++ changed by the UI review fixes
+f3819386909c0f16e0615dd2bcd06d9b9193cdca
+# Format the rest of the C++ to the repo standard
+f6702be4c1eb1a06c73960727a43e6b565b6f12b
+# Format nano-rune's Rust to the repo standard
+cbd53fea0d08cbf3309e94daea20ff9f0fb1016b
+# Space out let-match blocks in Rust, as other blocks are
+e4143531b6592d044834fee08ab92c55c814edee
