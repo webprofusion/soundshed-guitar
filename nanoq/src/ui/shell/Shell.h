@@ -1613,9 +1613,11 @@ class Shell
     void ClearLooperWithConfirm();
     void SaveLooperWithPrompt();
 
+    /// Over an open dialog it stacks, and its confirm closes that dialog too (what it confirmed
+    /// may reopen it); an `aside` one (the engine's, not the dialog's own question) leaves it open.
     void OpenConfirm(const std::string& title, const std::string& detail, const std::string& confirmLabel,
                      std::function<void()> onYes, const std::string& cancelLabel = Tr("common.cancel"),
-                     std::function<void()> onNo = {});
+                     std::function<void()> onNo = {}, bool aside = false);
     /// Adds the chosen effect after `afterNodeId`, or, with `replaceNodeId`, puts it in that
     /// node's place.
     /// From a cable's + (`plus`), the small Add Effect flyout there, as the web UI's
@@ -1884,6 +1886,11 @@ class Shell
 
     std::optional<SuspendedOverlay> mSuspendedOverlay;
     bool mNextOverlayInterrupts = false;                           // the next ShowOverlay is a confirm or prompt
+    // What the engine opens by itself (an alert, the missing models' question) waits while a
+    // confirm is stacked over a dialog: opened then, it would close both, and the confirm's choice
+    // would never run. OnTick opens them in turn once the confirm has its answer.
+    std::vector<std::function<void()>> mWaitingAsides;
+    void OpenAside(std::function<void()> open);
     bool mTunerOpen = false;                                       // the tuner dialog is open
     std::vector<guitarfx::uiclient::Subscription> mInstrumentSubs; // an open dialog's live feeds
     // The Riff Library's folder as typed (in Settings -> General), kept while the page is rebuilt;

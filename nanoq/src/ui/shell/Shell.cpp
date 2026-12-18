@@ -68,7 +68,9 @@ Shell::Shell(UiSession& session)
     // CheckMissingModels, the web UI's offerMissingPresetResources).
     mSession.onOfferMissingModels = [this](const std::string& title, const std::string& question,
                                            std::function<void()> download) {
-        OpenConfirm(title, question, Tr("common.download"), std::move(download), Tr("common.notNow"));
+        OpenAside([this, title, question, download = std::move(download)] {
+            OpenConfirm(title, question, Tr("common.download"), download, Tr("common.notNow"), {}, true);
+        });
     };
 
     // The Practice Tool's session lives as long as the window: its track plays on while other
@@ -825,12 +827,20 @@ void Shell::OnTick()
 
     SyncWindowChrome();
 
+    // An alert or question that waited for a stacked confirm's answer.
+    while (!mSuspendedOverlay && !mWaitingAsides.empty())
+    {
+        auto open = std::move(mWaitingAsides.front());
+        mWaitingAsides.erase(mWaitingAsides.begin());
+        open();
+    }
+
     // Errors and confirmations the engine sent (a save that failed, a preset saved).
     for (auto& n : mSession.Client().TakeNotifications())
     {
         if (n.kind == guitarfx::uiclient::Notification::Kind::Alert)
         {
-            OpenAlert(n.title, n.detail);
+            OpenAside([this, title = n.title, detail = n.detail] { OpenAlert(title, detail); });
             continue;
         }
 

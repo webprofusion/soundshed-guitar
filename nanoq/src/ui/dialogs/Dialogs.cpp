@@ -457,14 +457,24 @@ float TextDialogHeight(const Paragraph& body)
 } // namespace
 
 void Shell::OpenConfirm(const std::string& title, const std::string& detail, const std::string& confirmLabel,
-                        std::function<void()> onYes, const std::string& cancelLabel, std::function<void()> onNo)
+                        std::function<void()> onYes, const std::string& cancelLabel, std::function<void()> onNo,
+                        bool aside)
 {
     // As tall as its text; a window too short for it scrolls it (ShowDialog).
     const float width = DialogWidth(ViewSize(), 460.0f);
     auto body = std::make_shared<Paragraph>(mTheme, detail, width - 40.0f, metrics::kTextSize);
     body->Colour(mTheme.ModalTextSecondary());
-    auto yes = [this, onYes] {
-        CloseOverlay();
+    auto yes = [this, onYes, aside] {
+        // Not the dialog's own question: what the user was doing there stays as it was.
+        if (aside)
+        {
+            DismissOverlay();
+        }
+        else
+        {
+            CloseOverlay();
+        }
+
         onYes();
     };
     // The cancel button's own answer, when it has one (the cross and Esc only close).
@@ -483,6 +493,17 @@ void Shell::OpenConfirm(const std::string& title, const std::string& detail, con
                 .width = width,
                 .height = TextDialogHeight(*body),
                 .description = detail});
+}
+
+void Shell::OpenAside(std::function<void()> open)
+{
+    if (mSuspendedOverlay || !mWaitingAsides.empty())
+    {
+        mWaitingAsides.push_back(std::move(open));
+        return;
+    }
+
+    open();
 }
 
 void Shell::OpenAlert(const std::string& title, const std::string& message, std::function<void()> onClose)
