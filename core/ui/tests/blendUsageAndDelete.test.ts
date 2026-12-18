@@ -187,4 +187,30 @@ describe("BlendEditorModal delete button", () => {
 
     expect(document.getElementById("blend-editor-modal")!.style.display).toBe("none");
   });
+
+  it("closes at once when nothing was changed, and asks before dropping edits", async () => {
+    const userBlend = makeBlend("b-edit", "Edit Me");
+    uiState.blendLibrary = [userBlend];
+    const modal = document.getElementById("blend-editor-modal")!;
+    const cancel = document.getElementById("blend-editor-cancel")!;
+    const name = document.getElementById("blend-editor-name-input") as HTMLInputElement;
+
+    editor.openWithDefinition(userBlend);
+    cancel.click();
+    await vi.waitFor(() => expect(modal.style.display).toBe("none"));
+    expect(showConfirmMock).not.toHaveBeenCalled();
+
+    editor.openWithDefinition(userBlend);
+    name.value = "Renamed";
+    name.dispatchEvent(new Event("input"));
+    showConfirmMock.mockResolvedValueOnce(false);
+    cancel.click();
+    await vi.waitFor(() => expect(showConfirmMock).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(modal.style.display).toBe("flex");
+
+    showConfirmMock.mockResolvedValueOnce(true);
+    document.getElementById("blend-editor-modal-close")!.click();
+    await vi.waitFor(() => expect(modal.style.display).toBe("none"));
+  });
 });

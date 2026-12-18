@@ -89,6 +89,8 @@ export class BlendEditorModal {
   private state: BlendEditState | null = null;
   /** The saved definition when the editor opened, put back by Cancel after a live audition. */
   private original: BlendDefinition | null = null;
+  /** The blend as the editor opened it, to tell whether leaving without Save loses anything. */
+  private openedAs = "";
   private liveAudition = false;
   private auditioned = false;
   private auditionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -111,8 +113,8 @@ export class BlendEditorModal {
     }
     this.initialized = true;
 
-    document.getElementById("blend-editor-modal-close")?.addEventListener("click", () => this.close());
-    document.getElementById("blend-editor-cancel")?.addEventListener("click", () => this.close());
+    document.getElementById("blend-editor-modal-close")?.addEventListener("click", () => void this.requestClose());
+    document.getElementById("blend-editor-cancel")?.addEventListener("click", () => void this.requestClose());
     document.getElementById("blend-editor-save")?.addEventListener("click", () => this.save());
     this.deleteBtn?.addEventListener("click", () => void this.deleteBlend());
     document.getElementById("blend-add-models-btn")?.addEventListener("click", () => this.openAddModels());
@@ -146,7 +148,7 @@ export class BlendEditorModal {
     });
     this.modal?.addEventListener("mousedown", (event) => {
       if (event.target === this.modal) {
-        this.close();
+        void this.requestClose();
       }
     });
   }
@@ -183,6 +185,7 @@ export class BlendEditorModal {
     }
     // Knob order: the engine sorts the models the same way, so this changes nothing heard.
     sortRows(this.state);
+    this.openedAs = this.editedDefinitionKey();
     this.onSaved = onSaved ?? null;
     this.auditioned = false;
     this.testParams = {};
@@ -217,6 +220,26 @@ export class BlendEditorModal {
 
   private library(): ResourceLibrary {
     return this.deps.getResourceLibrary();
+  }
+
+  /** The blend being edited, in a form two states can be compared by. */
+  private editedDefinitionKey(): string {
+    return this.state ? JSON.stringify(definitionFromEditState(this.state, this.library())) : "";
+  }
+
+  /** Cancel, ×, Escape and the backdrop: leaving without Save asks first when there are edits to lose. */
+  private async requestClose(): Promise<void> {
+    if (!this.state) {
+      this.close();
+      return;
+    }
+    if (this.editedDefinitionKey() !== this.openedAs) {
+      const discard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
+      if (!discard) {
+        return;
+      }
+    }
+    this.close();
   }
 
   private close(): void {

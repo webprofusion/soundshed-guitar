@@ -7,7 +7,7 @@ import type {
 import { postMessage } from "../bridge.js";
 import { escapeHtml } from "../utils.js";
 import { showNotification } from "../notifications.js";
-import { showConfirm } from "../dialogs.js";
+import { isDialogOpen, showConfirm } from "../dialogs.js";
 import { EffectTypeRegistry, getNodeEffectInfo } from "../presetV2.js";
 import {
   nodeParamsPanelElement,
@@ -184,14 +184,16 @@ export function openEffectPresetsFlyout(initialAnchor: HTMLElement, nodeId: stri
     popover.style.top = `${Math.round(top)}px`;
   };
 
+  // The flyout's own Overwrite and Delete confirms open over it: while one is up, clicks and
+  // Escape belong to that dialog, and the flyout stays until it has been answered.
   const onDocumentPointerDown = (event: PointerEvent) => {
     const target = event.target as Node | null;
-    if (!target) return;
+    if (!target || isDialogOpen()) return;
     if (popover.contains(target) || anchor.contains(target)) return;
     close();
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !isDialogOpen()) {
       event.stopPropagation();
       close();
     }
