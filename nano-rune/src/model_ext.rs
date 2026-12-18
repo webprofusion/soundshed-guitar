@@ -2123,6 +2123,9 @@ pub struct ExtendedState {
     // Remote fetched data
     pub community_items: Vec<CommunityItem>,
     pub community_loading: bool,
+    /// The request id of the community list last asked for: a reply to an older one (another
+    /// section, page or search) is dropped.
+    pub community_request: String,
     pub community_error: String,
     pub community_account_name: String,
     pub community_user: Option<ToneSharingUser>,
@@ -2145,6 +2148,9 @@ pub struct ExtendedState {
     pub simple_cab_match: Option<SimpleCabMatchResult>,
     pub t3k_tones: Vec<Tone3000Tone>,
     pub t3k_loading: bool,
+    /// The TONE3000 list last asked for (its cache key, as `t3k:<mode>:…`): replies to older
+    /// requests are cached but not shown.
+    pub t3k_request: String,
     pub t3k_error: String,
     pub t3k_selected_tone: Option<Tone3000Tone>,
     pub t3k_tone_stack: Vec<Tone3000Tone>,
@@ -2297,6 +2303,7 @@ impl Default for ExtendedState {
             previewing_community_title: String::new(),
             community_items: Vec::new(),
             community_loading: false,
+            community_request: String::new(),
             community_error: String::new(),
             community_account_name: String::new(),
             community_user: None,
@@ -2318,6 +2325,7 @@ impl Default for ExtendedState {
             simple_cab_match: None,
             t3k_tones: Vec::new(),
             t3k_loading: false,
+            t3k_request: String::new(),
             t3k_error: String::new(),
             t3k_selected_tone: None,
             t3k_tone_stack: Vec::new(),

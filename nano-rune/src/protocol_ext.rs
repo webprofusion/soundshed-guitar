@@ -322,6 +322,13 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
 }
 
 /// Handles all extended engine -> UI JSON messages (and `runeHttpResponse`).
+/// A number no earlier HTTP request id in this process has used, for telling a stale reply from
+/// the latest.
+fn next_request_seq() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState) -> bool {
     // An export or import whose file dialog was closed is not a failure to report.
     if msg_type.ends_with("Failed") && m.get("canceled").and_then(|v| v.as_bool()).unwrap_or(false) {
@@ -3459,6 +3466,9 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if req_id.starts_with("community:") {
+        if req_id != state.ext.community_request {
+            return true;
+        }
         state.ext.community_loading = false;
         if status < 200 || status >= 300 {
             state.ext.community_error = if !err.is_empty() {
@@ -3822,21 +3832,32 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if req_id.starts_with("t3k:") {
-        state.ext.t3k_loading = false;
+        // A reply to a search, page or tab since left is cached, but only the latest is shown.
+        let latest = req_id == state.ext.t3k_request;
+        if latest {
+            state.ext.t3k_loading = false;
+        }
         if status < 200 || status >= 300 {
-            state.ext.t3k_error = if !err.is_empty() {
-                err.to_string()
-            } else {
-                tr_args("common.http", &[("status", &status)])
-            };
+            if latest {
+                state.ext.t3k_error = if !err.is_empty() {
+                    err.to_string()
+                } else {
+                    tr_args("common.http", &[("status", &status)])
+                };
+            }
             return true;
         }
-        state.ext.t3k_error.clear();
+        if latest {
+            state.ext.t3k_error.clear();
+        }
         if let Ok(val) = serde_json::from_str::<Value>(body_text) {
-            if let Some(tp) = val.get("total_pages").or_else(|| val.get("totalPages")).and_then(|v| v.as_i64()) {
-                state.ext.t3k_total_pages = (tp as i32).max(1);
-            } else if let Some(tot) = val.get("total").or_else(|| val.get("total_count")).and_then(|v| v.as_i64()) {
-                state.ext.t3k_total_pages = ((tot + 24) / 25).max(1) as i32;
+            let total_pages = if let Some(tp) = val.get("total_pages").or_else(|| val.get("totalPages")).and_then(|v| v.as_i64()) {
+                Some((tp as i32).max(1))
+            } else {
+                val.get("total").or_else(|| val.get("total_count")).and_then(|v| v.as_i64()).map(|tot| ((tot + 24) / 25).max(1) as i32)
+            };
+            if latest && let Some(tp) = total_pages {
+                state.ext.t3k_total_pages = tp;
             }
             let arr = val
                 .get("data")
@@ -3845,16 +3866,17 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 .and_then(|v| v.as_array())
                 .or_else(|| val.as_array());
             if let Some(items) = arr {
-                state.ext.t3k_tones = items.iter().filter_map(parse_tone3000_tone).collect();
+                let tones: Vec<Tone3000Tone> = items.iter().filter_map(parse_tone3000_tone).collect();
                 if req_id.starts_with("t3k:favorites:") {
-                    for t in &state.ext.t3k_tones {
+                    for t in &tones {
                         state.ext.t3k_favorites_ids.insert(t.id.clone());
                     }
                 }
-                state.ext.t3k_query_cache.insert(
-                    req_id.to_string(),
-                    (std::time::Instant::now(), state.ext.t3k_tones.clone(), state.ext.t3k_total_pages),
-                );
+                let pages = if latest { state.ext.t3k_total_pages } else { total_pages.unwrap_or(1) };
+                state.ext.t3k_query_cache.insert(req_id.to_string(), (std::time::Instant::now(), tones.clone(), pages));
+                if latest {
+                    state.ext.t3k_tones = tones;
+                }
             }
         }
         return true;
@@ -5587,6 +5609,8 @@ impl ProtocolClient {
     }
 
     pub fn fetch_community(&self, state: &mut ClientState, section: &str, query: &str) {
+        // Each request has its own id, so only the list last asked for lands (`community_request`).
+        state.ext.community_request = format!("community:{section}:{}", next_request_seq());
         if section == "installed" {
             state.ext.community_loading = false;
             state.ext.community_error.clear();
@@ -5646,7 +5670,7 @@ impl ProtocolClient {
         if !state.ext.community_tag_filter.trim().is_empty() {
             url.push_str(&format!("&tag={}", url_encode(state.ext.community_tag_filter.trim())));
         }
-        self.http_get(&format!("community:{section}"), &url, &hdrs, false);
+        self.http_get(&state.ext.community_request, &url, &hdrs, false);
     }
 
     pub fn fetch_tone3000_discover(&self, state: &mut ClientState, force: bool) {
@@ -5685,6 +5709,7 @@ impl ProtocolClient {
         let arch = state.ext.t3k_arch.clone();
         let creator_clean = creator.trim().trim_start_matches('@');
         let cache_key = format!("t3k:{mode}:{query}:{sort}:{category}:{arch}:{creator_clean}:{page}");
+        state.ext.t3k_request = cache_key.clone();
         // 1-hour client cache per tone3000-and-shared-sync.md
         if let Some((ts, cached, tp)) = state.ext.t3k_query_cache.get(&cache_key) {
             if ts.elapsed().as_secs() < 3600 {

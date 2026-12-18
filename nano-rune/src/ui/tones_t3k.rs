@@ -263,7 +263,9 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                         s.proto.fetch_tone3000_discover(&mut s.client, false);
                     }
                     1 => {
-                        if s.client.ext.t3k_tones.is_empty() && !s.client.ext.t3k_loading {
+                        // The list may be Favourites' or a creator's: show a search's.
+                        let showing_search = s.client.ext.t3k_request.starts_with("t3k:search:");
+                        if (s.client.ext.t3k_tones.is_empty() || !showing_search) && !(s.client.ext.t3k_loading && showing_search) {
                             let q = s.tones_t3k_search.text.clone();
                             let sort = s.tones_t3k_sort.clone();
                             let cat = s.tones_t3k_category.clone();
