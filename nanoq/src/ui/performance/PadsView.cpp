@@ -175,10 +175,52 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
         return compact ? FixedWidth(44, b) : Stretch(b, 0.62);
     };
 
+    if (!mPadsEditingId.empty() && (setlist == nullptr || setlist->id != mPadsEditingId))
+    {
+        mPadsEditingId.clear();
+        mPadsNameBox.reset();
+    }
+
     Ptr current;
 
-    if (editing)
+    if (editing && !mPadsEditingId.empty())
     {
+        const std::string id = setlist->id;
+        const std::optional<int> bank = setlist->bank;
+        auto commitRename = [this, id, bank] {
+            auto name = mPadsNameBox ? mPadsNameBox->get_utf8() : std::string();
+            const auto first = name.find_first_not_of(" \t");
+
+            // A blank name is refused and the editor stays open (updateActiveSetlistDetails).
+            if (first == std::string::npos)
+            {
+                ShowToast(Tr("setlist.setlistNameRequired"), Tr("setlist.enterASetlistName"), true);
+                return;
+            }
+
+            name = name.substr(first, name.find_last_not_of(" \t") - first + 1);
+            // The bank keeps its number; one without takes the next free (saveEditedSetlist).
+            std::vector<Setlist> others;
+
+            for (const auto& s : mState.setlists)
+            {
+                if (s.id != id)
+                {
+                    others.push_back(s);
+                }
+            }
+
+            mSession.Commands().UpdateSetlist(id, name, bank ? *bank : NextSetlistBank(others));
+            mPadsEditingId.clear();
+            mPadsNameBox.reset();
+            Mark(kPage);
+        };
+        auto cancelRename = [this] {
+            mPadsEditingId.clear();
+            mPadsNameBox.reset();
+            Mark(kPage);
+        };
+
         // The bank's editor (.performance-bank-editor): its name, then Save, Cancel and Delete.
         if (!mPadsNameBox)
         {
@@ -186,49 +228,23 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
             mPadsNameBox = box;
             mPadsNameElement = el::share(std::move(element));
             mPadsNameBox->set_text(setlist->name);
+            mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive),
+                                  weakBox = std::weak_ptr<el::basic_input_box>(box)] {
+                if (const auto input = weakBox.lock(); input && alive.lock())
+                {
+                    FocusInView(mSession.View(), *input);
+                }
+            });
         }
 
-        const std::string id = setlist->id;
-        const std::optional<int> bank = setlist->bank;
-        auto saveEdit = std::make_shared<Button>(
-            mTheme, Tr("common.save"),
-            [this, id, bank] {
-                auto name = mPadsNameBox ? mPadsNameBox->get_utf8() : std::string();
-                const auto first = name.find_first_not_of(" 	");
+        mPadsNameBox->on_enter = [commitRename](std::string_view) {
+            commitRename();
+            return true;
+        };
+        mPadsNameBox->on_escape = cancelRename;
 
-                // A blank name is refused and the editor stays open (updateActiveSetlistDetails).
-                if (first == std::string::npos)
-                {
-                    ShowToast(Tr("setlist.setlistNameRequired"), Tr("setlist.enterASetlistName"), true);
-                    return;
-                }
-
-                name = name.substr(first, name.find_last_not_of(" 	") - first + 1);
-                // The bank keeps its number; one without takes the next free (saveEditedSetlist).
-                std::vector<Setlist> others;
-
-                for (const auto& s : mState.setlists)
-                {
-                    if (s.id != id)
-                    {
-                        others.push_back(s);
-                    }
-                }
-
-                mSession.Commands().UpdateSetlist(id, name, bank ? *bank : NextSetlistBank(others));
-                mPadsEditingId.clear();
-                mPadsNameBox.reset();
-                Mark(kPage);
-            },
-            Button::Style::Primary);
-        auto cancel = std::make_shared<Button>(
-            mTheme, Tr("common.cancel"),
-            [this] {
-                mPadsEditingId.clear();
-                mPadsNameBox.reset();
-                Mark(kPage);
-            },
-            Button::Style::Plain);
+        auto saveEdit = std::make_shared<Button>(mTheme, Tr("common.save"), commitRename, Button::Style::Primary);
+        auto cancel = std::make_shared<Button>(mTheme, Tr("common.cancel"), cancelRename, Button::Style::Plain);
         auto remove = std::make_shared<Button>(
             mTheme, Tr("common.delete"),
             [this, id, name = setlist->name] {

@@ -266,6 +266,9 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
         std::vector<std::weak_ptr<EffectRow>> rows;
         std::optional<FxLibraryItem> first;
         std::weak_ptr<el::element> searchBox;
+        std::weak_ptr<el::basic_input_box> searchInput;
+        std::weak_ptr<el::port_base> leftScroll;
+        std::weak_ptr<el::port_base> rightScroll;
     };
 
     auto state = std::make_shared<PickerState>();
@@ -401,6 +404,12 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
 
                 mPickerCategory = id;
                 live->search.clear();
+
+                if (const auto box = live->searchInput.lock())
+                {
+                    box->set_text("");
+                }
+
                 // Refilled once this click is over: the row being clicked is in the column that
                 // the refill replaces, and must outlive its own handler.
                 mSession.View().post([alive = std::weak_ptr<bool>(mAlive), this, weak] {
@@ -588,8 +597,8 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
             right.push_back(FixedHeight(30, PadXY(8, 0, none)));
         }
 
-        Fill(*s->left, VScroll(Col(left)));
-        Fill(*s->right, VScroll(Pad(0, 0, 10, 0, Col(right))));
+        Fill(*s->left, KeptVScroll(Col(left), s->leftScroll));
+        Fill(*s->right, KeptVScroll(Pad(0, 0, 10, 0, Col(right)), s->rightScroll));
         mSession.View().layout();
         mSession.View().refresh();
     };
@@ -617,6 +626,7 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
 
     auto [searchElement, searchBox] = el::input_box(Tr("common.searchEffects"), Font(Weight::Regular), 1.0f);
     s->searchBox = searchBox;
+    s->searchInput = searchBox;
     // Enter takes the first match; Down goes into the list (fxBrowser.ts onSearchKey).
     searchBox->on_enter = [weak = s->self, choose](std::string_view) {
         const auto live = weak.lock();

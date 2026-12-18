@@ -54,6 +54,7 @@ class SelectBox final : public Pressable
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::ComboBox;
         info.value = mText;
+        info.expanded = 0;
         return info;
     }
 
@@ -64,6 +65,7 @@ class SelectBox final : public Pressable
 
     void draw(const el::context& ctx) override
     {
+        NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds;
         cnv.fill_style(mHover && mEnabled ? mTheme.Elevated() : mTheme.Bar());

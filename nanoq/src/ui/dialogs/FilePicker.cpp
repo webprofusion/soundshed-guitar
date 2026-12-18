@@ -260,7 +260,9 @@ class FileList final : public el::element, public Drawn, public Focusable
 
         mCursor = std::clamp(mCursor + step, 0, static_cast<int>(mEntries.size()) - 1);
         const float top = static_cast<float>(mCursor) * kRowHeight;
-        mOffset = Clamped(std::clamp(mOffset, top + kRowHeight - mViewHeight, top));
+        const float minOff = std::min(top + kRowHeight - mViewHeight, top);
+        const float maxOff = std::max(top + kRowHeight - mViewHeight, top);
+        mOffset = Clamped(std::clamp(mOffset, minOff, maxOff));
         ctx.view.refresh(ctx);
         return true;
     }
@@ -604,9 +606,14 @@ void Shell::FilePickerConfirm()
 
     if (picker->request.save)
     {
-        const auto& name = picker->name;
+        const auto rawName = picker->name;
+        const auto first = rawName.find_first_not_of(" \t\r\n");
+        const auto last = rawName.find_last_not_of(" \t\r\n");
+        const std::string name =
+            first == std::string::npos ? std::string() : rawName.substr(first, last - first + 1);
 
-        if (name.empty() || name.find('/') != std::string::npos)
+        if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos ||
+            name.find('\\') != std::string::npos)
         {
             picker->status->Set(Tr("app.needsAFileName"));
             mSession.View().refresh();
@@ -633,9 +640,17 @@ void Shell::FillFilePickerPlaces()
 {
     const auto picker = mFilePicker;
     picker->placesStale = false;
-    const float room = ViewSize().x - 24.0f;
+
+    if (picker->places.empty())
+    {
+        Fill(*picker->placesSlot, std::make_shared<el::element>());
+        return;
+    }
+
+    const float room = std::max(80.0f, ViewSize().x - 24.0f);
     const float gaps = static_cast<float>(picker->places.size() - 1) * 8.0f;
-    const float width = std::min(kPlaceWidth, (room - gaps) / static_cast<float>(picker->places.size()));
+    const float width =
+        std::max(44.0f, std::min(kPlaceWidth, (room - gaps) / static_cast<float>(picker->places.size())));
     std::vector<Ptr> row;
 
     for (const auto& place : picker->places)

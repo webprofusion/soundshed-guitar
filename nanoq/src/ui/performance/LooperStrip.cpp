@@ -199,6 +199,11 @@ void Shell::ToggleLooper()
     if (mLooperOpen)
     {
         mSession.Commands().GetLooperProjects();
+
+    if (!mState.riffs.known)
+    {
+        mSession.Commands().GetRiffLibrary();
+    }
     }
 
     SyncLooper();
@@ -684,12 +689,13 @@ Ptr Shell::BuildLooperLayers()
     auto body = MakeSlot();
     auto signature = std::make_shared<std::string>("-");
     auto built = std::make_shared<bool>(false);
+    auto layerScroll = std::make_shared<std::weak_ptr<el::port_base>>();
     // Each layer's level and balance sliders, kept so the engine's echo moves them in place.
     auto sliders = std::make_shared<
         std::vector<std::pair<std::string, std::pair<std::shared_ptr<ParamSlider>, std::shared_ptr<ParamSlider>>>>>();
     const bool oneLine = StageWidth() >= kOneLineLayers;
 
-    auto rebuild = [this, body, signature, sliders, built, oneLine] {
+    auto rebuild = [this, body, signature, sliders, built, layerScroll, oneLine] {
         const auto& l = mState.looper;
         std::string s;
 
@@ -893,7 +899,7 @@ Ptr Shell::BuildLooperLayers()
             }
 
             // A gutter at the right for the scroll bar.
-            Fill(*body, VScroll(Pad(0, 0, 14, 0, Col(rows))));
+            Fill(*body, KeptVScroll(Pad(0, 0, 14, 0, Col(rows)), *layerScroll));
 
             // The first build is laid out with the strip it is in.
             if (*built)
@@ -979,6 +985,11 @@ void Shell::OpenLooperLoops()
     }
 
     mSession.Commands().GetLooperProjects();
+
+    if (!mState.riffs.known)
+    {
+        mSession.Commands().GetRiffLibrary();
+    }
     auto body = MakeSlot();
     auto signature = std::make_shared<std::string>("-");
 
@@ -1416,6 +1427,7 @@ void Shell::OpenLooperOptions()
         mSession.View().refresh();
     };
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Looper, sync));
+    mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Metronome, sync));
     sync();
 }
 

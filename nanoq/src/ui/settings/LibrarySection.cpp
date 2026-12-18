@@ -621,26 +621,32 @@ std::vector<std::string> SplitTags(const std::string& raw)
 
 void Shell::StartNewComposite()
 {
-    mCompositeEditorTab = 0;
-    mSession.Commands().NewComposite();
-    ShowPage(Page::Chain);
-    Mark(kPage | kChain);
+    ConfirmDiscardThen(Tr("settings.newComposite"), [this] {
+        mCompositeEditorTab = 0;
+        mSession.Commands().NewComposite();
+        ShowPage(Page::Chain);
+        Mark(kPage | kChain);
+    });
 }
 
 void Shell::OpenCompositeForEdit(const std::string& id)
 {
-    mCompositeEditorTab = 0;
-    mSession.Commands().OpenCompositeForEdit(id);
-    ShowPage(Page::Chain);
-    Mark(kPage | kChain);
+    ConfirmDiscardThen(Tr("common.edit"), [this, id] {
+        mCompositeEditorTab = 0;
+        mSession.Commands().OpenCompositeForEdit(id);
+        ShowPage(Page::Chain);
+        Mark(kPage | kChain);
+    });
 }
 
 void Shell::CloneComposite(const std::string& id)
 {
-    mCompositeEditorTab = 0;
-    mSession.Commands().CloneComposite(id);
-    ShowPage(Page::Chain);
-    Mark(kPage | kChain);
+    ConfirmDiscardThen(Tr("common.clone"), [this, id] {
+        mCompositeEditorTab = 0;
+        mSession.Commands().CloneComposite(id);
+        ShowPage(Page::Chain);
+        Mark(kPage | kChain);
+    });
 }
 
 void Shell::SaveCurrentPresetAsComposite()
@@ -924,7 +930,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
             }
 
             OpenPrompt(Tr("common.description"), mState.activePreset->description, Tr("common.set"),
-                       {.placeholder = Tr("common.description")}, [this](const std::string& val) {
+                       {.placeholder = Tr("common.description"), .allowEmpty = true}, [this](const std::string& val) {
                            if (mState.activePreset && mState.activePreset->composite)
                            {
                                mSession.Commands().UpdateActiveCompositeSpec(*mState.activePreset->composite, {}, val);
@@ -939,7 +945,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         }
 
         OpenPrompt(Tr("common.author"), mState.activePreset->author, Tr("common.set"),
-                   {.placeholder = Tr("common.authorName")}, [this](const std::string& val) {
+                   {.placeholder = Tr("common.authorName"), .allowEmpty = true}, [this](const std::string& val) {
                        if (mState.activePreset && mState.activePreset->composite)
                        {
                            mSession.Commands().UpdateActiveCompositeSpec(*mState.activePreset->composite, {}, {}, val);
@@ -955,7 +961,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
             }
 
             OpenPrompt(Tr("common.tags"), JoinTags(mState.activePreset->tags), Tr("common.set"),
-                       {.placeholder = "tag1, tag2"}, [this](const std::string& val) {
+                       {.placeholder = "tag1, tag2", .allowEmpty = true}, [this](const std::string& val) {
                            if (mState.activePreset && mState.activePreset->composite)
                            {
                                auto tags = SplitTags(val);
@@ -1209,17 +1215,32 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
                            {
                                if (parts.size() >= 1)
                                {
-                                   row.minValue = std::stod(parts[0]);
+                                   const double v = std::stod(parts[0]);
+
+                                   if (std::isfinite(v))
+                                   {
+                                       row.minValue = v;
+                                   }
                                }
 
                                if (parts.size() >= 2)
                                {
-                                   row.maxValue = std::stod(parts[1]);
+                                   const double v = std::stod(parts[1]);
+
+                                   if (std::isfinite(v))
+                                   {
+                                       row.maxValue = v;
+                                   }
                                }
 
                                if (parts.size() >= 3)
                                {
-                                   row.defaultValue = std::stod(parts[2]);
+                                   const double v = std::stod(parts[2]);
+
+                                   if (std::isfinite(v))
+                                   {
+                                       row.defaultValue = v;
+                                   }
                                }
                            }
                            catch (...)

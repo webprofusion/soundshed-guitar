@@ -122,8 +122,9 @@ void VirtualList::layout(const el::context& ctx)
     }
 
     const float travel = ctx.bounds.height() - available;
-    port->valign(travel > 0.0f ? std::clamp(static_cast<double>(at / travel), 0.0, 1.0) : 0.0);
-    mScrolled = at;
+    const float clamped = travel > 0.0f ? std::clamp(at, 0.0f, travel) : 0.0f;
+    port->valign(travel > 0.0f ? static_cast<double>(clamped / travel) : 0.0);
+    mScrolled = clamped;
     mStartAt.reset();
 }
 

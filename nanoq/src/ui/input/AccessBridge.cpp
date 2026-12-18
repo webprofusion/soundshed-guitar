@@ -12,6 +12,10 @@
 
     #include "ui/input/AccessUiaProviders.h"
     #include "ui/input/KeyRouter.h"
+    #include "ui/widgets/TextArea.h"
+    #include "ui/UiText.h"
+
+    #include <algorithm>
 
 namespace nanoq::ui
 {
@@ -20,11 +24,13 @@ namespace
 using namespace uia;
 namespace el = cycfi::elements;
 
-/// What Announce() asked to be said, until the next tick.
-std::vector<std::pair<std::string, bool>>& Announcements()
+/// Live bridges, so Announce() delivers per bridge instead of draining one shared queue.
+class WindowsBridge;
+
+std::vector<WindowsBridge*>& LiveBridges()
 {
-    static std::vector<std::pair<std::string, bool>> pending;
-    return pending;
+    static std::vector<WindowsBridge*> bridges;
+    return bridges;
 }
 
 /// UiaRaiseNotificationEvent (Windows 10 1709 and later), looked up rather than linked, so the
@@ -52,10 +58,13 @@ class WindowsBridge final : public AccessBridge
         mShared->hwnd = hwnd;
         mRoot = new RootProvider(mShared);
         SetWindowSubclass(hwnd, &WindowsBridge::Subclass, kSubclassId, reinterpret_cast<DWORD_PTR>(this));
+        LiveBridges().push_back(this);
     }
 
     ~WindowsBridge() override
     {
+        auto& live = LiveBridges();
+        live.erase(std::remove(live.begin(), live.end(), this), live.end());
         HWND hwnd = nullptr;
         {
             std::lock_guard lock(mShared->mutex);
@@ -75,6 +84,17 @@ class WindowsBridge final : public AccessBridge
     }
 
     void Tick() override;
+
+    void EnqueueAnnouncement(std::string text, bool important)
+    {
+        mAnnouncements.emplace_back(std::move(text), important);
+    }
+
+    [[nodiscard]] HWND Window() const
+    {
+        std::lock_guard lock(mShared->mutex);
+        return mShared->hwnd;
+    }
 
   private:
     static constexpr UINT_PTR kSubclassId = 0x4E51A11E;
@@ -111,6 +131,7 @@ class WindowsBridge final : public AccessBridge
     bool mAsked = false;
     unsigned mTicks = 0;
     unsigned mFocusSerial = 0;
+    std::vector<std::pair<std::string, bool>> mAnnouncements;
 };
 
 /// Runs `f` with each control of the layer in front, in tab order, and its context's bounds. While
@@ -293,13 +314,20 @@ void WindowsBridge::Perform(const Action& action)
     {
         if (auto* box = dynamic_cast<el::basic_text_box*>(target.get()))
         {
-            box->set_text(action.text);
+            std::string value = action.text;
+
+            if (auto* area = dynamic_cast<TextArea*>(box); area != nullptr && area->MaxLength() > 0)
+            {
+                value = TruncateUtf8(value, area->MaxLength());
+            }
+
+            box->set_text(value);
 
             // set_text tells no one: a field's owner hears of typing through on_text (a search
             // runs, a name is kept), and a screen reader's value is typing too.
             if (auto* input = dynamic_cast<el::basic_input_box*>(box); input != nullptr && input->on_text)
             {
-                input->on_text(action.text);
+                input->on_text(value);
             }
 
             mView.refresh();
@@ -437,7 +465,7 @@ void WindowsBridge::Tick()
     }
 
     // Nothing to keep while no client has asked (or none is listening).
-    auto said = std::exchange(Announcements(), {});
+    auto said = std::exchange(mAnnouncements, {});
 
     if (!mAsked || !UiaClientsAreListening())
     {
@@ -480,10 +508,32 @@ void WindowsBridge::Tick()
 
 void AccessBridge::Announce(std::string text, bool important)
 {
-    if (!text.empty())
+    if (text.empty())
     {
-        Announcements().emplace_back(std::move(text), important);
+        return;
     }
+
+    auto& live = LiveBridges();
+
+    if (live.empty())
+    {
+        return;
+    }
+
+    const HWND active = GetForegroundWindow();
+
+    for (auto* bridge : live)
+    {
+        const HWND hwnd = bridge->Window();
+
+        if (hwnd != nullptr && (hwnd == active || GetAncestor(hwnd, GA_ROOT) == active))
+        {
+            bridge->EnqueueAnnouncement(std::move(text), important);
+            return;
+        }
+    }
+
+    live.back()->EnqueueAnnouncement(std::move(text), important);
 }
 
 std::unique_ptr<AccessBridge> AccessBridge::Create(el::view& view)

@@ -36,6 +36,7 @@ class Drawn
         const auto tl = ctx.canvas.user_to_device(area.top_left());
         const auto br = ctx.canvas.user_to_device(area.bottom_right());
         mDrawn = el::rect{tl.x, tl.y, br.x, br.y};
+        mDrawnView = &ctx.view;
     }
 
     /// Unknown until it has been drawn once.
@@ -44,7 +45,14 @@ class Drawn
         return mDrawn;
     }
 
+    /// The view this was last drawn into (null until first draw).
+    [[nodiscard]] el::view* DrawnView() const
+    {
+        return mDrawnView;
+    }
+
   private:
     std::optional<el::rect> mDrawn;
+    el::view* mDrawnView = nullptr;
 };
 } // namespace nanoq::ui

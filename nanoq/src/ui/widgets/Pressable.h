@@ -68,7 +68,7 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
 
     bool key(const el::context& ctx, el::key_info k) override
     {
-        if (IsMenuKey(k) && onMenu)
+        if (mEnabled && IsMenuKey(k) && onMenu)
         {
             mBounds = ctx.bounds;
             onMenu(cycfi::artist::center_point(ctx.bounds));
@@ -85,7 +85,7 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
 
     bool click(const el::context& ctx, el::mouse_button btn) override
     {
-        if (btn.state == el::mouse_button::right && onMenu)
+        if (mEnabled && btn.state == el::mouse_button::right && onMenu)
         {
             if (btn.down)
             {

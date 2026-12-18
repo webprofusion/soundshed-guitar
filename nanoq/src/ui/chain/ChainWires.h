@@ -19,7 +19,7 @@ namespace nanoq::ui
 {
 /// A cable between two things in a row. With `onAdd` it carries a + in its middle that inserts
 /// an effect there; `stretch` lets it run on to fill a short branch.
-class Connector final : public el::element, public Drawn, public Focusable
+class Connector final : public el::element, public Drawn, public Focusable, public TapTarget
 {
   public:
     /// `onAdd` is told where the + is (view coordinates): the chooser opens from it.
@@ -256,13 +256,23 @@ class Connector final : public el::element, public Drawn, public Focusable
             return false;
         }
 
-        if (!btn.down && HitsPlus(ctx, btn.pos))
+        if (btn.down)
+        {
+            mDown = HitsPlus(ctx, btn.pos);
+            return mDown;
+        }
+
+        const bool wasDown = mDown;
+        mDown = false;
+
+        if (wasDown && !ReleasedAway(btn) && HitsPlus(ctx, btn.pos))
         {
             const auto add = mOnAdd;
             add(PlusRect(ctx.bounds));
+            return true;
         }
 
-        return HitsPlus(ctx, btn.pos);
+        return false;
     }
 
     bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override
@@ -318,6 +328,7 @@ class Connector final : public el::element, public Drawn, public Focusable
     const Theme& mTheme;
     std::function<void(el::rect)> mOnAdd;
     bool mStretch;
+    bool mDown = false;
     bool mHover = false, mHoverCable = false;
     std::shared_ptr<HitMap> mHits;
     std::optional<guitarfx::GraphEdge> mEdge;

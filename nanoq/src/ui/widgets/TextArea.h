@@ -26,6 +26,11 @@ class TextArea : public el::basic_text_box
     {
     }
 
+    [[nodiscard]] std::size_t MaxLength() const
+    {
+        return mMaxLength;
+    }
+
     void draw(const el::context& ctx) override
     {
         if (get_text().empty() && composition().text.empty() && !mPlaceholder.empty())

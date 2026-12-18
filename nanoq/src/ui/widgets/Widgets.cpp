@@ -357,7 +357,7 @@ void Button::draw(const el::context& ctx)
     {
         fill = fill.level(1.12f);
     }
-    else if (mHover && mStyle == Style::Flat)
+    else if (mHover && mEnabled && mStyle == Style::Flat)
     {
         fill = mTheme.Elevated().opacity(0.6f);
     }
@@ -1108,34 +1108,46 @@ constexpr float kToastDetailLine = metrics::kSmallText + 5.0f;
 constexpr int kToastDetailLines = 3;
 } // namespace
 
-const std::vector<std::string>& Toast::DetailLines() const
+const std::vector<std::string>& Toast::DetailLines(float toastWidth) const
 {
-    if (mDetailLines)
+    if (mDetailLines && std::abs(mDetailWidth - toastWidth) < 0.5f)
     {
         return *mDetailLines;
     }
 
-    // As many characters as fit each line, broken after the last space, slash or dash that
-    // fits, else mid-word: an error's sentence and a file's path both read whole.
+    // As many characters as fit each line, broken on newlines or after the last space, slash or
+    // dash that fits, else mid-word: an error's sentence and a file's path both read whole.
     auto& cnv = MeasureCanvas();
     const auto font = Font(Weight::Regular).size(metrics::kSmallText);
-    const float width = kToastWidth - 2.0f * kToastPadX;
+    const float width = std::max(80.0f, toastWidth - 2.0f * kToastPadX);
     std::vector<std::string> lines;
     std::size_t start = 0;
     const auto size = mDetail.size();
 
     while (start < size && static_cast<int>(lines.size()) < kToastDetailLines)
     {
-        while (start < size && mDetail[start] == ' ')
+        while (start < size && (mDetail[start] == ' ' || mDetail[start] == '\r'))
         {
             ++start;
         }
 
+        if (start >= size)
+        {
+            break;
+        }
+
         std::size_t end = start;
         std::size_t lastBreak = std::string::npos;
+        bool hitNewline = false;
 
         while (end < size)
         {
+            if (mDetail[end] == '\n')
+            {
+                hitNewline = true;
+                break;
+            }
+
             std::size_t next = end + 1;
 
             while (next < size && (static_cast<unsigned char>(mDetail[next]) & 0xC0) == 0x80)
@@ -1157,38 +1169,44 @@ const std::vector<std::string>& Toast::DetailLines() const
             }
         }
 
-        const std::size_t cut = end < size && lastBreak != std::string::npos && lastBreak > start ? lastBreak : end;
+        const std::size_t cut =
+            !hitNewline && end < size && lastBreak != std::string::npos && lastBreak > start ? lastBreak : end;
         auto line = mDetail.substr(start, cut - start);
 
-        while (!line.empty() && line.back() == ' ')
+        while (!line.empty() && (line.back() == ' ' || line.back() == '\r'))
         {
             line.pop_back();
         }
 
         lines.push_back(std::move(line));
-        start = cut;
+        start = hitNewline ? (end + 1) : cut;
     }
 
-    while (start < size && mDetail[start] == ' ')
+    while (start < size && (mDetail[start] == ' ' || mDetail[start] == '\r' || mDetail[start] == '\n'))
     {
         ++start;
     }
 
     if (start < size && !lines.empty())
     {
-        lines.back() = Ellipsize(cnv, lines.back() + "...", font, width);
+        const std::string ellip = "\xE2\x80\xA6";
+        lines.back() = el::measure_text(cnv, lines.back() + ellip, font).x <= width
+                           ? (lines.back() + ellip)
+                           : Ellipsize(cnv, lines.back(), font, width);
     }
 
+    mDetailWidth = toastWidth;
     mDetailLines = std::move(lines);
     return *mDetailLines;
 }
 
-el::view_limits Toast::limits(const el::basic_context&) const
+el::view_limits Toast::limits(const el::basic_context& ctx) const
 {
-    // A title, then the detail's lines under it.
-    const auto lines = static_cast<float>(DetailLines().size());
+    // A title, then the detail's lines under it; clamped to narrow windows.
+    const float w = std::min(kToastWidth, std::max(220.0f, ctx.view.size().x - 24.0f));
+    const auto lines = static_cast<float>(DetailLines(w).size());
     const float h = mDetail.empty() ? 48.0f : 68.0f + std::max(0.0f, lines - 1.0f) * kToastDetailLine;
-    return {{kToastWidth, h}, {kToastWidth, h}};
+    return {{w, h}, {w, h}};
 }
 
 void Toast::draw(const el::context& ctx)
@@ -1238,7 +1256,7 @@ void Toast::draw(const el::context& ctx)
     FillText(cnv, Ellipsize(cnv, mTitle, titleFont, inner.width()), titleFont, mTheme.Text(), top, Text::Align::Left);
     float y = b.top + kTitleBand + (31.0f - kToastDetailLine) * 0.5f;
 
-    for (const auto& line : DetailLines())
+    for (const auto& line : DetailLines(b.width()))
     {
         FillText(cnv, line, detailFont, mTheme.TextSecondary(),
                  el::rect{inner.left, y, inner.right, y + kToastDetailLine}, Text::Align::Left);

@@ -760,17 +760,19 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
 
             const auto nodeId = b->nodeId, resourceType = b->resourceType;
+            const auto presetId = mState.activePresetId;
             const int index = b->index;
             mSession.Tones().ImportTone3000(
                 tone, model, resourceType, resourceType == "ir" ? b->role.gear : std::string(),
-                [this, alive = std::weak_ptr<bool>(mAlive), weak = b->self, preview, nodeId, resourceType, index,
-                 name = model.name](const std::string& id, const std::string& error) {
+                [this, alive = std::weak_ptr<bool>(mAlive), weak = b->self, preview, presetId, nodeId, resourceType,
+                 index, name = model.name](const std::string& id, const std::string& error) {
                     if (!alive.lock())
                     {
                         return;
                     }
 
-                    // The dialog may have closed while the model downloaded: the slot still gets it.
+                    // The dialog may have closed while the model downloaded: the slot still gets it
+                    // only if the same preset and node are still active.
                     const auto st = weak.lock();
 
                     if (!error.empty())
@@ -792,7 +794,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                         preview(id, {});
                         CloseOverlay();
                     }
-                    else
+                    else if (mState.activePresetId == presetId && mState.activePreset &&
+                             mState.activePreset->graph.FindNode(nodeId) != nullptr)
                     {
                         mSession.Commands().SetNodeResource(nodeId, resourceType, id, index);
                     }
@@ -1611,17 +1614,25 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             if (!b->t3Hearing.empty() && b->t3HearingTone && b->t3HearingModel)
             {
                 const auto nodeId = b->nodeId, resourceType = b->resourceType;
+                const auto presetId = mState.activePresetId;
                 const int index = b->index;
                 mSession.Commands().CancelPreviewResource(nodeId, index, false);
                 mSession.Tones().ImportTone3000(
                     *b->t3HearingTone, *b->t3HearingModel, resourceType,
                     resourceType == "ir" ? b->role.gear : std::string(),
-                    [this, nodeId, resourceType, index](const std::string& id, const std::string& error) {
+                    [this, alive = std::weak_ptr<bool>(mAlive), presetId, nodeId, resourceType,
+                     index](const std::string& id, const std::string& error) {
+                        if (!alive.lock())
+                        {
+                            return;
+                        }
+
                         if (!error.empty())
                         {
                             ShowToast(Tr("library.couldNotImportTheModel"), error, true);
                         }
-                        else
+                        else if (mState.activePresetId == presetId && mState.activePreset &&
+                                 mState.activePreset->graph.FindNode(nodeId) != nullptr)
                         {
                             mSession.Commands().SetNodeResource(nodeId, resourceType, id, index);
                         }
@@ -2041,7 +2052,14 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     }
 
     auto cancel = [this, b] {
-        // The x is Cancel, as in the web UI.
+        // The x, Esc and backdrop are Cancel, as in the web UI (cancelling any live Tone3000 preview too).
+        if (!b->t3Hearing.empty())
+        {
+            mSession.Commands().CancelPreviewResource(b->nodeId, b->index, true);
+            b->t3Hearing.clear();
+            b->previewed = false;
+        }
+
         if (b->previewed && !b->onPick)
         {
             if (b->hadOriginal && b->original.IsLibraryRef())
@@ -2059,6 +2077,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
         }
 
+        b->previewed = false;
         b->pickedFrom = -1;
         CloseOverlay();
     };
@@ -2413,13 +2432,15 @@ void Shell::StepSlotResource(const std::string& nodeId, const std::string& resou
     const auto alive = std::weak_ptr<bool>(mAlive);
 
     // The next tone's models, then the step again from there.
+    const auto activePresetId = mState.activePresetId;
+
     if (!step.fetchToneId.empty())
     {
         memory->stepping = true;
         const auto listed = ListedArch(resourceType, memory->t3Arch);
         mSession.Tones().Tone3000Models(
             step.fetchToneId, listed,
-            [this, alive, memory, nodeId, resourceType, resourceIndex, delta, listed,
+            [this, alive, memory, activePresetId, nodeId, resourceType, resourceIndex, delta, listed,
              toneId = step.fetchToneId](const std::vector<t3::Model>& models, const std::string& error) {
                 memory->stepping = false;
 
@@ -2435,7 +2456,11 @@ void Shell::StepSlotResource(const std::string& nodeId, const std::string& resou
                 }
 
                 memory->RememberModels(toneId, listed, models);
-                StepSlotResource(nodeId, resourceType, resourceIndex, delta);
+
+                if (mState.activePresetId == activePresetId)
+                {
+                    StepSlotResource(nodeId, resourceType, resourceIndex, delta);
+                }
             });
         return;
     }
@@ -2454,7 +2479,8 @@ void Shell::StepSlotResource(const std::string& nodeId, const std::string& resou
     memory->stepping = true;
     mSession.Tones().ImportTone3000(
         *step.tone, *step.model, resourceType, resourceType == "ir" ? role.gear : std::string(),
-        [this, alive, memory, nodeId, resourceType, resourceIndex](const std::string& id, const std::string& error) {
+        [this, alive, memory, activePresetId, nodeId, resourceType, resourceIndex](const std::string& id,
+                                                                                   const std::string& error) {
             memory->stepping = false;
 
             if (!alive.lock())
@@ -2468,7 +2494,11 @@ void Shell::StepSlotResource(const std::string& nodeId, const std::string& resou
                 return;
             }
 
-            mSession.Commands().SetNodeResource(nodeId, resourceType, id, resourceIndex);
+            if (mState.activePresetId == activePresetId && mState.activePreset &&
+                mState.activePreset->graph.FindNode(nodeId) != nullptr)
+            {
+                mSession.Commands().SetNodeResource(nodeId, resourceType, id, resourceIndex);
+            }
         });
 }
 } // namespace nanoq::ui

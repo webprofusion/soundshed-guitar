@@ -183,6 +183,11 @@ void DragScroller::drag(const el::context& ctx, el::mouse_button btn)
         el::scroller_base::click(ctx, away);
     }
 
-    ScrollTo(ctx, mPressAlign + mGesture.ScrolledBy(Along(btn.pos)) / Overflow(ctx));
+    const float overflow = Overflow(ctx);
+
+    if (overflow > 0.0f)
+    {
+        ScrollTo(ctx, mPressAlign + mGesture.ScrolledBy(Along(btn.pos)) / overflow);
+    }
 }
 } // namespace nanoq::ui

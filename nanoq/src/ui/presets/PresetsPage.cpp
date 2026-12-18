@@ -360,7 +360,7 @@ Ptr Shell::BuildFolderColumn()
         add(f->id, f->name, listed(f->id), depth, true);
     }
 
-    return VScroll(Col(rows));
+    return KeptVScroll(Col(rows), mChooserFolderScroll);
 }
 
 Ptr Shell::BuildPresetListContent()
@@ -402,7 +402,7 @@ Ptr Shell::BuildPresetListContent()
         }
     }
 
-    return VScroll(Col(rows));
+    return KeptVScroll(Col(rows), mChooserListScroll);
 }
 
 void Shell::RebuildPresetList()

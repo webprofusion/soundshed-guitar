@@ -852,6 +852,8 @@ void Shell::OpenToneAccount(el::rect)
         return box ? box->get_utf8() : std::string();
     };
 
+    auto closed = std::make_shared<bool>(false);
+
     if (!signedIn)
     {
         auto [emailElement, email] = field("you@example.com", "");
@@ -862,7 +864,16 @@ void Shell::OpenToneAccount(el::rect)
         auto send = DialogButton(Tr("common.sendCode"), {}, false);
         verify->Enabled(false);
         const std::weak_ptr<Button> weakSend = send, weakVerify = verify;
-        send->OnClick([this, read, email = Weak(email), status, weakSend, weakVerify] {
+        auto sending = std::make_shared<bool>(false);
+        auto verifying = std::make_shared<bool>(false);
+        auto codeSent = std::make_shared<bool>(false);
+        send->OnClick([this, alive = std::weak_ptr<bool>(mAlive), closed, sending, verifying, codeSent, read,
+                       email = Weak(email), status, weakSend, weakVerify] {
+            if (*sending || *verifying)
+            {
+                return;
+            }
+
             const auto address = read(email);
 
             if (address.find('@') == std::string::npos)
@@ -872,24 +883,60 @@ void Shell::OpenToneAccount(el::rect)
                 return;
             }
 
+            *sending = true;
+
+            if (const auto sendButton = weakSend.lock())
+            {
+                sendButton->Enabled(false);
+            }
+
             status->Set(Tr("common.sendingCode"));
             mSession.View().refresh();
-            mSession.Tones().RequestCode(address, [this, status, weakSend, weakVerify](const tones::Response& r) {
-                status->Set(r.ok ? Tr("toneSharing.codeSentCheckYourEmail")
-                                 : Tr("toneSharing.sendCodeFailed", {{"message", r.error}}));
-                const auto sendButton = weakSend.lock();
-                const auto verifyButton = weakVerify.lock();
+            mSession.Tones().RequestCode(
+                address,
+                [this, alive, closed, sending, codeSent, status, weakSend, weakVerify](const tones::Response& r) {
+                    *sending = false;
 
-                if (r.ok && sendButton && verifyButton)
-                {
-                    sendButton->Set(Tr("common.reSendCode"));
-                    verifyButton->Enabled(true);
-                }
+                    if (!alive.lock() || *closed)
+                    {
+                        return;
+                    }
 
-                mSession.View().refresh();
-            });
+                    status->Set(r.ok ? Tr("toneSharing.codeSentCheckYourEmail")
+                                     : Tr("toneSharing.sendCodeFailed", {{"message", r.error}}));
+                    const auto sendButton = weakSend.lock();
+                    const auto verifyButton = weakVerify.lock();
+
+                    if (sendButton)
+                    {
+                        sendButton->Enabled(true);
+
+                        if (r.ok)
+                        {
+                            sendButton->Set(Tr("common.reSendCode"));
+                        }
+                    }
+
+                    if (r.ok)
+                    {
+                        *codeSent = true;
+
+                        if (verifyButton)
+                        {
+                            verifyButton->Enabled(true);
+                        }
+                    }
+
+                    mSession.View().refresh();
+                });
         });
-        auto signIn = [this, read, email = Weak(email), code = Weak(code), status] {
+        auto signIn = [this, alive = std::weak_ptr<bool>(mAlive), closed, verifying, codeSent, read,
+                       email = Weak(email), code = Weak(code), status, weakSend, weakVerify] {
+            if (*verifying)
+            {
+                return;
+            }
+
             const auto address = read(email), entered = read(code);
 
             if (address.empty() || entered.empty())
@@ -899,23 +946,49 @@ void Shell::OpenToneAccount(el::rect)
                 return;
             }
 
+            *verifying = true;
+
+            if (const auto verifyButton = weakVerify.lock())
+            {
+                verifyButton->Enabled(false);
+            }
+
+            if (const auto sendButton = weakSend.lock())
+            {
+                sendButton->Enabled(false);
+            }
+
             status->Set(Tr("common.signingIn"));
             mSession.View().refresh();
             mSession.Tones().VerifyCode(
-                address, entered, [this, alive = std::weak_ptr<bool>(mAlive), status](const tones::Response& r) {
-                    if (!alive.lock())
+                address, entered,
+                [this, alive, closed, verifying, codeSent, status, weakSend, weakVerify](const tones::Response& r) {
+                    *verifying = false;
+
+                    if (!alive.lock() || *closed)
                     {
                         return;
                     }
 
                     if (!r.ok)
                     {
+                        if (const auto verifyButton = weakVerify.lock())
+                        {
+                            verifyButton->Enabled(*codeSent);
+                        }
+
+                        if (const auto sendButton = weakSend.lock())
+                        {
+                            sendButton->Enabled(true);
+                        }
+
                         status->Set(Tr("toneSharing.signInFailed", {{"message", r.error}}));
                         mSession.View().refresh();
                         return;
                     }
 
-                    CloseOverlay();
+                    *closed = true;
+                    DismissOverlay();
                     LoadTones(false); // My Content's lists, now there is someone to list them for
                     Mark(kPage);
                 });
@@ -997,6 +1070,7 @@ void Shell::OpenToneAccount(el::rect)
                 .actions = actions,
                 .width = 460.0f,
                 .height = signedIn ? 420.0f : 330.0f});
+    mOnOverlayClosed = [closed] { *closed = true; };
 }
 
 void Shell::TickToneSearch()

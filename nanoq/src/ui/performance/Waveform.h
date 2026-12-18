@@ -202,12 +202,26 @@ class Waveform final : public el::element, public Drawn
 
         if (!(mRangeEnabled && mStart < mEnd && onRange))
         {
-            if (!btn.down && onTap)
+            if (!onTap)
+            {
+                return false;
+            }
+
+            if (btn.down)
+            {
+                mTapDown = true;
+                return true;
+            }
+
+            const bool wasDown = mTapDown;
+            mTapDown = false;
+
+            if (wasDown && !ReleasedAway(btn) && ctx.bounds.includes(btn.pos))
             {
                 onTap();
             }
 
-            return static_cast<bool>(onTap);
+            return true;
         }
 
         if (btn.down)
@@ -292,6 +306,7 @@ class Waveform final : public el::element, public Drawn
     float mPlayhead = -1.0f;
     float mStart = 0.0f, mEnd = 1.0f;
     bool mRangeEnabled = false;
+    bool mTapDown = false;
     int mDragging = -1;
     std::string mEmptyText;
     el::color mWave;

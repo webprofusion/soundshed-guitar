@@ -888,8 +888,8 @@ namespace cycfi::elements
    {
    }
 
-   // The clipboard is the process's own: Android's ClipboardManager is a
-   // Java service, not reached from here yet.
+   // Clipboard: bridged to Android's ClipboardManager via registered JNI callbacks when active,
+   // with an in-process fallback before the activity attaches or for non-text MIME types.
    namespace
    {
       payload& the_clipboard()
@@ -897,33 +897,89 @@ namespace cycfi::elements
          static payload clip;
          return clip;
       }
+
+      std::function<std::string()>& clipboard_getter()
+      {
+         static std::function<std::string()> fn;
+         return fn;
+      }
+
+      std::function<void(const std::string&)>& clipboard_setter()
+      {
+         static std::function<void(const std::string&)> fn;
+         return fn;
+      }
+   }
+
+   namespace android
+   {
+      void set_clipboard_callbacks(std::function<std::string()> get_text,
+                                   std::function<void(const std::string&)> set_text)
+      {
+         clipboard_getter() = std::move(get_text);
+         clipboard_setter() = std::move(set_text);
+      }
    }
 
    std::vector<std::string> clipboard_types()
    {
       std::vector<std::string> types;
+      bool has_plain = false;
+
       for (auto const& [type, data] : the_clipboard())
+      {
+         if (type == "text/plain")
+            has_plain = true;
          types.push_back(type);
+      }
+
+      if (!has_plain && clipboard_getter() && !clipboard_getter()().empty())
+         types.push_back("text/plain");
+
       return types;
    }
 
    bool clipboard_contains(std::string_view mime_type)
    {
+      if (mime_type == "text/plain" && clipboard_getter())
+      {
+         if (!clipboard_getter()().empty())
+            return true;
+      }
+
       return the_clipboard().count(std::string{mime_type}) != 0;
    }
 
    payload get_clipboard(mime_types const& types)
    {
       payload data;
+
+      if (types.count("text/plain") && clipboard_getter())
+      {
+         const auto text = clipboard_getter()();
+
+         if (!text.empty())
+         {
+            data["text/plain"] = std::vector<char>(text.begin(), text.end());
+            return data;
+         }
+      }
+
       for (auto const& [type, value] : the_clipboard())
          if (types.count(type))
             data[type] = value;
+
       return data;
    }
 
    void set_clipboard(payload const& data)
    {
       the_clipboard() = data;
+
+      if (const auto it = data.find("text/plain"); it != data.end() && clipboard_setter())
+      {
+         clipboard_setter()(std::string(it->second.begin(), it->second.end()));
+      }
    }
 
    // No cursor to set on a touch screen.

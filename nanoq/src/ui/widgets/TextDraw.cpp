@@ -57,6 +57,7 @@ std::vector<std::string> WrapLines(artist::canvas& cnv, const std::string& text,
     std::vector<std::string> lines;
     std::string line;
     std::size_t i = 0;
+    bool truncated = false;
 
     while (i < text.size() && static_cast<int>(lines.size()) < maxLines)
     {
@@ -87,10 +88,36 @@ std::vector<std::string> WrapLines(artist::canvas& cnv, const std::string& text,
     {
         lines.push_back(line);
     }
-
-    if (!lines.empty() && (i < text.size() || el::measure_text(cnv, lines.back(), font).x > width))
+    else if (!line.empty())
     {
-        lines.back() = Ellipsize(cnv, lines.back() + (i < text.size() ? "..." : ""), font, width);
+        truncated = true;
+    }
+
+    if (i < text.size())
+    {
+        truncated = true;
+    }
+
+    if (!lines.empty() && (truncated || el::measure_text(cnv, lines.back(), font).x > width))
+    {
+        static const std::string kEllipsis = "\xE2\x80\xA6";
+        const auto& last = lines.back();
+
+        if (truncated && el::measure_text(cnv, last + kEllipsis, font).x <= width)
+        {
+            lines.back() = last + kEllipsis;
+        }
+        else
+        {
+            lines.back() = Ellipsize(cnv, last, font, width);
+
+            if (truncated &&
+                (lines.back().size() < kEllipsis.size() ||
+                 lines.back().compare(lines.back().size() - kEllipsis.size(), kEllipsis.size(), kEllipsis) != 0))
+            {
+                lines.back() = Ellipsize(cnv, last + " ", font, width);
+            }
+        }
     }
 
     return lines;

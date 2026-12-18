@@ -36,6 +36,21 @@ struct App
     bool attached = false;
 };
 
+JavaVM* gJvm = nullptr;
+jobject gClipboardActivity = nullptr;
+jmethodID gGetClipboardMethod = nullptr;
+jmethodID gSetClipboardMethod = nullptr;
+
+JNIEnv* CurrentEnv()
+{
+    if (gJvm == nullptr)
+        return nullptr;
+    JNIEnv* env = nullptr;
+    if (gJvm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK)
+        return nullptr;
+    return env;
+}
+
 App* FromHandle(jlong handle)
 {
     return reinterpret_cast<App*>(static_cast<intptr_t>(handle));
@@ -75,6 +90,59 @@ void AttachOrResize(App& app)
 
 extern "C"
 {
+JNIEXPORT void JNICALL Java_com_soundshed_nanoq_NanoQActivity_nativeAttachClipboard(JNIEnv* env, jclass,
+                                                                                      jobject activity)
+{
+    if (gClipboardActivity != nullptr)
+    {
+        env->DeleteGlobalRef(gClipboardActivity);
+        gClipboardActivity = nullptr;
+        gGetClipboardMethod = nullptr;
+        gSetClipboardMethod = nullptr;
+    }
+
+    if (activity == nullptr)
+    {
+        an::set_clipboard_callbacks({}, {});
+        return;
+    }
+
+    env->GetJavaVM(&gJvm);
+    gClipboardActivity = env->NewGlobalRef(activity);
+    jclass cls = env->GetObjectClass(activity);
+    gGetClipboardMethod = env->GetMethodID(cls, "getClipboardText", "()Ljava/lang/String;");
+    gSetClipboardMethod = env->GetMethodID(cls, "setClipboardText", "(Ljava/lang/String;)V");
+    env->DeleteLocalRef(cls);
+
+    an::set_clipboard_callbacks(
+        []() -> std::string {
+            JNIEnv* cur = CurrentEnv();
+            if (cur == nullptr || gClipboardActivity == nullptr || gGetClipboardMethod == nullptr)
+                return {};
+            auto text = static_cast<jstring>(cur->CallObjectMethod(gClipboardActivity, gGetClipboardMethod));
+            if (cur->ExceptionCheck())
+            {
+                cur->ExceptionClear();
+                return {};
+            }
+            std::string out = ToString(cur, text);
+            if (text != nullptr)
+                cur->DeleteLocalRef(text);
+            return out;
+        },
+        [](const std::string& text) {
+            JNIEnv* cur = CurrentEnv();
+            if (cur == nullptr || gClipboardActivity == nullptr || gSetClipboardMethod == nullptr)
+                return;
+            jstring jtext = cur->NewStringUTF(text.c_str());
+            cur->CallVoidMethod(gClipboardActivity, gSetClipboardMethod, jtext);
+            if (cur->ExceptionCheck())
+                cur->ExceptionClear();
+            if (jtext != nullptr)
+                cur->DeleteLocalRef(jtext);
+        });
+}
+
 JNIEXPORT jlong JNICALL Java_com_soundshed_nanoq_NanoQActivity_nativeCreate(JNIEnv* env, jclass, jstring libraryPath,
                                                                             jstring resourceRoot, jstring profileDir,
                                                                             jstring homeDir, jstring statePath,

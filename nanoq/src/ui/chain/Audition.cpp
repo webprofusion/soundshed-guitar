@@ -476,9 +476,10 @@ void Shell::ShowAuditionBar()
     auto bar = FixedWidth(fixed + textWidth,
                           Over(Pad(14, 8, 10, 8, FixedHeight(32, Row(cells))),
                                el::share(Surface(mTheme.Elevated(), mTheme.Accent().opacity(0.55f), 24.0f))));
-    // At the foot of the window, centred, over the footer bar, on every page.
-    mAuditionBar =
-        el::share(el::align_bottom(el::align_center(el::margin({0.0f, 0.0f, 0.0f, 62.0f}, el::hold_any(bar)))));
+    // At the foot of the window, centred, clear of the footer bar, looper strip, and OSK.
+    const float bottomPad = 62.0f + (mLooperOpen ? LooperStripHeight() : 0.0f);
+    mAuditionBar = AvoidKeyboard(
+        el::share(el::align_bottom(el::align_center(el::margin({0.0f, 0.0f, 0.0f, bottomPad}, el::hold_any(bar))))));
     mSession.View().add(mAuditionBar, false);
     mSession.View().refresh();
 }

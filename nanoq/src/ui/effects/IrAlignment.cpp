@@ -984,9 +984,16 @@ Ptr Shell::BuildIrAlignment(const guitarfx::GraphNode& node, bool inverts)
     };
     auto offsetField = std::make_shared<OffsetField>(mTheme);
     offsetField->onStep = [setOffset, offsetNow](int direction) { setOffset(offsetNow() + 0.01 * direction); };
-    offsetField->onTyped = [setOffset](const std::string& typed) {
+    offsetField->onTyped = [this, setOffset](const std::string& typed) {
         const auto value = guitarfx::uiclient::ParseTypedNumber(typed);
-        setOffset(value && std::isfinite(*value) ? *value : 0.0);
+
+        if (!value || !std::isfinite(*value))
+        {
+            SyncIrAlignment();
+            return;
+        }
+
+        setOffset(*value);
     };
     panel.offset = offsetField;
     std::vector<Ptr> controls{Middle(caption(Tr("effects.offset"))),
@@ -1136,6 +1143,11 @@ void Shell::SyncIrAlignment()
                 if (p.requestedKey == key)
                 {
                     p.requestedKey.clear();
+                }
+
+                if (p.pairKey != key)
+                {
+                    return;
                 }
 
                 if (result)
@@ -1302,6 +1314,11 @@ void Shell::SyncIrAlignment()
                     mIrAlignment->lastQuery.clear();
                 }
 
+                return;
+            }
+
+            if (!mIrAlignment || mIrAlignment->lastQuery != query)
+            {
                 return;
             }
 

@@ -291,7 +291,7 @@ void Shell::EnsurePublishConsent(std::function<void()> onAccepted,
                 mSession.Tones().AcceptPublishConsent(
                     [this, alive, settled, statusText, weakAccept, weakCancel, onAccepted,
                      onCancelled](const std::optional<ToneService::ConsentStatus>& stored, const std::string& err) {
-                        if (!alive.lock())
+                        if (!alive.lock() || *settled)
                         {
                             return;
                         }
@@ -331,6 +331,17 @@ void Shell::EnsurePublishConsent(std::function<void()> onAccepted,
                         .width = 500.0f,
                         .height = 290.0f,
                         .onClose = cancelAction});
+            mOnOverlayClosed = [settled, onCancelled] {
+                if (!*settled)
+                {
+                    *settled = true;
+
+                    if (onCancelled)
+                    {
+                        onCancelled(Tr("toneSharing.toneSharingConsentIsRequired"));
+                    }
+                }
+            };
         });
 }
 
@@ -666,11 +677,6 @@ void Shell::OpenPublishPresetModal()
         if (const auto db = weakDesc.lock())
         {
             description = Trimmed(db->get_utf8());
-        }
-
-        if (description.empty())
-        {
-            description = activePreset.description;
         }
 
         std::vector<std::string> selectedTags;

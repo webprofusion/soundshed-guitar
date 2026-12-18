@@ -36,11 +36,10 @@ constexpr double kLevelMaxDb = 0.0;
 constexpr double kDepthFallDbPerSecond = 30.0; // REDUCTION_FALL_DB_PER_SECOND
 const double kMinSplitRatio = std::cbrt(2.0);  // kMinSplitRatio in LinkwitzRileyCrossover.h
 
-const auto& BandLabels()
+const auto& BandLabelKeys()
 {
-    static const char* const kBandLabels[] = {Tr("common.low"), Tr("common.lowMid"), Tr("common.highMid"),
-                                              Tr("common.high")};
-    return kBandLabels;
+    static const char* const kBandLabelKeys[] = {"common.low", "common.lowMid", "common.highMid", "common.high"};
+    return kBandLabelKeys;
 }
 
 const char* const kCrossoverKeys[] = {"crossover1", "crossover2", "crossover3"};
@@ -220,7 +219,7 @@ int MultibandPlot::CrossoverAt(const el::rect& canvas, float x) const
 {
     const auto splits = Crossovers(read ? read() : std::map<std::string, double>{});
     int best = -1;
-    float bestDistance = kGrabDistance;
+    float bestDistance = metrics::Hit(kGrabDistance, 18.0f);
 
     for (std::size_t i = 0; i < splits.size(); ++i)
     {
@@ -434,7 +433,7 @@ void MultibandPlot::draw(const el::context& ctx)
 
         if (columnWidth > 36.0f)
         {
-            const std::string name = BandLabels()[i];
+            const std::string name = Tr(BandLabelKeys()[i]);
             const std::string marked = state.soloed ? Tr("common.solo2", {{"name", name}})
                                        : state.on   ? name
                                                     : Tr("common.off2", {{"name", name}});
@@ -746,7 +745,7 @@ AccessInfo MultibandPlot::Describe() const
     {
         const int index = std::clamp(mKeyCrossover, 0, 2);
         const double freq = Crossovers(read())[static_cast<std::size_t>(index)];
-        info.value = std::string(BandLabels()[index]) + " / " + BandLabels()[index + 1] + ": " +
+        info.value = std::string(Tr(BandLabelKeys()[index])) + " / " + Tr(BandLabelKeys()[index + 1]) + ": " +
                      guitarfx::uiclient::FormatTaperedValue(freq, "Hz");
         info.units = CrossoverUnits(index);
         info.position = guitarfx::uiclient::UnitsToPosition(*info.units, freq);

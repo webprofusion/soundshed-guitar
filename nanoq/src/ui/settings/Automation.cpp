@@ -138,9 +138,6 @@ float DialogWidthFor(const el::extent& view, float wanted)
 /// Where the target picker hangs from: the Target button last pressed.
 el::rect gTargetAnchor;
 
-/// The shells with a redraw of the dialog already posted: a burst of MIDI Log entries redraws it once.
-std::set<const void*> gRebuildPosted;
-
 bool BoolSettingOr(const nlohmann::json& settings, const char* key, bool fallback)
 {
     const auto it = settings.find(key);
@@ -275,15 +272,16 @@ void Shell::SyncAutomation()
     // Redrawn once the event in hand is done: a change made by one of the dialog's own buttons
     // arrives here while that button is still handling its click, and must not be pulled out
     // from under it.
-    if (mMidiDialogOpen && mMidiDialogBody && gRebuildPosted.insert(this).second)
+    if (mMidiDialogOpen && mMidiDialogBody && !mMidiRebuildPosted)
     {
+        mMidiRebuildPosted = true;
         mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive)] {
             if (!alive.lock())
             {
                 return;
             }
 
-            gRebuildPosted.erase(this);
+            mMidiRebuildPosted = false;
 
             if (!mMidiDialogOpen || !mMidiDialogBody)
             {

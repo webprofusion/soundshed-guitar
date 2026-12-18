@@ -63,8 +63,22 @@ guitarfx::uiclient::NodeDropTarget Shell::DropTargetAt(el::point to, const std::
         target.kind = NodeDropTarget::Kind::Node;
         target.nodeId = card.nodeId;
         target.incoming = incoming;
-        target.isLeftOfDragged = dragged != nullptr && (card.bounds.left + card.bounds.right) <
-                                                           (dragged->bounds.left + dragged->bounds.right);
+
+        if (dragged != nullptr)
+        {
+            const float cardMidY = (card.bounds.top + card.bounds.bottom) * 0.5f;
+            const float dragMidY = (dragged->bounds.top + dragged->bounds.bottom) * 0.5f;
+            const float rowTol = std::min(card.bounds.height(), dragged->bounds.height()) * 0.5f;
+            const bool sameRow = std::abs(cardMidY - dragMidY) <= rowTol;
+            target.isLeftOfDragged =
+                sameRow ? (card.bounds.left + card.bounds.right) < (dragged->bounds.left + dragged->bounds.right)
+                        : cardMidY < dragMidY;
+        }
+        else
+        {
+            target.isLeftOfDragged = false;
+        }
+
         break;
     }
 
@@ -808,9 +822,11 @@ bool Shell::DropFiles(const el::drop_info& info)
         return !resourceType.empty();
     }
 
-    // Into the library where it is, and into that effect's (first) slot.
+    // Into the library where it is, and into that effect's matching resource slot.
+    const auto slot = ResourceDropSlotForNode(nodeId, resourceType);
+    const int slotIndex = slot ? slot->resourceIndex : 0;
     const auto name = guitarfx::util::PathToUtf8(guitarfx::util::PathFromUtf8(path).stem());
-    mSession.Commands().SaveLocalLibraryResource(resourceType, path, name, nlohmann::json::object(), nodeId, 0);
+    mSession.Commands().SaveLocalLibraryResource(resourceType, path, name, nlohmann::json::object(), nodeId, slotIndex);
     NoteChainEdit();
     return true;
 }

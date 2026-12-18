@@ -554,11 +554,12 @@ class BypassHotspot final : public el::element
         {
             mDown = true;
         }
-        else if (mDown && ctx.bounds.includes(btn.pos))
+        else
         {
+            const bool wasDown = mDown;
             mDown = false;
 
-            if (mOnClick)
+            if (wasDown && !ReleasedAway(btn) && ctx.bounds.includes(btn.pos) && mOnClick)
             {
                 mOnClick();
             }

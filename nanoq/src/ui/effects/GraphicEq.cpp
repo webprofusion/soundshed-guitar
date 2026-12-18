@@ -69,11 +69,12 @@ double FrequencyValue(const std::map<std::string, double>& params, int index)
 
 /// The frequency band `band` (1-based) may take: between its neighbours, a hertz clear of each
 /// (graphicEqFrequencyBounds).
-std::pair<double, double> FrequencyBounds(const std::map<std::string, double>& params, int band)
+std::pair<double, double> FrequencyBounds(const std::map<std::string, double>& params, int band, int bandCount)
 {
+    const int count = std::clamp(bandCount, 1, kMaxBands);
     const int index = band - 1;
     const double min = index > 0 ? FrequencyValue(params, index - 1) + 1.0 : 20.0;
-    const double max = index < kMaxBands - 1 ? FrequencyValue(params, index + 1) - 1.0 : 20000.0;
+    const double max = index < count - 1 ? FrequencyValue(params, index + 1) - 1.0 : 20000.0;
     return min <= max ? std::pair{min, max} : std::pair{20.0, 20000.0};
 }
 
@@ -679,7 +680,9 @@ Ptr Shell::BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& h
                 return;
             }
 
-            const auto [min, max] = FrequencyBounds(params(), band);
+            const auto curParams = params();
+            const int activeCount = static_cast<int>(std::lround(ParamOr(curParams, "bandCount", kMaxBands)));
+            const auto [min, max] = FrequencyBounds(curParams, band, activeCount);
             write(freqKey, std::clamp(*value, min, max));
         };
 

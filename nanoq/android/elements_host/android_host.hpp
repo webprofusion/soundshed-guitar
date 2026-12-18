@@ -25,11 +25,17 @@
 #define NANOQ_ANDROID_HOST_HPP
 
 #include <cstdint>
+#include <functional>
+#include <string>
 
 struct ANativeWindow;
 
 namespace cycfi::elements::android
 {
+   /// Registers the platform clipboard hooks (JNI ClipboardManager bridge) for Elements'
+   /// get_clipboard / set_clipboard. Pass empty functions on activity teardown.
+   void     set_clipboard_callbacks(std::function<std::string()> get_text,
+                                    std::function<void(const std::string&)> set_text);
    struct window;
 
    /// The activity's window: made once the activity exists, destroyed with it.

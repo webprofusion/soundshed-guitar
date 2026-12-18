@@ -367,8 +367,22 @@ void Shell::OpenTuner(bool sendStart)
     // The last reading handed to the check: the feed may notify more than once per reading.
     auto lastReading = std::make_shared<std::uint64_t>(mState.tuner.readings);
 
-    auto sync = [this, face, model, mute, live, reference, units, panel, strings, setOpen, newString, clear,
-                 lastReading] {
+    auto sync = [this, weakFace = std::weak_ptr(face), model, weakMute = std::weak_ptr(mute),
+                 weakLive = std::weak_ptr(live), weakRef = std::weak_ptr(reference), weakUnits = std::weak_ptr(units),
+                 weakPanel = std::weak_ptr(panel), weakStrings = std::weak_ptr(strings),
+                 weakSetOpen = std::weak_ptr(setOpen), weakNewString = std::weak_ptr(newString),
+                 weakClear = std::weak_ptr(clear), lastReading] {
+        const auto face = weakFace.lock();
+        const auto mute = weakMute.lock();
+        const auto live = weakLive.lock();
+        const auto reference = weakRef.lock();
+        const auto units = weakUnits.lock();
+
+        if (!face || !mute || !live || !reference || !units)
+        {
+            return;
+        }
+
         const auto& t = mState.tuner;
         auto& check = Intonation();
         check.SetReferenceFrequency(t.referenceFrequency);
@@ -384,17 +398,26 @@ void Shell::OpenTuner(bool sendStart)
 
         if (gTunerIntonation)
         {
-            const auto view = check.GetView();
-            setOpen->Enabled(!view.hasString && view.candidate.has_value());
-            newString->Enabled(view.hasString);
-            clear->Enabled(!view.strings.empty());
-            panel->Set(view);
-            strings->Set(view);
+            const auto panel = weakPanel.lock();
+            const auto strings = weakStrings.lock();
+            const auto setOpen = weakSetOpen.lock();
+            const auto newString = weakNewString.lock();
+            const auto clear = weakClear.lock();
 
-            for (el::element* e : std::initializer_list<el::element*>{panel.get(), strings.get(), setOpen.get(),
-                                                                      newString.get(), clear.get()})
+            if (panel && strings && setOpen && newString && clear)
             {
-                mSession.Repaint(*e);
+                const auto view = check.GetView();
+                setOpen->Enabled(!view.hasString && view.candidate.has_value());
+                newString->Enabled(view.hasString);
+                clear->Enabled(!view.strings.empty());
+                panel->Set(view);
+                strings->Set(view);
+
+                for (el::element* e : std::initializer_list<el::element*>{panel.get(), strings.get(), setOpen.get(),
+                                                                          newString.get(), clear.get()})
+                {
+                    mSession.Repaint(*e);
+                }
             }
         }
 

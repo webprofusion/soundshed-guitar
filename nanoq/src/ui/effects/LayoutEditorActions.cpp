@@ -478,6 +478,7 @@ void Shell::SaveLayoutDraft()
     }
 
     st->history.Break();
+    st->savingDump = d.dump();
     st->saveSerial = mState.layouts.lastSave.serial;
     st->saveDeadline = UiSession::Now() + kSaveAnswerSeconds;
     st->chromeDirty = true;
@@ -647,7 +648,6 @@ void Shell::ImportLayoutDraft()
     if (layoutId.empty())
     {
         layoutId = layout_edit::NewId("layout");
-        st->draft["layoutId"] = layoutId;
     }
 
     mSession.Commands().ImportEffectLayout(layoutId, st->effectType, st->blendId);
@@ -712,10 +712,12 @@ Ptr Shell::BuildLayoutEditorToolbar()
         }
     };
 
+    const bool narrowToolbar = ViewSize().x < 920.0f;
+
     std::vector<Ptr> row{
         tool("ui-close", Tr("layouts.closeTheLayoutDesignerEsc"), [this] { CloseLayoutEditor(true); }),
         HGap(6),
-        FixedWidth(std::clamp(ViewSize().x * 0.3f, 160.0f, 420.0f),
+        FixedWidth(std::clamp(ViewSize().x * (narrowToolbar ? 0.22f : 0.3f), 110.0f, 420.0f),
                    Middle(Col({FixedHeight(18, title), FixedHeight(16, subtitle)}))),
         Stretch(),
         tool(
@@ -768,20 +770,54 @@ Ptr Shell::BuildLayoutEditorToolbar()
         Stretch(),
     };
 
-    if (st->inLibrary)
+    if (narrowToolbar)
     {
-        row.push_back(tool("ui-trash", Tr("layouts.deleteThisLayout"), [this] { DeleteLayoutDraft(); }));
+        auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-menu", IconButton::Look::Tool);
+        more->Size(30, 30).IconSize(16);
+        more->AccessName(Tr("common.options"));
+        more->Tooltip(Tr("common.options"));
+        more->onClick = [this, weakMore = std::weak_ptr<IconButton>(more)] {
+            const auto btn = weakMore.lock();
+
+            if (!btn || !mLayoutEditor)
+            {
+                return;
+            }
+
+            std::vector<MenuItem> items;
+            items.push_back({Tr("common.import2"), false, false, [this] { ImportLayoutDraft(); }});
+            items.push_back({Tr("common.export"), false, false, [this] { ExportLayoutDraft(); }});
+            items.push_back({Tr("common.reset"), false, false, [this] { ResetLayoutDraft(); }});
+            items.push_back({Tr("common.duplicate"), false, false, [this] { DuplicateLayoutDraft(); }});
+
+            if (mLayoutEditor->inLibrary)
+            {
+                items.push_back({Tr("common.delete"), false, false, [this] { DeleteLayoutDraft(); }});
+            }
+
+            OpenDropdown(btn->Bounds(), std::move(items), 160.0f);
+        };
+        row.push_back(Middle(more));
+        row.push_back(HGap(6));
+    }
+    else
+    {
+        if (st->inLibrary)
+        {
+            row.push_back(tool("ui-trash", Tr("layouts.deleteThisLayout"), [this] { DeleteLayoutDraft(); }));
+            row.push_back(HGap(2));
+        }
+
+        row.push_back(labelled(Tr("common.import2"), [this] { ImportLayoutDraft(); }, IconButton::Look::Tool, 60));
         row.push_back(HGap(2));
+        row.push_back(labelled(Tr("common.export"), [this] { ExportLayoutDraft(); }, IconButton::Look::Tool, 60));
+        row.push_back(HGap(2));
+        row.push_back(labelled(Tr("common.reset"), [this] { ResetLayoutDraft(); }, IconButton::Look::Tool, 54));
+        row.push_back(HGap(2));
+        row.push_back(labelled(Tr("common.duplicate"), [this] { DuplicateLayoutDraft(); }, IconButton::Look::Tool, 74));
+        row.push_back(HGap(8));
     }
 
-    row.push_back(labelled(Tr("common.import2"), [this] { ImportLayoutDraft(); }, IconButton::Look::Tool, 60));
-    row.push_back(HGap(2));
-    row.push_back(labelled(Tr("common.export"), [this] { ExportLayoutDraft(); }, IconButton::Look::Tool, 60));
-    row.push_back(HGap(2));
-    row.push_back(labelled(Tr("common.reset"), [this] { ResetLayoutDraft(); }, IconButton::Look::Tool, 54));
-    row.push_back(HGap(2));
-    row.push_back(labelled(Tr("common.duplicate"), [this] { DuplicateLayoutDraft(); }, IconButton::Look::Tool, 74));
-    row.push_back(HGap(8));
     row.push_back(labelled(
         saving ? Tr("common.saving") : Tr("common.save"), [this] { SaveLayoutDraft(); }, IconButton::Look::Primary, 72,
         saving));

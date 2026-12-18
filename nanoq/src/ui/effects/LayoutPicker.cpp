@@ -567,8 +567,9 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
             remove->AccessName(Tr("layouts.deleteRule"));
             remove->Tooltip(Tr("layouts.deleteRule"));
             remove->onClick = [this, current, reopen, id = saved.id] {
-                mSession.Commands().SetSetting(kLayoutPreferencesSetting,
-                                               RulesWithoutLayoutPreference(mState.appSettings, id));
+                const auto updated = RulesWithoutLayoutPreference(mState.appSettings, id);
+                mState.appSettings[kLayoutPreferencesSetting] = updated;
+                mSession.Commands().SetSetting(kLayoutPreferencesSetting, updated);
                 auto next = current();
                 next.rulesTab = true;
                 reopen(next);

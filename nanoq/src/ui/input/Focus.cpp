@@ -19,6 +19,14 @@
 #endif
 
 #include <algorithm>
+#include <unordered_map>
+
+#if defined(__APPLE__)
+    #include <TargetConditionals.h>
+    #if !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+        #include <CoreGraphics/CGEventSource.h>
+    #endif
+#endif
 #include <map>
 
 namespace nanoq::ui
@@ -498,6 +506,8 @@ bool ShiftHeld()
 {
 #ifdef _WIN32
     return (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+#elif defined(__APPLE__) && !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskShift) != 0;
 #else
     return (gKeyModifiers & el::mod_shift) != 0;
 #endif
@@ -507,6 +517,8 @@ bool ControlHeld()
 {
 #ifdef _WIN32
     return (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+#elif defined(__APPLE__) && !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskCommand) != 0;
 #elif defined(__APPLE__)
     return (gKeyModifiers & (el::mod_command | el::mod_action)) != 0;
 #else
@@ -551,30 +563,48 @@ bool FocusInView(el::view& view, el::element& element)
 
 namespace
 {
-std::vector<el::rect>& PendingRepaints()
+std::unordered_map<el::view*, std::vector<el::rect>>& PendingRepaints()
 {
-    static std::vector<el::rect> pending;
+    static std::unordered_map<el::view*, std::vector<el::rect>> pending;
     return pending;
 }
 } // namespace
 
-void RepaintSoon(const std::optional<el::rect>& area)
+void RepaintSoon(const std::optional<el::rect>& area, el::view* view)
 {
     if (area)
     {
-        PendingRepaints().push_back(*area);
+        PendingRepaints()[view].push_back(*area);
     }
 }
 
 void FlushRepaints(el::view& view)
 {
-    auto& pending = PendingRepaints();
+    auto& map = PendingRepaints();
 
-    for (const auto& area : pending)
-    {
-        view.refresh(area);
-    }
+    const auto flushBucket = [&](el::view* key) {
+        const auto it = map.find(key);
 
-    pending.clear();
+        if (it == map.end())
+        {
+            return;
+        }
+
+        auto areas = std::move(it->second);
+        map.erase(it);
+
+        for (const auto& area : areas)
+        {
+            view.refresh(area);
+        }
+    };
+
+    flushBucket(&view);
+    flushBucket(nullptr);
+}
+
+void ClearRepaints(el::view& view)
+{
+    PendingRepaints().erase(&view);
 }
 } // namespace nanoq::ui

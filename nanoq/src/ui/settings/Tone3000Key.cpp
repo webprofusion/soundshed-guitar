@@ -27,15 +27,26 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
     // Closing the dialog any other way than Save is Cancel Import.
     auto settled = std::make_shared<bool>(false);
     auto cancelOnce = [settled, cancel] {
-        if (!*settled && cancel)
+        if (!*settled)
         {
             *settled = true;
-            cancel();
+
+            if (cancel)
+            {
+                cancel();
+            }
         }
     };
 
-    auto save = [this, box, status, busy, settled, proceed, required] {
-        auto key = box->get_utf8();
+    auto save = [this, weakBox = std::weak_ptr<el::basic_input_box>(box), status, busy, settled, proceed, required] {
+        const auto input = weakBox.lock();
+
+        if (!input || *settled)
+        {
+            return;
+        }
+
+        auto key = input->get_utf8();
         const auto first = key.find_first_not_of(" \t\r\n");
         key =
             first == std::string::npos ? std::string() : key.substr(first, key.find_last_not_of(" \t\r\n") - first + 1);
@@ -58,12 +69,12 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
         mSession.Repaint(*status);
         mSession.Tones().VerifyTone3000Key(key, [this, alive = std::weak_ptr<bool>(mAlive), key, status, busy, settled,
                                                  proceed, required](bool ok, const std::string& error) {
-            if (!alive.lock())
+            *busy = false;
+
+            if (!alive.lock() || *settled)
             {
                 return;
             }
-
-            *busy = false;
 
             if (!ok)
             {
@@ -75,7 +86,7 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
 
             mSession.Commands().SetSetting(guitarfx::uiclient::tone3000::kApiKeySetting, key);
             *settled = true;
-            CloseOverlay();
+            DismissOverlay();
             ShowToast(Tr("tone3000.tone3000ApiKeySaved"), {}, false);
 
             if (required && proceed)
@@ -142,7 +153,13 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
     }
     else
     {
-        actions.push_back(DialogButton(Tr("common.cancel"), [this] { DismissOverlay(); }, false));
+        actions.push_back(DialogButton(
+            Tr("common.cancel"),
+            [this, cancelOnce] {
+                cancelOnce();
+                DismissOverlay();
+            },
+            false));
         actions.push_back(DialogButton(Tr("common.save"), save, true));
     }
 
@@ -156,5 +173,6 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
                     cancelOnce();
                     DismissOverlay();
                 }});
+    mOnOverlayClosed = cancelOnce;
 }
 } // namespace nanoq::ui

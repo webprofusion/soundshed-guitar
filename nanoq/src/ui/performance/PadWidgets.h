@@ -254,24 +254,19 @@ class PerformancePad final : public Pressable
     {
         if (btn.state == el::mouse_button::left)
         {
-            if (compact && onClear && mState != State::Empty &&
-                ClearRect(ctx.bounds).inset(-3.0f, -3.0f).includes(btn.pos))
-            {
-                if (!btn.down)
-                {
-                    const auto clear = onClear; // it rebuilds the pads
-                    clear();
-                }
-
-                return true;
-            }
-
-            // The save button is held to assign, by a mouse as by a finger (performancePads.ts
-            // handleAssignPointerDown): the shell's tick runs onAssign once it has been held
-            // LongPress::kHoldSeconds; let go sooner, it is a tap (onSaveTap). The release is
-            // this pad's wherever it lands, as the web's captured pointer's is.
             if (btn.down)
             {
+                mClearDown = compact && onClear && mState != State::Empty &&
+                             ClearRect(ctx.bounds).inset(-3.0f, -3.0f).includes(btn.pos);
+
+                if (mClearDown)
+                {
+                    return true;
+                }
+
+                // The save button is held to assign, by a mouse as by a finger (performancePads.ts
+                // handleAssignPointerDown): the shell's tick runs onAssign once it has been held
+                // LongPress::kHoldSeconds; let go sooner, it is a tap (onSaveTap).
                 mSaveDown = !compact && !effect && SaveRect(ctx.bounds).inset(-3.0f, -3.0f).includes(btn.pos);
 
                 if (mSaveDown)
@@ -280,8 +275,19 @@ class PerformancePad final : public Pressable
                     return true;
                 }
             }
+            else if (mClearDown)
+            {
+                mClearDown = false;
 
-            if (!btn.down && mSaveDown)
+                if (!ReleasedAway(btn) && ClearRect(ctx.bounds).inset(-3.0f, -3.0f).includes(btn.pos) && onClear)
+                {
+                    const auto clear = onClear; // it rebuilds the pads
+                    clear();
+                }
+
+                return true;
+            }
+            else if (mSaveDown)
             {
                 mSaveDown = false;
 
@@ -289,7 +295,7 @@ class PerformancePad final : public Pressable
                 {
                     LongPress::Cancel();
 
-                    if (onSaveTap)
+                    if (!ReleasedAway(btn) && onSaveTap)
                     {
                         const auto tap = onSaveTap; // it may rebuild the pads
                         tap();
@@ -344,6 +350,7 @@ class PerformancePad final : public Pressable
     State mState;
     bool mSaveHover = false, mClearHover = false;
     bool mSaveDown = false; // the save button is being held
+    bool mClearDown = false;
 };
 
 /// The bank before or after (.performance-bank-nav-btn): a triangle pointing down for the one
@@ -421,12 +428,67 @@ class BankStep final : public Pressable
 
 /// The bank playing (.performance-bank-current): its number in the accent, its name, how many of
 /// its paths the pads show, and Edit at the top right.
-class BankCurrent final : public el::element, public Drawn
+class BankCurrent final : public el::element, public Drawn, public Focusable
 {
   public:
     BankCurrent(const Theme& theme, std::string bank, std::string name, std::string detail, bool editable)
         : mTheme(theme), mBank(std::move(bank)), mName(std::move(name)), mDetail(std::move(detail)), mEditable(editable)
     {
+    }
+
+    [[nodiscard]] AccessInfo Describe() const override
+    {
+        AccessInfo info;
+        info.role = AccessRole::Button;
+        info.name = NameOr(Tr("common.edit"));
+        info.enabled = mEditable;
+        return info;
+    }
+
+    bool Activate(const el::rect&) override
+    {
+        if (!mEditable || !onEdit)
+        {
+            return false;
+        }
+
+        const auto run = onEdit;
+        run();
+        return true;
+    }
+
+    bool wants_focus() const override
+    {
+        return FocusWanted(mEditable);
+    }
+
+    void begin_focus(focus_request) override
+    {
+        NoteFocus(true);
+    }
+
+    bool end_focus() override
+    {
+        NoteFocus(false);
+        return true;
+    }
+
+    bool key(const el::context& ctx, el::key_info k) override
+    {
+        if (IsMenuKey(k) && onMenu)
+        {
+            onMenu(cycfi::artist::center_point(ctx.bounds));
+            return true;
+        }
+
+        if (mEditable && IsPressKey(k) && onEdit)
+        {
+            const auto run = onEdit;
+            run();
+            return true;
+        }
+
+        return false;
     }
 
     std::function<void()> onEdit;
@@ -515,17 +577,28 @@ class BankCurrent final : public el::element, public Drawn
             return true;
         }
 
-        if (!mEditable || btn.state != el::mouse_button::left || !EditRect(ctx.bounds).includes(btn.pos))
+        if (!mEditable || btn.state != el::mouse_button::left)
         {
             return false;
         }
 
-        if (!btn.down && onEdit)
+        if (btn.down)
         {
-            onEdit();
+            mEditDown = EditRect(ctx.bounds).includes(btn.pos);
+            return mEditDown;
         }
 
-        return true;
+        const bool wasDown = mEditDown;
+        mEditDown = false;
+
+        if (wasDown && !ReleasedAway(btn) && EditRect(ctx.bounds).includes(btn.pos) && onEdit)
+        {
+            const auto run = onEdit;
+            run();
+            return true;
+        }
+
+        return false;
     }
 
     bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override
@@ -543,7 +616,7 @@ class BankCurrent final : public el::element, public Drawn
 
     bool wants_control() const override
     {
-        return mEditable;
+        return mEditable || static_cast<bool>(onMenu);
     }
 
   private:
@@ -562,6 +635,7 @@ class BankCurrent final : public el::element, public Drawn
     const Theme& mTheme;
     std::string mBank, mName, mDetail;
     bool mEditable;
+    bool mEditDown = false;
     bool mHover = false;
 };
 } // namespace nanoq::ui::pad_widgets

@@ -436,6 +436,16 @@ class Faded final : public el::proxy_base
     return Expand(scroller);
 }
 
+/// An HScroll that stays where it was scrolled to when its strip is rebuilt.
+[[nodiscard]] inline Ptr KeptHScroll(Ptr content, std::weak_ptr<el::port_base>& keep)
+{
+    const auto old = keep.lock();
+    auto scroller = MakeScroller(std::move(content), el::no_vscroll);
+    scroller->halign(old ? old->halign() : 0.0);
+    keep = scroller;
+    return Expand(scroller);
+}
+
 /// What a vertical scroller holds, remembering how far down it is scrolled in pixels. A scroller
 /// keeps a fraction of its travel, so content that grows or shrinks (a row's details opening,
 /// more rows shown) would slide under the window; this puts it back at the same pixels.
@@ -502,8 +512,9 @@ class ScrollAnchor final : public el::proxy_base
         }
 
         const float travel = ctx.bounds.height() - available;
-        port->valign(travel > 0.0f ? std::clamp(static_cast<double>(at / travel), 0.0, 1.0) : 0.0);
-        mScrolled = at;
+        const float clamped = travel > 0.0f ? std::clamp(at, 0.0f, travel) : 0.0f;
+        port->valign(travel > 0.0f ? static_cast<double>(clamped / travel) : 0.0);
+        mScrolled = clamped;
         mStartAt.reset();
     }
 

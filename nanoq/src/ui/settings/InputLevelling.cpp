@@ -316,15 +316,24 @@ void Shell::OpenInputLevellingTraining()
         el::frame{}));
     std::shared_ptr<el::basic_input_box> name = nameBox;
 
-    auto submit = [this, name, description] {
-        const auto text = Trimmed(name->get_utf8());
+    auto submit = [this, weakName = std::weak_ptr<el::basic_input_box>(name),
+                   weakDesc = std::weak_ptr<TextArea>(description)] {
+        const auto nameBox = weakName.lock();
+        const auto descBox = weakDesc.lock();
+
+        if (!nameBox)
+        {
+            return;
+        }
+
+        const auto text = Trimmed(nameBox->get_utf8());
 
         if (text.empty() || !guitarfx::uiclient::CanSaveInputLevellingTraining(mState.inputLevelling))
         {
             return;
         }
 
-        mSession.Commands().SaveInputLevellingProfile(text, Trimmed(description->get_utf8()));
+        mSession.Commands().SaveInputLevellingProfile(text, descBox ? Trimmed(descBox->get_utf8()) : std::string());
     };
     auto save = std::make_shared<Button>(mTheme, Tr("common.saveProfile"), submit, Button::Style::Primary);
     auto reset = std::make_shared<Button>(
@@ -335,7 +344,8 @@ void Shell::OpenInputLevellingTraining()
     save->MinWidth(110);
     cancel->MinWidth(88);
 
-    auto sync = [this, live, captured, trim, status, save, name, saveSerial] {
+    auto sync = [this, live, captured, trim, status, weakSave = std::weak_ptr<Button>(save),
+                 weakName = std::weak_ptr<el::basic_input_box>(name), saveSerial] {
         const auto& levelling = mState.inputLevelling;
 
         // A save the engine accepted ends the training and the dialog; its toast says so.
@@ -355,8 +365,14 @@ void Shell::OpenInputLevellingTraining()
         trim->Set(guitarfx::uiclient::FormatInputTrimDb(levelling.training.recommendedTrimDb));
         status->Set(guitarfx::uiclient::InputLevellingTrainingStatus(levelling))
             .Colour(levelling.training.clipped ? mTheme.Error() : mTheme.ModalTextSecondary());
-        save->Enabled(guitarfx::uiclient::CanSaveInputLevellingTraining(levelling) &&
-                      !Trimmed(name->get_utf8()).empty());
+
+        if (const auto saveBtn = weakSave.lock())
+        {
+            const auto nameBox = weakName.lock();
+            saveBtn->Enabled(guitarfx::uiclient::CanSaveInputLevellingTraining(levelling) && nameBox != nullptr &&
+                             !Trimmed(nameBox->get_utf8()).empty());
+        }
+
         mSession.View().refresh();
     };
     // The web's maxlength: 80 for the name (the description's 200 is its box's own cap).

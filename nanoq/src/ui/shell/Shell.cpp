@@ -94,6 +94,7 @@ Shell::~Shell()
     *mAlive = false;
     LongPress::Reset();
     TouchHold::Reset();
+    ClearRepaints(mSession.View());
     mTheme.UseImages(nullptr);
 
     if (mKeyboard)
@@ -344,6 +345,12 @@ void Shell::Subscribe()
 
     // Every change the engine reports to the preset may be an edit for the chain's history.
     mSubscriptions.push_back(client.Subscribe(Topic::ActivePreset, [this] {
+        if (!mLoadingPresetId.empty())
+        {
+            mLoadingPresetId.clear();
+            Mark(kPage);
+        }
+
         NoteChainEdit();
         NotePresetTrail();
     }));
@@ -816,6 +823,7 @@ void Shell::OnTick()
         metrics::gTouchSizes = touch;
         mPlayStageShown = false;
         HideResourceDropStrip();
+        CloseThemeFlyout();
         CloseOverlay();
         CloseDropdown();
         Fill(*mFrameSlot, BuildFrame());
@@ -849,8 +857,8 @@ void Shell::OnTick()
 
     SyncWindowChrome();
 
-    // An alert or question that waited for a stacked confirm's answer.
-    while (!mSuspendedOverlay && !mWaitingAsides.empty())
+    // An alert or question that waited for a stacked confirm's answer (one at a time, FIFO).
+    if (!mSuspendedOverlay && !mWaitingAsides.empty())
     {
         auto open = std::move(mWaitingAsides.front());
         mWaitingAsides.erase(mWaitingAsides.begin());
@@ -860,6 +868,12 @@ void Shell::OnTick()
     // Errors and confirmations the engine sent (a save that failed, a preset saved).
     for (auto& n : mSession.Client().TakeNotifications())
     {
+        if (n.kind == guitarfx::uiclient::Notification::Kind::Error && !mLoadingPresetId.empty())
+        {
+            mLoadingPresetId.clear();
+            Mark(kPage);
+        }
+
         if (n.kind == guitarfx::uiclient::Notification::Kind::Alert)
         {
             OpenAside([this, title = n.title, detail = n.detail] { OpenAlert(title, detail); });

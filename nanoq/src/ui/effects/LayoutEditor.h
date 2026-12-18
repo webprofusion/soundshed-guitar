@@ -95,6 +95,7 @@ struct LayoutEditorState
     std::string effectName;
     nlohmann::json draft;     // the layout as edited
     std::string savedDump;    // the draft as last opened or saved, to tell unsaved changes
+    std::string savingDump;   // the draft snapshot sent in the in-flight save, so later edits stay unsaved
     bool inLibrary = false;   // saved before: it can be deleted
     bool fromFactory = false; // a copy of a factory layout, saved as a layout of the user's own
 
@@ -124,8 +125,10 @@ struct LayoutEditorState
     std::function<void(const std::string& imageId)> onImagePicked;
     bool lastNodeEnabled = true;
 
-    // Collapsible sidebar sections and panel-size preview dialog.
+    // Collapsible sidebar sections, kept scroll positions, and panel-size preview dialog.
     std::set<std::string> collapsedGroups;
+    std::weak_ptr<el::port_base> layersScroll;
+    std::weak_ptr<el::port_base> panelScroll;
     bool sizePreviewOpen = false;
     int sizePreviewPreset = 1; // Laptop (760x520), matching sizePreview.ts
 

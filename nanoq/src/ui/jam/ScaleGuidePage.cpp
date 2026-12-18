@@ -195,9 +195,9 @@ void Shell::ChangeScaleGuide(const std::function<void(sg::Settings&)>& edit)
 
 bool Shell::ScaleGuideArrow(bool forward)
 {
-    // The arrow keys step a progression, unless a field has them or one is being written.
-    if (mPage != Page::Jam || mJamSection != JamSection::Scales || mOverlay || mScaleGuideDraft ||
-        !mScaleGuideView.contains("progression"))
+    // The arrow keys step a progression, unless a field, overlay, dropdown, or flyout has them.
+    if (mPage != Page::Jam || mJamSection != JamSection::Scales || mOverlay || mDropdown || mThemeFlyout ||
+        mScaleGuideDraft || !mScaleGuideView.contains("progression"))
     {
         return false;
     }
@@ -1336,9 +1336,9 @@ Ptr Shell::BuildScaleGuide(float width)
             tab->onBar = [this, volume](int chord) {
                 // The bar's chord on the neck, and that bar alone played, in place of what was sounding.
                 ScaleGuideStep(chord);
-                const auto request =
-                    sg::ViewRequest(sg::LoadSettings(mState.appSettings), sg::LoadProgressions(mState.appSettings),
-                                    mScaleGuideStep, {}, mScaleGuideAnchor);
+                const auto request = sg::ViewRequest(
+                    sg::LoadSettings(mState.appSettings), sg::LoadProgressions(mState.appSettings), mScaleGuideStep, {},
+                    mScaleGuideAnchor, mScaleGuideDraft ? &*mScaleGuideDraft : nullptr);
                 ExpectScaleGuideSound(kPlayRequestGraceSec);
                 mSession.Commands().PlayScaleGuide(request, volume(), mScaleGuideStep);
             };

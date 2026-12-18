@@ -177,7 +177,9 @@ std::string Shell::TopBarSignature() const
         (guitarfx::uiclient::IsPresetFavorite(mState, mState.activePresetId) ? "f" : "") + "|" +
         (summary != nullptr ? summary->source : std::string()) + "|" + (mPresetTrail.CanGoBack() ? "<" : "") +
         (mPresetTrail.CanGoForward() ? ">" : "") + (mUpdate ? "|u" : "") +
-        (mWide && ToolbarLabelsWanted(ViewSize().x) ? "|l" : "") + (!mWide && ViewSize().x >= 720.0f ? "|r" : "") +
+        (mWide && ToolbarLabelsWanted(ViewSize().x) ? "|l" : "") +
+        (mWide ? "|w" + std::to_string(static_cast<int>(ViewSize().x / 40.0f)) : "") +
+        (!mWide && ViewSize().x >= 720.0f ? "|r" : "") +
         (metrics::Touch() ? "|t" + std::to_string(mWide ? 0 : TouchBarExtras(StageWidth(), static_cast<bool>(mUpdate)))
                           : "");
     return s;
@@ -193,14 +195,29 @@ void Shell::NotePresetTrail()
 
 void Shell::StepPresetTrail(int direction)
 {
-    const auto id = mPresetTrail.Step(
-        direction, [this](const std::string& presetId) { return mState.FindPresetSummary(presetId) != nullptr; });
+    const auto exists = [this](const std::string& presetId) { return mState.FindPresetSummary(presetId) != nullptr; };
+    const auto id = mPresetTrail.Peek(direction, exists);
     Mark(kTopBar);
 
-    if (id)
+    if (!id)
     {
-        LoadWithConfirm(*id);
+        return;
     }
+
+    const auto* summary = mState.FindPresetSummary(*id);
+    ConfirmDiscardThen(
+        Tr("common.load2", {{"name", (summary != nullptr ? summary->name : std::string(Tr("presets.thisPreset")))}}),
+        [this, direction, exists] {
+            if (const auto target = mPresetTrail.Step(direction, exists))
+            {
+                mLoadingPresetId = *target;
+                mSession.Commands().LoadPreset(*target);
+                ShowPage(Page::Chain);
+                RebuildPresetChooser();
+            }
+
+            Mark(kTopBar);
+        });
 }
 
 // ── The tab row ─────────────────────────────────────────────────────────────────

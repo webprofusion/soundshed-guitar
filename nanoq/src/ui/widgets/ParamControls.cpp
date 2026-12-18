@@ -249,6 +249,11 @@ bool ParamSlider::scroll(const el::context& ctx, el::point dir, el::point)
         onChange(mValue);
     }
 
+    if (onRelease)
+    {
+        onRelease();
+    }
+
     ctx.view.refresh(ctx);
     return true;
 }
@@ -316,7 +321,7 @@ bool ParamSlider::SetPosition(double normalised)
         onRelease();
     }
 
-    RepaintSoon(DrawnArea());
+    RepaintSoon(DrawnArea(), DrawnView());
     return true;
 }
 
@@ -484,7 +489,7 @@ void ParamKnob::FinishEdit(bool commit)
 {
     const auto typed = mEdit.Value();
     mEdit.End();
-    RepaintSoon(DrawnArea());
+    RepaintSoon(DrawnArea(), DrawnView());
 
     if (commit && onTyped)
     {
@@ -520,6 +525,11 @@ void ParamKnob::Turn(const el::context& ctx, double normalised)
 bool ParamKnob::key(const el::context& ctx, el::key_info k)
 {
     using el::key_code;
+
+    if (mDimmed)
+    {
+        return false;
+    }
 
     if (mEdit.Active())
     {
@@ -605,6 +615,7 @@ AccessInfo ParamKnob::Describe() const
     info.role = mEdit.Active() ? AccessRole::Edit : AccessRole::Slider;
     info.name = NameOr(mName);
     info.value = mEdit.Active() ? mEdit.Value() : mValueText;
+    info.enabled = !mDimmed;
     info.position = mValue;
     info.steps = mKeySteps;
     info.units = mUnits;
@@ -613,6 +624,11 @@ AccessInfo ParamKnob::Describe() const
 
 bool ParamKnob::SetPosition(double normalised)
 {
+    if (mDimmed)
+    {
+        return false;
+    }
+
     mValue = std::clamp(normalised, 0.0, 1.0);
 
     if (onChange)
@@ -620,7 +636,7 @@ bool ParamKnob::SetPosition(double normalised)
         onChange(mValue);
     }
 
-    RepaintSoon(DrawnArea());
+    RepaintSoon(DrawnArea(), DrawnView());
     return true;
 }
 
@@ -760,7 +776,8 @@ bool ParamKnob::scroll(const el::context& ctx, el::point dir, el::point)
         return false;
     }
 
-    mValue = std::clamp(mValue + (dir.y > 0.0f ? 0.02 : -0.02), 0.0, 1.0);
+    const double step = mKeySteps > 1 ? 1.0 / static_cast<double>(mKeySteps - 1) : 0.02;
+    mValue = std::clamp(mValue + (dir.y > 0.0f ? step : -step), 0.0, 1.0);
 
     if (onChange)
     {

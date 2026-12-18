@@ -124,6 +124,7 @@ class ThemeTile final : public Pressable
 
     void draw(const el::context& ctx) override
     {
+        NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds;
         const bool selected = Selected();

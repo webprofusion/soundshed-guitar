@@ -2,6 +2,8 @@
 
 #include "ui/effects/SpatialPanner.h"
 
+#include "ui/widgets/DragScroll.h"
+
 #include "dsp/FiniteCheck.h"
 #include "ui/UiText.h"
 #include "ui/widgets/ControlSkin.h"
@@ -622,7 +624,11 @@ bool SpatialPanner::click(const el::context& ctx, el::mouse_button btn)
 
     if (mDragging != Target::None)
     {
-        ApplyDrag(ctx, btn.pos, fine, true);
+        if (!ReleasedAway(btn))
+        {
+            ApplyDrag(ctx, btn.pos, fine, true);
+        }
+
         mDragging = Target::None;
         ctx.view.refresh(ctx);
     }

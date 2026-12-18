@@ -46,6 +46,7 @@ struct Shell::PresetDetailViewState
     std::map<std::string, std::string> blendNames;
     std::set<std::string> bundledResourceIds;
     std::map<std::string, std::string> remoteResourceNames;
+    std::weak_ptr<el::port_base> bodyScroll;
 };
 
 namespace
@@ -348,7 +349,8 @@ class CreatorCard final : public el::element
             cnv.add_circle(artist::circle(avCentre, 17.0f));
             cnv.fill();
             const std::size_t off = (!mPrimary.empty() && mPrimary[0] == '@' && mPrimary.size() > 1) ? 1 : 0;
-            const std::string initial = mPrimary.empty() ? "?" : Upper(mPrimary.substr(off, 1));
+            const std::string initial =
+                mPrimary.empty() ? "?" : Upper(TruncateUtf8(std::string_view(mPrimary).substr(off), 1));
             FillText(cnv, initial, Font(Weight::SemiBold).size(13.0f), mTheme.ModalText(), avRect, HAlign::Centre);
         }
 
@@ -753,6 +755,12 @@ void Shell::OpenLocalPresetDetail(const std::string& presetId)
     }
 
     mPresetDetail = st;
+
+    if (mOverlay && mOverlay != mPresetDetailOverlay)
+    {
+        mNextOverlayInterrupts = true;
+    }
+
     ShowPresetDetailModal();
 
     if (st->loadingPreset)
@@ -792,6 +800,12 @@ void Shell::OpenCommunityPresetDetail(const tones::Tone& item)
     st->loadingPreset = true;
 
     mPresetDetail = st;
+
+    if (mOverlay && mOverlay != mPresetDetailOverlay)
+    {
+        mNextOverlayInterrupts = true;
+    }
+
     ShowPresetDetailModal();
 
     auto& service = mSession.Tones();
@@ -994,12 +1008,33 @@ void Shell::ShowPresetDetailModal()
 
     headerRight.push_back(Middle(closeCross));
 
-    constexpr float kHeaderH = 74.0f;
     const float headerLeftW = std::max(140.0f, innerW - (st->isCommunity ? 128.0f : 44.0f));
-    Ptr headerBand = FixedHeight(kHeaderH, Pad(20.0f, 12.0f, 14.0f, 10.0f,
-                                               Row({Stretch(Col({WrapChips(headerBadges, headerLeftW), VGap(6.0f),
-                                                                 FixedHeight(24.0f, Middle(headerTitle))})),
-                                                    HGap(10.0f), Row(headerRight)})));
+    Ptr badgeWrap = WrapChips(headerBadges, headerLeftW);
+    float badgeRowsEst = 1.0f;
+    {
+        float usedW = 0.0f;
+
+        for (const auto& b : headerBadges)
+        {
+            const float bw = b ? b->Width() : 0.0f;
+
+            if (usedW > 0.0f && usedW + 6.0f + bw > headerLeftW)
+            {
+                badgeRowsEst += 1.0f;
+                usedW = bw;
+            }
+            else
+            {
+                usedW += (usedW > 0.0f ? 6.0f : 0.0f) + bw;
+            }
+        }
+    }
+
+    const float headerH = 74.0f + std::max(0.0f, badgeRowsEst - 1.0f) * 26.0f;
+    Ptr headerBand = FixedHeight(headerH, Pad(20.0f, 12.0f, 14.0f, 10.0f,
+                                              Row({Stretch(Col({std::move(badgeWrap), VGap(6.0f),
+                                                                FixedHeight(24.0f, Middle(headerTitle))})),
+                                                   HGap(10.0f), Row(headerRight)})));
 
     // ── Body sections ──
     std::vector<Ptr> bodyRows;
@@ -1445,6 +1480,7 @@ void Shell::ShowPresetDetailModal()
                 {
                     items.push_back(
                         {c.title, cur != nullptr && cur->id == c.id, false, [this, id = c.id, auditionAndPlay] {
+                             mSession.Client().MutableState().appSettings[kDemoClipSetting] = id;
                              mSession.Commands().SetSetting(kDemoClipSetting, id);
 
                              if (mState.demo.playing)
@@ -1557,25 +1593,51 @@ void Shell::ShowPresetDetailModal()
 
     mPresetDetailSignature = PresetDetailSignature();
 
-    std::vector<Ptr> footerRow{footerLeft ? Stretch(Middle(std::move(footerLeft))) : Stretch()};
-
-    for (auto& action : actions)
-    {
-        footerRow.push_back(HGap(10.0f));
-        footerRow.push_back(Middle(std::move(action)));
-    }
-
     const float clampedH = std::min(dialogH, std::max(240.0f, view.y - (view.y < 560.0f ? 16.0f : 40.0f)));
     const float clampedW = std::min(dialogW, std::max(280.0f, view.x - 32.0f));
+    const bool stackedFooter = footerLeft != nullptr && clampedW < 680.0f;
+    const float footerH = stackedFooter ? (kDialogFooterHeight + 40.0f) : kDialogFooterHeight;
+
+    Ptr footerBand;
+
+    if (stackedFooter)
+    {
+        std::vector<Ptr> actionRow{Stretch()};
+
+        for (std::size_t i = 0; i < actions.size(); ++i)
+        {
+            if (i > 0)
+            {
+                actionRow.push_back(HGap(8.0f));
+            }
+
+            actionRow.push_back(Middle(std::move(actions[i])));
+        }
+
+        footerBand = FixedHeight(footerH, Pad(16.0f, 8.0f, 16.0f, 8.0f,
+                                              Col({FixedHeight(36.0f, Middle(std::move(footerLeft))), VGap(6.0f),
+                                                   FixedHeight(36.0f, Row(std::move(actionRow)))})));
+    }
+    else
+    {
+        std::vector<Ptr> footerRow{footerLeft ? Stretch(Middle(std::move(footerLeft))) : Stretch()};
+
+        for (auto& action : actions)
+        {
+            footerRow.push_back(HGap(10.0f));
+            footerRow.push_back(Middle(std::move(action)));
+        }
+
+        footerBand = FixedHeight(footerH, Pad(20.0f, 0.0f, 20.0f, 0.0f, Row(std::move(footerRow))));
+    }
 
     std::vector<Ptr> column{
         std::move(headerBand),
-        Pad(20.0f, 16.0f, 10.0f, 16.0f, VScroll(Pad(0.0f, 0.0f, 10.0f, 0.0f, Col(bodyRows)))),
-        FixedHeight(kDialogFooterHeight, Pad(20.0f, 0.0f, 20.0f, 0.0f, Row(footerRow))),
+        Pad(20.0f, 16.0f, 10.0f, 16.0f, KeptVScroll(Pad(0.0f, 0.0f, 10.0f, 0.0f, Col(bodyRows)), st->bodyScroll)),
+        std::move(footerBand),
     };
 
-    ShowOverlay(Over(Col(column), std::make_shared<DetailsDialogFace>(mTheme, kHeaderH, kDialogFooterHeight)), clampedW,
-                clampedH);
+    ShowOverlay(Over(Col(column), std::make_shared<DetailsDialogFace>(mTheme, headerH, footerH)), clampedW, clampedH);
     mOverlayCancel = nullptr;
 
     if (auto* router = dynamic_cast<KeyRouter*>(mOverlay.get()))

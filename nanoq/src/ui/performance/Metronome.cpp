@@ -103,17 +103,27 @@ void Shell::OpenMetronome()
     // ── Volume, time signature, sound and pan ──
     auto volume = std::make_shared<ParamKnob>(mTheme, Tr("common.volume"));
     volume->AccessName(Tr("common.clickVolume"));
-    volume->onChange = [&commands, volume](double v) {
+    volume->onChange = [&commands, weakVol = std::weak_ptr<ParamKnob>(volume)](double v) {
         const double db = std::round((kMinVolumeDb + v * (kMaxVolumeDb - kMinVolumeDb)) * 10.0) / 10.0;
-        volume->SetValueText(Fixed(db, 1) + " dB");
+
+        if (const auto knob = weakVol.lock())
+        {
+            knob->SetValueText(Fixed(db, 1) + " dB");
+        }
+
         commands.SetMetronomeVolume(db);
     };
     volume->onReset = [&commands] { commands.SetMetronomeVolume(kDefaultVolumeDb); };
 
     auto pan = std::make_shared<ParamKnob>(mTheme, Tr("common.pan"));
-    pan->onChange = [&commands, pan](double v) {
+    pan->onChange = [&commands, weakPan = std::weak_ptr<ParamKnob>(pan)](double v) {
         const double value = std::round((v * 2.0 - 1.0) * 100.0) / 100.0;
-        pan->SetValueText(PanText(value));
+
+        if (const auto knob = weakPan.lock())
+        {
+            knob->SetValueText(PanText(value));
+        }
+
         commands.SetMetronomePan(value);
     };
     pan->onReset = [&commands] { commands.SetMetronomePan(0.0); };
@@ -122,7 +132,14 @@ void Shell::OpenMetronome()
     // other, as the web UI's.
     auto meter = std::make_shared<PickerField>(mTheme, mIcons);
     meter->AccessName(Tr("common.timeSignature2"));
-    meter->onClick = [this, meter] {
+    meter->onClick = [this, weakMeter = std::weak_ptr<PickerField>(meter)] {
+        const auto field = weakMeter.lock();
+
+        if (!field)
+        {
+            return;
+        }
+
         std::vector<std::vector<MenuItem>> columns(2);
 
         for (const auto& option : guitarfx::uiclient::TimeSignatures())
@@ -136,12 +153,19 @@ void Shell::OpenMetronome()
                  }});
         }
 
-        OpenDropdownColumns(meter->Bounds(), std::move(columns), std::max(120.0f, meter->Bounds().width() * 0.6f));
+        OpenDropdownColumns(field->Bounds(), std::move(columns), std::max(120.0f, field->Bounds().width() * 0.6f));
     };
 
     auto sound = std::make_shared<PickerField>(mTheme, mIcons);
     sound->AccessName(Tr("metronome.sound"));
-    sound->onClick = [this, sound] {
+    sound->onClick = [this, weakSound = std::weak_ptr<PickerField>(sound)] {
+        const auto field = weakSound.lock();
+
+        if (!field)
+        {
+            return;
+        }
+
         std::vector<MenuItem> items;
 
         for (const auto& [id, label] : mState.metronome.clickTypes)
@@ -150,7 +174,7 @@ void Shell::OpenMetronome()
                              [this, id = id] { mSession.Commands().SetMetronomeClickType(id); }});
         }
 
-        OpenDropdown(sound->Bounds(), std::move(items), std::max(160.0f, sound->Bounds().width()));
+        OpenDropdown(field->Bounds(), std::move(items), std::max(160.0f, field->Bounds().width()));
     };
 
     // ── The tempo, TAP, the rhythm and the transport ──
@@ -163,7 +187,12 @@ void Shell::OpenMetronome()
     readout->onTyped = [setBpm](const std::string& text) {
         try
         {
-            setBpm(std::stod(text));
+            const double v = std::stod(text);
+
+            if (std::isfinite(v))
+            {
+                setBpm(v);
+            }
         }
         catch (...)
         {
@@ -187,7 +216,14 @@ void Shell::OpenMetronome()
 
     auto rhythm = std::make_shared<PickerField>(mTheme, mIcons);
     rhythm->AccessName(Tr("common.rhythm"));
-    rhythm->onClick = [this, rhythm] {
+    rhythm->onClick = [this, weakRhythm = std::weak_ptr<PickerField>(rhythm)] {
+        const auto field = weakRhythm.lock();
+
+        if (!field)
+        {
+            return;
+        }
+
         std::vector<MenuItem> items;
 
         for (const auto& [id, ticks] : mState.metronome.subdivisions)
@@ -196,7 +232,7 @@ void Shell::OpenMetronome()
                              [this, id = id] { mSession.Commands().SetMetronomeSubdivision(id); }});
         }
 
-        OpenDropdown(rhythm->Bounds(), std::move(items), std::max(130.0f, rhythm->Bounds().width()));
+        OpenDropdown(field->Bounds(), std::move(items), std::max(130.0f, field->Bounds().width()));
     };
 
     auto play = std::make_shared<RoundButton>(mTheme, mIcons, 64.0f, "");

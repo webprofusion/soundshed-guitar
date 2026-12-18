@@ -839,7 +839,14 @@ Ptr Shell::BuildPresetChooser()
             [this, folderId, folderName] {
                 OpenConfirm(Tr("common.deleteFolder"),
                             Tr("presets.deleteItsPresetsStayIn", {{"folderName", folderName}}), Tr("common.delete"),
-                            [this, folderId] { mSession.Commands().DeletePresetFolder(folderId); });
+                            [this, folderId] {
+                                if (mQuery.folderId == folderId)
+                                {
+                                    mQuery.folderId = kPresetFolderAll;
+                                }
+
+                                mSession.Commands().DeletePresetFolder(folderId);
+                            });
             },
             true);
 

@@ -22,14 +22,14 @@ namespace
 struct CategoryTab
 {
     const char* id;
-    const char* label;
+    const char* labelKey;
 };
 
 const auto& Categories()
 {
     static const CategoryTab kCategories[] = {
-        {"all", Tr("common.all")},        {"knob", Tr("common.knob")},     {"background", Tr("layouts.background")},
-        {"switch", Tr("layouts.switch")}, {"general", Tr("layouts.misc")},
+        {"all", "common.all"},        {"knob", "common.knob"},     {"background", "layouts.background"},
+        {"switch", "layouts.switch"}, {"general", "layouts.misc"},
     };
     return kCategories;
 }
@@ -40,7 +40,7 @@ std::string CategoryLabel(const std::string& id)
     {
         if (id == cat.id)
         {
-            return cat.label;
+            return Tr(cat.labelKey);
         }
     }
 
@@ -336,7 +336,15 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
     }
 
     auto render = std::make_shared<std::function<void()>>();
-    *render = [this, title, purpose, currentImageId, onPick, allowClear, ps, render, inferAll] {
+    std::weak_ptr<std::function<void()>> weakRender = render;
+    *render = [this, title, purpose, currentImageId, onPick, allowClear, ps, weakRender, inferAll] {
+        auto render = weakRender.lock();
+
+        if (!render)
+        {
+            return;
+        }
+
         const auto cats = inferAll();
         std::map<std::string, int> counts;
         counts["all"] = static_cast<int>(mState.layouts.images.size());
@@ -353,14 +361,18 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
         {
             const bool active = ps->activeCategory == tab.id;
             const int count = counts.count(tab.id) ? counts[tab.id] : 0;
-            const std::string cap = std::string(tab.label) + " (" + std::to_string(count) + ")";
+            const std::string cap = std::string(Tr(tab.labelKey)) + " (" + std::to_string(count) + ")";
             auto btn = std::make_shared<IconButton>(mTheme, mIcons, "",
                                                     active ? IconButton::Look::Primary : IconButton::Look::Boxed);
             btn->Size(std::max(58.0f, MeasureTextWidth(cap, Font(Weight::Medium).size(11.0f)) + 16.0f), 26.0f)
                 .Label(cap, 11.0f);
-            btn->onClick = [ps, id = std::string(tab.id), render] {
+            btn->onClick = [ps, id = std::string(tab.id), weakRender] {
                 ps->activeCategory = id;
-                (*render)();
+
+                if (const auto r = weakRender.lock())
+                {
+                    (*r)();
+                }
             };
             tabRow.push_back(Middle(btn));
             tabRow.push_back(HGap(4));
@@ -445,7 +457,7 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
                     auto catBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
                     catBtn->Size(72.0f, 24.0f).Label(CategoryLabel(cat), 10.5f).Caret(true);
                     catBtn->Tooltip(Tr("layouts.fileImageUnderCategory"));
-                    catBtn->onClick = [this, imageId = ref->imageId, cat, render,
+                    catBtn->onClick = [this, imageId = ref->imageId, cat, weakRender,
                                        weak = std::weak_ptr<IconButton>(catBtn)] {
                         const auto self = weak.lock();
 
@@ -464,11 +476,21 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
                             }
 
                             MenuItem mi;
-                            mi.label = opt.label;
+                            mi.label = Tr(opt.labelKey);
                             mi.selected = (cat == opt.id);
-                            mi.onChoose = [this, imageId, target = std::string(opt.id), render] {
+                            mi.onChoose = [this, imageId, target = std::string(opt.id), weakRender] {
                                 mSession.Commands().SetLayoutImageCategory(imageId, target);
-                                (*render)();
+
+                                if (const auto it = mState.layouts.images.find(imageId);
+                                    it != mState.layouts.images.end())
+                                {
+                                    it->second.category = target;
+                                }
+
+                                if (const auto r = weakRender.lock())
+                                {
+                                    (*r)();
+                                }
                             };
                             items.push_back(std::move(mi));
                         }
@@ -518,6 +540,7 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
         parts.height = 540.0f;
         parts.stretch = true;
         ShowDialog(std::move(parts));
+        mOnOverlayClosed = [render] { *render = nullptr; };
     };
 
     (*render)();

@@ -552,18 +552,20 @@ void Shell::OpenEnumChooser(const EffectParamInfo& info, el::rect anchor, double
 
     column.push_back(s->list);
 
+    const float flyoutWidth = std::min(kFlyoutWidth, std::max(200.0f, ViewSize().x - 16.0f));
+
     // Over a flyout (Pickup Match's tab in the input flyout) it opens as its drop-down lists do,
     // over the flyout, which stays; the state lives as long as its layer.
     if (overOverlay)
     {
         CloseDropdown();
-        mDropdown = KeyLayer(PlacePanel(Pad(10, 10, 10, 10, Col(column)), anchor, kFlyoutWidth, height, above,
+        mDropdown = KeyLayer(PlacePanel(Pad(10, 10, 10, 10, Col(column)), anchor, flyoutWidth, height, above,
                                         [this, state] { CloseDropdown(); }));
         mSession.View().add(mDropdown);
         return;
     }
 
-    ShowPopover(Pad(10, 10, 10, 10, Col(column)), anchor, kFlyoutWidth, height, above);
+    ShowPopover(Pad(10, 10, 10, 10, Col(column)), anchor, flyoutWidth, height, above);
     // The state lives as long as the flyout.
     mOnOverlayClosed = [state] { state->fill = nullptr; };
 }

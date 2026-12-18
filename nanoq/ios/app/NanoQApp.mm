@@ -148,6 +148,9 @@ void StartAudioOnce()
 {
     [super viewDidLayoutSubviews];
     const auto frame = UIEdgeInsetsInsetRect(self.view.bounds, self.view.safeAreaInsets);
+    if (CGRectIsNull(frame) || frame.size.width <= 0 || frame.size.height <= 0)
+        return;
+
     mEditorParent.frame = frame;
     if (!gHost)
         return;

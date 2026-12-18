@@ -730,24 +730,27 @@ void Shell::OpenOptions(el::rect anchor)
     auto themeButton = BuildThemeButton();
 
     // The layout: automatic (compact at or below 980 x 620), or one of them always; and the zoom.
-    const auto density = StringSetting(mState.appSettings, kDensitySetting, "auto");
+    const auto densityLabel = [](const std::string& d) {
+        return d == "full" ? Tr("common.full") : d == "compact" ? Tr("common.compact") : Tr("common.autoLayout");
+    };
     auto densityButton = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
     densityButton->Size(110, 28)
-        .Label(density == "full"      ? Tr("common.full")
-               : density == "compact" ? Tr("common.compact")
-                                      : Tr("common.autoLayout"),
-               11.0f)
+        .Label(densityLabel(StringSetting(mState.appSettings, kDensitySetting, "auto")), 11.0f)
         .Caret(true);
-    densityButton->onClick = [this, d = densityButton.get(), density] {
+    mLive.Bind(
+        densityButton, [this] { return StringSetting(mState.appSettings, kDensitySetting, "auto"); },
+        [densityLabel](IconButton& b, const std::string& d) { b.Label(densityLabel(d), 11.0f); });
+    densityButton->onClick = [this, d = densityButton.get()] {
+        const auto cur = StringSetting(mState.appSettings, kDensitySetting, "auto");
         std::vector<MenuItem> items;
 
-        static const std::pair<const char*, const char*> kChoices[] = {
-            {"auto", Tr("common.autoLayout")}, {"compact", Tr("common.compact")}, {"full", Tr("common.full")}};
+        static constexpr std::pair<const char*, const char*> kChoices[] = {
+            {"auto", "common.autoLayout"}, {"compact", "common.compact"}, {"full", "common.full"}};
 
         for (const auto& choice : kChoices)
         {
             const std::string id = choice.first;
-            items.push_back({choice.second, density == id, false,
+            items.push_back({Tr(choice.second), cur == id, false,
                              [this, id] { mSession.Commands().SetSetting(kDensitySetting, id); }});
         }
 
@@ -796,24 +799,27 @@ void Shell::OpenOptions(el::rect anchor)
 std::shared_ptr<IconButton> Shell::TouchControlsButton()
 {
     // Touch sizes: as the device is (TouchFirst), or on or off whatever it is.
-    const auto touch = StringSetting(mState.appSettings, kTouchControlsSetting, "auto");
+    const auto touchLabel = [](const std::string& t) {
+        return t == "on" ? Tr("app.touchSizesOn") : t == "off" ? Tr("app.touchSizesOff") : Tr("app.touchSizesAuto");
+    };
     auto button = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
     button->Size(150, 28)
-        .Label(touch == "on"    ? Tr("app.touchSizesOn")
-               : touch == "off" ? Tr("app.touchSizesOff")
-                                : Tr("app.touchSizesAuto"),
-               11.0f)
+        .Label(touchLabel(StringSetting(mState.appSettings, kTouchControlsSetting, "auto")), 11.0f)
         .Caret(true);
-    button->onClick = [this, b = button.get(), touch] {
+    mLive.Bind(
+        button, [this] { return StringSetting(mState.appSettings, kTouchControlsSetting, "auto"); },
+        [touchLabel](IconButton& b, const std::string& t) { b.Label(touchLabel(t), 11.0f); });
+    button->onClick = [this, b = button.get()] {
+        const auto cur = StringSetting(mState.appSettings, kTouchControlsSetting, "auto");
         std::vector<MenuItem> items;
 
-        static const std::pair<const char*, const char*> kChoices[] = {
-            {"auto", Tr("app.autoTouchScreens")}, {"on", Tr("common.on2")}, {"off", Tr("common.off")}};
+        static constexpr std::pair<const char*, const char*> kChoices[] = {
+            {"auto", "app.autoTouchScreens"}, {"on", "common.on2"}, {"off", "common.off"}};
 
         for (const auto& choice : kChoices)
         {
             const std::string id = choice.first;
-            items.push_back({choice.second, touch == id, false,
+            items.push_back({Tr(choice.second), cur == id, false,
                              [this, id] { mSession.Commands().SetSetting(kTouchControlsSetting, id); }});
         }
 

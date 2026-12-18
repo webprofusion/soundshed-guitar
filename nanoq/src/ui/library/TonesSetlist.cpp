@@ -70,8 +70,30 @@ void Shell::AddPresetToSetlistBank(const std::string& presetId)
         return;
     }
 
-    const auto empty = std::find(setlist->presetIds.begin(), setlist->presetIds.end(), std::string());
-    AssignSetlistPad(static_cast<int>(empty - setlist->presetIds.begin()), presetId);
+    const int padCount = PerformancePadCount(mState);
+    const int limit = std::min(padCount, static_cast<int>(setlist->presetIds.size()));
+    int emptySlot = -1;
+
+    for (int i = 0; i < limit; ++i)
+    {
+        if (setlist->presetIds[static_cast<std::size_t>(i)].empty())
+        {
+            emptySlot = i;
+            break;
+        }
+    }
+
+    if (emptySlot < 0 && limit < padCount)
+    {
+        emptySlot = limit;
+    }
+
+    if (emptySlot < 0 || emptySlot >= padCount)
+    {
+        return;
+    }
+
+    AssignSetlistPad(emptySlot, presetId);
 }
 
 Ptr Shell::BuildTonesSetlist(float width)

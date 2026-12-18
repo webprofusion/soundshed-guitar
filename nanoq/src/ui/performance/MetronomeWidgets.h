@@ -200,13 +200,18 @@ class TempoReadout final : public el::element, public Drawn, public Focusable
 
     bool end_focus() override
     {
-        InlineEdit::Leave(mEdit, onTyped, [this] { RepaintSoon(DrawnArea()); });
+        InlineEdit::Leave(mEdit, onTyped, [this] { RepaintSoon(DrawnArea(), DrawnView()); });
         NoteFocus(false);
         return true;
     }
 
     bool key(const el::context& ctx, el::key_info k) override
     {
+        if (!mEnabled)
+        {
+            return false;
+        }
+
         bool changed = false;
         const bool used = InlineEdit::FieldKey(mEdit, k, editText, onTyped, changed);
 
@@ -233,7 +238,7 @@ class TempoReadout final : public el::element, public Drawn, public Focusable
 
     bool text(const el::context& ctx, el::text_info info) override
     {
-        if (!mEdit.Char(info))
+        if (!mEnabled || !mEdit.Char(info))
         {
             return false;
         }

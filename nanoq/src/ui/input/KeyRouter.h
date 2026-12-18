@@ -266,6 +266,7 @@ class KeyRouter final : public cycfi::elements::proxy_base
 
         if (btn.down)
         {
+            NoteKeyModifiers(btn.modifiers);
             Tooltips::Press();
         }
 

@@ -317,19 +317,25 @@ bool Shell::HandleKey(const el::key_info& k)
 
     case key_code::_delete:
     case key_code::backspace: {
+        if (repeat)
+        {
+            return false;
+        }
+
+        // A focused chain card takes Delete/Backspace before the Pads page's pad-clear shortcut.
+        if (node != nullptr)
+        {
+            return RemoveChainNode(node->id);
+        }
+
         // On the pads, Delete clears the pad playing (asking first), as the web UI's.
-        if (mPage == Page::Pads && k.key == key_code::_delete && !repeat)
+        if (mPage == Page::Pads && k.key == key_code::_delete)
         {
             ClearSetlistPad(mState.setlistCursor);
             return true;
         }
 
-        if (node == nullptr || repeat)
-        {
-            return false;
-        }
-
-        return RemoveChainNode(node->id);
+        return false;
     }
 
     case key_code::f2: {

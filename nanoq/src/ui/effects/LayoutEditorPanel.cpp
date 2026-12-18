@@ -603,7 +603,7 @@ Ptr Shell::BuildLayoutEditorPanel()
     }
 
     const float listHeight = std::min(26.0f * static_cast<float>(layerRows.size()), 26.0f * 7.5f);
-    rows.push_back(FixedHeight(listHeight, VScroll(Col(layerRows))));
+    rows.push_back(FixedHeight(listHeight, KeptVScroll(Col(layerRows), st->layersScroll)));
 
     // ── Properties ──
     auto* element = layout_edit::Find(const_cast<json&>(d), sel);
@@ -1161,8 +1161,10 @@ Ptr Shell::BuildLayoutEditorPanel()
                [edit](json& draft, std::optional<double> v) {
                    return v && edit([v](json& t) { return (t["fontSize"] = std::clamp(*v, 4.0, 200.0), true); })(draft);
                });
+        const double numericWeight = NumberAt(l, "fontWeight", 400);
         const auto weight = l.contains("fontWeight") && l["fontWeight"].is_string() ? l["fontWeight"].get<std::string>()
-                            : NumberAt(l, "fontWeight", 400) >= 600                 ? std::string("bold")
+                            : numericWeight >= 700                                  ? std::string("bold")
+                            : numericWeight >= 600                                  ? std::string("600")
                                                                                     : std::string("normal");
         choice(Tr("layouts.weight"),
                {{"normal", Tr("layouts.regular")}, {"600", Tr("layouts.semibold")}, {"bold", Tr("layouts.bold")}},
@@ -1454,6 +1456,6 @@ Ptr Shell::BuildLayoutEditorPanel()
     }
 
     rows.push_back(VGap(16));
-    return VScroll(Pad(12, 0, 12, 0, Col(rows)));
+    return KeptVScroll(Pad(12, 0, 12, 0, Col(rows)), st->panelScroll);
 }
 } // namespace nanoq::ui

@@ -1155,20 +1155,23 @@ void Shell::SyncJam()
         mPractice->Tick(UiSession::Now());
 
         // The undo banner goes after ten seconds, as the web UI's.
-        if (mPractice->DeletedLoop())
+        if (const auto& deleted = mPractice->DeletedLoop())
         {
-            if (mPracticeDeletedAt <= 0.0)
+            if (mPracticeDeletedAt <= 0.0 || deleted->id != mPracticeDeletedId)
             {
                 mPracticeDeletedAt = UiSession::Now();
+                mPracticeDeletedId = deleted->id;
             }
             else if (UiSession::Now() - mPracticeDeletedAt > 10.0)
             {
                 mPractice->ForgetDeleted();
+                mPracticeDeletedId.clear();
             }
         }
         else
         {
             mPracticeDeletedAt = 0.0;
+            mPracticeDeletedId.clear();
         }
     }
 

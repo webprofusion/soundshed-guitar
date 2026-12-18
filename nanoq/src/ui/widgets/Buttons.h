@@ -395,7 +395,7 @@ class IconButton final : public Pressable
             radius = 6.0f;
             fill = mTheme.Accent().level(mHover ? 1.06f : 0.92f);
             line = mTheme.Accent();
-            ink = el::rgba(255, 255, 255, 255);
+            ink = mTheme.OnAccent();
             break;
         case Look::Chip:
             radius = 6.0f;

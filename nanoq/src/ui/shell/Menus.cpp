@@ -26,6 +26,13 @@ std::string Shell::MoveTarget(const std::string& nodeId, int direction) const
         return {};
     }
 
+    if (const auto* node = mState.activePreset->graph.FindNode(nodeId);
+        node == nullptr || guitarfx::uiclient::IsBoundaryNode(*node) ||
+        guitarfx::uiclient::IsSplitterType(node->type) || guitarfx::uiclient::IsMixerType(node->type))
+    {
+        return {};
+    }
+
     const auto layout = guitarfx::uiclient::BuildChainLayout(mState.activePreset->graph);
 
     // A lane is what runs in series: the main row, or one branch of a parallel block. Each
@@ -59,7 +66,13 @@ std::string Shell::MoveTarget(const std::string& nodeId, int direction) const
 
             if (i >= 2)
             {
-                return lane[i - 2].anchor;
+                for (std::size_t j = i - 1; j > 0; --j)
+                {
+                    if (!lane[j - 1].anchor.empty())
+                    {
+                        return lane[j - 1].anchor;
+                    }
+                }
             }
 
             // To the front of a branch would need the splitter's branch edge by port, which
@@ -144,7 +157,11 @@ void Shell::OpenNodeMenu(const std::string& nodeId, bool fromEditor)
                 {Tr("app.addEffectAtTheStart"), false, false, [this, nodeId] { OpenEffectPicker(nodeId); }});
         }
 
-        OpenMenu(isInput ? Tr("common.input") : Tr("common.output"), std::move(items));
+        if (!items.empty())
+        {
+            OpenMenu(isInput ? Tr("common.input") : Tr("common.output"), std::move(items));
+        }
+
         return;
     }
 

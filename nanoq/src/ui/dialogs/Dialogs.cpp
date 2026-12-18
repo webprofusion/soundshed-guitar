@@ -167,6 +167,7 @@ void Shell::DismissOverlay()
         if (found != layers.end())
         {
             layers.focus(static_cast<std::size_t>(found - layers.begin()));
+            layer->begin_focus(el::element::restore_previous);
             view.refresh();
         }
     });
@@ -424,7 +425,7 @@ void Shell::OpenPrompt(const std::string& title, const std::string& initial, con
             return;
         }
 
-        CloseOverlay();
+        DismissOverlay();
         onSubmit(text);
     };
 

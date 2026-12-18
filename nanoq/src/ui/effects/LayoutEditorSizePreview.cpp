@@ -22,7 +22,7 @@ namespace
 {
 struct PreviewPanelPreset
 {
-    const char* name;
+    const char* nameKey;
     float width;
     float height;
 };
@@ -30,10 +30,10 @@ struct PreviewPanelPreset
 const auto& PreviewPanels()
 {
     static const PreviewPanelPreset kPanels[] = {
-        {Tr("layouts.narrow"), 360.0f, 480.0f},
-        {Tr("layouts.laptop"), 760.0f, 520.0f},
-        {Tr("layouts.desktop"), 1200.0f, 700.0f},
-        {Tr("layouts.large"), 1800.0f, 1000.0f},
+        {"layouts.narrow", 360.0f, 480.0f},
+        {"layouts.laptop", 760.0f, 520.0f},
+        {"layouts.desktop", 1200.0f, 700.0f},
+        {"layouts.large", 1800.0f, 1000.0f},
     };
     return kPanels;
 }
@@ -224,7 +224,7 @@ void Shell::OpenLayoutSizePreview()
     for (int i = 0; i < 4; ++i)
     {
         char cap[48];
-        std::snprintf(cap, sizeof(cap), "%s (%d\xC3\x97%d)", PreviewPanels()[i].name,
+        std::snprintf(cap, sizeof(cap), "%s (%d\xC3\x97%d)", Tr(PreviewPanels()[i].nameKey),
                       static_cast<int>(PreviewPanels()[i].width), static_cast<int>(PreviewPanels()[i].height));
         auto btn = std::make_shared<IconButton>(mTheme, mIcons, "",
                                                 i == idx ? IconButton::Look::Primary : IconButton::Look::Boxed);

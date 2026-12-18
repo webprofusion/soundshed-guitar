@@ -147,12 +147,12 @@ class UpdateChip final : public Pressable
         cnv.line_width(1.0f);
         cnv.stroke_round_rect(b.inset(0.5f, 0.5f), radius);
 
-        const el::color white = el::rgba(255, 255, 255, 255);
+        const el::color ink = mTheme.OnAccent();
         const float cy = b.top + b.height() * 0.5f;
         const float x = b.left + PadLeft();
-        mIcons.Draw(cnv, "ui-download", el::rect{x, cy - kIcon * 0.5f, x + kIcon, cy + kIcon * 0.5f}, white);
+        mIcons.Draw(cnv, "ui-download", el::rect{x, cy - kIcon * 0.5f, x + kIcon, cy + kIcon * 0.5f}, ink);
         const float textLeft = x + kIcon + kGap;
-        FillTrackedText(cnv, mLabel, LabelFont(), white, el::rect{textLeft, b.top, b.right, b.bottom}, HAlign::Left,
+        FillTrackedText(cnv, mLabel, LabelFont(), ink, el::rect{textLeft, b.top, b.right, b.bottom}, HAlign::Left,
                         kTracking);
     }
 

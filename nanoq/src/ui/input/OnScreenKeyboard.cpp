@@ -331,7 +331,7 @@ void OnScreenKeyboard::DrawKey(el::canvas& cnv, const PlacedKey& key, bool press
     const bool enter = kind == KeyKind::Enter;
     const bool shiftOn = kind == KeyKind::Shift && mShift != keyboard::Shift::Off;
     const auto fill = pressed || enter ? mTheme.Accent() : (IsChrome(kind) ? mTheme.Tertiary() : mTheme.Elevated());
-    const auto ink = pressed || enter ? mTheme.TextOnDark() : (shiftOn ? mTheme.Accent() : mTheme.Text());
+    const auto ink = pressed || enter ? mTheme.OnAccent() : (shiftOn ? mTheme.Accent() : mTheme.Text());
     const el::point centre{(box.left + box.right) * 0.5f, (box.top + box.bottom) * 0.5f};
     const auto label = [&](const std::string& text, float size) {
         FillText(cnv, text, Font(Weight::Regular).size(size), ink, box, HAlign::Centre);

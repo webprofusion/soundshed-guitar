@@ -36,7 +36,16 @@ class ClickCatcher final : public el::element
 
     bool click(const el::context&, el::mouse_button btn) override
     {
-        if (!btn.down && mOnClick)
+        if (btn.down)
+        {
+            mDown = true;
+            return true;
+        }
+
+        const bool wasDown = mDown;
+        mDown = false;
+
+        if (wasDown && !ReleasedAway(btn) && mOnClick)
         {
             mOnClick();
         }
@@ -52,6 +61,7 @@ class ClickCatcher final : public el::element
   private:
     std::function<void()> mOnClick;
     std::optional<el::rect> mPassThrough;
+    bool mDown = false;
 };
 
 /// A row of a drop-down (.preset-extra-action-item): 12 px text, a hover wash, a tick when chosen.
@@ -106,6 +116,7 @@ class MenuRow final : public Pressable
 
     void draw(const el::context& ctx) override
     {
+        NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds;
 

@@ -2,6 +2,9 @@ package com.soundshed.nanoq;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
@@ -55,6 +58,7 @@ public class NanoQActivity extends Activity
         System.loadLibrary("nanoq");
     }
 
+    private static native void nativeAttachClipboard(NanoQActivity activity);
     private static native long nativeCreate(String libraryPath, String resourceRoot,
                                             String profileDir, String homeDir, String statePath,
                                             float density);
@@ -101,6 +105,7 @@ public class NanoQActivity extends Activity
         String library = getApplicationInfo().nativeLibraryDir + "/libnanoq.so";
         // libnanoq.so is loaded from the APK (useLegacyPackaging = false), so there is no file at
         // nativeLibraryDir; the host reaches the plugin's entry point linked in, by name only.
+        nativeAttachClipboard(this);
         handle = nativeCreate(library, resources.getAbsolutePath(), profile.getAbsolutePath(),
                 getFilesDir().getAbsolutePath(),
                 new File(getFilesDir(), "plugin-state.bin").getAbsolutePath(),
@@ -185,6 +190,7 @@ public class NanoQActivity extends Activity
 
     @Override
     protected void onDestroy() {
+        nativeAttachClipboard(null);
         if (usbAudioPath != null) usbAudioPath.stop();
         if (handle != 0) {
             nativeDestroy(handle);
@@ -401,6 +407,21 @@ public class NanoQActivity extends Activity
             while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
         }
         ++files[0];
+    }
+
+    private String getClipboardText() {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm == null || !cm.hasPrimaryClip()) return "";
+        ClipData clip = cm.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) return "";
+        CharSequence seq = clip.getItemAt(0).coerceToText(this);
+        return seq != null ? seq.toString() : "";
+    }
+
+    private void setClipboardText(String text) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm == null) return;
+        cm.setPrimaryClip(ClipData.newPlainText("Soundshed", text != null ? text : ""));
     }
 
     private static void deleteTree(File file) {

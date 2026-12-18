@@ -922,24 +922,28 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
             return true;
         }
 
-        if (!wasDown || !r.includes(btn.pos))
+        if (!wasDown || ReleasedAway(btn))
         {
             return true;
         }
 
         if (mDownOnPower)
         {
-            if (onToggle)
+            if (CornerHit(PowerRect(r)).includes(btn.pos) && onToggle)
             {
                 onToggle();
             }
         }
         else if (mDownOnRemove)
         {
-            if (onRemove)
+            if (CornerHit(RemoveRect(r)).includes(btn.pos) && onRemove)
             {
                 onRemove();
             }
+        }
+        else if (!r.includes(btn.pos))
+        {
+            return true;
         }
         else if (btn.num_clicks >= 2 && onReplace)
         {

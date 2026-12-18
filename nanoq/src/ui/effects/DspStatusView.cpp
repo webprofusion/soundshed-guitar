@@ -446,7 +446,14 @@ void Shell::SetDspStatusItems(const std::shared_ptr<DspStatusView>& view, const 
     mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), weak = std::weak_ptr<DspStatusView>(view)] {
         if (const auto v = weak.lock(); v && alive.lock())
         {
-            FillDspStatus(v);
+            if (v == mOutputDspStatus)
+            {
+                OpenOutputStatus(v->popoverAnchor);
+            }
+            else
+            {
+                FillDspStatus(v);
+            }
         }
     });
 }
@@ -542,8 +549,13 @@ void Shell::OpenOutputStatus(el::rect anchor)
     const auto& readout = guitarfx::uiclient::OutputDspStatus();
     auto tiles = BuildDspStatus(readout, {}, {}, true);
 
-    // As wide as the tiles it shows once their figures arrive, and the +. It does not wrap them
-    // as the web UI's does, so it is not held to its 420 px.
+    if (mOutputDspStatus)
+    {
+        mOutputDspStatus->popoverAnchor = anchor;
+    }
+
+    // As wide as the tiles it shows once their figures arrive, and the +. If wider than the
+    // window, allow horizontal scrolling inside the popover so newly added tiles are never clipped.
     const auto shown = guitarfx::uiclient::ShownDspStatusItems(mState, readout);
     float row = 0.0f;
 
@@ -556,9 +568,15 @@ void Shell::OpenOutputStatus(el::rect anchor)
     }
 
     row += shown.size() < readout.available.size() ? kAddWidth : 0.0f;
-    const float width = std::min(std::max(row + 20.0f, 160.0f), ViewSize().x - 24.0f);
-    ShowPopover(Pad(10, 8, 10, 10, Col({FixedHeight(titleHeight, title), VGap(8), FixedHeight(kTileHeight, tiles)})),
-                anchor, width, 8.0f + titleHeight + 8.0f + kTileHeight + 10.0f);
+    const float maxWidth = std::max(160.0f, ViewSize().x - 24.0f);
+    const float naturalWidth = std::max(row + 20.0f, 160.0f);
+    const float width = std::min(naturalWidth, maxWidth);
+    const bool overflows = naturalWidth > maxWidth;
+    Ptr tileArea = overflows ? FixedHeight(kTileHeight + 10.0f, HScroll(FixedWidth(row, tiles)))
+                             : FixedHeight(kTileHeight, tiles);
+    const float areaHeight = overflows ? (kTileHeight + 10.0f) : kTileHeight;
+    ShowPopover(Pad(10, 8, 10, 10, Col({FixedHeight(titleHeight, title), VGap(8), tileArea})), anchor, width,
+                8.0f + titleHeight + 8.0f + areaHeight + 10.0f);
     mOnOverlayClosed = [this] { mOutputDspStatus.reset(); };
 }
 } // namespace nanoq::ui

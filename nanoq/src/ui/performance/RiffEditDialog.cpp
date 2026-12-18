@@ -51,9 +51,12 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
 
     auto present = std::make_shared<std::function<void()>>();
     auto presetScroll = std::make_shared<std::weak_ptr<el::port_base>>();
+    auto rebuilding = std::make_shared<bool>(false);
     std::weak_ptr<std::function<void()>> weakPresent = present;
-    *present = [this, draft, presetScroll, weakPresent] {
+    *present = [this, draft, presetScroll, rebuilding, weakPresent] {
+        *rebuilding = true;
         CloseOverlay();
+        *rebuilding = false;
 
         const int updatedSerial = mState.riffs.updatedSerial;
         auto lastExportSerial = std::make_shared<int>(mState.riffs.exportSerial);
@@ -239,7 +242,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
 
             chipRow.push_back(Stretch());
             return Col({FixedHeight(32, Row({PadXY(0, 1, std::move(boxPtr)), HGap(6), addBtn})), VGap(4),
-                        FixedHeight(26, Row(std::move(chipRow)))});
+                        FixedHeight(32, HScroll(Row(std::move(chipRow))))});
         };
 
         // ── Preset controls ──
@@ -297,18 +300,24 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
             return mState.demo.playing && !draft->takeId.empty() && mState.demo.previewId == draft->takeId;
         };
 
+        auto closePosted = std::make_shared<bool>(false);
         auto sync = [this, draft, favourite, usedCheck, presetValueText, presetActiveBtn, presetClearBtn, tempoText,
                      sigText, sigDenBtn, clickCheck, wave, startText, summaryText, endText, previewBtn, repeatCheck,
                      resetTrimBtn, exportHint, exportDiBtn, exportRenderedBtn, rateBtn, saveBtn, title, updatedSerial,
-                     lastExportSerial, lastAudioSerial, previewing] {
+                     closePosted, lastExportSerial, lastAudioSerial, previewing] {
             if (mState.riffs.updatedSerial != updatedSerial)
             {
-                mSession.View().post([this, alive = mAlive] {
-                    if (*alive)
-                    {
-                        CloseOverlay();
-                    }
-                });
+                if (!*closePosted)
+                {
+                    *closePosted = true;
+                    mSession.View().post([this, alive = mAlive] {
+                        if (*alive)
+                        {
+                            CloseOverlay();
+                        }
+                    });
+                }
+
                 return;
             }
 
@@ -750,8 +759,8 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
         mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Riffs, sync));
         mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Demo, sync));
 
-        mOnOverlayClosed = [this, previewing] {
-            if (previewing())
+        mOnOverlayClosed = [this, rebuilding, previewing] {
+            if (!*rebuilding && previewing())
             {
                 mSession.Commands().StopDemo();
             }

@@ -33,16 +33,16 @@ namespace
 struct BandKeys
 {
     const char* prefix;
-    const char* label;
+    const char* labelKey;
     const char* shape; // the shelf/bell switch, for the outer bands
 };
 
 const auto& ParametricBands()
 {
-    static const BandKeys kParametricBands[] = {{"low", Tr("common.low"), "lowShape"},
-                                                {"lowMid", Tr("common.lowMid"), nullptr},
-                                                {"highMid", Tr("common.highMid"), nullptr},
-                                                {"high", Tr("common.high"), "highShape"}};
+    static const BandKeys kParametricBands[] = {{"low", "common.low", "lowShape"},
+                                                {"lowMid", "common.lowMid", nullptr},
+                                                {"highMid", "common.highMid", nullptr},
+                                                {"high", "common.high", "highShape"}};
     return kParametricBands;
 }
 
@@ -181,7 +181,7 @@ void Shell::SyncEqPlot(EqPlotState& state)
             const auto* gain = FindParam(type, prefix + "Gain");
             const auto* q = FindParam(type, prefix + "Q");
             PlotBand band;
-            band.label = keys.label;
+            band.label = Tr(keys.labelKey);
             band.freq = ParamOr(params, freq, prefix + "Freq", 1000.0);
             band.gainDb = ParamOr(params, gain, prefix + "Gain", 0.0);
             band.q = ParamOr(params, q, prefix + "Q", 1.0);

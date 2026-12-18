@@ -458,7 +458,7 @@ void Shell::SyncLayoutEditor()
 
             if (reply.ok)
             {
-                st->savedDump = st->draft.dump();
+                st->savedDump = !st->savingDump.empty() ? std::exchange(st->savingDump, {}) : st->draft.dump();
                 st->inLibrary = true;
                 st->fromFactory = false;
                 st->savedLayoutId = reply.layoutId;
@@ -466,6 +466,7 @@ void Shell::SyncLayoutEditor()
             }
             else
             {
+                st->savingDump.clear();
                 ShowToast(Tr("layouts.layoutNotSaved2"),
                           reply.message.empty() ? Tr("layouts.theEngineCouldNotWrite") : reply.message, true);
             }
@@ -473,6 +474,7 @@ void Shell::SyncLayoutEditor()
         else if (UiSession::Now() > st->saveDeadline)
         {
             st->saveSerial = -1;
+            st->savingDump.clear();
             st->chromeDirty = true;
             ShowToast(Tr("layouts.layoutNotSaved2"), Tr("common.theEngineDidNotAnswer"), true);
         }

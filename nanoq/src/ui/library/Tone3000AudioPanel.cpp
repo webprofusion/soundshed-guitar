@@ -730,7 +730,7 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
             }
 
             // Another file: the last one's results, and any search still out for it, go.
-            ++st->requestSeq;
+            const auto seq = ++st->requestSeq;
             st->busy = false;
             st->similarTarget.reset();
             st->results.clear();
@@ -743,14 +743,14 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
                 notify();
             }
 
-            std::thread([weak, alive, post, notify, path]() {
+            std::thread([weak, alive, post, notify, path, seq]() {
                 std::string error;
                 auto loaded = t3::LoadAudioFileForTone2Vec(path, error);
 
-                post([weak, alive, notify, loaded = std::move(loaded), error = std::move(error)]() mutable {
+                post([weak, alive, notify, seq, loaded = std::move(loaded), error = std::move(error)]() mutable {
                     const auto cur = weak.lock();
 
-                    if (!alive.lock() || !cur)
+                    if (!alive.lock() || !cur || cur->requestSeq != seq)
                     {
                         return;
                     }

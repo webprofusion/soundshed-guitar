@@ -878,6 +878,7 @@ class Shell
     /// Passes a key on to the engine's keyboard mappings when it is mapped, or a key learn waits.
     bool RouteAutomationKey(const el::key_info& k);
     bool mMidiDialogOpen = false;
+    bool mMidiRebuildPosted = false;
     int mMidiDialogTab = 0; // Mappings, Keyboard, MIDI Log
     SlotPtr mMidiDialogBody;
     std::string mMenuLearnSlotId, mMenuLearnLabel; // the learn the right-click menu armed
@@ -942,6 +943,7 @@ class Shell
         guitarfx::uiclient::NodeAddress address; // where its loudness is measured; no scope: the output
         SlotPtr slot = MakeSlot();
         std::map<guitarfx::uiclient::DspStatusItem, std::weak_ptr<Text>> values;
+        el::rect popoverAnchor;
     };
 
     void FillDspStatus(const std::shared_ptr<DspStatusView>& view);
@@ -1384,6 +1386,7 @@ class Shell
     bool mPracticeFocusLoopName = false; // the edited loop's name takes the focus once built
     std::string mJamSignature;
     double mPracticeDeletedAt = 0.0; // when the loop shown in the undo banner was deleted
+    std::string mPracticeDeletedId;  // id of the deleted loop so a second delete resets the 10 s timer
 
     // ResourceBrowser.cpp: the model and IR chooser, as the web UI's resource browser
     void OpenResourceBrowser(const std::string& nodeId, const std::string& resourceType, int resourceIndex,
@@ -1724,6 +1727,7 @@ class Shell
     el::extent mLastSize{0.0f, 0.0f}; // the regions sized to the window are rebuilt when it changes
     bool mPlayStageShown = false;     // the full layout's page slot holds the chain and editor
     float mChainAreaHeight = 0.0f;    // the play stage's chain, as tall as its lines
+    std::weak_ptr<el::port_base> mChainHScroll, mChainVScroll;
     float mChainAreaLimit = 0.0f;     // how tall it may grow, once the bar under it is dragged
     float mChainDragStart = -1.0f;    // the chain's room when that drag began
     // Riff capture's settings, kept while the app runs (RiffDialogs.cpp).
@@ -1839,6 +1843,8 @@ class Shell
     std::weak_ptr<el::element> mChooserActiveCard, mChooserActiveFolder;
     bool mChooserOpen = false;
     std::string mLoadingPresetId;                        // the card clicked, dimmed until it is the one playing
+    std::weak_ptr<el::port_base> mChooserFolderScroll;   // kept across rebuilds
+    std::weak_ptr<el::port_base> mChooserListScroll;     // kept across rebuilds
     std::shared_ptr<el::basic_input_box> mFolderNameBox; // its New Folder Name, kept across rebuilds
     Ptr mFolderNameElement;
     std::string mPadsEditingId;                        // the setlist the pads' bank editor is open on

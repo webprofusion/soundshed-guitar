@@ -350,7 +350,9 @@ bool FocusInView(el::view& view, el::element& element);
 
 /// Asks for `area` (view coordinates, a Drawn area) to be redrawn on the next tick, for a control
 /// that changed where no context was at hand to redraw it (a value field closed by end_focus).
-void RepaintSoon(const std::optional<el::rect>& area);
-/// Redraws what RepaintSoon asked for. Each tick, on the UI thread.
+void RepaintSoon(const std::optional<el::rect>& area, el::view* view = nullptr);
+/// Redraws what RepaintSoon asked for on `view`. Each tick, on the UI thread.
 void FlushRepaints(el::view& view);
+/// Drops any queued repaints targeting `view` (called on Shell teardown).
+void ClearRepaints(el::view& view);
 } // namespace nanoq::ui

@@ -809,13 +809,14 @@ Ptr Shell::BuildTone3000Discover(float width)
             });
 
         std::shared_ptr<t3k::PillButton> fav;
+        const std::string favOn = "\xE2\x99\xA5 Favourited";
+        const std::string favOff = "\xE2\x99\xA1 Favourite";
 
         if (mSession.Tones().Tone3000SignedIn())
         {
             const auto* initialTone = SlideOf(*view.lock());
             const bool initialFav = initialTone != nullptr && mSession.Tones().IsTone3000Favorited(initialTone->id);
-            fav = std::make_shared<t3k::PillButton>(
-                mTheme, initialFav ? "\xE2\x99\xA5 Favourited" : "\xE2\x99\xA1 Favourite", t3k::PillLook::Glass, true);
+            fav = std::make_shared<t3k::PillButton>(mTheme, initialFav ? favOn : favOff, t3k::PillLook::Glass, true);
             fav->onClick = [this, view] {
                 const auto v = view.lock();
 
@@ -830,15 +831,14 @@ Ptr Shell::BuildTone3000Discover(float width)
                     const int slide = view.lock() ? view.lock()->hero : -1;
                     return (slide << 16) ^ mSession.Tones().Tone3000FavoritesVersion();
                 },
-                [this, view](t3k::PillButton& button, int) {
+                [this, view, favOn, favOff](t3k::PillButton& button, int) {
                     const auto v = view.lock();
 
                     if (const auto* tone = v ? SlideOf(*v) : nullptr)
                     {
                         const bool favorited = mSession.Tones().IsTone3000Favorited(tone->id);
                         const bool pending = mSession.Tones().IsTone3000FavoritePending(tone->id);
-                        button.Label(favorited ? "\xE2\x99\xA5 Favourited" : "\xE2\x99\xA1 Favourite")
-                            .Disabled(pending);
+                        button.Label(favorited ? favOn : favOff).Disabled(pending);
                         const std::string tip = favorited ? Tr("tone3000.removeFromTone3000Favourites")
                                                           : Tr("tone3000.addToTone3000Favourites");
                         button.Tooltip(tip);
@@ -889,13 +889,26 @@ Ptr Shell::BuildTone3000Discover(float width)
         });
 
         const float actionsTop = layout.ActionsTop(heroHeight);
+        const auto pillMaxW = [](float base, std::initializer_list<std::string> labels) {
+            float w = base;
+
+            for (const auto& text : labels)
+            {
+                w = std::max(w, MeasureTextWidth(text, t3k::PillButton::LabelFont()) + 40.0f);
+            }
+
+            return w;
+        };
+        const float importW =
+            pillMaxW(import->Width(), {Tr("common.import2"), Tr("common.reImport"), Tr("common.importing")});
         std::vector<Ptr> actionRow{HGap(layout.padX), FixedWidth(details->Width(), details), HGap(10),
-                                   FixedWidth(import->Width(), import)};
+                                   FixedWidth(importW, import)};
 
         if (fav)
         {
+            const float favW = pillMaxW(fav->Width(), {favOn, favOff});
             actionRow.push_back(HGap(10));
-            actionRow.push_back(FixedWidth(fav->Width(), fav));
+            actionRow.push_back(FixedWidth(favW, fav));
         }
 
         actionRow.push_back(std::make_shared<NoHit>());
@@ -1165,7 +1178,7 @@ Ptr Shell::BuildTone3000Discover(float width)
                         FillText(cnv, std::string(kDown) + " " + FormatCompactCount(user.downloads), statFont,
                                  mTheme.TextMuted(), el::rect{r.left, y, r.right, y + 13.0f}, HAlign::Centre);
                     });
-                const auto bio = user.bio.substr(0, 200);
+                const auto bio = TruncateUtf8(user.bio, 200);
                 card->Tooltip(bio.empty() ? Tr("common.tonesBy", {{"label", label}}) : bio);
                 card->onClick = [this, username = user.username, label] { BrowseTone3000Creator(username, label); };
 

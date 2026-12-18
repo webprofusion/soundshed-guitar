@@ -365,7 +365,7 @@ class ParamKnob : public el::element, public Drawn, public Focusable
     // Focus while a value is typed into it, even from a pointer's double click.
     bool wants_focus() const override
     {
-        return FocusWanted(true) || mEdit.Active();
+        return !mDimmed && (FocusWanted(true) || mEdit.Active());
     }
 
     void begin_focus(focus_request) override
@@ -453,7 +453,7 @@ class ParamKnob : public el::element, public Drawn, public Focusable
         if (dimmed != mDimmed)
         {
             mDimmed = dimmed;
-            RepaintSoon(DrawnArea());
+            RepaintSoon(DrawnArea(), DrawnView());
         }
 
         return *this;
@@ -727,12 +727,13 @@ class Toast : public el::element
     void draw(const el::context& ctx) override;
 
   private:
-    /// The detail, wrapped to at most three lines (at spaces, or in a path at its separators).
-    [[nodiscard]] const std::vector<std::string>& DetailLines() const;
+    /// The detail, wrapped to at most three lines (at spaces, newlines, or in a path at its separators).
+    [[nodiscard]] const std::vector<std::string>& DetailLines(float toastWidth = 480.0f) const;
 
     const Theme& mTheme;
     std::string mTitle, mDetail;
     bool mError;
+    mutable float mDetailWidth = 0.0f;
     mutable std::optional<std::vector<std::string>> mDetailLines;
 };
 

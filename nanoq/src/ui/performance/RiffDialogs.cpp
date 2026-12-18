@@ -57,7 +57,11 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     CloseOverlay();
     auto& commands = mSession.Commands();
 
-    if (mRiffTempo <= 0.0)
+    if (mState.riffs.capture.tempoBpm > 0.0)
+    {
+        mRiffTempo = mState.riffs.capture.tempoBpm;
+    }
+    else if (mRiffTempo <= 0.0)
     {
         mRiffTempo = mState.metronome.bpm;
     }
@@ -156,21 +160,27 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         return mState.demo.playing && !c.takeId.empty() && mState.demo.previewId == c.takeId;
     };
 
+    auto closePosted = std::make_shared<bool>(false);
     auto sync = [this, tempo, countIn, click, record, status, wave, startText, endText, preview, repeatButton, crop,
                  favourite, favouriteOn, storePreset, storePresetOn, save, title, marks, markedSerial, repeat,
-                 savedSerial, sampleRate, previewing] {
+                 savedSerial, closePosted, sampleRate, previewing] {
         const auto& riffs = mState.riffs;
         const auto& c = riffs.capture;
 
-        // Saved: the toast says so, and the dialog is done.
+        // Saved: the toast says so, and the dialog is done (guard one-shot close).
         if (riffs.savedSerial != savedSerial)
         {
-            mSession.View().post([this, alive = mAlive] {
-                if (*alive)
-                {
-                    CloseOverlay();
-                }
-            });
+            if (!*closePosted)
+            {
+                *closePosted = true;
+                mSession.View().post([this, alive = mAlive] {
+                    if (*alive)
+                    {
+                        CloseOverlay();
+                    }
+                });
+            }
+
             return;
         }
 
@@ -711,7 +721,11 @@ void Shell::ImportRiffAudio()
     // The web imports a file dropped on the page into the current take (importRiffWav), then asks
     // to save it; here the host's file browser picks it, and once the engine has made it the
     // pending take New Riff opens on it to trim and save (the Topic::Riffs feed, Shell.cpp).
-    if (mRiffTempo <= 0.0)
+    if (mState.riffs.capture.tempoBpm > 0.0)
+    {
+        mRiffTempo = mState.riffs.capture.tempoBpm;
+    }
+    else if (mRiffTempo <= 0.0)
     {
         mRiffTempo = mState.metronome.bpm;
     }
