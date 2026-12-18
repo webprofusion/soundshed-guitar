@@ -364,6 +364,7 @@ void Shell::BrowseTone3000(int page, bool refresh)
     const int sequence = ++b.sequence;
     b.started = true;
     b.page = std::max(1, page);
+    b.resultsScroll.reset(); // other results, from their top
     b.error.clear();
     b.waitingForKey = false;
     ++b.version;
@@ -1394,7 +1395,8 @@ Ptr Shell::BuildTonesTone3000()
     }
 
     results.push_back(VGap(8));
-    Ptr resultsView = VScroll(Pad(0, 0, 14, 0, Col(results)));
+    // A Preview, an Install, a heart or a finished import rebuilds the page where it was.
+    Ptr resultsView = AnchoredVScroll(Pad(0, 0, 14, 0, Col(results)), b.resultsScroll);
 
     if (sideCategories)
     {

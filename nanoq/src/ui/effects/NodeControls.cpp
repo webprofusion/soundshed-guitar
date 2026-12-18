@@ -222,6 +222,8 @@ struct IrListState
 {
     int sourceSlot = 0;
     std::string query;
+    // Where the list was scrolled to: A/B on a lower row, or a slot's prev/next, rebuilds it.
+    std::weak_ptr<el::port_base> scroll;
 };
 
 std::map<std::string, IrListState>& IrListStates()
@@ -1024,6 +1026,7 @@ Ptr Shell::BuildIrList(const guitarfx::GraphNode& node)
             slot == source);
         tab->onClick = [this, nodeId, slot] {
             IrListStates()[nodeId].sourceSlot = slot;
+            IrListStates()[nodeId].scroll.reset(); // another slot's list, from its top
             mEffectSignature.clear();
             Mark(kPage);
         };
@@ -1136,7 +1139,7 @@ Ptr Shell::BuildIrList(const guitarfx::GraphNode& node)
                 message(Tr("effects.showingOfFilterToNarrow", {{"shown", kIrListMaxRows}, {"count", shown}})));
         }
 
-        Fill(*slot, VScroll(Col(rows)));
+        Fill(*slot, KeptVScroll(Col(rows), IrListStates()[nodeId].scroll));
 
         if (relayout)
         {
@@ -1149,7 +1152,9 @@ Ptr Shell::BuildIrList(const guitarfx::GraphNode& node)
     auto [filterElement, filterBox] = el::input_box(Tr("common.filter"), Font(Weight::Regular).size(11.0f), 1.0f);
     filterBox->set_text(listState.query);
     filterBox->on_text = [nodeId, fillRows](std::string_view text) {
-        IrListStates()[nodeId].query = std::string(text);
+        auto& state = IrListStates()[nodeId];
+        state.query = std::string(text);
+        state.scroll.reset(); // a new filter starts at the top
         fillRows(true);
     };
     auto filter = Over(PadXY(8, 0, Middle(el::share(std::move(filterElement)))),

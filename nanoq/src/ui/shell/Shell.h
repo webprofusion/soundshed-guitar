@@ -854,6 +854,8 @@ class Shell
     std::optional<guitarfx::uiclient::tones::PackDetail> mPackDetail; // the pack view last shown,
     Ptr mPackDetailOverlay;                                           // its overlay while open,
     std::string mPackDetailSignature;                                 // and what it showed
+    std::weak_ptr<ScrollAnchor> mPackDetailScroll;                    // its list, kept across a redraw
+    std::string mPackDetailScrollId;                                  // for this pack
     std::optional<guitarfx::uiclient::tones::Tone> mTonesShared;      // the tone a link opened the page on
     // Automation.cpp: MIDI and automation, as the web UI's midiLearnMenu.ts and automationPanel.ts.
     /// A control's right-click MIDI Learn menu, for the address it drives.
@@ -1773,6 +1775,9 @@ class Shell
     Ptr mTonesSearchElement;
     int mToneListener = 0;
     std::string mTonesSignature;
+    // Where Community's list is scrolled: kept across a rebuild (a heart, Load More), reset for a
+    // new list.
+    std::weak_ptr<ScrollAnchor> mTonesScroll;
     TonesSection mTonesSection = TonesSection::Community;
 
     // Your Presets: where it is looking, its own, so browsing here does not move the chooser.
@@ -1781,6 +1786,8 @@ class Shell
     std::shared_ptr<el::basic_input_box> mLocalSearchBox;
     Ptr mLocalSearchElement;
     SlotPtr mLocalGridSlot, mLocalSummarySlot;
+    std::weak_ptr<ScrollAnchor> mLocalScroll; // Your Presets' grid, kept while it shows the same list
+    std::string mLocalScrollKey;
     float mLocalGridWidth = 0.0f;
 
     // Tone 3000: what the browser shows, and the hour's results (TonesTone3000.cpp).

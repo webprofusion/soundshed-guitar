@@ -431,7 +431,15 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
         list.push_back(FixedHeight(30, none));
     }
 
-    auto body = Col({FixedHeight(110, hero), VGap(10), Col(rows), VScroll(Pad(0, 0, 10, 0, Col(list)))});
+    // Preview and Install redraw the dialog: its list stays where it was.
+    if (mPackDetailScrollId != pack.id)
+    {
+        mPackDetailScroll.reset();
+        mPackDetailScrollId = pack.id;
+    }
+
+    auto body = Col({FixedHeight(110, hero), VGap(10), Col(rows),
+                     AnchoredVScroll(Pad(0, 0, 10, 0, Col(list)), mPackDetailScroll)});
     mPackDetail = detail;
     mPackDetailSignature =
         TonePreviewSignature() + "|" + mAppliedTheme + "|" + std::to_string(static_cast<int>(ViewSize().x / 40.0f));

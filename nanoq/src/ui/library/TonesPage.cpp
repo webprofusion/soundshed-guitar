@@ -139,6 +139,7 @@ void Shell::LoadTones(bool more)
     if (!more)
     {
         mTonesPage = 1;
+        mTonesScroll.reset(); // a new list starts at its top; Load More stays where it was
     }
 
     const auto failed = [this, generation](const tones::Response& response) {
@@ -803,8 +804,8 @@ Ptr Shell::BuildTonesCommunity()
     }
 
     body.push_back(VGap(16));
-    auto content =
-        VScroll(Pad(mWide ? 14.0f : metrics::kPagePad, mWide ? 12.0f : metrics::kPagePadTop, 14, 0, Col(body)));
+    auto content = AnchoredVScroll(
+        Pad(mWide ? 14.0f : metrics::kPagePad, mWide ? 12.0f : metrics::kPagePadTop, 14, 0, Col(body)), mTonesScroll);
     return WithSectionNav(std::move(nav), content);
 }
 

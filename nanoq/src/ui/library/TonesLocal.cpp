@@ -846,7 +846,17 @@ Ptr Shell::BuildTonesLocal()
 
     flushRow();
 
-    auto grid = VScroll(Pad(0, 1, 4, 16, mLocalGridSlot));
+    // A heart, a rating or a load rebuilds the page where it was; another folder, tag or sort
+    // starts at the top.
+    if (auto key = mLocalFolder + "|" + mLocalTag + "|" + (mLocalByRating ? "r" : "n") + "|" +
+                   std::string(PresetSourceFilterValue(ActivePresetSourceFilter(mState)));
+        key != mLocalScrollKey)
+    {
+        mLocalScroll.reset();
+        mLocalScrollKey = std::move(key);
+    }
+
+    auto grid = AnchoredVScroll(Pad(0, 1, 4, 16, mLocalGridSlot), mLocalScroll);
     const float top = mWide ? 12.0f : metrics::kPagePadTop;
     Ptr body = grid;
 

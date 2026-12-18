@@ -79,6 +79,7 @@ struct Shell::Tone3000Browse
     bool waitingForKey = false; // the last search stopped at "Add a Tone3000 API key"
     std::string error;
     std::vector<t3::Tone> tones;
+    std::weak_ptr<ScrollAnchor> resultsScroll; // kept across a rebuild; each search starts at the top
     std::optional<std::chrono::system_clock::time_point> fetchedAt; // of the results on screen
     int sequence = 0;                                               // an older search's answer is dropped
     int version = 0;                                                // bumped by every change it shows
