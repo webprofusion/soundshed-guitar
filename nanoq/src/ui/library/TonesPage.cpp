@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <ctime>
+#include <utility>
 
 namespace nanoq::ui
 {
@@ -216,11 +217,19 @@ void Shell::LoadTones(bool more)
         break;
     }
     case TonesTab::Packs: {
-        const int page = std::max(1, mTonesPage);
-        service.Get(tones::PacksPath(page), [this, generation, failed](const tones::Response& response) {
+        // The page shown changes when the step's packs arrive: a failed Next stays on the page
+        // whose packs are on screen.
+        const int page = std::max(1, mTonesPage + (more ? std::exchange(mTonesPackStep, 0) : 0));
+        service.Get(tones::PacksPath(page), [this, generation, page, failed](const tones::Response& response) {
             if (failed(response) || generation != mTonesGeneration)
             {
                 return;
+            }
+
+            if (page != mTonesPage)
+            {
+                mTonesPage = page;
+                mTonesScroll.reset(); // another page, from its top
             }
 
             mTonePacks = tones::ParsePacks(response.data);
@@ -671,7 +680,7 @@ Ptr Shell::BuildTonesCommunity()
             auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
             b->Size(80, 28).Label(label, 11.0f).Disabled(!enabled);
             b->onClick = [this, delta] {
-                mTonesPage = std::max(1, mTonesPage + delta);
+                mTonesPackStep = delta;
                 LoadTones(true);
                 Mark(kPage);
             };

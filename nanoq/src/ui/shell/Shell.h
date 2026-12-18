@@ -1758,6 +1758,7 @@ class Shell
     TonesTab mTonesTab = TonesTab::Presets;
     std::string mTonesQuery, mTonesTag;
     int mTonesPage = 1;
+    int mTonesPackStep = 0;  // Packs' Previous (-1) or Next (1), until that page arrives
     bool mTonesMore = false; // another page of presets to load, or of packs to step to
     bool mTonesLoading = false;
     bool mTonesLoaded = false; // the open tab has been asked for since it was opened
