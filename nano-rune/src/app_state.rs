@@ -1745,13 +1745,13 @@ impl AppState {
         self.input_levelling_flyout_open = false;
         self.input_levelling_modal_open = false;
         if was_il_modal {
-            self.proto.send("stopInputLevellingTraining", serde_json::json!({}));
+            self.after_input_levelling_modal_closed();
         }
         self.input_mode_flyout_open = false;
         self.gate_settings_flyout_open = false;
         self.output_status_flyout_open = false;
         if was_out_status {
-            self.proto.stop_loudness_watch(1);
+            self.after_output_status_closed();
         }
         self.bpm_popover_open = false;
         self.demo_clip_menu_open = false;
@@ -1759,27 +1759,14 @@ impl AppState {
         self.metronome_modal_open = false;
         self.midi_modal_open = false;
         if was_midi {
-            self.proto.send("setMidiLogEnabled", serde_json::json!({ "enabled": false }));
-            self.proto.send("cancelMidiLearn", serde_json::json!({}));
-            self.proto.send("armKeyLearn", serde_json::json!({ "slotId": "" }));
-            self.client.ext.automation.midi_learn_slot_id.clear();
-            self.client.ext.automation.key_learn_slot_id.clear();
+            self.after_midi_modal_closed();
         }
         if was_tuner {
-            self.client.ext.tuner.intonation.reset_readings();
-            self.client.ext.tuner_cent_history.clear();
-            self.proto.tuner_action("stop", serde_json::json!({}));
+            self.after_tuner_modal_closed();
         }
         self.jam_riff_capture_open = false;
         if was_riff_modal {
-            if self.client.ext.riffs.capture.active || self.client.ext.riffs.capture.armed {
-                self.proto.stop_riff_capture();
-            }
-            if !self.client.ext.riffs.playing_take_id.is_empty() || self.client.demo_playing {
-                self.proto.send("stopDemoAudio", serde_json::json!({}));
-                self.client.ext.riffs.playing_take_id.clear();
-            }
-            self.jam_riff_edit_id = None;
+            self.after_riff_capture_closed();
         }
         self.effect_presets_menu_open = false;
         self.effect_picker = None;
@@ -1800,6 +1787,126 @@ impl AppState {
         self.client.ext.community_pack_detail = None;
         self.client.ext.community_item_detail = None;
         self.client.ext.community_item_detail_data = crate::model_ext::CommunityItemDetailData::default();
+    }
+
+    fn after_input_levelling_modal_closed(&mut self) {
+        self.proto.send("stopInputLevellingTraining", serde_json::json!({}));
+    }
+
+    fn after_output_status_closed(&mut self) {
+        self.proto.stop_loudness_watch(1);
+    }
+
+    fn after_midi_modal_closed(&mut self) {
+        self.proto.send("setMidiLogEnabled", serde_json::json!({ "enabled": false }));
+        self.proto.send("cancelMidiLearn", serde_json::json!({}));
+        self.proto.send("armKeyLearn", serde_json::json!({ "slotId": "" }));
+        self.client.ext.automation.midi_learn_slot_id.clear();
+        self.client.ext.automation.key_learn_slot_id.clear();
+    }
+
+    fn after_tuner_modal_closed(&mut self) {
+        self.client.ext.tuner.intonation.reset_readings();
+        self.client.ext.tuner_cent_history.clear();
+        self.proto.tuner_action("stop", serde_json::json!({}));
+    }
+
+    fn after_riff_capture_closed(&mut self) {
+        if self.client.ext.riffs.capture.active || self.client.ext.riffs.capture.armed {
+            self.proto.stop_riff_capture();
+        }
+        if !self.client.ext.riffs.playing_take_id.is_empty() || self.client.demo_playing {
+            self.proto.send("stopDemoAudio", serde_json::json!({}));
+            self.client.ext.riffs.playing_take_id.clear();
+        }
+        self.jam_riff_edit_id = None;
+    }
+
+    /// Closes the topmost open popover, menu or modal, as Escape does: the last that `ui::shell`
+    /// draws, so a menu opened from a modal closes and leaves the modal. False when none is open.
+    pub fn close_top_layer(&mut self) -> bool {
+        macro_rules! close {
+            ($open:expr, $shut:expr) => {
+                if $open {
+                    $shut;
+                    return true;
+                }
+            };
+        }
+        close!(self.audio_dropdown_open.is_some(), self.audio_dropdown_open = None);
+        close!(self.dropdown.is_some(), self.dropdown = None);
+        close!(self.sg_setup_open, self.sg_setup_open = false);
+        close!(self.confirm_modal.is_some(), self.confirm_modal = None);
+        close!(self.command_palette_open, self.command_palette_open = false);
+        close!(self.wasm_designer_open, self.wasm_designer_open = false);
+        close!(self.layout_designer_open, self.layout_designer_open = false);
+        close!(self.composite_editor_open, self.composite_editor_open = false);
+        close!(self.blend_editor_open, self.blend_editor_open = false);
+        close!(self.practice_eq_modal_open, self.practice_eq_modal_open = false);
+        close!(self.client.ext.community_item_detail.is_some(), {
+            self.client.ext.community_item_detail = None;
+            self.client.ext.community_item_detail_data = crate::model_ext::CommunityItemDetailData::default();
+        });
+        close!(self.client.ext.community_pack_detail.is_some(), self.client.ext.community_pack_detail = None);
+        close!(self.ts_publish_modal_open, self.ts_publish_modal_open = false);
+        close!(self.ts_auth_modal_open, self.ts_auth_modal_open = false);
+        close!(self.update_modal_open, self.update_modal_open = false);
+        close!(self.pending_preset_action.is_some(), self.pending_preset_action = None);
+        close!(self.layout_picker_open, self.layout_picker_open = false);
+        close!(self.midi_learn_menu.is_some(), self.midi_learn_menu = None);
+        close!(self.context_menu.is_some(), self.context_menu = None);
+        close!(self.enum_menu.is_some(), self.enum_menu = None);
+        close!(self.effect_presets_menu_open, self.effect_presets_menu_open = false);
+        close!(self.resource_picker.is_some(), {
+            self.resource_picker = None;
+            self.resource_picker_for_cab_match = false;
+        });
+        close!(self.effect_picker.is_some(), self.effect_picker = None);
+        close!(self.jam_riff_capture_open, {
+            self.jam_riff_capture_open = false;
+            self.after_riff_capture_closed();
+        });
+        close!(self.midi_modal_open, {
+            self.midi_modal_open = false;
+            self.midi_add_target_open = false;
+            self.after_midi_modal_closed();
+        });
+        close!(self.metronome_modal_open, {
+            self.metronome_modal_open = false;
+            self.metronome_bpm_editing = false;
+        });
+        close!(self.tuner_modal_open, {
+            self.tuner_modal_open = false;
+            self.tuner_ref_editing = false;
+            self.after_tuner_modal_closed();
+        });
+        close!(self.global_eq_open, self.global_eq_open = false);
+        close!(self.options_sheet_open, self.options_sheet_open = false);
+        close!(self.controls_sheet_open, self.controls_sheet_open = false);
+        close!(self.theme_flyout_open, self.theme_flyout_open = false);
+        close!(self.demo_clip_menu_open, self.demo_clip_menu_open = false);
+        close!(self.bpm_popover_open, self.bpm_popover_open = false);
+        close!(self.output_status_flyout_open, {
+            self.output_status_flyout_open = false;
+            self.after_output_status_closed();
+        });
+        close!(self.gate_settings_flyout_open, self.gate_settings_flyout_open = false);
+        close!(self.input_levelling_modal_open, {
+            self.input_levelling_modal_open = false;
+            self.after_input_levelling_modal_closed();
+        });
+        close!(self.input_levelling_flyout_open, self.input_levelling_flyout_open = false);
+        close!(self.input_mode_flyout_open, self.input_mode_flyout_open = false);
+        close!(self.preset_details_id.is_some(), self.preset_details_id = None);
+        close!(self.save_preset_modal_open, {
+            self.save_preset_modal_open = false;
+            self.after_save_action = None;
+            self.save_preset_folder_open = false;
+        });
+        close!(self.preset_extra_menu_open, self.preset_extra_menu_open = false);
+        close!(self.new_preset_menu_open, self.new_preset_menu_open = false);
+        close!(self.preset_chooser_open, self.preset_chooser_open = false);
+        false
     }
 
     pub fn open_preset_details(&mut self, preset_id: &str) {

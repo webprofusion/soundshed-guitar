@@ -312,30 +312,8 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 s.dismiss_other_input_hint();
                 return true;
             }
-            let any_open = s.is_heavy_modal_open()
-                || s.theme_flyout_open
-                || s.new_preset_menu_open
-                || s.preset_extra_menu_open
-                || s.effect_presets_menu_open
-                || s.jam_riff_capture_open
-                || s.input_mode_flyout_open
-                || s.input_levelling_flyout_open
-                || s.gate_settings_flyout_open
-                || s.output_status_flyout_open
-                || s.bpm_popover_open
-                || s.demo_clip_menu_open
-                || s.tuner_modal_open
-                || s.global_eq_open
-                || s.controls_sheet_open
-                || s.options_sheet_open
-                || s.context_menu.is_some()
-                || s.enum_menu.is_some()
-                || s.midi_learn_menu.is_some()
-                || s.audio_dropdown_open.is_some()
-                || s.dropdown.is_some()
-                || s.sg_setup_open;
-            if any_open {
-                s.close_all_popovers();
+            // One layer at a time: a menu opened from a modal closes, leaving the modal.
+            if s.close_top_layer() {
                 return true;
             }
             if s.page == model::Page::Tones && s.tones_tab == 2 && s.client.ext.t3k_selected_tone.is_some() {
@@ -659,6 +637,20 @@ mod key_tests {
         s.metronome_modal_open = false;
         s.client.ext.environment.standalone = true;
         assert!(takes_key(&s, &space));
+    }
+
+    #[test]
+    fn escape_closes_the_top_layer_only() {
+        let mut s = AppState::for_tests();
+        s.preset_chooser_open = true;
+        s.effect_presets_menu_open = true;
+        s.bpm_popover_open = true;
+        assert!(s.close_top_layer());
+        assert!(!s.effect_presets_menu_open && s.bpm_popover_open && s.preset_chooser_open);
+        assert!(s.close_top_layer());
+        assert!(!s.bpm_popover_open && s.preset_chooser_open);
+        assert!(s.close_top_layer());
+        assert!(!s.close_top_layer());
     }
 
     #[test]
