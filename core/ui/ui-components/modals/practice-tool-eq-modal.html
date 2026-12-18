@@ -3,9 +3,9 @@
      component (ts/eqPanel.ts). Only the state behind it differs: this one runs
      on the Practice Tool's own audio stream and never touches the guitar. -->
 <div id="practice-tool-eq-modal" class="modal eq-modal" style="display: none;">
-      <div class="eq-modal-content">
+      <div class="eq-modal-content" role="dialog" aria-modal="true" aria-labelledby="practice-tool-eq-modal-title">
         <div class="eq-modal-header">
-          <span class="eq-modal-title">{{common.backingTrackEq}}</span>
+          <span id="practice-tool-eq-modal-title" class="eq-modal-title">{{common.backingTrackEq}}</span>
           <div class="eq-modal-controls">
             <label class="toggle-switch eq-modal-toggle">
               <input type="checkbox" id="practice-tool-eq-enabled" />

@@ -1,7 +1,7 @@
 <div id="tuner-modal" class="modal tuner-modal" style="display: none;">
-      <div class="tuner-content">
+      <div class="tuner-content" role="dialog" aria-modal="true" aria-labelledby="tuner-modal-title">
         <div class="tuner-header">
-          <span class="tuner-title">{{common.tuner}}</span>
+          <span id="tuner-modal-title" class="tuner-title">{{common.tuner}}</span>
           <div class="tuner-header-controls">
             <button class="tuner-intonation-btn" id="tuner-intonation-btn" aria-pressed="false"
               title="{{tuner.checkIntonationSetAnOpen}}">{{common.intonation}}</button>

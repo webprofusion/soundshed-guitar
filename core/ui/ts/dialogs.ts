@@ -26,6 +26,8 @@ let dialogTextarea: HTMLTextAreaElement | null = null;
 let activeField: HTMLInputElement | HTMLTextAreaElement | null = null;
 let activeResolve: ((value: boolean) => void) | null = null;
 let activeMode: DialogMode = "alert";
+/** What had the keyboard before the dialog opened, given it back when the dialog closes. */
+let focusBeforeDialog: HTMLElement | null = null;
 
 function resetDialogState(): void {
   if (dialogOkButton) {
@@ -51,6 +53,12 @@ function closeDialog(result: boolean): void {
   }
 
   activeResolve = null;
+  const previous = focusBeforeDialog;
+  focusBeforeDialog = null;
+  // Back to the control the user was on, unless the answer has already moved focus elsewhere.
+  if (previous?.isConnected && (!document.activeElement || document.activeElement === document.body || dialogModal.contains(document.activeElement))) {
+    previous.focus({ preventScroll: true });
+  }
 }
 
 function openDialog(options: DialogOptions): Promise<boolean> {
@@ -62,6 +70,9 @@ function openDialog(options: DialogOptions): Promise<boolean> {
   if (activeResolve) {
     activeResolve(false);
     activeResolve = null;
+  } else {
+    const focused = document.activeElement;
+    focusBeforeDialog = focused instanceof HTMLElement && focused !== document.body ? focused : null;
   }
 
   activeMode = options.mode;
@@ -85,6 +96,10 @@ function openDialog(options: DialogOptions): Promise<boolean> {
     // Focused while still inside the press that opened the prompt, so iOS raises its keyboard.
     activeField.focus();
     activeField.select();
+  } else {
+    // The keyboard goes to the dialog, not the page behind it: an alert's OK, and a confirm's
+    // Cancel, so a stray Enter never confirms a delete or a discard.
+    (options.mode === "confirm" ? dialogCancelButton : dialogOkButton).focus({ preventScroll: true });
   }
 
   return new Promise<boolean>((resolve) => {
@@ -177,6 +192,27 @@ export function initializeDialogModals(): void {
   dialogModal.addEventListener("mousedown", (event) => {
     if (event.target === dialogModal) {
       closeDialog(activeMode === "alert");
+    }
+  });
+
+  // Tab cycles through the dialog's own controls while it is open.
+  dialogModal.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || !dialogModal) {
+      return;
+    }
+    const controls = Array.from(dialogModal.querySelectorAll<HTMLElement>("button, input, textarea"))
+      .filter((control) => control.style.display !== "none" && !(control as HTMLButtonElement).disabled);
+    if (controls.length === 0) {
+      return;
+    }
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
     }
   });
 

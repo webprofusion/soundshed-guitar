@@ -1,7 +1,7 @@
 <div id="user-input-calibration-modal" class="modal input-calibration-modal" style="display: none;">
-      <div class="modal-content input-calibration-content">
+      <div class="modal-content input-calibration-content" role="dialog" aria-modal="true" aria-labelledby="user-input-calibration-modal-title">
         <div class="modal-header">
-          <h3>{{audio.inputLevelTraining}}</h3>
+          <h3 id="user-input-calibration-modal-title">{{audio.inputLevelTraining}}</h3>
           <button class="modal-close" id="user-input-calibration-close" title="{{common.close}}">×</button>
         </div>
         <div class="modal-body input-calibration-body">

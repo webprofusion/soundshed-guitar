@@ -3,7 +3,7 @@
  * answers with null on iOS and macOS.
  */
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { initializeDialogModals, isDialogOpen, showConfirm, showPrompt } from "../ts/dialogs";
+import { initializeDialogModals, isDialogOpen, showAlert, showConfirm, showPrompt } from "../ts/dialogs";
 import { readPagePart } from "./pageParts";
 
 const markup = readPagePart("modals/dialog-modal.html");
@@ -98,5 +98,35 @@ describe("showPrompt", () => {
     expect(window.prompt("Name", "x")).toBeNull();
     expect(byId("dialog-message").textContent).toContain("showPrompt()");
     byId<HTMLButtonElement>("dialog-ok").click();
+  });
+});
+
+describe("keyboard focus", () => {
+  it("puts a confirm's focus on Cancel, an alert's on OK, and gives it back on close", async () => {
+    const opener = document.createElement("button");
+    document.body.appendChild(opener);
+    opener.focus();
+
+    const confirmed = showConfirm("Delete it?");
+    expect(document.activeElement).toBe(byId("dialog-cancel"));
+    byId<HTMLButtonElement>("dialog-cancel").click();
+    await expect(confirmed).resolves.toBe(false);
+    expect(document.activeElement).toBe(opener);
+
+    const alerted = showAlert("Done");
+    expect(document.activeElement).toBe(byId("dialog-ok"));
+    byId<HTMLButtonElement>("dialog-ok").click();
+    await alerted;
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it("keeps Tab inside the dialog", () => {
+    void showConfirm("Discard?");
+    const ok = byId<HTMLButtonElement>("dialog-ok");
+    ok.focus();
+    byId("dialog-modal").dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    // From the last control Tab wraps to the first, the ×.
+    expect(document.activeElement).toBe(byId("dialog-close"));
   });
 });

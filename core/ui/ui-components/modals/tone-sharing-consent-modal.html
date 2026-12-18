@@ -1,7 +1,7 @@
 <div id="tone-sharing-consent-modal" class="modal" style="display: none;">
-      <div class="modal-content tone-sharing-signin-modal-content">
+      <div class="modal-content tone-sharing-signin-modal-content" role="dialog" aria-modal="true" aria-labelledby="tone-sharing-consent-modal-title">
         <div class="modal-header">
-          <h3>{{app.sharePresetTerms}}</h3>
+          <h3 id="tone-sharing-consent-modal-title">{{app.sharePresetTerms}}</h3>
           <button id="tone-sharing-consent-close" class="modal-close" type="button">×</button>
         </div>
         <div class="modal-body">
