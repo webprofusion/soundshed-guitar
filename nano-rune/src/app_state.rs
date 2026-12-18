@@ -1442,6 +1442,7 @@ impl AppState {
 
         if let Some((nid, rtype, rid, ridx)) = self.client.ext.completed_resource_assign.take() {
             if self.resource_picker_for_cab_match {
+                self.client.ext.simple_cab_match_preset_id = self.client.active_preset_id.clone();
                 self.proto.match_simple_cab_to_ir(&rid);
                 self.resource_picker_for_cab_match = false;
             } else {
@@ -2104,6 +2105,7 @@ impl AppState {
             self.client.ext.inspected_preset = Some(active.clone());
         } else {
             self.client.ext.inspected_preset = None;
+            self.client.ext.inspected_preset_errors.remove(preset_id);
             self.proto.get_preset_by_id(preset_id);
         }
     }
@@ -2856,6 +2858,58 @@ impl AppState {
 
         if let Some(url) = self.client.ext.pending_open_url.take() {
             self.proto.open_url(&url);
+        }
+
+        if let Some(arrived_tid) = self.client.ext.t3k_models_arrived_for.take() {
+            if let Some(sel) = &self.client.ext.t3k_selected_tone {
+                if sel.id == arrived_tid {
+                    for m in &sel.models {
+                        if !m.download_url.is_empty() {
+                            self.tones_t3k_selected_models.insert(m.id.clone());
+                        }
+                    }
+
+                    should_repaint = true;
+                }
+            }
+        }
+
+        if self.client.ext.community_pack_saved_close {
+            self.client.ext.community_pack_saved_close = false;
+            self.ts_pack_modal_open = false;
+            self.proto.ts_fetch_my_packs(&self.client);
+
+            if self.tones_community_section == 1 || self.tones_community_section == 3 {
+                let sec = if self.tones_community_section == 1 {
+                    "packs"
+                } else {
+                    "mine"
+                };
+                let q = self.tones_community_search.text.clone();
+                self.proto.fetch_community(&mut self.client, sec, &q);
+            }
+
+            should_repaint = true;
+        }
+
+        if self.client.ext.community_profile_saved_close {
+            self.client.ext.community_profile_saved_close = false;
+            self.ts_profile_modal_open = false;
+            should_repaint = true;
+        }
+
+        if self.client.ext.community_auth_just_verified {
+            self.client.ext.community_auth_just_verified = false;
+            self.proto
+                .tone_sharing_action(serde_json::json!({ "action": "getConsent" }));
+            self.proto.ts_fetch_my_packs(&self.client);
+
+            if self.tones_community_section == 3 {
+                let q = self.tones_community_search.text.clone();
+                self.proto.fetch_community(&mut self.client, "mine", &q);
+            }
+
+            should_repaint = true;
         }
 
         // Output Status 500 ms display smoothing (matching WebView DspStatusAverager)

@@ -105,6 +105,12 @@ endif()
 # For simplicity, the name of the CMake project is also the name of the target
 project(${PROJECT_NAME} VERSION ${CURRENT_VERSION})
 
+# Enable Objective-C / Objective-C++ on Apple before adding core/ so SoundshedGuitarCore
+# builds its native NSURLSession HTTP transport (HttpApple.mm) instead of falling back to HttpNone.cpp.
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
+
 # Static libraries do not link against each other; allow MSBuild and Ninja to compile
 # SoundshedGuitarCore, SoundshedUiClient, SoundshedNanoQUi, and SharedCode concurrently
 # instead of waiting serially for each upstream .lib to archive.

@@ -226,7 +226,8 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
                 SendMessageToUI(syncMsg.dump());
             }
         },
-    });
+    },
+                                                          mHost.MakeHttpTransport());
     mTone3000OAuth->RegisterMessageHandlers(mMessageHandlers);
     mRemoteContent = std::make_unique<RemoteContentService>(RemoteContentService::Callbacks{
         [this](std::function<void()> fn) {
@@ -300,7 +301,8 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
 #endif
         },
         [this]() -> bool { return mHost.IsStandalone(); },
-    });
+    },
+                                                          mHost.MakeHttpTransport());
     mRemoteContent->RegisterMessageHandlers(mMessageHandlers);
     InitUiBackendServices();
     mHostStateRelay = std::make_unique<HostStateRelay>(mHost);

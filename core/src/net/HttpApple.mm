@@ -52,12 +52,18 @@ public:
             urlRequest.HTTPMethod = [NSString stringWithUTF8String:(request.method.empty() ? "GET" : request.method.c_str())];
             urlRequest.timeoutInterval = std::max(1, request.timeoutMs) / 1000.0;
             for (const auto& [name, value] : request.headers)
-                [urlRequest setValue:[NSString stringWithUTF8String:value.c_str()] forHTTPHeaderField:[NSString stringWithUTF8String:name.c_str()]];
-            if (request.method != "GET" && request.method != "HEAD")
+            {
+                NSString* nsName = [NSString stringWithUTF8String:name.c_str()];
+                NSString* nsValue = [NSString stringWithUTF8String:value.c_str()];
+                if (nsName != nil && nsValue != nil)
+                    [urlRequest setValue:nsValue forHTTPHeaderField:nsName];
+            }
+            if (request.method != "GET" && request.method != "HEAD" && !request.body.empty())
                 urlRequest.HTTPBody = [NSData dataWithBytes:request.body.data() length:request.body.size()];
 
             dispatch_semaphore_t done = dispatch_semaphore_create(0);
             __block HttpResponse* out = &response;
+            auto onChunk = request.onChunk;
             NSURLSessionDataTask* task =
                 [mSession dataTaskWithRequest:urlRequest
                             completionHandler:^(NSData* data, NSURLResponse* answer, NSError* error) {
@@ -81,7 +87,17 @@ public:
                                       }];
                                   }
                                   if (data != nil)
-                                      out->body.assign(static_cast<const char*>(data.bytes), data.length);
+                                  {
+                                      if (onChunk)
+                                      {
+                                          if (!onChunk(data.bytes, data.length, data.length))
+                                              out->cancelled = true;
+                                      }
+                                      else
+                                      {
+                                          out->body.assign(static_cast<const char*>(data.bytes), data.length);
+                                      }
+                                  }
                               }
                               dispatch_semaphore_signal(done);
                             }];

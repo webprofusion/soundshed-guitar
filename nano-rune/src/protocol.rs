@@ -511,18 +511,21 @@ impl ProtocolClient {
                 let changed = protocol_ext::apply_extended_message(msg_type, m, state);
 
                 if let Some(res) = state.ext.simple_cab_match.clone() {
-                    if res.error.is_empty() && !res.params.is_empty() {
+                    let same_preset = state.ext.simple_cab_match_preset_id.is_empty()
+                        || state.ext.simple_cab_match_preset_id == state.active_preset_id;
+
+                    if same_preset && res.error.is_empty() && !res.params.is_empty() {
                         let preferred = state.simple_cab_match_node_id.clone();
                         let cab_nid = state.active_preset.as_ref().and_then(|p| {
-                            if !preferred.is_empty() && p.graph.find_node(&preferred).is_some() {
-                                return Some(preferred);
+                            if !preferred.is_empty() {
+                                p.graph.find_node(&preferred).map(|_| preferred)
+                            } else {
+                                p.graph
+                                    .nodes
+                                    .iter()
+                                    .find(|n| n.node_type.eq_ignore_ascii_case(GUID_SIMPLE_CAB))
+                                    .map(|n| n.id.clone())
                             }
-
-                            p.graph
-                                .nodes
-                                .iter()
-                                .find(|n| n.node_type.eq_ignore_ascii_case(GUID_SIMPLE_CAB))
-                                .map(|n| n.id.clone())
                         });
 
                         if let Some(nid) = cab_nid {
@@ -557,14 +560,26 @@ impl ProtocolClient {
                 changed
             }
             "runeHttpResponse" => {
-                if let Some(new_sid) = m.get("sessionId").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
-                    if state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "") != new_sid {
-                        self.set_app_setting(state, app_config::TONE_SHARING_SESSION_ID, json!(new_sid));
+                let req_id = m.get("requestId").and_then(|v| v.as_str()).unwrap_or("");
+                let is_tone_sharing = !req_id.starts_with("ts-pub:put-")
+                    && (req_id.starts_with("ts-") || req_id.starts_with("community-"));
+
+                if is_tone_sharing {
+                    if let Some(new_sid) = m.get("sessionId").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                        if state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "") != new_sid {
+                            self.set_app_setting(state, app_config::TONE_SHARING_SESSION_ID, json!(new_sid));
+                        }
                     }
                 }
 
                 let changed = protocol_ext::apply_extended_message(msg_type, m, state);
                 self.advance_tone_sharing_http_flow(m, state);
+
+                if state.ext.community_session_expired {
+                    state.ext.community_session_expired = false;
+                    self.set_app_setting(state, app_config::TONE_SHARING_SESSION_ID, Value::Null);
+                }
+
                 changed
             }
             // Another instance (or the other product) changed something shared. The notice names
@@ -771,8 +786,9 @@ impl ProtocolClient {
 
             if !parsed.is_empty() {
                 state.demo_clips = parsed;
+                let keep_riff = state.active_demo_clip_id.starts_with("riff:");
 
-                if !state.demo_clips.iter().any(|c| c.id == state.active_demo_clip_id) {
+                if !keep_riff && !state.demo_clips.iter().any(|c| c.id == state.active_demo_clip_id) {
                     state.active_demo_clip_id = state.demo_clips[0].id.clone();
                 }
             }
@@ -813,6 +829,18 @@ impl ProtocolClient {
                 }
 
                 state.ext.dsp_perf.clip_counts.clear();
+                state.ext.t3k_preview_active = false;
+                state.ext.t3k_preview_node_id.clear();
+                state.ext.t3k_preview_name.clear();
+
+                // Any non-preview preset load ends an active community preview banner/restore state.
+                if !state.active_preset_id.starts_with("preview-") {
+                    state.ext.previewing_community_item_id.clear();
+                    state.ext.previewing_community_title.clear();
+                    state.ext.previewing_community_confirmed = None;
+                    state.ext.prior_preset_before_preview.clear();
+                }
+
                 state.ext.dsp_perf.input_raw_peak_10s = -120.0;
             }
 

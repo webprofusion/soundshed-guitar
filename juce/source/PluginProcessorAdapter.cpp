@@ -8,6 +8,7 @@
 
 #include "PluginProcessorAdapter.h"
 #include "JuceHostedPluginEffect.h"
+#include "JuceHttpTransport.h"
 #include "JucePathConversion.h"
 #include "ProductInfo.h"
 #include "ProfileFolder.h"
@@ -1680,6 +1681,15 @@ guitarfx::IPluginHost::AudioChannelCounts PluginProcessorAdapter::GetAudioChanne
     }
 
     return counts;
+}
+
+std::shared_ptr<guitarfx::net::HttpTransport> PluginProcessorAdapter::MakeHttpTransport() const
+{
+#if JUCE_WINDOWS || JUCE_MAC || JUCE_IOS
+    return guitarfx::net::MakePlatformTransport();
+#else
+    return std::make_shared<JuceHttpTransport>();
+#endif
 }
 
 void PluginProcessorAdapter::ensureStandaloneProtocolHandlerRegistration()

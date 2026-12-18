@@ -136,7 +136,7 @@ fn tone_import_status(s: &AppState, tone: &Tone3000Tone) -> &'static str {
 
     for list in s.client.resources.values() {
         for r in list {
-            if r.provider.eq_ignore_ascii_case("tone3000") && r.pack_key == target_pack {
+            if !r.file_missing && r.provider.eq_ignore_ascii_case("tone3000") && r.pack_key == target_pack {
                 owned += 1;
             }
         }
@@ -161,7 +161,9 @@ fn owned_model_ids(s: &AppState, tone: &Tone3000Tone) -> std::collections::HashS
 
     for list in s.client.resources.values() {
         for r in list {
-            if r.provider.eq_ignore_ascii_case("tone3000") && (r.pack_key == target_pack || !r.provider_key.is_empty())
+            if !r.file_missing
+                && r.provider.eq_ignore_ascii_case("tone3000")
+                && (r.pack_key == target_pack || !r.provider_key.is_empty())
             {
                 if !r.provider_key.is_empty() {
                     out.insert(r.provider_key.clone());
@@ -194,6 +196,7 @@ fn open_tone_detail(s: &mut AppState, tone: Tone3000Tone, push_current: bool) {
     s.t3k_desc_expanded = false;
     s.client.ext.t3k_selected_tone = Some(tone.clone());
     s.client.ext.t3k_models_loading_for = tid.clone();
+    s.client.ext.t3k_models_pending.insert(tid.clone(), 2);
     s.proto.fetch_tone3000_models(&tid);
     s.proto.fetch_tone3000_tone_rows(&mut s.client, &tone);
 }
@@ -1458,6 +1461,11 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                         11.5,
                         false,
                         |s| {
+                            s.tones_t3k_search = crate::text_field::TextEdit::new("");
+                            s.tones_t3k_category = "all".to_string();
+                            s.tones_t3k_sort = "downloads-all-time".to_string();
+                            s.t3k_creator_filter = None;
+                            s.client.ext.t3k_page = 1;
                             s.proto.fetch_tone3000_with_creator(
                                 &mut s.client,
                                 "search",
@@ -1475,31 +1483,16 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
     } else {
         let cols = 3usize;
 
-        if let Some(ts) = s.client.ext.t3k_discover_fetched_at {
-            let secs = ts.elapsed().as_secs();
-            let age = if secs < 60 {
-                tr_args("tone3000.updatedSAgo", &[("secs", &secs)])
-            } else {
-                tr_args("tone3000.updatedMAgo", &[("secs", &(secs / 60))])
-            };
-            content = content.child(
-                row()
-                    .w_full()
-                    .justify_end()
-                    .child(text(age).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())),
-            );
-        }
-
         let mut tones_sorted: Vec<&Tone3000Tone> = s.client.ext.t3k_tones.iter().collect();
 
-        if s.tones_t3k_sort == "name-az" {
+        if !favorites_mode && s.tones_t3k_sort == "name-az" {
             tones_sorted.sort_by(|a, b| compare_names(&a.title, &b.title));
         }
 
         let mut cards: Vec<El> = Vec::new();
 
         for tone in tones_sorted {
-            cards.push(build_result_card(s, theme, tone, false));
+            cards.push(build_result_card(s, theme, tone, false, "s"));
         }
 
         let mut iter = cards.into_iter();
@@ -1549,17 +1542,22 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                         cur_p <= 1,
                         move |s| {
                             s.client.ext.t3k_page = (s.client.ext.t3k_page - 1).max(1);
-                            let q = s.tones_t3k_search.text.clone();
-                            let sort = s.tones_t3k_sort.clone();
-                            let cat = s.tones_t3k_category.clone();
-                            let cr = s
-                                .t3k_creator_filter
-                                .as_ref()
-                                .map(|(u, _)| u.clone())
-                                .unwrap_or_default();
-                            let mode = if favorites_mode { "favorites" } else { "search" };
-                            s.proto
-                                .fetch_tone3000_with_creator(&mut s.client, mode, &q, &sort, &cat, &cr);
+
+                            if favorites_mode {
+                                s.proto
+                                    .fetch_tone3000_with_creator(&mut s.client, "favorites", "", "", "", "");
+                            } else {
+                                let q = s.tones_t3k_search.text.clone();
+                                let sort = s.tones_t3k_sort.clone();
+                                let cat = s.tones_t3k_category.clone();
+                                let cr = s
+                                    .t3k_creator_filter
+                                    .as_ref()
+                                    .map(|(u, _)| u.clone())
+                                    .unwrap_or_default();
+                                s.proto
+                                    .fetch_tone3000_with_creator(&mut s.client, "search", &q, &sort, &cat, &cr);
+                            }
                         },
                     ))
                     .child(
@@ -1580,17 +1578,22 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                         cur_p >= tot_p,
                         move |s| {
                             s.client.ext.t3k_page += 1;
-                            let q = s.tones_t3k_search.text.clone();
-                            let sort = s.tones_t3k_sort.clone();
-                            let cat = s.tones_t3k_category.clone();
-                            let cr = s
-                                .t3k_creator_filter
-                                .as_ref()
-                                .map(|(u, _)| u.clone())
-                                .unwrap_or_default();
-                            let mode = if favorites_mode { "favorites" } else { "search" };
-                            s.proto
-                                .fetch_tone3000_with_creator(&mut s.client, mode, &q, &sort, &cat, &cr);
+
+                            if favorites_mode {
+                                s.proto
+                                    .fetch_tone3000_with_creator(&mut s.client, "favorites", "", "", "", "");
+                            } else {
+                                let q = s.tones_t3k_search.text.clone();
+                                let sort = s.tones_t3k_sort.clone();
+                                let cat = s.tones_t3k_category.clone();
+                                let cr = s
+                                    .t3k_creator_filter
+                                    .as_ref()
+                                    .map(|(u, _)| u.clone())
+                                    .unwrap_or_default();
+                                s.proto
+                                    .fetch_tone3000_with_creator(&mut s.client, "search", &q, &sort, &cat, &cr);
+                            }
                         },
                     )),
             );
@@ -1622,7 +1625,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
     }
 }
 
-fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_detail: bool) -> El {
+fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_detail: bool, key_prefix: &str) -> El {
     let tone_clone = tone.clone();
     let is_ir = is_ir_tone(tone);
     let owned = tone_import_status(s, tone) != "none";
@@ -1696,7 +1699,7 @@ fn build_result_card(s: &AppState, theme: &Theme, tone: &Tone3000Tone, push_deta
         .child(col().w_full().child(badges));
 
     col()
-        .key(format!("t3k/card/{}/{}", if push_detail { "p" } else { "s" }, tone.id))
+        .key(format!("t3k/card/{key_prefix}/{}", tone.id))
         .grow(1.0)
         .min_w(0.0)
         .radius(10.0)
@@ -1840,6 +1843,9 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                         10.0,
                         false,
                         |s| {
+                            s.client.ext.t3k_audio_req_seq = s.client.ext.t3k_audio_req_seq.wrapping_add(1);
+                            s.client.ext.t3k_audio_loading = false;
+                            s.client.ext.t3k_audio_pending_wav.clear();
                             s.client.ext.t3k_audio_seed_model = None;
                             s.client.ext.t3k_audio_results.clear();
                             s.client.ext.t3k_audio_status.clear();
@@ -1990,14 +1996,12 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                                             "{name} ({:.1}s–{:.1}s)",
                                             s.t3k_audio_start_sec, s.t3k_audio_end_sec
                                         );
-                                        s.client.set_toast(tr_args(
-                                            "tone3000.preparedAudioSnippetSS",
-                                            &[
-                                                ("name", &name),
-                                                ("start", &format!("{:.1}", s.t3k_audio_start_sec)),
-                                                ("end", &format!("{:.1}", s.t3k_audio_end_sec)),
-                                            ],
-                                        ));
+                                        s.proto.fetch_tone3000_similar_audio_clip(
+                                            &mut s.client,
+                                            &p,
+                                            s.t3k_audio_start_sec,
+                                            s.t3k_audio_end_sec,
+                                        );
                                     } else {
                                         s.client.set_toast(tr("tone3000.audioFileNotFoundEnter"));
                                     }
@@ -2037,6 +2041,17 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
 
                         if let Some((t, m)) = s.client.ext.t3k_audio_seed_model.clone() {
                             s.proto.fetch_tone3000_similar_model(&mut s.client, &t, &m);
+                        } else {
+                            let p = s.t3k_audio_file_path.text.trim().to_string();
+
+                            if !p.is_empty() && std::path::Path::new(&p).exists() {
+                                s.proto.fetch_tone3000_similar_audio_clip(
+                                    &mut s.client,
+                                    &p,
+                                    s.t3k_audio_start_sec,
+                                    s.t3k_audio_end_sec,
+                                );
+                            }
                         }
                     },
                 ))
@@ -2051,10 +2066,23 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.0,
-                    !has_seed || s.client.ext.t3k_audio_loading,
+                    (!has_seed && s.t3k_audio_file_path.text.trim().is_empty()) || s.client.ext.t3k_audio_loading,
                     |s| {
                         if let Some((t, m)) = s.client.ext.t3k_audio_seed_model.clone() {
                             s.proto.fetch_tone3000_similar_model(&mut s.client, &t, &m);
+                        } else {
+                            let p = s.t3k_audio_file_path.text.trim().to_string();
+
+                            if !p.is_empty() && std::path::Path::new(&p).exists() {
+                                s.proto.fetch_tone3000_similar_audio_clip(
+                                    &mut s.client,
+                                    &p,
+                                    s.t3k_audio_start_sec,
+                                    s.t3k_audio_end_sec,
+                                );
+                            } else {
+                                s.client.set_toast(tr("tone3000.audioFileNotFoundEnter"));
+                            }
                         }
                     },
                 )),
@@ -2098,6 +2126,7 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
             let mid = item.model_id.clone();
             let creator = item.tone.creator.clone();
             let gear = item.tone.gear.clone();
+            let keep_as_sim = crate::model_ext::tone3000_preview_keep_as(&item.tone, &model_imp, "nam");
             let thumb = if let Some(px) = s.assets.remote_image(&item.tone.thumbnail_url, 128.0) {
                 el().size(48.0, 48.0)
                     .radius(7.0)
@@ -2201,6 +2230,7 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                                     "sourceId": mid,
                                     "creator": creator,
                                     "gear": gear,
+                                    "keepAs": keep_as_sim,
                                 }),
                             );
                             s.client
@@ -2808,6 +2838,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
             let model_one = m.clone();
             let tone_sim = tone.clone();
             let model_sim = m.clone();
+            let keep_as_det = crate::model_ext::tone3000_preview_keep_as(tone, m, rtype);
             let checked = s.tones_t3k_selected_models.contains(&m.id);
             let is_owned = owned_ids.contains(&m.id);
             let arch_txt = if !m.architecture.is_empty() {
@@ -2968,6 +2999,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                                     "sourceId": mid,
                                     "creator": creator,
                                     "gear": gear,
+                                    "keepAs": keep_as_det,
                                 }),
                             );
                             s.client
@@ -3024,7 +3056,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         let mut n = 0;
 
         for t in s.client.ext.t3k_creator_more_tones.iter().take(4) {
-            strip = strip.child(build_result_card(s, theme, t, true));
+            strip = strip.child(build_result_card(s, theme, t, true, "more"));
             n += 1;
         }
 
@@ -3071,7 +3103,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         let mut n = 0;
 
         for t in s.client.ext.t3k_similar_tones.iter().take(4) {
-            strip = strip.child(build_result_card(s, theme, t, true));
+            strip = strip.child(build_result_card(s, theme, t, true, "sim"));
             n += 1;
         }
 
@@ -3134,14 +3166,23 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
             false,
             |s| {
                 s.tones_t3k_selected_models.clear();
+                s.t3k_desc_expanded = false;
 
                 if let Some(prev) = s.client.ext.t3k_tone_stack.pop() {
                     let tid = prev.id.clone();
+
+                    for m in &prev.models {
+                        if !m.download_url.is_empty() {
+                            s.tones_t3k_selected_models.insert(m.id.clone());
+                        }
+                    }
+
                     s.client.ext.t3k_selected_tone = Some(prev.clone());
                     s.proto.fetch_tone3000_tone_rows(&mut s.client, &prev);
 
                     if prev.models.is_empty() {
                         s.client.ext.t3k_models_loading_for = tid.clone();
+                        s.client.ext.t3k_models_pending.insert(tid.clone(), 2);
                         s.proto.fetch_tone3000_models(&tid);
                     }
                 } else {

@@ -29,6 +29,11 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCOPE = ['nano-rune/'];
+const EXCLUDE = new Set([
+  'nano-rune/src/app_config.rs',
+  'nano-rune/src/ui_shared.rs',
+  'nano-rune/src/strings_en.rs',
+]);
 const CONFIG = 'nano-rune/rustfmt.toml';
 const EDITION = '2024';
 const MAX_PASSES = 4;
@@ -38,7 +43,7 @@ const BLOCK_STATEMENT = /^(?:'[A-Za-z_]\w*:\s*)?(?:if|for|while|loop|match)\b(?!
 const LET_MATCH = /^let\b.*[^=!<>]=\s+match\b.*\{$/;
 
 function inScope(file) {
-  return SCOPE.some((dir) => file.startsWith(dir)) && file.endsWith('.rs');
+  return SCOPE.some((dir) => file.startsWith(dir)) && file.endsWith('.rs') && !EXCLUDE.has(file);
 }
 
 function git(...args) {

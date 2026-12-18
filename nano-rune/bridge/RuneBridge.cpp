@@ -472,7 +472,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             req.method = method.empty() ? "GET" : method;
             req.url = url;
             req.body = body;
-            req.timeoutMs = 20000;
+            req.timeoutMs = req.method == "PUT" ? 60000 : 20000;
             if (!headersJson.empty())
             {
                 try
@@ -499,12 +499,14 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             {
                 return;
             }
+            const bool isToneSharingReq = requestId.rfind("ts-pub:put-", 0) != 0 &&
+                                          (requestId.rfind("ts-", 0) == 0 || requestId.rfind("community-", 0) == 0);
             nlohmann::json msg = {
                 {"type", "runeHttpResponse"},
                 {"requestId", requestId},
                 {"status", res.status},
                 {"contentType", res.Header("content-type")},
-                {"sessionId", res.Header("x-session-id")},
+                {"sessionId", isToneSharingReq ? res.Header("x-session-id") : std::string{}},
                 {"contentDisposition", res.Header("content-disposition")},
                 {"error", res.error},
                 {"cancelled", res.cancelled},

@@ -290,12 +290,17 @@ pub struct Assets {
     images: RefCell<HashMap<String, Option<Image>>>,
     icons: RefCell<HashMap<String, Option<Image>>>,
     remote_images: RefCell<HashMap<String, Option<Image>>>,
+    remote_image_order: RefCell<Vec<String>>,
+    remote_failed: RefCell<HashMap<String, std::time::Instant>>,
     remote_in_flight: RefCell<HashSet<String>>,
     remote_pending: RefCell<Vec<String>>,
     remote_max_pt: RefCell<HashMap<String, f32>>,
 }
 
 impl Assets {
+    const MAX_REMOTE_IMAGES: usize = 200;
+    const FAILED_RETRY_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+
     pub fn new(root: PathBuf, waker: Waker) -> Self {
         let presentation = EffectPresentation::load(&root.join("data/effect-presentation.json"));
         let cache = ImageCache::new(waker);
@@ -306,6 +311,8 @@ impl Assets {
             images: RefCell::new(HashMap::new()),
             icons: RefCell::new(HashMap::new()),
             remote_images: RefCell::new(HashMap::new()),
+            remote_image_order: RefCell::new(Vec::new()),
+            remote_failed: RefCell::new(HashMap::new()),
             remote_in_flight: RefCell::new(HashSet::new()),
             remote_pending: RefCell::new(Vec::new()),
             remote_max_pt: RefCell::new(HashMap::new()),
@@ -317,8 +324,11 @@ impl Assets {
         self.images.borrow_mut().clear();
         self.icons.borrow_mut().clear();
         self.remote_images.borrow_mut().clear();
+        self.remote_image_order.borrow_mut().clear();
+        self.remote_failed.borrow_mut().clear();
         self.remote_in_flight.borrow_mut().clear();
         self.remote_pending.borrow_mut().clear();
+        self.remote_max_pt.borrow_mut().clear();
     }
 
     /// Loads a raster image relative to `core/ui/` (e.g. `images/equipment/amp.png` or `images/themes/...`),
@@ -462,6 +472,14 @@ impl Assets {
             return entry.as_ref().map(|img| img.pixels().clone());
         }
 
+        if let Some(failed_at) = self.remote_failed.borrow().get(url).copied() {
+            if failed_at.elapsed() < Self::FAILED_RETRY_TTL {
+                return None;
+            }
+        }
+
+        self.remote_failed.borrow_mut().remove(url);
+
         let target_pt = max_pt.clamp(128.0, 768.0);
         {
             let mut mp = self.remote_max_pt.borrow_mut();
@@ -505,7 +523,32 @@ impl Assets {
             let img = self.cache.load_scaled(Arc::<[u8]>::from(b), max_pt, 1.5);
             Some(img)
         });
-        self.remote_images.borrow_mut().insert(url.to_string(), loaded);
+
+        if loaded.is_some() {
+            self.remote_failed.borrow_mut().remove(url);
+            let mut imgs = self.remote_images.borrow_mut();
+            let mut order = self.remote_image_order.borrow_mut();
+
+            if !imgs.contains_key(url) {
+                order.push(url.to_string());
+            }
+
+            imgs.insert(url.to_string(), loaded);
+
+            while imgs.len() > Self::MAX_REMOTE_IMAGES {
+                if let Some(oldest) = order.first().cloned() {
+                    order.remove(0);
+                    imgs.remove(&oldest);
+                    self.remote_max_pt.borrow_mut().remove(&oldest);
+                } else {
+                    break;
+                }
+            }
+        } else {
+            self.remote_failed
+                .borrow_mut()
+                .insert(url.to_string(), std::time::Instant::now());
+        }
     }
 
     /// Loads a monochrome SVG icon from shared `core/ui/images/icons/ui/<name>.svg` or

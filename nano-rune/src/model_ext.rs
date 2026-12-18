@@ -2150,6 +2150,7 @@ pub struct ExtendedState {
     pub visualizer_bg_image: String,
     pub visualizer_bg_fade: f64,
     pub inspected_preset: Option<crate::model::Preset>,
+    pub inspected_preset_errors: HashMap<String, String>,
     pub tuner_cent_history: Vec<f64>,
     pub tuner_freq_history: Vec<f64>,
     pub tuner_conf_history: Vec<f64>,
@@ -2204,8 +2205,16 @@ pub struct ExtendedState {
     pub community_error: String,
     pub community_account_name: String,
     pub community_user: Option<ToneSharingUser>,
+    pub community_my_packs: Vec<(String, String)>,
     pub community_pack_detail: Option<CommunityPackDetail>,
     pub community_publish: ToneSharingPublishState,
+    pub community_publish_gen: u64,
+    pub community_pack_save_busy: bool,
+    pub community_pack_saved_close: bool,
+    pub community_profile_save_busy: bool,
+    pub community_profile_saved_close: bool,
+    pub community_auth_just_verified: bool,
+    pub community_session_expired: bool,
     pub community_auth_step: String, // "email" | "code"
     pub community_auth_busy: bool,
     pub community_auth_error: String,
@@ -2229,6 +2238,7 @@ pub struct ExtendedState {
     /// Result of most recent async layout save (`Ok(layoutId)` / `Err(message)`).
     pub layout_save_status: Option<Result<String, String>>,
     pub simple_cab_match: Option<SimpleCabMatchResult>,
+    pub simple_cab_match_preset_id: String,
     pub t3k_tones: Vec<Tone3000Tone>,
     pub t3k_loading: bool,
     /// The TONE3000 list last asked for (its cache key, as `t3k:<mode>:…`): replies to older
@@ -2244,6 +2254,8 @@ pub struct ExtendedState {
     pub t3k_discover_fetched_at: Option<Instant>,
     pub t3k_creators_failed: bool,
     pub t3k_models_loading_for: String,
+    pub t3k_models_pending: HashMap<String, u8>,
+    pub t3k_models_arrived_for: Option<String>,
     pub t3k_creator_more_tones: Vec<Tone3000Tone>,
     pub t3k_creator_more_for: String,
     pub t3k_similar_tones: Vec<Tone3000Tone>,
@@ -2255,6 +2267,8 @@ pub struct ExtendedState {
     pub t3k_favorites_pending: HashSet<String>,
     pub t3k_audio_results: Vec<Tone3000SimilarModel>,
     pub t3k_audio_loading: bool,
+    pub t3k_audio_req_seq: u64,
+    pub t3k_audio_pending_wav: Vec<u8>,
     pub t3k_audio_status: String,
     pub t3k_audio_error: String,
     pub t3k_audio_source_label: String,
@@ -2341,6 +2355,7 @@ impl Default for ExtendedState {
             visualizer_bg_image: String::new(),
             visualizer_bg_fade: 0.30,
             inspected_preset: None,
+            inspected_preset_errors: HashMap::new(),
             tuner_cent_history: Vec::new(),
             tuner_freq_history: Vec::new(),
             tuner_conf_history: Vec::new(),
@@ -2390,8 +2405,16 @@ impl Default for ExtendedState {
             community_error: String::new(),
             community_account_name: String::new(),
             community_user: None,
+            community_my_packs: Vec::new(),
             community_pack_detail: None,
             community_publish: ToneSharingPublishState::default(),
+            community_publish_gen: 0,
+            community_pack_save_busy: false,
+            community_pack_saved_close: false,
+            community_profile_save_busy: false,
+            community_profile_saved_close: false,
+            community_auth_just_verified: false,
+            community_session_expired: false,
             community_auth_step: "email".to_string(),
             community_auth_busy: false,
             community_auth_error: String::new(),
@@ -2409,6 +2432,7 @@ impl Default for ExtendedState {
             layout_images: Vec::new(),
             layout_save_status: None,
             simple_cab_match: None,
+            simple_cab_match_preset_id: String::new(),
             t3k_tones: Vec::new(),
             t3k_loading: false,
             t3k_request: String::new(),
@@ -2422,6 +2446,8 @@ impl Default for ExtendedState {
             t3k_discover_fetched_at: None,
             t3k_creators_failed: false,
             t3k_models_loading_for: String::new(),
+            t3k_models_pending: HashMap::new(),
+            t3k_models_arrived_for: None,
             t3k_creator_more_tones: Vec::new(),
             t3k_creator_more_for: String::new(),
             t3k_similar_tones: Vec::new(),
@@ -2432,6 +2458,8 @@ impl Default for ExtendedState {
             t3k_favorites_pending: HashSet::new(),
             t3k_audio_results: Vec::new(),
             t3k_audio_loading: false,
+            t3k_audio_req_seq: 0,
+            t3k_audio_pending_wav: Vec::new(),
             t3k_audio_status: String::new(),
             t3k_audio_error: String::new(),
             t3k_audio_source_label: String::new(),
@@ -2753,6 +2781,19 @@ pub fn tone3000_import_request(
         "sourceId": model.id,
         "metadata": serde_json::Value::Object(metadata),
     })
+}
+
+/// Metadata-only import descriptor for `previewRemoteResource.keepAs` so closing the editor
+/// while auditioning a TONE3000 capture promotes it cleanly into the library.
+pub fn tone3000_preview_keep_as(tone: &Tone3000Tone, model: &Tone3000Model, resource_type: &str) -> serde_json::Value {
+    let mut v = tone3000_import_request(tone, model, resource_type, "");
+
+    if let Some(obj) = v.as_object_mut() {
+        obj.remove("requestId");
+        obj.remove("url");
+    }
+
+    v
 }
 
 /// The model and IR references anywhere in a preset's raw JSON (its graph and every scene's) whose

@@ -69,81 +69,31 @@ pub const STANDARD_PRESET_TAGS: &[&str] = &[
 ];
 
 pub const BLEND_PARAM_SPECS: &[BlendParamSpec] = &[
-    BlendParamSpec {
-        id: "gain",
-        label: "Gain",
-        min: 0.0,
-        max: 10.0,
-    },
-    BlendParamSpec {
-        id: "drive",
-        label: "Drive",
-        min: 0.0,
-        max: 10.0,
-    },
-    BlendParamSpec {
-        id: "contour",
-        label: "Contour",
-        min: 0.0,
-        max: 10.0,
-    },
-    BlendParamSpec {
-        id: "treble",
-        label: "Treble",
-        min: 0.0,
-        max: 10.0,
-    },
-    BlendParamSpec {
-        id: "middle",
-        label: "Middle",
-        min: 0.0,
-        max: 10.0,
-    },
-    BlendParamSpec {
-        id: "bass",
-        label: "Bass",
-        min: 0.0,
-        max: 10.0,
-    },
-    BlendParamSpec {
-        id: "presence",
-        label: "Presence",
-        min: 0.0,
-        max: 10.0,
-    },
-    BlendParamSpec {
-        id: "tone",
-        label: "Tone",
-        min: 0.0,
-        max: 10.0,
-    },
-    BlendParamSpec {
-        id: "level",
-        label: "Level",
-        min: 0.0,
-        max: 10.0,
-    },
-    BlendParamSpec {
-        id: "custom_a",
-        label: "Custom A",
-        min: 0.0,
-        max: 10.0,
-    },
-    BlendParamSpec {
-        id: "custom_b",
-        label: "Custom B",
-        min: 0.0,
-        max: 10.0,
-    },
-    BlendParamSpec {
-        id: "custom_c",
-        label: "Custom C",
-        min: 0.0,
-        max: 10.0,
-    },
+    BlendParamSpec { id: "gain", label: "Gain", min: 0.0, max: 10.0 },
+    BlendParamSpec { id: "drive", label: "Drive", min: 0.0, max: 10.0 },
+    BlendParamSpec { id: "contour", label: "Contour", min: 0.0, max: 10.0 },
+    BlendParamSpec { id: "treble", label: "Treble", min: 0.0, max: 10.0 },
+    BlendParamSpec { id: "middle", label: "Middle", min: 0.0, max: 10.0 },
+    BlendParamSpec { id: "bass", label: "Bass", min: 0.0, max: 10.0 },
+    BlendParamSpec { id: "presence", label: "Presence", min: 0.0, max: 10.0 },
+    BlendParamSpec { id: "tone", label: "Tone", min: 0.0, max: 10.0 },
+    BlendParamSpec { id: "level", label: "Level", min: 0.0, max: 10.0 },
+    BlendParamSpec { id: "custom_a", label: "Custom A", min: 0.0, max: 10.0 },
+    BlendParamSpec { id: "custom_b", label: "Custom B", min: 0.0, max: 10.0 },
+    BlendParamSpec { id: "custom_c", label: "Custom C", min: 0.0, max: 10.0 },
 ];
 
-pub const ZOOM_LEVELS: &[f32] = &[0.75, 0.9, 1.0, 1.1, 1.25, 1.35, 1.5, 1.75, 2.0];
+pub const ZOOM_LEVELS: &[f32] = &[
+    0.75,
+    0.9,
+    1.0,
+    1.1,
+    1.25,
+    1.35,
+    1.5,
+    1.75,
+    2.0,
+];
 
 pub const ZOOM_MIN: f32 = 0.5;
 pub const ZOOM_MAX: f32 = 2.0;
@@ -151,41 +101,31 @@ pub const ZOOM_DEFAULT: f32 = 1.0;
 
 /// 0 renders at the audio device's rate.
 pub const RENDER_SAMPLE_RATES: &[SampleRate] = &[
-    SampleRate {
-        value: 0,
-        label: "Device rate",
-    },
-    SampleRate {
-        value: 44100,
-        label: "44.1 kHz",
-    },
-    SampleRate {
-        value: 48000,
-        label: "48 kHz",
-    },
-    SampleRate {
-        value: 88200,
-        label: "88.2 kHz",
-    },
-    SampleRate {
-        value: 96000,
-        label: "96 kHz",
-    },
-    SampleRate {
-        value: 176400,
-        label: "176.4 kHz",
-    },
-    SampleRate {
-        value: 192000,
-        label: "192 kHz",
-    },
+    SampleRate { value: 0, label: "Device rate" },
+    SampleRate { value: 44100, label: "44.1 kHz" },
+    SampleRate { value: 48000, label: "48 kHz" },
+    SampleRate { value: 88200, label: "88.2 kHz" },
+    SampleRate { value: 96000, label: "96 kHz" },
+    SampleRate { value: 176400, label: "176.4 kHz" },
+    SampleRate { value: 192000, label: "192 kHz" },
 ];
 
 /// Seconds.
-pub const LOOPER_MAX_SECONDS_OPTIONS: &[i32] = &[30, 60, 120, 300];
+pub const LOOPER_MAX_SECONDS_OPTIONS: &[i32] = &[
+    30,
+    60,
+    120,
+    300,
+];
 
 /// Megabytes.
-pub const LOOPER_MEMORY_BUDGET_OPTIONS: &[i32] = &[128, 256, 512, 1024, 2048];
+pub const LOOPER_MEMORY_BUDGET_OPTIONS: &[i32] = &[
+    128,
+    256,
+    512,
+    1024,
+    2048,
+];
 
 pub const LOOPER_ARM_THRESHOLD_MIN: f64 = -80.0;
 pub const LOOPER_ARM_THRESHOLD_MAX: f64 = -12.0;
@@ -200,9 +140,7 @@ pub fn looper_notice(code: &str) -> &str {
     match code {
         "disabled" => "The looper is off. Turn it on in Settings → User Interface → Features.",
         "noCapture" => "The looper is still getting ready. Try again in a moment.",
-        "tooLong" => {
-            "That many bars is longer than the longest loop. Choose fewer bars, or a longer loop in the looper's options."
-        }
+        "tooLong" => "That many bars is longer than the longest loop. Choose fewer bars, or a longer loop in the looper's options.",
         "noSpare" => "The next layer was not ready in time. Press again.",
         "noLayerFree" => "A loop holds 16 layers at most. Remove or undo one first.",
         "noTempo" => "Set a tempo in the metronome first.",
@@ -224,30 +162,10 @@ pub fn looper_notice(code: &str) -> &str {
     }
 }
 
-pub const PRACTICE_VOLUME: Fader = Fader {
-    label: "Volume",
-    min: 0.0,
-    max: 1.5,
-    default: 1.0,
-};
-pub const PRACTICE_BALANCE: Fader = Fader {
-    label: "Balance",
-    min: -1.0,
-    max: 1.0,
-    default: 0.0,
-};
-pub const PRACTICE_SPEED: Fader = Fader {
-    label: "Speed",
-    min: 0.25,
-    max: 2.0,
-    default: 1.0,
-};
-pub const PRACTICE_PITCH: Fader = Fader {
-    label: "Pitch",
-    min: -12.0,
-    max: 12.0,
-    default: 0.0,
-};
+pub const PRACTICE_VOLUME: Fader = Fader { label: "Volume", min: 0.0, max: 1.5, default: 1.0 };
+pub const PRACTICE_BALANCE: Fader = Fader { label: "Balance", min: -1.0, max: 1.0, default: 0.0 };
+pub const PRACTICE_SPEED: Fader = Fader { label: "Speed", min: 0.25, max: 2.0, default: 1.0 };
+pub const PRACTICE_PITCH: Fader = Fader { label: "Pitch", min: -12.0, max: 12.0, default: 0.0 };
 
 /// Song sections offered for a loop's name.
 pub const LOOP_NAME_TEMPLATES: &[&str] = &[
@@ -263,46 +181,10 @@ pub const LOOP_NAME_TEMPLATES: &[&str] = &[
 ];
 
 pub const HELP_TOPICS: &[HelpTopic] = &[
-    HelpTopic {
-        id: "signal-path",
-        title: "Signal Path",
-        body: "Click a node to edit its parameters, drag it to reorder the chain. A bypassed node is dimmed and outlined but stays in the preset and is saved with it; deleting is what takes it out. The handle under the chain switches between the full and icon-only views — drag it, or double-click for full.",
-        link_url: "",
-        link_label: "",
-    },
-    HelpTopic {
-        id: "presets-and-scenes",
-        title: "Presets and Scenes",
-        body: "Scenes are variations stored inside one preset, so switching between them does not reload the preset. Add to Mixer runs two or more presets at once and opens a Mix tab in the signal path; saving from that tab stores the combination as a Multi-Rig preset, listed under the library's Multi-Rig tab.",
-        link_url: "",
-        link_label: "",
-    },
-    HelpTopic {
-        id: "jam",
-        title: "Jam",
-        body: "Backing tracks search YouTube and play in a floating window that stays open across the rest of the app. Riff captures are written as measure-aligned DI WAV takes, with the tempo, time signature, beat pattern and preset context stored alongside the audio.",
-        link_url: "",
-        link_label: "",
-    },
-    HelpTopic {
-        id: "library-and-sharing",
-        title: "Library and Sharing",
-        body: "Tone3000 results come through the Soundshed API by default; browsing your own favourites uses your Tone3000 sign-in in Settings. Published presets are Creative Commons CC0 and go through approval before Share appears on the card.",
-        link_url: "",
-        link_label: "",
-    },
-    HelpTopic {
-        id: "performance-and-diagnostics",
-        title: "Performance and Diagnostics",
-        body: "DSP Load measures the single audio thread against its block deadline, not the whole CPU, so it can sit near 100% while the machine reports a low overall load. In the per-node readouts a blank figure means the node did not run in the last block — bypassed, or fed no signal — rather than a measured zero.",
-        link_url: "",
-        link_label: "",
-    },
-    HelpTopic {
-        id: "more-guides",
-        title: "More Guides",
-        body: "Full walkthroughs and release notes are on our website.",
-        link_url: "https://guitar.soundshed.com",
-        link_label: "guitar.soundshed.com",
-    },
+    HelpTopic { id: "signal-path", title: "Signal Path", body: "Click a node to edit its parameters, drag it to reorder the chain. A bypassed node is dimmed and outlined but stays in the preset and is saved with it; deleting is what takes it out. The handle under the chain switches between the full and icon-only views — drag it, or double-click for full.", link_url: "", link_label: "" },
+    HelpTopic { id: "presets-and-scenes", title: "Presets and Scenes", body: "Scenes are variations stored inside one preset, so switching between them does not reload the preset. Add to Mixer runs two or more presets at once and opens a Mix tab in the signal path; saving from that tab stores the combination as a Multi-Rig preset, listed under the library's Multi-Rig tab.", link_url: "", link_label: "" },
+    HelpTopic { id: "jam", title: "Jam", body: "Backing tracks search YouTube and play in a floating window that stays open across the rest of the app. Riff captures are written as measure-aligned DI WAV takes, with the tempo, time signature, beat pattern and preset context stored alongside the audio.", link_url: "", link_label: "" },
+    HelpTopic { id: "library-and-sharing", title: "Library and Sharing", body: "Tone3000 results come through the Soundshed API by default; browsing your own favourites uses your Tone3000 sign-in in Settings. Published presets are Creative Commons CC0 and go through approval before Share appears on the card.", link_url: "", link_label: "" },
+    HelpTopic { id: "performance-and-diagnostics", title: "Performance and Diagnostics", body: "DSP Load measures the single audio thread against its block deadline, not the whole CPU, so it can sit near 100% while the machine reports a low overall load. In the per-node readouts a blank figure means the node did not run in the last block — bypassed, or fed no signal — rather than a measured zero.", link_url: "", link_label: "" },
+    HelpTopic { id: "more-guides", title: "More Guides", body: "Full walkthroughs and release notes are on our website.", link_url: "https://guitar.soundshed.com", link_label: "guitar.soundshed.com" },
 ];

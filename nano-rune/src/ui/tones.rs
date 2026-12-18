@@ -5469,6 +5469,7 @@ pub fn open_publish_modal(s: &mut AppState) {
     s.client.ext.community_publish = crate::model_ext::ToneSharingPublishState::default();
     s.ts_publish_pack_id.clear();
     s.proto.tone_sharing_action(json!({ "action": "getConsent" }));
+    s.proto.ts_fetch_my_packs(&s.client);
     s.ts_publish_modal_open = true;
 }
 
@@ -5514,6 +5515,10 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .autofocus()
                             .on_edit(|s: &mut AppState| &mut s.ts_auth_code)
                             .on_submit(|s: &mut AppState, _tx| {
+                                if s.client.ext.community_auth_busy || s.ts_auth_code.text.trim().is_empty() {
+                                    return;
+                                }
+
                                 let email = s.ts_auth_email.text.clone();
                                 let code = s.ts_auth_code.text.clone();
                                 s.proto.ts_auth_verify(&mut s.client, &email, &code);
@@ -5636,7 +5641,12 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .autofocus()
                             .on_edit(|s: &mut AppState| &mut s.ts_auth_email)
                             .on_submit(|s: &mut AppState, _tx| {
-                                let email = s.ts_auth_email.text.clone();
+                                let email = s.ts_auth_email.text.trim().to_string();
+
+                                if s.client.ext.community_auth_busy || !email.contains('@') {
+                                    return;
+                                }
+
                                 s.proto.ts_auth_start(&mut s.client, &email);
                             }),
                     ),
@@ -5905,21 +5915,24 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 }),
         )
         .child({
-            let my_packs: Vec<(String, String)> = s
-                .client
-                .ext
-                .community_items
-                .iter()
-                .filter(|p| {
-                    p.item_type == "pack"
-                        && s.client
-                            .ext
-                            .community_user
-                            .as_ref()
-                            .is_some_and(|u| p.creator_name == u.display_name || p.creator_name == u.handle)
-                })
-                .map(|p| (p.id.clone(), p.title.clone()))
-                .collect();
+            let my_packs: Vec<(String, String)> = if !s.client.ext.community_my_packs.is_empty() {
+                s.client.ext.community_my_packs.clone()
+            } else {
+                s.client
+                    .ext
+                    .community_items
+                    .iter()
+                    .filter(|p| {
+                        p.item_type == "pack"
+                            && s.client
+                                .ext
+                                .community_user
+                                .as_ref()
+                                .is_some_and(|u| p.creator_name == u.display_name || p.creator_name == u.handle)
+                    })
+                    .map(|p| (p.id.clone(), p.title.clone()))
+                    .collect()
+            };
 
             if my_packs.is_empty() {
                 el()
@@ -6038,7 +6051,7 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     11.0,
                     busy || pub_st.step == "done"
                         || s.ts_publish_title.text.trim().is_empty()
-                        || s.client.ext.community_consent_accepted == Some(false),
+                        || s.client.ext.community_consent_accepted != Some(true),
                     |s| {
                         // Once per opening: a second press while it runs, or after, would publish a
                         // second copy.
@@ -6095,6 +6108,11 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .color(theme.modal_text_muted()),
         );
     } else {
+        let installed_index = crate::model_ext::InstalledToneSharing::build(
+            s.client.ext.app_settings.get(app_config::TONE_SHARING_INSTALLED_PACKS),
+            &s.client.preset_list,
+        );
+
         for it in &pd.items {
             let iid_p = it.item_id.clone();
             let t_p = it.title.clone();
@@ -6106,11 +6124,7 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 &it.description,
                 &pd.creator_name,
             );
-            let installed = s
-                .client
-                .preset_list
-                .iter()
-                .any(|p| p.name.eq_ignore_ascii_case(&it.title));
+            let installed = installed_index.contains("item", &it.item_id);
             items_col = items_col.child(
                 row()
                     .key(format!("tspd/it/{}", it.item_id))
@@ -6203,6 +6217,7 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         move |s| {
                             s.proto
                                 .send("installCommunityItem", json!({ "itemId": iid_i, "title": t_i }));
+                            s.client.set_toast(tr_args("tones.installing", &[("titleInst", &t_i)]));
                         },
                     )),
             );
@@ -6493,13 +6508,18 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.0,
-                    s.ts_pack_title.text.trim().is_empty(),
+                    s.ts_pack_title.text.trim().is_empty() || s.client.ext.community_pack_save_busy,
                     |s| {
+                        if s.client.ext.community_pack_save_busy {
+                            return;
+                        }
+
                         let id = s.ts_pack_edit_id.clone();
                         let title = s.ts_pack_title.text.trim().to_string();
                         let desc = s.ts_pack_desc.text.trim().to_string();
+                        s.client.ext.community_pack_save_busy = true;
+                        s.client.ext.community_pack_saved_close = false;
                         s.proto.ts_save_pack(&id, &title, &desc);
-                        s.ts_pack_modal_open = false;
                         s.client.set_toast(tr_args("tones.savingPack", &[("title", &title)]));
                     },
                 )),
@@ -6647,20 +6667,17 @@ pub fn build_ts_profile_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.0,
-                    s.ts_profile_name.text.trim().is_empty(),
+                    s.ts_profile_name.text.trim().is_empty() || s.client.ext.community_profile_save_busy,
                     |s| {
-                        let name = s.ts_profile_name.text.trim().to_string();
-                        let bio = s.ts_profile_bio.text.trim().to_string();
-                        s.proto.ts_update_profile(&name, &bio);
-                        s.client.ext.community_account_name = name.clone();
-
-                        if let Some(u) = s.client.ext.community_user.as_mut() {
-                            u.display_name = name;
-                            u.bio = bio;
+                        if s.client.ext.community_profile_save_busy {
+                            return;
                         }
 
-                        s.ts_profile_modal_open = false;
-                        s.client.set_toast(tr("tones.updatedCreatorProfile"));
+                        let name = s.ts_profile_name.text.trim().to_string();
+                        let bio = s.ts_profile_bio.text.trim().to_string();
+                        s.client.ext.community_profile_save_busy = true;
+                        s.client.ext.community_profile_saved_close = false;
+                        s.proto.ts_update_profile(&name, &bio);
                     },
                 )),
         );

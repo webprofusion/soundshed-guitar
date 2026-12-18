@@ -234,10 +234,19 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
 
             if (!sessionId.empty())
             {
-                h.emplace_back("X-Soundshed-Session", sessionId);
+                h.emplace_back("x-session-id", sessionId);
             }
 
             return h;
+        };
+
+        auto readSessionHeader = [](const net::HttpResponse& response) {
+            if (auto sid = response.Header("x-session-id"); !sid.empty())
+            {
+                return sid;
+            }
+
+            return response.Header("x-soundshed-session");
         };
 
         auto doReq = [&](const std::string& method, const std::string& path, const std::string& body = {},
@@ -319,7 +328,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
             }
 
             const auto res = doReq("GET", path);
-            rotatedSession = res.Header("x-soundshed-session");
+            rotatedSession = readSessionHeader(res);
             result["status"] = res.status;
             result["section"] = section;
 
@@ -360,7 +369,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
             if (res.status >= 200 && res.status < 300)
             {
                 result["ok"] = true;
-                const std::string sid = data.value("sessionId", res.Header("x-soundshed-session"));
+                const std::string sid = data.value("sessionId", readSessionHeader(res));
 
                 if (!sid.empty())
                 {
@@ -391,7 +400,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
                                      ? capturedMsg["profile"]
                                      : nlohmann::json::object();
             const auto res = isUpdate ? doReq("PUT", "/me", payload.dump(), true) : doReq("GET", "/me");
-            rotatedSession = res.Header("x-soundshed-session");
+            rotatedSession = readSessionHeader(res);
             result["status"] = res.status;
             const auto data = ParseJsonBody(res.body);
             result["data"] = data;
@@ -410,7 +419,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
         {
             const bool isAccept = action == "acceptConsent";
             const auto res = isAccept ? doReq("POST", "/consent/accept", "{}", true) : doReq("GET", "/consent");
-            rotatedSession = res.Header("x-soundshed-session");
+            rotatedSession = readSessionHeader(res);
             result["status"] = res.status;
             result["data"] = ParseJsonBody(res.body);
             result["ok"] = res.status >= 200 && res.status < 300;
@@ -419,7 +428,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
         {
             const std::string itemId = Trim(capturedMsg.value("itemId", ""));
             const auto res = doReq("GET", "/items/" + UrlEncode(itemId));
-            rotatedSession = res.Header("x-soundshed-session");
+            rotatedSession = readSessionHeader(res);
             result["status"] = res.status;
             result["itemId"] = itemId;
 
@@ -448,7 +457,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
         {
             const std::string packId = Trim(capturedMsg.value("packId", ""));
             const auto res = doReq("GET", "/packs/" + UrlEncode(packId));
-            rotatedSession = res.Header("x-soundshed-session");
+            rotatedSession = readSessionHeader(res);
             result["status"] = res.status;
             result["packId"] = packId;
             result["data"] = ParseJsonBody(res.body);
@@ -475,7 +484,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
                                      : doReq("PUT", "/packs/" + UrlEncode(packId), body, true);
             }
 
-            rotatedSession = res.Header("x-soundshed-session");
+            rotatedSession = readSessionHeader(res);
             result["status"] = res.status;
             result["data"] = ParseJsonBody(res.body);
             result["ok"] = res.status >= 200 && res.status < 300;
@@ -487,7 +496,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
                                  ? doReq("POST", "/items/" + UrlEncode(itemId) + "/favorite", "{}", true)
                                  : doReq("POST", "/items/" + UrlEncode(itemId) + "/rating",
                                          nlohmann::json{{"rating", capturedMsg.value("rating", 5)}}.dump(), true);
-            rotatedSession = res.Header("x-soundshed-session");
+            rotatedSession = readSessionHeader(res);
             result["status"] = res.status;
             result["itemId"] = itemId;
             result["data"] = ParseJsonBody(res.body);
@@ -521,7 +530,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
                 res = doReq("POST", prefix + UrlEncode(id) + "/moderate", body.dump(), true);
             }
 
-            rotatedSession = res.Header("x-soundshed-session");
+            rotatedSession = readSessionHeader(res);
             result["status"] = res.status;
             result["data"] = ParseJsonBody(res.body);
             result["ok"] = res.status >= 200 && res.status < 300;

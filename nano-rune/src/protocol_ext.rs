@@ -372,30 +372,6 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
         apply_metronome_obj(metro, state);
     }
 
-    if let Some(clips) = m.get("demoClips").and_then(|v| v.as_array()) {
-        let parsed: Vec<DemoClip> = clips
-            .iter()
-            .filter_map(|c| {
-                let id = c.get("id").and_then(|x| x.as_str())?.to_string();
-                let name = c
-                    .get("name")
-                    .or_else(|| c.get("title"))
-                    .and_then(|x| x.as_str())
-                    .unwrap_or(&id)
-                    .to_string();
-                Some(DemoClip { id, name })
-            })
-            .collect();
-
-        if !parsed.is_empty() {
-            state.demo_clips = parsed;
-
-            if state.active_demo_clip_id.is_empty() {
-                state.active_demo_clip_id = state.demo_clips[0].id.clone();
-            }
-        }
-    }
-
     if let Some(riffs) = m.get("riffLibrary").and_then(|v| v.as_object()) {
         apply_riff_library_obj(riffs, &mut state.ext.riffs);
     }
@@ -2450,6 +2426,33 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 state.ext.layout_save_status = Some(Err(msg.to_string()));
             }
 
+            if msg_type == "resourceImportFailed" {
+                let rid = m.get("requestId").and_then(|v| v.as_str()).unwrap_or("");
+
+                if !rid.is_empty() {
+                    if let Some(pb) = state.ext.pending_blend_import.as_mut() {
+                        pb.expected_req_ids.retain(|id| id != rid);
+
+                        if pb.expected_req_ids.is_empty() && pb.imported_model_ids.is_empty() {
+                            state.ext.pending_blend_import = None;
+                        }
+                    }
+
+                    if state
+                        .ext
+                        .pending_resource_assign
+                        .as_ref()
+                        .is_some_and(|(r, _, _, _)| r == rid)
+                    {
+                        state.ext.pending_resource_assign = None;
+                    }
+
+                    state.ext.missing_importing.remove(rid);
+                } else {
+                    state.ext.pending_resource_assign = None;
+                }
+            }
+
             state.set_toast(msg);
             true
         }
@@ -3107,24 +3110,76 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                             }
                         }
                     }
+                    "savePack" => {
+                        state.ext.community_pack_save_busy = false;
+                        state.ext.community_pack_saved_close = true;
+                        let title = m
+                            .get("data")
+                            .and_then(|d| d.get("pack").or(Some(d)))
+                            .and_then(|p| p.get("title"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+
+                        if !title.is_empty() {
+                            state.set_toast(tr_args("tones.savingPack", &[("title", &title)]));
+                        }
+                    }
+                    "updateProfile" => {
+                        state.ext.community_profile_save_busy = false;
+                        state.ext.community_profile_saved_close = true;
+
+                        if let Some(u) = m
+                            .get("data")
+                            .and_then(|d| d.get("user").or(Some(d)))
+                            .and_then(|v| v.as_object())
+                        {
+                            let dn = u
+                                .get("displayName")
+                                .or_else(|| u.get("handle"))
+                                .and_then(|x| x.as_str())
+                                .unwrap_or("")
+                                .to_string();
+                            let bio = u.get("bio").and_then(|x| x.as_str()).unwrap_or("").to_string();
+
+                            if !dn.is_empty() {
+                                state.ext.community_account_name = dn.clone();
+                            }
+
+                            if let Some(existing) = state.ext.community_user.as_mut() {
+                                if !dn.is_empty() {
+                                    existing.display_name = dn;
+                                }
+
+                                existing.bio = bio;
+                            }
+                        }
+
+                        state.set_toast(tr("tones.updatedCreatorProfile"));
+                    }
                     _ => {}
                 }
-            } else if action == "fetchItemDetail" {
-                let resp_item_id = m.get("itemId").and_then(|v| v.as_str()).unwrap_or("");
+            } else {
+                if action == "savePack" {
+                    state.ext.community_pack_save_busy = false;
+                } else if action == "updateProfile" {
+                    state.ext.community_profile_save_busy = false;
+                } else if action == "fetchItemDetail" {
+                    let resp_item_id = m.get("itemId").and_then(|v| v.as_str()).unwrap_or("");
 
-                if state
-                    .ext
-                    .community_item_detail
-                    .as_ref()
-                    .is_some_and(|c| resp_item_id.is_empty() || c.id == resp_item_id)
-                {
-                    state.ext.community_item_detail_data.loading = false;
-                    let err = m.get("error").and_then(|v| v.as_str()).unwrap_or("");
-                    state.ext.community_item_detail_data.error = if err.is_empty() {
-                        tr("presets.couldNotLoadSignalChain2").to_string()
-                    } else {
-                        tr_args("presets.couldNotLoadSignalChain", &[("message", &err)])
-                    };
+                    if state
+                        .ext
+                        .community_item_detail
+                        .as_ref()
+                        .is_some_and(|c| resp_item_id.is_empty() || c.id == resp_item_id)
+                    {
+                        state.ext.community_item_detail_data.loading = false;
+                        let err = m.get("error").and_then(|v| v.as_str()).unwrap_or("");
+                        state.ext.community_item_detail_data.error = if err.is_empty() {
+                            tr("presets.couldNotLoadSignalChain2").to_string()
+                        } else {
+                            tr_args("presets.couldNotLoadSignalChain", &[("message", &err)])
+                        };
+                    }
                 }
             }
 
@@ -3166,6 +3221,16 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             true
         }
         "toneSharingPresetArchives" => {
+            let expected_req = format!(
+                "ts-pub-{}-{}",
+                state.ext.community_publish_gen, state.ext.community_publish.preset_id
+            );
+            let got_req = m.get("requestId").and_then(|v| v.as_str()).unwrap_or("");
+
+            if !got_req.is_empty() && got_req != expected_req {
+                return true;
+            }
+
             let pub_st = &mut state.ext.community_publish;
 
             if let Some(err) = m.get("error").and_then(|v| v.as_str()) {
@@ -3701,10 +3766,19 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 state.ext.pending_open_url = Some(auth_url);
             }
 
+            if matches!(o.status.as_str(), "disconnected" | "expired") {
+                state.ext.t3k_query_cache.clear();
+                state.ext.t3k_favorites_ids.clear();
+            }
+
             true
         }
         "tone3000OAuthRefreshed" => {
-            let ok = m.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
+            let ok = m
+                .get("ok")
+                .or_else(|| m.get("success"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
 
             if ok {
                 state.ext.t3k_oauth.status = "connected".to_string();
@@ -3819,11 +3893,29 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 .and_then(|v| v.as_str())
                 .unwrap_or(tr("app.anErrorOccurred"));
             let detail = m.get("detail").and_then(|v| v.as_str()).unwrap_or("");
-            state.set_toast(if detail.is_empty() {
+            let full = if detail.is_empty() {
                 msg.to_string()
             } else {
                 format!("{msg}: {detail}")
-            });
+            };
+
+            if let Some(pid) = m
+                .get("requestId")
+                .and_then(|v| v.as_str())
+                .and_then(|r| r.strip_prefix("inspect-"))
+            {
+                state.ext.inspected_preset_errors.insert(pid.to_string(), full.clone());
+            }
+
+            if state.ext.t3k_preview_active
+                && (msg.to_ascii_lowercase().contains("preview") || detail.to_ascii_lowercase().contains("preview"))
+            {
+                state.ext.t3k_preview_active = false;
+                state.ext.t3k_preview_node_id.clear();
+                state.ext.t3k_preview_name.clear();
+            }
+
+            state.set_toast(full);
             true
         }
         // ── Async Bridge HTTP Responses (Tone Sharing, Tone3000, Backing Tracks) ──
@@ -4661,6 +4753,40 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                     .collect();
                 state.ext.community_has_more = state.ext.community_items.len() >= 24;
             }
+        } else {
+            state.ext.community_error = tr("app.anErrorOccurred").to_string();
+        }
+
+        return true;
+    }
+
+    if req_id == "ts-my-packs" {
+        if status >= 200 && status < 300 {
+            if let Ok(val) = serde_json::from_str::<Value>(body_text) {
+                let data = val.get("data").unwrap_or(&val);
+                let arr = data
+                    .get("packs")
+                    .or_else(|| data.get("items"))
+                    .or_else(|| val.get("packs"))
+                    .and_then(|v| v.as_array())
+                    .or_else(|| data.as_array());
+
+                if let Some(packs) = arr {
+                    state.ext.community_my_packs = packs
+                        .iter()
+                        .filter_map(|p| {
+                            let id = p.get("id").and_then(|x| x.as_str())?.to_string();
+                            let title = p
+                                .get("title")
+                                .or_else(|| p.get("name"))
+                                .and_then(|x| x.as_str())
+                                .unwrap_or(tr("common.untitled"))
+                                .to_string();
+                            Some((id, title))
+                        })
+                        .collect();
+                }
+            }
         }
 
         return true;
@@ -4692,6 +4818,8 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 state.ext.t3k_discover_tones = items.iter().filter_map(parse_tone3000_tone).collect();
                 state.ext.t3k_discover_fetched_at = Some(std::time::Instant::now());
             }
+        } else {
+            state.ext.t3k_discover_error = tr("app.anErrorOccurred").to_string();
         }
 
         return true;
@@ -4810,7 +4938,16 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         return true;
     }
 
-    if req_id.starts_with("t3k-similar-model:") {
+    if let Some(rest) = req_id.strip_prefix("t3k-similar-model:") {
+        let seq_ok = rest
+            .split_once(':')
+            .and_then(|(s, _)| s.parse::<u64>().ok())
+            .is_none_or(|seq| seq == state.ext.t3k_audio_req_seq);
+
+        if !seq_ok {
+            return true;
+        }
+
         state.ext.t3k_audio_loading = false;
 
         if status < 200 || status >= 300 {
@@ -4863,6 +5000,8 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                     &[("count", &state.ext.t3k_audio_results.len())],
                 );
             }
+        } else {
+            state.ext.t3k_audio_error = tr("app.anErrorOccurred").to_string();
         }
 
         return true;
@@ -4886,6 +5025,11 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 state.ext.t3k_favorites_ids.remove(tid);
                 state.set_toast(tr("app.removedFromTone3000Favourites").to_string());
             }
+
+            state
+                .ext
+                .t3k_query_cache
+                .retain(|k, _| !k.starts_with("t3k:favorites:"));
         } else {
             state.set_toast(tr_args("app.couldNotUpdateTone3000Favourite", &[("status", &status)]));
         }
@@ -4893,10 +5037,21 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         return true;
     }
 
-    if let Some(tone_id) = req_id.strip_prefix("t3k-models:") {
+    if let Some(raw_tone_id) = req_id.strip_prefix("t3k-models:") {
+        let tone_id = raw_tone_id.split(':').next().unwrap_or(raw_tone_id);
         let tone_id_s = tone_id.to_string();
 
-        if state.ext.t3k_models_loading_for == tone_id_s {
+        if let Some(rem) = state.ext.t3k_models_pending.get_mut(&tone_id_s) {
+            *rem = rem.saturating_sub(1);
+
+            if *rem == 0 {
+                state.ext.t3k_models_pending.remove(&tone_id_s);
+
+                if state.ext.t3k_models_loading_for == tone_id_s {
+                    state.ext.t3k_models_loading_for.clear();
+                }
+            }
+        } else if state.ext.t3k_models_loading_for == tone_id_s {
             state.ext.t3k_models_loading_for.clear();
         }
 
@@ -4920,6 +5075,10 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                                 if !sel.models.iter().any(|e| e.id == m.id) {
                                     sel.models.push(m.clone());
                                 }
+                            }
+
+                            if !sel.models.is_empty() {
+                                state.ext.t3k_models_arrived_for = Some(tone_id_s.clone());
                             }
                         }
                     }
@@ -4956,6 +5115,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
             *replies += 1;
 
             if *replies >= 2 {
+                state.ext.missing_replies.remove(&tone_id_s);
                 let lost: Vec<String> = state
                     .ext
                     .missing_downloads
@@ -5042,10 +5202,24 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                     .t3k_query_cache
                     .insert(req_id.to_string(), (std::time::Instant::now(), tones.clone(), pages));
 
+                if state.ext.t3k_query_cache.len() > 64 {
+                    if let Some(oldest_k) = state
+                        .ext
+                        .t3k_query_cache
+                        .iter()
+                        .min_by_key(|(_, (ts, _, _))| *ts)
+                        .map(|(k, _)| k.clone())
+                    {
+                        state.ext.t3k_query_cache.remove(&oldest_k);
+                    }
+                }
+
                 if latest {
                     state.ext.t3k_tones = tones;
                 }
             }
+        } else if latest {
+            state.ext.t3k_error = tr("app.anErrorOccurred").to_string();
         }
 
         return true;
@@ -5161,6 +5335,12 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                     state.ext.community_account_name.clear();
                 }
             }
+        } else if status == 401 || status == 403 {
+            state.ext.community_user = None;
+            state.ext.community_account_name.clear();
+            state.ext.community_consent_accepted = None;
+            state.ext.community_my_packs.clear();
+            state.ext.community_session_expired = true;
         }
 
         return true;
@@ -5223,6 +5403,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
 
             state.ext.community_auth_step = "done".to_string();
             state.ext.community_auth_error.clear();
+            state.ext.community_auth_just_verified = true;
             state.set_toast(tr("app.signedInToToneSharing").to_string());
         } else {
             let api_err = serde_json::from_str::<Value>(body_text)
@@ -5308,6 +5489,8 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                                 .collect();
                             pd.items.sort_by_key(|x| x.sort_order);
                         }
+                    } else {
+                        pd.error = tr("app.anErrorOccurred").to_string();
                     }
                 } else {
                     pd.error = if !err.is_empty() {
@@ -6392,7 +6575,32 @@ impl ProtocolClient {
         self.set_app_setting(state, app_config::TONE_SHARING_SESSION_ID, Value::Null);
         state.ext.community_user = None;
         state.ext.community_account_name.clear();
+        state.ext.community_consent_accepted = None;
+        state.ext.community_my_packs.clear();
+
+        if state.ext.community_request.starts_with("community:mine:") {
+            state.ext.community_items.clear();
+        }
+
         state.set_toast(tr("app.signedOutOfToneSharing").to_string());
+    }
+
+    pub fn ts_fetch_my_packs(&self, state: &ClientState) {
+        if state
+            .ext
+            .setting_str(app_config::TONE_SHARING_SESSION_ID, "")
+            .is_empty()
+        {
+            return;
+        }
+
+        let hdrs = Self::ts_headers(state, false);
+        self.http_get(
+            "ts-my-packs",
+            &format!("{TONE_SHARING_API}/packs/me/list?page=1&pageSize=100"),
+            &hdrs,
+            false,
+        );
     }
 
     pub fn ts_fetch_pack_detail(&self, state: &mut ClientState, item: &CommunityItem) {
@@ -6435,6 +6643,8 @@ impl ProtocolClient {
         tags: Vec<String>,
         pack_id: &str,
     ) {
+        state.ext.community_publish_gen = state.ext.community_publish_gen.wrapping_add(1);
+        let pub_gen = state.ext.community_publish_gen;
         state.ext.community_publish = ToneSharingPublishState {
             pack_id: pack_id.to_string(),
             preset_id: preset_id.to_string(),
@@ -6451,7 +6661,7 @@ impl ProtocolClient {
         };
         self.send(
             "buildToneSharingPresetArchives",
-            json!({ "requestId": format!("ts-pub-{preset_id}"), "presetId": preset_id }),
+            json!({ "requestId": format!("ts-pub-{pub_gen}-{preset_id}"), "presetId": preset_id }),
         );
     }
 
@@ -6500,6 +6710,151 @@ impl ProtocolClient {
                 }
             }
 
+            return;
+        }
+
+        // Tone3000 Tone2Vec audio-clip similarity 3-step pipeline:
+        // 1) POST /uploads -> 2) PUT WAV to presigned URL -> 3) POST /embeddings -> 4) POST /models/similar
+        if let Some(rest) = req_id.strip_prefix("t3k-audio-upload:") {
+            let seq = rest.parse::<u64>().unwrap_or(0);
+
+            if seq != state.ext.t3k_audio_req_seq {
+                return;
+            }
+
+            if status < 200 || status >= 300 {
+                state.ext.t3k_audio_loading = false;
+                state.ext.t3k_audio_pending_wav.clear();
+                state.ext.t3k_audio_status.clear();
+                state.ext.t3k_audio_error = if status == 429 {
+                    tr("tone3000.tooManyAudioSearchesRight").to_string()
+                } else {
+                    tr_args("tone3000.audioUploadRequestFailed", &[("status", &status)])
+                };
+                return;
+            }
+
+            let val: Value = serde_json::from_str(body_text).unwrap_or(Value::Null);
+            let upload_id = val.get("upload_id").and_then(|v| v.as_str()).unwrap_or("");
+            let put_url = val.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            let put_method = val.get("method").and_then(|v| v.as_str()).unwrap_or("PUT");
+            let safe_url = put_url.starts_with("https://")
+                || put_url.starts_with("http://localhost")
+                || put_url.starts_with("http://127.0.0.1");
+
+            if upload_id.is_empty() || !safe_url {
+                state.ext.t3k_audio_loading = false;
+                state.ext.t3k_audio_pending_wav.clear();
+                state.ext.t3k_audio_status.clear();
+                state.ext.t3k_audio_error = tr("tone3000.tone3000ReturnedAnInvalidUpload").to_string();
+                return;
+            }
+
+            let mut hdr_map = serde_json::Map::new();
+
+            if let Some(hobj) = val.get("headers").and_then(|v| v.as_object()) {
+                for (k, v) in hobj {
+                    if let Some(sv) = v.as_str() {
+                        hdr_map.insert(k.clone(), json!(sv));
+                    }
+                }
+            }
+
+            let wav_bytes = std::mem::take(&mut state.ext.t3k_audio_pending_wav);
+            self.http_request(
+                &format!("t3k-audio-put:{seq}:{upload_id}"),
+                put_method,
+                put_url,
+                &Value::Object(hdr_map).to_string(),
+                &wav_bytes,
+                false,
+            );
+            return;
+        }
+
+        if let Some(rest) = req_id.strip_prefix("t3k-audio-put:") {
+            let Some((seq_s, upload_id)) = rest.split_once(':') else {
+                return;
+            };
+
+            if seq_s.parse::<u64>().unwrap_or(0) != state.ext.t3k_audio_req_seq {
+                return;
+            }
+
+            if status < 200 || status >= 300 {
+                state.ext.t3k_audio_loading = false;
+                state.ext.t3k_audio_status.clear();
+                state.ext.t3k_audio_error = tr_args("tone3000.audioUploadFailedPleaseTry", &[("status", &status)]);
+                return;
+            }
+
+            let body = json!({ "upload_id": upload_id }).to_string();
+            let (url, hdrs) = Self::t3k_hybrid_post_target(state, "/embeddings");
+            self.http_request(
+                &format!("t3k-audio-embed:{seq_s}"),
+                "POST",
+                &url,
+                &hdrs,
+                body.as_bytes(),
+                false,
+            );
+            return;
+        }
+
+        if let Some(rest) = req_id.strip_prefix("t3k-audio-embed:") {
+            let seq = rest.parse::<u64>().unwrap_or(0);
+
+            if seq != state.ext.t3k_audio_req_seq {
+                return;
+            }
+
+            if status < 200 || status >= 300 {
+                state.ext.t3k_audio_loading = false;
+                state.ext.t3k_audio_status.clear();
+                state.ext.t3k_audio_error = tr_args("common.similarModelSearchFailed", &[("status", &status)]);
+                return;
+            }
+
+            let val: Value = serde_json::from_str(body_text).unwrap_or(Value::Null);
+            let embedding = val
+                .get("embedding")
+                .or_else(|| val.get("data").and_then(|d| d.get("embedding")))
+                .cloned();
+
+            let Some(emb) = embedding.filter(|v| v.is_array()) else {
+                state.ext.t3k_audio_loading = false;
+                state.ext.t3k_audio_status.clear();
+                state.ext.t3k_audio_error = tr("app.anErrorOccurred").to_string();
+                return;
+            };
+
+            let mut payload = json!({ "embedding": emb, "limit": 20 });
+            let gear = state.ext.t3k_audio_gear.as_str();
+
+            if gear != "all" && !gear.is_empty() {
+                let api_g = match gear {
+                    "full-rig" => "amp-cab",
+                    "preamp" => "outboard",
+                    g => g,
+                };
+
+                payload["gear"] = json!([api_g]);
+            }
+
+            if state.ext.t3k_audio_verified_only {
+                payload["verified_only"] = json!(true);
+            }
+
+            let body = payload.to_string();
+            let (url, hdrs) = Self::t3k_hybrid_post_target(state, "/models/similar");
+            self.http_request(
+                &format!("t3k-similar-model:{seq}:clip"),
+                "POST",
+                &url,
+                &hdrs,
+                body.as_bytes(),
+                false,
+            );
             return;
         }
 
@@ -6559,6 +6914,9 @@ impl ProtocolClient {
                         &bytes,
                         false,
                     );
+                } else {
+                    state.ext.community_publish.step = "error".to_string();
+                    state.ext.community_publish.error = tr("app.anErrorOccurred").to_string();
                 }
             }
             _ if req_id.starts_with("ts-pub:put-pub:") => {
@@ -6616,6 +6974,9 @@ impl ProtocolClient {
                         &bytes,
                         false,
                     );
+                } else {
+                    state.ext.community_publish.step = "error".to_string();
+                    state.ext.community_publish.error = tr("app.anErrorOccurred").to_string();
                 }
             }
             _ if req_id.starts_with("ts-pub:put-priv:") => {
@@ -6649,6 +7010,9 @@ impl ProtocolClient {
                         b"{}",
                         false,
                     );
+                } else {
+                    state.ext.community_publish.step = "error".to_string();
+                    state.ext.community_publish.error = tr("app.anErrorOccurred").to_string();
                 }
             }
             "ts-pub:publish" => {
@@ -6891,8 +7255,11 @@ impl ProtocolClient {
         self.send(
             "batchUpdateLibraryResources",
             json!({
-                "items": [{ "resourceType": resource_type, "resourceId": resource_id }],
-                "category": category,
+                "updates": [{
+                    "resourceType": resource_type,
+                    "resourceId": resource_id,
+                    "category": category,
+                }],
             }),
         );
     }
@@ -6900,17 +7267,21 @@ impl ProtocolClient {
     pub fn ts_update_profile(&self, display_name: &str, bio: &str) {
         self.tone_sharing_action(json!({
             "action": "updateProfile",
-            "displayName": display_name,
-            "bio": bio,
+            "profile": {
+                "displayName": display_name,
+                "bio": bio,
+            },
         }));
     }
 
     pub fn ts_save_pack(&self, pack_id: &str, title: &str, description: &str) {
         self.tone_sharing_action(json!({
-            "action": if pack_id.is_empty() { "createPack" } else { "updatePack" },
+            "action": "savePack",
             "packId": pack_id,
-            "title": title,
-            "description": description,
+            "pack": {
+                "title": title,
+                "description": description,
+            },
         }));
     }
 
@@ -7418,31 +7789,31 @@ impl ProtocolClient {
             return;
         }
 
+        let api_gear = match category {
+            "full-rig" => "amp-cab",
+            "cab-ir" => "cab",
+            "room-ir" => "space",
+            "ir" => "cab",
+            c => c,
+        };
+
         let url = if mode == "discover"
             && query.trim().is_empty()
             && arch.is_empty()
             && creator_clean.is_empty()
             && page == 1
         {
-            if !category.is_empty() && category != "all" {
-                format!("{TONE3000_API}/tones/trending?gear={}", url_encode(category))
+            if !api_gear.is_empty() && api_gear != "all" {
+                format!("{TONE3000_API}/tones/trending?gear={}", url_encode(api_gear))
             } else {
                 format!("{TONE3000_API}/tones/trending")
             }
         } else {
             let api_sort = match sort {
                 "popular" => "downloads-all-time",
-                "downloads-weekly" => "trending",
+                "downloads-weekly" | "name-az" => "trending",
                 "relevance" => "best-match",
                 s => s,
-            };
-
-            let api_gear = match category {
-                "full-rig" => "amp-cab",
-                "cab-ir" => "cab",
-                "room-ir" => "space",
-                "ir" => "cab",
-                c => c,
             };
 
             let mut u = format!("{TONE3000_API}/tones/search?page={page}&page_size=25&sort={api_sort}");
@@ -7507,7 +7878,26 @@ impl ProtocolClient {
         }
     }
 
+    fn t3k_hybrid_post_target(state: &ClientState, suffix: &str) -> (String, String) {
+        let token = state.ext.setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "");
+
+        if !token.is_empty() {
+            (
+                format!("{TONE3000_OFFICIAL_API}{suffix}"),
+                json!({ "Content-Type": "application/json", "Authorization": format!("Bearer {token}") }).to_string(),
+            )
+        } else {
+            (
+                format!("{TONE3000_API}{suffix}"),
+                json!({ "Content-Type": "application/json" }).to_string(),
+            )
+        }
+    }
+
     pub fn fetch_tone3000_similar_model(&self, state: &mut ClientState, tone: &Tone3000Tone, model: &Tone3000Model) {
+        state.ext.t3k_audio_req_seq = state.ext.t3k_audio_req_seq.wrapping_add(1);
+        let seq = state.ext.t3k_audio_req_seq;
+        state.ext.t3k_audio_pending_wav.clear();
         state.ext.t3k_audio_loading = true;
         state.ext.t3k_audio_error.clear();
         state.ext.t3k_audio_results.clear();
@@ -7536,20 +7926,81 @@ impl ProtocolClient {
         }
 
         let body = payload.to_string();
-        let token = state.ext.setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "");
-        let (url, hdrs) = if !token.is_empty() {
-            (
-                format!("{TONE3000_OFFICIAL_API}/models/similar"),
-                json!({ "Content-Type": "application/json", "Authorization": format!("Bearer {token}") }).to_string(),
-            )
-        } else {
-            (
-                format!("{TONE3000_API}/models/similar"),
-                json!({ "Content-Type": "application/json" }).to_string(),
-            )
-        };
+        let (url, hdrs) = Self::t3k_hybrid_post_target(state, "/models/similar");
         self.http_request(
-            &format!("t3k-similar-model:{}", model.id),
+            &format!("t3k-similar-model:{seq}:{}", model.id),
+            "POST",
+            &url,
+            &hdrs,
+            body.as_bytes(),
+            false,
+        );
+    }
+
+    /// Slices a local WAV file to `[start_sec, end_sec]` (max 15 s) and kicks off Tone3000's
+    /// Tone2Vec audio similarity pipeline (`/uploads` -> `PUT` -> `/embeddings` -> `/models/similar`).
+    pub fn fetch_tone3000_similar_audio_clip(&self, state: &mut ClientState, path: &str, start_sec: f64, end_sec: f64) {
+        let trimmed_path = path.trim();
+
+        let meta = match std::fs::metadata(trimmed_path) {
+            Ok(m) => m,
+            Err(_) => {
+                state.ext.t3k_audio_error = tr("tone3000.audioFileNotFoundEnter").to_string();
+                return;
+            }
+        };
+
+        if meta.len() > 64 * 1024 * 1024 {
+            state.ext.t3k_audio_error = tr("tones.audioSnippetIsEmpty").to_string();
+            return;
+        }
+
+        let raw = match std::fs::read(trimmed_path) {
+            Ok(b) => b,
+            Err(_) => {
+                state.ext.t3k_audio_error = tr("tone3000.audioFileNotFoundEnter").to_string();
+                return;
+            }
+        };
+
+        let wav_bytes = match trim_wav_snippet(&raw, start_sec, end_sec) {
+            Ok(b) => b,
+            Err(msg) => {
+                state.ext.t3k_audio_error = msg;
+                return;
+            }
+        };
+
+        let file_name = std::path::Path::new(trimmed_path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("snippet");
+        let clean_stem: String = file_name
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .take(64)
+            .collect();
+        let upload_name = format!("{}.wav", if clean_stem.is_empty() { "snippet" } else { &clean_stem });
+
+        state.ext.t3k_audio_req_seq = state.ext.t3k_audio_req_seq.wrapping_add(1);
+        let seq = state.ext.t3k_audio_req_seq;
+        state.ext.t3k_audio_loading = true;
+        state.ext.t3k_audio_error.clear();
+        state.ext.t3k_audio_results.clear();
+        state.ext.t3k_audio_seed_model = None;
+        state.ext.t3k_audio_source_label = format!("{upload_name} ({start_sec:.1}s–{end_sec:.1}s)");
+        state.ext.t3k_audio_status = tr("app.searchingTone2vecForSimilarA2").to_string();
+        state.ext.t3k_audio_pending_wav = wav_bytes.clone();
+
+        let body = json!({
+            "kind": "audio",
+            "filename": upload_name,
+            "size_bytes": wav_bytes.len(),
+        })
+        .to_string();
+        let (url, hdrs) = Self::t3k_hybrid_post_target(state, "/uploads");
+        self.http_request(
+            &format!("t3k-audio-upload:{seq}"),
             "POST",
             &url,
             &hdrs,
@@ -7597,8 +8048,8 @@ impl ProtocolClient {
             "{TONE3000_API}/models?tone_id={}&page=1&page_size=100&architecture=2",
             url_encode(tone_id)
         );
-        self.http_get(&format!("t3k-models:{tone_id}"), &url1, "{}", false);
-        self.http_get(&format!("t3k-models:{tone_id}"), &url2, "{}", false);
+        self.http_get(&format!("t3k-models:{tone_id}:a1"), &url1, "{}", false);
+        self.http_get(&format!("t3k-models:{tone_id}:a2"), &url2, "{}", false);
     }
 
     pub fn fetch_backing_tracks(&self, state: &mut ClientState, query: &str) {
@@ -8397,6 +8848,135 @@ pub fn write_namz_archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
     out
 }
 
+/// Parses a RIFF/WAVE file (PCM 8/16/24/32-bit or IEEE float 32-bit), mixes down to mono
+/// 16-bit PCM, slices `[start_sec, end_sec]` capped at 15 s (minimum 2 s), and returns a
+/// compact 44-byte-header WAV suitable for Tone2Vec audio similarity upload.
+fn trim_wav_snippet(raw: &[u8], start_sec: f64, end_sec: f64) -> Result<Vec<u8>, String> {
+    if raw.len() < 44 || &raw[0..4] != b"RIFF" || &raw[8..12] != b"WAVE" {
+        return Err("Only uncompressed WAV files are supported for audio clip search".to_string());
+    }
+
+    let mut pos = 12usize;
+    let mut audio_fmt = 0u16;
+    let mut channels = 0u16;
+    let mut sample_rate = 0u32;
+    let mut bits_per_sample = 0u16;
+    let mut data_slice: Option<&[u8]> = None;
+
+    while pos + 8 <= raw.len() {
+        let id = &raw[pos..pos + 4];
+        let size = u32::from_le_bytes([raw[pos + 4], raw[pos + 5], raw[pos + 6], raw[pos + 7]]) as usize;
+        pos += 8;
+        let end = pos.saturating_add(size).min(raw.len());
+
+        if id == b"fmt " && end >= pos + 16 {
+            audio_fmt = u16::from_le_bytes([raw[pos], raw[pos + 1]]);
+            channels = u16::from_le_bytes([raw[pos + 2], raw[pos + 3]]);
+            sample_rate = u32::from_le_bytes([raw[pos + 4], raw[pos + 5], raw[pos + 6], raw[pos + 7]]);
+            bits_per_sample = u16::from_le_bytes([raw[pos + 14], raw[pos + 15]]);
+
+            if audio_fmt == 0xFFFE && end >= pos + 26 {
+                audio_fmt = u16::from_le_bytes([raw[pos + 24], raw[pos + 25]]);
+            }
+        } else if id == b"data" {
+            data_slice = Some(&raw[pos..end]);
+        }
+
+        pos = end + (size & 1);
+    }
+
+    let Some(data) = data_slice else {
+        return Err("WAV file has no audio data chunk".to_string());
+    };
+
+    if channels == 0 || sample_rate == 0 {
+        return Err("WAV file has invalid format header".to_string());
+    }
+
+    let bytes_per_sample = (bits_per_sample as usize) / 8;
+
+    if bytes_per_sample == 0 || !matches!((audio_fmt, bits_per_sample), (1, 8 | 16 | 24 | 32) | (3, 32)) {
+        return Err(format!(
+            "Unsupported WAV encoding (format {audio_fmt}, {bits_per_sample}-bit)"
+        ));
+    }
+
+    let frame_bytes = bytes_per_sample * (channels as usize);
+    let total_frames = data.len() / frame_bytes;
+
+    if total_frames == 0 {
+        return Err("WAV file contains no audio frames".to_string());
+    }
+
+    let start_clamped = if start_sec.is_finite() { start_sec.max(0.0) } else { 0.0 };
+    let end_clamped = if end_sec.is_finite() && end_sec > start_clamped {
+        end_sec.min(start_clamped + 15.0)
+    } else {
+        start_clamped + 15.0
+    };
+    let start_frame = ((start_clamped * sample_rate as f64).round() as usize).min(total_frames);
+    let end_frame = ((end_clamped * sample_rate as f64).round() as usize).min(total_frames);
+    let slice_frames = end_frame.saturating_sub(start_frame);
+
+    if (slice_frames as f64) < (sample_rate as f64) * 2.0 {
+        return Err("Audio clip must be at least 2 seconds long".to_string());
+    }
+
+    let mut mono_pcm = Vec::with_capacity(slice_frames * 2);
+    let inv_ch = 1.0f32 / (channels as f32);
+
+    for f in start_frame..end_frame {
+        let base = f * frame_bytes;
+        let mut acc = 0.0f32;
+
+        for c in 0..(channels as usize) {
+            let off = base + c * bytes_per_sample;
+
+            let s = match (audio_fmt, bits_per_sample) {
+                (1, 8) => (data[off] as f32 - 128.0) / 128.0,
+                (1, 16) => i16::from_le_bytes([data[off], data[off + 1]]) as f32 / 32768.0,
+                (1, 24) => {
+                    let sign = if data[off + 2] & 0x80 != 0 { 0xFF } else { 0x00 };
+                    let v = i32::from_le_bytes([data[off], data[off + 1], data[off + 2], sign]);
+                    v as f32 / 8_388_608.0
+                }
+                (1, 32) => {
+                    i32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]]) as f32
+                        / 2_147_483_648.0
+                }
+                (3, 32) => f32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]]),
+                _ => 0.0,
+            };
+
+            acc += if s.is_finite() { s } else { 0.0 };
+        }
+
+        let sample = (acc * inv_ch).clamp(-1.0, 1.0);
+        let q = (sample * 32767.0).round() as i16;
+        mono_pcm.extend_from_slice(&q.to_le_bytes());
+    }
+
+    let data_len = mono_pcm.len() as u32;
+    let riff_len = 36u32.saturating_add(data_len);
+    let byte_rate = sample_rate.saturating_mul(2);
+    let mut out = Vec::with_capacity(44 + mono_pcm.len());
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&riff_len.to_le_bytes());
+    out.extend_from_slice(b"WAVE");
+    out.extend_from_slice(b"fmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    out.extend_from_slice(&1u16.to_le_bytes()); // mono
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&byte_rate.to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes()); // block align
+    out.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    out.extend_from_slice(&mono_pcm);
+    Ok(out)
+}
+
 #[cfg(test)]
 mod phase1_wire_tests {
     use super::*;
@@ -8595,5 +9175,45 @@ mod phase1_wire_tests {
             "Rock & Roll ’70s 'Blues' \"Jam\" <A>"
         );
         assert_eq!(decode_html_entities("Untouched &unknown; &"), "Untouched &unknown; &");
+    }
+
+    #[test]
+    fn trim_wav_snippet_mixes_stereo_and_slices_range() {
+        // Build a 4-second stereo 16-bit PCM WAV at 8000 Hz.
+        let sr = 8000u32;
+        let frames = (sr * 4) as usize;
+        let mut pcm = Vec::with_capacity(frames * 4);
+
+        for i in 0..frames {
+            let l = ((i % 100) as i16) * 100;
+            let r = l;
+            pcm.extend_from_slice(&l.to_le_bytes());
+            pcm.extend_from_slice(&r.to_le_bytes());
+        }
+
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36u32 + pcm.len() as u32).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&sr.to_le_bytes());
+        wav.extend_from_slice(&(sr * 4).to_le_bytes());
+        wav.extend_from_slice(&4u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
+        wav.extend_from_slice(&pcm);
+
+        let trimmed = trim_wav_snippet(&wav, 0.5, 3.0).expect("valid 2.5s mono slice");
+        assert_eq!(&trimmed[0..4], b"RIFF");
+        assert_eq!(&trimmed[8..12], b"WAVE");
+        assert_eq!(u16::from_le_bytes([trimmed[22], trimmed[23]]), 1);
+        let expected_data_bytes = (2.5 * sr as f64) as usize * 2;
+        assert_eq!(trimmed.len(), 44 + expected_data_bytes);
+
+        // Under 2s fails cleanly.
+        assert!(trim_wav_snippet(&wav, 0.0, 1.0).is_err());
     }
 }

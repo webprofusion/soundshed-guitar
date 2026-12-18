@@ -126,6 +126,7 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     [[nodiscard]] bool IsHostPlaying() const override;
     [[nodiscard]] bool IsStandalone() const override;
     [[nodiscard]] AudioChannelCounts GetAudioChannelCounts() const override;
+    [[nodiscard]] std::shared_ptr<guitarfx::net::HttpTransport> MakeHttpTransport() const override;
 
     // ── WebView bridge ─────────────────────────────────────────────
     void setWebMessageCallback(std::function<void(const juce::String&)> callback);

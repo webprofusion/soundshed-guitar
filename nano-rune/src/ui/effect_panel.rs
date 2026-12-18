@@ -2120,6 +2120,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         if s.resource_picker_for_cab_match {
+                            s.client.ext.simple_cab_match_preset_id = s.client.active_preset_id.clone();
                             s.proto.match_simple_cab_to_ir(&rid);
                             s.resource_picker_for_cab_match = false;
                             s.client.set_toast(tr("effects.matchingSimpleCabToIr").to_string());
@@ -2132,6 +2133,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     })
                     .on_double_press(move |s: &mut AppState| {
                         if s.resource_picker_for_cab_match {
+                            s.client.ext.simple_cab_match_preset_id = s.client.active_preset_id.clone();
                             s.proto.match_simple_cab_to_ir(&rid_dbl);
                             s.resource_picker_for_cab_match = false;
                             s.client.set_toast(tr("effects.matchingSimpleCabToIr").to_string());

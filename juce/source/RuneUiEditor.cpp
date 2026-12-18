@@ -220,11 +220,17 @@ std::atomic<bool> runeCannotStart{false};
 
 std::shared_ptr<guitarfx::net::HttpTransport> makeHttpTransport()
 {
-#if JUCE_WINDOWS
+#if JUCE_WINDOWS || JUCE_MAC || JUCE_IOS
     return guitarfx::net::MakePlatformTransport();
 #else
     return std::make_shared<JuceHttpTransport>();
 #endif
+}
+
+bool isToneSharingSessionRequest(const std::string& requestId)
+{
+    return requestId.rfind("ts-pub:put-", 0) != 0 &&
+           (requestId.rfind("ts-", 0) == 0 || requestId.rfind("community-", 0) == 0);
 }
 
 #if JUCE_WINDOWS
@@ -532,6 +538,11 @@ struct RuneUiEditor::Impl
             req.body.assign(reinterpret_cast<const char*>(body), static_cast<size_t>(bodyLen));
         }
 
+        if (req.method == "PUT")
+        {
+            req.timeoutMs = 60000;
+        }
+
         const std::string rid = requestId;
         const bool binary = asBinary != 0;
         auto alive = self->alive;
@@ -555,7 +566,7 @@ struct RuneUiEditor::Impl
                 {"requestId", rid},
                 {"status", res.status},
                 {"contentType", res.Header("content-type")},
-                {"sessionId", res.Header("x-session-id")},
+                {"sessionId", isToneSharingSessionRequest(rid) ? res.Header("x-session-id") : std::string{}},
                 {"contentDisposition", res.Header("content-disposition")},
                 {"error", res.error},
                 {"cancelled", res.cancelled},

@@ -1180,6 +1180,13 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         ),
     ];
 
+    let inspect_err = s
+        .client
+        .ext
+        .inspected_preset_errors
+        .get(&pid)
+        .cloned()
+        .unwrap_or_default();
     let pid_sc = pid.clone();
     render_details_modal(
         s,
@@ -1195,8 +1202,8 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             meta,
             scenes,
             selected_scene_idx,
-            chain_loading: hydrated.is_none(),
-            chain_error: String::new(),
+            chain_loading: hydrated.is_none() && inspect_err.is_empty(),
+            chain_error: inspect_err,
             chain_opts: ReadOnlyChainOpts {
                 show_missing_badges: true,
                 preset_id: &pid,

@@ -18,11 +18,16 @@
 #include "config/AppConfig.generated.h"
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace guitarfx
 {
+namespace net
+{
+class HttpTransport;
+}
 /// The app setting that picks the editor where the host can build either (SupportsNativeEditor):
 /// true for the native UI (Nano Q's, drawn with Elements), false or missing for the WebView. Both
 /// UIs write it with "setSetting"; the host reads it when it next builds an editor. Ignored where
@@ -211,6 +216,13 @@ class IPluginHost
     [[nodiscard]] virtual AudioChannelCounts GetAudioChannelCounts() const
     {
         return {};
+    }
+
+    /// Optional host-provided HTTP transport for engine services (e.g. JUCE URL on Linux when
+    /// libcurl is not enabled). Returning nullptr lets services use net::MakePlatformTransport().
+    [[nodiscard]] virtual std::shared_ptr<net::HttpTransport> MakeHttpTransport() const
+    {
+        return nullptr;
     }
 };
 } // namespace guitarfx

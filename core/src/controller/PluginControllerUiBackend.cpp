@@ -171,22 +171,28 @@ void PluginController::InitUiBackendServices()
         });
     };
 
-    mToneSharingBackend = std::make_unique<ToneSharingBackendService>(ToneSharingBackendService::Callbacks{
-        runOnMain,
-        sendToUI,
-        readSetting,
-        writeSetting,
-    });
+    auto httpTransport = mHost.MakeHttpTransport();
+
+    mToneSharingBackend = std::make_unique<ToneSharingBackendService>(
+        ToneSharingBackendService::Callbacks{
+            runOnMain,
+            sendToUI,
+            readSetting,
+            writeSetting,
+        },
+        httpTransport);
     mToneSharingBackend->RegisterMessageHandlers(mMessageHandlers);
 
-    mRemoteDiscoveryBackend = std::make_unique<RemoteDiscoveryBackendService>(RemoteDiscoveryBackendService::Callbacks{
-        runOnMain,
-        sendToUI,
-        readSetting,
-        writeSetting,
-        []() -> std::string { return controller_detail::kBundledJamYouTubeApiKey; },
-        []() -> std::string { return controller_detail::kBundledTone3000PublishableKey; },
-    });
+    mRemoteDiscoveryBackend = std::make_unique<RemoteDiscoveryBackendService>(
+        RemoteDiscoveryBackendService::Callbacks{
+            runOnMain,
+            sendToUI,
+            readSetting,
+            writeSetting,
+            []() -> std::string { return controller_detail::kBundledJamYouTubeApiKey; },
+            []() -> std::string { return controller_detail::kBundledTone3000PublishableKey; },
+        },
+        httpTransport);
     mRemoteDiscoveryBackend->RegisterMessageHandlers(mMessageHandlers);
 }
 } // namespace guitarfx
