@@ -113,7 +113,7 @@ pub fn takes_key(s: &AppState, ev: &KeyEvent) -> bool {
     true
 }
 
-pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
+pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let key_name = match &ev.key {
         Key::Text(t) => t.clone(),
         Key::Function(n) => format!("F{n}"),
@@ -218,11 +218,11 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
     if s.command_palette_open {
         match &ev.key {
             Key::Down => {
-                s.command_palette_selected = s.command_palette_selected.saturating_add(1);
+                ui::shell::move_command_palette_selection(s, 1, tx);
                 return true;
             }
             Key::Up => {
-                s.command_palette_selected = s.command_palette_selected.saturating_sub(1);
+                ui::shell::move_command_palette_selection(s, -1, tx);
                 return true;
             }
             Key::Enter => {
@@ -354,6 +354,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             s.command_palette_open = opening;
             if opening {
                 s.command_palette_query = crate::text_field::TextEdit::new("");
+                s.command_palette_selected = 0;
             }
             true
         }

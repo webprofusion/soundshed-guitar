@@ -615,6 +615,8 @@ pub struct AppState {
     pub command_palette_open: bool,
     pub command_palette_query: TextEdit,
     pub command_palette_selected: usize,
+    /// The query `command_palette_selected` was picked in: typing starts again from the top row.
+    pub command_palette_selected_query: String,
     pub command_palette_run_selected: bool,
     pub layout_prefs_hydrated: bool,
     pub audio_dropdown_open: Option<String>,
@@ -1076,6 +1078,7 @@ impl AppState {
             command_palette_open: false,
             command_palette_query: TextEdit::new(""),
             command_palette_selected: 0,
+            command_palette_selected_query: String::new(),
             command_palette_run_selected: false,
             layout_prefs_hydrated: false,
             audio_dropdown_open: None,

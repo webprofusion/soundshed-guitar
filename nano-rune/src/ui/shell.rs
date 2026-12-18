@@ -7,7 +7,7 @@ use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
 use crate::ui::{chain, control_bar, designers, effect_panel, footer, jam, preset_details, setlist, settings, tones, tools_modals, widgets};
-use rune::{Color, Cursor, Cx, El, HelpLook, ScrollSpec, col, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, Cx, El, HelpLook, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
@@ -470,6 +470,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
             s.close_all_popovers();
             s.command_palette_open = true;
             s.command_palette_query = crate::text_field::TextEdit::new("");
+            s.command_palette_selected = 0;
         },
     )
     .help(tr("app.quickJumpPresetsEffectsTools"))
@@ -1108,12 +1109,34 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
     out
 }
 
+/// The highlighted row of `count`: the one Up and Down picked, while the query is still the one
+/// they picked it in (typing starts again from the top), and never past the last row.
+fn command_palette_selection(s: &AppState, count: usize) -> usize {
+    if count == 0 || s.command_palette_query.text != s.command_palette_selected_query {
+        return 0;
+    }
+    s.command_palette_selected.min(count - 1)
+}
+
+/// Moves the highlight `step` rows, staying on the list, and scrolls the row into view.
+pub fn move_command_palette_selection(s: &mut AppState, step: isize, tx: &mut Tx) {
+    let entries = collect_command_palette_entries(s);
+    if entries.is_empty() {
+        return;
+    }
+    let cur = command_palette_selection(s, entries.len()) as isize;
+    let next = (cur + step).clamp(0, entries.len() as isize - 1) as usize;
+    s.command_palette_selected = next;
+    s.command_palette_selected_query = s.command_palette_query.text.clone();
+    tx.scroll_into_view(entries[next].key.clone());
+}
+
 pub fn execute_selected_command_palette_item(s: &mut AppState) {
     let entries = collect_command_palette_entries(s);
     if entries.is_empty() {
         return;
     }
-    let idx = s.command_palette_selected.min(entries.len() - 1);
+    let idx = command_palette_selection(s, entries.len());
     s.command_palette_open = false;
     s.command_palette_selected = 0;
     (entries[idx].cb)(s);
@@ -1123,7 +1146,7 @@ pub fn execute_selected_command_palette_item(s: &mut AppState) {
 fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
     let entries = collect_command_palette_entries(s);
     let count = entries.len();
-    let sel = if count > 0 { s.command_palette_selected.min(count - 1) } else { 0 };
+    let sel = command_palette_selection(s, count);
     let mut list = col().w_full().gap(3.0);
     for (idx, entry) in entries.into_iter().enumerate() {
         let is_sel = idx == sel;
