@@ -438,6 +438,24 @@ class KeyRouter final : public cycfi::elements::proxy_base
         }
     }
 
+    /// Whether this is the topmost router in the view: what is drawn over everything (the hover
+    /// tooltip) is drawn by it, over a dialog or a drop-down rather than under them.
+    [[nodiscard]] bool Topmost(const cycfi::elements::view& view) const
+    {
+        const auto& content = view.content();
+
+        for (auto i = static_cast<int>(content.size()) - 1; i >= 0; --i)
+        {
+            if (const auto* router = dynamic_cast<const KeyRouter*>(&content.at(static_cast<std::size_t>(i)));
+                router != nullptr && !router->Retired())
+            {
+                return router == this;
+            }
+        }
+
+        return false;
+    }
+
     /// The router of the layer holding focus, or null. UI thread.
     static KeyRouter* Focused(cycfi::elements::view& view)
     {

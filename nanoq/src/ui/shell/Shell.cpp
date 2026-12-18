@@ -383,7 +383,13 @@ void Shell::BuildRoot()
     mKeys->onKey = [this](const el::key_info& k) { return HandleKey(k); };
     mKeys->onPageArrow = [this](const el::key_info& k) { return ScaleGuideArrow(k.key == el::key_code::right); };
     mKeys->ringColour = [this] { return FocusRingColour(mTheme.Accent(), mTheme.Background()); };
-    mKeys->drawOver = [this](const el::context& ctx) { Tooltips::Draw(ctx, mTheme); };
+    // The tip is drawn by the topmost router: a dialog or drop-down over the page draws its own.
+    mKeys->drawOver = [this, keys = mKeys.get()](const el::context& ctx) {
+        if (keys->Topmost(ctx.view))
+        {
+            Tooltips::Draw(ctx, mTheme);
+        }
+    };
     mKeys->onPointerDown = [this] { mChainFocused = false; };
     mKeys->onTrackDrop = [this](const el::drop_info& info, bool leaving) { TrackFileDrop(info, leaving); };
     mKeys->onDrop = [this](const el::drop_info& info) { return DropFiles(info); };
