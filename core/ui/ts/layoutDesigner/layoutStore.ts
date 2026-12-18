@@ -447,6 +447,7 @@ export class LayoutStore {
 
     const current = this.host.getLayout();
     if (!current?.layoutId) return;
+    const expectedLayoutId = current.layoutId;
 
     try {
       const buffer = await file.arrayBuffer();
@@ -466,7 +467,7 @@ export class LayoutStore {
           return entry ? entry.async("arraybuffer") : null;
         },
         {
-          layoutId: current.layoutId,
+          layoutId: expectedLayoutId,
           effectType: this.host.getEffectType() || current.effectType,
           blendId: this.host.getBlendId() || undefined,
           name: current.name,
@@ -474,6 +475,10 @@ export class LayoutStore {
         },
         this.host.getKnownControlKeys(),
       );
+
+      if (this.host.getLayout()?.layoutId !== expectedLayoutId) {
+        return;
+      }
 
       if ("error" in prepared) {
         showNotification(tr("common.importFailed2", { error: prepared.error }));

@@ -1,5 +1,6 @@
-/**
- * The compact footer bar holds as much as fits, in a fixed order of priority, and
+import { getUiZoom } from "./pointerDrag.js";
+
+/** The compact footer bar holds as much as fits, in a fixed order of priority, and
  * the OPTIONS sheet holds the rest.
  *
  * At full density the footer is one long bar: chain history and A/B, then the
@@ -159,7 +160,8 @@ export function initializeFooterFit(isActive: () => boolean): void {
   };
 
   const visibleWidth = (element: HTMLElement): number => {
-    const width = element.hidden ? 0 : element.getBoundingClientRect().width;
+    const zoom = getUiZoom();
+    const width = element.hidden ? 0 : element.getBoundingClientRect().width / zoom;
     if (width <= 0) {
       return 0;
     }
@@ -199,11 +201,12 @@ export function initializeFooterFit(isActive: () => boolean): void {
         return width + (parent ? gapOf(parent) * item.elements.length : 0);
       });
       // The room: the bar's content box, less what is on it besides the moving items.
+      const zoom = getUiZoom();
       const style = getComputedStyle(footer);
       const inner = footer.clientWidth - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0);
       const inFlow = Array.from(footer.children).filter((child): child is HTMLElement =>
         child instanceof HTMLElement && getComputedStyle(child).position !== "absolute" && child.getBoundingClientRect().width > 0);
-      const total = inFlow.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0) + gapOf(footer) * Math.max(0, inFlow.length - 1);
+      const total = inFlow.reduce((sum, child) => sum + child.getBoundingClientRect().width / zoom, 0) + gapOf(footer) * Math.max(0, inFlow.length - 1);
       const moving = widths.reduce((sum, width) => sum + width, 0);
       const room = inner - (total - moving);
       const keep = itemsThatFit(widths, room);
@@ -234,5 +237,6 @@ export function initializeFooterFit(isActive: () => boolean): void {
     attributes.observe(bpmValue, { childList: true, characterData: true, subtree: true });
   }
   window.addEventListener("densityChanged", refit);
+  window.addEventListener("uiSettingsApplied", refit);
   refit();
 }

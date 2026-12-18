@@ -22,6 +22,7 @@ export function bindImmediateNumericSetting(
   min: number,
   max: number,
   fallback: number,
+  decimals = 1,
 ): void {
   if (!input || input.dataset.bound === "true") return;
   input.dataset.bound = "true";
@@ -31,7 +32,7 @@ export function bindImmediateNumericSetting(
     if (!Number.isFinite(parsed)) {
       if (normalizeText) {
         const stored = Number(getSettingValue(key));
-        input.value = sanitizeNumericSetting(stored, min, max, fallback).toFixed(1);
+        input.value = sanitizeNumericSetting(stored, min, max, fallback).toFixed(decimals);
       }
       return;
     }
@@ -39,8 +40,8 @@ export function bindImmediateNumericSetting(
     const sanitized = sanitizeNumericSetting(parsed, min, max, fallback);
     updateAppSetting(key, sanitized);
 
-    if (normalizeText) {
-      input.value = sanitized.toFixed(1);
+    if (normalizeText && input.type !== "range") {
+      input.value = sanitized.toFixed(decimals);
     }
   };
 

@@ -26,6 +26,8 @@ let dialogTextarea: HTMLTextAreaElement | null = null;
 let activeField: HTMLInputElement | HTMLTextAreaElement | null = null;
 let activeResolve: ((value: boolean) => void) | null = null;
 let activeMode: DialogMode = "alert";
+/** Alerts that arrived while a confirm/prompt was open wait until it finishes. */
+const pendingAlerts: Array<{ options: DialogOptions; resolve: (value: boolean) => void }> = [];
 /** What had the keyboard before the dialog opened, given it back when the dialog closes. */
 let focusBeforeDialog: HTMLElement | null = null;
 
@@ -49,10 +51,17 @@ function closeDialog(result: boolean): void {
   if (dialogTextarea) dialogTextarea.style.display = "none";
 
   if (activeResolve) {
-    activeResolve(result);
+    const resolve = activeResolve;
+    activeResolve = null;
+    resolve(result);
   }
 
-  activeResolve = null;
+  if (pendingAlerts.length > 0) {
+    const next = pendingAlerts.shift()!;
+    showDialogNow(next.options, next.resolve);
+    return;
+  }
+
   const previous = focusBeforeDialog;
   focusBeforeDialog = null;
   // Back to the control the user was on, unless the answer has already moved focus elsewhere.
@@ -61,21 +70,14 @@ function closeDialog(result: boolean): void {
   }
 }
 
-function openDialog(options: DialogOptions): Promise<boolean> {
+function showDialogNow(options: DialogOptions, resolve: (value: boolean) => void): void {
   if (!dialogModal || !dialogTitle || !dialogMessage || !dialogOkButton || !dialogCancelButton) {
-    console.warn("Dialog modal elements not found; falling back to console output.");
-    return Promise.resolve(options.mode === "confirm" ? false : true);
-  }
-
-  if (activeResolve) {
-    activeResolve(false);
-    activeResolve = null;
-  } else {
-    const focused = document.activeElement;
-    focusBeforeDialog = focused instanceof HTMLElement && focused !== document.body ? focused : null;
+    resolve(options.mode === "confirm" ? false : true);
+    return;
   }
 
   activeMode = options.mode;
+  activeResolve = resolve;
   dialogTitle.textContent = options.title ?? (options.mode === "confirm" ? tr("app.confirm") : tr("app.notice"));
   dialogMessage.textContent = options.message;
 
@@ -101,9 +103,32 @@ function openDialog(options: DialogOptions): Promise<boolean> {
     // Cancel, so a stray Enter never confirms a delete or a discard.
     (options.mode === "confirm" ? dialogCancelButton : dialogOkButton).focus({ preventScroll: true });
   }
+}
+
+function openDialog(options: DialogOptions): Promise<boolean> {
+  if (!dialogModal || !dialogTitle || !dialogMessage || !dialogOkButton || !dialogCancelButton) {
+    console.warn("Dialog modal elements not found; falling back to console output.");
+    return Promise.resolve(options.mode === "confirm" ? false : true);
+  }
+
+  // An incoming alert must not cancel an open confirm or prompt.
+  if (activeResolve && options.mode === "alert") {
+    return new Promise<boolean>((resolve) => {
+      pendingAlerts.push({ options, resolve });
+    });
+  }
+
+  if (activeResolve) {
+    const prevResolve = activeResolve;
+    activeResolve = null;
+    prevResolve(false);
+  } else {
+    const focused = document.activeElement;
+    focusBeforeDialog = focused instanceof HTMLElement && focused !== document.body ? focused : null;
+  }
 
   return new Promise<boolean>((resolve) => {
-    activeResolve = resolve;
+    showDialogNow(options, resolve);
   });
 }
 
@@ -195,9 +220,9 @@ export function initializeDialogModals(): void {
     }
   });
 
-  // Tab cycles through the dialog's own controls while it is open.
-  dialogModal.addEventListener("keydown", (event) => {
-    if (event.key !== "Tab" || !dialogModal) {
+  // Tab cycles through the dialog's own controls while it is open (even if focus moved to body).
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || !dialogModal || !isDialogOpen()) {
       return;
     }
     const controls = Array.from(dialogModal.querySelectorAll<HTMLElement>("button, input, textarea"))
@@ -207,14 +232,17 @@ export function initializeDialogModals(): void {
     }
     const first = controls[0];
     const last = controls[controls.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    if (!dialogModal.contains(document.activeElement)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    } else if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
       event.preventDefault();
       first.focus();
     }
-  });
+  }, true);
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && isDialogOpen()) {

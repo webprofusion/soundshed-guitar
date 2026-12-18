@@ -182,6 +182,7 @@ function setBrowseMode(next: BrowseMode): void {
   if (mode === "audio") {
     audioSearchPanel?.stopPlayback();
   }
+  ++searchSequence;
   leaveTonePage();
   mode = next;
   syncBrowseModeUi();

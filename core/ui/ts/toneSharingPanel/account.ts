@@ -155,10 +155,20 @@ export function updateAuthButtonVisibility(): void {
   }
 }
 
+let authEpoch = 0;
+let authActionBusy = false;
+
 export async function loadAuthSession(): Promise<void> {
+  const epoch = authEpoch;
   try {
     const data = await apiFetch<{ user: ToneSharingUser | null }>("/auth/me");
+    if (epoch !== authEpoch) {
+      return;
+    }
     toneSharingState.user = data.user;
+    if (!data.user) {
+      toneSharingState.myItems = [];
+    }
     setProfileFieldsFromUser(data.user);
     authCodeRequested = false;
     updateAuthButtonVisibility();
@@ -169,18 +179,25 @@ export async function loadAuthSession(): Promise<void> {
       setText("tone-sharing-auth-status", tr("common.signedOut"));
     }
   } catch (error) {
+    if (epoch !== authEpoch) {
+      return;
+    }
     setProfileFieldsFromUser(null);
     setText("tone-sharing-auth-status", tr("toneSharing.authCheckFailed", { message: (error as Error).message }));
   }
 }
 
 export async function sendCode(): Promise<void> {
+  if (authActionBusy) {
+    return;
+  }
   const email = element<HTMLInputElement>("tone-sharing-email")?.value.trim() ?? "";
   if (!email) {
     setText("tone-sharing-auth-status", tr("toneSharing.enterAnEmailAddress"));
     return;
   }
 
+  authActionBusy = true;
   setText("tone-sharing-auth-status", tr("common.sendingCode"));
   try {
     await apiFetch("/auth/start", {
@@ -193,10 +210,15 @@ export async function sendCode(): Promise<void> {
     setText("tone-sharing-auth-status", tr("toneSharing.codeSentCheckYourEmail"));
   } catch (error) {
     setText("tone-sharing-auth-status", tr("toneSharing.sendCodeFailed", { message: (error as Error).message }));
+  } finally {
+    authActionBusy = false;
   }
 }
 
 export async function verifyCode(): Promise<void> {
+  if (authActionBusy) {
+    return;
+  }
   const email = element<HTMLInputElement>("tone-sharing-email")?.value.trim() ?? "";
   const code = element<HTMLInputElement>("tone-sharing-code")?.value.trim() ?? "";
   if (!email || !code) {
@@ -204,6 +226,8 @@ export async function verifyCode(): Promise<void> {
     return;
   }
 
+  authActionBusy = true;
+  const epoch = ++authEpoch;
   setText("tone-sharing-auth-status", tr("common.signingIn"));
   try {
     const data = await apiFetch<{ sessionId?: string; user: ToneSharingUser }>("/auth/verify", {
@@ -211,6 +235,9 @@ export async function verifyCode(): Promise<void> {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email, code })
     });
+    if (epoch !== authEpoch) {
+      return;
+    }
 
     toneSharingState.user = data.user;
     setProfileFieldsFromUser(data.user);
@@ -223,24 +250,36 @@ export async function verifyCode(): Promise<void> {
     await Promise.all([loadBrowse({ force: true }), loadMine()]);
   } catch (error) {
     setText("tone-sharing-auth-status", tr("toneSharing.signInFailed", { message: (error as Error).message }));
+  } finally {
+    authActionBusy = false;
   }
 }
 
 export async function signOut(): Promise<void> {
-  try {
-    await apiFetch("/auth/logout", { method: "POST" });
-  } catch {
+  if (authActionBusy) {
+    return;
   }
+  authActionBusy = true;
+  ++authEpoch;
+  try {
+    try {
+      await apiFetch("/auth/logout", { method: "POST" });
+    } catch {
+    }
 
-  updateToneSharingSession("");
-  recheckToneBuilderForAccount();
-  toneSharingState.user = null;
-  setProfileFieldsFromUser(null);
-  authCodeRequested = false;
-  updateAuthButtonVisibility();
-  setText("tone-sharing-auth-status", tr("common.signedOut"));
-  closeSignInModal();
-  await loadBrowse({ force: true });
+    updateToneSharingSession("");
+    recheckToneBuilderForAccount();
+    toneSharingState.user = null;
+    toneSharingState.myItems = [];
+    setProfileFieldsFromUser(null);
+    authCodeRequested = false;
+    updateAuthButtonVisibility();
+    setText("tone-sharing-auth-status", tr("common.signedOut"));
+    closeSignInModal();
+    await loadBrowse({ force: true });
+  } finally {
+    authActionBusy = false;
+  }
 }
 
 export async function uploadProfileAvatar(file: File): Promise<string> {

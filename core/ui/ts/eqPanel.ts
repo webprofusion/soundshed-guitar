@@ -265,6 +265,7 @@ export class EqPanel {
           displayFormat: format,
           valueDisplay: host.querySelector<HTMLElement>(`[data-knob-value="${id}"]`),
           sensitivity,
+          taper: suffix === "freq" || suffix === "q" ? "log" : "linear",
           stepValue: suffix === "freq" ? 1 : undefined,
           // The panel routes every change through the binding itself; the knob
           // must never take its own shortcut to the engine.

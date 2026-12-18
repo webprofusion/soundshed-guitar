@@ -206,9 +206,9 @@ export class PickerLibraryView {
       updateSelectButtonState: () => this.host.updateSelectButtonState(),
       revealPack: (key) => this.packGrouping.revealPack(key),
       toggleGroup: (key, open) => this.groupToggles.set(key, open),
-      toggleExpandedLibraryItem: (id) => { this.expandedLibraryItemId = this.expandedLibraryItemId === id ? null : id; },
-      setExpandedLibraryItem: (id) => { this.expandedLibraryItemId = id; },
-      toggleExpandedFolderPath: (path) => { this.expandedFolderItemPath = this.expandedFolderItemPath === path ? null : path; },
+      toggleExpandedLibraryItem: (id) => this.setExpandedKey("library", this.expandedLibraryItemId === id ? null : id),
+      setExpandedLibraryItem: (id) => this.setExpandedKey("library", id),
+      toggleExpandedFolderPath: (path) => this.setExpandedKey("file", this.expandedFolderItemPath === path ? null : path),
       libraryRowContext: () => this.libraryRowContext(),
       buildFolderRowState: () => this.buildFolderRowState(),
       applyLibrarySelectionHighlight: () => this.applyLibrarySelectionHighlight(),
@@ -620,35 +620,33 @@ export class PickerLibraryView {
     els.problems.innerHTML = problems;
   }
 
-  private libraryRowContext(): ResourceRowContext {
-    return buildPickerLibraryRowContext(this.resourceUsageInfo, (id) => this.host.isResourceFavorite(id));
-  }
+  private libraryRowContext(): ResourceRowContext { return buildPickerLibraryRowContext(this.resourceUsageInfo, (id) => this.host.isResourceFavorite(id)); }
 
   private renderContext(options: ResourceBrowserOptions): PickerRenderContext {
     return {
-      list: this.els!.list,
-      options,
-      filter: this.filter,
-      effectiveFilter: this.effectiveFilter(),
-      selectedResourceId: this.host.getSelectedResourceId(),
-      expandedLibraryItemId: this.expandedLibraryItemId,
-      expandedFolderItemPath: this.expandedFolderItemPath,
-      resourceUsageInfo: this.resourceUsageInfo,
-      packGrouping: this.packGrouping,
-      folders: this.folders,
-      folderVirtualList: this.folderVirtualList,
-      groupToggles: this.groupToggles,
-      isIndexView: this.isIndexView(),
-      activeFolderRoot: this.activeFolderRoot(),
+      list: this.els!.list, options, filter: this.filter, effectiveFilter: this.effectiveFilter(),
+      selectedResourceId: this.host.getSelectedResourceId(), expandedLibraryItemId: this.expandedLibraryItemId,
+      expandedFolderItemPath: this.expandedFolderItemPath, resourceUsageInfo: this.resourceUsageInfo,
+      packGrouping: this.packGrouping, folders: this.folders, folderVirtualList: this.folderVirtualList,
+      groupToggles: this.groupToggles, isIndexView: this.isIndexView(), activeFolderRoot: this.activeFolderRoot(),
       isResourceFavorite: (id) => this.host.isResourceFavorite(id),
-      recordLibraryNavigation: (type, category, hint, state, aliasById) =>
-        this.host.recordLibraryNavigation(type, category, hint, state, aliasById),
+      recordLibraryNavigation: (type, category, hint, state, aliasById) => this.host.recordLibraryNavigation(type, category, hint, state, aliasById),
       rememberNavigationView: (key, view) => this.host.rememberNavigationView(key, view),
       drawToolbar: (shown, total, empty) => this.drawToolbar(shown, total, empty),
       observeVisibleUsage: (type) => this.observeVisibleUsage(type),
       setListedFolderFiles: (files) => { this.listedFolderFiles = files; },
-      clearRowStateCache: () => { this.rowStateForPass = null; },
+      clearRowStateCache: () => { this.rowStateForPass = null; this.libraryRowContextForPass = null; },
     };
+  }
+
+  private libraryRowContextForPass: ResourceRowContext | null = null;
+
+  private setExpandedKey(kind: "library" | "file", next: string | null): void {
+    const prev = kind === "library" ? this.expandedLibraryItemId : this.expandedFolderItemPath;
+    if (prev) this.folderVirtualList.forgetMeasurement(`${kind}:${prev}`);
+    if (kind === "library") this.expandedLibraryItemId = next;
+    else this.expandedFolderItemPath = next;
+    if (next) this.folderVirtualList.forgetMeasurement(`${kind}:${next}`);
   }
 
   private buildFolderRowState(): FolderRowState {
@@ -658,12 +656,14 @@ export class PickerLibraryView {
   private renderFolderEntry(entry: FolderVirtualEntry): string {
     if (!this.rowStateForPass) {
       this.rowStateForPass = this.buildFolderRowState();
-      queueMicrotask(() => { this.rowStateForPass = null; });
+      this.libraryRowContextForPass = this.libraryRowContext();
+      queueMicrotask(() => { this.rowStateForPass = null; this.libraryRowContextForPass = null; });
     }
     const options = this.host.getOptions();
+    const rowContext = this.libraryRowContextForPass ?? this.libraryRowContext();
     return renderPickerFolderEntry(entry, this.rowStateForPass, options ? (res) => renderPickerLibraryItemRow(res, {
       resourceType: options.resourceType,
-      rowContext: this.libraryRowContext(),
+      rowContext,
       selected: Boolean(this.host.getSelectedResourceId()) && res.id === this.host.getSelectedResourceId(),
       expanded: this.expandedLibraryItemId === res.id,
       tone3000: isFeatureEnabled(Features.Tone3000),
@@ -674,8 +674,11 @@ export class PickerLibraryView {
   scrollSelectedLibraryItemIntoView(): void {
     const selectedId = this.host.getSelectedResourceId();
     if (!this.els || (this.source.group !== "library" && this.source.group !== "all") || !selectedId) return;
-    const item = this.els.list.querySelector<HTMLElement>(`.resource-browser-item[data-resource-id="${CSS.escape(selectedId)}"]`);
-    item?.scrollIntoView({ behavior: "instant", block: "center" });
+    if (this.source.group === "all") {
+      const idx = this.folderVirtualList.indexOfKey(`library:${selectedId}`);
+      if (idx >= 0) { this.folderVirtualList.scrollToIndex(idx); return; }
+    }
+    this.els.list.querySelector<HTMLElement>(`.resource-browser-item[data-resource-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ behavior: "instant", block: "center" });
   }
 
   applyLibrarySelectionHighlight(): void {

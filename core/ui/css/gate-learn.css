@@ -60,9 +60,11 @@
   top: 3px;
   bottom: 3px;
   left: 0;
-  width: var(--gate-learn-level, 0%);
+  width: 100%;
   border-radius: 0 2px 2px 0;
-  background: rgba(240, 240, 248, 0.5);
+  background-image: linear-gradient(rgba(240, 240, 248, 0.5), rgba(240, 240, 248, 0.5));
+  background-repeat: no-repeat;
+  background-size: var(--gate-learn-level, 0%) 100%;
   display: none;
 }
 
@@ -71,8 +73,10 @@
   left: 0;
   bottom: 0;
   height: 2px;
-  width: var(--gate-learn-progress, 0%);
-  background: var(--text-primary, #f0f0f8);
+  width: 100%;
+  background-image: linear-gradient(var(--text-primary, #f0f0f8), var(--text-primary, #f0f0f8));
+  background-repeat: no-repeat;
+  background-size: var(--gate-learn-progress, 0%) 100%;
   display: none;
 }
 

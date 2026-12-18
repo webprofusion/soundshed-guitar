@@ -468,7 +468,7 @@ export function showAudioDeviceLevels(inputDb: number, xruns: number): void {
   const fraction = (clamped - AUDIO_DEVICE_METER_FLOOR_DB) / -AUDIO_DEVICE_METER_FLOOR_DB;
   const fill = el("audio-device-input-meter-fill");
   if (fill) {
-    fill.style.width = `${(fraction * 100).toFixed(1)}%`;
+    fill.style.backgroundSize = `${(fraction * 100).toFixed(1)}% 100%`;
     fill.classList.toggle("is-hot", db > -6);
     fill.classList.toggle("is-clipping", db > -0.5);
   }

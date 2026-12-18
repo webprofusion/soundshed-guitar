@@ -43,6 +43,7 @@ import {
 } from "./looper/state.js";
 import { renderLooperStrip, updateLooperStrip } from "./looper/strip.js";
 import { showNotification } from "./notifications.js";
+import { uiState } from "./state.js";
 import { SHARED_LOOPER_LIMITS, SHARED_LOOPER_NOTICES } from "./generated/uiShared.js";
 import { tr, trText } from "./i18n.js";
 
@@ -68,9 +69,10 @@ function shapeKey(): string {
 
   const { positionSec: _p, armWaitingSec: _a, recordedSec: _r, barIndex: _b, memoryMb: _m, addingRiffProgress: _ar, notice: _n, settings, ...shape } = status;
   const { level: _lvl, armThresholdDb: _thr, ...settingsShape } = settings;
-  const layers = getLooperLayers().map((l) => [l.id, l.title, l.muted, l.solo, l.recording, l.presetName, l.toneChanged, l.wetSource, l.canRevert, l.retoneProgress]);
+  const layers = getLooperLayers().map((l) => [l.id, l.title, l.muted, l.solo, l.recording, l.presetName, l.toneChanged, l.wetSource, l.canRevert, l.retoneProgress !== undefined]);
   const projects = getLooperProjects().map((p) => [p.id, p.title, p.layerCount]);
-  return JSON.stringify([shape, settingsShape, isLooperLayersOpen() ? layers : layers.length, projects]);
+  const riffs = (uiState.riffLibrary?.riffs ?? []).map((r) => [r.id, r.title, r.takes?.length ?? 0]);
+  return JSON.stringify([shape, settingsShape, isLooperLayersOpen() ? layers : layers.length, projects, riffs]);
 }
 
 function render(full: boolean): void {
@@ -282,6 +284,7 @@ function handleClick(event: MouseEvent): void {
 
   if (projectId && target.closest("[data-looper-open]")) {
     setMoreOpen(false);
+    closeLoopsMenu();
 
     if (!status.dirty) {
       sendLoadLooperProject(projectId);

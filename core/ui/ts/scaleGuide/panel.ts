@@ -6,6 +6,7 @@
  */
 
 import { postMessage } from "../bridge.js";
+import { showConfirm } from "../dialogs.js";
 import type { IncomingPayload } from "../messages/types.js";
 import { escapeHtml } from "../utils.js";
 import { effectiveLabels, isArpeggioStyle, renderRunCard, renderArpeggioControls, watchRunCard } from "./arpeggioView.js";
@@ -443,15 +444,15 @@ function bindEditor(): void {
   });
 
   element<HTMLButtonElement>("sg-editor-delete")?.addEventListener("click", () => {
-    if (!draft?.id) {
-      return;
-    }
-
+    if (!draft?.id) return;
     const id = draft.id;
-    userProgressions = mine().filter((p) => p.id !== id);
-    saveProgressions(userProgressions);
-    draft = null;
-    change({ progression: "" });
+    void showConfirm(`${tr("common.delete")} "${draft.name.trim() || id}"?`, tr("common.delete")).then((ok) => {
+      if (!ok || draft?.id !== id) return;
+      userProgressions = mine().filter((p) => p.id !== id);
+      saveProgressions(userProgressions);
+      draft = null;
+      change({ progression: "" });
+    });
   });
 }
 

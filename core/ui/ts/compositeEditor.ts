@@ -73,6 +73,13 @@ let activeCompositeTab: CompositeEditorTab = "chain";
 // Initialization
 // ─────────────────────────────────────────────────────────────
 
+async function confirmDiscardIfDirty(): Promise<boolean> {
+  if (!uiState.presetDirty) return true;
+  const discard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
+  if (discard) setPresetDirty(false);
+  return discard;
+}
+
 export function initCompositeEditor(): void {
   if (initialized) return;
   initialized = true;
@@ -82,24 +89,26 @@ export function initCompositeEditor(): void {
     renderCompositeList();
   });
 
-  compositeNewBtn?.addEventListener("click", () => {
+  compositeNewBtn?.addEventListener("click", () => void confirmDiscardIfDirty().then((ok) => {
+    if (!ok) return;
     activeCompositeTab = "chain";
     postMessage({ type: "newComposite" });
     window.dispatchEvent(new CustomEvent("open-composite-chain-view"));
     syncCompositeMainView();
-  });
+  }));
   compositeLayoutBtn?.addEventListener("click", () => openLayoutForActiveComposite());
 
   tabChainBtn?.addEventListener("click", () => setCompositeEditorTab("chain"));
   tabPropsBtn?.addEventListener("click", () => setCompositeEditorTab("properties"));
   bannerSaveBtn?.addEventListener("click", () => saveActiveComposite(false));
   bannerSaveAsBtn?.addEventListener("click", () => saveActiveComposite(true));
-  bannerCancelBtn?.addEventListener("click", () => {
+  bannerCancelBtn?.addEventListener("click", () => void confirmDiscardIfDirty().then((ok) => {
+    if (!ok) return;
     activeCompositeTab = "chain";
     setPresetDirty(false);
     postMessage({ type: "cancelCompositeEdit" });
     syncCompositeMainView();
-  });
+  }));
 
   window.addEventListener("open-composite-editor-panel", () => {
     setCompositeEditorTab("properties");
@@ -154,10 +163,13 @@ export function focusCompositeEditorPanel(): void {
 
 export function openCompositeForEdit(id: string): void {
   initCompositeEditor();
-  activeCompositeTab = "chain";
-  postMessage({ type: "openCompositeForEdit", compositeId: id });
-  window.dispatchEvent(new CustomEvent("open-composite-chain-view"));
-  syncCompositeMainView();
+  void confirmDiscardIfDirty().then((ok) => {
+    if (!ok) return;
+    activeCompositeTab = "chain";
+    postMessage({ type: "openCompositeForEdit", compositeId: id });
+    window.dispatchEvent(new CustomEvent("open-composite-chain-view"));
+    syncCompositeMainView();
+  });
 }
 
 export function saveCurrentPresetAsComposite(): void {
@@ -367,12 +379,14 @@ export function renderCompositeList(): void {
   compositeList.querySelectorAll(".composite-clone-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const id = (btn as HTMLElement).dataset.compositeId;
-      if (id) {
+      if (!id) return;
+      void confirmDiscardIfDirty().then((ok) => {
+        if (!ok) return;
         activeCompositeTab = "chain";
         postMessage({ type: "cloneComposite", compositeId: id });
         window.dispatchEvent(new CustomEvent("open-composite-chain-view"));
         syncCompositeMainView();
-      }
+      });
     });
   });
 

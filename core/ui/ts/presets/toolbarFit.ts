@@ -15,6 +15,8 @@
  * state.
  */
 
+import { getUiZoom } from "../pointerDrag.js";
+
 export const MIN_NAME_PX = 200;
 export const MIN_NAME_SHARE = 0.4;
 
@@ -141,10 +143,11 @@ export function initializePresetToolbarFit(onItemClick: () => void): void {
     });
   };
   const measure = (): ToolbarRoom => {
+    const zoom = getUiZoom();
     const row = toolbar.parentElement ?? toolbar;
     const status = selector.querySelector<HTMLElement>(".preset-selector-status");
     const style = getComputedStyle(selector);
-    const name = selector.getBoundingClientRect().width;
+    const name = selector.getBoundingClientRect().width / zoom;
     const frame = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"] as const;
     return {
       name,
@@ -189,5 +192,6 @@ export function initializePresetToolbarFit(onItemClick: () => void): void {
   if (status) {
     attributes.observe(status, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
   }
+  window.addEventListener("uiSettingsApplied", refit);
   refit();
 }

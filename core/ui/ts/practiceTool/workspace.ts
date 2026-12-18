@@ -10,6 +10,7 @@
  */
 
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "../featureFlags.js";
+import { topOpenModal } from "../modalEscape.js";
 import { uiState } from "../state.js";
 import { isPracticeToolEqShaping } from "./eq.js";
 import { getTabBinding, getYouTubeReference } from "./tab/tabState.js";
@@ -186,7 +187,7 @@ function isTypingElement(target: EventTarget | null): boolean {
 }
 
 function hasOpenModal(): boolean {
-  return Boolean(document.querySelector(".modal-overlay.active, .modal.active, [role='dialog'].active"));
+  return Boolean(topOpenModal());
 }
 
 export function bindPracticeToolWorkspace(options: PracticeToolWorkspaceCallbacks = {}): void {
@@ -271,13 +272,17 @@ export function bindPracticeToolWorkspace(options: PracticeToolWorkspaceCallback
 
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
+        if (event.defaultPrevented || hasOpenModal()) {
+          return;
+        }
         const popover = byId<HTMLElement>("practice-tool-mix-popover");
         if (popover && !popover.hidden) {
+          event.preventDefault();
           closePracticeToolMixPopover();
           byId<HTMLButtonElement>("practice-tool-mix-btn")?.focus();
           return;
         }
-        if (isPracticeToolVisible() && !isTypingElement(event.target) && !hasOpenModal()) {
+        if (isPracticeToolVisible() && !isTypingElement(event.target)) {
           callbacks.onClearLoop?.();
         }
         return;

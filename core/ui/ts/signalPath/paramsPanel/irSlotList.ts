@@ -11,7 +11,7 @@
 
 import { renderIcon } from "../../iconAssets.js";
 import { showNotification } from "../../notifications.js";
-import { beginPointerDrag, type PointerDragTarget } from "../../pointerDrag.js";
+import { beginPointerDrag, TOUCH_DRAG_HOLD_MS, type PointerDragTarget } from "../../pointerDrag.js";
 import { EffectTypeRegistry } from "../../presetV2.js";
 import { resourceBrowserModal } from "../../resourceBrowser.js";
 import type { NavigationListItem, NavigationView } from "../../resourceBrowser/navigationListing.js";
@@ -287,6 +287,8 @@ export function bindIrSlotList(node: GraphNode, preset: Preset): void {
       sourceSelector: ".ir-slot-list-row",
       previewClass: "ir-slot-list-drag-preview",
       bodyClass: "ir-slot-list-dragging",
+      touchHoldMs: TOUCH_DRAG_HOLD_MS,
+      autoScroll: rows,
       resolveTarget: (moveEvent) => resolveSlotTarget(node.id, moveEvent),
       setTargetHighlight: (target, highlighted) => target.element.classList.toggle("drag-over", highlighted),
       // After the release: the load re-renders the panel, the row included (pointer-drag-click-after-rerender).

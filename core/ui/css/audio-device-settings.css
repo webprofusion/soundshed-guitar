@@ -50,17 +50,18 @@
 
 .audio-device-meter-fill {
   height: 100%;
-  width: 0%;
-  background: var(--color-success);
-  transition: width 60ms linear;
+  width: 100%;
+  background-image: linear-gradient(var(--color-success), var(--color-success));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
 }
 
 .audio-device-meter-fill.is-hot {
-  background: var(--color-accent);
+  background-image: linear-gradient(var(--color-accent), var(--color-accent));
 }
 
 .audio-device-meter-fill.is-clipping {
-  background: var(--color-error);
+  background-image: linear-gradient(var(--color-error), var(--color-error));
 }
 
 .settings-hint.is-warning {

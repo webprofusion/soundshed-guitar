@@ -552,10 +552,6 @@ export class CanvasProperties {
 
   private bindBackgroundPropertyHandlers(bg: LayoutBackground): void {
     const layout = this.host.getLayout();
-    const sidebarContent = this.host.getSidebarContent();
-    // Push undo once on first input/change in this sidebar session
-    sidebarContent?.addEventListener("input", () => this.host.pushSidebarUndoOnce(), { once: true, capture: true });
-    sidebarContent?.addEventListener("change", () => this.host.pushSidebarUndoOnce(), { once: true, capture: true });
 
     const typeSelect = document.getElementById("prop-bg-type") as HTMLSelectElement;
     const colorInput = document.getElementById("prop-bg-color") as HTMLInputElement;

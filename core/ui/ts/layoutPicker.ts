@@ -362,6 +362,7 @@ function bindCustomLayoutDropdown(popover: HTMLElement, context: LayoutPickerCon
 
   const selectedDisplay = details.querySelector<HTMLElement>(".layout-picker-dropdown-selected");
   const triggerEdit = popover.querySelector<HTMLButtonElement>(".layout-picker-dropdown-edit");
+  const triggerDup = popover.querySelector<HTMLButtonElement>(".layout-picker-option-duplicate");
   const items = Array.from(details.querySelectorAll<HTMLButtonElement>(".layout-picker-dropdown-item"));
 
   items.forEach((item) => {
@@ -383,6 +384,12 @@ function bindCustomLayoutDropdown(popover: HTMLElement, context: LayoutPickerCon
         const title = editTitleFor(entry);
         triggerEdit.title = title;
         triggerEdit.setAttribute("aria-label", title);
+      }
+      if (triggerDup) {
+        triggerDup.dataset.layoutId = layoutId;
+        const dupTitle = tr("layouts.duplicateAsANewLayout", { name: entry.layout.name || tr("layouts.unnamedLayout") });
+        triggerDup.title = dupTitle;
+        triggerDup.setAttribute("aria-label", dupTitle);
       }
       items.forEach((other) => {
         const isSelected = other === item;

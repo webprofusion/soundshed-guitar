@@ -109,5 +109,12 @@ export function updateLooperLayerControls(root: HTMLElement, layers: readonly Lo
         val.textContent = formatLayerBalance(layer.balance);
       }
     }
+
+    if (layer.retoneProgress !== undefined) {
+      const chip = row.querySelector<HTMLElement>("[data-looper-layer-retone]");
+      if (chip) {
+        chip.textContent = tr("looper.reAmping", { retoneProgress: Math.round(layer.retoneProgress * 100) });
+      }
+    }
   }
 }

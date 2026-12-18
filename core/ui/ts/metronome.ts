@@ -238,7 +238,9 @@ function syncMetronomeControls(): void {
     input.min = String(BPM_MIN);
     input.max = String(BPM_MAX);
     input.step = String(input === footerBpmSlider ? BPM_STEP : BPM_FINE_STEP);
-    input.value = bpm.toFixed(1);
+    if (document.activeElement !== input) {
+      input.value = bpm.toFixed(1);
+    }
     input.disabled = !editable;
   }
 
@@ -637,6 +639,16 @@ function initializeFooterControls(): void {
       if (target && (footerBpmPanel.contains(target) || footerBpmButton.contains(target))) return;
       footerBpmPanel.classList.remove("open");
       footerBpmPanel.setAttribute("aria-hidden", "true");
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || topOpenModal() || !footerBpmPanel.classList.contains("open")) {
+        return;
+      }
+      event.preventDefault();
+      footerBpmPanel.classList.remove("open");
+      footerBpmPanel.setAttribute("aria-hidden", "true");
+      footerBpmButton.focus();
     });
   }
 

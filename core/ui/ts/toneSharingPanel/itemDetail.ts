@@ -11,6 +11,7 @@ import { selectScene } from "../bridge.js";
 import { isDemoAudioPlaying, stopDemoAudio } from "../demoAudio.js";
 import { showNotification } from "../notifications.js";
 import {
+  getActiveDetailsRequestVersion,
   getActiveDetailsSceneId,
   openPresetDetailsView,
   type PresetDetailsBadge,
@@ -367,12 +368,19 @@ export async function viewCommunityPreset(
     .catch(() => null);
 
   openWithItemData(itemId, seed, () => archivePromise);
+  const detailsVersion = getActiveDetailsRequestVersion();
 
   // If the full API record adds richer info (e.g. creator bio or full stats),
   // refresh the open modal without restarting the archive download.
   const freshItem = await metaPromise;
   const modal = document.getElementById("preset-details-modal");
-  if (freshItem && version === activeCommunityViewVersion && modal && modal.style.display === "flex") {
+  if (
+    freshItem
+    && version === activeCommunityViewVersion
+    && getActiveDetailsRequestVersion() === detailsVersion
+    && modal
+    && modal.style.display === "flex"
+  ) {
     openWithItemData(itemId, freshItem, () => archivePromise, getActiveDetailsSceneId());
   }
 }

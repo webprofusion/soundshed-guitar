@@ -127,6 +127,8 @@ export class Tone3000AudioSearchPanel {
   private verifiedOnly = false;
   private busy = false;
   private requestSeq = 0;
+  private decodeSeq = 0;
+  private playbackSeq = 0;
 
   // Local snippet playback state
   private audioCtx: AudioContext | null = null;
@@ -189,16 +191,18 @@ export class Tone3000AudioSearchPanel {
   }
 
   clearModelTarget(): void {
-    if (!this.similarTarget) {
-      return;
-    }
+    if (!this.similarTarget) return;
+    ++this.requestSeq;
+    this.busy = false;
     this.similarTarget = null;
     this.syncVisibility();
+    this.syncSearchButton();
     this.setStatus("");
     this.callbacks.onCleared();
   }
 
   stopPlayback(): void {
+    ++this.playbackSeq;
     if (this.playRafId !== null) {
       cancelAnimationFrame(this.playRafId);
       this.playRafId = null;
@@ -448,14 +452,20 @@ export class Tone3000AudioSearchPanel {
   }
 
   private async loadFile(file: File): Promise<void> {
+    const decodeId = ++this.decodeSeq;
+    ++this.requestSeq;
+    this.busy = false;
     this.stopPlayback();
     this.similarTarget = null;
+    this.callbacks.onCleared();
     this.setStatus(tr("tone3000.decoding", { name: file.name }));
 
     try {
       const arrayBuffer = await file.arrayBuffer();
+      if (decodeId !== this.decodeSeq) return;
       const ctx = this.ensureAudioContext();
       const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+      if (decodeId !== this.decodeSeq) return;
       const mono = downmixToMono(decoded);
       const peaks = computePeakTrace(mono, WAVEFORM_BINS);
       const durationSec = decoded.duration;
@@ -483,21 +493,21 @@ export class Tone3000AudioSearchPanel {
       }
       this.draw();
     } catch (error) {
+      if (decodeId !== this.decodeSeq) return;
       const msg = error instanceof Error ? error.message : String(error);
       this.setStatus(tr("tone3000.couldNotDecodeAudioFile", { msg }), true);
     }
   }
 
   private async startPlayback(fromSec?: number): Promise<void> {
-    if (!this.loadedAudio) {
-      return;
-    }
+    if (!this.loadedAudio) return;
     this.stopPlayback();
+    const playId = ++this.playbackSeq;
+    const expectedAudio = this.loadedAudio;
     try {
       const ctx = this.ensureAudioContext();
-      if (ctx.state === "suspended") {
-        await ctx.resume();
-      }
+      if (ctx.state === "suspended") await ctx.resume();
+      if (playId !== this.playbackSeq || this.loadedAudio !== expectedAudio) return;
       const start = fromSec !== undefined
         ? Math.max(this.loadedAudio.startSec, Math.min(this.loadedAudio.endSec - 0.05, fromSec))
         : this.loadedAudio.startSec;
@@ -665,9 +675,6 @@ export class Tone3000AudioSearchPanel {
   }
 
   private async rerunWithFiltersIfReady(): Promise<void> {
-    if (this.busy) {
-      return;
-    }
     if (this.similarTarget) {
       await this.runSimilarByModel();
       return;

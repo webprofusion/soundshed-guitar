@@ -13,14 +13,17 @@ import { buildInstalledToneSharingLookup } from "./presetLinks.js";
 import type { ToneSharingPackDetails } from "./types.js";
 import { tr, trHtml } from "../i18n.js";
 
+let packDetailSeq = 0;
+
 export function clearPackDetail(): void {
+  ++packDetailSeq;
   const modal = element<HTMLElement>("tone-sharing-pack-view-modal");
   if (modal) {
     modal.style.display = "none";
   }
 }
 
-export async function renderPackDetail(details: ToneSharingPackDetails): Promise<void> {
+export async function renderPackDetail(details: ToneSharingPackDetails, seq = ++packDetailSeq): Promise<void> {
   const modal = element<HTMLElement>("tone-sharing-pack-view-modal");
   if (!modal) {
     return;
@@ -37,6 +40,9 @@ export async function renderPackDetail(details: ToneSharingPackDetails): Promise
       try {
         imageUrl = await resolvePackThumbnailUrl(pack);
       } catch { }
+    }
+    if (seq !== packDetailSeq) {
+      return;
     }
     const safeImageUrl = imageUrl.replace(/[\\"]/g, "\\$&");
     heroEl.style.backgroundImage = imageUrl
@@ -131,6 +137,10 @@ export async function renderPackDetail(details: ToneSharingPackDetails): Promise
 }
 
 export async function viewPack(packId: string): Promise<void> {
+  const seq = ++packDetailSeq;
   const details = await apiFetch<ToneSharingPackDetails>(`/packs/${packId}`);
-  await renderPackDetail(details);
+  if (seq !== packDetailSeq) {
+    return;
+  }
+  await renderPackDetail(details, seq);
 }

@@ -95,6 +95,7 @@ export function initDspLevelTargetControls(): void {
     NAM_SLIMMABLE_SIZE_MIN,
     NAM_SLIMMABLE_SIZE_MAX,
     NAM_SLIMMABLE_SIZE_DEFAULT,
+    2,
   );
 
   bindIndexSelectSetting(

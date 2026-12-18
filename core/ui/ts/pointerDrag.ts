@@ -408,7 +408,11 @@ export function beginPointerDrag<TTarget extends PointerDragTarget>(
   // Capture keeps events flowing to us if the pointer leaves the source; when a
   // re-render detaches the source the capture is released implicitly and the
   // document listeners above keep the drag alive regardless.
-  spec.source.setPointerCapture?.(event.pointerId);
+  try {
+    spec.source.setPointerCapture?.(event.pointerId);
+  } catch {
+    // Pointer capture can fail if the pointer already ended or element detached.
+  }
 }
 
 /**

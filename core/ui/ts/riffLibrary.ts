@@ -1,6 +1,7 @@
 import { armRiffCapture, deleteRiff, getRiffLibrary, importRiffWav, markRiffUsed, previewCapturedRiffRange, previewRiffTake, saveRiffTake, sendAddRiffAsLooperLayer, setMetronome, setRiffFavorite, setRiffLibraryPath, setRiffPreviewRegion, stopPreviewPlayback, stopRiffCapture, trimCapturedRiff } from "./bridge.js";
 import { showConfirm } from "./dialogs.js";
 import { Features, isFeatureEnabled } from "./featureFlags.js";
+import { requestLooperRender } from "./looper/refresh.js";
 import { appendLog } from "./logging.js";
 import { getLooperStatus } from "./looper/state.js";
 import { showNotification } from "./notifications.js";
@@ -123,44 +124,38 @@ function startRiffCaptureFromModal(): boolean {
 
 function closeRiffCaptureModal(): void {
   const modal = document.getElementById("riff-capture-modal") as HTMLDivElement | null;
-  if (!modal) {
-    return;
-  }
+  if (!modal) return;
   if (isArmed || uiState.riffCapture?.active) {
     isArmed = false;
     stopRiffCapture(true);
     setMetronome({ enabled: false });
     renderRiffCaptureStatus();
   }
-  // A take playing on Repeat would otherwise go on looping, and redrawing a hidden canvas, after
-  // the modal is gone.
-  if (capturedPreviewActive) {
-    stopCapturedPreviewAnimation();
-    stopPreviewPlayback();
-  }
+  if (capturedPreviewActive) { stopCapturedPreviewAnimation(); stopPreviewPlayback(); }
+  resetInlineRiffCaptureSaveFields();
+  pendingImportedRiffTitle = "";
+  pendingImportedRiffSavePrompt = false;
   modal.style.display = "none";
 }
 
-function splitCsv(value: string): string[] {
-  return value
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
+function resetInlineRiffCaptureSaveFields(): void {
+  for (const id of ["riff-capture-save-title", "riff-capture-save-categories", "riff-capture-save-tags", "riff-capture-save-notes"]) {
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    if (el) el.value = "";
+  }
+  const fav = document.getElementById("riff-capture-save-favorite") as HTMLInputElement | null;
+  if (fav) fav.checked = false;
 }
 
-function deriveImportedRiffTitle(fileName: string): string {
-  return fileName.replace(/\.[^./\\]+$/, "").trim();
-}
+const splitCsv = (value: string): string[] => value.split(",").map((e) => e.trim()).filter((e) => e.length > 0);
+const deriveImportedRiffTitle = (fileName: string): string => fileName.replace(/\.[^./\\]+$/, "").trim();
 
 export function promptImportedRiffSave(): void {
   const captureModal = document.getElementById("riff-capture-modal") as HTMLDivElement | null;
   const titleOverride = pendingImportedRiffTitle;
-
   pendingImportedRiffTitle = "";
   pendingImportedRiffSavePrompt = false;
-  if (captureModal) {
-    captureModal.style.display = "none";
-  }
+  if (captureModal) captureModal.style.display = "none";
   openImportedRiffSaveModal(titleOverride);
 }
 
@@ -183,6 +178,7 @@ export function applyRiffLibraryState(library: Partial<RiffLibrary>): void {
   if (isRiffLibraryShown() || isRiffCaptureModalOpen()) {
     renderRiffLibraryPanel();
   }
+  requestLooperRender();
 }
 
 function isRiffLibraryShown(): boolean {
@@ -209,12 +205,9 @@ export function applyRiffCaptureState(capture: Partial<RiffCaptureState>): void 
   if (capture.active === true || capture.complete === true) {
     isArmed = false;
   }
-  // When recording starts or capture is cleared, reset live waveform
-  if (capture.active === true || capture.active === false) {
-    if (!capture.active) {
-      liveWaveformPeaks = [];
-    }
-  }
+  // A real recording clears any lingering failed-import save prompt.
+  if (capture.active === true || capture.armed === true) { pendingImportedRiffTitle = ""; pendingImportedRiffSavePrompt = false; }
+  if (capture.active === false) liveWaveformPeaks = [];
   uiState.riffCapture = {
     active: Boolean(capture.active),
     complete: Boolean(capture.complete),
@@ -718,13 +711,15 @@ function renderRiffCaptureStatus(): void {
   const saveTakeBtn = document.getElementById("riff-capture-modal-save-take") as HTMLButtonElement | null;
   const hasAudio = Boolean(capture?.hasAudio);
   if (saveSectionEl) {
+    const wasShown = saveSectionEl.style.display === "block";
     saveSectionEl.style.display = hasAudio ? "block" : "none";
-    if (hasAudio) {
+    if (!hasAudio) resetInlineRiffCaptureSaveFields();
+    else {
       const titleInput = saveSectionEl.querySelector<HTMLInputElement>("#riff-capture-save-title");
-      if (titleInput && !titleInput.value) {
+      const presetSel = saveSectionEl.querySelector<HTMLSelectElement>("#riff-capture-save-preset");
+      if (titleInput && (!titleInput.value || !wasShown)) {
         titleInput.value = `riff-${(uiState.riffLibrary?.riffs ?? []).length + 1}`;
         titleInput.select();
-        const presetSel = saveSectionEl.querySelector<HTMLSelectElement>("#riff-capture-save-preset");
         populateRiffPresetSelect(presetSel, uiState.presets ?? [], uiState.activePresetId, uiState.activePresetId ?? "");
       }
     }

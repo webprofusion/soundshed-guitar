@@ -70,6 +70,18 @@
   color: var(--modal-text);
 }
 
+html[data-density="compact"] .automation-slot-row {
+  grid-template-columns: 1fr auto;
+  gap: 6px 8px;
+}
+
+@media (max-width: 720px) {
+  .automation-slot-row {
+    grid-template-columns: 1fr auto;
+    gap: 6px 8px;
+  }
+}
+
 .automation-slot-label {
   font-weight: 600;
   color: var(--modal-text);

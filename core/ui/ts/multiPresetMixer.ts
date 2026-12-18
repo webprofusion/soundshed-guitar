@@ -200,6 +200,9 @@ export function renderCompositePresetList(): void {
       void handleLoadCompositePresetFlow(preset);
     });
     chip.addEventListener("keydown", (e) => {
+      if (e.target instanceof Element && e.target !== chip && e.target.closest("button, a, input, select")) {
+        return;
+      }
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         void handleLoadCompositePresetFlow(preset);

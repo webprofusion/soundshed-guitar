@@ -22,7 +22,7 @@ export function applySignalPathNodeBypassState(node: GraphNode, preset: Preset, 
   }
   if (getSelectedNodeId() === node.id) {
     queueMicrotask(() => {
-      const selectedNode = signalPathNodesElement?.querySelector<HTMLElement>(`.signal-node[data-node-id="${node.id}"]`);
+      const selectedNode = signalPathNodesElement?.querySelector<HTMLElement>(`.signal-node[data-node-id="${CSS.escape(node.id)}"]`);
       selectedNode?.focus({ preventScroll: true });
     });
   }

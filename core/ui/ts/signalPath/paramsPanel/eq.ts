@@ -144,13 +144,14 @@ export function bindGraphicEqControls(node: GraphNode, preset: Preset): void {
         input.value = `${Math.round(node.params[key] ?? GRAPHIC_EQ_FREQUENCIES[Number(bandMatch[1]) - 1])}`;
         return;
       }
-      const value = clampGraphicEqFrequency(node.params, Number(bandMatch[1]), rawValue);
+      const bandCount = node.params.bandCount ?? 10;
+      const value = clampGraphicEqFrequency(node.params, Number(bandMatch[1]), rawValue, bandCount);
       input.value = `${value}`;
       if (node.params[key] !== value) applyParams({ [key]: value });
       nodeParamsPanelElement?.querySelectorAll<HTMLInputElement>(".graphic-eq-frequency").forEach((field) => {
         const match = /^band(\d+)Freq$/.exec(field.dataset.paramKey ?? "");
         if (!match) return;
-        const bounds = graphicEqFrequencyBounds(node.params, Number(match[1]));
+        const bounds = graphicEqFrequencyBounds(node.params, Number(match[1]), bandCount);
         field.min = `${Math.ceil(bounds.min)}`;
         field.max = `${Math.floor(bounds.max)}`;
       });
@@ -192,6 +193,15 @@ export function bindGraphicEqControls(node: GraphNode, preset: Preset): void {
         if (gainValueInput && gainValueInput !== input) gainValueInput.value = value.toFixed(1);
       }
     });
+    if (input.classList.contains("graphic-eq-gain-value-input")) {
+      input.addEventListener("blur", () => {
+        const key = input.dataset.paramKey;
+        if (!key) return;
+        if (input.value.trim() === "" || !Number.isFinite(Number(input.value))) {
+          input.value = (node.params[key] ?? 0).toFixed(1);
+        }
+      });
+    }
   });
 
   nodeParamsPanelElement?.querySelectorAll<HTMLInputElement>(".graphic-eq-gain").forEach((input) => {

@@ -372,13 +372,14 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
       <div class="graphic-eq-bands">
         ${GRAPHIC_EQ_FREQUENCIES.map((defaultFreq, index) => {
           const number = index + 1;
-          const active = number <= (node.params.bandCount ?? 10);
+          const bandCount = node.params.bandCount ?? 10;
+          const active = number <= bandCount;
           const enabled = (node.params[`band${number}Enabled`] ?? 1) >= 0.5;
           if (!active || !enabled) {
             return "";
           }
           const gain = node.params[`band${number}Gain`] ?? 0;
-          const frequencyBounds = graphicEqFrequencyBounds(node.params, number);
+          const frequencyBounds = graphicEqFrequencyBounds(node.params, number, bandCount);
           return `<div class="graphic-eq-band" data-band-number="${number}">
             <label class="graphic-eq-gain-value"><input class="graphic-eq-gain-value-input" data-param-key="band${number}Gain" type="number" inputmode="decimal" min="-18" max="18" step="0.1" value="${gain.toFixed(1)}"><span>dB</span></label>
             <input class="graphic-eq-gain" data-param-key="band${number}Gain" type="range" min="-18" max="18" step="0.1" value="${gain}" style="--graphic-eq-gain: ${((gain + 18) / 36) * 100}%">

@@ -441,30 +441,34 @@ export class BlendEditorModal {
       this.matchBtn.textContent = tr("common.matching");
     }
     const loudness = new Map<string, number>();
-    for (const row of state.rows) {
-      const data = libraryModel(this.library(), row.id) ? await requestResourceData("nam", row.id) : undefined;
-      const value = data ? readNamLoudness(decodeBase64Text(data)) : null;
-      if (value !== null) {
-        loudness.set(row.id, value);
+    try {
+      for (const row of state.rows) {
+        const data = libraryModel(this.library(), row.id) ? await requestResourceData("nam", row.id) : undefined;
+        const value = data ? readNamLoudness(decodeBase64Text(data)) : null;
+        if (value !== null) {
+          loudness.set(row.id, value);
+        }
+      }
+      if (this.state !== state) {
+        return;
+      }
+      let matched = 0;
+      this.edit(() => {
+        matched = matchLevels(state, loudness);
+      });
+      const unknown = state.rows.length - loudness.size;
+      showNotification(
+        matched ? tr("blends.matchedModelLevels", { matched }) : tr("blends.levelsNotMatched"),
+        matched
+          ? unknown ? tr("blends.modelsHaveNoLoudnessIn", { count: unknown }) : state.name
+          : tr("blends.fewerThanTwoOfThese"),
+      );
+    } finally {
+      if (this.matchBtn) {
+        this.matchBtn.disabled = false;
+        this.matchBtn.textContent = tr("common.matchLevels");
       }
     }
-    if (this.matchBtn) {
-      this.matchBtn.textContent = tr("common.matchLevels");
-    }
-    if (this.state !== state) {
-      return;
-    }
-    let matched = 0;
-    this.edit(() => {
-      matched = matchLevels(state, loudness);
-    });
-    const unknown = state.rows.length - loudness.size;
-    showNotification(
-      matched ? tr("blends.matchedModelLevels", { matched }) : tr("blends.levelsNotMatched"),
-      matched
-        ? unknown ? tr("blends.modelsHaveNoLoudnessIn", { count: unknown }) : state.name
-        : tr("blends.fewerThanTwoOfThese"),
-    );
   }
 
   /** Saves one blend per voicing; the editor stays on the first, which keeps this blend's id. */
@@ -499,6 +503,7 @@ export class BlendEditorModal {
     this.original = JSON.parse(JSON.stringify(first)) as BlendDefinition;
     this.auditioned = false;
     this.state = editStateFromDefinition(first, this.library());
+    this.openedAs = this.editedDefinitionKey();
     if (this.nameInput) {
       this.nameInput.value = this.state.name;
     }

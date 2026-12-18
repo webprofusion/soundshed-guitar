@@ -193,7 +193,7 @@ export function renderEmptySignalChainHtml(interactive = true): string {
     : "";
   return renderSignalChainRow([`
       <div class="signal-connector-wrapper">
-        <div class="signal-connector"></div>${addBtn}
+        <div class="signal-connector" data-edge-from="__input__" data-edge-to="__output__" data-edge-from-port="0" data-edge-to-port="0"></div>${addBtn}
       </div>${renderBoundaryNode("output")}`]);
 }
 

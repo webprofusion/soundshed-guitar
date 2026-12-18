@@ -103,7 +103,7 @@ function heroSlideMarkup(tone: Tone3000Tone, index: number): string {
       + ` ${favorited ? trHtml("common.favourited") : trHtml("common.favourite")}</button>`
     : "";
   return `
-    <article class="t3k-hero-slide${active ? " is-active" : ""}" data-slide="${index}" aria-roledescription="${trHtml("tone3000.slide")}" aria-label="${trHtml("common.of", { count: index + 1, total: data?.trending.length ?? 0 })}"${active ? "" : " inert"}>
+    <article class="t3k-hero-slide${active ? " is-active" : ""}" data-slide="${index}" data-tone-id="${toneId}" aria-roledescription="${trHtml("tone3000.slide")}" aria-label="${trHtml("common.of", { count: index + 1, total: data?.trending.length ?? 0 })}"${active ? "" : " inert"}>
       ${picture
         ? `<img class="t3k-hero-bg" src="${escapeHtml(picture)}" alt="" />`
         : `<div class="t3k-hero-bg t3k-hero-bg--empty"><span>${escapeHtml(getTone3000Initials(tone.title ?? ""))}</span></div>`}
@@ -117,7 +117,7 @@ function heroSlideMarkup(tone: Tone3000Tone, index: number): string {
         </div>
         <div class="t3k-hero-actions">
           <button type="button" class="t3k-btn t3k-btn--outline" data-t3k-action="open" data-tone-id="${toneId}">${trHtml("common.details")}</button>
-          <button type="button" class="t3k-btn t3k-btn--glass" data-t3k-action="import" data-tone-id="${toneId}">${importLabel(tone)}</button>
+          <button type="button" class="t3k-btn t3k-btn--glass" data-t3k-action="import" data-tone-id="${toneId}">${escapeHtml(importLabel(tone))}</button>
           ${favButton}
         </div>
       </div>
@@ -147,7 +147,7 @@ function chartMarkup(trending: Tone3000Tone[]): string {
       ? `<span class="t3k-chart-fav" title="${trHtml("common.favourited")}" aria-label="${trHtml("common.favourited")}">♥</span>`
       : "";
     return `
-      <li>
+      <li data-tone-id="${escapeHtml(String(tone.id))}">
         <button type="button" class="t3k-chart-row${index === heroIndex ? " is-active" : ""}" data-t3k-hero-index="${index}">
           <span class="t3k-chart-rank">${index + 1}</span>
           <span class="t3k-chart-thumb" aria-hidden="true">

@@ -7,6 +7,7 @@
 
 import { postMessage } from "./bridge.js";
 import { CanvasProperties } from "./layoutDesigner/canvasProperties.js";
+import { closeLayoutSizePreview } from "./layoutDesigner/sizePreview.js";
 import { LayoutStore } from "./layoutDesigner/layoutStore.js";
 import { ElementProperties } from "./layoutDesigner/elementProperties.js";
 import { getLayoutImageUrl, imageOptionsHtml, reusableLayoutImages } from "./layoutDesigner/images.js";
@@ -310,6 +311,9 @@ export class LayoutDesignerModal {
     document.addEventListener("pointermove", (e) => this.onDocumentPointerMove(e));
     document.addEventListener("pointerup", (e) => this.onDocumentPointerUp(e));
     document.addEventListener("pointercancel", (e) => this.onDocumentPointerCancel(e));
+    // Single persistent capture listener pushes undo once per sidebar editing session
+    this.sidebarContent?.addEventListener("input", () => this.pushSidebarUndoOnce(), true);
+    this.sidebarContent?.addEventListener("change", () => this.pushSidebarUndoOnce(), true);
 
     // Keyboard shortcuts
     document.addEventListener("keydown", (e) => this.onKeyDown(e));
@@ -397,25 +401,10 @@ export class LayoutDesignerModal {
 
     if (this.isFactoryLayout && this.layout) {
       // Before forking, check if a non-factory user layout already exists for this key.
-      // If one does, redirect to editing it instead of creating yet another copy.
-      const existingUserEntry =
-        uiState.layoutLibrary?.byEffectType[blendKey]?.find(
-          (e) => !e.isFactory && e.isDefault
-        ) ??
-        uiState.layoutLibrary?.byEffectType[blendKey]?.find((e) => !e.isFactory);
-
-      if (existingUserEntry) {
-        // Redirect: open the existing user copy instead of forking again
-        this.layout = JSON.parse(JSON.stringify(existingUserEntry.layout));
-        this.isFactoryLayout = false;
-        this.isNewLayout = false;
-      } else {
-        // No user copy yet: fork a new one from this factory layout
-        this.layout.layoutId = generateLayoutId();
-        // Rename the fork so it is distinguishable from the factory original
-        const forkedFrom = this.layout.name || this.fallbackLayoutName;
-        this.layout.name = tr("common.copy", { forkedFrom });
-      }
+      // Fork a new user layout from this factory layout instead of redirecting to another copy.
+      this.layout.layoutId = generateLayoutId();
+      const forkedFrom = this.layout.name || this.fallbackLayoutName;
+      this.layout.name = tr("common.copy", { forkedFrom });
     }
 
     if (this.layout && !Array.isArray(this.layout.overlays)) {
@@ -453,6 +442,7 @@ export class LayoutDesignerModal {
   }
 
   close(didSave: boolean = false): void {
+    closeLayoutSizePreview();
     this.store.cancelPendingSave();
     if (this.modal) {
       this.modal.style.display = "none";
@@ -1081,23 +1071,32 @@ export class LayoutDesignerModal {
     input.focus();
     input.select();
 
-    const finishEdit = () => {
-      const newText = input.value.trim();
-      if (newText) {
-        label.text = newText;
+    let done = false;
+    const finishEdit = (commit: boolean) => {
+      if (done) return;
+      done = true;
+      if (commit) {
+        const newText = input.value.trim();
+        if (newText && newText !== label.text) {
+          this.pushUndoState();
+          label.text = newText;
+        }
       }
       el.classList.remove("editing");
       el.textContent = label.text;
       this.renderSidebar();
     };
 
-    input.addEventListener("blur", finishEdit);
+    input.addEventListener("pointerdown", (e) => e.stopPropagation());
+    input.addEventListener("blur", () => finishEdit(true));
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
-        finishEdit();
+        e.preventDefault();
+        finishEdit(true);
       } else if (e.key === "Escape") {
-        el.classList.remove("editing");
-        el.textContent = label.text;
+        e.preventDefault();
+        e.stopPropagation();
+        finishEdit(false);
       }
     });
   }
@@ -1788,6 +1787,7 @@ export class LayoutDesignerModal {
     }
 
     if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
       this.deleteSelectedElement();
       return;
     }
@@ -1922,14 +1922,6 @@ export class LayoutDesignerModal {
   private nudgeSelectedElement(key: string, amount: number): void {
     if (!this.layout || !this.selectedElement) return;
 
-    // Debounced undo: push once at start of a nudge sequence, not on every arrow press
-    if (!this.nudgeUndoTimer) {
-      this.pushUndoState();
-    } else {
-      clearTimeout(this.nudgeUndoTimer);
-    }
-    this.nudgeUndoTimer = setTimeout(() => { this.nudgeUndoTimer = null; }, 500);
-
     let position: { x: number; y: number } | undefined;
 
     if (this.selectedElement.type === "control") {
@@ -1948,6 +1940,14 @@ export class LayoutDesignerModal {
     }
 
     if (!position) return;
+
+    // Debounced undo: push once at start of a nudge sequence, not on every arrow press
+    if (!this.nudgeUndoTimer) {
+      this.pushUndoState();
+    } else {
+      clearTimeout(this.nudgeUndoTimer);
+    }
+    this.nudgeUndoTimer = setTimeout(() => { this.nudgeUndoTimer = null; }, 500);
 
     switch (key) {
       case "ArrowUp":

@@ -161,7 +161,7 @@ export function buildIrAbSectionHtml(
     const invertKey = keys[4];
     const inverted = on(node, invertKey);
     const invert = def(invertKey)
-      ? `<label class="ir-ab-invert" data-ir-ab-key="${escapeHtml(invertKey)}" title="${escapeHtml(tr("effects.invertSPolarity", { slotName }))}">
+      ? `<label class="ir-ab-invert" title="${escapeHtml(tr("effects.invertSPolarity", { slotName }))}">
           <input class="node-param-toggle" type="checkbox" data-node-id="${escapeHtml(node.id)}" data-param-key="${escapeHtml(invertKey)}" aria-label="${escapeHtml(tr("effects.invert", { slotName }))}"${inverted ? " checked" : ""}>
           <span aria-hidden="true">&Oslash;</span>
         </label>`

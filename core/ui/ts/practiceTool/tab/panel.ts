@@ -6,6 +6,7 @@
 
 import { updateAppSetting } from "../../appSettingsStore.js";
 import { browsePracticeToolTab, importPracticeToolTabData } from "../../bridge.js";
+import { topOpenModal } from "../../modalEscape.js";
 import { showNotification } from "../../notifications.js";
 import { uiState } from "../../state.js";
 import { arrayBufferToBase64, escapeHtml } from "../../utils.js";
@@ -75,7 +76,10 @@ function storedStaveChoice(): StaveChoice {
 }
 
 function ordinal(n: number): string {
-  return n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`;
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  const mod10 = n % 10;
+  return mod10 === 1 ? `${n}st` : mod10 === 2 ? `${n}nd` : mod10 === 3 ? `${n}rd` : `${n}th`;
 }
 
 function describeSlot(slot: { barIndex: number; occurrence: number }): string {
@@ -144,8 +148,10 @@ function renderToolbar(): void {
     urlInput.hidden = kind !== "youtube";
     loadVideo.hidden = kind !== "youtube";
     const video = getYouTubeReference();
-    if (video && document.activeElement !== urlInput && !urlInput.value) {
-      urlInput.value = `https://youtu.be/${video.videoId}`;
+    const nextVideoId = video?.videoId ?? "";
+    if (document.activeElement !== urlInput && urlInput.dataset.syncedVideoId !== nextVideoId) {
+      urlInput.dataset.syncedVideoId = nextVideoId;
+      urlInput.value = nextVideoId ? `https://youtu.be/${nextVideoId}` : "";
     }
   }
   if (syncToggle) {
@@ -353,7 +359,7 @@ function bindActions(): void {
   byId("practice-tool-tab-sync-clear")?.addEventListener("click", () => updateSyncPoints([]));
 
   document.addEventListener("keydown", (event) => {
-    if (!syncEditing || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+    if (!syncEditing || event.repeat || event.ctrlKey || event.metaKey || event.altKey || topOpenModal()) {
       return;
     }
     if ((event.key === "t" || event.key === "T") && !isTypingTarget(event.target) && isTabSectionVisible()) {

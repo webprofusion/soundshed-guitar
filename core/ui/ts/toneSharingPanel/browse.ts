@@ -14,7 +14,7 @@ import { browseState, toneSharingState } from "./state.js";
 import type { ToneSharingItem, ToneSharingPack } from "./types.js";
 import { tr, trHtml } from "../i18n.js";
 
-export async function loadBrowse(options: { force?: boolean } = {}): Promise<void> {
+export async function loadBrowse(options: { force?: boolean; keepPackDetail?: boolean } = {}): Promise<void> {
   const feed = element<HTMLElement>("tone-sharing-feed");
   if (!feed) {
     return;
@@ -22,7 +22,9 @@ export async function loadBrowse(options: { force?: boolean } = {}): Promise<voi
   if (options.force) {
     clearCommunityBrowseCache();
   }
-  clearPackDetail();
+  if (!options.keepPackDetail) {
+    clearPackDetail();
+  }
   const hasCached = !options.force && hasFreshStandardBrowsePage(1);
   if (!hasCached) {
     feed.innerHTML = `<div class="tone-sharing-status">${trHtml("common.loading2")}</div>`;
@@ -99,7 +101,7 @@ export async function loadBrowse(options: { force?: boolean } = {}): Promise<voi
   }
 }
 
-export async function loadMine(): Promise<void> {
+export async function loadMine(options: { keepPackDetail?: boolean } = {}): Promise<void> {
   const feed = element<HTMLElement>("tone-sharing-feed");
   if (!feed) {
     return;
@@ -111,13 +113,14 @@ export async function loadMine(): Promise<void> {
   const loadVersion = showing ? ++browseState.requestVersion : browseState.requestVersion;
   const isStale = (): boolean => browseState.requestVersion !== loadVersion || browseState.mode !== "mine";
 
-  if (showing) {
+  if (showing && !options.keepPackDetail) {
     clearPackDetail();
   }
 
   if (!toneSharingState.user) {
     if (browseState.mode === "mine") {
       feed.innerHTML = `<div class="tone-sharing-status">${trHtml("toneSharing.signInToViewYour")}</div>`;
+      updateBrowseFooter();
     }
     return;
   }
@@ -145,20 +148,21 @@ export async function loadMine(): Promise<void> {
 
 export async function refreshBrowseResultsAfterInstall(): Promise<void> {
   try {
+    const packViewModal = element<HTMLElement>("tone-sharing-pack-view-modal");
+    const openPackId = packViewModal && packViewModal.style.display === "flex"
+      ? (packViewModal.dataset.packId ?? "").trim()
+      : "";
+
     if (browseState.mode === "items" || browseState.mode === "packs") {
-      await loadBrowse();
+      await loadBrowse({ keepPackDetail: Boolean(openPackId) });
     } else if (browseState.mode === "installed") {
       await renderInstalledPacks();
     } else if (browseState.mode === "mine") {
-      await loadMine();
+      await loadMine({ keepPackDetail: Boolean(openPackId) });
     }
 
-    const packViewModal = element<HTMLElement>("tone-sharing-pack-view-modal");
-    if (packViewModal && packViewModal.style.display === "flex") {
-      const activePackId = (packViewModal.dataset.packId ?? "").trim();
-      if (activePackId) {
-        await viewPack(activePackId);
-      }
+    if (openPackId && packViewModal && packViewModal.style.display === "flex") {
+      await viewPack(openPackId);
     }
   } catch {
   }

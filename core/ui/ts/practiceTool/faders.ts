@@ -283,7 +283,12 @@ function bindFader(spec: FaderSpec, getPlayer: () => PracticeToolState, onChange
 
   if (valueInput && valueInput.dataset.bound !== "true") {
     valueInput.dataset.bound = "true";
+    let cancelling = false;
     const commit = () => {
+      if (cancelling) {
+        cancelling = false;
+        return;
+      }
       const parsed = spec.parse(valueInput.value);
       if (parsed === null) {
         rerender(); // invalid text — revert to the last real value
@@ -296,7 +301,10 @@ function bindFader(spec: FaderSpec, getPlayer: () => PracticeToolState, onChange
       if (event.key === "Enter") {
         valueInput.blur();
       } else if (event.key === "Escape") {
-        rerender();
+        event.preventDefault();
+        event.stopPropagation();
+        cancelling = true;
+        valueInput.value = spec.format(spec.getValue(getPlayer()));
         valueInput.blur();
       }
     });

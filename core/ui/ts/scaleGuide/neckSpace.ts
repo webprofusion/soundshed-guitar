@@ -5,6 +5,8 @@
  * under the footer or left it smaller than it had room to be.
  */
 
+import { getUiZoom } from "../pointerDrag.js";
+
 /** Measures now and whenever the guide changes size. The neck's own height does not move its top, so this settles at once. */
 export function watchNeckSpace(root: HTMLElement, neck: HTMLElement): void {
   if (typeof ResizeObserver === "undefined") {
@@ -12,6 +14,7 @@ export function watchNeckSpace(root: HTMLElement, neck: HTMLElement): void {
   }
 
   new ResizeObserver(() => measureAboveNeck(root, neck)).observe(root);
+  window.addEventListener("uiSettingsApplied", () => measureAboveNeck(root, neck));
 }
 
 export function measureAboveNeck(root: HTMLElement, neck: HTMLElement): void {
@@ -21,7 +24,8 @@ export function measureAboveNeck(root: HTMLElement, neck: HTMLElement): void {
     return;
   }
 
-  const above = Math.round(neck.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop);
+  const zoom = getUiZoom();
+  const above = Math.round((neck.getBoundingClientRect().top - panel.getBoundingClientRect().top) / zoom + panel.scrollTop);
   const value = `${Math.max(0, above)}px`;
 
   if (root.style.getPropertyValue("--sg-above-neck") !== value) {

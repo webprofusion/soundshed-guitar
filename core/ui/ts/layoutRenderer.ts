@@ -335,8 +335,8 @@ export function renderCustomLayoutBackdrop(
   // Numbers, whatever a stored or shared layout holds: a string here went into the style as CSS.
   const offsetX = layoutNumber(layout.defaultControlsOffset?.x, 0);
   const offsetY = layoutNumber(layout.defaultControlsOffset?.y, 0);
-  const scaleX = layoutNumber(layout.defaultControlsScale?.x, 1);
-  const scaleY = layoutNumber(layout.defaultControlsScale?.y, 1);
+  const scaleX = Math.max(0.1, layoutNumber(layout.defaultControlsScale?.x, 1));
+  const scaleY = Math.max(0.1, layoutNumber(layout.defaultControlsScale?.y, 1));
   const area = usableControlsArea(layout.defaultControlsArea);
   const hasTransformOrOffset = offsetX !== 0 || offsetY !== 0 || scaleX !== 1 || scaleY !== 1 || area !== undefined;
   // Fix the controls wrapper to the design canvas width (or its area's) so flex-wrap break points
@@ -382,7 +382,7 @@ export function renderCustomLayoutBackdrop(
  * Render background layers
  */
 function renderBackgrounds(backgrounds: LayoutBackground[], layout: EffectLayout): string {
-  return backgrounds
+  return [...backgrounds]
     .sort((a, b) => a.layerIndex - b.layerIndex)
     .map((bg) => {
       let style = `
@@ -505,12 +505,13 @@ function renderControls(
       const isToggle = !isResourceControl && (control.type === "toggle" || unit === "toggle");
       const isEnum = !isResourceControl && unit === "enum" && Array.isArray(labels);
 
+      const isSideLabel = !hideLabel && (labelPosition === "left" || labelPosition === "right");
       const controlStyle = `
         position: absolute;
         left: ${Math.round(control.position.x)}px;
         top: ${Math.round(control.position.y)}px;
         display: flex;
-        flex-direction: column;
+        flex-direction: ${isSideLabel ? "row" : "column"};
         align-items: center;
         ${control.size ? `width: ${Math.round(control.size.width)}px;` : ""}
         ${isResourceControl ? resourceMaxWidthStyle(layout, control) : ""}
@@ -520,8 +521,9 @@ function renderControls(
       const castsShadow = light !== null && control.style?.castShadow !== false;
       let shadowed = false;
 
-      if (!hideLabel && labelPosition === "top") {
-        controlHtml += `<span class="custom-control-label" style="font-size: ${labelSize}px; color: ${escapeHtml(labelColor)}; margin-bottom: 4px;${escapeHtml(fontStyle + labelWidthStyle)}">${escapeHtml(label)}</span>`;
+      if (!hideLabel && (labelPosition === "top" || labelPosition === "left")) {
+        const margin = labelPosition === "left" ? "margin-right: 6px;" : "margin-bottom: 4px;";
+        controlHtml += `<span class="custom-control-label" style="font-size: ${labelSize}px; color: ${escapeHtml(labelColor)}; ${margin}${escapeHtml(fontStyle + labelWidthStyle)}">${escapeHtml(label)}</span>`;
       }
 
       if (isResourceControl && resourceDef) {
@@ -633,8 +635,9 @@ function renderControls(
         `;
       }
 
-      if (!hideLabel && labelPosition === "bottom") {
-        controlHtml += `<span class="custom-control-label" style="font-size: ${labelSize}px; color: ${escapeHtml(labelColor)}; margin-top: 4px;${escapeHtml(fontStyle + labelWidthStyle)}">${escapeHtml(label)}</span>`;
+      if (!hideLabel && (labelPosition === "bottom" || labelPosition === "right")) {
+        const margin = labelPosition === "right" ? "margin-left: 6px;" : "margin-top: 4px;";
+        controlHtml += `<span class="custom-control-label" style="font-size: ${labelSize}px; color: ${escapeHtml(labelColor)}; ${margin}${escapeHtml(fontStyle + labelWidthStyle)}">${escapeHtml(label)}</span>`;
       }
 
       if (!isResourceControl && showValue) {

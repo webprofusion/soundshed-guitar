@@ -20,7 +20,7 @@ function graphicEqFrequencyValue(params: Record<string, number | undefined>, ind
 export function graphicEqFrequencyBounds(
   params: Record<string, number | undefined>,
   bandNumber: number,
-  bandCount = GRAPHIC_EQ_FREQUENCIES.length,
+  bandCount: number = GRAPHIC_EQ_FREQUENCIES.length,
 ): { min: number; max: number } {
   const count = Math.max(1, Math.min(GRAPHIC_EQ_FREQUENCIES.length, Math.round(bandCount)));
   const index = bandNumber - 1;
@@ -35,7 +35,7 @@ export function clampGraphicEqFrequency(
   params: Record<string, number | undefined>,
   bandNumber: number,
   frequency: number,
-  bandCount = GRAPHIC_EQ_FREQUENCIES.length,
+  bandCount: number = GRAPHIC_EQ_FREQUENCIES.length,
 ): number {
   const { min, max } = graphicEqFrequencyBounds(params, bandNumber, bandCount);
   return Math.max(min, Math.min(max, frequency));

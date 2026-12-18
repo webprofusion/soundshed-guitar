@@ -203,9 +203,6 @@ export class ElementProperties {
 
   private bindControlPropertyHandlers(control: LayoutControl): void {
     const layout = this.host.getLayout();
-    const sidebarContent = this.host.getSidebarContent();
-    sidebarContent?.addEventListener("input", () => this.host.pushSidebarUndoOnce(), { once: true, capture: true });
-    sidebarContent?.addEventListener("change", () => this.host.pushSidebarUndoOnce(), { once: true, capture: true });
 
     const typeSelect = document.getElementById("prop-control-type") as HTMLSelectElement;
     const posXInput = document.getElementById("prop-pos-x") as HTMLInputElement;
@@ -226,6 +223,7 @@ export class ElementProperties {
     typeSelect?.addEventListener("change", () => {
       control.type = typeSelect.value as "knob" | "toggle" | "slider" | "dropdown";
       this.host.renderCanvas();
+      this.host.renderSidebar();
     });
 
     posXInput?.addEventListener("change", () => {
@@ -323,6 +321,7 @@ export class ElementProperties {
 
     clearKnobBtn?.addEventListener("click", () => {
       if (control.style) {
+        this.host.pushUndoState();
         control.style.knobImageId = undefined;
         this.host.renderCanvas();
         this.host.renderSidebar();
@@ -435,9 +434,6 @@ export class ElementProperties {
 
   private bindLabelPropertyHandlers(label: LayoutTextLabel): void {
     const layout = this.host.getLayout();
-    const sidebarContent = this.host.getSidebarContent();
-    sidebarContent?.addEventListener("input", () => this.host.pushSidebarUndoOnce(), { once: true, capture: true });
-    sidebarContent?.addEventListener("change", () => this.host.pushSidebarUndoOnce(), { once: true, capture: true });
 
     const textInput = document.getElementById("prop-label-text") as HTMLInputElement;
     const posXInput = document.getElementById("prop-label-pos-x") as HTMLInputElement;
@@ -608,9 +604,6 @@ export class ElementProperties {
 
   private bindOverlayPropertyHandlers(overlay: LayoutRectangleOverlay): void {
     const layout = this.host.getLayout();
-    const sidebarContent = this.host.getSidebarContent();
-    sidebarContent?.addEventListener("input", () => this.host.pushSidebarUndoOnce(), { once: true, capture: true });
-    sidebarContent?.addEventListener("change", () => this.host.pushSidebarUndoOnce(), { once: true, capture: true });
 
     const xInput = document.getElementById("prop-overlay-x") as HTMLInputElement;
     const yInput = document.getElementById("prop-overlay-y") as HTMLInputElement;

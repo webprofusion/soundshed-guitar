@@ -65,6 +65,12 @@ function bindDismissListeners(): void {
   document.addEventListener("scroll", (event) => {
     if (menuElement && !menuElement.contains(event.target as Node | null)) closePopupMenu();
   }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || !menuElement) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closePopupMenu();
+  });
   window.addEventListener("resize", () => closePopupMenu());
   window.addEventListener("blur", () => closePopupMenu());
 }

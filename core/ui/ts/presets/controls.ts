@@ -3,7 +3,8 @@
  * setlist buttons in the library popover.
  */
 
-import { showConfirm } from "../dialogs.js";
+import { isDialogOpen, showConfirm } from "../dialogs.js";
+import { topOpenModal } from "../modalEscape.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { showNotification } from "../notifications.js";
 import { exportSelectedPresetCollectionArchive } from "../presets/archive.js";
@@ -113,7 +114,7 @@ export function initializePresetControls(): void {
     const insideExtraActions = Boolean(
       presetExtraActionsBtn?.contains(targetNode) || presetExtraActionsMenu?.contains(targetNode),
     );
-    const insideDialog = Boolean(targetElement?.closest("#dialog-modal"));
+    const insideDialog = Boolean(targetElement?.closest("#dialog-modal, [data-control-bar-popover]"));
 
     if (insidePresetSelector || insidePresetPopover || insideExtraActions || insideDialog) {
       return;
@@ -124,8 +125,9 @@ export function initializePresetControls(): void {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !event.defaultPrevented && !isDialogOpen() && !topOpenModal()) {
       closePresetLibraryPopover();
+      closePresetExtraActionsMenu();
     }
   });
 

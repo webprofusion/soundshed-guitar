@@ -231,7 +231,7 @@ document.addEventListener("fx-pointer-drag-start", (event: Event) => {
     resolveTarget: resolveFxDropTarget,
     setTargetHighlight: (target, highlighted) =>
       setSignalPathDropHighlight(target.element, target.kind, highlighted),
-    onDrop: (target) => applyFxDrop(target, detail.payload),
+    onDrop: (target) => setTimeout(() => applyFxDrop(target, detail.payload), 0),
   });
 });
 
@@ -361,27 +361,17 @@ document.addEventListener(RESOURCE_ITEM_DRAG_START_EVENT, (event: Event) => {
  */
 type NodeDragTarget = { element: HTMLElement; drop: NodeDropTarget<EdgeRef> };
 
-function resolveNodeDragTarget(
-  event: PointerEvent,
-  draggedNodeId: string,
-  sourceLeft: number,
-): NodeDragTarget | null {
+function resolveNodeDragTarget(event: PointerEvent, draggedNodeId: string, sourceLeft: number, sourceLine: number | null): NodeDragTarget | null {
   const { nodeElement, connector } = resolveSignalPathDropElements(event);
-
   if (nodeElement) {
     const preset = getSignalPathPreset();
     const nodeId = nodeElement.dataset.nodeId ?? "";
     const node = preset?.graph?.nodes.find((candidate) => candidate.id === nodeId);
     if (!node || nodeId === draggedNodeId || isProtectedSignalPathNode(node)) return null;
-    return {
-      element: nodeElement,
-      drop: {
-        kind: "node",
-        nodeId,
-        isLeftOfDragged: nodeElement.getBoundingClientRect().left < sourceLeft,
-        incomingEdges: (preset?.graph?.edges ?? []).map(normalizeEdge).filter((edge) => edge.to === nodeId),
-      },
-    };
+    const rect = nodeElement.getBoundingClientRect();
+    const targetLine = sourceLine === null ? null : signalChainLineAt(signalPathNodesElement, rect.top + rect.height / 2);
+    const isLeftOfDragged = sourceLine !== null && targetLine !== null && targetLine !== sourceLine ? targetLine < sourceLine : rect.left < sourceLeft;
+    return { element: nodeElement, drop: { kind: "node", nodeId, isLeftOfDragged, incomingEdges: (preset?.graph?.edges ?? []).map(normalizeEdge).filter((edge) => edge.to === nodeId) } };
   }
 
   if (connector) {
@@ -440,12 +430,14 @@ function beginNodePointerDrag(event: PointerEvent, source: HTMLElement): void {
     previewClass: "signal-node-drag-preview",
     matchPreviewHeight: true,
     touchHoldMs: TOUCH_DRAG_HOLD_MS,
-    resolveTarget: (moveEvent) => resolveNodeDragTarget(moveEvent, nodeId, sourceLeft),
+    resolveTarget: (moveEvent) => resolveNodeDragTarget(moveEvent, nodeId, sourceLeft, sourceLine),
     setTargetHighlight: (target, highlighted) =>
       setSignalPathDropHighlight(target.element, target.drop.kind, highlighted),
     onDrop: (target, gesture) => {
       const releaseLine = sourceLine === null ? null : signalChainLineAt(signalPathNodesElement, event.clientY + gesture.deltaY);
-      applyNodeDrop(nodeId, target?.drop ?? null, gesture, releaseLine !== null && releaseLine !== sourceLine);
+      const drop = target?.drop ?? null;
+      const crossLine = releaseLine !== null && releaseLine !== sourceLine;
+      setTimeout(() => applyNodeDrop(nodeId, drop, gesture, crossLine), 0);
     },
   });
 }

@@ -376,8 +376,6 @@ export class Tone3000Tab {
   private applySimilarResults(results: Tone3000SimilarModel[]): void {
     this.similarResults = results;
     this.similarMatchesByToneId.clear();
-    this.expandedToneId = null;
-    this.tone3000Tones = results.map((entry) => entry.tone);
     for (const entry of results) {
       const toneId = String(entry.tone.id);
       this.similarMatchesByToneId.set(toneId, entry);
@@ -386,6 +384,8 @@ export class Tone3000Tab {
       }
     }
     if (this.tone3000AudioMode) {
+      this.expandedToneId = null;
+      this.tone3000Tones = results.map((entry) => entry.tone);
       this.renderTone3000List();
     }
   }
@@ -787,6 +787,7 @@ export class Tone3000Tab {
   }
 
   private async fetchToneModels(tone: Tone3000Tone): Promise<Tone3000Model[]> {
+    await ensureTone3000Session();
     if (!isTone3000AuthReady()) {
       throw new Error(tr("tone3000.noSession"));
     }

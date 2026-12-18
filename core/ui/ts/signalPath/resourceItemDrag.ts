@@ -8,7 +8,8 @@ import { EffectGuids } from "../effectGuids.js";
 import { resolveExposedResourceSlot } from "../exposedResourceSlots.js";
 import { showNotification } from "../notifications.js";
 import { EffectTypeRegistry, getNodeEffectInfo } from "../presetV2.js";
-import { uiState } from "../state.js";
+import { getSignalPathPreset, uiState } from "../state.js";
+import { ensureTone3000Session, isTone3000AuthReady } from "../tone3000.js";
 import type { Tone3000Tone } from "../tone3000ApiTypes.js";
 import { fetchTone3000Models, importTone3000Models } from "../tone3000Shared.js";
 import type { GraphNode } from "../types.js";
@@ -155,8 +156,23 @@ export async function applyResourceItemDropToNode(
       return;
     }
 
+    const expectedPresetId = uiState.activePresetId;
+    const expectedSceneId = uiState.activePresetSceneId;
+    const isTargetStillLive = (): boolean => {
+      if (uiState.activePresetId !== expectedPresetId || uiState.activePresetSceneId !== expectedSceneId) {
+        return false;
+      }
+      const preset = getSignalPathPreset();
+      return Boolean(preset?.graph?.nodes?.some((n) => n.id === nodeId));
+    };
+
     showNotification(tr("common.tone3000"), tr("common.importing2", { name: payload.name }));
     try {
+      await ensureTone3000Session();
+      if (!isTone3000AuthReady()) {
+        showNotification(tr("common.tone3000"), tr("tone3000.tone3000SessionMissing"));
+        return;
+      }
       const normalizedTone: Tone3000Tone = payload.tone.platform
         ? payload.tone
         : { ...payload.tone, platform: payload.resourceType };
@@ -164,6 +180,9 @@ export async function applyResourceItemDropToNode(
       const importedId = result.importedResourceIds[0];
       if (!importedId) {
         showNotification(tr("common.tone3000"), tr("library.couldNotImport", { name: payload.name }));
+        return;
+      }
+      if (!isTargetStillLive()) {
         return;
       }
       sendNodeResourceUpdate(
@@ -184,8 +203,22 @@ export async function applyResourceItemDropToNode(
   }
 
   // tone3000-tone: fetch its models, prefer one already in library else import the first.
+  const expectedPresetId = uiState.activePresetId;
+  const expectedSceneId = uiState.activePresetSceneId;
+  const isTargetStillLive = (): boolean => {
+    if (uiState.activePresetId !== expectedPresetId || uiState.activePresetSceneId !== expectedSceneId) {
+      return false;
+    }
+    const preset = getSignalPathPreset();
+    return Boolean(preset?.graph?.nodes?.some((n) => n.id === nodeId));
+  };
   showNotification(tr("common.tone3000"), tr("common.loading3", { name: payload.name }));
   try {
+    await ensureTone3000Session();
+    if (!isTone3000AuthReady()) {
+      showNotification(tr("common.tone3000"), tr("tone3000.tone3000SessionMissing"));
+      return;
+    }
     const models = await fetchTone3000Models(payload.tone);
     if (!models.length) {
       showNotification(tr("common.tone3000"), tr("library.noModelsFoundFor", { name: payload.name }));
@@ -195,6 +228,9 @@ export async function applyResourceItemDropToNode(
     const chosen = existingModel ?? models[0];
     const existingId = findLibraryResourceById(payload.resourceType, `tone3000:${chosen.id}`);
     if (existingId) {
+      if (!isTargetStillLive()) {
+        return;
+      }
       sendNodeResourceUpdate(
         nodeId,
         payload.resourceType,
@@ -214,6 +250,9 @@ export async function applyResourceItemDropToNode(
     const importedId = result.importedResourceIds[0];
     if (!importedId) {
       showNotification(tr("common.tone3000"), tr("library.couldNotImport", { name: chosen.name || payload.name }));
+      return;
+    }
+    if (!isTargetStillLive()) {
       return;
     }
     sendNodeResourceUpdate(

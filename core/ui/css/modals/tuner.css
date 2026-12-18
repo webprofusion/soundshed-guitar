@@ -270,7 +270,7 @@
   border: 3px solid var(--modal-bg-raised);
   left: 50%;
   transform: translateX(-50%);
-  transition: left 0.15s ease-out, background-color 0.2s;
+  transition: background-color 0.2s;
   z-index: 2;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }

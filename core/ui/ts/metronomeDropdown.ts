@@ -40,7 +40,8 @@ function bindDocumentListeners(): void {
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !openDropdowns.size) return;
     for (const dropdown of Array.from(openDropdowns)) dropdown.close();
-    event.stopPropagation();
+    event.preventDefault();
+    event.stopImmediatePropagation();
   });
 }
 

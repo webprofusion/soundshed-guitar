@@ -301,9 +301,15 @@ export function mountTabView(element: HTMLElement, viewCallbacks: TabViewCallbac
   }, { capture: true });
 }
 
+let openScoreSeq = 0;
+
 /** Parses and renders a score file. Errors come back through `onError`. */
 export async function openScore(bytes: Uint8Array, trackIndex: number): Promise<void> {
+  const seq = ++openScoreSeq;
   const created = await ensureApi();
+  if (seq !== openScoreSeq || api !== created) {
+    return;
+  }
   pendingTrackIndex = trackIndex;
   if (!created.load(bytes, [trackIndex])) {
     callbacks?.onError(tr("practice.theFileCouldNotBe"));
@@ -311,6 +317,7 @@ export async function openScore(bytes: Uint8Array, trackIndex: number): Promise<
 }
 
 export function closeScore(): void {
+  ++openScoreSeq;
   stopFollowing();
   if (api) {
     api.destroy();

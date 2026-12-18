@@ -25,17 +25,23 @@ export async function importTone3000ToneFromButton(
   specificModels: Tone3000Model[] | undefined,
   onDone: () => void,
 ): Promise<void> {
-  // Results shown from the cache have not started a session yet.
-  await ensureTone3000Session();
-  if (!isTone3000AuthReady()) {
-    showNotification(tr("tone3000.tone3000SessionMissing"));
+  if (button.disabled) {
     return;
   }
-
+  const previousLabel = button.textContent;
   button.disabled = true;
   button.textContent = tr("common.importing");
 
+  // Results shown from the cache have not started a session yet.
   try {
+    await ensureTone3000Session();
+    if (!isTone3000AuthReady()) {
+      button.disabled = false;
+      button.textContent = previousLabel;
+      showNotification(tr("tone3000.tone3000SessionMissing"));
+      return;
+    }
+
     const models = specificModels?.length ? specificModels : await fetchTone3000Models(tone);
     if (!models.length) {
       throw new Error(tr("tone3000.noModelsFoundForTone"));

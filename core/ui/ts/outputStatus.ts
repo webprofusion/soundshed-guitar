@@ -219,6 +219,7 @@ export function initializeOutputStatusReadout(): void {
 
   // The chevron can move under an open flyout: the window resizes, or the compact sheet scrolls.
   window.addEventListener("resize", schedulePosition);
+  window.addEventListener("uiSettingsApplied", schedulePosition);
   document.addEventListener("scroll", (event) => {
     if (!(event.target instanceof Node) || !flyoutEl()?.contains(event.target)) {
       schedulePosition();

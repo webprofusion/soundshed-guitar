@@ -11,6 +11,7 @@ import { EffectGuids } from "../effectGuids.js";
 import type { FxPointerDragPayload } from "../fxLibrary/catalog.js";
 import { FxBrowser, preferredMarkTab } from "../fxLibrary/fxBrowser.js";
 import { getUiZoom } from "../pointerDrag.js";
+import { topOpenModal } from "../modalEscape.js";
 import { signalPathNodesElement } from "./state.js";
 import { trHtml } from "../i18n.js";
 
@@ -142,8 +143,9 @@ export function showAddEffectDropdown(button: HTMLElement, onChoose: (payload: F
   };
 
   const closeOnEscape = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !event.defaultPrevented && !topOpenModal()) {
       event.preventDefault();
+      event.stopPropagation();
       const target = anchor;
       closeDropdown();
       if (target.isConnected) {
@@ -158,6 +160,7 @@ export function showAddEffectDropdown(button: HTMLElement, onChoose: (payload: F
     window.removeEventListener("resize", positionDropdown);
     window.removeEventListener("scroll", onScroll, true);
     document.removeEventListener("click", closeOnOutsideClick);
+    document.removeEventListener("keydown", closeOnEscape);
     browser.destroy();
     dropdown.remove();
     if (openDropdown === handle) {
@@ -169,7 +172,7 @@ export function showAddEffectDropdown(button: HTMLElement, onChoose: (payload: F
   positionDropdown();
   window.addEventListener("resize", positionDropdown);
   window.addEventListener("scroll", onScroll, true);
-  dropdown.addEventListener("keydown", closeOnEscape);
+  document.addEventListener("keydown", closeOnEscape);
 
   // Typing filters at once; on a touch screen the keyboard would cover the list, so not there.
   if (!window.matchMedia?.("(pointer: coarse)").matches) {

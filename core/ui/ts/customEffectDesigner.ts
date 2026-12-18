@@ -335,8 +335,6 @@ function renderDesigner(): void {
   const response = state.response;
   const plan = response?.session.currentPlan ?? null;
   const revision = latestRevision();
-  const pendingPrompt = getPendingPrompt();
-  const canGenerate = Boolean(response) && (Boolean(pendingPrompt) || (plan?.executionReadiness !== "plan_only" && Boolean(plan)));
 
   subtitleElement!.textContent = state.node
     ? `${state.node.displayName || state.node.id} · ${resolveCurrentModuleName(state.node)}`
@@ -347,7 +345,15 @@ function renderDesigner(): void {
   renderThread(response?.session.messages ?? []);
   renderPlan(plan);
   renderRevision(revision);
+  syncDesignerButtons();
+}
 
+function syncDesignerButtons(): void {
+  const response = state.response;
+  const plan = response?.session.currentPlan ?? null;
+  const revision = latestRevision();
+  const pendingPrompt = getPendingPrompt();
+  const canGenerate = Boolean(response) && (Boolean(pendingPrompt) || (plan?.executionReadiness !== "plan_only" && Boolean(plan)));
   const hasRevision = Boolean(revision);
   if (inputElement) {
     inputElement.disabled = state.busy;
@@ -697,7 +703,7 @@ export function initializeCustomEffectDesignerModal(): void {
     }
   });
   inputElement?.addEventListener("input", () => {
-    renderDesigner();
+    syncDesignerButtons();
   });
 
   renderDesigner();

@@ -49,8 +49,15 @@ export function renderSizePreview(container: HTMLElement, layout: EffectLayout, 
   return { scale, copies };
 }
 
+let activePreviewClose: (() => void) | null = null;
+
+export function closeLayoutSizePreview(): void {
+  activePreviewClose?.();
+}
+
 /** Opens the preview over the designer; closing it puts the live panel's scaling back. */
 export function openLayoutSizePreview(layout: EffectLayout, paramDefs: ParameterDef[]): void {
+  closeLayoutSizePreview();
   document.getElementById("layout-size-preview")?.remove();
   const dialog = document.createElement("div");
   dialog.id = "layout-size-preview";
@@ -84,6 +91,9 @@ export function openLayoutSizePreview(layout: EffectLayout, paramDefs: Parameter
     button.addEventListener("click", () => show(Number(button.dataset.previewPanel)));
   });
   const close = () => {
+    if (activePreviewClose === close) {
+      activePreviewClose = null;
+    }
     dialog.remove();
     document.removeEventListener("keydown", onKey, true);
     // The preview took over the shared scaling observers; give them back to the live panel.
@@ -91,10 +101,12 @@ export function openLayoutSizePreview(layout: EffectLayout, paramDefs: Parameter
   };
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
+      event.preventDefault();
       event.stopPropagation();
       close();
     }
   };
+  activePreviewClose = close;
   document.addEventListener("keydown", onKey, true);
   dialog.querySelector(".layout-size-preview-close")!.addEventListener("click", close);
   show(1);

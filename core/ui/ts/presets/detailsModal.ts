@@ -111,6 +111,10 @@ export function getActiveDetailsSceneId(): string | null {
   return activeScenes[activeSceneIndex]?.id ?? null;
 }
 
+export function getActiveDetailsRequestVersion(): number {
+  return activeRequestVersion;
+}
+
 function byId<T extends HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
 }
