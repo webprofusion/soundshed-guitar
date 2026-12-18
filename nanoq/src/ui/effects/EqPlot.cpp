@@ -717,7 +717,7 @@ Ptr Shell::BuildCabTools(const guitarfx::GraphNode& node)
                 ShowCabToolsState();
                 mSession.Client().GetAnalysis().MatchSimpleCabToIr(
                     irId,
-                    [this, alive = std::weak_ptr<bool>(mAlive), nodeId, irName](
+                    [this, alive = std::weak_ptr<bool>(mAlive), nodeId, irName, presetId = mState.activePresetId](
                         const std::optional<guitarfx::uiclient::SimpleCabMatch>& result, const std::string& error) {
                         if (!alive.lock())
                         {
@@ -726,6 +726,13 @@ Ptr Shell::BuildCabTools(const guitarfx::GraphNode& node)
 
                         mCabMatchPending = false;
                         ShowCabToolsState();
+
+                        // A match can take many seconds: another preset may be loaded by now, with
+                        // a cab of the same node id that was not asked about.
+                        if (mState.activePresetId != presetId)
+                        {
+                            return;
+                        }
 
                         if (!result)
                         {
