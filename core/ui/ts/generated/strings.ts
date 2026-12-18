@@ -2289,7 +2289,6 @@ export const STRINGS = {
   "effects.selectWhichInnerParametersAre": "Select which inner parameters are surfaced on the composite node.",
   "effects.selectedPluginTypeNotSupported": "Selected Plugin Type Not Supported",
   "effects.settings": "{label} settings",
-  "effects.shape": "{band}Shape",
   "effects.shapeWithinDb": " (shape within {rmsErrorDb} dB)",
   "effects.shortTermLoudnessOfThe": "Short-term loudness of the output: the last 3 seconds (BS.1770)",
   "effects.shortTermLoudnessTheLast": "Short-term loudness: the last 3 seconds (BS.1770)",

@@ -128,7 +128,7 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
 
         if (band == "low" || band == "high")
         {
-            const std::string shapeKey = Tr("effects.shape", {{"band", band}});
+            const std::string shapeKey = band + "Shape"; // a parameter key: never translated
             auto shape = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
             shape->Size(60, 22).Caret(true);
             shape->onClick = [this, shapeKey, read, write, resync, s = shape.get()] {

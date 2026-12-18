@@ -2294,7 +2294,6 @@ extern const StringEntry kEnglishStrings[] = {
     {"effects.selectWhichInnerParametersAre", nullptr, "Select which inner parameters are surfaced on the composite node."},
     {"effects.selectedPluginTypeNotSupported", nullptr, "Selected Plugin Type Not Supported"},
     {"effects.settings", nullptr, "{label} settings"},
-    {"effects.shape", nullptr, "{band}Shape"},
     {"effects.shapeWithinDb", nullptr, " (shape within {rmsErrorDb} dB)"},
     {"effects.shortTermLoudnessOfThe", nullptr, "Short-term loudness of the output: the last 3 seconds (BS.1770)"},
     {"effects.shortTermLoudnessTheLast", nullptr, "Short-term loudness: the last 3 seconds (BS.1770)"},

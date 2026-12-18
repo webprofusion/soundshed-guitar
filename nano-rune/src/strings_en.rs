@@ -2292,7 +2292,6 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "effects.selectWhichInnerParametersAre", one: "", other: "Select which inner parameters are surfaced on the composite node." },
     StringEntry { key: "effects.selectedPluginTypeNotSupported", one: "", other: "Selected Plugin Type Not Supported" },
     StringEntry { key: "effects.settings", one: "", other: "{label} settings" },
-    StringEntry { key: "effects.shape", one: "", other: "{band}Shape" },
     StringEntry { key: "effects.shapeWithinDb", one: "", other: " (shape within {rmsErrorDb} dB)" },
     StringEntry { key: "effects.shortTermLoudnessOfThe", one: "", other: "Short-term loudness of the output: the last 3 seconds (BS.1770)" },
     StringEntry { key: "effects.shortTermLoudnessTheLast", one: "", other: "Short-term loudness: the last 3 seconds (BS.1770)" },
