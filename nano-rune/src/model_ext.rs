@@ -1114,6 +1114,9 @@ pub struct ScaleGuideState {
     pub current_chord_frets: Vec<i32>,
     pub live_chroma: [f32; 12],
     pub heard_chord: String,
+    /// The heard chord's root pitch class and the engine's chord id ("m", "maj7"), for opening it.
+    pub heard_chord_root: Option<i32>,
+    pub heard_chord_id: String,
     pub heard_key: String,
     pub summary_text: String,
     /// The summary card's fields, as the WebView's renderSummary reads the view: the scale's
@@ -1247,6 +1250,8 @@ impl Default for ScaleGuideState {
             current_chord_frets: Vec::new(),
             live_chroma: [0.0; 12],
             heard_chord: String::new(),
+            heard_chord_root: None,
+            heard_chord_id: String::new(),
             heard_key: String::new(),
             summary_text: String::new(),
             steps: String::new(),

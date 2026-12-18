@@ -1381,7 +1381,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                         .gap(3.0)
                         .child(label(tr("jam.listening")))
                         .child(if !heard.heard_chord.is_empty() {
-                            let hc = heard.heard_chord.clone();
+                            let (hc_root, hc_id) = (sg.heard_chord_root, sg.heard_chord_id.clone());
                             row()
                                 .key("sg/heard-click")
                                 .px(6.0)
@@ -1392,19 +1392,13 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                                 .cursor(Cursor::Pointer)
                                 .help(tr("jam.clickToInspectThisDetected"))
                                 .on_press(move |s: &mut AppState| {
-                                    let trimmed = hc.trim();
-                                    let (root, rest) = if trimmed.len() >= 2 && matches!(trimmed.as_bytes()[1], b'#' | b'b') {
-                                        (&trimmed[..2], &trimmed[2..])
-                                    } else if !trimmed.is_empty() {
-                                        (&trimmed[..1], &trimmed[1..])
-                                    } else {
-                                        ("", "")
-                                    };
-                                    if !root.is_empty() {
+                                    // The chord as the engine heard it: its root and its chord id, not
+                                    // the name, whose spelling ("F♯m") Rune would have to parse back.
+                                    if let Some(root) = hc_root.filter(|_| !hc_id.is_empty()) {
                                         let g = &mut s.client.ext.scale_guide;
                                         g.mode = "chord".to_string();
-                                        g.key = root.to_string();
-                                        g.chord = if rest.is_empty() { "major".to_string() } else if rest == "m" { "minor".to_string() } else { rest.to_string() };
+                                        g.set_key_pitch_class(root);
+                                        g.chord = hc_id.clone();
                                         g.progression.clear();
                                         sg_commit(s);
                                     }

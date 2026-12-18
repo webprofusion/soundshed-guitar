@@ -867,6 +867,8 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             }
             let mut hk_out = String::new();
             let mut hc_out = String::new();
+            let mut hc_root = None;
+            let mut hc_id = String::new();
             let mut has_heard = false;
             if let Some(h) = m.get("heard").and_then(|v| v.as_object()) {
                 has_heard = true;
@@ -880,6 +882,10 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     .and_then(|v| v.as_str().or_else(|| v.get("name").and_then(|n| n.as_str())))
                     .unwrap_or("")
                     .to_string();
+                if let Some(c) = h.get("chord").filter(|v| v.is_object()) {
+                    hc_root = c.get("root").and_then(|v| v.as_i64()).map(|r| r as i32);
+                    hc_id = c.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                }
                 t.heard_key = hk_out.clone();
                 t.heard_chord = hc_out.clone();
                 if let Some(rec) = h.get("recent").and_then(|v| v.as_array()) {
@@ -899,6 +905,8 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             if has_heard {
                 state.ext.scale_guide.heard_key = hk_out;
                 state.ext.scale_guide.heard_chord = hc_out;
+                state.ext.scale_guide.heard_chord_root = hc_root;
+                state.ext.scale_guide.heard_chord_id = hc_id;
             }
             true
         }
