@@ -2956,31 +2956,30 @@ void Shell::OpenEffectPresets()
     if (const auto custom = mState.customEffectPresets.find(node->type);
         custom != mState.customEffectPresets.end() && !custom->second.empty())
     {
-        items.push_back({Tr("effects.deleteOneOfYours"), false, false,
-                         [this, effectType = node->type, name = type->name, mine = custom->second] {
-                             std::vector<MenuItem> rows;
+        items.push_back(
+            {Tr("effects.deleteOneOfYours"), false, false,
+             [this, effectType = node->type, name = type->name, mine = custom->second] {
+                 std::vector<MenuItem> rows;
 
-                             for (const auto& preset : mine)
-                             {
-                                 rows.push_back({preset.name, false, false, [this, effectType, preset] {
-                                                     OpenConfirm(
-                                                         Tr("effects.deleteEffectPreset"),
-                                                         Tr("effects.delete", {{"name", preset.name}}),
-                                                         Tr("common.delete"),
-                                                         [this, effectType, id = preset.id, name = preset.name] {
-                                                             mSession.Commands().DeleteEffectPreset(effectType, id);
-                                                             ShowToast(Tr("presets.effectPresetDeleted"), name, false);
-                                                         });
-                                                 }});
-                             }
+                 for (const auto& preset : mine)
+                 {
+                     rows.push_back({preset.name, false, false, [this, effectType, preset] {
+                                         OpenConfirm(Tr("effects.deleteEffectPreset"),
+                                                     Tr("effects.delete", {{"name", preset.name}}), Tr("common.delete"),
+                                                     [this, effectType, id = preset.id, name = preset.name] {
+                                                         mSession.Commands().DeleteEffectPreset(effectType, id);
+                                                         ShowToast(Tr("presets.effectPresetDeleted"), name, false);
+                                                     });
+                                     }});
+                 }
 
-                             mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), name, rows] {
-                                 if (alive.lock())
-                                 {
-                                     OpenMenu(Tr("effects.deleteAPreset", {{"name", name}}), rows);
-                                 }
-                             });
-                         }});
+                 mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), name, rows] {
+                     if (alive.lock())
+                     {
+                         OpenMenu(Tr("effects.deleteAPreset", {{"name", name}}), rows);
+                     }
+                 });
+             }});
     }
 
     OpenMenu(Tr("mixer.presets", {{"count", type->name}}), std::move(items));

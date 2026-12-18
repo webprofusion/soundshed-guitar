@@ -25,10 +25,12 @@ namespace
 std::string Trimmed(std::string text)
 {
     const auto first = text.find_first_not_of(" \t\r\n");
+
     if (first == std::string::npos)
     {
         return {};
     }
+
     return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
 }
 
@@ -83,9 +85,9 @@ class PublishTagChip final : public Pressable
         const auto b = ctx.bounds;
         const float fade = mEnabled ? 1.0f : 0.5f;
 
-        cnv.fill_style((mActive ? mTheme.Accent().opacity(0.22f)
-                                : (mHover && mEnabled ? mTheme.ButtonBg() : mTheme.Input()))
-                           .opacity(fade));
+        cnv.fill_style(
+            (mActive ? mTheme.Accent().opacity(0.22f) : (mHover && mEnabled ? mTheme.ButtonBg() : mTheme.Input()))
+                .opacity(fade));
         cnv.fill_round_rect(b, 12.0f);
         cnv.stroke_style((mActive ? mTheme.Accent() : mTheme.Border()).opacity(fade));
         cnv.line_width(1.0f);
@@ -100,6 +102,7 @@ class PublishTagChip final : public Pressable
         {
             return false;
         }
+
         return Pressable::click(ctx, btn);
     }
 
@@ -181,138 +184,154 @@ void Shell::EnsurePublishConsent(std::function<void()> onAccepted,
                                  std::function<void(const std::string& reason)> onCancelled)
 {
     auto& service = mSession.Tones();
+
     if (!service.HasSession())
     {
         if (onCancelled)
         {
             onCancelled(Tr("toneSharing.signInFirst"));
         }
+
         return;
     }
 
-    service.CheckPublishConsent([this, alive = std::weak_ptr<bool>(mAlive), onAccepted = std::move(onAccepted),
-                                 onCancelled = std::move(onCancelled)](
-                                    const std::optional<ToneService::ConsentStatus>& status,
-                                    const std::string& error) mutable {
-        if (!alive.lock())
-        {
-            return;
-        }
-
-        if (!error.empty() || !status)
-        {
-            if (onCancelled)
-            {
-                onCancelled(error.empty() ? Tr("toneSharing.couldNotCheckPublishingTerms") : error);
-            }
-            return;
-        }
-
-        if (status->accepted)
-        {
-            if (onAccepted)
-            {
-                onAccepted();
-            }
-            return;
-        }
-
-        // Stack the Share Preset Terms modal over the caller's dialog so accepting or cancelling
-        // returns straight to it with all form inputs intact.
-        auto body = std::make_shared<Paragraph>(mTheme, Tr("app.communityPresetsArePublishedUnder"), 440.0f, 12.5f);
-        body->Colour(mTheme.ModalText());
-
-        auto checkbox = std::make_shared<CheckBox>(mTheme, Tr("app.iAgreeToPublishThis"), 11.5f);
-        auto statusText = std::make_shared<Text>(mTheme, "", 11.5f);
-        statusText->Colour(mTheme.TextSecondary());
-
-        auto settled = std::make_shared<bool>(false);
-        auto cancelAction = [this, settled, onCancelled] {
-            if (*settled)
+    service.CheckPublishConsent(
+        [this, alive = std::weak_ptr<bool>(mAlive), onAccepted = std::move(onAccepted),
+         onCancelled = std::move(onCancelled)](const std::optional<ToneService::ConsentStatus>& status,
+                                               const std::string& error) mutable {
+            if (!alive.lock())
             {
                 return;
             }
-            *settled = true;
-            DismissOverlay();
-            if (onCancelled)
+
+            if (!error.empty() || !status)
             {
-                onCancelled(Tr("toneSharing.toneSharingConsentIsRequired"));
+                if (onCancelled)
+                {
+                    onCancelled(error.empty() ? Tr("toneSharing.couldNotCheckPublishingTerms") : error);
+                }
+
+                return;
             }
-        };
 
-        auto cancelBtn = DialogButton(Tr("common.cancel"), cancelAction, false);
-        auto acceptBtn = DialogButton(Tr("app.agreeAndContinue"), {}, true);
-        acceptBtn->Enabled(false);
-
-        checkbox->onClick = [this, weakCb = std::weak_ptr<CheckBox>(checkbox),
-                             weakAccept = std::weak_ptr<Button>(acceptBtn)] {
-            if (const auto cb = weakCb.lock())
+            if (status->accepted)
             {
-                cb->Set(!cb->Checked());
+                if (onAccepted)
+                {
+                    onAccepted();
+                }
+
+                return;
+            }
+
+            // Stack the Share Preset Terms modal over the caller's dialog so accepting or cancelling
+            // returns straight to it with all form inputs intact.
+            auto body = std::make_shared<Paragraph>(mTheme, Tr("app.communityPresetsArePublishedUnder"), 440.0f, 12.5f);
+            body->Colour(mTheme.ModalText());
+
+            auto checkbox = std::make_shared<CheckBox>(mTheme, Tr("app.iAgreeToPublishThis"), 11.5f);
+            auto statusText = std::make_shared<Text>(mTheme, "", 11.5f);
+            statusText->Colour(mTheme.TextSecondary());
+
+            auto settled = std::make_shared<bool>(false);
+            auto cancelAction = [this, settled, onCancelled] {
+                if (*settled)
+                {
+                    return;
+                }
+
+                *settled = true;
+                DismissOverlay();
+
+                if (onCancelled)
+                {
+                    onCancelled(Tr("toneSharing.toneSharingConsentIsRequired"));
+                }
+            };
+
+            auto cancelBtn = DialogButton(Tr("common.cancel"), cancelAction, false);
+            auto acceptBtn = DialogButton(Tr("app.agreeAndContinue"), {}, true);
+            acceptBtn->Enabled(false);
+
+            checkbox->onClick = [this, weakCb = std::weak_ptr<CheckBox>(checkbox),
+                                 weakAccept = std::weak_ptr<Button>(acceptBtn)] {
+                if (const auto cb = weakCb.lock())
+                {
+                    cb->Set(!cb->Checked());
+
+                    if (const auto btn = weakAccept.lock())
+                    {
+                        btn->Enabled(cb->Checked());
+                    }
+
+                    mSession.View().refresh();
+                }
+            };
+
+            acceptBtn->OnClick([this, alive, settled, statusText, weakAccept = std::weak_ptr<Button>(acceptBtn),
+                                weakCancel = std::weak_ptr<Button>(cancelBtn), onAccepted, onCancelled] {
+                if (*settled)
+                {
+                    return;
+                }
+
                 if (const auto btn = weakAccept.lock())
                 {
-                    btn->Enabled(cb->Checked());
+                    btn->Enabled(false);
                 }
+
+                if (const auto btn = weakCancel.lock())
+                {
+                    btn->Enabled(false);
+                }
+
+                statusText->Set(Tr("toneSharing.recordingAgreement"));
                 mSession.View().refresh();
-            }
-        };
 
-        acceptBtn->OnClick([this, alive, settled, statusText, weakAccept = std::weak_ptr<Button>(acceptBtn),
-                            weakCancel = std::weak_ptr<Button>(cancelBtn), onAccepted, onCancelled] {
-            if (*settled)
-            {
-                return;
-            }
-            if (const auto btn = weakAccept.lock())
-            {
-                btn->Enabled(false);
-            }
-            if (const auto btn = weakCancel.lock())
-            {
-                btn->Enabled(false);
-            }
-            statusText->Set(Tr("toneSharing.recordingAgreement"));
-            mSession.View().refresh();
-
-            mSession.Tones().AcceptPublishConsent(
-                [this, alive, settled, statusText, weakAccept, weakCancel, onAccepted,
-                 onCancelled](const std::optional<ToneService::ConsentStatus>& stored, const std::string& err) {
-                    if (!alive.lock())
-                    {
-                        return;
-                    }
-                    if (!err.empty() || !stored)
-                    {
-                        statusText->Set(err.empty() ? Tr("toneSharing.couldNotRecordConsent") : err);
-                        if (const auto btn = weakAccept.lock())
+                mSession.Tones().AcceptPublishConsent(
+                    [this, alive, settled, statusText, weakAccept, weakCancel, onAccepted,
+                     onCancelled](const std::optional<ToneService::ConsentStatus>& stored, const std::string& err) {
+                        if (!alive.lock())
                         {
-                            btn->Enabled(true);
+                            return;
                         }
-                        if (const auto btn = weakCancel.lock())
-                        {
-                            btn->Enabled(true);
-                        }
-                        mSession.View().refresh();
-                        return;
-                    }
 
-                    *settled = true;
-                    DismissOverlay();
-                    if (onAccepted)
-                    {
-                        onAccepted();
-                    }
-                });
+                        if (!err.empty() || !stored)
+                        {
+                            statusText->Set(err.empty() ? Tr("toneSharing.couldNotRecordConsent") : err);
+
+                            if (const auto btn = weakAccept.lock())
+                            {
+                                btn->Enabled(true);
+                            }
+
+                            if (const auto btn = weakCancel.lock())
+                            {
+                                btn->Enabled(true);
+                            }
+
+                            mSession.View().refresh();
+                            return;
+                        }
+
+                        *settled = true;
+                        DismissOverlay();
+
+                        if (onAccepted)
+                        {
+                            onAccepted();
+                        }
+                    });
+            });
+
+            mNextOverlayInterrupts = true;
+            ShowDialog({.title = Tr("app.sharePresetTerms"),
+                        .body = Col({body, VGap(12), FixedHeight(24, checkbox), VGap(8), FixedHeight(20, statusText)}),
+                        .actions = {cancelBtn, acceptBtn},
+                        .width = 500.0f,
+                        .height = 290.0f,
+                        .onClose = cancelAction});
         });
-
-        mNextOverlayInterrupts = true;
-        ShowDialog({.title = Tr("app.sharePresetTerms"),
-                    .body = Col({body, VGap(12), FixedHeight(24, checkbox), VGap(8), FixedHeight(20, statusText)}),
-                    .actions = {cancelBtn, acceptBtn},
-                    .width = 500.0f,
-                    .height = 290.0f,
-                    .onClose = cancelAction});
-    });
 }
 
 // ── Publish Preset (presets/actions.ts, toneSharingPanel/publish.ts) ────────────
@@ -362,6 +381,7 @@ void Shell::OpenPublishPresetModal()
         std::vector<tones::Tone> draftPacks;
         std::vector<tones::Tone> myItems;
     };
+
     auto st = std::make_shared<PublishModalState>();
     st->myItems = mToneMine;
 
@@ -383,6 +403,7 @@ void Shell::OpenPublishPresetModal()
     // Tag chips from StandardTags(), pre-selecting the preset's tags.
     std::set<std::string> initialTags(activePreset.tags.begin(), activePreset.tags.end());
     std::vector<std::shared_ptr<PublishTagChip>> tagChips;
+
     for (const auto& tag : tones::StandardTags())
     {
         auto chip = std::make_shared<PublishTagChip>(mTheme, tag, initialTags.count(tag) > 0);
@@ -409,20 +430,25 @@ void Shell::OpenPublishPresetModal()
         {
             return;
         }
+
         st->addToNewPack = !st->addToNewPack;
+
         if (st->addToNewPack)
         {
             st->assignPackId.clear();
             st->assignPackTitle.clear();
+
             if (const auto d = weakDraft.lock())
             {
                 d->Label(Tr("toneSharing.orAddToExistingDraft"), 11.0f);
             }
         }
+
         if (const auto b = weakNew.lock())
         {
             b->Lit(st->addToNewPack);
         }
+
         mSession.View().refresh();
     };
 
@@ -432,39 +458,48 @@ void Shell::OpenPublishPresetModal()
         {
             return;
         }
+
         const auto d = weakDraft.lock();
+
         if (!d)
         {
             return;
         }
+
         std::vector<MenuItem> items;
         items.push_back({Tr("common.none"), st->assignPackId.empty(), false, [this, st, weakDraft] {
                              st->assignPackId.clear();
                              st->assignPackTitle.clear();
+
                              if (const auto b = weakDraft.lock())
                              {
                                  b->Label(Tr("toneSharing.orAddToExistingDraft"), 11.0f);
                              }
+
                              mSession.View().refresh();
                          }});
+
         for (const auto& pack : st->draftPacks)
         {
-            items.push_back({pack.title, st->assignPackId == pack.id, false,
-                             [this, st, pack, weakNew, weakDraft] {
+            items.push_back({pack.title, st->assignPackId == pack.id, false, [this, st, pack, weakNew, weakDraft] {
                                  st->assignPackId = pack.id;
                                  st->assignPackTitle = pack.title;
                                  st->addToNewPack = false;
+
                                  if (const auto n = weakNew.lock())
                                  {
                                      n->Lit(false);
                                  }
+
                                  if (const auto b = weakDraft.lock())
                                  {
                                      b->Label(pack.title, 11.0f);
                                  }
+
                                  mSession.View().refresh();
                              }});
         }
+
         OpenDropdown(d->Bounds(), std::move(items), 240.0f);
     };
 
@@ -482,7 +517,8 @@ void Shell::OpenPublishPresetModal()
     auto submitBtn = DialogButton(Tr("toneSharing.uploadPublish"), {}, true);
 
     const bool republishBlocked = tones::IsPresetRepublishBlocked(mState.appSettings, presetId);
-    const std::string chainProblem = tones::SummarizeSignalChainIssues(tones::ValidatePresetSignalChain(activePreset, mState));
+    const std::string chainProblem =
+        tones::SummarizeSignalChainIssues(tones::ValidatePresetSignalChain(activePreset, mState));
 
     if (const auto match = tones::FindPublishedItemForPreset(presetId, activePreset.name, st->myItems);
         match && match->match == tones::PublishedItemMatch::Kind::Preset)
@@ -504,29 +540,35 @@ void Shell::OpenPublishPresetModal()
 
     auto setBusy = [this, st, tagChips, weakSubmit = std::weak_ptr<Button>(submitBtn),
                     weakCancel = std::weak_ptr<Button>(cancelBtn), weakNew = std::weak_ptr<IconButton>(newPackBtn),
-                    weakDraft = std::weak_ptr<IconButton>(draftPackBtn), progressText](bool busy,
-                                                                                       const std::string& msg) {
+                    weakDraft = std::weak_ptr<IconButton>(draftPackBtn),
+                    progressText](bool busy, const std::string& msg) {
         st->busy = busy;
+
         if (const auto b = weakSubmit.lock())
         {
             b->Enabled(!busy);
         }
+
         if (const auto b = weakCancel.lock())
         {
             b->Enabled(!busy);
         }
+
         if (const auto b = weakNew.lock())
         {
             b->Disabled(busy);
         }
+
         if (const auto b = weakDraft.lock())
         {
             b->Disabled(busy);
         }
+
         for (const auto& chip : tagChips)
         {
             chip->SetEnabled(!busy);
         }
+
         progressText->Set(busy ? msg : std::string{});
         mSession.View().refresh();
     };
@@ -544,7 +586,9 @@ void Shell::OpenPublishPresetModal()
         {
             return;
         }
+
         st->draftPacks.clear();
+
         for (auto& pack : tones::ParsePacks(r.data))
         {
             if (pack.moderationStatus == "draft")
@@ -562,8 +606,10 @@ void Shell::OpenPublishPresetModal()
             {
                 return;
             }
+
             st->myItems = tones::ParseItems(r.data);
             mToneMine = st->myItems;
+
             if (!republishBlocked && chainProblem.empty())
             {
                 if (const auto match = tones::FindPublishedItemForPreset(presetId, presetName, st->myItems);
@@ -573,6 +619,7 @@ void Shell::OpenPublishPresetModal()
                     {
                         b->Set(Tr("toneSharing.updatePublishedPreset"));
                     }
+
                     statusText->Set(Tr("toneSharing.alreadyOnToneSharingAs", {{"title", match->item.title}}));
                     mSession.View().refresh();
                 }
@@ -595,14 +642,17 @@ void Shell::OpenPublishPresetModal()
         }
 
         std::string title;
+
         if (const auto tb = weakTitle.lock())
         {
             title = Trimmed(tb->get_utf8());
         }
+
         if (title.empty())
         {
             title = !activePreset.name.empty() ? activePreset.name : activePreset.id;
         }
+
         if (title.empty())
         {
             statusText->Set(Tr("toneSharing.titleIsRequired"));
@@ -611,16 +661,19 @@ void Shell::OpenPublishPresetModal()
         }
 
         std::string description;
+
         if (const auto db = weakDesc.lock())
         {
             description = Trimmed(db->get_utf8());
         }
+
         if (description.empty())
         {
             description = activePreset.description;
         }
 
         std::vector<std::string> selectedTags;
+
         for (const auto& chip : tagChips)
         {
             if (chip->Active())
@@ -643,7 +696,8 @@ void Shell::OpenPublishPresetModal()
             return;
         }
 
-        if (const auto problem = tones::SummarizeSignalChainIssues(tones::ValidatePresetSignalChain(activePreset, mState));
+        if (const auto problem =
+                tones::SummarizeSignalChainIssues(tones::ValidatePresetSignalChain(activePreset, mState));
             !problem.empty())
         {
             statusText->Set(Tr("toneSharing.cantPublishYet", {{"chainProblem", problem}}));
@@ -663,6 +717,7 @@ void Shell::OpenPublishPresetModal()
             {
                 return;
             }
+
             statusText->Set(Tr("toneSharing.buildingUploadingArchive"));
             setBusy(true, existing ? Tr("toneSharing.updatingPreset") : Tr("toneSharing.uploadingPreset"));
 
@@ -672,6 +727,7 @@ void Shell::OpenPublishPresetModal()
                 {
                     return;
                 }
+
                 if (!err.empty() || !item)
                 {
                     setBusy(false, {});
@@ -682,68 +738,71 @@ void Shell::OpenPublishPresetModal()
                     return;
                 }
 
-                mSession.Tones().PublishItem(
-                    item->id, [this, alive, st, item = *item, updated, statusText, setBusy](bool ok, bool live,
-                                                                                            const std::string& pubErr) {
-                        if (!alive.lock())
-                        {
-                            return;
-                        }
-                        if (!ok)
-                        {
-                            setBusy(false, {});
-                            statusText->Set(Tr("toneSharing.publishFailed", {{"message", pubErr}}));
-                            mSession.View().refresh();
-                            return;
-                        }
+                mSession.Tones().PublishItem(item->id, [this, alive, st, item = *item, updated, statusText,
+                                                        setBusy](bool ok, bool live, const std::string& pubErr) {
+                    if (!alive.lock())
+                    {
+                        return;
+                    }
 
-                        const std::string shareUrl = tones::ShareLink(item);
-                        el::set_clipboard({{"text/plain", shareUrl}});
-
-                        const bool addToNewPack = st->addToNewPack;
-                        const std::string assignPackId = st->assignPackId;
-
+                    if (!ok)
+                    {
                         setBusy(false, {});
-                        // Only this dialog: if it already went, what is open now is someone else's.
-                        if (!st->closed)
-                        {
-                            CloseOverlay();
-                        }
+                        statusText->Set(Tr("toneSharing.publishFailed", {{"message", pubErr}}));
+                        mSession.View().refresh();
+                        return;
+                    }
 
-                        const std::string outcome = updated ? (live ? Tr("toneSharing.publishedPresetUpdated")
-                                                                    : Tr("toneSharing.presetUpdatedAndSubmittedFor"))
-                                                            : (live ? Tr("toneSharing.presetPublished")
-                                                                    : Tr("toneSharing.presetSubmittedForReviewIt"));
-                        ShowToast(outcome, Tr("toneSharing.shareLinkCopied"), false);
+                    const std::string shareUrl = tones::ShareLink(item);
+                    el::set_clipboard({{"text/plain", shareUrl}});
 
-                        if (addToNewPack)
-                        {
-                            OpenPackModal({}, item.id);
-                        }
-                        else if (!assignPackId.empty())
-                        {
-                            mSession.Tones().AddItemToExistingPack(
-                                assignPackId, item.id, [this, alive](bool packOk, const std::string& packErr) {
-                                    if (!alive.lock())
-                                    {
-                                        return;
-                                    }
-                                    if (packOk)
-                                    {
-                                        ShowToast(Tr("toneSharing.addedToPack"), {}, false);
-                                    }
-                                    else
-                                    {
-                                        ShowToast(Tr("toneSharing.packUpdateFailed"), packErr, true);
-                                    }
-                                    LoadTones(false);
-                                    Mark(kPage);
-                                });
-                        }
+                    const bool addToNewPack = st->addToNewPack;
+                    const std::string assignPackId = st->assignPackId;
 
-                        LoadTones(false);
-                        Mark(kPage);
-                    });
+                    setBusy(false, {});
+
+                    // Only this dialog: if it already went, what is open now is someone else's.
+                    if (!st->closed)
+                    {
+                        CloseOverlay();
+                    }
+
+                    const std::string outcome = updated ? (live ? Tr("toneSharing.publishedPresetUpdated")
+                                                                : Tr("toneSharing.presetUpdatedAndSubmittedFor"))
+                                                        : (live ? Tr("toneSharing.presetPublished")
+                                                                : Tr("toneSharing.presetSubmittedForReviewIt"));
+                    ShowToast(outcome, Tr("toneSharing.shareLinkCopied"), false);
+
+                    if (addToNewPack)
+                    {
+                        OpenPackModal({}, item.id);
+                    }
+                    else if (!assignPackId.empty())
+                    {
+                        mSession.Tones().AddItemToExistingPack(
+                            assignPackId, item.id, [this, alive](bool packOk, const std::string& packErr) {
+                                if (!alive.lock())
+                                {
+                                    return;
+                                }
+
+                                if (packOk)
+                                {
+                                    ShowToast(Tr("toneSharing.addedToPack"), {}, false);
+                                }
+                                else
+                                {
+                                    ShowToast(Tr("toneSharing.packUpdateFailed"), packErr, true);
+                                }
+
+                                LoadTones(false);
+                                Mark(kPage);
+                            });
+                    }
+
+                    LoadTones(false);
+                    Mark(kPage);
+                });
             };
 
             if (existing)
@@ -766,58 +825,62 @@ void Shell::OpenPublishPresetModal()
                 {
                     return;
                 }
-                mSession.Tones().Get(
-                    tones::kMyItemsPath,
-                    [this, alive, st, presetId, presetName, statusText, runUpload, setBusy](const tones::Response& r) {
-                        if (!alive.lock() || st->closed)
-                        {
-                            return;
-                        }
-                        if (r.ok)
-                        {
-                            st->myItems = tones::ParseItems(r.data);
-                            mToneMine = st->myItems;
-                        }
 
-                        const auto existing = tones::FindPublishedItemForPreset(presetId, presetName, st->myItems);
-        if (existing && existing->match == tones::PublishedItemMatch::Kind::Title)
-        {
-            const float width = 460.0f;
-            const std::string detail = Tr("toneSharing.youAlreadyHaveOnTone", {{"title", existing->item.title}});
-            auto body = std::make_shared<Paragraph>(mTheme, detail, width - 40.0f, metrics::kTextSize);
-            body->Colour(mTheme.ModalTextSecondary());
-            const auto notPublished = [this, statusText, setBusy] {
-                DismissOverlay();
-                setBusy(false, {});
-                statusText->Set(Tr("toneSharing.notPublished"));
-                mSession.View().refresh();
-            };
-            mNextOverlayInterrupts = true;
-            ShowDialog({.title = Tr("toneSharing.updatePublishedPreset"),
-                        .body = Col({body, Stretch()}),
-                        .actions = {DialogButton(Tr("common.cancel"), notPublished, false),
-                                    DialogButton(
-                                        Tr("common.update"),
-                                        [this, runUpload, existing] {
-                                            DismissOverlay();
-                                            runUpload(existing);
-                                        },
-                                        true)},
-                        .width = width,
-                        .height = 250.0f,
-                        .onClose = notPublished,
-                        .description = detail});
-            return;
-        }
+                mSession.Tones().Get(tones::kMyItemsPath, [this, alive, st, presetId, presetName, statusText, runUpload,
+                                                           setBusy](const tones::Response& r) {
+                    if (!alive.lock() || st->closed)
+                    {
+                        return;
+                    }
 
-                        runUpload(existing);
-                    });
+                    if (r.ok)
+                    {
+                        st->myItems = tones::ParseItems(r.data);
+                        mToneMine = st->myItems;
+                    }
+
+                    const auto existing = tones::FindPublishedItemForPreset(presetId, presetName, st->myItems);
+
+                    if (existing && existing->match == tones::PublishedItemMatch::Kind::Title)
+                    {
+                        const float width = 460.0f;
+                        const std::string detail =
+                            Tr("toneSharing.youAlreadyHaveOnTone", {{"title", existing->item.title}});
+                        auto body = std::make_shared<Paragraph>(mTheme, detail, width - 40.0f, metrics::kTextSize);
+                        body->Colour(mTheme.ModalTextSecondary());
+                        const auto notPublished = [this, statusText, setBusy] {
+                            DismissOverlay();
+                            setBusy(false, {});
+                            statusText->Set(Tr("toneSharing.notPublished"));
+                            mSession.View().refresh();
+                        };
+                        mNextOverlayInterrupts = true;
+                        ShowDialog({.title = Tr("toneSharing.updatePublishedPreset"),
+                                    .body = Col({body, Stretch()}),
+                                    .actions = {DialogButton(Tr("common.cancel"), notPublished, false),
+                                                DialogButton(
+                                                    Tr("common.update"),
+                                                    [this, runUpload, existing] {
+                                                        DismissOverlay();
+                                                        runUpload(existing);
+                                                    },
+                                                    true)},
+                                    .width = width,
+                                    .height = 250.0f,
+                                    .onClose = notPublished,
+                                    .description = detail});
+                        return;
+                    }
+
+                    runUpload(existing);
+                });
             },
             [this, alive, st, statusText, setBusy](const std::string& reason) {
                 if (!alive.lock() || st->closed)
                 {
                     return;
                 }
+
                 setBusy(false, {});
                 statusText->Set(Tr("toneSharing.publishCancelled", {{"message", reason}}));
                 mSession.View().refresh();
@@ -884,6 +947,7 @@ void Shell::OpenFolderPackFlow(const std::string& folderId)
     }
 
     const auto* folder = guitarfx::uiclient::FindPresetFolder(mState.presetFolders, folderId);
+
     if (folder == nullptr)
     {
         return;
@@ -895,8 +959,8 @@ void Shell::OpenFolderPackFlow(const std::string& folderId)
     OpenPackModal({}, {}, folder->name, std::move(presetIds));
 }
 
-void Shell::OpenPackModal(const std::string& packId, const std::string& preCheckItemId,
-                          const std::string& folderName, std::vector<std::string> folderPresetIds)
+void Shell::OpenPackModal(const std::string& packId, const std::string& preCheckItemId, const std::string& folderName,
+                          std::vector<std::string> folderPresetIds)
 {
     const bool isFolderPack = !folderName.empty();
 
@@ -930,6 +994,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
     st->editingPackId = packId;
     st->preCheckItemId = preCheckItemId;
     st->myItems = mToneMine;
+
     if (!preCheckItemId.empty())
     {
         st->checkedItemIds.insert(preCheckItemId);
@@ -942,10 +1007,12 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
     };
 
     auto [titleElRaw, titleBox] = el::input_box(Tr("app.modernMetalEssentials"), Font(Weight::Regular), 1.0f);
+
     if (isFolderPack)
     {
         titleBox->set_text(folderName);
     }
+
     auto titleEl = el::share(std::move(titleElRaw));
 
     auto descBox = el::share(el::basic_text_box("", Font(Weight::Regular)));
@@ -966,33 +1033,39 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
         {
             return;
         }
-        mSession.Client().RequestBrowsePackImage([this, alive, st, imageLabel, weakClear](
-                                                     std::string fileName, std::string mimeType, std::string bytes,
+
+        mSession.Client().RequestBrowsePackImage(
+            [this, alive, st, imageLabel, weakClear](std::string fileName, std::string mimeType, std::string bytes,
                                                      std::string err) {
-            if (!alive.lock())
-            {
-                return;
-            }
-            if (!err.empty())
-            {
-                ShowToast(Tr("toneSharing.imageError"), err, true);
-                return;
-            }
-            if (bytes.empty())
-            {
-                return;
-            }
-            st->imageFileName = std::move(fileName);
-            st->imageMimeType = std::move(mimeType);
-            st->imageBytes = std::move(bytes);
-            imageLabel->Set(st->imageFileName);
-            imageLabel->Colour(mTheme.ModalText());
-            if (const auto c = weakClear.lock())
-            {
-                c->Disabled(false);
-            }
-            mSession.View().refresh();
-        });
+                if (!alive.lock())
+                {
+                    return;
+                }
+
+                if (!err.empty())
+                {
+                    ShowToast(Tr("toneSharing.imageError"), err, true);
+                    return;
+                }
+
+                if (bytes.empty())
+                {
+                    return;
+                }
+
+                st->imageFileName = std::move(fileName);
+                st->imageMimeType = std::move(mimeType);
+                st->imageBytes = std::move(bytes);
+                imageLabel->Set(st->imageFileName);
+                imageLabel->Colour(mTheme.ModalText());
+
+                if (const auto c = weakClear.lock())
+                {
+                    c->Disabled(false);
+                }
+
+                mSession.View().refresh();
+            });
     };
 
     clearImageBtn->onClick = [this, st, imageLabel, weakClear = std::weak_ptr<IconButton>(clearImageBtn)] {
@@ -1000,15 +1073,18 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
         {
             return;
         }
+
         st->imageFileName.clear();
         st->imageMimeType.clear();
         st->imageBytes.clear();
         imageLabel->Set(Tr("toneSharing.noImageSelected"));
         imageLabel->Colour(mTheme.TextMuted());
+
         if (const auto c = weakClear.lock())
         {
             c->Disabled(true);
         }
+
         mSession.View().refresh();
     };
 
@@ -1035,6 +1111,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
 
     auto rebuildList = [this, st, listSlot]() {
         std::vector<Ptr> rows;
+
         if (st->isFolderPack)
         {
             if (st->folderEntries.empty())
@@ -1062,11 +1139,14 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                         {
                             return;
                         }
+
                         st->folderEntries[i].checked = !st->folderEntries[i].checked;
+
                         if (const auto box = weakCb.lock())
                         {
                             box->Set(st->folderEntries[i].checked);
                         }
+
                         mSession.View().refresh();
                     };
                     auto hintEl = std::make_shared<Text>(mTheme, hint, 10.5f);
@@ -1095,7 +1175,9 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                         {
                             return;
                         }
+
                         const bool nowChecked = st->checkedItemIds.count(id) == 0;
+
                         if (nowChecked)
                         {
                             st->checkedItemIds.insert(id);
@@ -1104,10 +1186,12 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                         {
                             st->checkedItemIds.erase(id);
                         }
+
                         if (const auto box = weakCb.lock())
                         {
                             box->Set(nowChecked);
                         }
+
                         mSession.View().refresh();
                     };
                     rows.push_back(FixedHeight(26, Row({cb, Stretch()})));
@@ -1126,26 +1210,32 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                     weakClr = std::weak_ptr<IconButton>(clearImageBtn), progressText,
                     rebuildList](bool busy, const std::string& msg) {
         st->busy = busy;
+
         if (const auto b = weakCancel.lock())
         {
             b->Enabled(!busy);
         }
+
         if (const auto b = weakDraft.lock())
         {
             b->Enabled(!busy);
         }
+
         if (const auto b = weakPub.lock())
         {
             b->Enabled(!busy);
         }
+
         if (const auto b = weakImg.lock())
         {
             b->Disabled(busy);
         }
+
         if (const auto b = weakClr.lock())
         {
             b->Disabled(busy || st->imageBytes.empty());
         }
+
         progressText->Set(busy ? msg : std::string{});
         rebuildList();
     };
@@ -1165,6 +1255,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
         {
             return;
         }
+
         if (!mSession.Tones().HasSession())
         {
             statusText->Set(Tr("toneSharing.signInFirst"));
@@ -1173,10 +1264,12 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
         }
 
         std::string title;
+
         if (const auto tb = weakTitle.lock())
         {
             title = Trimmed(tb->get_utf8());
         }
+
         if (title.empty())
         {
             statusText->Set(Tr("toneSharing.packTitleIsRequired"));
@@ -1185,6 +1278,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
         }
 
         std::string description;
+
         if (const auto db = weakDesc.lock())
         {
             description = Trimmed(db->get_utf8());
@@ -1192,6 +1286,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
 
         std::size_t selectedCount = 0;
         std::size_t uploadCount = 0;
+
         if (st->isFolderPack)
         {
             for (const auto& entry : st->folderEntries)
@@ -1199,6 +1294,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                 if (entry.blockedReason.empty() && entry.checked)
                 {
                     ++selectedCount;
+
                     if (entry.itemId.empty() || entry.refresh)
                     {
                         ++uploadCount;
@@ -1227,12 +1323,14 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                 {
                     continue;
                 }
+
                 if (!entry.fullPreset || !tones::HasPublishableSignalChain(*entry.fullPreset))
                 {
                     statusText->Set(Tr("toneSharing.hasNoEffectsInIts", {{"preset", entry.presetName}}));
                     mSession.View().refresh();
                     return;
                 }
+
                 if (const auto problem =
                         tones::SummarizeSignalChainIssues(tones::ValidatePresetSignalChain(*entry.fullPreset, mState));
                     !problem.empty())
@@ -1248,18 +1346,21 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
         auto executeSave = [this, alive, st, title, description, publish, uploadCount, statusText, setBusy]() {
             const bool updatingPack = !st->editingPackId.empty();
             const bool lockForm = publish || uploadCount > 0;
+
             if (lockForm)
             {
                 setBusy(true, publish ? (updatingPack ? Tr("toneSharing.submittingPackForApproval")
                                                       : Tr("toneSharing.publishingPack"))
                                       : Tr("toneSharing.savingPack"));
             }
+
             statusText->Set(updatingPack ? Tr("common.saving") : Tr("toneSharing.creatingPack"));
             mSession.View().refresh();
 
             auto finishWithItemIds = [this, alive, st, title, description, publish, updatingPack, lockForm, statusText,
                                       setBusy](std::vector<std::string> itemIds) {
                 std::set<std::string> draftSet;
+
                 for (const auto& item : st->myItems)
                 {
                     if (item.moderationStatus == "draft")
@@ -1269,6 +1370,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                 }
 
                 std::vector<std::string> draftIds;
+
                 for (const auto& id : itemIds)
                 {
                     if (draftSet.count(id) > 0)
@@ -1293,16 +1395,19 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                     {
                         return;
                     }
+
                     if (!res.ok)
                     {
                         if (!res.conflictPackId.empty())
                         {
                             st->editingPackId = res.conflictPackId;
                         }
+
                         if (lockForm)
                         {
                             setBusy(false, {});
                         }
+
                         statusText->Set(
                             Tr("toneSharing.failed",
                                {{"publish", std::string(publish ? Tr("common.publish") : Tr("common.save"))},
@@ -1317,6 +1422,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                     }
 
                     st->editingPackId = res.packId;
+
                     if (lockForm)
                     {
                         setBusy(false, {});
@@ -1346,6 +1452,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
             if (!st->isFolderPack)
             {
                 std::vector<std::string> ids;
+
                 for (const auto& item : st->myItems)
                 {
                     if (st->checkedItemIds.count(item.id) > 0)
@@ -1353,15 +1460,18 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                         ids.push_back(item.id);
                     }
                 }
+
                 finishWithItemIds(std::move(ids));
                 return;
             }
 
             // Upload checked folder presets that need creating or refreshing, sequentially.
             auto pendingIdx = std::make_shared<std::vector<std::size_t>>();
+
             for (std::size_t i = 0; i < st->folderEntries.size(); ++i)
             {
                 const auto& e = st->folderEntries[i];
+
                 if (e.blockedReason.empty() && e.checked && (e.itemId.empty() || e.refresh))
                 {
                     pendingIdx->push_back(i);
@@ -1376,9 +1486,11 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                 {
                     return;
                 }
+
                 if (*pos >= pendingIdx->size())
                 {
                     std::vector<std::string> ids;
+
                     for (const auto& e : st->folderEntries)
                     {
                         if (e.blockedReason.empty() && e.checked && !e.itemId.empty())
@@ -1386,6 +1498,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                             ids.push_back(e.itemId);
                         }
                     }
+
                     finishWithItemIds(std::move(ids));
                     return;
                 }
@@ -1402,6 +1515,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
 
                 ToneService::PresetPublishMeta meta;
                 meta.title = entry.presetName;
+
                 if (entry.fullPreset)
                 {
                     meta.description = entry.fullPreset->description;
@@ -1414,12 +1528,14 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                     {
                         return;
                     }
+
                     if (!err.empty() || !item)
                     {
                         if (lockForm)
                         {
                             setBusy(false, {});
                         }
+
                         statusText->Set(
                             Tr("common.failed",
                                {{"action", std::string(publish ? Tr("common.publish") : Tr("common.save"))},
@@ -1431,10 +1547,12 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                     st->folderEntries[entryIndex].itemId = item->id;
                     st->folderEntries[entryIndex].refresh = false;
                     tones::Tone stored = *item;
+
                     if (stored.moderationStatus.empty())
                     {
                         stored.moderationStatus = "draft";
                     }
+
                     std::erase_if(st->myItems, [&](const tones::Tone& t) { return t.id == stored.id; });
                     st->myItems.push_back(std::move(stored));
                     (*step)();
@@ -1446,11 +1564,9 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                 }
                 else
                 {
-                    mSession.Tones().CreatePresetItem(
-                        entry.presetId, meta,
-                        [onUploaded](const std::optional<tones::Tone>& item, bool, const std::string& err) {
-                            onUploaded(item, err);
-                        });
+                    mSession.Tones().CreatePresetItem(entry.presetId, meta,
+                                                      [onUploaded](const std::optional<tones::Tone>& item, bool,
+                                                                   const std::string& err) { onUploaded(item, err); });
                 }
             };
             (*step)();
@@ -1464,6 +1580,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                     {
                         return;
                     }
+
                     statusText->Set(Tr("toneSharing.cancelled",
                                        {{"publish", std::string(publish ? Tr("common.publish") : Tr("common.save"))},
                                         {"message", reason}}));
@@ -1479,12 +1596,12 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
         if (st->editingPackId.empty())
         {
             mSession.Tones().Get(
-                tones::kMyPacksPath,
-                [this, alive, st, title, statusText, afterTitleCheck](const tones::Response& r) {
+                tones::kMyPacksPath, [this, alive, st, title, statusText, afterTitleCheck](const tones::Response& r) {
                     if (!alive.lock())
                     {
                         return;
                     }
+
                     if (!r.ok)
                     {
                         statusText->Set(Tr("toneSharing.couldNotCheckYourPacks", {{"message", r.error}}));
@@ -1493,6 +1610,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                     }
 
                     const auto packs = tones::ParsePacks(r.data);
+
                     if (const auto same = tones::FindPackByTitle(title, packs))
                     {
                         const float width = 460.0f;
@@ -1537,154 +1655,170 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
     publishBtn->OnClick([doSave] { doSave(true); });
 
     // Load initial data (myItems, pack details if editing, or folder presets if folder pack).
-    mSession.Tones().Get(
-        tones::kMyItemsPath,
-        [this, alive = std::weak_ptr<bool>(mAlive), st, packId, folderPresetIds = std::move(folderPresetIds),
-         weakTitle = std::weak_ptr<el::basic_input_box>(titleBox),
-         weakDesc = std::weak_ptr<el::basic_text_box>(descBox), statusText, rebuildList](const tones::Response& r) {
-            if (!alive.lock())
+    mSession.Tones().Get(tones::kMyItemsPath, [this, alive = std::weak_ptr<bool>(mAlive), st, packId,
+                                               folderPresetIds = std::move(folderPresetIds),
+                                               weakTitle = std::weak_ptr<el::basic_input_box>(titleBox),
+                                               weakDesc = std::weak_ptr<el::basic_text_box>(descBox), statusText,
+                                               rebuildList](const tones::Response& r) {
+        if (!alive.lock())
+        {
+            return;
+        }
+
+        if (r.ok)
+        {
+            st->myItems = tones::ParseItems(r.data);
+            mToneMine = st->myItems;
+        }
+        else
+        {
+            statusText->Set(Tr("common.loadFailed", {{"message", r.error}}));
+            mSession.View().refresh();
+            return;
+        }
+
+        if (st->isFolderPack)
+        {
+            std::set<std::string> ownIds;
+
+            for (const auto& item : st->myItems)
             {
-                return;
+                ownIds.insert(item.id);
             }
-            if (r.ok)
+
+            st->folderEntries.clear();
+
+            for (const auto& pid : folderPresetIds)
             {
-                st->myItems = tones::ParseItems(r.data);
-                mToneMine = st->myItems;
+                FolderEntry entry;
+                entry.presetId = pid;
+                entry.presetName = pid;
+
+                if (const auto* summary = mState.FindPresetSummary(pid); summary && !summary->name.empty())
+                {
+                    entry.presetName = summary->name;
+                }
+
+                const std::string originItemId = tones::ItemIdForPreset(mState.appSettings, pid);
+
+                if (!originItemId.empty())
+                {
+                    if (ownIds.count(originItemId) > 0)
+                    {
+                        entry.itemId = originItemId;
+                        entry.refresh = false;
+                    }
+                    else
+                    {
+                        entry.blockedReason = Tr("toneSharing.fromToneSharing");
+                        entry.checked = false;
+                    }
+                }
+                else if (const auto match =
+                             tones::FindPublishedItemForPreset(pid, entry.presetName, st->myItems, false))
+                {
+                    entry.itemId = match->item.id;
+                    entry.refresh = true;
+                }
+
+                st->folderEntries.push_back(std::move(entry));
             }
-            else
+
+            // Fetch full presets so chain validation and description/tags are ready before upload.
+            if (st->folderEntries.empty())
             {
-                statusText->Set(Tr("common.loadFailed", {{"message", r.error}}));
-                mSession.View().refresh();
-                return;
-            }
-
-            if (st->isFolderPack)
-            {
-                std::set<std::string> ownIds;
-                for (const auto& item : st->myItems)
-                {
-                    ownIds.insert(item.id);
-                }
-
-                st->folderEntries.clear();
-                for (const auto& pid : folderPresetIds)
-                {
-                    FolderEntry entry;
-                    entry.presetId = pid;
-                    entry.presetName = pid;
-                    if (const auto* summary = mState.FindPresetSummary(pid); summary && !summary->name.empty())
-                    {
-                        entry.presetName = summary->name;
-                    }
-
-                    const std::string originItemId = tones::ItemIdForPreset(mState.appSettings, pid);
-                    if (!originItemId.empty())
-                    {
-                        if (ownIds.count(originItemId) > 0)
-                        {
-                            entry.itemId = originItemId;
-                            entry.refresh = false;
-                        }
-                        else
-                        {
-                            entry.blockedReason = Tr("toneSharing.fromToneSharing");
-                            entry.checked = false;
-                        }
-                    }
-                    else if (const auto match =
-                                 tones::FindPublishedItemForPreset(pid, entry.presetName, st->myItems, false))
-                    {
-                        entry.itemId = match->item.id;
-                        entry.refresh = true;
-                    }
-
-                    st->folderEntries.push_back(std::move(entry));
-                }
-
-                // Fetch full presets so chain validation and description/tags are ready before upload.
-                if (st->folderEntries.empty())
-                {
-                    statusText->Set("");
-                    rebuildList();
-                    return;
-                }
-
-                auto remaining = std::make_shared<std::size_t>(st->folderEntries.size());
-                for (std::size_t i = 0; i < st->folderEntries.size(); ++i)
-                {
-                    const std::string pid = st->folderEntries[i].presetId;
-                    mSession.Client().RequestPresetById(
-                        pid, [this, alive, st, i, remaining, statusText, rebuildList](std::optional<guitarfx::Preset> p) {
-                            if (!alive.lock())
-                            {
-                                return;
-                            }
-                            if (p && i < st->folderEntries.size())
-                            {
-                                if (!p->name.empty())
-                                {
-                                    st->folderEntries[i].presetName = p->name;
-                                }
-                                st->folderEntries[i].fullPreset = std::move(p);
-                            }
-                            if (--(*remaining) == 0)
-                            {
-                                statusText->Set("");
-                                rebuildList();
-                            }
-                        });
-                }
+                statusText->Set("");
+                rebuildList();
                 return;
             }
 
-            if (!packId.empty())
+            auto remaining = std::make_shared<std::size_t>(st->folderEntries.size());
+
+            for (std::size_t i = 0; i < st->folderEntries.size(); ++i)
             {
-                mSession.Tones().Get(
-                    tones::PackPath(packId),
-                    [this, alive, st, weakTitle, weakDesc, statusText, rebuildList](const tones::Response& pr) {
+                const std::string pid = st->folderEntries[i].presetId;
+                mSession.Client().RequestPresetById(
+                    pid, [this, alive, st, i, remaining, statusText, rebuildList](std::optional<guitarfx::Preset> p) {
                         if (!alive.lock())
                         {
                             return;
                         }
-                        if (!pr.ok)
+
+                        if (p && i < st->folderEntries.size())
                         {
-                            statusText->Set(Tr("common.loadFailed", {{"message", pr.error}}));
+                            if (!p->name.empty())
+                            {
+                                st->folderEntries[i].presetName = p->name;
+                            }
+
+                            st->folderEntries[i].fullPreset = std::move(p);
+                        }
+
+                        if (--(*remaining) == 0)
+                        {
+                            statusText->Set("");
                             rebuildList();
-                            return;
                         }
-                        if (const auto detail = tones::ParsePackDetail(pr.data))
-                        {
-                            if (const auto tb = weakTitle.lock())
-                            {
-                                tb->set_text(detail->pack.title);
-                            }
-                            if (const auto db = weakDesc.lock())
-                            {
-                                db->set_text(detail->pack.description);
-                            }
-                            st->checkedItemIds.clear();
-                            for (const auto& entry : detail->items)
-                            {
-                                st->checkedItemIds.insert(entry.itemId);
-                            }
-                            if (!st->preCheckItemId.empty())
-                            {
-                                st->checkedItemIds.insert(st->preCheckItemId);
-                            }
-                        }
-                        statusText->Set("");
-                        rebuildList();
                     });
             }
-            else
-            {
+
+            return;
+        }
+
+        if (!packId.empty())
+        {
+            mSession.Tones().Get(tones::PackPath(packId), [this, alive, st, weakTitle, weakDesc, statusText,
+                                                           rebuildList](const tones::Response& pr) {
+                if (!alive.lock())
+                {
+                    return;
+                }
+
+                if (!pr.ok)
+                {
+                    statusText->Set(Tr("common.loadFailed", {{"message", pr.error}}));
+                    rebuildList();
+                    return;
+                }
+
+                if (const auto detail = tones::ParsePackDetail(pr.data))
+                {
+                    if (const auto tb = weakTitle.lock())
+                    {
+                        tb->set_text(detail->pack.title);
+                    }
+
+                    if (const auto db = weakDesc.lock())
+                    {
+                        db->set_text(detail->pack.description);
+                    }
+
+                    st->checkedItemIds.clear();
+
+                    for (const auto& entry : detail->items)
+                    {
+                        st->checkedItemIds.insert(entry.itemId);
+                    }
+
+                    if (!st->preCheckItemId.empty())
+                    {
+                        st->checkedItemIds.insert(st->preCheckItemId);
+                    }
+                }
+
                 statusText->Set("");
                 rebuildList();
-            }
-        });
+            });
+        }
+        else
+        {
+            statusText->Set("");
+            rebuildList();
+        }
+    });
 
-    auto listBox = FixedHeight(
-        150.0f, Over(VScroll(listSlot), el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f))));
+    auto listBox =
+        FixedHeight(150.0f, Over(VScroll(listSlot), el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f))));
 
     std::vector<Ptr> rows{
         label(Tr("common.packTitle")),

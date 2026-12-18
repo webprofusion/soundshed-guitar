@@ -425,9 +425,9 @@ void Shell::ApplyFinishedGateLearns()
 
         if (!target.bandLabels.empty())
         {
-            const bool everyBand =
-                !s.bands.empty() && std::all_of(s.bands.begin(), s.bands.end(),
-                                                [](const auto& b) { return b.thresholdDb.has_value(); });
+            const bool everyBand = !s.bands.empty() && std::all_of(s.bands.begin(), s.bands.end(), [](const auto& b) {
+                return b.thresholdDb.has_value();
+            });
 
             if (everyBand && target.applyBands)
             {

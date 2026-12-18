@@ -490,7 +490,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         // The browser's only owner is its close handler: a reply after the dialog went finds it gone.
         const auto done = [this, weak = b->self, sequence, cacheReq](const t3::Page<t3::Tone>& result,
-                                                                    const std::string& error) {
+                                                                     const std::string& error) {
             const auto st = weak.lock();
 
             if (!st || sequence != st->t3Sequence)

@@ -1286,8 +1286,8 @@ void Shell::SyncIrAlignment()
     std::weak_ptr<ResponsePlot> weak = plot;
     mSession.Client().GetAnalysis().RequestIrAlignmentResponse(
         panel.irA, panel.irB, params, offset,
-        [this, alive = std::weak_ptr<bool>(mAlive), weak, query = std::move(query)](
-            const std::optional<IrAlignmentResponse>& response, const std::string&) {
+        [this, alive = std::weak_ptr<bool>(mAlive), weak,
+         query = std::move(query)](const std::optional<IrAlignmentResponse>& response, const std::string&) {
             if (!alive.lock())
             {
                 return;

@@ -302,12 +302,12 @@ Ptr PickerLibraryPane::BuildAllList()
                      Shell::DetailsHooks hooks;
                      hooks.onOpenTone = openTone;
                      hooks.redraw = [weak = weak_from_this()] {
-            // A lookup's reply can land after the dialog closed and took this pane with it.
-            if (const auto self = weak.lock(); self && self->mOpen)
-            {
-                self->Refresh(kList);
-            }
-        };
+                         // A lookup's reply can land after the dialog closed and took this pane with it.
+                         if (const auto self = weak.lock(); self && self->mOpen)
+                         {
+                             self->Refresh(kList);
+                         }
+                     };
                      hooks.onMatched = [weak = weak_from_this()](const std::string& resourceId,
                                                                  const std::string& toneId) {
                          if (const auto self = weak.lock(); self && self->mOpen)
@@ -396,12 +396,12 @@ Ptr PickerLibraryPane::BuildAllList()
 
                                 Shell::DetailsHooks hooks;
                                 hooks.redraw = [weak = weak_from_this()] {
-            // A lookup's reply can land after the dialog closed and took this pane with it.
-            if (const auto self = weak.lock(); self && self->mOpen)
-            {
-                self->Refresh(kList);
-            }
-        };
+                                    // A lookup's reply can land after the dialog closed and took this pane with it.
+                                    if (const auto self = weak.lock(); self && self->mOpen)
+                                    {
+                                        self->Refresh(kList);
+                                    }
+                                };
                                 auto panel =
                                     s.FolderFileDetailsPanel(file, details, std::max(220.0f, listWidth), hooks);
                                 return Col({row, panel});

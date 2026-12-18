@@ -901,24 +901,24 @@ void Shell::OpenToneAccount(el::rect)
 
             status->Set(Tr("common.signingIn"));
             mSession.View().refresh();
-            mSession.Tones().VerifyCode(address, entered, [this, alive = std::weak_ptr<bool>(mAlive),
-                                                           status](const tones::Response& r) {
-                if (!alive.lock())
-                {
-                    return;
-                }
+            mSession.Tones().VerifyCode(
+                address, entered, [this, alive = std::weak_ptr<bool>(mAlive), status](const tones::Response& r) {
+                    if (!alive.lock())
+                    {
+                        return;
+                    }
 
-                if (!r.ok)
-                {
-                    status->Set(Tr("toneSharing.signInFailed", {{"message", r.error}}));
-                    mSession.View().refresh();
-                    return;
-                }
+                    if (!r.ok)
+                    {
+                        status->Set(Tr("toneSharing.signInFailed", {{"message", r.error}}));
+                        mSession.View().refresh();
+                        return;
+                    }
 
-                CloseOverlay();
-                LoadTones(false); // My Content's lists, now there is someone to list them for
-                Mark(kPage);
-            });
+                    CloseOverlay();
+                    LoadTones(false); // My Content's lists, now there is someone to list them for
+                    Mark(kPage);
+                });
         };
         verify->OnClick(signIn);
         code->on_enter = [signIn](std::string_view) {

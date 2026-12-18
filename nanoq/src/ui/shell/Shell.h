@@ -1888,7 +1888,7 @@ class Shell
     };
 
     std::optional<SuspendedOverlay> mSuspendedOverlay;
-    bool mNextOverlayInterrupts = false;                           // the next ShowOverlay is a confirm or prompt
+    bool mNextOverlayInterrupts = false; // the next ShowOverlay is a confirm or prompt
     // What the engine opens by itself (an alert, the missing models' question) waits while a
     // confirm is stacked over a dialog: opened then, it would close both, and the confirm's choice
     // would never run. OnTick opens them in turn once the confirm has its answer.

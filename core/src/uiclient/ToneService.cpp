@@ -774,11 +774,13 @@ void ToneService::SignOutTone3000()
 void ToneService::OnTone3000OAuthStatusMessage(const nlohmann::json& msg)
 {
     const auto status = msg.value("status", std::string{});
+
     if (status == "pending")
     {
         mT3OAuthPending = true;
         mT3OAuthError.clear();
         const auto authorizeUrl = msg.value("authorizeUrl", std::string{});
+
         if (!authorizeUrl.empty())
         {
             mCommands.OpenUrl(authorizeUrl);
@@ -787,6 +789,7 @@ void ToneService::OnTone3000OAuthStatusMessage(const nlohmann::json& msg)
     else
     {
         mT3OAuthPending = false;
+
         if (status == "error" || status == "expired")
         {
             mT3OAuthError = msg.value("error", std::string{});
@@ -795,6 +798,7 @@ void ToneService::OnTone3000OAuthStatusMessage(const nlohmann::json& msg)
         {
             mT3OAuthError.clear();
         }
+
         if (status == "disconnected" || status == "expired")
         {
             ClearTone3000FavoritesCache(true);
@@ -804,6 +808,7 @@ void ToneService::OnTone3000OAuthStatusMessage(const nlohmann::json& msg)
             ClearTone3000FavoritesCache(false);
         }
     }
+
     Changed();
 }
 
@@ -814,10 +819,12 @@ void ToneService::OnTone3000OAuthRefreshedMessage(const nlohmann::json& msg)
     const std::string error = ok ? std::string{} : msg.value("error", std::string{Tr("tones.tone3000SessionExpired")});
 
     auto waiting = std::exchange(mT3Waiting, {});
+
     for (auto& w : waiting)
     {
         w(token, error);
     }
+
     Changed();
 }
 
@@ -828,9 +835,9 @@ void ToneService::Tone3000OAuthToken(bool forceRefresh,
     const auto accessToken = tone3000::OAuthAccessToken(settings);
     const auto refreshToken = tone3000::OAuthRefreshToken(settings);
     const auto expiresAtMs = tone3000::OAuthExpiresAtMs(settings);
-    const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                           std::chrono::system_clock::now().time_since_epoch())
-                           .count();
+    const auto nowMs =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+            .count();
 
     if (!forceRefresh && !accessToken.empty() && (expiresAtMs == 0 || (expiresAtMs - nowMs) > 60000))
     {
@@ -848,10 +855,12 @@ void ToneService::Tone3000OAuthToken(bool forceRefresh,
         {
             done({}, Tr("common.signInWithTone3000To"));
         }
+
         return;
     }
 
     mT3Waiting.push_back(std::move(done));
+
     if (mT3Waiting.size() > 1)
     {
         return; // refresh already in flight
@@ -878,6 +887,7 @@ void ToneService::Tone3000DirectRequest(const std::string& method, const std::st
                         done(first);
                         return;
                     }
+
                     Tone3000OAuthToken(true, [this, method, url, first, done = std::move(done)](
                                                  const std::string& refreshed, const std::string&) mutable {
                         if (refreshed.empty())
@@ -885,6 +895,7 @@ void ToneService::Tone3000DirectRequest(const std::string& method, const std::st
                             done(first);
                             return;
                         }
+
                         Request(method, url, {}, false, std::move(done), {{"Authorization", "Bearer " + refreshed}});
                     });
                 },
@@ -917,6 +928,7 @@ void ToneService::Tone3000Get(const std::string& url, BytesCallback done)
                     Tone3000DirectGet(url, std::move(done));
                     return;
                 }
+
                 done(result);
             });
 }
@@ -1026,6 +1038,7 @@ void ToneService::ClearTone3000FavoritesCache(bool invalidatePages)
     mT3FavoritesLoadedAt.reset();
     mT3FavoritesUser.clear();
     ++mT3FavoritesVersion;
+
     if (invalidatePages)
     {
         ++mT3FavoritesInvalidationVersion;
@@ -1040,9 +1053,11 @@ void ToneService::RecordTone3000FavoritePage(const std::vector<tone3000::Tone>& 
     }
 
     bool changed = false;
+
     if (page <= 1 && totalPages <= 1)
     {
         std::set<std::string> next;
+
         for (const auto& t : tones)
         {
             if (!t.id.empty())
@@ -1050,11 +1065,13 @@ void ToneService::RecordTone3000FavoritePage(const std::vector<tone3000::Tone>& 
                 next.insert(t.id);
             }
         }
+
         if (next != mT3Favorites)
         {
             mT3Favorites = std::move(next);
             changed = true;
         }
+
         mT3FavoritesLoadedAt = std::chrono::system_clock::now();
         mT3FavoritesUser = Tone3000Username();
     }
@@ -1085,13 +1102,15 @@ void ToneService::EnsureTone3000FavoritesLoaded(bool force)
             ClearTone3000FavoritesCache(false);
             Changed();
         }
+
         return;
     }
 
     const auto now = std::chrono::system_clock::now();
     const auto username = Tone3000Username();
-    if (!force && mT3FavoritesLoadedAt.has_value() && mT3FavoritesUser == username &&
-        now >= *mT3FavoritesLoadedAt && (now - *mT3FavoritesLoadedAt) < std::chrono::hours(1))
+
+    if (!force && mT3FavoritesLoadedAt.has_value() && mT3FavoritesUser == username && now >= *mT3FavoritesLoadedAt &&
+        (now - *mT3FavoritesLoadedAt) < std::chrono::hours(1))
     {
         return;
     }
@@ -1111,71 +1130,74 @@ void ToneService::EnsureTone3000FavoritesLoaded(bool force)
     auto next = std::make_shared<std::function<void(int)>>();
 
     *next = [this, generation, collected, next](int page) {
-        Tone3000Get(
-            tone3000::OfficialUrl(tone3000::FavoritesPath(page, kFavoritesPageSize)),
-            [this, generation, collected, next, page](const HttpResult& result) {
-                if (generation != mT3FavoritesGeneration || !Tone3000SignedIn())
-                {
-                    return;
-                }
+        Tone3000Get(tone3000::OfficialUrl(tone3000::FavoritesPath(page, kFavoritesPageSize)),
+                    [this, generation, collected, next, page](const HttpResult& result) {
+                        if (generation != mT3FavoritesGeneration || !Tone3000SignedIn())
+                        {
+                            return;
+                        }
 
-                if (result.status != 200)
-                {
-                    mT3FavoritesLoading = false;
-                    mT3FavoritesOverrides.clear();
-                    return;
-                }
+                        if (result.status != 200)
+                        {
+                            mT3FavoritesLoading = false;
+                            mT3FavoritesOverrides.clear();
+                            return;
+                        }
 
-                const auto body = nlohmann::json::parse(result.body, nullptr, false);
-                if (body.is_discarded())
-                {
-                    mT3FavoritesLoading = false;
-                    mT3FavoritesOverrides.clear();
-                    return;
-                }
+                        const auto body = nlohmann::json::parse(result.body, nullptr, false);
 
-                const auto parsed = tone3000::ParseTones(body);
-                int added = 0;
-                for (const auto& t : parsed.items)
-                {
-                    if (!t.id.empty() && collected->insert(t.id).second)
-                    {
-                        ++added;
-                    }
-                }
+                        if (body.is_discarded())
+                        {
+                            mT3FavoritesLoading = false;
+                            mT3FavoritesOverrides.clear();
+                            return;
+                        }
 
-                const bool reportsPages =
-                    body.is_object() &&
-                    (body.contains("total_pages") || body.contains("totalPages") || body.contains("pages") ||
-                     body.contains("total") || body.contains("total_count") || body.contains("count"));
-                const bool lastPage =
-                    reportsPages ? (page >= parsed.totalPages) : (static_cast<int>(parsed.items.size()) < kFavoritesPageSize);
+                        const auto parsed = tone3000::ParseTones(body);
+                        int added = 0;
 
-                if (added > 0 && !lastPage && page < kMaxFavoritesPages)
-                {
-                    (*next)(page + 1);
-                    return;
-                }
+                        for (const auto& t : parsed.items)
+                        {
+                            if (!t.id.empty() && collected->insert(t.id).second)
+                            {
+                                ++added;
+                            }
+                        }
 
-                for (const auto& [id, fav] : mT3FavoritesOverrides)
-                {
-                    if (fav)
-                    {
-                        collected->insert(id);
-                    }
-                    else
-                    {
-                        collected->erase(id);
-                    }
-                }
-                mT3FavoritesOverrides.clear();
-                mT3Favorites = std::move(*collected);
-                mT3FavoritesLoadedAt = std::chrono::system_clock::now();
-                mT3FavoritesUser = Tone3000Username();
-                mT3FavoritesLoading = false;
-                ++mT3FavoritesVersion;
-                Changed();
-            });
+                        const bool reportsPages =
+                            body.is_object() &&
+                            (body.contains("total_pages") || body.contains("totalPages") || body.contains("pages") ||
+                             body.contains("total") || body.contains("total_count") || body.contains("count"));
+                        const bool lastPage = reportsPages
+                                                  ? (page >= parsed.totalPages)
+                                                  : (static_cast<int>(parsed.items.size()) < kFavoritesPageSize);
+
+                        if (added > 0 && !lastPage && page < kMaxFavoritesPages)
+                        {
+                            (*next)(page + 1);
+                            return;
+                        }
+
+                        for (const auto& [id, fav] : mT3FavoritesOverrides)
+                        {
+                            if (fav)
+                            {
+                                collected->insert(id);
+                            }
+                            else
+                            {
+                                collected->erase(id);
+                            }
+                        }
+
+                        mT3FavoritesOverrides.clear();
+                        mT3Favorites = std::move(*collected);
+                        mT3FavoritesLoadedAt = std::chrono::system_clock::now();
+                        mT3FavoritesUser = Tone3000Username();
+                        mT3FavoritesLoading = false;
+                        ++mT3FavoritesVersion;
+                        Changed();
+                    });
     };
 
     (*next)(1);
@@ -1189,6 +1211,7 @@ void ToneService::ToggleTone3000Favorite(const tone3000::Tone& tone, std::functi
         {
             onDone(IsTone3000Favorited(tone.id));
         }
+
         return;
     }
 
@@ -1206,65 +1229,74 @@ void ToneService::ToggleTone3000Favorite(const tone3000::Tone& tone, std::functi
     {
         mT3Favorites.erase(toneId);
     }
+
     if (mT3FavoritesLoading)
     {
         mT3FavoritesOverrides[toneId] = nextFavorite;
     }
+
     mT3FavoritesPending.insert(toneId);
     ++mT3FavoritesVersion;
     Changed();
 
     const std::string method = nextFavorite ? "PUT" : "DELETE";
     const std::string url = tone3000::OfficialUrl(tone3000::FavoritePath(toneId));
-    Tone3000DirectRequest(
-        method, url,
-        [this, generation, toneId, title, wasFavorite, nextFavorite, onDone = std::move(onDone)](
-            const HttpResult& result) {
-            mT3FavoritesPending.erase(toneId);
-            const bool ok = result.status >= 200 && result.status < 300;
-            if (ok)
-            {
-                if (generation == mT3FavoritesGeneration && Tone3000SignedIn())
-                {
-                    ++mT3FavoritesInvalidationVersion;
-                }
-                ++mT3FavoritesVersion;
-                Changed();
-                if (onDone)
-                {
-                    onDone(nextFavorite);
-                }
-                return;
-            }
+    Tone3000DirectRequest(method, url,
+                          [this, generation, toneId, title, wasFavorite, nextFavorite,
+                           onDone = std::move(onDone)](const HttpResult& result) {
+                              mT3FavoritesPending.erase(toneId);
+                              const bool ok = result.status >= 200 && result.status < 300;
 
-            if (generation == mT3FavoritesGeneration)
-            {
-                if (wasFavorite)
-                {
-                    mT3Favorites.insert(toneId);
-                }
-                else
-                {
-                    mT3Favorites.erase(toneId);
-                }
-                if (mT3FavoritesLoading)
-                {
-                    mT3FavoritesOverrides[toneId] = wasFavorite;
-                }
-            }
-            ++mT3FavoritesVersion;
-            Changed();
-            if (mHost.toast)
-            {
-                mHost.toast(nextFavorite ? Tr("tone3000.couldNotFavouriteTone")
-                                         : Tr("tone3000.couldNotRemoveFavourite"),
-                            title, true);
-            }
-            if (onDone)
-            {
-                onDone(wasFavorite);
-            }
-        });
+                              if (ok)
+                              {
+                                  if (generation == mT3FavoritesGeneration && Tone3000SignedIn())
+                                  {
+                                      ++mT3FavoritesInvalidationVersion;
+                                  }
+
+                                  ++mT3FavoritesVersion;
+                                  Changed();
+
+                                  if (onDone)
+                                  {
+                                      onDone(nextFavorite);
+                                  }
+
+                                  return;
+                              }
+
+                              if (generation == mT3FavoritesGeneration)
+                              {
+                                  if (wasFavorite)
+                                  {
+                                      mT3Favorites.insert(toneId);
+                                  }
+                                  else
+                                  {
+                                      mT3Favorites.erase(toneId);
+                                  }
+
+                                  if (mT3FavoritesLoading)
+                                  {
+                                      mT3FavoritesOverrides[toneId] = wasFavorite;
+                                  }
+                              }
+
+                              ++mT3FavoritesVersion;
+                              Changed();
+
+                              if (mHost.toast)
+                              {
+                                  mHost.toast(nextFavorite ? Tr("tone3000.couldNotFavouriteTone")
+                                                           : Tr("tone3000.couldNotRemoveFavourite"),
+                                              title, true);
+                              }
+
+                              if (onDone)
+                              {
+                                  onDone(wasFavorite);
+                              }
+                          });
 }
 
 void ToneService::Tone3000Models(const std::string& toneId, ModelsCallback callback)
