@@ -614,12 +614,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             11.0,
                             false,
                             move |s| {
-                                if s.client.ext.prior_preset_before_preview.is_empty() {
-                                    s.client.ext.prior_preset_before_preview = s.client.active_preset_id.clone();
-                                }
-                                s.client.ext.previewing_community_item_id = id_prev.clone();
-                                s.client.ext.previewing_community_title = title_prev.clone();
-                                s.proto.send("previewCommunityItem", json!({ "itemId": id_prev, "title": title_prev }));
+                                s.start_community_preview(&id_prev, &title_prev);
                                 s.client.set_toast(tr_args("tones.downloadingPreviewFor", &[("titlePrev", &title_prev)]));
                             },
                         )
@@ -3993,12 +3988,7 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         s.open_community_item_detail(seed_item.clone());
                     }))
                     .child(skinned_button(&format!("tspd/prev/{}", it.item_id), theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some(tr("common.preview")), None, 24.0, 10.0, false, move |s| {
-                        if s.client.ext.prior_preset_before_preview.is_empty() {
-                            s.client.ext.prior_preset_before_preview = s.client.active_preset_id.clone();
-                        }
-                        s.client.ext.previewing_community_item_id = iid_p.clone();
-                        s.client.ext.previewing_community_title = t_p.clone();
-                        s.proto.send("previewCommunityItem", json!({ "itemId": iid_p, "title": t_p }));
+                        s.start_community_preview(&iid_p, &t_p);
                     }))
                     .child(skinned_button(&format!("tspd/inst/{}", it.item_id), theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(tr("common.install")), None, 24.0, 10.0, false, move |s| {
                         s.proto.send("installCommunityItem", json!({ "itemId": iid_i, "title": t_i }));

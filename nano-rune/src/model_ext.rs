@@ -2135,6 +2135,14 @@ pub struct ExtendedState {
     pub community_auth_busy: bool,
     pub community_auth_error: String,
     pub prior_preset_before_preview: String,
+    /// The community item (id, title) the engine last reported loaded for preview, while it still
+    /// is: a later preview that fails goes back to it.
+    pub previewing_community_confirmed: Option<(String, String)>,
+    /// A preview stopped before the engine loaded it, as (item id, preset Stop restored): when it
+    /// loads after all, that preset is restored again.
+    pub preview_cancelled: Option<(String, String)>,
+    /// A preset to load at the next poll: the one a late preview replaced.
+    pub preview_restore_now: Option<String>,
     pub t3k_preview_active: bool,
     pub t3k_preview_node_id: String,
     pub t3k_preview_name: String,
@@ -2313,6 +2321,9 @@ impl Default for ExtendedState {
             community_auth_busy: false,
             community_auth_error: String::new(),
             prior_preset_before_preview: String::new(),
+            previewing_community_confirmed: None,
+            preview_cancelled: None,
+            preview_restore_now: None,
             t3k_preview_active: false,
             t3k_preview_node_id: String::new(),
             t3k_preview_name: String::new(),

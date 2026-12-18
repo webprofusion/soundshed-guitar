@@ -1385,6 +1385,10 @@ impl AppState {
             }));
             self.client.ext.missing_importing.insert(m.id.clone());
         }
+        if let Some(restore) = self.client.ext.preview_restore_now.take() {
+            self.proto.load_preset(&restore);
+            changed = true;
+        }
         if self.client.ext.missing_reload_pending {
             self.client.ext.missing_reload_pending = false;
             self.proto.reload_preset_resources();
@@ -1944,12 +1948,28 @@ impl AppState {
             self.client.demo_playing = false;
             self.proto.send("stopDemoAudio", serde_json::json!({}));
         }
-        self.client.ext.previewing_community_title.clear();
-        self.client.ext.previewing_community_item_id.clear();
-        let restore = std::mem::take(&mut self.client.ext.prior_preset_before_preview);
+        let ext = &mut self.client.ext;
+        let pending = std::mem::take(&mut ext.previewing_community_item_id);
+        let loaded = ext.previewing_community_confirmed.take().is_some_and(|(id, _)| id == pending);
+        ext.previewing_community_title.clear();
+        let restore = std::mem::take(&mut ext.prior_preset_before_preview);
+        // A preview still downloading may load after this: `preview_cancelled` undoes it then.
+        ext.preview_cancelled = (!pending.is_empty() && !loaded && !restore.is_empty()).then(|| (pending, restore.clone()));
         if !restore.is_empty() {
             self.proto.load_preset(&restore);
         }
+    }
+
+    /// Loads community item `item_id` for preview, keeping the preset to go back to when none is
+    /// being previewed yet.
+    pub fn start_community_preview(&mut self, item_id: &str, title: &str) {
+        let ext = &mut self.client.ext;
+        if ext.prior_preset_before_preview.is_empty() {
+            ext.prior_preset_before_preview = self.client.active_preset_id.clone();
+        }
+        ext.previewing_community_item_id = item_id.to_string();
+        ext.previewing_community_title = title.to_string();
+        self.proto.send("previewCommunityItem", serde_json::json!({ "itemId": item_id, "title": title }));
     }
 
     pub fn select_node(&mut self, node_id: String) {

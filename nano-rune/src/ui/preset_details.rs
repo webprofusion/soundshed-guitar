@@ -1258,12 +1258,7 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             let already_prev = s.client.ext.previewing_community_item_id == iid_aud
                 || s.client.ext.previewing_community_title == title_aud;
             if !already_prev {
-                if s.client.ext.prior_preset_before_preview.is_empty() {
-                    s.client.ext.prior_preset_before_preview = s.client.active_preset_id.clone();
-                }
-                s.client.ext.previewing_community_item_id = iid_aud.clone();
-                s.client.ext.previewing_community_title = title_aud.clone();
-                s.proto.send("previewCommunityItem", json!({ "itemId": iid_aud, "title": title_aud }));
+                s.start_community_preview(&iid_aud, &title_aud);
             } else if !sc_aud.is_empty() && sc_aud != s.client.active_scene_id {
                 s.proto.select_scene(&mut s.client, &sc_aud);
             }
@@ -1311,12 +1306,7 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             11.0,
             is_pack,
             move |s| {
-                if s.client.ext.prior_preset_before_preview.is_empty() {
-                    s.client.ext.prior_preset_before_preview = s.client.active_preset_id.clone();
-                }
-                s.client.ext.previewing_community_item_id = iid_prev.clone();
-                s.client.ext.previewing_community_title = title_prev.clone();
-                s.proto.send("previewCommunityItem", json!({ "itemId": iid_prev, "title": title_prev }));
+                s.start_community_preview(&iid_prev, &title_prev);
                 s.client.set_toast(tr_args("tones.downloadingPreviewFor", &[("titlePrev", &title_prev)]));
             },
         )

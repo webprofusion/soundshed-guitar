@@ -1916,9 +1916,27 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         }
         "presetArchivePreviewFailed" => {
             let msg = m.get("detail").or_else(|| m.get("message")).and_then(|v| v.as_str()).unwrap_or(tr("common.previewFailed"));
-            state.ext.previewing_community_title.clear();
-            state.ext.previewing_community_item_id.clear();
-            state.ext.prior_preset_before_preview.clear();
+            let item = m.get("itemId").and_then(|v| v.as_str()).unwrap_or("");
+            if !item.is_empty() && item != state.ext.previewing_community_item_id {
+                // A preview already stopped or replaced by another: nothing of it is showing.
+                if state.ext.preview_cancelled.as_ref().is_some_and(|(id, _)| id == item) {
+                    state.ext.preview_cancelled = None;
+                }
+                return true;
+            }
+            // Back to the preview still loaded, if any, which Stop still undoes; else nothing
+            // changed, and there is nothing to restore.
+            match state.ext.previewing_community_confirmed.clone() {
+                Some((id, title)) => {
+                    state.ext.previewing_community_item_id = id;
+                    state.ext.previewing_community_title = title;
+                }
+                None => {
+                    state.ext.previewing_community_title.clear();
+                    state.ext.previewing_community_item_id.clear();
+                    state.ext.prior_preset_before_preview.clear();
+                }
+            }
             state.set_toast(msg);
             true
         }
@@ -2824,6 +2842,18 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         }
         "presetArchivePreviewed" => {
             let title = m.get("title").and_then(|v| v.as_str()).unwrap_or(tr("common.communityPreset"));
+            let item = m.get("itemId").and_then(|v| v.as_str()).unwrap_or("");
+            if !item.is_empty() && item != state.ext.previewing_community_item_id {
+                // Loaded after Stop: put back what Stop restored, unless another preview is coming.
+                if let Some((_, restore)) = state.ext.preview_cancelled.take_if(|(id, _)| id == item) {
+                    if state.ext.previewing_community_item_id.is_empty() {
+                        state.ext.preview_restore_now = Some(restore);
+                    }
+                }
+                return true;
+            }
+            let id = if item.is_empty() { state.ext.previewing_community_item_id.clone() } else { item.to_string() };
+            state.ext.previewing_community_confirmed = Some((id, title.to_string()));
             state.ext.previewing_community_title = title.to_string();
             state.set_toast(tr_args("common.previewing3", &[("title", &title)]));
             true
