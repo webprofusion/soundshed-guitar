@@ -355,6 +355,19 @@ struct Shell::FilePickerState
     std::string name; // a save's file name, as the box last had it
     SlotPtr placesSlot = MakeSlot();
     bool replacing = false; // a save was told the file exists; the button now says so
+
+    /// Back to Save once the name or the folder changes: Replace was for that file, there.
+    void Disarm()
+    {
+        if (!replacing)
+        {
+            return;
+        }
+
+        replacing = false;
+        confirm->Label(Tr("common.save"), 14.0f);
+        status->Set("");
+    }
 };
 
 void Shell::OpenFilePicker(FileDialogRequest request)
@@ -410,7 +423,7 @@ void Shell::OpenFilePicker(FileDialogRequest request)
         {
             p->nameBox->set_text(std::string_view(entry.name)); // replacing it is asked about at Save
             p->name = entry.name;
-            p->replacing = false;
+            p->Disarm();
             mSession.View().refresh();
         }
         else if (!folderOnly)
@@ -442,12 +455,18 @@ void Shell::OpenFilePicker(FileDialogRequest request)
             picker->nameBox = box;
             box->set_text(std::string_view(picker->request.defaultName));
             picker->name = picker->request.defaultName;
-            box->on_text = [weak = std::weak_ptr<FilePickerState>(picker)](std::string_view text) {
+            box->on_text = [this, weak = std::weak_ptr<FilePickerState>(picker)](std::string_view text) {
                 if (const auto p = weak.lock())
                 {
                     p->name = std::string(text);
-                    p->replacing = false;
+                    p->Disarm();
+                    mSession.View().refresh();
                 }
+            };
+            // Enter saves, as the button does (and asks first about a file already there).
+            box->on_enter = [this](std::string_view) {
+                FilePickerConfirm();
+                return true;
             };
             picker->status = std::make_shared<Text>(mTheme, "", 12.0f);
             picker->status->Colour(mTheme.Error());
@@ -514,6 +533,11 @@ void Shell::FilePickerGoTo(std::filesystem::path folder)
     picker->folder = folder;
     picker->disk.clear();
     picker->placesStale = true;
+
+    if (picker->request.save)
+    {
+        picker->Disarm(); // a file of that name in this folder is asked about again
+    }
 
     for (const auto& place : picker->places)
     {
