@@ -355,6 +355,7 @@ void Shell::OpenPublishPresetModal()
     struct PublishModalState
     {
         bool busy = false;
+        bool closed = false; // the dialog went (Esc, another dialog): a reply still on its way does nothing
         bool addToNewPack = false;
         std::string assignPackId;
         std::string assignPackTitle;
@@ -652,8 +653,16 @@ void Shell::OpenPublishPresetModal()
 
         ToneService::PresetPublishMeta meta{title, description, selectedTags};
 
+        // Busy from the click: the consent check and the list of items take two round trips, and
+        // a second click in that time would upload twice.
+        setBusy(true, {});
+
         auto runUpload = [this, alive, st, presetId, meta, statusText,
                           setBusy](const std::optional<tones::PublishedItemMatch>& existing) {
+            if (st->closed)
+            {
+                return;
+            }
             statusText->Set(Tr("toneSharing.buildingUploadingArchive"));
             setBusy(true, existing ? Tr("toneSharing.updatingPreset") : Tr("toneSharing.uploadingPreset"));
 
@@ -695,7 +704,11 @@ void Shell::OpenPublishPresetModal()
                         const std::string assignPackId = st->assignPackId;
 
                         setBusy(false, {});
-                        CloseOverlay();
+                        // Only this dialog: if it already went, what is open now is someone else's.
+                        if (!st->closed)
+                        {
+                            CloseOverlay();
+                        }
 
                         const std::string outcome = updated ? (live ? Tr("toneSharing.publishedPresetUpdated")
                                                                     : Tr("toneSharing.presetUpdatedAndSubmittedFor"))
@@ -748,15 +761,15 @@ void Shell::OpenPublishPresetModal()
         };
 
         EnsurePublishConsent(
-            [this, alive, st, presetId, presetName = activePreset.name, statusText, runUpload] {
-                if (!alive.lock())
+            [this, alive, st, presetId, presetName = activePreset.name, statusText, runUpload, setBusy] {
+                if (!alive.lock() || st->closed)
                 {
                     return;
                 }
                 mSession.Tones().Get(
                     tones::kMyItemsPath,
-                    [this, alive, st, presetId, presetName, statusText, runUpload](const tones::Response& r) {
-                        if (!alive.lock())
+                    [this, alive, st, presetId, presetName, statusText, runUpload, setBusy](const tones::Response& r) {
+                        if (!alive.lock() || st->closed)
                         {
                             return;
                         }
@@ -773,17 +786,16 @@ void Shell::OpenPublishPresetModal()
             const std::string detail = Tr("toneSharing.youAlreadyHaveOnTone", {{"title", existing->item.title}});
             auto body = std::make_shared<Paragraph>(mTheme, detail, width - 40.0f, metrics::kTextSize);
             body->Colour(mTheme.ModalTextSecondary());
+            const auto notPublished = [this, statusText, setBusy] {
+                DismissOverlay();
+                setBusy(false, {});
+                statusText->Set(Tr("toneSharing.notPublished"));
+                mSession.View().refresh();
+            };
             mNextOverlayInterrupts = true;
             ShowDialog({.title = Tr("toneSharing.updatePublishedPreset"),
                         .body = Col({body, Stretch()}),
-                        .actions = {DialogButton(
-                                        Tr("common.cancel"),
-                                        [this, statusText] {
-                                            DismissOverlay();
-                                            statusText->Set(Tr("toneSharing.notPublished"));
-                                            mSession.View().refresh();
-                                        },
-                                        false),
+                        .actions = {DialogButton(Tr("common.cancel"), notPublished, false),
                                     DialogButton(
                                         Tr("common.update"),
                                         [this, runUpload, existing] {
@@ -793,6 +805,7 @@ void Shell::OpenPublishPresetModal()
                                         true)},
                         .width = width,
                         .height = 250.0f,
+                        .onClose = notPublished,
                         .description = detail});
             return;
         }
@@ -800,11 +813,12 @@ void Shell::OpenPublishPresetModal()
                         runUpload(existing);
                     });
             },
-            [this, alive, statusText](const std::string& reason) {
-                if (!alive.lock())
+            [this, alive, st, statusText, setBusy](const std::string& reason) {
+                if (!alive.lock() || st->closed)
                 {
                     return;
                 }
+                setBusy(false, {});
                 statusText->Set(Tr("toneSharing.publishCancelled", {{"message", reason}}));
                 mSession.View().refresh();
             });
@@ -843,6 +857,7 @@ void Shell::OpenPublishPresetModal()
                         CloseOverlay();
                     }
                 }});
+    mOnOverlayClosed = [st] { st->closed = true; };
 }
 
 // ── Create / Edit Pack (toneSharingPanel/packEditor.ts & folderPack.ts) ─────────
