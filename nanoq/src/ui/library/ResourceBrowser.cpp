@@ -488,42 +488,46 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
         }
 
-        const auto done = [this, b, sequence, cacheReq](const t3::Page<t3::Tone>& result, const std::string& error) {
-            if (sequence != b->t3Sequence)
+        // The browser's only owner is its close handler: a reply after the dialog went finds it gone.
+        const auto done = [this, weak = b->self, sequence, cacheReq](const t3::Page<t3::Tone>& result,
+                                                                    const std::string& error) {
+            const auto st = weak.lock();
+
+            if (!st || sequence != st->t3Sequence)
             {
                 return;
             }
 
-            b->t3Loading = false;
-            b->t3Error = error;
-            b->t3Tones = result.items;
-            b->t3Pages = result.totalPages;
+            st->t3Loading = false;
+            st->t3Error = error;
+            st->t3Tones = result.items;
+            st->t3Pages = result.totalPages;
 
             if (error.empty())
             {
                 const auto fetchedAt = std::chrono::system_clock::now();
-                b->t3FetchedAt = fetchedAt;
+                st->t3FetchedAt = fetchedAt;
                 guitarfx::uiclient::Tone3000CachedResults entry;
                 entry.request = cacheReq;
                 entry.tones = result.items;
-                entry.page = b->t3Page;
+                entry.page = st->t3Page;
                 entry.totalPages = std::max(1, result.totalPages);
                 entry.fetchedAt = fetchedAt;
                 mResourceBrowserT3Cache.Store(std::move(entry));
             }
             else
             {
-                b->t3FetchedAt.reset();
+                st->t3FetchedAt.reset();
             }
 
-            if (b->fillList)
+            if (st->fillList)
             {
-                b->fillList();
+                st->fillList();
             }
 
-            if (b->fillFooter)
+            if (st->fillFooter)
             {
-                b->fillFooter();
+                st->fillFooter();
             }
         };
 
@@ -702,24 +706,26 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
             mSession.Tones().DownloadTone3000(
                 model, b->resourceType,
-                [this, b, refillList, id = model.id](const std::string& base64, const std::string& error) {
-                    if (b->t3Hearing != id)
+                [this, weak = b->self, refillList, id = model.id](const std::string& base64, const std::string& error) {
+                    const auto st = weak.lock();
+
+                    if (!st || st->t3Hearing != id)
                     {
                         return;
                     }
 
-                    b->t3HearingLoading = false;
+                    st->t3HearingLoading = false;
 
                     if (!error.empty())
                     {
-                        b->t3Hearing.clear();
+                        st->t3Hearing.clear();
                         ShowToast(Tr("library.couldNotPlayTheModel"), error, true);
                         refillList();
                         return;
                     }
 
-                    mSession.Commands().PreviewRemoteResource(b->resourceType, "tone3000-preview:" + id, b->nodeId,
-                                                              b->index, false, base64);
+                    mSession.Commands().PreviewRemoteResource(st->resourceType, "tone3000-preview:" + id, st->nodeId,
+                                                              st->index, false, base64);
                     refillList();
                 });
         };
@@ -757,15 +763,23 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             const int index = b->index;
             mSession.Tones().ImportTone3000(
                 tone, model, resourceType, resourceType == "ir" ? b->role.gear : std::string(),
-                [this, b, preview, nodeId, resourceType, index, name = model.name](const std::string& id,
-                                                                                   const std::string& error) {
+                [this, alive = std::weak_ptr<bool>(mAlive), weak = b->self, preview, nodeId, resourceType, index,
+                 name = model.name](const std::string& id, const std::string& error) {
+                    if (!alive.lock())
+                    {
+                        return;
+                    }
+
+                    // The dialog may have closed while the model downloaded: the slot still gets it.
+                    const auto st = weak.lock();
+
                     if (!error.empty())
                     {
                         ShowToast(Tr("common.importFailed"), error, true);
 
-                        if (b->open && b->fillList)
+                        if (st && st->open && st->fillList)
                         {
-                            b->fillList();
+                            st->fillList();
                         }
 
                         return;
@@ -773,7 +787,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
                     ShowToast(Tr("common.imported2"), name, false);
 
-                    if (b->open)
+                    if (st && st->open)
                     {
                         preview(id, {});
                         CloseOverlay();
@@ -1110,15 +1124,21 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                             {
                                 mSession.Tones().ImportTone3000(
                                     tone, m, b->resourceType, b->resourceType == "ir" ? b->role.gear : std::string(),
-                                    [this, b](const std::string&, const std::string& error) {
+                                    [this, alive = std::weak_ptr<bool>(mAlive),
+                                     weak = b->self](const std::string&, const std::string& error) {
+                                        if (!alive.lock())
+                                        {
+                                            return;
+                                        }
+
                                         if (!error.empty())
                                         {
                                             ShowToast(Tr("library.couldNotImportAModel"), error, true);
                                         }
 
-                                        if (b->open && b->fillList)
+                                        if (const auto st = weak.lock(); st && st->open && st->fillList)
                                         {
-                                            b->fillList();
+                                            st->fillList();
                                         }
                                     });
                             }
