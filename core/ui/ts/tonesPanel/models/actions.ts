@@ -189,7 +189,7 @@ export async function editRowsTags(rows: ResourceRow[], knownTags: string[]): Pr
   }
   const parts = [
     result.add.length ? tr("library.added", { tag: result.add.map((tag) => `"${tag}"`).join(", ") }) : "",
-    result.remove.length ? `${result.add.length ? "removed" : tr("library.removed")} ${result.remove.map((tag) => `"${tag}"`).join(", ")}` : "",
+    result.remove.length ? `${tr("library.removed")} ${result.remove.map((tag) => `"${tag}"`).join(", ")}` : "",
   ].filter(Boolean);
   showNotification(tr("library.tagsUpdated"), tr("library.on2", { parts: parts.join("; "), count: rows.length === 1 ? rows[0].name : describeRows(rows) }));
   return true;
