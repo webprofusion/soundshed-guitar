@@ -2109,7 +2109,10 @@ pub struct ExtendedState {
     pub gate_learn: GateLearnState,
     pub ir_alignment: IrAlignmentData,
     pub dsp_perf: DspPerfState,
+    /// `sldRoster`'s plot ranges; each analyzer's readings are in `analyzers`.
     pub analyzer: AnalyzerState,
+    /// Each Signal Analyzer's last `sldA`, by node id.
+    pub analyzers: HashMap<String, AnalyzerState>,
     pub spatial: SpatialState,
     pub automation: AutomationState,
     pub app_settings: BTreeMap<String, serde_json::Value>,
@@ -2282,6 +2285,7 @@ impl Default for ExtendedState {
             ir_alignment: IrAlignmentData::default(),
             dsp_perf: DspPerfState::default(),
             analyzer: AnalyzerState::default(),
+            analyzers: HashMap::new(),
             spatial: SpatialState::default(),
             automation: AutomationState::default(),
             app_settings: BTreeMap::new(),

@@ -1868,8 +1868,14 @@ fn spectrogram_heat_color(t: f32) -> Color {
     Color::srgba_u8((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, ((0.18 + v * 0.82) * 255.0) as u8)
 }
 
-fn build_signal_analyzer_panel(s: &AppState, _node: &GraphNode, theme: &Theme) -> El {
-    let az = &s.client.ext.analyzer;
+fn build_signal_analyzer_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
+    // This analyzer's readings ("" from an engine that sends no id), and "—" until they come.
+    let no_readings = AnalyzerState::default();
+    let reading = s.client.ext.analyzers.get(&node.id).or_else(|| s.client.ext.analyzers.get(""));
+    let has = reading.is_some();
+    let az = reading.unwrap_or(&no_readings);
+    let ranges = &s.client.ext.analyzer;
+    let num = |v: String| if has { v } else { "—".to_string() };
     let l = &s.dsp_perf().node_loudness;
     let mom_str = if az.loudness_valid && az.momentary_lufs > -119.0 {
         tr_args("common.lufs", &[("value", &format!("{:.1}", az.momentary_lufs))])
@@ -1903,9 +1909,9 @@ fn build_signal_analyzer_panel(s: &AppState, _node: &GraphNode, theme: &Theme) -
 
     let plot_w = s.dynamic_widths.get("analyzer_plot").copied().unwrap_or(640.0).max(260.0);
 
-    // Bark Perception bar chart honoring `az.bark_range` [minDb, maxDb, ..]
-    let bark_min = if az.bark_range[1] > az.bark_range[0] { az.bark_range[0] } else { -90.0 };
-    let bark_max = if az.bark_range[1] > az.bark_range[0] { az.bark_range[1] } else { 0.0 };
+    // Bark Perception bar chart honoring `ranges.bark_range` [minDb, maxDb, ..]
+    let bark_min = if ranges.bark_range[1] > ranges.bark_range[0] { ranges.bark_range[0] } else { -90.0 };
+    let bark_max = if ranges.bark_range[1] > ranges.bark_range[0] { ranges.bark_range[1] } else { 0.0 };
     let bark_span = (bark_max - bark_min).max(12.0);
     let bh = 74.0_f32;
     let mut bsh = Shape::new().view_box(plot_w, bh);
@@ -1920,8 +1926,8 @@ fn build_signal_analyzer_panel(s: &AppState, _node: &GraphNode, theme: &Theme) -
     }
 
     // Live Spectrogram: Time left → right (oldest left, newest right), Frequency bottom → top
-    let spec_min = if az.spectrogram_range[1] > az.spectrogram_range[0] { az.spectrogram_range[0] } else { -90.0 };
-    let spec_max = if az.spectrogram_range[1] > az.spectrogram_range[0] { az.spectrogram_range[1] } else { 0.0 };
+    let spec_min = if ranges.spectrogram_range[1] > ranges.spectrogram_range[0] { ranges.spectrogram_range[0] } else { -90.0 };
+    let spec_max = if ranges.spectrogram_range[1] > ranges.spectrogram_range[0] { ranges.spectrogram_range[1] } else { 0.0 };
     let spec_span = (spec_max - spec_min).max(12.0);
     let sh_h = 84.0_f32;
     let mut wsh = Shape::new().view_box(plot_w, sh_h);
@@ -1954,22 +1960,22 @@ fn build_signal_analyzer_panel(s: &AppState, _node: &GraphNode, theme: &Theme) -
             row()
                 .w_full()
                 .gap(6.0)
-                .child(tile(tr("customEffects.peakDbfs"), format!("{:.1}", az.peak_dbfs)))
-                .child(tile(tr("customEffects.rmsDbfs"), format!("{:.1}", az.rms_dbfs)))
-                .child(tile(tr("customEffects.peakFs"), format!("{:.1}%", az.peak_percent)))
-                .child(tile(tr("customEffects.rmsFs"), format!("{:.1}%", az.rms_percent)))
-                .child(tile(tr("customEffects.rmsDbu"), format!("{:.1}", az.rms_dbu)))
-                .child(tile(tr("customEffects.rmsDbv"), format!("{:.1}", az.rms_dbv))),
+                .child(tile(tr("customEffects.peakDbfs"), num(format!("{:.1}", az.peak_dbfs))))
+                .child(tile(tr("customEffects.rmsDbfs"), num(format!("{:.1}", az.rms_dbfs))))
+                .child(tile(tr("customEffects.peakFs"), num(format!("{:.1}%", az.peak_percent))))
+                .child(tile(tr("customEffects.rmsFs"), num(format!("{:.1}%", az.rms_percent))))
+                .child(tile(tr("customEffects.rmsDbu"), num(format!("{:.1}", az.rms_dbu))))
+                .child(tile(tr("customEffects.rmsDbv"), num(format!("{:.1}", az.rms_dbv)))),
         )
         .child(
             row()
                 .w_full()
                 .gap(6.0)
-                .child(tile(tr("customEffects.rmsVrms"), format!("{:.3} V", az.rms_volts)))
+                .child(tile(tr("customEffects.rmsVrms"), num(format!("{:.3} V", az.rms_volts))))
                 .child(tile(tr_upper("common.momentary"), mom_str))
                 .child(tile(tr_upper("common.shortTerm"), st_str))
                 .child(tile(tr_upper("common.integrated"), int_str))
-                .child(tile(tr_upper("common.mode"), if az.stereo { tr("common.stereo").to_string() } else { tr("common.mono").to_string() }))
+                .child(tile(tr_upper("common.mode"), num(if az.stereo { tr("common.stereo").to_string() } else { tr("common.mono").to_string() })))
                 .child(tile(tr_upper("common.channels"), format!("{channels}"))),
         )
         .child(

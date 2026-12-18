@@ -567,10 +567,10 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             false
         }
         "sldA" => {
-            let an = &mut state.ext.analyzer;
-            if let Some(id) = m.get("id").and_then(|v| v.as_str()) {
-                an.node_id = id.to_string();
-            }
+            // One entry per analyzer: a chain can have several, each sending its own.
+            let id = m.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let an = state.ext.analyzers.entry(id.clone()).or_default();
+            an.node_id = id;
             // Engine `sldA.l`: [peakPercent, rmsPercent, rmsDbu, rmsDbv, rmsVolts, momentaryLufs, shortTermLufs, integratedLufs, activeChannelCount, stereoFlag, loudnessValidFlag]
             if let Some(l) = m.get("l").and_then(|v| v.as_array()) {
                 if l.len() >= 2 {
