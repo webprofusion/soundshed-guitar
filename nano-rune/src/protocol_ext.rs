@@ -3739,14 +3739,21 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         return true;
     }
 
-    if let Some(tid) = req_id.strip_prefix("t3k-fav-toggle:") {
+    if let Some(rest) = req_id.strip_prefix("t3k-fav-toggle:") {
+        // "put:<id>" or "del:<id>": what the request did, not a flip of what the list shows now.
+        let (adding, tid) = match rest.split_once(':') {
+            Some(("put", id)) => (true, id),
+            Some(("del", id)) => (false, id),
+            _ => return true,
+        };
+        state.ext.t3k_favorites_pending.remove(tid);
         if status >= 200 && status < 300 {
-            if state.ext.t3k_favorites_ids.contains(tid) {
-                state.ext.t3k_favorites_ids.remove(tid);
-                state.set_toast(tr("app.removedFromTone3000Favourites").to_string());
-            } else {
+            if adding {
                 state.ext.t3k_favorites_ids.insert(tid.to_string());
                 state.set_toast(tr("app.addedToTone3000Favourites").to_string());
+            } else {
+                state.ext.t3k_favorites_ids.remove(tid);
+                state.set_toast(tr("app.removedFromTone3000Favourites").to_string());
             }
         } else {
             state.set_toast(tr_args("app.couldNotUpdateTone3000Favourite", &[("status", &status)]));
@@ -5822,11 +5829,14 @@ impl ProtocolClient {
             state.set_toast(tr("app.signInWithTone3000In").to_string());
             return;
         }
+        if !state.ext.t3k_favorites_pending.insert(tone_id.to_string()) {
+            return;
+        }
         let currently_fav = state.ext.t3k_favorites_ids.contains(tone_id);
-        let method = if currently_fav { "DELETE" } else { "PUT" };
+        let (method, op) = if currently_fav { ("DELETE", "del") } else { ("PUT", "put") };
         let url = format!("{TONE3000_OFFICIAL_API}/tones/{}/favorite", url_encode(tone_id));
         let hdrs = json!({ "Authorization": format!("Bearer {token}") }).to_string();
-        self.http_request(&format!("t3k-fav-toggle:{tone_id}"), method, &url, &hdrs, &[], false);
+        self.http_request(&format!("t3k-fav-toggle:{op}:{tone_id}"), method, &url, &hdrs, &[], false);
     }
 
     pub fn fetch_tone3000_models(&self, tone_id: &str) {

@@ -2162,6 +2162,8 @@ pub struct ExtendedState {
     pub t3k_similar_label: String,
     pub t3k_similar_query: String,
     pub t3k_favorites_ids: HashSet<String>,
+    /// Tones whose favourite is being added or removed: their buttons wait for the reply.
+    pub t3k_favorites_pending: HashSet<String>,
     pub t3k_audio_results: Vec<Tone3000SimilarModel>,
     pub t3k_audio_loading: bool,
     pub t3k_audio_status: String,
@@ -2333,6 +2335,7 @@ impl Default for ExtendedState {
             t3k_similar_label: String::new(),
             t3k_similar_query: String::new(),
             t3k_favorites_ids: HashSet::new(),
+            t3k_favorites_pending: HashSet::new(),
             t3k_audio_results: Vec::new(),
             t3k_audio_loading: false,
             t3k_audio_status: String::new(),

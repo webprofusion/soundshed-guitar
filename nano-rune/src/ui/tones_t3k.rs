@@ -629,7 +629,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             None,
             32.0,
             11.0,
-            false,
+            s.client.ext.t3k_favorites_pending.contains(&hero_tone.id),
             move |s| s.proto.toggle_tone3000_favorite(&mut s.client, &hero_fav_id),
         ));
     }
@@ -1730,7 +1730,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                 None,
                 30.0,
                 11.0,
-                false,
+                s.client.ext.t3k_favorites_pending.contains(&tone.id),
                 move |s| s.proto.toggle_tone3000_favorite(&mut s.client, &fav_tid),
             ));
         }
