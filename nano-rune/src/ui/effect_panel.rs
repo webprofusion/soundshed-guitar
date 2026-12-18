@@ -2848,10 +2848,40 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
             }
         }));
 
+    if info.presets.is_empty() {
+        list = list.child(
+            el().w_full().py(10.0).px(10.0).child(
+                text(tr("presets.noPresets"))
+                    .font(theme.ui_font(11.0, 400.0))
+                    .color(theme.modal_text_muted()),
+            ),
+        );
+    }
+
+    // Under the Presets button, or over it when there is more room there: the Save row is at the
+    // bottom, and must not fall off a short window.
+    let (x, below) = match s.anchor_rects.get("eff/presets") {
+        Some(&[ax, ay, aw, ah]) => ((ax + aw - 310.0).clamp(8.0, (s.viewport[0] - 318.0).max(8.0)), Some((ay + ah + 6.0, ay - 6.0))),
+        None => (((s.viewport[0] - 310.0) * 0.5).max(8.0), None),
+    };
+    let tallest = s.fit_h(380.0);
+    let (y, room, above) = match below {
+        Some((top, bottom)) => {
+            let room_below = s.viewport[1] - 8.0 - top;
+            let room_above = bottom - 8.0;
+            if room_below >= tallest.min(240.0) || room_below >= room_above {
+                (top.max(8.0), room_below, false)
+            } else {
+                (8.0, room_above, true)
+            }
+        }
+        None => (160.0_f32.min((s.viewport[1] - tallest - 8.0).max(8.0)), tallest, false),
+    };
+
     let card = col()
         .key("ep-menu/card")
         .w(s.fit_w(310.0))
-        .max_h(s.fit_h(380.0))
+        .max_h(tallest.min(room.max(120.0)))
         .padding(10.0)
         .gap(8.0)
         .radius(10.0)
@@ -2868,20 +2898,18 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(save_row);
 
-    let (x, y) = match s.anchor_rects.get("eff/presets") {
-        // Right-aligned under the Presets button.
-        Some(&[ax, ay, aw, ah]) => (
-            (ax + aw - 310.0).clamp(8.0, (s.viewport[0] - 318.0).max(8.0)),
-            (ay + ah + 6.0).min(s.viewport[1] - 200.0).max(8.0),
-        ),
-        None => (((s.viewport[0] - 310.0) * 0.5).max(8.0), 160.0),
+    // Over the button the card hangs from its bottom edge, whatever its height.
+    let placed = if above {
+        col().absolute(x, y).w(s.fit_w(310.0)).h(room.max(120.0)).justify_end().child(card)
+    } else {
+        card.absolute(x, y)
     };
     el().key("ep-menu/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .on_press(|s: &mut AppState| s.effect_presets_menu_open = false)
-        .child(card.absolute(x, y))
+        .child(placed)
 }
 
 /// Searchable, grouped Enum picker dropdown modal (for `control == "picker"` parameters, e.g. Pickup Match 257 pickups).
