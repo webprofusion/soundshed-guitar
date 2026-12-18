@@ -1,14 +1,14 @@
 #![allow(dead_code)]
 
-use crate::i18n::{tr, tr_args};
 use crate::app_config;
 use crate::assets::{Assets, resolve_ui_asset_root};
 use crate::bridge::{EmbeddedHostLink, EngineBridge, EngineTransport};
+use crate::i18n::{tr, tr_args};
 use crate::model::*;
 use crate::protocol::ProtocolClient;
 use crate::saved_filters::{self, LibraryFilter, SavedFilter};
-use crate::theme::Theme;
 use crate::text_field::TextEdit;
+use crate::theme::Theme;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -96,7 +96,7 @@ pub enum ConfirmAction {
     DeleteComposite(String),
     DeleteLayout(String, String, String), // (effect_type, layout_id, blend_id)
     DeleteCustomEffect(String),
-    DeleteEffectPreset(String, String), // (effect_type, preset_id)
+    DeleteEffectPreset(String, String),            // (effect_type, preset_id)
     OverwriteEffectPreset(String, String, String), // (effect_type, name, node_id)
     DeleteInputLevellingProfile(String),
     Noop,
@@ -226,14 +226,22 @@ impl DropdownMenu {
             .enumerate()
             .filter_map(|(i, it)| it.is_pickable().then_some(i))
             .collect();
+
         if pickable.is_empty() {
             self.highlighted = None;
             return;
         }
+
         let cur_pos = self.highlighted.and_then(|h| pickable.iter().position(|&i| i == h));
         let next_pos = match cur_pos {
             Some(pos) => ((pos as isize + delta).rem_euclid(pickable.len() as isize)) as usize,
-            None => if delta >= 0 { 0 } else { pickable.len() - 1 },
+            None => {
+                if delta >= 0 {
+                    0
+                } else {
+                    pickable.len() - 1
+                }
+            }
         };
         self.highlighted = Some(pickable[next_pos]);
     }
@@ -249,20 +257,23 @@ impl DropdownMenu {
     pub fn jump_typeahead(&mut self, ch: char) -> bool {
         let lower = ch.to_ascii_lowercase();
         let n = self.items.len();
+
         if n == 0 {
             return false;
         }
+
         let start = self.highlighted.map(|h| (h + 1) % n).unwrap_or(0);
+
         for offset in 0..n {
             let idx = (start + offset) % n;
             let it = &self.items[idx];
-            if it.is_pickable()
-                && it.label.chars().next().is_some_and(|c| c.to_ascii_lowercase() == lower)
-            {
+
+            if it.is_pickable() && it.label.chars().next().is_some_and(|c| c.to_ascii_lowercase() == lower) {
                 self.highlighted = Some(idx);
                 return true;
             }
         }
+
         false
     }
 }
@@ -314,7 +325,7 @@ pub struct AppState {
 
     // Popovers, sheets & modals
     pub preset_chooser_open: bool,
-    pub preset_chooser_tab: usize, // 0=Presets, 1=Multi-Rig
+    pub preset_chooser_tab: usize,     // 0=Presets, 1=Multi-Rig
     pub preset_chooser_folder: String, // ""=All, "__recents__", "__favorites__", or folder id
     pub preset_search: TextEdit,
     pub preset_filter: PresetFilter,
@@ -415,7 +426,7 @@ pub struct AppState {
     pub chain_mixer_view: bool,
 
     // Tones panel state
-    pub tones_tab: usize, // 0=Community, 1=Your Presets, 2=TONE3000, 3=Library
+    pub tones_tab: usize,               // 0=Community, 1=Your Presets, 2=TONE3000, 3=Library
     pub tones_community_section: usize, // 0=Presets, 1=Packs, 2=Installed, 3=My Content
     pub tones_community_search: TextEdit,
     pub tones_community_list_view: bool,
@@ -435,8 +446,8 @@ pub struct AppState {
     pub tones_lib_search: TextEdit,
     /// The tag the Models & IRs bulk bar adds to or removes from the selected rows.
     pub tones_lib_bulk_tag: TextEdit,
-    pub tones_lib_arch: String,   // "any"|"A1"|"A2"
-    pub tones_lib_sort: String,   // "name"|"modified"|"size"
+    pub tones_lib_arch: String, // "any"|"A1"|"A2"
+    pub tones_lib_sort: String, // "name"|"modified"|"size"
     pub tones_lib_page: usize,
     pub tones_lib_selected: std::collections::HashSet<String>,
     pub tones_presets_page: usize,
@@ -479,10 +490,10 @@ pub struct AppState {
     pub setlist_bank_name_edit: TextEdit,
 
     // Settings panel state
-    pub settings_tab: usize,      // 0=General, 1=Audio&MIDI, 2=DSP Perf, 3=UI, 4=Collections, 5=Help
+    pub settings_tab: usize, // 0=General, 1=Audio&MIDI, 2=DSP Perf, 3=UI, 4=Collections, 5=Help
     pub settings_perf_subtab: usize, // 0=Diagnostics, 1=Processing, 2=Levels & Switching
-    pub settings_ui_subtab: usize,   // 0=Interface, 1=Features
-    pub settings_col_subtab: usize,  // 0=Composites, 1=Blends, 2=Layouts
+    pub settings_ui_subtab: usize, // 0=Interface, 1=Features
+    pub settings_col_subtab: usize, // 0=Composites, 1=Blends, 2=Layouts
     pub page_before_settings: Page,
     /// Whether the host's saved view has been put back (once, at the first `state` carrying it).
     pub view_restored: bool,
@@ -749,17 +760,21 @@ impl AppState {
 
         if has_bridge {
             proto.start();
+
             if pump_sync {
                 // Pump briefly so initial state (presets, catalog, active preset) arrives before frame 1
                 // (crucial for deterministic headless `--snap` rendering!).
                 let start = Instant::now();
+
                 while start.elapsed() < std::time::Duration::from_millis(1200) {
                     proto.drain(&mut client);
+
                     if client.have_state && client.active_preset.is_some() && !client.catalog.is_empty() {
                         std::thread::sleep(std::time::Duration::from_millis(40));
                         proto.drain(&mut client);
                         break;
                     }
+
                     std::thread::sleep(std::time::Duration::from_millis(10));
                 }
             } else {
@@ -777,6 +792,7 @@ impl AppState {
                 client.theme = theme_env;
             }
         }
+
         if let Ok(density_env) = std::env::var("SOUNDSHED_RUNE_DENSITY") {
             client.density = match density_env.as_str() {
                 "full" => DensityMode::Full,
@@ -787,6 +803,7 @@ impl AppState {
 
         // Pick a rich initial selected node (prefer amp or first effect node)
         let selected_node_id = pick_initial_node(&client);
+
         if has_bridge && !selected_node_id.is_empty() {
             proto.request_effect_response_in(&client, &selected_node_id);
         }
@@ -1195,10 +1212,13 @@ impl AppState {
             self.preset_rows_ahead = false;
             return false;
         }
+
         let opened = *self.preset_list_opened.get_or_insert(now);
+
         if self.preset_rows_ahead || now.duration_since(opened) < Duration::from_millis(150) {
             return false;
         }
+
         self.preset_rows_ahead = true;
         true
     }
@@ -1208,11 +1228,13 @@ impl AppState {
         let look = crate::rehearsal::Look(self.client.theme.clone(), self.client.zoom, self.viewport);
         let busy = changed || !self.client.have_state || self.is_heavy_modal_open();
         let due = self.rehearsal.due(look, self.page, busy, Instant::now());
+
         // Jam can open on the Scale Guide, which is empty until the engine has worked it out. Ask
         // now, so the page is rehearsed, and first shown, as it will be.
         if due {
             self.proto.scale_guide_view_if_changed(&self.client.ext.scale_guide);
         }
+
         due
     }
 
@@ -1254,8 +1276,14 @@ impl AppState {
     /// bank is the current one.
     pub fn setlist_bank_editor_open(&self) -> bool {
         let sl = &self.client.ext.setlists;
-        let current = sl.banks.iter().find(|b| b.id == sl.active_setlist_id).or(sl.banks.first());
-        self.setlist_editing_bank.as_ref().is_some_and(|id| current.is_some_and(|b| &b.id == id))
+        let current = sl
+            .banks
+            .iter()
+            .find(|b| b.id == sl.active_setlist_id)
+            .or(sl.banks.first());
+        self.setlist_editing_bank
+            .as_ref()
+            .is_some_and(|id| current.is_some_and(|b| &b.id == id))
     }
 
     /// How high a dialog of height `h` is in this window: all but a margin of a smaller one.
@@ -1360,9 +1388,20 @@ impl AppState {
     /// sends the imports whose download links have arrived, and reloads the slots once one lands.
     fn check_missing_resources(&mut self) -> bool {
         let mut changed = false;
+
         for (m, url) in std::mem::take(&mut self.client.ext.missing_imports_ready) {
             let ext = if m.resource_type == "ir" { ".wav" } else { ".nam" };
-            let safe: String = m.name.chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '_' }).collect();
+            let safe: String = m
+                .name
+                .chars()
+                .map(|c| {
+                    if c.is_alphanumeric() || " -_".contains(c) {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
             self.proto.send("importRemoteResource", serde_json::json!({
                 "requestId": format!("missing-{}", m.id),
                 "provider": "tone3000",
@@ -1385,15 +1424,18 @@ impl AppState {
             }));
             self.client.ext.missing_importing.insert(m.id.clone());
         }
+
         if let Some(restore) = self.client.ext.preview_restore_now.take() {
             self.proto.load_preset(&restore);
             changed = true;
         }
+
         if self.client.ext.missing_reload_pending {
             self.client.ext.missing_reload_pending = false;
             self.proto.reload_preset_resources();
             changed = true;
         }
+
         if let Some((nid, rtype, rid, ridx)) = self.client.ext.completed_resource_assign.take() {
             if self.resource_picker_for_cab_match {
                 self.proto.match_simple_cab_to_ir(&rid);
@@ -1402,43 +1444,89 @@ impl AppState {
                 self.proto.set_node_resource(&mut self.client, &nid, &rtype, &rid, ridx);
                 self.request_response_if_needed();
             }
+
             changed = true;
         }
+
         if !self.missing_check_due {
             return changed;
         }
+
         // Before the library arrives every reference looks missing.
         if self.client.resources.values().all(|v| v.is_empty()) || self.confirm_modal.is_some() {
             return changed;
         }
-        let Some(raw) = self.client.active_preset.as_ref().and_then(|p| p.raw.as_ref()) else { return changed };
+
+        let Some(raw) = self.client.active_preset.as_ref().and_then(|p| p.raw.as_ref()) else {
+            return changed;
+        };
         self.missing_check_due = false;
         let missing: Vec<_> = crate::model_ext::find_missing_resources(raw, &self.client.resources)
             .into_iter()
-            .filter(|m| !self.client.ext.missing_reported.contains(&format!("{}:{}", m.resource_type, m.id)))
+            .filter(|m| {
+                !self
+                    .client
+                    .ext
+                    .missing_reported
+                    .contains(&format!("{}:{}", m.resource_type, m.id))
+            })
             .collect();
+
         if missing.is_empty() {
             return changed;
         }
+
         for m in &missing {
-            self.client.ext.missing_reported.insert(format!("{}:{}", m.resource_type, m.id));
+            self.client
+                .ext
+                .missing_reported
+                .insert(format!("{}:{}", m.resource_type, m.id));
         }
+
         let t3k_on = self.client.ext.feature_enabled("tone3000");
         let (fetchable, unfetchable): (Vec<_>, Vec<_>) = missing.into_iter().partition(|m| t3k_on && m.fetchable());
+
         if !unfetchable.is_empty() {
             let names: Vec<_> = unfetchable.iter().map(|m| m.name.clone()).collect();
-            let title = if names.len() == 1 { tr("common.aModelIsMissing").to_string() } else { tr_args("common.modelsAreMissing", &[("count", &names.len())]) };
+            let title = if names.len() == 1 {
+                tr("common.aModelIsMissing").to_string()
+            } else {
+                tr_args("common.modelsAreMissing", &[("count", &names.len())])
+            };
             self.client.set_toast(format!("{title}: {}", names.join(", ")));
         }
+
         if !fetchable.is_empty() {
             let n = fetchable.len();
             let mut list: Vec<String> = fetchable.iter().take(6).map(|m| format!("• {}", m.name)).collect();
+
             if n > 6 {
                 list.push(tr_args("common.andMore", &[("count", &(n - 6))]));
             }
-            let msg = tr_args("library.thatAreNoLongerIn", &[("total", &(if n == 1 { tr("library.thisToneUsesATone3000").to_string() } else { tr_args("library.thisToneUsesTone3000Models", &[("count", &n)]) })), ("names", &list.join("\n")), ("count", &n)]);
-            self.ask_confirm(tr("common.missingTone3000Models"), msg, tr("common.download"), ConfirmAction::DownloadMissingModels(fetchable));
+
+            let msg = tr_args(
+                "library.thatAreNoLongerIn",
+                &[
+                    (
+                        "total",
+                        &(if n == 1 {
+                            tr("library.thisToneUsesATone3000").to_string()
+                        } else {
+                            tr_args("library.thisToneUsesTone3000Models", &[("count", &n)])
+                        }),
+                    ),
+                    ("names", &list.join("\n")),
+                    ("count", &n),
+                ],
+            );
+            self.ask_confirm(
+                tr("common.missingTone3000Models"),
+                msg,
+                tr("common.download"),
+                ConfirmAction::DownloadMissingModels(fetchable),
+            );
         }
+
         true
     }
 
@@ -1448,6 +1536,7 @@ impl AppState {
         if view_filter == PresetFilter::Favorites {
             return PresetFilter::Favorites;
         }
+
         match self.client.preset_source_filter() {
             "user" => PresetFilter::User,
             "factory" => PresetFilter::Factory,
@@ -1460,16 +1549,27 @@ impl AppState {
         if f == PresetFilter::Favorites {
             return f;
         }
+
         let v = match f {
             PresetFilter::User => "user",
             PresetFilter::Factory => "factory",
             _ => "all",
         };
-        self.proto.set_app_setting(&mut self.client, app_config::PRESETS_SOURCE_FILTER, serde_json::json!(v));
+        self.proto.set_app_setting(
+            &mut self.client,
+            app_config::PRESETS_SOURCE_FILTER,
+            serde_json::json!(v),
+        );
         PresetFilter::All
     }
 
-    pub fn ask_confirm(&mut self, title: impl Into<String>, message: impl Into<String>, confirm_label: impl Into<String>, action: ConfirmAction) {
+    pub fn ask_confirm(
+        &mut self,
+        title: impl Into<String>,
+        message: impl Into<String>,
+        confirm_label: impl Into<String>,
+        action: ConfirmAction,
+    ) {
         let danger = action.is_destructive();
         self.confirm_modal = Some(ConfirmModalState {
             title: title.into(),
@@ -1520,6 +1620,7 @@ impl AppState {
     pub fn ask_cleanup_unused_resources(&mut self) {
         let mut items: Vec<(String, String)> = Vec::new();
         let mut bytes: u64 = 0;
+
         for rtype in ["nam", "ir"] {
             if let Some(list) = self.client.resources.get(rtype) {
                 for r in list.iter().filter(|r| r.in_app_data == Some(true)) {
@@ -1528,12 +1629,17 @@ impl AppState {
                 }
             }
         }
+
         if items.is_empty() {
             self.client.set_toast(tr("app.nothingToRemoveTheApp"));
             return;
         }
+
         let size = if bytes > 0 {
-            tr_args("app.upToMb", &[("bytes", &format!("{:.1}", bytes as f64 / (1024.0 * 1024.0)))])
+            tr_args(
+                "app.upToMb",
+                &[("bytes", &format!("{:.1}", bytes as f64 / (1024.0 * 1024.0)))],
+            )
         } else {
             String::new()
         };
@@ -1555,10 +1661,21 @@ impl AppState {
         LibraryFilter {
             query: self.tones_lib_search.text.trim().to_string(),
             kind: self.tones_lib_kind.clone(),
-            architecture: if self.tones_lib_arch == "any" { "all".to_string() } else { self.tones_lib_arch.clone() },
-            sort: if self.tones_lib_sort == "modified" { "recent".to_string() } else { self.tones_lib_sort.clone() },
+            architecture: if self.tones_lib_arch == "any" {
+                "all".to_string()
+            } else {
+                self.tones_lib_arch.clone()
+            },
+            sort: if self.tones_lib_sort == "modified" {
+                "recent".to_string()
+            } else {
+                self.tones_lib_sort.clone()
+            },
             favorites_only: self.tones_lib_source == "favorites",
-            tags: first_tag.into_iter().chain(self.tones_lib_extra_filter.tags.iter().cloned()).collect(),
+            tags: first_tag
+                .into_iter()
+                .chain(self.tones_lib_extra_filter.tags.iter().cloned())
+                .collect(),
             ..self.tones_lib_extra_filter.clone()
         }
     }
@@ -1566,13 +1683,21 @@ impl AppState {
     /// Shows the library through a saved filter, in place of the filters set now.
     pub fn apply_library_filter(&mut self, filter: &LibraryFilter) {
         let one_of = |value: &str, allowed: &[&str], fallback: &str| {
-            if allowed.contains(&value) { value.to_string() } else { fallback.to_string() }
+            if allowed.contains(&value) {
+                value.to_string()
+            } else {
+                fallback.to_string()
+            }
         };
         self.tones_lib_source = if filter.favorites_only { "favorites" } else { "library" }.to_string();
         self.tones_lib_search = TextEdit::new(&filter.query);
         self.tones_lib_kind = one_of(&filter.kind, &["nam", "ir"], "all");
         self.tones_lib_arch = one_of(&filter.architecture, &["A1", "A2"], "any");
-        self.tones_lib_sort = if filter.sort == "recent" { "modified".to_string() } else { one_of(&filter.sort, &["size"], "name") };
+        self.tones_lib_sort = if filter.sort == "recent" {
+            "modified".to_string()
+        } else {
+            one_of(&filter.sort, &["size"], "name")
+        };
         self.tones_lib_tag_filter = filter.tags.first().cloned().unwrap_or_default();
         self.tones_lib_extra_filter = filter.without_toolbar_fields();
         self.tones_lib_places_open = false;
@@ -1583,6 +1708,7 @@ impl AppState {
         match action {
             ConfirmAction::DeletePreset(id) => {
                 self.proto.delete_preset(&id);
+
                 if self.preset_details_id.as_deref() == Some(id.as_str()) {
                     self.preset_details_id = None;
                 }
@@ -1598,16 +1724,22 @@ impl AppState {
             }
             ConfirmAction::DeleteFolder(id) => {
                 self.proto.delete_preset_folder(&id);
+
                 if self.tones_local_folder == id {
                     self.tones_local_folder.clear();
                 }
             }
             ConfirmAction::RemoveLibraryFolder(path) => {
-                self.client.ext.folder_roots.retain(|r| !r.path.eq_ignore_ascii_case(&path));
+                self.client
+                    .ext
+                    .folder_roots
+                    .retain(|r| !r.path.eq_ignore_ascii_case(&path));
                 self.client.ext.watch_folders.retain(|p| !p.eq_ignore_ascii_case(&path));
+
                 if self.tones_lib_source == format!("folder:{path}") {
                     self.tones_lib_source = "all".to_string();
                 }
+
                 self.proto.persist_folder_roots(&mut self.client);
                 self.proto.send("reindexLocalFolders", serde_json::json!({}));
                 self.client.ext.local_index.last_query_sig.clear();
@@ -1615,7 +1747,11 @@ impl AppState {
             ConfirmAction::DeleteSavedFilter(name) => {
                 let mut filters = self.saved_library_filters();
                 filters.retain(|f| f.name != name);
-                self.proto.set_app_setting(&mut self.client, app_config::RESOURCES_SAVED_FILTERS, saved_filters::to_setting(&filters));
+                self.proto.set_app_setting(
+                    &mut self.client,
+                    app_config::RESOURCES_SAVED_FILTERS,
+                    saved_filters::to_setting(&filters),
+                );
             }
             ConfirmAction::DeleteLibraryResource(rtype, id) => {
                 self.proto.delete_library_resource(&rtype, &id);
@@ -1627,6 +1763,7 @@ impl AppState {
                 for (rtype, id) in &items {
                     self.proto.delete_library_resource(rtype, id);
                 }
+
                 self.tones_lib_selected.clear();
             }
             ConfirmAction::CleanupUnusedResources(items) => {
@@ -1641,13 +1778,19 @@ impl AppState {
             }
             ConfirmAction::OverwriteSetlistPad(sl_id, slot_idx, preset_id, preset_name) => {
                 self.proto.set_setlist_slot(&sl_id, slot_idx, &preset_id);
+
                 if let Some(bank) = self.client.ext.setlists.banks.iter_mut().find(|b| b.id == sl_id) {
                     if bank.slots.len() <= slot_idx {
                         bank.slots.resize(slot_idx + 1, String::new());
                     }
+
                     bank.slots[slot_idx] = preset_id;
                 }
-                self.client.set_toast(tr_args("common.onPad", &[("presetName", &preset_name), ("slotIdx", &(slot_idx + 1))]));
+
+                self.client.set_toast(tr_args(
+                    "common.onPad",
+                    &[("presetName", &preset_name), ("slotIdx", &(slot_idx + 1))],
+                ));
             }
             ConfirmAction::ClearLooper => {
                 self.proto.looper_cmd("clear");
@@ -1671,9 +1814,11 @@ impl AppState {
             }
             ConfirmAction::DeleteLayout(et, lid, bid) => {
                 let mut payload = serde_json::json!({ "effectType": et, "layoutId": lid });
+
                 if !bid.is_empty() {
                     payload["blendId"] = serde_json::json!(bid);
                 }
+
                 self.proto.send("deleteLayout", payload);
             }
             ConfirmAction::DeleteCustomEffect(id) => {
@@ -1687,24 +1832,30 @@ impl AppState {
                 self.effect_preset_save_name = TextEdit::new("");
             }
             ConfirmAction::DeleteInputLevellingProfile(id) => {
-                self.proto.send("deleteInputLevellingProfile", serde_json::json!({ "id": id }));
+                self.proto
+                    .send("deleteInputLevellingProfile", serde_json::json!({ "id": id }));
             }
             ConfirmAction::DownloadMissingModels(models) => {
                 let mut tones: Vec<String> = Vec::new();
+
                 for m in models {
                     if !tones.contains(&m.tone_id) {
                         tones.push(m.tone_id.clone());
                     }
+
                     self.client.ext.missing_downloads.push(m);
                 }
+
                 for t in &tones {
                     self.client.ext.missing_replies.remove(t);
                     self.proto.fetch_tone3000_models(t);
                 }
+
                 self.client.set_toast(tr("app.downloadingMissingModels"));
             }
             ConfirmAction::DeleteMultiRigPreset(id) => {
-                self.proto.send("removeCompositePreset", serde_json::json!({ "id": id }));
+                self.proto
+                    .send("removeCompositePreset", serde_json::json!({ "id": id }));
             }
             ConfirmAction::Noop | ConfirmAction::RenamePresetFolder(_) => {}
         }
@@ -1714,6 +1865,7 @@ impl AppState {
         match action {
             ConfirmAction::RenamePresetFolder(folder_id) => {
                 let name = input.trim();
+
                 if !name.is_empty() {
                     self.proto.rename_preset_folder(&folder_id, name);
                 }
@@ -1752,30 +1904,39 @@ impl AppState {
         self.global_eq_open = false;
         self.input_levelling_flyout_open = false;
         self.input_levelling_modal_open = false;
+
         if was_il_modal {
             self.after_input_levelling_modal_closed();
         }
+
         self.input_mode_flyout_open = false;
         self.gate_settings_flyout_open = false;
         self.output_status_flyout_open = false;
+
         if was_out_status {
             self.after_output_status_closed();
         }
+
         self.bpm_popover_open = false;
         self.demo_clip_menu_open = false;
         self.tuner_modal_open = false;
         self.metronome_modal_open = false;
         self.midi_modal_open = false;
+
         if was_midi {
             self.after_midi_modal_closed();
         }
+
         if was_tuner {
             self.after_tuner_modal_closed();
         }
+
         self.jam_riff_capture_open = false;
+
         if was_riff_modal {
             self.after_riff_capture_closed();
         }
+
         self.effect_presets_menu_open = false;
         self.effect_picker = None;
         self.resource_picker = None;
@@ -1806,7 +1967,8 @@ impl AppState {
     }
 
     fn after_midi_modal_closed(&mut self) {
-        self.proto.send("setMidiLogEnabled", serde_json::json!({ "enabled": false }));
+        self.proto
+            .send("setMidiLogEnabled", serde_json::json!({ "enabled": false }));
         self.proto.send("cancelMidiLearn", serde_json::json!({}));
         self.proto.send("armKeyLearn", serde_json::json!({ "slotId": "" }));
         self.client.ext.automation.midi_learn_slot_id.clear();
@@ -1823,10 +1985,12 @@ impl AppState {
         if self.client.ext.riffs.capture.active || self.client.ext.riffs.capture.armed {
             self.proto.stop_riff_capture();
         }
+
         if !self.client.ext.riffs.playing_take_id.is_empty() || self.client.demo_playing {
             self.proto.send("stopDemoAudio", serde_json::json!({}));
             self.client.ext.riffs.playing_take_id.clear();
         }
+
         self.jam_riff_edit_id = None;
     }
 
@@ -1855,7 +2019,10 @@ impl AppState {
             self.client.ext.community_item_detail = None;
             self.client.ext.community_item_detail_data = crate::model_ext::CommunityItemDetailData::default();
         });
-        close!(self.client.ext.community_pack_detail.is_some(), self.client.ext.community_pack_detail = None);
+        close!(
+            self.client.ext.community_pack_detail.is_some(),
+            self.client.ext.community_pack_detail = None
+        );
         close!(self.ts_publish_modal_open, self.ts_publish_modal_open = false);
         close!(self.ts_auth_modal_open, self.ts_auth_modal_open = false);
         close!(self.update_modal_open, self.update_modal_open = false);
@@ -1903,7 +2070,10 @@ impl AppState {
             self.input_levelling_modal_open = false;
             self.after_input_levelling_modal_closed();
         });
-        close!(self.input_levelling_flyout_open, self.input_levelling_flyout_open = false);
+        close!(
+            self.input_levelling_flyout_open,
+            self.input_levelling_flyout_open = false
+        );
         close!(self.input_mode_flyout_open, self.input_mode_flyout_open = false);
         close!(self.preset_details_id.is_some(), self.preset_details_id = None);
         close!(self.save_preset_modal_open, {
@@ -1920,10 +2090,12 @@ impl AppState {
     pub fn open_preset_details(&mut self, preset_id: &str) {
         self.preset_details_id = Some(preset_id.to_string());
         self.preset_details_scene_idx = 0;
+
         if let Some(active) = self.client.active_preset.as_ref().filter(|p| p.id == preset_id) {
             if let Some(idx) = active.scenes.iter().position(|sc| sc.id == self.client.active_scene_id) {
                 self.preset_details_scene_idx = idx;
             }
+
             self.client.ext.inspected_preset = Some(active.clone());
         } else {
             self.client.ext.inspected_preset = None;
@@ -1940,7 +2112,8 @@ impl AppState {
             loading: true,
             ..Default::default()
         };
-        self.proto.tone_sharing_action(serde_json::json!({ "action": "fetchItemDetail", "itemId": iid }));
+        self.proto
+            .tone_sharing_action(serde_json::json!({ "action": "fetchItemDetail", "itemId": iid }));
     }
 
     pub fn stop_community_preview(&mut self) {
@@ -1948,13 +2121,19 @@ impl AppState {
             self.client.demo_playing = false;
             self.proto.send("stopDemoAudio", serde_json::json!({}));
         }
+
         let ext = &mut self.client.ext;
         let pending = std::mem::take(&mut ext.previewing_community_item_id);
-        let loaded = ext.previewing_community_confirmed.take().is_some_and(|(id, _)| id == pending);
+        let loaded = ext
+            .previewing_community_confirmed
+            .take()
+            .is_some_and(|(id, _)| id == pending);
         ext.previewing_community_title.clear();
         let restore = std::mem::take(&mut ext.prior_preset_before_preview);
         // A preview still downloading may load after this: `preview_cancelled` undoes it then.
-        ext.preview_cancelled = (!pending.is_empty() && !loaded && !restore.is_empty()).then(|| (pending, restore.clone()));
+        ext.preview_cancelled =
+            (!pending.is_empty() && !loaded && !restore.is_empty()).then(|| (pending, restore.clone()));
+
         if !restore.is_empty() {
             self.proto.load_preset(&restore);
         }
@@ -1964,12 +2143,17 @@ impl AppState {
     /// being previewed yet.
     pub fn start_community_preview(&mut self, item_id: &str, title: &str) {
         let ext = &mut self.client.ext;
+
         if ext.prior_preset_before_preview.is_empty() {
             ext.prior_preset_before_preview = self.client.active_preset_id.clone();
         }
+
         ext.previewing_community_item_id = item_id.to_string();
         ext.previewing_community_title = title.to_string();
-        self.proto.send("previewCommunityItem", serde_json::json!({ "itemId": item_id, "title": title }));
+        self.proto.send(
+            "previewCommunityItem",
+            serde_json::json!({ "itemId": item_id, "title": title }),
+        );
     }
 
     pub fn select_node(&mut self, node_id: String) {
@@ -1978,22 +2162,21 @@ impl AppState {
         self.effect_presets_menu_open = false;
         self.enum_menu = None;
         self.context_menu = None;
+
         if !self.is_split() {
             self.page = Page::Effect;
         }
+
         self.request_response_if_needed();
     }
 
     pub fn ensure_valid_selection(&mut self) {
-        let valid = self
-            .client
-            .active_preset
-            .as_ref()
-            .is_some_and(|p| {
-                self.selected_node_id == INPUT_NODE_ID
-                    || self.selected_node_id == OUTPUT_NODE_ID
-                    || p.graph.find_node(&self.selected_node_id).is_some()
-            });
+        let valid = self.client.active_preset.as_ref().is_some_and(|p| {
+            self.selected_node_id == INPUT_NODE_ID
+                || self.selected_node_id == OUTPUT_NODE_ID
+                || p.graph.find_node(&self.selected_node_id).is_some()
+        });
+
         if !valid {
             self.selected_node_id = pick_initial_node(&self.client);
             self.effect_tab_advanced = false;
@@ -2007,6 +2190,7 @@ impl AppState {
         {
             return;
         }
+
         let sig = self
             .client
             .active_preset
@@ -2017,19 +2201,24 @@ impl AppState {
                 use std::hash::{DefaultHasher, Hash, Hasher};
                 let mut h = DefaultHasher::new();
                 (&n.id, &n.node_type).hash(&mut h);
+
                 for (k, v) in &n.params {
                     // To a thousandth: smaller changes don't show in the curve.
                     (k, (*v * 1000.0).round() as i64).hash(&mut h);
                 }
+
                 for i in 0..2 {
                     n.resource_at(i).map(|r| (&r.resource_id, &r.file_path)).hash(&mut h);
                 }
+
                 h.finish()
             })
             .unwrap_or_default();
+
         if sig != self.last_response_sig || self.selected_node_id != self.last_response_node_id {
             self.last_response_node_id = self.selected_node_id.clone();
             self.last_response_sig = sig;
+
             if let Some(node) = self
                 .client
                 .active_preset
@@ -2037,6 +2226,7 @@ impl AppState {
                 .and_then(|p| p.graph.find_node(&self.selected_node_id))
             {
                 self.proto.request_effect_response_for(node);
+
                 if Self::node_needs_spectrum(&node.node_type) {
                     self.proto.watch_spectrum("preset", &node.id);
                     self.last_spectrum_watch_key = format!("preset::{}", node.id);
@@ -2044,19 +2234,24 @@ impl AppState {
                     self.proto.stop_spectrum_watch();
                     self.last_spectrum_watch_key.clear();
                 }
+
                 if node.node_type.eq_ignore_ascii_case(GUID_IR_CAB) {
                     let ir_a = node.resource_at(0);
                     let ir_b = node.resource_at(1);
                     let a_id = ir_a.map(|r| r.resource_id.as_str()).unwrap_or("");
                     let b_id = ir_b.map(|r| r.resource_id.as_str()).unwrap_or("");
+
                     if !a_id.is_empty() || !b_id.is_empty() {
                         let ia_sig = format!("{a_id}|{b_id}");
+
                         if ia_sig != self.last_ir_align_sig {
                             self.last_ir_align_sig = ia_sig;
                             self.proto.analyze_ir_alignment(ir_a, ir_b);
                         }
+
                         let off = node.param("slotBOffset", 0.0);
-                        self.proto.request_ir_alignment_response(ir_a, ir_b, off, serde_json::json!(node.params));
+                        self.proto
+                            .request_ir_alignment_response(ir_a, ir_b, off, serde_json::json!(node.params));
                     }
                 }
             }
@@ -2106,11 +2301,13 @@ impl AppState {
 
     pub fn dismiss_other_input_hint(&mut self) {
         let h = &mut self.client.ext.other_input_hint;
+
         if let Some(sugg) = h.suggested_mode.take() {
             if !h.source_mode.is_empty() {
                 h.dismissed_pair = Some(format!("{}->{sugg}", h.source_mode));
             }
         }
+
         h.shown_at = None;
         h.hovered = false;
     }
@@ -2135,6 +2332,7 @@ impl AppState {
     pub fn execute_preset_action(&mut self, action: PendingPresetAction) {
         self.pending_preset_action = None;
         self.client.active_preset_dirty = false;
+
         match action {
             PendingPresetAction::LoadPreset(id) => {
                 self.proto.load_preset(&id);
@@ -2154,6 +2352,7 @@ impl AppState {
                 } else {
                     self.proto.new_preset_with(&cfg);
                 }
+
                 self.new_preset_menu_open = false;
             }
             PendingPresetAction::TrailNav(pos) => {
@@ -2178,12 +2377,14 @@ impl AppState {
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_default();
+
         if lower.ends_with(".soundshed.preset")
             || lower.ends_with(".soundshed.presets")
             || lower.ends_with(".presets")
             || lower.ends_with(".zip")
         {
-            self.proto.send("importPresetArchiveFile", serde_json::json!({ "path": path }));
+            self.proto
+                .send("importPresetArchiveFile", serde_json::json!({ "path": path }));
             self.client.set_toast(tr("app.importingPresetArchive"));
         } else if lower.ends_with(".namz") {
             self.import_blend_archive_path(path);
@@ -2217,22 +2418,32 @@ impl AppState {
                     self.client.set_toast(tr("app.loadingTablature"));
                 }
                 Ok(_) => self.client.set_toast(tr("app.theFileIsLargerThan")),
-                Err(e) => self.client.set_toast(tr_args("app.theFileCouldNotBe", &[("value", &e)])),
+                Err(e) => self
+                    .client
+                    .set_toast(tr_args("app.theFileCouldNotBe", &[("value", &e)])),
             }
         } else if lower.ends_with(".nam") {
             let target_nid = self.client.active_preset.as_ref().and_then(|p| {
                 p.graph
                     .find_node(&self.selected_node_id)
-                    .filter(|n| self.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type == "nam"))
+                    .filter(|n| {
+                        self.client
+                            .find_effect_type(&n.node_type)
+                            .is_some_and(|e| e.resource_type == "nam")
+                    })
                     .or_else(|| {
                         p.graph.nodes.iter().find(|n| {
-                            self.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type == "nam")
+                            self.client
+                                .find_effect_type(&n.node_type)
+                                .is_some_and(|e| e.resource_type == "nam")
                         })
                     })
                     .map(|n| n.id.clone())
             });
+
             if let Some(nid) = target_nid {
-                self.proto.set_node_resource_with_path(&mut self.client, &nid, "nam", "", path, 0);
+                self.proto
+                    .set_node_resource_with_path(&mut self.client, &nid, "nam", "", path, 0);
                 self.client.set_toast(tr("app.loadedDroppedNamModel"));
             } else {
                 self.proto.save_local_library_resource(path, "nam", "", false);
@@ -2242,16 +2453,24 @@ impl AppState {
             let target_nid = self.client.active_preset.as_ref().and_then(|p| {
                 p.graph
                     .find_node(&self.selected_node_id)
-                    .filter(|n| self.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type == "ir"))
+                    .filter(|n| {
+                        self.client
+                            .find_effect_type(&n.node_type)
+                            .is_some_and(|e| e.resource_type == "ir")
+                    })
                     .or_else(|| {
                         p.graph.nodes.iter().find(|n| {
-                            self.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type == "ir")
+                            self.client
+                                .find_effect_type(&n.node_type)
+                                .is_some_and(|e| e.resource_type == "ir")
                         })
                     })
                     .map(|n| n.id.clone())
             });
+
             if let Some(nid) = target_nid {
-                self.proto.set_node_resource_with_path(&mut self.client, &nid, "ir", "", path, 0);
+                self.proto
+                    .set_node_resource_with_path(&mut self.client, &nid, "ir", "", path, 0);
                 self.client.set_toast(tr("app.loadedDroppedIr"));
             } else {
                 self.proto.save_local_library_resource(path, "ir", "", false);
@@ -2266,7 +2485,8 @@ impl AppState {
             || lower.ends_with(".m4a")
         {
             if self.page == Page::Jam && self.jam_section == 4 {
-                self.proto.send("loadPracticeToolFile", serde_json::json!({ "path": path }));
+                self.proto
+                    .send("loadPracticeToolFile", serde_json::json!({ "path": path }));
                 self.client.set_toast(tr("app.loadingAudioIntoPracticeTool"));
             } else if self.page == Page::Jam && self.jam_section == 3 {
                 self.import_dropped_riff_audio(path, &file_name);
@@ -2278,16 +2498,24 @@ impl AppState {
                 let target_nid = self.client.active_preset.as_ref().and_then(|p| {
                     p.graph
                         .find_node(&self.selected_node_id)
-                        .filter(|n| self.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type == "ir"))
+                        .filter(|n| {
+                            self.client
+                                .find_effect_type(&n.node_type)
+                                .is_some_and(|e| e.resource_type == "ir")
+                        })
                         .or_else(|| {
                             p.graph.nodes.iter().find(|n| {
-                                self.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type == "ir")
+                                self.client
+                                    .find_effect_type(&n.node_type)
+                                    .is_some_and(|e| e.resource_type == "ir")
                             })
                         })
                         .map(|n| n.id.clone())
                 });
+
                 if let Some(nid) = target_nid {
-                    self.proto.set_node_resource_with_path(&mut self.client, &nid, "ir", "", path, 0);
+                    self.proto
+                        .set_node_resource_with_path(&mut self.client, &nid, "ir", "", path, 0);
                     self.client.set_toast(tr("app.loadedDroppedIr"));
                 } else if self.page == Page::Tones && self.tones_tab == 3 {
                     self.proto.save_local_library_resource(path, "ir", "", false);
@@ -2304,7 +2532,8 @@ impl AppState {
                 .extension()
                 .map(|e| format!(".{}", e.to_string_lossy()))
                 .unwrap_or_else(|| file_name.clone());
-            self.client.set_toast(tr_args("app.unsupportedFileType", &[("value", &ext)]));
+            self.client
+                .set_toast(tr_args("app.unsupportedFileType", &[("value", &ext)]));
         }
     }
 
@@ -2321,9 +2550,12 @@ impl AppState {
                     "patternType": "click",
                 });
                 self.proto.send("importRiffWav", payload);
-                self.client.set_toast(tr_args("app.importingIntoRiffLibrary", &[("fileName", &file_name)]));
+                self.client
+                    .set_toast(tr_args("app.importingIntoRiffLibrary", &[("fileName", &file_name)]));
             }
-            Err(e) => self.client.set_toast(tr_args("app.theAudioFileCouldNot", &[("value", &e)])),
+            Err(e) => self
+                .client
+                .set_toast(tr_args("app.theAudioFileCouldNot", &[("value", &e)])),
         }
     }
 
@@ -2341,29 +2573,33 @@ impl AppState {
             return;
         };
         let mut id_map: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+
         if let Some(res_arr) = blend_json.get("resources").and_then(|v| v.as_array()) {
             for r in res_arr {
                 let file_name = r.get("fileName").and_then(|v| v.as_str()).unwrap_or("");
                 let old_id = r.get("id").and_then(|v| v.as_str()).unwrap_or(file_name);
                 let hash = r.get("hash").and_then(|v| v.as_str()).unwrap_or("");
+
                 if !hash.is_empty() {
-                    if let Some(existing) = self
-                        .client
-                        .resources
-                        .get("nam")
-                        .and_then(|list| {
-                            list.iter()
-                                .find(|x| !x.content_hash.is_empty() && x.content_hash.eq_ignore_ascii_case(hash))
-                        })
-                    {
+                    if let Some(existing) = self.client.resources.get("nam").and_then(|list| {
+                        list.iter()
+                            .find(|x| !x.content_hash.is_empty() && x.content_hash.eq_ignore_ascii_case(hash))
+                    }) {
                         id_map.insert(old_id.to_string(), existing.id.clone());
                         continue;
                     }
                 }
+
                 if let Some(data) = resources.get(file_name) {
                     let stem: String = file_name
                         .chars()
-                        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+                        .map(|c| {
+                            if c.is_ascii_alphanumeric() {
+                                c.to_ascii_lowercase()
+                            } else {
+                                '-'
+                            }
+                        })
                         .collect();
                     let new_id = format!(
                         "blend-import-{}-{}",
@@ -2394,6 +2630,7 @@ impl AppState {
                 }
             }
         }
+
         // Remap model resource IDs inside the blend definition and assign a fresh blend ID.
         if let Some(obj) = blend_val.as_object_mut() {
             let bname = obj
@@ -2409,6 +2646,7 @@ impl AppState {
                     .unwrap_or(0)
             );
             obj.insert("id".to_string(), serde_json::json!(new_blend_id));
+
             if let Some(models) = obj.get_mut("models").and_then(|v| v.as_array_mut()) {
                 for m in models.iter_mut() {
                     if let Some(old) = m.as_str() {
@@ -2418,6 +2656,7 @@ impl AppState {
                     }
                 }
             }
+
             if let Some(maps) = obj.get_mut("modelMappings").and_then(|v| v.as_array_mut()) {
                 for m in maps.iter_mut() {
                     if let Some(old) = m.get("modelId").and_then(|v| v.as_str()).map(str::to_string) {
@@ -2427,8 +2666,11 @@ impl AppState {
                     }
                 }
             }
-            self.proto.send("saveBlendDefinition", serde_json::json!({ "blend": blend_val }));
-            self.client.set_toast(tr_args("app.importedBlend2", &[("bname", &bname)]));
+
+            self.proto
+                .send("saveBlendDefinition", serde_json::json!({ "blend": blend_val }));
+            self.client
+                .set_toast(tr_args("app.importedBlend2", &[("bname", &bname)]));
         }
     }
 
@@ -2436,9 +2678,11 @@ impl AppState {
     /// list is saved half a second after the last change (web UI practiceTool loop settings).
     fn sync_active_practice_loop(&mut self) {
         let pr = &mut self.client.ext.practice;
+
         if pr.looping {
             if let Some(i) = pr.active_loop_idx {
                 let now = crate::model_ext::PracticeLoopSettings::of(pr);
+
                 if let Some(l) = pr.saved_loops.get_mut(i) {
                     if l.settings.is_some() && l.settings != Some(now) {
                         l.settings = Some(now);
@@ -2447,7 +2691,11 @@ impl AppState {
                 }
             }
         }
-        if self.practice_loop_save_at.is_some_and(|t| t.elapsed().as_millis() >= 500) {
+
+        if self
+            .practice_loop_save_at
+            .is_some_and(|t| t.elapsed().as_millis() >= 500)
+        {
             self.practice_loop_save_at = None;
             self.proto.save_practice_loops(&mut self.client);
         }
@@ -2457,7 +2705,11 @@ impl AppState {
     /// within it, so a restart or a reopened editor comes back where the user was. Settings is
     /// not a page to come back to: the page under it is saved instead.
     fn current_ui_view(&self) -> SavedRuneView {
-        let page = if self.page == Page::Settings { self.page_before_settings } else { self.page };
+        let page = if self.page == Page::Settings {
+            self.page_before_settings
+        } else {
+            self.page
+        };
         SavedRuneView {
             page: Some(page),
             tones_tab: Some(self.tones_tab),
@@ -2469,13 +2721,21 @@ impl AppState {
 
     /// The "Transition animations" setting: whether a change of view may be animated.
     pub fn transition_animations(&self) -> bool {
-        self.client.ext.setting_bool(app_config::UI_TRANSITION_ANIMATIONS, app_config::UI_TRANSITION_ANIMATIONS_DEFAULT)
+        self.client.ext.setting_bool(
+            app_config::UI_TRANSITION_ANIMATIONS,
+            app_config::UI_TRANSITION_ANIMATIONS_DEFAULT,
+        )
     }
 
     /// Whether the view being built shows another page, or another tab of one, than the last build
     /// did. Call it once for each build.
     pub fn page_changed(&self) -> bool {
-        let tabs = [self.tones_tab, self.jam_section, self.jam_practice_tab, self.settings_tab];
+        let tabs = [
+            self.tones_tab,
+            self.jam_section,
+            self.jam_practice_tab,
+            self.settings_tab,
+        ];
         let page = Some((self.page, tabs));
         self.page_shown.replace(page) != page
     }
@@ -2486,13 +2746,16 @@ impl AppState {
         if self.update_check_done || !self.client.have_state {
             return;
         }
+
         self.update_check_done = true;
         let enabled = match self.client.ext.app_settings.get(app_config::APP_UPDATE_CHECK_ENABLED) {
             None => true,
             Some(v) => v.as_bool().unwrap_or_else(|| v.as_str() == Some("true")),
         };
+
         if enabled {
-            self.proto.send("checkForUpdates", serde_json::json!({ "force": false }));
+            self.proto
+                .send("checkForUpdates", serde_json::json!({ "force": false }));
         }
     }
 
@@ -2500,41 +2763,56 @@ impl AppState {
     /// back to the host whenever it changes. Returns whether the view changed.
     fn sync_ui_view_state(&mut self) -> bool {
         let mut changed = false;
+
         if let Some(view) = self.client.pending_ui_view_state.take() {
             if !self.view_restored {
                 self.view_restored = true;
+
                 if let Some(saved) = SavedRuneView::from_view_state(&view) {
                     if let Some(page) = saved.page {
                         if self.page != Page::Settings {
                             self.page = page;
                         }
+
                         self.page_before_settings = page;
                     }
+
                     if let Some(v) = saved.tones_tab {
                         self.tones_tab = v;
                     }
+
                     if let Some(v) = saved.jam_section {
                         self.jam_section = v;
                     }
+
                     if let Some(v) = saved.jam_practice_tab {
                         self.jam_practice_tab = v;
                     }
+
                     if let Some(v) = saved.settings_tab {
                         self.settings_tab = v;
                     }
+
                     self.last_view_saved = Some(self.current_ui_view());
                     changed = true;
                 }
             }
         }
+
         if !self.view_restored {
             return changed;
         }
+
         let view = self.current_ui_view();
+
         if self.last_view_saved != Some(view) {
-            self.proto.send("uiViewStateChanged", serde_json::json!({ "patch": { "rune": view.to_json() } }));
+            self.proto.send(
+                "uiViewStateChanged",
+                serde_json::json!({ "patch": { "rune": view.to_json() } }),
+            );
             self.last_view_saved = Some(view);
         }
+
         changed
     }
 
@@ -2556,18 +2834,24 @@ impl AppState {
         let drain = self.proto.drain_with_kind(&mut self.client);
         let mut should_repaint = drain.state_changed;
         self.missing_check_due |= drain.other_messages;
+
         if drain.state_changed {
             let saved = self.client.ext.app_settings.get(app_config::RESOURCES_SAVED_FILTERS);
+
             if let Some(upgraded) = saved_filters::upgraded(saved) {
-                self.proto.set_app_setting(&mut self.client, app_config::RESOURCES_SAVED_FILTERS, upgraded);
+                self.proto
+                    .set_app_setting(&mut self.client, app_config::RESOURCES_SAVED_FILTERS, upgraded);
             }
         }
+
         if self.update_preset_rows_ahead(Instant::now()) {
             should_repaint = true;
         }
+
         if let Some(url) = self.client.ext.pending_open_url.take() {
             self.proto.open_url(&url);
         }
+
         // Output Status 500 ms display smoothing (matching WebView DspStatusAverager)
         if self.output_status_flyout_open {
             let need_refresh = self
@@ -2576,6 +2860,7 @@ impl AppState {
                 .output_status_smoothed
                 .updated_at
                 .is_none_or(|t| t.elapsed().as_millis() >= 500);
+
             if need_refresh {
                 let o = self.client.telemetry.output;
                 let dp = &self.client.ext.dsp_perf;
@@ -2596,16 +2881,19 @@ impl AppState {
                 should_repaint = true;
             }
         }
+
         if let Some(deep_link) = self.client.ext.pending_deep_link.take() {
             self.close_all_popovers();
             self.page = Page::Tones;
             self.tones_tab = 0;
             self.client.ext.community_deep_link_filter = deep_link.clone();
             self.tones_community_search = TextEdit::new(&deep_link);
-            self.client.set_toast(tr_args("app.openingSharedTone", &[("deepLink", &deep_link)]));
+            self.client
+                .set_toast(tr_args("app.openingSharedTone", &[("deepLink", &deep_link)]));
             self.proto.fetch_community(&mut self.client, "presets", &deep_link);
             should_repaint = true;
         }
+
         // Complete "Import & create blend" once all queued TONE3000 model imports finish
         if self.client.ext.pending_blend_import.as_ref().is_some_and(|p| p.ready) {
             if let Some(pbi) = self.client.ext.pending_blend_import.take() {
@@ -2645,7 +2933,11 @@ impl AppState {
                                 .unwrap_or(1)
                         ),
                         name: pbi.title.clone(),
-                        category: if pbi.category.is_empty() { "amp".to_string() } else { pbi.category },
+                        category: if pbi.category.is_empty() {
+                            "amp".to_string()
+                        } else {
+                            pbi.category
+                        },
                         mode: "interpolate".to_string(),
                         axis: "params".to_string(),
                         factory: false,
@@ -2658,35 +2950,66 @@ impl AppState {
                     self.blend_editor_name = TextEdit::new(&draft.name);
                     self.blend_editor_draft = draft;
                     self.blend_editor_open = true;
-                    self.client.set_toast(tr_args("app.blendReadyToArrangeSave", &[("title", &pbi.title)]));
+                    self.client
+                        .set_toast(tr_args("app.blendReadyToArrangeSave", &[("title", &pbi.title)]));
                     should_repaint = true;
                 }
             }
         }
+
         if !self.layout_prefs_hydrated && !self.client.ext.app_settings.is_empty() {
             self.layout_prefs_hydrated = true;
-            self.controls_collapsed = self.client.ext.setting_bool(app_config::UI_CONTROLS_COLLAPSED, app_config::UI_CONTROLS_COLLAPSED_DEFAULT);
-            self.chain_collapsed = self.client.ext.setting_bool(app_config::UI_CHAIN_COLLAPSED, app_config::UI_CHAIN_COLLAPSED_DEFAULT);
-            if let Some(h) = self.client.ext.app_settings.get(app_config::UI_SIGNAL_PATH_HEIGHT).and_then(|v| v.as_f64()) {
+            self.controls_collapsed = self.client.ext.setting_bool(
+                app_config::UI_CONTROLS_COLLAPSED,
+                app_config::UI_CONTROLS_COLLAPSED_DEFAULT,
+            );
+            self.chain_collapsed = self
+                .client
+                .ext
+                .setting_bool(app_config::UI_CHAIN_COLLAPSED, app_config::UI_CHAIN_COLLAPSED_DEFAULT);
+
+            if let Some(h) = self
+                .client
+                .ext
+                .app_settings
+                .get(app_config::UI_SIGNAL_PATH_HEIGHT)
+                .and_then(|v| v.as_f64())
+            {
                 self.chain_area_height = (h as f32).clamp(110.0, 420.0);
             }
-            if let Some(pui) = self.client.ext.app_settings.get(app_config::JAM_PLAYER_UI).and_then(|v| v.as_object()) {
+
+            if let Some(pui) = self
+                .client
+                .ext
+                .app_settings
+                .get(app_config::JAM_PLAYER_UI)
+                .and_then(|v| v.as_object())
+            {
                 if let (Some(x), Some(y)) = (
                     pui.get("x").and_then(|v| v.as_f64()),
                     pui.get("y").and_then(|v| v.as_f64()),
                 ) {
                     self.backing_player_pos = [x as f32, y as f32];
                 }
+
                 if let Some(m) = pui.get("minimized").and_then(|v| v.as_bool()) {
                     self.backing_player_minimized = m;
                 }
             }
-            if let Some(sc) = self.client.ext.app_settings.get(app_config::JAM_SEARCH_CACHE).and_then(|v| v.as_object()) {
+
+            if let Some(sc) = self
+                .client
+                .ext
+                .app_settings
+                .get(app_config::JAM_SEARCH_CACHE)
+                .and_then(|v| v.as_object())
+            {
                 if let Some(q) = sc.get("query").and_then(|v| v.as_str()) {
                     if self.jam_backing_search.text.is_empty() && !q.is_empty() {
                         self.jam_backing_search = TextEdit::new(q);
                     }
                 }
+
                 if self.client.ext.backing_tracks.is_empty() {
                     if let Some(arr) = sc.get("items").and_then(|v| v.as_array()) {
                         self.client.ext.backing_tracks = arr
@@ -2695,23 +3018,36 @@ impl AppState {
                                 let vid = it.get("videoId").and_then(|v| v.as_str())?.to_string();
                                 Some(crate::model_ext::BackingTrackVideo {
                                     video_id: vid,
-                                    title: it.get("title").and_then(|v| v.as_str()).unwrap_or(tr("common.backingTrack")).to_string(),
+                                    title: it
+                                        .get("title")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or(tr("common.backingTrack"))
+                                        .to_string(),
                                     channel: it.get("channel").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                                    thumbnail_url: it.get("thumbnailUrl").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                    thumbnail_url: it
+                                        .get("thumbnailUrl")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("")
+                                        .to_string(),
                                 })
                             })
                             .collect();
                     }
                 }
             }
+
             self.proto.send_window_chrome_for_theme(&self.client.theme);
         }
+
         if let Some(cache_val) = self.client.ext.backing_search_cache_pending.take() {
-            self.proto.set_app_setting(&mut self.client, app_config::JAM_SEARCH_CACHE, cache_val);
+            self.proto
+                .set_app_setting(&mut self.client, app_config::JAM_SEARCH_CACHE, cache_val);
         }
+
         if self.layout_designer_saving {
             if let Some(res) = self.client.ext.layout_save_status.take() {
                 self.layout_designer_saving = false;
+
                 match res {
                     Ok(_) => {
                         self.layout_designer_save_error.clear();
@@ -2723,65 +3059,88 @@ impl AppState {
                 }
             }
         }
+
         self.sync_scale_guide_listen();
         self.sync_looper_enabled();
         // Keep the looper title field in sync whenever a saved loop project loads or resets.
         let lp_sig = format!(
             "{}|{}",
-            self.client.ext.looper.project_id,
-            self.client.ext.looper.project_title
+            self.client.ext.looper.project_id, self.client.ext.looper.project_title
         );
+
         if lp_sig != self.last_looper_project_sig {
             self.last_looper_project_sig = lp_sig;
+
             if !self.looper_title_edit.focused {
                 self.looper_title_edit = TextEdit::new(self.client.ext.looper.project_title.trim());
             }
         }
-        let want_audio_levels = self.page == Page::Settings
-            && self.settings_tab == 1
-            && self.client.ext.environment.audio_device_settings;
+
+        let want_audio_levels =
+            self.page == Page::Settings && self.settings_tab == 1 && self.client.ext.environment.audio_device_settings;
+
         if !want_audio_levels && self.watching_audio_levels {
             self.watching_audio_levels = false;
-            self.proto.audio_device_action("watchLevels", serde_json::json!({ "enabled": false }));
+            self.proto
+                .audio_device_action("watchLevels", serde_json::json!({ "enabled": false }));
         }
+
         self.autoload_community_feed();
         self.autoload_tone3000_discover();
         self.autoload_backing_tracks();
         self.sync_youtube_player();
         self.maybe_check_for_updates();
+
         if self.sync_remote_images() {
             should_repaint = true;
         }
+
         if !self.tones_local_setlist_synced && self.client.have_state {
             self.tones_local_setlist_synced = true;
-            self.tones_local_setlist_open = self.client.ext.setting_bool(app_config::TONES_LOCAL_SETLIST_PANEL, app_config::TONES_LOCAL_SETLIST_PANEL_DEFAULT);
-            self.tones_community_list_view = self.client.ext.setting_str(app_config::TONE_SHARING_FEED_LAYOUT, app_config::TONE_SHARING_FEED_LAYOUT_DEFAULT) == "list";
+            self.tones_local_setlist_open = self.client.ext.setting_bool(
+                app_config::TONES_LOCAL_SETLIST_PANEL,
+                app_config::TONES_LOCAL_SETLIST_PANEL_DEFAULT,
+            );
+            self.tones_community_list_view = self.client.ext.setting_str(
+                app_config::TONE_SHARING_FEED_LAYOUT,
+                app_config::TONE_SHARING_FEED_LAYOUT_DEFAULT,
+            ) == "list";
             should_repaint = true;
         }
+
         if !self.pt_last_project_restored && self.client.have_state {
             self.pt_last_project_restored = true;
+
             if self.client.ext.practice.file_path.is_empty() {
-                let last_id = self.client.ext.setting_str(crate::practice_projects::LAST_PROJECT_KEY, "");
+                let last_id = self
+                    .client
+                    .ext
+                    .setting_str(crate::practice_projects::LAST_PROJECT_KEY, "");
+
                 if !last_id.is_empty() && crate::practice_projects::list(self).iter().any(|p| p.id == last_id) {
                     self.recall_practice_project(&last_id);
                     should_repaint = true;
                 }
             }
         }
+
         // Auto-select all downloadable models once when a TONE3000 tone's models arrive (matching WebView initialTone3000ModelSelection)
         if let Some(tone) = &self.client.ext.t3k_selected_tone {
             if !tone.models.is_empty() && self.t3k_autoselected_tone_id != tone.id {
                 self.t3k_autoselected_tone_id = tone.id.clone();
+
                 for m in &tone.models {
                     if !m.download_url.is_empty() {
                         self.tones_t3k_selected_models.insert(m.id.clone());
                     }
                 }
+
                 should_repaint = true;
             }
         } else if !self.t3k_autoselected_tone_id.is_empty() {
             self.t3k_autoselected_tone_id.clear();
         }
+
         if self.check_missing_resources() {
             should_repaint = true;
         }
@@ -2789,12 +3148,15 @@ impl AppState {
         // Host-requested Settings open (`openSettings`)
         if self.client.pending_open_settings {
             self.client.pending_open_settings = false;
+
             if self.page != Page::Settings {
                 self.page_before_settings = self.page;
                 self.page = Page::Settings;
             }
+
             should_repaint = true;
         }
+
         // Host/MIDI-triggered Tuner open/close (`tunerStarted` / `tunerStopped`)
         if let Some(open) = self.client.ext.pending_tuner_modal.take() {
             if self.tuner_modal_open != open {
@@ -2802,11 +3164,13 @@ impl AppState {
                 should_repaint = true;
             }
         }
+
         // Imported custom layout (`layoutImported`)
         if let Some((et, lid, lv)) = self.client.ext.pending_imported_layout.take() {
             crate::ui::designers::load_imported_layout_into_designer(self, &et, &lid, lv);
             should_repaint = true;
         }
+
         // Deferred Composite Editor open after `openCompositeForEdit` completes
         if let Some(target_id) = self.pending_composite_edit_id.clone() {
             if self.client.ext.composite_edit.active && self.client.ext.composite_edit.composite_id == target_id {
@@ -2820,26 +3184,32 @@ impl AppState {
         if self.sync_ui_view_state() {
             should_repaint = true;
         }
+
         self.sync_active_practice_loop();
         self.apply_pending_practice_project();
         let sg_visible = self.page == Page::Jam && self.jam_section == 2;
+
         if sg_visible && !self.scale_guide_was_visible {
             self.proto.scale_guide_view_if_changed(&self.client.ext.scale_guide);
         }
+
         self.scale_guide_was_visible = sg_visible;
 
         // OS file drag-and-drop (`runeFilesDropped`)
         if !self.client.pending_dropped_files.is_empty() {
             let files: Vec<String> = self.client.pending_dropped_files.drain(..).collect();
+
             for fp in files {
                 self.handle_dropped_file(&fp);
             }
+
             should_repaint = true;
         }
 
         // Fire queued post-save navigation ONLY after engine confirms `presetSaved`
         if self.client.preset_saved_seq != self.last_seen_preset_saved_seq {
             self.last_seen_preset_saved_seq = self.client.preset_saved_seq;
+
             if let Some(act) = self.after_save_action.take() {
                 self.execute_preset_action(act);
                 should_repaint = true;
@@ -2848,6 +3218,7 @@ impl AppState {
 
         // Validate persisted Tone Sharing session on startup / session change
         let sid = self.client.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "");
+
         if !sid.is_empty() && sid != self.ts_auth_checked_sid && self.client.ext.community_user.is_none() {
             self.ts_auth_checked_sid = sid;
             self.proto.ts_auth_me(&mut self.client);
@@ -2882,9 +3253,7 @@ impl AppState {
         }
 
         // Auto-dismiss detected other-input signal hint after 8 seconds (unless hovered)
-        if self.client.ext.other_input_hint.suggested_mode.is_some()
-            && !self.client.ext.other_input_hint.hovered
-        {
+        if self.client.ext.other_input_hint.suggested_mode.is_some() && !self.client.ext.other_input_hint.hovered {
             if let Some(shown_at) = self.client.ext.other_input_hint.shown_at {
                 if shown_at.elapsed() >= std::time::Duration::from_millis(8000) {
                     self.hide_other_input_hint();
@@ -2897,8 +3266,10 @@ impl AppState {
         if drain.levels_changed {
             self.live_levels.update(&self.client.telemetry);
         }
+
         self.signal_flow.update(&self.client, Instant::now());
         let view_shows_change = drain.telemetry_changed || (drain.levels_changed && self.live_levels.read_by_view());
+
         if view_shows_change && !should_repaint {
             let needs_live_telem = self.tuner_modal_open
                 || self.global_eq_open
@@ -2908,12 +3279,14 @@ impl AppState {
                 || self.output_status_flyout_open
                 || self.looper_strip_open
                 || !self.is_heavy_modal_open();
+
             if needs_live_telem {
                 let min_interval = if self.tuner_modal_open {
                     std::time::Duration::from_millis(24)
                 } else {
                     std::time::Duration::from_millis(42)
                 };
+
                 if self.last_telemetry_paint.elapsed() >= min_interval {
                     self.last_telemetry_paint = Instant::now();
                     should_repaint = true;
@@ -2931,22 +3304,34 @@ impl AppState {
             self.request_response_if_needed();
             // Auto-apply Gate Learn threshold when engine reports "done" (guarded against preset switch)
             let gl = &self.client.ext.gate_learn;
+
             if gl.state == "done" {
-                let sig = format!("{}:{}:{:.2}:{}", gl.scope, gl.node_id, gl.threshold_db, gl.bands_threshold_db.len());
-                let same_preset = self.gate_learn_preset_id.is_empty()
-                    || self.gate_learn_preset_id == self.client.active_preset_id;
+                let sig = format!(
+                    "{}:{}:{:.2}:{}",
+                    gl.scope,
+                    gl.node_id,
+                    gl.threshold_db,
+                    gl.bands_threshold_db.len()
+                );
+                let same_preset =
+                    self.gate_learn_preset_id.is_empty() || self.gate_learn_preset_id == self.client.active_preset_id;
+
                 if sig != self.gate_learn_applied_sig && same_preset {
                     self.gate_learn_applied_sig = sig;
+
                     if gl.scope == "global" || gl.node_id == "global_gate" {
                         self.client.global_chain.gate_threshold_db = gl.threshold_db;
-                        self.proto.set_global_chain_param("gate.threshold", serde_json::json!(gl.threshold_db));
+                        self.proto
+                            .set_global_chain_param("gate.threshold", serde_json::json!(gl.threshold_db));
                     } else if !gl.node_id.is_empty() {
                         let nid = gl.node_id.clone();
                         let bands = gl.bands_threshold_db.clone();
                         let thr = gl.threshold_db;
+
                         if !bands.is_empty() {
                             for (i, bt) in bands.iter().enumerate() {
-                                self.proto.set_node_param(&mut self.client, &nid, &format!("threshold{}", i + 1), *bt);
+                                self.proto
+                                    .set_node_param(&mut self.client, &nid, &format!("threshold{}", i + 1), *bt);
                             }
                         } else {
                             self.proto.set_node_param(&mut self.client, &nid, "threshold", thr);
@@ -2958,9 +3343,11 @@ impl AppState {
                 self.gate_learn_preset_id = self.client.active_preset_id.clone();
             }
         }
+
         // Renew 5-second engine leases every 2 seconds while relevant panels are visible
         if self.lease_last_renew.elapsed() >= std::time::Duration::from_millis(2000) {
             self.lease_last_renew = Instant::now();
+
             if self.global_eq_open {
                 self.proto.watch_spectrum("post", "global_eq");
                 self.last_spectrum_watch_key = "post::global_eq".to_string();
@@ -2980,20 +3367,32 @@ impl AppState {
                 self.proto.stop_spectrum_watch();
                 self.last_spectrum_watch_key.clear();
             }
+
             if self.effect_dsp_drawer_open && !self.selected_node_id.is_empty() {
                 self.proto.watch_loudness("preset", &self.selected_node_id);
             }
+
             if self.output_status_flyout_open {
                 let items = crate::ui::control_bar::output_status_shown_items(self);
-                if items.iter().any(|k| matches!(k.as_str(), "momentary" | "shortTerm" | "integrated")) {
+
+                if items
+                    .iter()
+                    .any(|k| matches!(k.as_str(), "momentary" | "shortTerm" | "integrated"))
+                {
                     self.proto.watch_loudness("output", "");
                 }
             }
-            if self.page == Page::Settings && self.settings_tab == 1 && self.client.ext.environment.audio_device_settings {
+
+            if self.page == Page::Settings
+                && self.settings_tab == 1
+                && self.client.ext.environment.audio_device_settings
+            {
                 self.watching_audio_levels = true;
-                self.proto.audio_device_action("watchLevels", serde_json::json!({ "enabled": true }));
+                self.proto
+                    .audio_device_action("watchLevels", serde_json::json!({ "enabled": true }));
             }
         }
+
         should_repaint
     }
 
@@ -3003,14 +3402,16 @@ impl AppState {
             let needs_index = self.tones_lib_source == "all"
                 || self.tones_lib_source == "all_folders"
                 || self.tones_lib_source.starts_with("folder:");
+
             if needs_index {
-                let (scope, folder_path, library_filter) = if let Some(fp) = self.tones_lib_source.strip_prefix("folder:") {
-                    ("subfolders", fp, "")
-                } else if self.tones_lib_source == "all_folders" {
-                    ("all", "", "")
-                } else {
-                    ("all", "", "notIn")
-                };
+                let (scope, folder_path, library_filter) =
+                    if let Some(fp) = self.tones_lib_source.strip_prefix("folder:") {
+                        ("subfolders", fp, "")
+                    } else if self.tones_lib_source == "all_folders" {
+                        ("all", "", "")
+                    } else {
+                        ("all", "", "notIn")
+                    };
                 let tags = crate::ui::tones::library_query_tags(self);
                 let sig = format!(
                     "tlib|{}|{}|{}|{}|{}|{}|{}|{}",
@@ -3023,6 +3424,7 @@ impl AppState {
                     tags.join(","),
                     self.tones_lib_arch,
                 );
+
                 if sig != self.client.ext.local_index.last_query_sig {
                     self.client.ext.local_index.last_query_sig = sig;
                     self.tones_lib_page = 0;
@@ -3047,7 +3449,11 @@ impl AppState {
         if let Some(rp) = self.resource_picker.clone() {
             if self.resource_picker_tab == 1 {
                 let lim = self.rp_index_limit.max(120);
-                let src = if self.rp_folder_filter.is_empty() { "all" } else { "folder" };
+                let src = if self.rp_folder_filter.is_empty() {
+                    "all"
+                } else {
+                    "folder"
+                };
                 let sort = match self.rp_sort.as_str() {
                     "newest" => "modified",
                     _ => "name",
@@ -3062,6 +3468,7 @@ impl AppState {
                     self.rp_tag_filter,
                     lim
                 );
+
                 if sig != self.resource_picker_index_sig {
                     self.resource_picker_index_sig = sig;
                     self.client.ext.local_index.last_query_sig.clear();
@@ -3088,7 +3495,11 @@ impl AppState {
                 let mode = if self.rp_t3k_mode == 1 { "favorites" } else { "search" };
                 let q = self.resource_search.text.trim().to_string();
                 let cat = if self.rp_t3k_category.is_empty() {
-                    if rp.resource_type == "ir" { "ir".to_string() } else { "amp".to_string() }
+                    if rp.resource_type == "ir" {
+                        "ir".to_string()
+                    } else {
+                        "amp".to_string()
+                    }
                 } else {
                     self.rp_t3k_category.clone()
                 };
@@ -3096,6 +3507,7 @@ impl AppState {
                 let arch = self.client.ext.t3k_arch.clone();
                 let page = self.client.ext.t3k_page.max(1);
                 let sig = format!("rp-t3k|{mode}|{cat}|{sort}|{arch}|{page}");
+
                 if sig != self.rp_t3k_sig && !self.client.ext.t3k_loading {
                     self.rp_t3k_sig = sig;
                     self.proto.fetch_tone3000(&mut self.client, mode, &q, &sort, &cat);
@@ -3111,8 +3523,10 @@ impl AppState {
         if self.community_autoloaded || self.page != Page::Tones || self.tones_tab != 0 {
             return;
         }
+
         self.community_autoloaded = true;
         let ext = &self.client.ext;
+
         if ext.community_items.is_empty() && !ext.community_loading {
             self.proto.fetch_community(&mut self.client, "items", "");
         }
@@ -3122,7 +3536,9 @@ impl AppState {
         if self.t3k_autoloaded || self.page != Page::Tones || self.tones_tab != 2 {
             return;
         }
+
         self.t3k_autoloaded = true;
+
         if self.tones_t3k_mode == 0
             && self.client.ext.t3k_discover_tones.is_empty()
             && !self.client.ext.t3k_discover_loading
@@ -3135,12 +3551,16 @@ impl AppState {
         if self.backing_autoloaded || self.page != Page::Jam || self.jam_section != 0 {
             return;
         }
+
         if !self.client.have_state {
             return;
         }
+
         self.backing_autoloaded = true;
+
         if self.client.ext.backing_tracks.is_empty() && !self.client.ext.backing_loading {
             let api_key = self.client.ext.setting_str(app_config::JAM_YOUTUBE_API_KEY, "");
+
             if !api_key.trim().is_empty() {
                 let q = self.jam_backing_search.text.clone();
                 self.proto.fetch_backing_tracks(&mut self.client, &q);
@@ -3155,9 +3575,11 @@ impl AppState {
             if std::mem::take(&mut self.backing_player_open) {
                 if let Some(track) = self.client.ext.active_backing_track.take() {
                     let id = track.video_id.trim();
-                    self.proto.open_url(&format!("{}?v={id}", app_config::LINK_YOUTUBE_WATCH));
+                    self.proto
+                        .open_url(&format!("{}?v={id}", app_config::LINK_YOUTUBE_WATCH));
                 }
             }
+
             return;
         }
 
@@ -3176,11 +3598,7 @@ impl AppState {
 
         let (url, rect, visible) = if self.backing_player_open {
             if let Some(vid) = &self.client.ext.active_backing_track {
-                let embed_url = format!(
-                    "{}?v={}",
-                    app_config::LINK_YOUTUBE_EMBED,
-                    vid.video_id.trim()
-                );
+                let embed_url = format!("{}?v={}", app_config::LINK_YOUTUBE_EMBED, vid.video_id.trim());
                 let r = self.backing_player_viewport.unwrap_or([
                     (self.viewport[0] - 400.0).max(16.0),
                     (self.viewport[1] - 280.0).max(60.0),
@@ -3205,26 +3623,33 @@ impl AppState {
             rect[3].round() as i32,
             visible as u8
         );
+
         if sig != self.last_yt_player_sig {
             self.last_yt_player_sig = sig;
-            self.proto.set_youtube_player(&url, rect[0], rect[1], rect[2], rect[3], visible);
+            self.proto
+                .set_youtube_player(&url, rect[0], rect[1], rect[2], rect[3], visible);
         }
     }
 
     /// Flushes remote image URLs queued during view building and decodes arrived image bytes.
     fn sync_remote_images(&mut self) -> bool {
         let mut changed = false;
+
         if !self.client.ext.incoming_remote_images.is_empty() {
             let incoming = std::mem::take(&mut self.client.ext.incoming_remote_images);
+
             for (url, bytes) in incoming {
                 self.assets.insert_remote_image(&url, bytes);
                 changed = true;
             }
         }
+
         let pending = self.assets.drain_pending_remote_urls();
+
         for url in pending {
             self.proto.http_get(&format!("img:{url}"), &url, "{}", true);
         }
+
         changed
     }
 
@@ -3233,11 +3658,14 @@ impl AppState {
         let enabled = sg.listen_enabled && self.page == Page::Jam && self.jam_section == 2;
         let chroma = enabled && sg.mode == "chord";
         let want = (enabled, chroma);
+
         if (self.scale_guide_listen_sent.is_none() && !enabled) || self.scale_guide_listen_sent == Some(want) {
             return;
         }
+
         self.scale_guide_listen_sent = Some(want);
-        self.proto.tuner_action("listen", serde_json::json!({ "enabled": enabled, "chroma": chroma }));
+        self.proto
+            .tuner_action("listen", serde_json::json!({ "enabled": enabled, "chroma": chroma }));
     }
 
     /// Whether the looper can be used: its feature is on and the app is the standalone one.
@@ -3252,6 +3680,7 @@ impl AppState {
 
     pub fn toggle_looper_strip(&mut self) {
         self.looper_strip_open = !self.looper_strip_open && self.looper_available();
+
         if self.looper_strip_open {
             self.proto.send("getLooperState", serde_json::json!({}));
         }
@@ -3261,10 +3690,13 @@ impl AppState {
     /// has ever been opened. Sent once per change of mind, until the engine's state agrees.
     fn sync_looper_enabled(&mut self) {
         let l = &self.client.ext.looper;
+
         if !l.known || !l.available || self.client.ext.app_settings.is_empty() {
             return;
         }
+
         let on = self.client.ext.feature_enabled("looper");
+
         if l.enabled == on {
             self.looper_enabled_sent = None;
         } else if self.looper_enabled_sent != Some(on) {
@@ -3276,6 +3708,7 @@ impl AppState {
     pub fn undo_chain(&mut self) {
         // A knob moved after this is a new step, however soon.
         self.client.chain_history.last_param_edit = None;
+
         if let Some(prev) = self.client.chain_history.undo_stack.pop() {
             if let Some(p) = &mut self.client.active_preset {
                 let before = p.graph.clone();
@@ -3290,6 +3723,7 @@ impl AppState {
     pub fn redo_chain(&mut self) {
         // A knob moved after this is a new step, however soon.
         self.client.chain_history.last_param_edit = None;
+
         if let Some(next) = self.client.chain_history.redo_stack.pop() {
             if let Some(p) = &mut self.client.active_preset {
                 let before = p.graph.clone();
@@ -3304,21 +3738,27 @@ impl AppState {
     pub fn toggle_ab(&mut self) {
         if let Some(p) = &mut self.client.active_preset {
             let before = p.graph.clone();
+
             if self.client.chain_history.active_slot_b {
                 self.client.chain_history.slot_b = Some(before.clone());
+
                 if let Some(a) = self.client.chain_history.slot_a.clone() {
                     p.graph = a;
                 }
+
                 self.client.chain_history.active_slot_b = false;
             } else {
                 self.client.chain_history.slot_a = Some(before.clone());
+
                 if let Some(b) = self.client.chain_history.slot_b.clone() {
                     p.graph = b;
                 } else {
                     self.client.chain_history.slot_b = Some(before.clone());
                 }
+
                 self.client.chain_history.active_slot_b = true;
             }
+
             self.ensure_valid_selection();
             self.proto.sync_graph_diff_or_full(&self.client, &before);
         }
@@ -3339,17 +3779,20 @@ fn pick_initial_node(client: &ClientState) -> String {
     let Some(p) = &client.active_preset else {
         return String::new();
     };
+
     // Prefer an amp node so the effect editor opens with rich controls & artwork
     for n in &p.graph.nodes {
         if n.id == INPUT_NODE_ID || n.id == OUTPUT_NODE_ID {
             continue;
         }
+
         if let Some(info) = client.find_effect_type(&n.node_type) {
             if info.category.eq_ignore_ascii_case("amp") {
                 return n.id.clone();
             }
         }
     }
+
     p.graph
         .nodes
         .iter()
@@ -3385,7 +3828,12 @@ fn seed_fallback_state(client: &mut ClientState) {
     ];
     let graph = SignalGraph {
         nodes: vec![
-            GraphNode { id: INPUT_NODE_ID.to_string(), node_type: "input".to_string(), enabled: true, ..Default::default() },
+            GraphNode {
+                id: INPUT_NODE_ID.to_string(),
+                node_type: "input".to_string(),
+                enabled: true,
+                ..Default::default()
+            },
             GraphNode {
                 id: "gate1".to_string(),
                 node_type: "noise-gate".to_string(),
@@ -3426,13 +3874,38 @@ fn seed_fallback_state(client: &mut ClientState) {
                 ]),
                 ..Default::default()
             },
-            GraphNode { id: OUTPUT_NODE_ID.to_string(), node_type: "output".to_string(), enabled: true, ..Default::default() },
+            GraphNode {
+                id: OUTPUT_NODE_ID.to_string(),
+                node_type: "output".to_string(),
+                enabled: true,
+                ..Default::default()
+            },
         ],
         edges: vec![
-            GraphEdge { from: INPUT_NODE_ID.to_string(), to: "gate1".to_string(), from_port: 0, to_port: 0 },
-            GraphEdge { from: "gate1".to_string(), to: "amp1".to_string(), from_port: 0, to_port: 0 },
-            GraphEdge { from: "amp1".to_string(), to: "eq1".to_string(), from_port: 0, to_port: 0 },
-            GraphEdge { from: "eq1".to_string(), to: OUTPUT_NODE_ID.to_string(), from_port: 0, to_port: 0 },
+            GraphEdge {
+                from: INPUT_NODE_ID.to_string(),
+                to: "gate1".to_string(),
+                from_port: 0,
+                to_port: 0,
+            },
+            GraphEdge {
+                from: "gate1".to_string(),
+                to: "amp1".to_string(),
+                from_port: 0,
+                to_port: 0,
+            },
+            GraphEdge {
+                from: "amp1".to_string(),
+                to: "eq1".to_string(),
+                from_port: 0,
+                to_port: 0,
+            },
+            GraphEdge {
+                from: "eq1".to_string(),
+                to: OUTPUT_NODE_ID.to_string(),
+                from_port: 0,
+                to_port: 0,
+            },
         ],
     };
     client.active_preset = Some(Preset {
@@ -3444,8 +3917,16 @@ fn seed_fallback_state(client: &mut ClientState) {
         designed_peak_input_dbfs: None,
         graph: graph.clone(),
         scenes: vec![
-            PresetScene { id: "rhythm".to_string(), title: tr("common.rhythm").to_string(), graph: graph.clone() },
-            PresetScene { id: "solo".to_string(), title: tr("common.solo").to_string(), graph },
+            PresetScene {
+                id: "rhythm".to_string(),
+                title: tr("common.rhythm").to_string(),
+                graph: graph.clone(),
+            },
+            PresetScene {
+                id: "solo".to_string(),
+                title: tr("common.solo").to_string(),
+                graph,
+            },
         ],
         active_scene_id: "solo".to_string(),
         raw: None,
@@ -3458,12 +3939,66 @@ fn seed_fallback_state(client: &mut ClientState) {
             requires_resource: true,
             resource_type: "nam".to_string(),
             parameters: vec![
-                EffectParamInfo { key: "input".into(), name: tr("common.input").into(), unit: "dB".into(), group: tr("common.level").into(), min_value: -24.0, max_value: 24.0, default_value: 0.0, ..Default::default() },
-                EffectParamInfo { key: "output".into(), name: tr("common.output").into(), unit: "dB".into(), group: tr("common.level").into(), min_value: -24.0, max_value: 24.0, default_value: 0.0, ..Default::default() },
-                EffectParamInfo { key: "bass".into(), name: tr("common.bass").into(), unit: "dB".into(), group: tr("common.tone").into(), min_value: -12.0, max_value: 12.0, default_value: 0.0, ..Default::default() },
-                EffectParamInfo { key: "mid".into(), name: tr("app.mid").into(), unit: "dB".into(), group: tr("common.tone").into(), min_value: -12.0, max_value: 12.0, default_value: 0.0, ..Default::default() },
-                EffectParamInfo { key: "treble".into(), name: tr("app.treble").into(), unit: "dB".into(), group: tr("common.tone").into(), min_value: -12.0, max_value: 12.0, default_value: 0.0, ..Default::default() },
-                EffectParamInfo { key: "presence".into(), name: tr("app.presence").into(), unit: "dB".into(), group: tr("common.tone").into(), min_value: -12.0, max_value: 12.0, default_value: 0.0, ..Default::default() },
+                EffectParamInfo {
+                    key: "input".into(),
+                    name: tr("common.input").into(),
+                    unit: "dB".into(),
+                    group: tr("common.level").into(),
+                    min_value: -24.0,
+                    max_value: 24.0,
+                    default_value: 0.0,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "output".into(),
+                    name: tr("common.output").into(),
+                    unit: "dB".into(),
+                    group: tr("common.level").into(),
+                    min_value: -24.0,
+                    max_value: 24.0,
+                    default_value: 0.0,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "bass".into(),
+                    name: tr("common.bass").into(),
+                    unit: "dB".into(),
+                    group: tr("common.tone").into(),
+                    min_value: -12.0,
+                    max_value: 12.0,
+                    default_value: 0.0,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "mid".into(),
+                    name: tr("app.mid").into(),
+                    unit: "dB".into(),
+                    group: tr("common.tone").into(),
+                    min_value: -12.0,
+                    max_value: 12.0,
+                    default_value: 0.0,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "treble".into(),
+                    name: tr("app.treble").into(),
+                    unit: "dB".into(),
+                    group: tr("common.tone").into(),
+                    min_value: -12.0,
+                    max_value: 12.0,
+                    default_value: 0.0,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "presence".into(),
+                    name: tr("app.presence").into(),
+                    unit: "dB".into(),
+                    group: tr("common.tone").into(),
+                    min_value: -12.0,
+                    max_value: 12.0,
+                    default_value: 0.0,
+                    ..Default::default()
+                },
             ],
             ..Default::default()
         },
@@ -3472,14 +4007,90 @@ fn seed_fallback_state(client: &mut ClientState) {
             name: tr("app.parametricEq").to_string(),
             category: "eq".to_string(),
             parameters: vec![
-                EffectParamInfo { key: "lowFreq".into(), name: tr("app.lowFreq").into(), unit: "Hz".into(), group: tr("common.low").into(), min_value: 20.0, max_value: 500.0, default_value: 100.0, log_taper: true, ..Default::default() },
-                EffectParamInfo { key: "lowGain".into(), name: tr("app.lowGain").into(), unit: "dB".into(), group: tr("common.low").into(), min_value: -18.0, max_value: 18.0, default_value: 0.0, ..Default::default() },
-                EffectParamInfo { key: "lowMidFreq".into(), name: tr("app.lowMidFreq").into(), unit: "Hz".into(), group: tr("common.lowMid").into(), min_value: 100.0, max_value: 2000.0, default_value: 400.0, log_taper: true, ..Default::default() },
-                EffectParamInfo { key: "lowMidGain".into(), name: tr("app.lowMidGain").into(), unit: "dB".into(), group: tr("common.lowMid").into(), min_value: -18.0, max_value: 18.0, default_value: 0.0, ..Default::default() },
-                EffectParamInfo { key: "highMidFreq".into(), name: tr("app.highMidFreq").into(), unit: "Hz".into(), group: tr("common.highMid").into(), min_value: 500.0, max_value: 8000.0, default_value: 2000.0, log_taper: true, ..Default::default() },
-                EffectParamInfo { key: "highMidGain".into(), name: tr("app.highMidGain").into(), unit: "dB".into(), group: tr("common.highMid").into(), min_value: -18.0, max_value: 18.0, default_value: 0.0, ..Default::default() },
-                EffectParamInfo { key: "highFreq".into(), name: tr("app.highFreq").into(), unit: "Hz".into(), group: tr("common.high").into(), min_value: 1500.0, max_value: 18000.0, default_value: 6000.0, log_taper: true, ..Default::default() },
-                EffectParamInfo { key: "highGain".into(), name: tr("app.highGain").into(), unit: "dB".into(), group: tr("common.high").into(), min_value: -18.0, max_value: 18.0, default_value: 0.0, ..Default::default() },
+                EffectParamInfo {
+                    key: "lowFreq".into(),
+                    name: tr("app.lowFreq").into(),
+                    unit: "Hz".into(),
+                    group: tr("common.low").into(),
+                    min_value: 20.0,
+                    max_value: 500.0,
+                    default_value: 100.0,
+                    log_taper: true,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "lowGain".into(),
+                    name: tr("app.lowGain").into(),
+                    unit: "dB".into(),
+                    group: tr("common.low").into(),
+                    min_value: -18.0,
+                    max_value: 18.0,
+                    default_value: 0.0,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "lowMidFreq".into(),
+                    name: tr("app.lowMidFreq").into(),
+                    unit: "Hz".into(),
+                    group: tr("common.lowMid").into(),
+                    min_value: 100.0,
+                    max_value: 2000.0,
+                    default_value: 400.0,
+                    log_taper: true,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "lowMidGain".into(),
+                    name: tr("app.lowMidGain").into(),
+                    unit: "dB".into(),
+                    group: tr("common.lowMid").into(),
+                    min_value: -18.0,
+                    max_value: 18.0,
+                    default_value: 0.0,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "highMidFreq".into(),
+                    name: tr("app.highMidFreq").into(),
+                    unit: "Hz".into(),
+                    group: tr("common.highMid").into(),
+                    min_value: 500.0,
+                    max_value: 8000.0,
+                    default_value: 2000.0,
+                    log_taper: true,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "highMidGain".into(),
+                    name: tr("app.highMidGain").into(),
+                    unit: "dB".into(),
+                    group: tr("common.highMid").into(),
+                    min_value: -18.0,
+                    max_value: 18.0,
+                    default_value: 0.0,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "highFreq".into(),
+                    name: tr("app.highFreq").into(),
+                    unit: "Hz".into(),
+                    group: tr("common.high").into(),
+                    min_value: 1500.0,
+                    max_value: 18000.0,
+                    default_value: 6000.0,
+                    log_taper: true,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "highGain".into(),
+                    name: tr("app.highGain").into(),
+                    unit: "dB".into(),
+                    group: tr("common.high").into(),
+                    min_value: -18.0,
+                    max_value: 18.0,
+                    default_value: 0.0,
+                    ..Default::default()
+                },
             ],
             ..Default::default()
         },
@@ -3488,8 +4099,26 @@ fn seed_fallback_state(client: &mut ClientState) {
             name: tr("common.noiseGate").to_string(),
             category: "dynamics".to_string(),
             parameters: vec![
-                EffectParamInfo { key: "threshold".into(), name: tr("app.threshold2").into(), unit: "dB".into(), group: tr("common.gate2").into(), min_value: -90.0, max_value: -10.0, default_value: -60.0, ..Default::default() },
-                EffectParamInfo { key: "release".into(), name: tr("app.release").into(), unit: "ms".into(), group: tr("common.gate2").into(), min_value: 5.0, max_value: 500.0, default_value: 60.0, ..Default::default() },
+                EffectParamInfo {
+                    key: "threshold".into(),
+                    name: tr("app.threshold2").into(),
+                    unit: "dB".into(),
+                    group: tr("common.gate2").into(),
+                    min_value: -90.0,
+                    max_value: -10.0,
+                    default_value: -60.0,
+                    ..Default::default()
+                },
+                EffectParamInfo {
+                    key: "release".into(),
+                    name: tr("app.release").into(),
+                    unit: "ms".into(),
+                    group: tr("common.gate2").into(),
+                    min_value: 5.0,
+                    max_value: 500.0,
+                    default_value: 60.0,
+                    ..Default::default()
+                },
             ],
             ..Default::default()
         },
@@ -3571,7 +4200,10 @@ mod saved_rune_view_tests {
         assert_eq!(saved.page, None, "an unknown page is ignored");
         assert_eq!(saved.tones_tab, Some(3), "a tab past the last is clamped");
         assert_eq!(saved.jam_section, None);
-        assert_eq!(SavedRuneView::from_view_state(&serde_json::json!({ "native": {} })), None);
+        assert_eq!(
+            SavedRuneView::from_view_state(&serde_json::json!({ "native": {} })),
+            None
+        );
         // Settings is never restored as the page: the page behind it is saved instead.
         assert_eq!(page_from_key("settings"), None);
     }

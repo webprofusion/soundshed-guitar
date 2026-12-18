@@ -1,11 +1,11 @@
 pub mod app_config;
-pub mod i18n;
-pub mod strings_en;
 pub mod app_state;
 pub mod assets;
 pub mod blend_mix;
 pub mod bridge;
 pub mod chain_layout;
+pub mod i18n;
+pub mod strings_en;
 // The JUCE-embedding C ABI (a desktop editor inside the plugin window). Not on iOS, which runs the
 // UI as its own app.
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
@@ -37,9 +37,11 @@ const POLL_WAKE: WakeKey = WakeKey::new(1);
 
 pub fn setup_app(s: &mut AppState, waker: Waker) {
     s.assets.set_waker(waker.clone());
+
     if let Some(b) = &mut s.proto.bridge {
         b.set_waker(waker);
     }
+
     s.proto.send("uiVisibility", serde_json::json!({ "visible": true }));
 }
 
@@ -52,12 +54,18 @@ pub fn poll_app(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
         tx.wake_after_key(POLL_WAKE, s.poll_interval());
         return false;
     }
+
     s.text_focused = tx.text_focused();
     let repaint = s.poll_engine();
+
     #[cfg(target_os = "ios")]
     if s.rehearsal_due(repaint) {
-        tx.rehearse::<AppState>(|s| s.page = s.rehearsal.enter(s.page), |s| s.page = s.rehearsal.leave(s.page));
+        tx.rehearse::<AppState>(
+            |s| s.page = s.rehearsal.enter(s.page),
+            |s| s.page = s.rehearsal.leave(s.page),
+        );
     }
+
     tx.wake_after_key(POLL_WAKE, s.poll_interval());
     repaint
 }
@@ -69,6 +77,7 @@ fn chord_char(ev: &KeyEvent) -> Option<char> {
         Key::Command(c) => Some(c.to_ascii_lowercase()),
         Key::Text(t) if ev.mods.ctrl || ev.mods.cmd => {
             let mut it = t.chars();
+
             match (it.next(), it.next()) {
                 (Some(c), None) if c != ' ' => Some(c.to_ascii_lowercase()),
                 _ => None,
@@ -102,14 +111,22 @@ fn same_mapped_key(a: &str, b: &str) -> bool {
 /// frame.
 pub fn takes_key(s: &AppState, ev: &KeyEvent) -> bool {
     let typing = s.text_focused || s.has_active_text_input();
+
     if let Some(c) = chord_char(ev) {
         // Rune's own shortcuts (`on_key_app`) and a text field's editing chords.
-        return typing || matches!(c, 'k' | 'o' | ',' | 's' | 'z' | 'y' | '=' | '+' | '-' | '0' | 'a' | 'c' | 'v' | 'x');
+        return typing
+            || matches!(
+                c,
+                'k' | 'o' | ',' | 's' | 'z' | 'y' | '=' | '+' | '-' | '0' | 'a' | 'c' | 'v' | 'x'
+            );
     }
+
     let space = matches!(&ev.key, Key::Text(t) if t == " ") && !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd;
+
     if space && !s.client.ext.environment.standalone {
         return typing || s.dropdown.is_some() || s.metronome_modal_open;
     }
+
     true
 }
 
@@ -139,6 +156,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             s.client.ext.automation.key_learn_slot_id.clear();
             return true;
         }
+
         if !key_name.is_empty() && key_name != " " && chord_char(ev).is_none() {
             s.proto.send_automation_key(
                 &key_name,
@@ -164,24 +182,28 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 if let Some(dd) = &mut s.dropdown {
                     dd.move_highlight(1);
                 }
+
                 return true;
             }
             Key::Up => {
                 if let Some(dd) = &mut s.dropdown {
                     dd.move_highlight(-1);
                 }
+
                 return true;
             }
             Key::Home => {
                 if let Some(dd) = &mut s.dropdown {
                     dd.jump_first();
                 }
+
                 return true;
             }
             Key::End => {
                 if let Some(dd) = &mut s.dropdown {
                     dd.jump_last();
                 }
+
                 return true;
             }
             Key::Enter => {
@@ -190,6 +212,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                         (dd.on_pick)(s, idx);
                     }
                 }
+
                 return true;
             }
             Key::Text(t) if !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd && t.chars().count() == 1 => {
@@ -200,12 +223,15 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                                 (dd.on_pick)(s, idx);
                             }
                         }
+
                         return true;
                     }
+
                     if ch.is_alphanumeric() {
                         if let Some(dd) = &mut s.dropdown {
                             dd.jump_typeahead(ch);
                         }
+
                         return true;
                     }
                 }
@@ -247,93 +273,115 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 s.dropdown = None;
                 return true;
             }
+
             if s.sg_setup_open {
                 s.sg_setup_open = false;
                 return true;
             }
+
             if s.editing_knob.is_some() {
                 s.editing_knob = None;
                 return true;
             }
+
             if s.effect_rename_node_id.is_some() {
                 s.effect_rename_node_id = None;
                 return true;
             }
+
             if s.scene_rename_id.is_some() {
                 s.scene_rename_id = None;
                 return true;
             }
+
             if s.tuner_ref_editing {
                 s.tuner_ref_editing = false;
                 return true;
             }
+
             if s.metronome_bpm_editing {
                 s.metronome_bpm_editing = false;
                 return true;
             }
+
             if s.setlist_bank_editor_open() {
                 s.setlist_editing_bank = None;
                 return true;
             }
+
             if s.confirm_modal.is_some() {
                 s.confirm_modal = None;
                 return true;
             }
+
             if s.midi_add_target_open {
                 s.midi_add_target_open = false;
                 return true;
             }
+
             if s.save_preset_folder_open {
                 s.save_preset_folder_open = false;
                 return true;
             }
+
             if s.input_levelling_modal_open {
                 s.input_levelling_modal_open = false;
                 s.proto.send("stopInputLevellingTraining", serde_json::json!({}));
                 return true;
             }
+
             if s.looper_projects_open {
                 s.looper_projects_open = false;
                 return true;
             }
+
             if s.looper_options_open {
                 s.looper_options_open = false;
                 return true;
             }
+
             if s.command_palette_open {
                 s.command_palette_open = false;
                 return true;
             }
+
             if s.pending_preset_action.is_some() {
                 s.pending_preset_action = None;
                 return true;
             }
+
             if s.client.ext.other_input_hint.suggested_mode.is_some() {
                 s.dismiss_other_input_hint();
                 return true;
             }
+
             // One layer at a time: a menu opened from a modal closes, leaving the modal.
             if s.close_top_layer() {
                 return true;
             }
+
             if s.page == model::Page::Tones && s.tones_tab == 2 && s.client.ext.t3k_selected_tone.is_some() {
                 s.client.ext.t3k_selected_tone = None;
                 return true;
             }
+
             if s.page == model::Page::Settings {
                 s.page = s.page_before_settings;
                 return true;
             }
+
             false
         }
         _ if chord_char(ev) == Some('k') => {
             let opening = !s.command_palette_open;
             s.close_all_popovers();
             s.command_palette_open = opening;
+
             if opening {
                 s.command_palette_query = crate::text_field::TextEdit::new("");
                 s.command_palette_selected = 0;
             }
+
             true
         }
         _ if chord_char(ev) == Some('o') => {
@@ -344,12 +392,14 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         _ if chord_char(ev) == Some(',') => {
             s.close_all_popovers();
+
             if s.page == model::Page::Settings {
                 s.page = s.page_before_settings;
             } else {
                 s.page_before_settings = s.page;
                 s.page = model::Page::Settings;
             }
+
             true
         }
         _ if chord_char(ev) == Some('s') => {
@@ -360,12 +410,14 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     .client
                     .find_preset_summary(&s.client.active_preset_id)
                     .is_some_and(|p| p.source == "factory");
+
                 if is_factory || s.client.active_preset_created {
                     ui::control_bar::open_save_modal(s, is_factory);
                 } else {
                     s.proto.save_preset(&s.client);
                 }
             }
+
             true
         }
         _ if !in_text && chord_char(ev) == Some('z') && s.confirm_modal.is_none() && !s.is_heavy_modal_open() => {
@@ -374,6 +426,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             } else {
                 s.undo_chain();
             }
+
             true
         }
         _ if !in_text && chord_char(ev) == Some('y') && s.confirm_modal.is_none() && !s.is_heavy_modal_open() => {
@@ -407,6 +460,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             if let Some(bpm) = s.client.ext.metronome.record_tap() {
                 s.proto.set_metronome_bpm(&mut s.client, bpm);
             }
+
             true
         }
         // Play-page ergonomic shortcuts: Space = bypass selected node, Delete = remove node / collapse split, F2 = rename.
@@ -422,6 +476,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 && !s.is_heavy_modal_open() =>
         {
             let nid = s.selected_node_id.clone();
+
             if !nid.is_empty() && nid != model::INPUT_NODE_ID && nid != model::OUTPUT_NODE_ID {
                 if let Some(enabled) = s
                     .client
@@ -434,14 +489,14 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     return true;
                 }
             }
+
             false
         }
         Key::Delete
-            if !in_text
-                && matches!(s.page, model::Page::Chain | model::Page::Effect)
-                && !s.is_heavy_modal_open() =>
+            if !in_text && matches!(s.page, model::Page::Chain | model::Page::Effect) && !s.is_heavy_modal_open() =>
         {
             let nid = s.selected_node_id.clone();
+
             if !nid.is_empty() && nid != model::INPUT_NODE_ID && nid != model::OUTPUT_NODE_ID {
                 let node_type = s
                     .client
@@ -450,6 +505,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     .and_then(|p| p.graph.find_node(&nid))
                     .map(|n| n.node_type.clone())
                     .unwrap_or_default();
+
                 if model::is_splitter_type(&node_type) || model::is_mixer_type(&node_type) {
                     if let Some((sp_id, mx_id)) = s
                         .client
@@ -465,6 +521,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     return true;
                 }
             }
+
             false
         }
         // Alt+Left / Alt+Right reorders the active scene left/right (matching WebView scene strip)
@@ -480,6 +537,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 if p.scenes.len() < 2 {
                     return None;
                 }
+
                 let cur_idx = p
                     .scenes
                     .iter()
@@ -489,22 +547,29 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     cur_idx.checked_sub(1)?
                 } else {
                     let n = cur_idx + 1;
-                    if n < p.scenes.len() { n } else { return None; }
+
+                    if n < p.scenes.len() {
+                        n
+                    } else {
+                        return None;
+                    }
                 };
                 Some((p.scenes[cur_idx].id.clone(), next_idx))
             });
+
             if let Some((sid, next_idx)) = target {
                 s.proto.move_scene(&sid, next_idx);
                 s.client.active_preset_dirty = true;
                 return true;
             }
+
             false
         }
         // Shift+F2 renames the active scene; F2 renames the selected effect node
         _ if !in_text
-                && is_function_key(ev, 2)
-                && matches!(s.page, model::Page::Chain | model::Page::Effect)
-                && !s.is_heavy_modal_open() =>
+            && is_function_key(ev, 2)
+            && matches!(s.page, model::Page::Chain | model::Page::Effect)
+            && !s.is_heavy_modal_open() =>
         {
             if ev.mods.shift {
                 if let Some((sid, title)) = s.client.active_preset.as_ref().and_then(|p| {
@@ -519,7 +584,9 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     return true;
                 }
             }
+
             let nid = s.selected_node_id.clone();
+
             if !nid.is_empty() && nid != model::INPUT_NODE_ID && nid != model::OUTPUT_NODE_ID {
                 let cur = s
                     .client
@@ -532,6 +599,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 s.effect_rename_edit = crate::text_field::TextEdit::new(&cur);
                 return true;
             }
+
             false
         }
         _ => {
@@ -541,9 +609,11 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             if in_text || key_name.is_empty() || key_name == " " || ev.mods.ctrl || ev.mods.alt || ev.mods.cmd {
                 return false;
             }
+
             if s.confirm_modal.is_some() {
                 return false;
             }
+
             let mapped = s
                 .client
                 .ext
@@ -551,9 +621,11 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 .slots
                 .iter()
                 .any(|sl| sl.key_map_keys.iter().any(|k| same_mapped_key(k, &key_name)));
+
             if !mapped {
                 return false;
             }
+
             // Rune reports no auto-repeat flag, so a press of the same key within 80 ms of the
             // last one is taken as the OS repeating it (the engine ignores repeats for Trigger keys).
             let now = std::time::Instant::now();
@@ -591,7 +663,14 @@ mod key_tests {
     use rune::Mods;
 
     fn ev(key: Key, ctrl: bool) -> KeyEvent {
-        KeyEvent { key, mods: Mods { ctrl, cmd: ctrl, ..Mods::default() } }
+        KeyEvent {
+            key,
+            mods: Mods {
+                ctrl,
+                cmd: ctrl,
+                ..Mods::default()
+            },
+        }
     }
 
     #[test]
@@ -616,14 +695,20 @@ mod key_tests {
     fn the_host_keeps_the_keys_rune_has_no_use_for() {
         let mut s = AppState::for_tests();
         let chord = |c: &str| ev(Key::Text(c.into()), true);
-        let space = KeyEvent { key: Key::Text(" ".into()), mods: Mods::default() };
+        let space = KeyEvent {
+            key: Key::Text(" ".into()),
+            mods: Mods::default(),
+        };
+
         // The menu's shortcuts go to the host; Rune's own and the editing chords stay.
         for c in ["q", "h", "w", "`", "m"] {
             assert!(!takes_key(&s, &chord(c)), "{c}");
         }
+
         for c in ["k", "o", "s", "z", "c", "v", "0"] {
             assert!(takes_key(&s, &chord(c)), "{c}");
         }
+
         assert!(takes_key(&s, &ev(Key::Escape, false)));
         // In a plugin Space is the DAW's, unless something open here uses it.
         s.client.ext.environment.standalone = false;

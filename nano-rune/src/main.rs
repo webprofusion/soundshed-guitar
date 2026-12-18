@@ -1,8 +1,8 @@
-use soundshed_nano_rune_ui::i18n::tr;
-use soundshed_nano_rune_ui::app_config;
 use rune::AppSpec;
+use soundshed_nano_rune_ui::app_config;
 use soundshed_nano_rune_ui::app_state::{AppState, ConfirmAction, PendingPresetAction};
 use soundshed_nano_rune_ui::assets::EMBEDDED_FONTS;
+use soundshed_nano_rune_ui::i18n::tr;
 use soundshed_nano_rune_ui::model::{self, DensityMode};
 use soundshed_nano_rune_ui::model_ext;
 use soundshed_nano_rune_ui::{on_key_app as on_key, poll_app as poll, setup_app as setup, ui};
@@ -14,6 +14,7 @@ static ALLOC: soundshed_nano_rune_ui::small_alloc::SmallAlloc = soundshed_nano_r
 /// Runs the engine for up to `seconds`, or until `done`.
 fn pump(s: &mut AppState, seconds: f32, done: impl Fn(&AppState) -> bool) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f32(seconds);
+
     while std::time::Instant::now() < deadline && !done(s) {
         s.poll_engine();
         std::thread::sleep(std::time::Duration::from_millis(15));
@@ -35,22 +36,35 @@ fn long_split_chain(s: &mut AppState) {
         s.proto.add_node_end(&mut s.client, guid);
         pump(s, 1.0, |s| nodes(s) > had);
     };
+
     for guid in [GUID_DYNAMICS_GATE, GUID_MULTIBAND_COMP, model::GUID_PARAMETRIC_EQ] {
         add(s, guid);
     }
+
     if let Some(edge) = into_output(s) {
         let had = nodes(s);
         s.proto.split_edge(&edge);
         pump(s, 1.0, |s| nodes(s) > had);
     }
+
     let splitter = s.client.active_preset.as_ref().and_then(|p| {
-        p.graph.nodes.iter().find(|n| model::is_splitter_type(&n.node_type)).map(|n| n.id.clone())
+        p.graph
+            .nodes
+            .iter()
+            .find(|n| model::is_splitter_type(&n.node_type))
+            .map(|n| n.id.clone())
     });
+
     if let Some(splitter) = splitter {
         for (port, guid) in [(0, GUID_MULTIBAND_DIST), (1, GUID_PITCH_SHIFT), (1, GUID_HARMONIZER)] {
             let edge = s.client.active_preset.as_ref().and_then(|p| {
-                p.graph.edges.iter().find(|e| e.from == splitter && e.from_port == port).cloned()
+                p.graph
+                    .edges
+                    .iter()
+                    .find(|e| e.from == splitter && e.from_port == port)
+                    .cloned()
             });
+
             if let Some(edge) = edge {
                 let had = nodes(s);
                 s.proto.add_node_on_edge(&mut s.client, guid, &edge);
@@ -58,7 +72,12 @@ fn long_split_chain(s: &mut AppState) {
             }
         }
     }
-    for guid in [model::GUID_GRAPHIC_EQ, model::GUID_SIMPLE_CAB, model_ext::GUID_SPATIAL_3D] {
+
+    for guid in [
+        model::GUID_GRAPHIC_EQ,
+        model::GUID_SIMPLE_CAB,
+        model_ext::GUID_SPATIAL_3D,
+    ] {
         add(s, guid);
     }
 }
@@ -126,13 +145,16 @@ fn main() {
                         .find(|n| n.node_type.eq_ignore_ascii_case(model::GUID_PARAMETRIC_EQ))
                         .map(|n| n.id.clone())
                 });
+
                 if let Some(id) = existing {
                     s.selected_node_id = id;
                 } else {
                     s.proto.add_node_end(&mut s.client, model::GUID_PARAMETRIC_EQ);
                     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
+
                     while std::time::Instant::now() < deadline {
                         s.poll_engine();
+
                         if let Some(id) = s.client.active_preset.as_ref().and_then(|p| {
                             p.graph
                                 .nodes
@@ -143,9 +165,11 @@ fn main() {
                             s.selected_node_id = id;
                             break;
                         }
+
                         std::thread::sleep(std::time::Duration::from_millis(15));
                     }
                 }
+
                 s.request_response_if_needed();
             }),
             ("chain-split", long_split_chain),
@@ -187,7 +211,9 @@ fn main() {
                 s.jam_section = 2;
                 let sg = &mut s.client.ext.scale_guide;
                 sg.playing = true;
-                sg.play_notes = (0..8).flat_map(|st| (0..25).map(move |f| (st, f, 0.0, 600_000.0))).collect();
+                sg.play_notes = (0..8)
+                    .flat_map(|st| (0..25).map(move |f| (st, f, 0.0, 600_000.0)))
+                    .collect();
                 sg.play_notes_at = Some(std::time::Instant::now());
             }),
             ("tones-library-bulk", |s| {
@@ -196,7 +222,14 @@ fn main() {
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
                 s.tones_tab = 3;
-                let ids: Vec<String> = s.client.resources.values().flatten().take(3).map(|r| format!("lib:{}", r.id)).collect();
+                let ids: Vec<String> = s
+                    .client
+                    .resources
+                    .values()
+                    .flatten()
+                    .take(3)
+                    .map(|r| format!("lib:{}", r.id))
+                    .collect();
                 s.tones_lib_selected.extend(ids);
                 s.tones_lib_bulk_tag = soundshed_nano_rune_ui::text_field::TextEdit::new("live");
             }),
@@ -254,8 +287,10 @@ fn main() {
                 s.client.density = DensityMode::Auto;
                 s.proto.add_node_end(&mut s.client, model::GUID_IR_CAB);
                 let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
+
                 while std::time::Instant::now() < deadline {
                     s.poll_engine();
+
                     if let Some(id) = s.client.active_preset.as_ref().and_then(|p| {
                         p.graph
                             .nodes
@@ -266,6 +301,7 @@ fn main() {
                         s.selected_node_id = id;
                         break;
                     }
+
                     std::thread::sleep(std::time::Duration::from_millis(15));
                 }
             }),
@@ -285,10 +321,10 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Setlist;
-                s.client
-                    .ext
-                    .app_settings
-                    .insert(app_config::FEATURES_EFFECTS_PERFORMANCE_PADS_ENABLED.to_string(), serde_json::json!(true));
+                s.client.ext.app_settings.insert(
+                    app_config::FEATURES_EFFECTS_PERFORMANCE_PADS_ENABLED.to_string(),
+                    serde_json::json!(true),
+                );
                 s.client.ext.setlists.effects_mode = true;
             }),
             ("jam-riffs", |s| {
@@ -316,7 +352,8 @@ fn main() {
                 s.page = model::Page::Tones;
                 s.tones_tab = 2;
                 s.tones_t3k_mode = 1;
-                s.proto.fetch_tone3000(&mut s.client, "search", "", "downloads-all-time", "all");
+                s.proto
+                    .fetch_tone3000(&mut s.client, "search", "", "downloads-all-time", "all");
             }),
             ("tones-t3k-detail", |s| {
                 s.client.theme = "dark".to_string();
@@ -326,8 +363,10 @@ fn main() {
                 s.tones_t3k_mode = 0;
                 s.proto.fetch_tone3000_discover(&mut s.client, true);
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+
                 while std::time::Instant::now() < deadline {
                     s.poll_engine();
+
                     if let Some(first) = s.client.ext.t3k_discover_tones.first().cloned() {
                         let tid = first.id.clone();
                         s.client.ext.t3k_selected_tone = Some(first.clone());
@@ -336,6 +375,7 @@ fn main() {
                         s.proto.fetch_tone3000_tone_rows(&mut s.client, &first);
                         break;
                     }
+
                     std::thread::sleep(std::time::Duration::from_millis(25));
                 }
             }),
@@ -351,17 +391,21 @@ fn main() {
                 s.page = model::Page::Jam;
                 s.jam_section = 0;
                 let api_key = s.client.ext.setting_str(app_config::JAM_YOUTUBE_API_KEY, "");
+
                 if !api_key.trim().is_empty() {
                     s.proto.fetch_backing_tracks(&mut s.client, "blues rock backing track");
                     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+
                     while std::time::Instant::now() < deadline {
                         s.poll_engine();
+
                         if let Some(first) = s.client.ext.backing_tracks.first().cloned() {
                             s.client.ext.active_backing_track = Some(first);
                             s.backing_player_open = true;
                             s.backing_player_minimized = false;
                             break;
                         }
+
                         std::thread::sleep(std::time::Duration::from_millis(25));
                     }
                 }
@@ -388,8 +432,22 @@ fn main() {
                         notes: tr("app.palmMutedIntroTransitioningTo").into(),
                         tags: vec!["metal".into(), "drop-c".into(), "rhythm".into()],
                         takes: vec![
-                            soundshed_nano_rune_ui::model_ext::RiffTake { id: "take-1".into(), tempo_bpm: 136.0, time_sig_num: 4, time_sig_den: 4, duration_sec: 14.2, ..Default::default() },
-                            soundshed_nano_rune_ui::model_ext::RiffTake { id: "take-2".into(), tempo_bpm: 136.0, time_sig_num: 4, time_sig_den: 4, duration_sec: 14.0, ..Default::default() },
+                            soundshed_nano_rune_ui::model_ext::RiffTake {
+                                id: "take-1".into(),
+                                tempo_bpm: 136.0,
+                                time_sig_num: 4,
+                                time_sig_den: 4,
+                                duration_sec: 14.2,
+                                ..Default::default()
+                            },
+                            soundshed_nano_rune_ui::model_ext::RiffTake {
+                                id: "take-2".into(),
+                                tempo_bpm: 136.0,
+                                time_sig_num: 4,
+                                time_sig_den: 4,
+                                duration_sec: 14.0,
+                                ..Default::default()
+                            },
                         ],
                         ..Default::default()
                     },
@@ -424,13 +482,16 @@ fn main() {
                 pt.looping = true;
                 pt.loop_start_sec = 48.0;
                 pt.loop_end_sec = 102.0;
-                pt.waveform_peaks = (0..180).map(|i| 0.25 + 0.65 * ((i as f32 * 0.21).sin().abs())).collect();
+                pt.waveform_peaks = (0..180)
+                    .map(|i| 0.25 + 0.65 * ((i as f32 * 0.21).sin().abs()))
+                    .collect();
                 pt.stems_status = "ready".into();
                 pt.stems_model_downloaded = true;
                 pt.smart_metro.valid = true;
                 pt.smart_metro.bpm = 116.0;
                 pt.smart_metro.effective_bpm = 116.0;
                 pt.smart_metro.from_drums = true;
+
                 for (si, st) in pt.stems.iter_mut().enumerate() {
                     let phase = (si as f32 + 1.0) * 0.37;
                     st.waveform_peaks = (0..180)
@@ -440,6 +501,7 @@ fn main() {
                         })
                         .collect();
                 }
+
                 if let Some(g) = pt.stems.first_mut() {
                     g.muted = true;
                 }
@@ -447,8 +509,16 @@ fn main() {
             ("noise-gate", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
+
                 if let Some(id) = s.client.active_preset.as_ref().and_then(|p| {
-                    p.graph.nodes.iter().find(|n| n.node_type.eq_ignore_ascii_case(soundshed_nano_rune_ui::model_ext::GUID_DYNAMICS_GATE)).map(|n| n.id.clone())
+                    p.graph
+                        .nodes
+                        .iter()
+                        .find(|n| {
+                            n.node_type
+                                .eq_ignore_ascii_case(soundshed_nano_rune_ui::model_ext::GUID_DYNAMICS_GATE)
+                        })
+                        .map(|n| n.id.clone())
                 }) {
                     s.selected_node_id = id;
                 }
@@ -458,16 +528,24 @@ fn main() {
                 s.client.density = DensityMode::Auto;
                 s.proto.add_node_end(&mut s.client, model::GUID_GRAPHIC_EQ);
                 let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
+
                 while std::time::Instant::now() < deadline {
                     s.poll_engine();
+
                     if let Some(id) = s.client.active_preset.as_ref().and_then(|p| {
-                        p.graph.nodes.iter().find(|n| n.node_type.eq_ignore_ascii_case(model::GUID_GRAPHIC_EQ)).map(|n| n.id.clone())
+                        p.graph
+                            .nodes
+                            .iter()
+                            .find(|n| n.node_type.eq_ignore_ascii_case(model::GUID_GRAPHIC_EQ))
+                            .map(|n| n.id.clone())
                     }) {
                         s.selected_node_id = id;
                         break;
                     }
+
                     std::thread::sleep(std::time::Duration::from_millis(15));
                 }
+
                 s.request_response_if_needed();
             }),
             ("mixer-node", |s| {
@@ -475,14 +553,21 @@ fn main() {
                 s.client.density = DensityMode::Auto;
                 s.proto.add_node_end(&mut s.client, model::GUID_MIXER);
                 let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
+
                 while std::time::Instant::now() < deadline {
                     s.poll_engine();
+
                     if let Some(id) = s.client.active_preset.as_ref().and_then(|p| {
-                        p.graph.nodes.iter().find(|n| n.node_type.eq_ignore_ascii_case(model::GUID_MIXER)).map(|n| n.id.clone())
+                        p.graph
+                            .nodes
+                            .iter()
+                            .find(|n| n.node_type.eq_ignore_ascii_case(model::GUID_MIXER))
+                            .map(|n| n.id.clone())
                     }) {
                         s.selected_node_id = id;
                         break;
                     }
+
                     std::thread::sleep(std::time::Duration::from_millis(15));
                 }
             }),
@@ -565,7 +650,12 @@ fn main() {
             }),
             ("dialog-layout-designer", |s| {
                 dialog_scene(s);
-                let node_type = s.client.active_preset.as_ref().and_then(|p| p.graph.find_node(&s.selected_node_id)).map(|n| n.node_type.clone());
+                let node_type = s
+                    .client
+                    .active_preset
+                    .as_ref()
+                    .and_then(|p| p.graph.find_node(&s.selected_node_id))
+                    .map(|n| n.node_type.clone());
                 ui::designers::open_layout_designer_for(s, &node_type.unwrap_or_default(), "", "", tr("common.layout"));
             }),
             ("dialog-effect-designer", |s| {
@@ -586,7 +676,12 @@ fn main() {
             }),
             ("dialog-confirm", |s| {
                 dialog_scene(s);
-                s.ask_confirm(tr("looper.clearTheLoop"), tr("looper.clearTheLoopItHas"), tr("common.clear"), ConfirmAction::ClearLooper);
+                s.ask_confirm(
+                    tr("looper.clearTheLoop"),
+                    tr("looper.clearTheLoopItHas"),
+                    tr("common.clear"),
+                    ConfirmAction::ClearLooper,
+                );
             }),
             ("dialog-sharing-sign-in", |s| {
                 dialog_scene(s);

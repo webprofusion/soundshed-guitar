@@ -242,18 +242,23 @@ impl LayoutPreferenceRule {
         obj.insert("lookupKey".into(), json!(self.lookup_key));
         obj.insert("scope".into(), json!(self.scope));
         obj.insert("layoutId".into(), json!(self.layout_id));
+
         if !self.keyword.is_empty() {
             obj.insert("keyword".into(), json!(self.keyword));
         }
+
         if !self.preset_id.is_empty() {
             obj.insert("presetId".into(), json!(self.preset_id));
         }
+
         if !self.preset_name.is_empty() {
             obj.insert("presetName".into(), json!(self.preset_name));
         }
+
         if self.created_at > 0 {
             obj.insert("createdAt".into(), json!(self.created_at));
         }
+
         Value::Object(obj)
     }
 }
@@ -274,7 +279,11 @@ pub fn parse_preference_rules(val: Option<&Value>) -> Vec<LayoutPreferenceRule> 
                 layout_id,
                 keyword: item.get("keyword").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                 preset_id: item.get("presetId").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                preset_name: item.get("presetName").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                preset_name: item
+                    .get("presetName")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
                 created_at: item.get("createdAt").and_then(|v| v.as_i64()).unwrap_or(0),
             })
         })
@@ -283,17 +292,30 @@ pub fn parse_preference_rules(val: Option<&Value>) -> Vec<LayoutPreferenceRule> 
 
 fn parse_strip(v: &Value) -> Option<LayoutImageStrip> {
     let image_id = v.get("imageId").and_then(|x| x.as_str()).unwrap_or("").to_string();
+
     if image_id.is_empty() {
         return None;
     }
+
     let frames = v.get("frames").and_then(|x| x.as_u64()).unwrap_or(1).max(1) as usize;
     let columns = v.get("columns").and_then(|x| x.as_u64()).unwrap_or(1).max(1) as usize;
     let orientation = v
         .get("orientation")
         .and_then(|x| x.as_str())
         .map(|s| s.to_string())
-        .unwrap_or_else(|| if columns >= frames && frames > 1 { "horizontal".to_string() } else { "vertical".to_string() });
-    Some(LayoutImageStrip { image_id, frames, columns, orientation })
+        .unwrap_or_else(|| {
+            if columns >= frames && frames > 1 {
+                "horizontal".to_string()
+            } else {
+                "vertical".to_string()
+            }
+        });
+    Some(LayoutImageStrip {
+        image_id,
+        frames,
+        columns,
+        orientation,
+    })
 }
 
 fn parse_knob_image(v: &Value) -> Option<LayoutKnobImage> {
@@ -308,14 +330,21 @@ fn parse_knob_image(v: &Value) -> Option<LayoutKnobImage> {
             } else {
                 "vertical".to_string()
             };
-            Some(LayoutImageStrip { image_id: image_id.clone(), frames, columns, orientation })
+            Some(LayoutImageStrip {
+                image_id: image_id.clone(),
+                frames,
+                columns,
+                orientation,
+            })
         } else {
             None
         }
     });
+
     if image_id.is_empty() && strip.is_none() {
         return None;
     }
+
     let start_angle = v
         .get("minAngle")
         .or_else(|| v.get("startAngle"))
@@ -341,9 +370,11 @@ fn parse_toggle_image(v: &Value) -> Option<LayoutToggleImage> {
     let on_id = v.get("onImageId").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let off_id = v.get("offImageId").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let strip = v.get("strip").and_then(parse_strip);
+
     if on_id.is_empty() && off_id.is_empty() && strip.is_none() {
         return None;
     }
+
     Some(LayoutToggleImage {
         on_image_id: on_id,
         off_image_id: off_id,
@@ -375,40 +406,73 @@ fn parse_slider_image(v: &Value) -> Option<LayoutSliderImage> {
             } else {
                 "vertical".to_string()
             };
-            Some(LayoutImageStrip { image_id: track_id.clone(), frames, columns, orientation })
+            Some(LayoutImageStrip {
+                image_id: track_id.clone(),
+                frames,
+                columns,
+                orientation,
+            })
         } else {
             None
         }
     });
+
     if track_id.is_empty() && thumb_id.is_empty() && strip.is_none() {
         return None;
     }
+
     let orientation = v
         .get("orientation")
         .and_then(|x| x.as_str())
         .unwrap_or("horizontal")
         .to_string();
-    Some(LayoutSliderImage { track_image_id: track_id, thumb_image_id: thumb_id, orientation, strip })
+    Some(LayoutSliderImage {
+        track_image_id: track_id,
+        thumb_image_id: thumb_id,
+        orientation,
+        strip,
+    })
 }
 
 fn parse_control_shadow(v: &Value) -> Option<LayoutControlShadow> {
     if let Some(b) = v.as_bool() {
-        return Some(LayoutControlShadow { enabled: b, ..Default::default() });
+        return Some(LayoutControlShadow {
+            enabled: b,
+            ..Default::default()
+        });
     }
+
     let obj = v.as_object()?;
     let enabled = obj.get("enabled").and_then(|x| x.as_bool()).unwrap_or(true);
     Some(LayoutControlShadow {
         enabled,
-        offset_x: obj.get("offsetX").or_else(|| obj.get("x")).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-        offset_y: obj.get("offsetY").or_else(|| obj.get("y")).and_then(|x| x.as_f64()).unwrap_or(4.0) as f32,
-        blur: obj.get("blur").or_else(|| obj.get("radius")).and_then(|x| x.as_f64()).unwrap_or(8.0) as f32,
-        color: obj.get("color").and_then(|x| x.as_str()).unwrap_or("#000000").to_string(),
+        offset_x: obj
+            .get("offsetX")
+            .or_else(|| obj.get("x"))
+            .and_then(|x| x.as_f64())
+            .unwrap_or(0.0) as f32,
+        offset_y: obj
+            .get("offsetY")
+            .or_else(|| obj.get("y"))
+            .and_then(|x| x.as_f64())
+            .unwrap_or(4.0) as f32,
+        blur: obj
+            .get("blur")
+            .or_else(|| obj.get("radius"))
+            .and_then(|x| x.as_f64())
+            .unwrap_or(8.0) as f32,
+        color: obj
+            .get("color")
+            .and_then(|x| x.as_str())
+            .unwrap_or("#000000")
+            .to_string(),
         opacity: obj.get("opacity").and_then(|x| x.as_f64()).unwrap_or(0.45) as f32,
     })
 }
 
 pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
     let mut lib = LayoutLibrary::default();
+
     if let Some(defs) = val.get("defaults").and_then(|v| v.as_object()) {
         for (k, v) in defs {
             if let Some(s) = v.as_str() {
@@ -416,12 +480,16 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
             }
         }
     }
+
     if let Some(by_eff) = val.get("byEffectType").and_then(|v| v.as_object()) {
         for (lookup_key, arr_val) in by_eff {
             let Some(arr) = arr_val.as_array() else { continue };
             let mut entries = Vec::new();
+
             for item in arr {
-                let Some(lv) = item.get("layout").filter(|x| x.is_object()) else { continue };
+                let Some(lv) = item.get("layout").filter(|x| x.is_object()) else {
+                    continue;
+                };
                 let layout_id = item
                     .get("layoutId")
                     .or_else(|| lv.get("layoutId"))
@@ -441,6 +509,7 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                     .max(80.0) as f32;
 
                 let mut backgrounds = Vec::new();
+
                 if let Some(bgs) = lv.get("backgrounds").and_then(|x| x.as_array()) {
                     for b in bgs {
                         backgrounds.push(LayoutBackground {
@@ -455,9 +524,11 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                         });
                     }
                 }
+
                 backgrounds.sort_by_key(|b| b.layer_index);
 
                 let mut controls = Vec::new();
+
                 if let Some(ctrls) = lv.get("controls").and_then(|x| x.as_array()) {
                     for c in ctrls {
                         let st = c.get("style");
@@ -530,16 +601,10 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                                 .and_then(|x| x.as_f64())
                                 .map(|f| f as f32),
                             knob_image: st.and_then(|s| s.get("knobImage")).and_then(parse_knob_image),
-                            toggle_image: st
-                                .and_then(|s| s.get("toggleImage"))
-                                .and_then(parse_toggle_image),
-                            slider_image: st
-                                .and_then(|s| s.get("sliderImage"))
-                                .and_then(parse_slider_image),
+                            toggle_image: st.and_then(|s| s.get("toggleImage")).and_then(parse_toggle_image),
+                            slider_image: st.and_then(|s| s.get("sliderImage")).and_then(parse_slider_image),
                             cast_shadow: st.and_then(|s| s.get("castShadow")).and_then(|x| x.as_bool()),
-                            control_shadow: st
-                                .and_then(|s| s.get("controlShadow"))
-                                .and_then(parse_control_shadow),
+                            control_shadow: st.and_then(|s| s.get("controlShadow")).and_then(parse_control_shadow),
                         };
                         controls.push(LayoutControl {
                             param_key: c.get("paramKey").and_then(|x| x.as_str()).unwrap_or("").to_string(),
@@ -551,26 +616,59 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                             control_type: c.get("type").and_then(|x| x.as_str()).unwrap_or("knob").to_string(),
                             resource_type: c.get("resourceType").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                             resource_index: c.get("resourceIndex").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
-                            x: c.get("position").and_then(|p| p.get("x")).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                            y: c.get("position").and_then(|p| p.get("y")).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                            width: c.get("size").and_then(|s| s.get("width")).and_then(|x| x.as_f64()).map(|f| f as f32),
-                            height: c.get("size").and_then(|s| s.get("height")).and_then(|x| x.as_f64()).map(|f| f as f32),
+                            x: c.get("position")
+                                .and_then(|p| p.get("x"))
+                                .and_then(|x| x.as_f64())
+                                .unwrap_or(0.0) as f32,
+                            y: c.get("position")
+                                .and_then(|p| p.get("y"))
+                                .and_then(|x| x.as_f64())
+                                .unwrap_or(0.0) as f32,
+                            width: c
+                                .get("size")
+                                .and_then(|s| s.get("width"))
+                                .and_then(|x| x.as_f64())
+                                .map(|f| f as f32),
+                            height: c
+                                .get("size")
+                                .and_then(|s| s.get("height"))
+                                .and_then(|x| x.as_f64())
+                                .map(|f| f as f32),
                             style,
-                            label_override: c.get("labelOverride").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            label_override: c
+                                .get("labelOverride")
+                                .and_then(|x| x.as_str())
+                                .unwrap_or("")
+                                .to_string(),
                         });
                     }
                 }
 
                 let mut overlays = Vec::new();
+
                 if let Some(ovs) = lv.get("overlays").and_then(|x| x.as_array()) {
                     for o in ovs {
                         let st = o.get("style");
                         overlays.push(LayoutOverlay {
                             id: o.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            x: o.get("position").and_then(|p| p.get("x")).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                            y: o.get("position").and_then(|p| p.get("y")).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                            width: o.get("size").and_then(|s| s.get("width")).and_then(|x| x.as_f64()).unwrap_or(40.0) as f32,
-                            height: o.get("size").and_then(|s| s.get("height")).and_then(|x| x.as_f64()).unwrap_or(40.0) as f32,
+                            x: o.get("position")
+                                .and_then(|p| p.get("x"))
+                                .and_then(|x| x.as_f64())
+                                .unwrap_or(0.0) as f32,
+                            y: o.get("position")
+                                .and_then(|p| p.get("y"))
+                                .and_then(|x| x.as_f64())
+                                .unwrap_or(0.0) as f32,
+                            width: o
+                                .get("size")
+                                .and_then(|s| s.get("width"))
+                                .and_then(|x| x.as_f64())
+                                .unwrap_or(40.0) as f32,
+                            height: o
+                                .get("size")
+                                .and_then(|s| s.get("height"))
+                                .and_then(|x| x.as_f64())
+                                .unwrap_or(40.0) as f32,
                             visibility_mode: st
                                 .and_then(|s| s.get("visibilityMode"))
                                 .and_then(|x| x.as_str())
@@ -617,17 +715,34 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                 }
 
                 let mut text_labels = Vec::new();
+
                 if let Some(lbls) = lv.get("textLabels").and_then(|x| x.as_array()) {
                     for tl in lbls {
                         text_labels.push(LayoutTextLabel {
                             id: tl.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                             text: tl.get("text").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            x: tl.get("position").and_then(|p| p.get("x")).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                            y: tl.get("position").and_then(|p| p.get("y")).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                            x: tl
+                                .get("position")
+                                .and_then(|p| p.get("x"))
+                                .and_then(|x| x.as_f64())
+                                .unwrap_or(0.0) as f32,
+                            y: tl
+                                .get("position")
+                                .and_then(|p| p.get("y"))
+                                .and_then(|x| x.as_f64())
+                                .unwrap_or(0.0) as f32,
                             font_size: tl.get("fontSize").and_then(|x| x.as_f64()).unwrap_or(14.0) as f32,
                             bold: tl.get("fontWeight").and_then(|x| x.as_str()) == Some("bold"),
-                            color: tl.get("color").and_then(|x| x.as_str()).unwrap_or("#ffffff").to_string(),
-                            align: tl.get("textAlign").and_then(|x| x.as_str()).unwrap_or("left").to_string(),
+                            color: tl
+                                .get("color")
+                                .and_then(|x| x.as_str())
+                                .unwrap_or("#ffffff")
+                                .to_string(),
+                            align: tl
+                                .get("textAlign")
+                                .and_then(|x| x.as_str())
+                                .unwrap_or("left")
+                                .to_string(),
                         });
                     }
                 }
@@ -641,7 +756,11 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                 });
                 let scaling = if let Some(sc) = lv.get("scaling") {
                     LayoutScaling {
-                        mode: sc.get("mode").and_then(|x| x.as_str()).unwrap_or("fit-width").to_string(),
+                        mode: sc
+                            .get("mode")
+                            .and_then(|x| x.as_str())
+                            .unwrap_or("fit-width")
+                            .to_string(),
                         min_scale: sc.get("minScale").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
                         max_scale: sc.get("maxScale").and_then(|x| x.as_f64()).unwrap_or(1.0) as f32,
                         align: sc.get("align").and_then(|x| x.as_str()).unwrap_or("center").to_string(),
@@ -662,7 +781,11 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                     effect_type: lv.get("effectType").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                     layout_id: layout_id.clone(),
                     blend_id: lv.get("blendId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    name: lv.get("name").and_then(|x| x.as_str()).unwrap_or(tr("common.customLayout")).to_string(),
+                    name: lv
+                        .get("name")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or(tr("common.customLayout"))
+                        .to_string(),
                     author: lv.get("author").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                     width,
                     height,
@@ -676,29 +799,54 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                         dc_off.and_then(|o| o.get("y")).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
                     ),
                     default_controls_scale: (
-                        dc_scale.and_then(|o| o.get("x")).and_then(|x| x.as_f64()).unwrap_or(1.0) as f32,
-                        dc_scale.and_then(|o| o.get("y")).and_then(|x| x.as_f64()).unwrap_or(1.0) as f32,
+                        dc_scale
+                            .and_then(|o| o.get("x"))
+                            .and_then(|x| x.as_f64())
+                            .unwrap_or(1.0) as f32,
+                        dc_scale
+                            .and_then(|o| o.get("y"))
+                            .and_then(|x| x.as_f64())
+                            .unwrap_or(1.0) as f32,
                     ),
                     default_controls_area: dc_area,
                     default_controls_main_only: lv
                         .get("defaultControlsMainOnly")
                         .and_then(|x| x.as_bool())
                         .unwrap_or(false),
-                    fit_default_controls: lv
-                        .get("fitDefaultControls")
-                        .and_then(|x| x.as_bool())
-                        .unwrap_or(false),
-                    container_theme: lv.get("containerTheme").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    control_label_color: lv.get("controlLabelColor").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    control_value_color: lv.get("controlValueColor").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    control_label_font_size: lv.get("controlLabelFontSize").and_then(|x| x.as_f64()).map(|f| f as f32),
-                    control_value_font_size: lv.get("controlValueFontSize").and_then(|x| x.as_f64()).map(|f| f as f32),
+                    fit_default_controls: lv.get("fitDefaultControls").and_then(|x| x.as_bool()).unwrap_or(false),
+                    container_theme: lv
+                        .get("containerTheme")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    control_label_color: lv
+                        .get("controlLabelColor")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    control_value_color: lv
+                        .get("controlValueColor")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    control_label_font_size: lv
+                        .get("controlLabelFontSize")
+                        .and_then(|x| x.as_f64())
+                        .map(|f| f as f32),
+                    control_value_font_size: lv
+                        .get("controlValueFontSize")
+                        .and_then(|x| x.as_f64())
+                        .map(|f| f as f32),
                     knob_image: lv.get("knobImage").and_then(parse_knob_image),
                     switch_image,
                     slider_image: lv.get("sliderImage").and_then(parse_slider_image),
                     control_shadow: lv.get("controlShadow").and_then(parse_control_shadow),
                     scaling,
-                    thumbnail_data_url: lv.get("thumbnailDataUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    thumbnail_data_url: lv
+                        .get("thumbnailDataUrl")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string(),
                     raw_json: lv.clone(),
                 };
 
@@ -710,11 +858,13 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                     layout,
                 });
             }
+
             if !entries.is_empty() {
                 lib.by_effect_type.insert(lookup_key.to_lowercase(), entries);
             }
         }
     }
+
     lib
 }
 
@@ -727,6 +877,7 @@ pub fn lookup_keys_for_node(node: &GraphNode) -> Vec<String> {
         .or_else(|| node.config.get("blendDefinitionId"))
         .map(|s| s.trim().to_lowercase())
         .unwrap_or_default();
+
     if !blend.is_empty() {
         vec![format!("{eff}::{blend}"), eff]
     } else {
@@ -735,11 +886,9 @@ pub fn lookup_keys_for_node(node: &GraphNode) -> Vec<String> {
 }
 
 /// Lists all available layout entries for `node` across its lookup keys (deduped by `layout_id`).
-pub fn available_layouts_for_node<'a>(
-    lib: &'a LayoutLibrary,
-    node: &GraphNode,
-) -> Vec<&'a LayoutLibraryEntry> {
+pub fn available_layouts_for_node<'a>(lib: &'a LayoutLibrary, node: &GraphNode) -> Vec<&'a LayoutLibraryEntry> {
     let mut out: Vec<&'a LayoutLibraryEntry> = Vec::new();
+
     for key in lookup_keys_for_node(node) {
         if let Some(entries) = lib.by_effect_type.get(&key) {
             for e in entries {
@@ -749,6 +898,7 @@ pub fn available_layouts_for_node<'a>(
             }
         }
     }
+
     out
 }
 
@@ -764,6 +914,7 @@ pub fn resolve_layout_for_node<'a>(
 ) -> Option<&'a LayoutLibraryEntry> {
     let keys = lookup_keys_for_node(node);
     let available = available_layouts_for_node(lib, node);
+
     if available.is_empty() {
         return None;
     }
@@ -773,19 +924,23 @@ pub fn resolve_layout_for_node<'a>(
         node.label.to_lowercase(),
         display_name.to_lowercase(),
     ];
+
     if let Some(i) = info {
         match_parts.push(i.name.to_lowercase());
     }
+
     if let Some(r) = node.resource_at(0) {
         match_parts.push(r.resource_id.to_lowercase());
         match_parts.push(r.file_path.to_lowercase());
     }
+
     let match_text = match_parts.join(" ");
 
     let find_entry = |lid: &str| -> Option<&'a LayoutLibraryEntry> {
         if lid == STANDARD_LAYOUT_ID || lid.is_empty() {
             return None;
         }
+
         available.iter().copied().find(|e| e.layout_id == lid)
     };
 
@@ -793,13 +948,12 @@ pub fn resolve_layout_for_node<'a>(
         // 1. Preset-scoped rule
         if !active_preset_id.is_empty() {
             if let Some(rule) = rules.iter().find(|r| {
-                r.lookup_key.eq_ignore_ascii_case(key)
-                    && r.scope == "preset"
-                    && r.preset_id == active_preset_id
+                r.lookup_key.eq_ignore_ascii_case(key) && r.scope == "preset" && r.preset_id == active_preset_id
             }) {
                 return find_entry(&rule.layout_id);
             }
         }
+
         // 2. Keyword-scoped rule (longest keyword wins)
         let kw_rule = rules
             .iter()
@@ -810,9 +964,11 @@ pub fn resolve_layout_for_node<'a>(
                     && match_text.contains(&r.keyword.trim().to_lowercase())
             })
             .max_by_key(|r| r.keyword.trim().len());
+
         if let Some(rule) = kw_rule {
             return find_entry(&rule.layout_id);
         }
+
         // 3. Effect-type scoped rule
         if let Some(rule) = rules
             .iter()
@@ -820,6 +976,7 @@ pub fn resolve_layout_for_node<'a>(
         {
             return find_entry(&rule.layout_id);
         }
+
         // 4. Library default
         if let Some(def_id) = lib.defaults.get(key) {
             if let Some(e) = find_entry(def_id) {
@@ -827,6 +984,7 @@ pub fn resolve_layout_for_node<'a>(
             }
         }
     }
+
     // 5. Fallback: entry marked isDefault
     available.iter().copied().find(|e| e.is_default)
 }
@@ -846,8 +1004,16 @@ pub fn compute_layout_scale(
         "fit" => (avail_w / dw).min(avail_h / dh),
         _ => avail_w / dw, // "fit-width"
     };
-    let min_s = if scaling.min_scale > 0.0 { scaling.min_scale } else { 0.25 };
-    let max_s = if scaling.max_scale > 0.0 { scaling.max_scale } else { 1.0 };
+    let min_s = if scaling.min_scale > 0.0 {
+        scaling.min_scale
+    } else {
+        0.25
+    };
+    let max_s = if scaling.max_scale > 0.0 {
+        scaling.max_scale
+    } else {
+        1.0
+    };
     let scale = raw.clamp(min_s, max_s.max(min_s));
     let centred = scaling.align != "left" && scaling.align != "start";
     (scale, centred)
@@ -877,12 +1043,18 @@ mod tests {
         assert_eq!(ki.end_angle, 150.0);
         assert!(ki.clip);
 
-        let (_, centred_start) = compute_layout_scale(500.0, 300.0, 800.0, 500.0, &LayoutScaling {
-            mode: "fit-width".into(),
-            min_scale: 0.5,
-            max_scale: 1.0,
-            align: "start".into(),
-        });
+        let (_, centred_start) = compute_layout_scale(
+            500.0,
+            300.0,
+            800.0,
+            500.0,
+            &LayoutScaling {
+                mode: "fit-width".into(),
+                min_scale: 0.5,
+                max_scale: 1.0,
+                align: "start".into(),
+            },
+        );
         assert!(!centred_start);
 
         let sh = parse_control_shadow(&json!({

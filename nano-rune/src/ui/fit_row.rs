@@ -59,7 +59,10 @@ pub fn fit_row(s: &AppState, key: &str, build: impl FnOnce() -> El) -> El {
     // The theme's fonts and the language change how wide the labels are.
     let need_key = format!("fit/{key}/{}/{}", s.client.theme, crate::i18n::language());
     let room_key = format!("fit/{key}/room");
-    let labels = labels_fit(s.dynamic_widths.get(&need_key).copied(), s.dynamic_widths.get(&room_key).copied());
+    let labels = labels_fit(
+        s.dynamic_widths.get(&need_key).copied(),
+        s.dynamic_widths.get(&room_key).copied(),
+    );
 
     let content = with_icons_only(!labels, build);
 
@@ -69,7 +72,11 @@ pub fn fit_row(s: &AppState, key: &str, build: impl FnOnce() -> El) -> El {
     } else {
         content.w_full().min_w(0.0).flex_wrap()
     };
-    row().w_full().min_w(0.0).on_layout_tx(measured(room_key)).child(content)
+    row()
+        .w_full()
+        .min_w(0.0)
+        .on_layout_tx(measured(room_key))
+        .child(content)
 }
 
 fn measured(key: String) -> impl Fn(&mut AppState, [f32; 4], &mut Tx) {

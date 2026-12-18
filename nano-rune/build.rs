@@ -19,7 +19,10 @@ struct Parser<'a> {
 
 impl<'a> Parser<'a> {
     fn new(s: &'a str) -> Self {
-        Self { bytes: s.as_bytes(), pos: 0 }
+        Self {
+            bytes: s.as_bytes(),
+            pos: 0,
+        }
     }
 
     fn skip_ws(&mut self) {
@@ -27,23 +30,30 @@ impl<'a> Parser<'a> {
             while self.pos < self.bytes.len() && self.bytes[self.pos].is_ascii_whitespace() {
                 self.pos += 1;
             }
+
             if self.pos + 1 < self.bytes.len() && self.bytes[self.pos] == b'/' && self.bytes[self.pos + 1] == b'/' {
                 self.pos += 2;
+
                 while self.pos < self.bytes.len() && self.bytes[self.pos] != b'\n' {
                     self.pos += 1;
                 }
+
                 continue;
             }
+
             if self.pos + 1 < self.bytes.len() && self.bytes[self.pos] == b'/' && self.bytes[self.pos + 1] == b'*' {
                 self.pos += 2;
+
                 while self.pos + 1 < self.bytes.len()
                     && !(self.bytes[self.pos] == b'*' && self.bytes[self.pos + 1] == b'/')
                 {
                     self.pos += 1;
                 }
+
                 self.pos = (self.pos + 2).min(self.bytes.len());
                 continue;
             }
+
             break;
         }
     }
@@ -51,38 +61,50 @@ impl<'a> Parser<'a> {
     fn parse_val(&mut self) -> Val {
         self.skip_ws();
         let b = self.bytes[self.pos];
+
         if b == b'{' {
             self.pos += 1;
             let mut items = Vec::new();
+
             loop {
                 self.skip_ws();
+
                 if self.pos >= self.bytes.len() {
                     break;
                 }
+
                 if self.bytes[self.pos] == b'}' {
                     self.pos += 1;
                     break;
                 }
+
                 items.push(self.parse_val());
                 self.skip_ws();
+
                 if self.pos < self.bytes.len() && self.bytes[self.pos] == b',' {
                     self.pos += 1;
                 }
             }
+
             return Val::List(items);
         }
+
         if b == b'"' {
             self.pos += 1;
             let mut s = String::new();
+
             while self.pos < self.bytes.len() {
                 let c = self.bytes[self.pos];
                 self.pos += 1;
+
                 if c == b'"' {
                     break;
                 }
+
                 if c == b'\\' && self.pos < self.bytes.len() {
                     let esc = self.bytes[self.pos];
                     self.pos += 1;
+
                     match esc {
                         b'n' => s.push('\n'),
                         b't' => s.push('\t'),
@@ -94,36 +116,47 @@ impl<'a> Parser<'a> {
                     s.push(c as char);
                 }
             }
+
             return Val::Str(s);
         }
+
         if b == b'&' {
             self.pos += 1;
             let ident = self.parse_ident_str();
             return Val::Ident(ident);
         }
+
         if b == b'-' || b.is_ascii_digit() {
             let start = self.pos;
+
             if self.bytes[self.pos] == b'-' {
                 self.pos += 1;
             }
+
             if self.pos + 1 < self.bytes.len()
                 && self.bytes[self.pos] == b'0'
                 && (self.bytes[self.pos + 1] == b'x' || self.bytes[self.pos + 1] == b'X')
             {
                 self.pos += 2;
                 let hex_start = self.pos;
+
                 while self.pos < self.bytes.len() && self.bytes[self.pos].is_ascii_hexdigit() {
                     self.pos += 1;
                 }
+
                 let hex = std::str::from_utf8(&self.bytes[hex_start..self.pos]).unwrap();
+
                 while self.pos < self.bytes.len()
                     && (self.bytes[self.pos] == b'u' || self.bytes[self.pos] == b'U' || self.bytes[self.pos] == b'l')
                 {
                     self.pos += 1;
                 }
+
                 return Val::Int(u64::from_str_radix(hex, 16).unwrap());
             }
+
             let mut is_float = false;
+
             while self.pos < self.bytes.len()
                 && (self.bytes[self.pos].is_ascii_digit()
                     || self.bytes[self.pos] == b'.'
@@ -136,23 +169,30 @@ impl<'a> Parser<'a> {
                 if self.bytes[self.pos] == b'.' || self.bytes[self.pos] == b'e' || self.bytes[self.pos] == b'E' {
                     is_float = true;
                 }
+
                 self.pos += 1;
             }
+
             let num_str = std::str::from_utf8(&self.bytes[start..self.pos]).unwrap();
+
             if self.pos < self.bytes.len() && (self.bytes[self.pos] == b'f' || self.bytes[self.pos] == b'F') {
                 is_float = true;
                 self.pos += 1;
             }
+
             if is_float {
                 return Val::Float(num_str.parse::<f64>().unwrap());
             }
+
             if num_str.starts_with('-') {
                 return Val::Float(num_str.parse::<f64>().unwrap());
             }
+
             return Val::Int(num_str.parse::<u64>().unwrap());
         }
 
         let ident = self.parse_ident_str();
+
         match ident.as_str() {
             "true" => Val::Bool(true),
             "false" => Val::Bool(false),
@@ -163,11 +203,13 @@ impl<'a> Parser<'a> {
     fn parse_ident_str(&mut self) -> String {
         self.skip_ws();
         let start = self.pos;
+
         while self.pos < self.bytes.len()
             && (self.bytes[self.pos].is_ascii_alphanumeric() || self.bytes[self.pos] == b'_')
         {
             self.pos += 1;
         }
+
         std::str::from_utf8(&self.bytes[start..self.pos]).unwrap().to_string()
     }
 }
@@ -229,10 +271,18 @@ fn emit_control_box(v: &Val) -> String {
     let l = as_list(v);
     format!(
         "ControlBox {{ fill_top: 0x{:08X}, fill_bottom: 0x{:08X}, border: {}, border_colour: 0x{:08X}, radius: {}, ring: {}, ring_colour: 0x{:08X}, drop_colour: 0x{:08X}, drop_y: {}, drop_blur: {}, highlight: 0x{:08X}, shade: 0x{:08X} }}",
-        as_u32(&l[0]), as_u32(&l[1]), fmt_f32(as_f32(&l[2])), as_u32(&l[3]),
-        fmt_f32(as_f32(&l[4])), fmt_f32(as_f32(&l[5])), as_u32(&l[6]),
-        as_u32(&l[7]), fmt_f32(as_f32(&l[8])), fmt_f32(as_f32(&l[9])),
-        as_u32(&l[10]), as_u32(&l[11])
+        as_u32(&l[0]),
+        as_u32(&l[1]),
+        fmt_f32(as_f32(&l[2])),
+        as_u32(&l[3]),
+        fmt_f32(as_f32(&l[4])),
+        fmt_f32(as_f32(&l[5])),
+        as_u32(&l[6]),
+        as_u32(&l[7]),
+        fmt_f32(as_f32(&l[8])),
+        fmt_f32(as_f32(&l[9])),
+        as_u32(&l[10]),
+        as_u32(&l[11])
     )
 }
 
@@ -240,7 +290,12 @@ fn emit_control_text(v: &Val) -> String {
     let l = as_list(v);
     format!(
         "ControlText {{ colour: 0x{:08X}, size: {}, weight: {}, tracking: {}, upper: {}, family: {:?} }}",
-        as_u32(&l[0]), fmt_f32(as_f32(&l[1])), as_i32(&l[2]), fmt_f32(as_f32(&l[3])), as_bool(&l[4]), as_str(&l[5])
+        as_u32(&l[0]),
+        fmt_f32(as_f32(&l[1])),
+        as_i32(&l[2]),
+        fmt_f32(as_f32(&l[3])),
+        as_bool(&l[4]),
+        as_str(&l[5])
     )
 }
 
@@ -248,9 +303,15 @@ fn emit_knob_pointer(v: &Val) -> String {
     let l = as_list(v);
     format!(
         "KnobPointer {{ top: {}, width: {}, height: {}, radius: {}, colour: 0x{:08X}, colour_below: 0x{:08X}, split: {}, glow: 0x{:08X}, glow_blur: {} }}",
-        fmt_f32(as_f32(&l[0])), fmt_f32(as_f32(&l[1])), fmt_f32(as_f32(&l[2])),
-        fmt_f32(as_f32(&l[3])), as_u32(&l[4]), as_u32(&l[5]),
-        fmt_f32(as_f32(&l[6])), as_u32(&l[7]), fmt_f32(as_f32(&l[8]))
+        fmt_f32(as_f32(&l[0])),
+        fmt_f32(as_f32(&l[1])),
+        fmt_f32(as_f32(&l[2])),
+        fmt_f32(as_f32(&l[3])),
+        as_u32(&l[4]),
+        as_u32(&l[5]),
+        fmt_f32(as_f32(&l[6])),
+        as_u32(&l[7]),
+        fmt_f32(as_f32(&l[8]))
     )
 }
 
@@ -258,7 +319,10 @@ fn emit_knob_tick(v: &Val) -> String {
     let l = as_list(v);
     format!(
         "KnobTick {{ colour: 0x{:08X}, width: {}, height: {}, bottom: {} }}",
-        as_u32(&l[0]), fmt_f32(as_f32(&l[1])), fmt_f32(as_f32(&l[2])), fmt_f32(as_f32(&l[3]))
+        as_u32(&l[0]),
+        fmt_f32(as_f32(&l[1])),
+        fmt_f32(as_f32(&l[2])),
+        fmt_f32(as_f32(&l[3]))
     )
 }
 
@@ -266,10 +330,17 @@ fn emit_knob_skin(v: &Val) -> String {
     let l = as_list(v);
     format!(
         "KnobSkin {{ size: {}, inset: {}, face: {}, image: {:?}, radial_x: {}, radial_y: {}, radial_inner: 0x{:08X}, radial_outer: 0x{:08X}, radial_end: {}, pointer: {}, tick: {} }}",
-        fmt_f32(as_f32(&l[0])), fmt_f32(as_f32(&l[1])), emit_control_box(&l[2]),
-        as_str(&l[3]), fmt_f32(as_f32(&l[4])), fmt_f32(as_f32(&l[5])),
-        as_u32(&l[6]), as_u32(&l[7]), fmt_f32(as_f32(&l[8])),
-        emit_knob_pointer(&l[9]), emit_knob_tick(&l[10])
+        fmt_f32(as_f32(&l[0])),
+        fmt_f32(as_f32(&l[1])),
+        emit_control_box(&l[2]),
+        as_str(&l[3]),
+        fmt_f32(as_f32(&l[4])),
+        fmt_f32(as_f32(&l[5])),
+        as_u32(&l[6]),
+        as_u32(&l[7]),
+        fmt_f32(as_f32(&l[8])),
+        emit_knob_pointer(&l[9]),
+        emit_knob_tick(&l[10])
     )
 }
 
@@ -277,8 +348,12 @@ fn emit_switch_skin(v: &Val) -> String {
     let l = as_list(v);
     format!(
         "SwitchSkin {{ width: {}, height: {}, slot: {}, thumb: {}, thumb_size: {}, thumb_inset: {} }}",
-        fmt_f32(as_f32(&l[0])), fmt_f32(as_f32(&l[1])), emit_control_box(&l[2]),
-        emit_control_box(&l[3]), fmt_f32(as_f32(&l[4])), fmt_f32(as_f32(&l[5]))
+        fmt_f32(as_f32(&l[0])),
+        fmt_f32(as_f32(&l[1])),
+        emit_control_box(&l[2]),
+        emit_control_box(&l[3]),
+        fmt_f32(as_f32(&l[4])),
+        fmt_f32(as_f32(&l[5]))
     )
 }
 
@@ -286,8 +361,11 @@ fn emit_tab_skin(v: &Val) -> String {
     let l = as_list(v);
     format!(
         "TabSkin {{ text: {}, active: {}, line: 0x{:08X}, line_width: {}, rule: 0x{:08X} }}",
-        emit_control_text(&l[0]), emit_control_text(&l[1]), as_u32(&l[2]),
-        fmt_f32(as_f32(&l[3])), as_u32(&l[4])
+        emit_control_text(&l[0]),
+        emit_control_text(&l[1]),
+        as_u32(&l[2]),
+        fmt_f32(as_f32(&l[3])),
+        as_u32(&l[4])
     )
 }
 
@@ -295,9 +373,15 @@ fn emit_key_skin(v: &Val) -> String {
     let l = as_list(v);
     format!(
         "KeySkin {{ drawn: {}, box_: {}, wall: {}, wall_top: 0x{:08X}, wall_bottom: 0x{:08X}, wall_edge: {}, wall_edge_colour: 0x{:08X}, press: {}, ink: 0x{:08X} }}",
-        as_bool(&l[0]), emit_control_box(&l[1]), fmt_f32(as_f32(&l[2])),
-        as_u32(&l[3]), as_u32(&l[4]), fmt_f32(as_f32(&l[5])),
-        as_u32(&l[6]), fmt_f32(as_f32(&l[7])), as_u32(&l[8])
+        as_bool(&l[0]),
+        emit_control_box(&l[1]),
+        fmt_f32(as_f32(&l[2])),
+        as_u32(&l[3]),
+        as_u32(&l[4]),
+        fmt_f32(as_f32(&l[5])),
+        as_u32(&l[6]),
+        fmt_f32(as_f32(&l[7])),
+        as_u32(&l[8])
     )
 }
 
@@ -305,8 +389,11 @@ fn emit_node_skin(v: &Val) -> String {
     let l = as_list(v);
     format!(
         "NodeSkin {{ face: {}, name: {}, detail: 0x{:08X}, icon: {}, fixed_border: {} }}",
-        emit_key_skin(&l[0]), emit_control_text(&l[1]), as_u32(&l[2]),
-        emit_control_box(&l[3]), as_bool(&l[4])
+        emit_key_skin(&l[0]),
+        emit_control_text(&l[1]),
+        as_u32(&l[2]),
+        emit_control_box(&l[3]),
+        as_bool(&l[4])
     )
 }
 
@@ -314,8 +401,12 @@ fn emit_display_skin(v: &Val) -> String {
     let l = as_list(v);
     format!(
         "DisplaySkin {{ face: {}, text: {}, glow: 0x{:08X}, glow_x: {}, glow_y: {}, glow_blur: {} }}",
-        emit_key_skin(&l[0]), emit_control_text(&l[1]), as_u32(&l[2]),
-        fmt_f32(as_f32(&l[3])), fmt_f32(as_f32(&l[4])), fmt_f32(as_f32(&l[5]))
+        emit_key_skin(&l[0]),
+        emit_control_text(&l[1]),
+        as_u32(&l[2]),
+        fmt_f32(as_f32(&l[3])),
+        fmt_f32(as_f32(&l[4])),
+        fmt_f32(as_f32(&l[5]))
     )
 }
 
@@ -336,28 +427,40 @@ fn emit_backdrop_layer(v: &Val) -> String {
     let stop_count = as_i32(&l[15]) as usize;
     let raw_stops = as_list(&l[16]);
     let mut stops_out = Vec::new();
+
     for i in 0..4 {
         if i < raw_stops.len() {
             let s = as_list(&raw_stops[i]);
             stops_out.push(format!(
                 "BackdropStop {{ colour: 0x{:08X}, at: {}, px: {} }}",
-                as_u32(&s[0]), fmt_f32(as_f32(&s[1])), as_bool(&s[2])
+                as_u32(&s[0]),
+                fmt_f32(as_f32(&s[1])),
+                as_bool(&s[2])
             ));
         } else {
             stops_out.push("BackdropStop { colour: 0, at: 0.0, px: false }".to_string());
         }
     }
+
     format!(
         "BackdropLayer {{ kind: {}, image: {:?}, place_x: {}, offset_x: {}, place_y: {}, offset_y: {}, size_mode: {}, width: {}, width_unit: {}, height: {}, height_unit: {}, repeat_x: {}, repeat_y: {}, angle: {}, repeating: {}, stop_count: {}, stops: [{}] }}",
-        as_i32(&l[0]), as_str(&l[1]),
-        fmt_f32(as_f32(&l[2])), fmt_f32(as_f32(&l[3])),
-        fmt_f32(as_f32(&l[4])), fmt_f32(as_f32(&l[5])),
+        as_i32(&l[0]),
+        as_str(&l[1]),
+        fmt_f32(as_f32(&l[2])),
+        fmt_f32(as_f32(&l[3])),
+        fmt_f32(as_f32(&l[4])),
+        fmt_f32(as_f32(&l[5])),
         as_i32(&l[6]),
-        fmt_f32(as_f32(&l[7])), as_i32(&l[8]),
-        fmt_f32(as_f32(&l[9])), as_i32(&l[10]),
-        as_bool(&l[11]), as_bool(&l[12]),
-        fmt_f32(as_f32(&l[13])), as_bool(&l[14]),
-        stop_count, stops_out.join(", ")
+        fmt_f32(as_f32(&l[7])),
+        as_i32(&l[8]),
+        fmt_f32(as_f32(&l[9])),
+        as_i32(&l[10]),
+        as_bool(&l[11]),
+        as_bool(&l[12]),
+        fmt_f32(as_f32(&l[13])),
+        as_bool(&l[14]),
+        stop_count,
+        stops_out.join(", ")
     )
 }
 
@@ -388,33 +491,89 @@ fn main() {
 
     // 1. Parse ThemeTokens struct fields in order
     let token_field_names = [
-        "accent", "accent_hover", "accent_dark", "success", "info", "error", "warning",
-        "bg_primary", "bg_secondary", "bg_tertiary", "bg_surface", "bg_elevated", "bg_panel",
-        "bg_card", "bg_input", "bg_header", "bg_footer",
-        "text_primary", "text_secondary", "text_tertiary", "text_muted", "text_on_dark",
-        "border_light", "border_medium", "border_strong",
-        "control_bg", "control_knob_bg", "control_border", "control_indicator",
-        "knob_ring_start", "knob_ring_end", "knob_ring_track", "toggle_bg",
-        "eq_curve_grid", "eq_curve_response", "eq_curve_handle_stroke",
-        "eq_curve_spectrum_fill_top", "eq_curve_spectrum_fill_bottom", "eq_curve_spectrum_line",
-        "eq_curve_tooltip_bg", "eq_curve_tooltip_text",
-        "overlay_light", "modal_bg", "modal_bg_raised", "modal_border", "modal_border_medium",
-        "modal_text", "modal_text_secondary", "modal_text_muted", "window_border",
-        "button_bg", "button_border", "effect_shell_title_ink", "effect_shell_value_ink",
-        "preset_favorite", "preset_unsaved_ink", "preset_unsaved_border",
-        "sg_surface", "sg_fret", "sg_nut", "sg_capo", "sg_open_slot",
-        "sg_dot_fill", "sg_dot_edge", "sg_dot_text", "sg_dim_fill", "sg_dim_text",
-        "sg_box_line", "sg_box_dot", "sg_box_text",
+        "accent",
+        "accent_hover",
+        "accent_dark",
+        "success",
+        "info",
+        "error",
+        "warning",
+        "bg_primary",
+        "bg_secondary",
+        "bg_tertiary",
+        "bg_surface",
+        "bg_elevated",
+        "bg_panel",
+        "bg_card",
+        "bg_input",
+        "bg_header",
+        "bg_footer",
+        "text_primary",
+        "text_secondary",
+        "text_tertiary",
+        "text_muted",
+        "text_on_dark",
+        "border_light",
+        "border_medium",
+        "border_strong",
+        "control_bg",
+        "control_knob_bg",
+        "control_border",
+        "control_indicator",
+        "knob_ring_start",
+        "knob_ring_end",
+        "knob_ring_track",
+        "toggle_bg",
+        "eq_curve_grid",
+        "eq_curve_response",
+        "eq_curve_handle_stroke",
+        "eq_curve_spectrum_fill_top",
+        "eq_curve_spectrum_fill_bottom",
+        "eq_curve_spectrum_line",
+        "eq_curve_tooltip_bg",
+        "eq_curve_tooltip_text",
+        "overlay_light",
+        "modal_bg",
+        "modal_bg_raised",
+        "modal_border",
+        "modal_border_medium",
+        "modal_text",
+        "modal_text_secondary",
+        "modal_text_muted",
+        "window_border",
+        "button_bg",
+        "button_border",
+        "effect_shell_title_ink",
+        "effect_shell_value_ink",
+        "preset_favorite",
+        "preset_unsaved_ink",
+        "preset_unsaved_border",
+        "sg_surface",
+        "sg_fret",
+        "sg_nut",
+        "sg_capo",
+        "sg_open_slot",
+        "sg_dot_fill",
+        "sg_dot_edge",
+        "sg_dot_text",
+        "sg_dim_fill",
+        "sg_dim_text",
+        "sg_box_line",
+        "sg_box_dot",
+        "sg_box_text",
     ];
 
     out.push_str("#[derive(Clone, Copy, Debug)]\npub struct ThemeTokens {\n");
+
     for f in &token_field_names {
         out.push_str(&format!("    pub {f}: u32,\n"));
     }
+
     out.push_str("}\n\n");
 
     // Parse all `inline constexpr ThemeTokens k...{ ... };`
     let mut search_pos = 0;
+
     while let Some(rel) = tokens_src[search_pos..].find("inline constexpr ThemeTokens ") {
         let start = search_pos + rel + "inline constexpr ThemeTokens ".len();
         let rest = &tokens_src[start..];
@@ -423,11 +582,20 @@ fn main() {
         let mut p = Parser::new(&rest[brace..]);
         let val = p.parse_val();
         let vals = as_list(&val);
-        assert_eq!(vals.len(), token_field_names.len(), "ThemeTokens {name} field count mismatch");
-        out.push_str(&format!("pub const TOKENS_{}: ThemeTokens = ThemeTokens {{\n", name.to_ascii_uppercase()));
+        assert_eq!(
+            vals.len(),
+            token_field_names.len(),
+            "ThemeTokens {name} field count mismatch"
+        );
+        out.push_str(&format!(
+            "pub const TOKENS_{}: ThemeTokens = ThemeTokens {{\n",
+            name.to_ascii_uppercase()
+        ));
+
         for (fname, fval) in token_field_names.iter().zip(vals.iter()) {
             out.push_str(&format!("    {fname}: 0x{:08X},\n", as_u32(fval)));
         }
+
         out.push_str("};\n\n");
         search_pos = start + brace + p.pos;
     }
@@ -436,6 +604,7 @@ fn main() {
     let themes_val = parse_named_brace(&tokens_src, "inline constexpr ThemeInfo kThemes[] =");
     out.push_str("#[derive(Clone, Copy, Debug)]\npub struct ThemeInfo {\n    pub id: &'static str,\n    pub label: &'static str,\n    pub dark: bool,\n    pub tokens: &'static ThemeTokens,\n    pub ui_font: &'static str,\n    pub title_font: &'static str,\n}\n\n");
     out.push_str("pub const THEMES: &[ThemeInfo] = &[\n");
+
     for entry in as_list(&themes_val) {
         let l = as_list(entry);
         let id = as_str(&l[0]);
@@ -448,10 +617,12 @@ fn main() {
             "    ThemeInfo {{ id: {id:?}, label: {label:?}, dark: {dark}, tokens: &TOKENS_{tok_ident}, ui_font: {ui_font:?}, title_font: {title_font:?} }},\n"
         ));
     }
+
     out.push_str("];\n\n");
 
     // 2. Emit ControlSkin structs
-    out.push_str(r#"
+    out.push_str(
+        r#"
 #[derive(Clone, Copy, Debug)]
 pub struct ControlBox {
     pub fill_top: u32,
@@ -671,10 +842,12 @@ pub struct ControlSkin {
     pub tempo: DisplaySkin,
     pub backdrops: Backdrops,
 }
-"#);
+"#,
+    );
 
     // Parse all `inline constexpr BackdropLayer kBackdrop_...[] = { ... };`
     let mut bpos = 0;
+
     while let Some(rel) = controls_src[bpos..].find("inline constexpr BackdropLayer ") {
         let start = bpos + rel + "inline constexpr BackdropLayer ".len();
         let rest = &controls_src[start..];
@@ -685,12 +858,18 @@ pub struct ControlSkin {
         let mut p = Parser::new(&rest[brace..]);
         let val = p.parse_val();
         let layers = as_list(&val);
-        out.push_str(&format!("pub const {}: [BackdropLayer; {}] = [\n", name.to_ascii_uppercase(), layers.len()));
+        out.push_str(&format!(
+            "pub const {}: [BackdropLayer; {}] = [\n",
+            name.to_ascii_uppercase(),
+            layers.len()
+        ));
+
         for layer in layers {
             out.push_str("    ");
             out.push_str(&emit_backdrop_layer(layer));
             out.push_str(",\n");
         }
+
         out.push_str("];\n");
         bpos = start + brace + p.pos;
     }
@@ -698,6 +877,7 @@ pub struct ControlSkin {
     // Parse `kControlSkins[]`
     let skins_val = parse_named_brace(&controls_src, "inline constexpr ControlSkin kControlSkins[] =");
     out.push_str("\npub const CONTROL_SKINS: &[ControlSkin] = &[\n");
+
     for skin in as_list(&skins_val) {
         let l = as_list(skin);
         let keys = as_list(&l[25]);
@@ -741,6 +921,7 @@ pub struct ControlSkin {
             emit_backdrop_ref(&bd[16]), emit_backdrop_ref(&bd[17]), emit_backdrop_ref(&bd[18]), emit_backdrop_ref(&bd[19]),
         ));
     }
+
     out.push_str("];\n");
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
@@ -754,16 +935,20 @@ pub struct ControlSkin {
 /// is then null, and only code that reaches one of them fails. Newer deployment targets are untouched.
 fn weak_link_for_old_ios() {
     println!("cargo:rerun-if-env-changed=IPHONEOS_DEPLOYMENT_TARGET");
+
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("ios") {
         return;
     }
+
     let major = env::var("IPHONEOS_DEPLOYMENT_TARGET")
         .ok()
         .and_then(|v| v.split('.').next().and_then(|m| m.parse::<u32>().ok()))
         .unwrap_or(u32::MAX);
+
     if major >= 13 {
         return;
     }
+
     for framework in [
         "UIKit",
         "QuartzCore",

@@ -27,22 +27,29 @@ fn take_number(text: &[u8]) -> (&[u8], &[u8]) {
 
 pub fn compare_names(left: &str, right: &str) -> Ordering {
     let (mut a, mut b) = (trimmed(left), trimmed(right));
+
     while let (Some(&ca), Some(&cb)) = (a.first(), b.first()) {
         if ca.is_ascii_digit() && cb.is_ascii_digit() {
             let (number_a, rest_a) = take_number(a);
             let (number_b, rest_b) = take_number(b);
             let order = number_a.len().cmp(&number_b.len()).then_with(|| number_a.cmp(number_b));
+
             if order != Ordering::Equal {
                 return order;
             }
+
             (a, b) = (rest_a, rest_b);
             continue;
         }
+
         let order = ca.to_ascii_lowercase().cmp(&cb.to_ascii_lowercase());
+
         if order != Ordering::Equal {
             return order;
         }
+
         (a, b) = (&a[1..], &b[1..]);
     }
+
     a.len().cmp(&b.len())
 }

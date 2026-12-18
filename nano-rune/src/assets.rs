@@ -72,12 +72,14 @@ impl Default for EffectPresentation {
 
 fn parse_hex_color(s: &str) -> Option<Color> {
     let s = s.trim();
+
     if let Some(hex) = s.strip_prefix('#') {
         if hex.len() == 6 {
             let rgb = u32::from_str_radix(hex, 16).ok()?;
             return Some(argb(0xFF00_0000 | rgb));
         }
     }
+
     None
 }
 
@@ -90,15 +92,19 @@ impl EffectPresentation {
             return Self::default();
         };
         let mut p = Self::default();
+
         if let Some(s) = val.get("defaultIcon").and_then(|v| v.as_str()) {
             p.default_icon = s.to_string();
         }
+
         if let Some(s) = val.get("defaultNodeClass").and_then(|v| v.as_str()) {
             p.default_node_class = s.to_string();
         }
+
         if let Some(s) = val.get("defaultBlendCategory").and_then(|v| v.as_str()) {
             p.default_blend_category = s.to_lowercase();
         }
+
         if let Some(arr) = val.get("categoryOrder").and_then(|v| v.as_array()) {
             for item in arr {
                 if let Some(s) = item.as_str() {
@@ -106,6 +112,7 @@ impl EffectPresentation {
                 }
             }
         }
+
         if let Some(obj) = val.get("nodeCategoryAliases").and_then(|v| v.as_object()) {
             for (k, v) in obj {
                 if let Some(s) = v.as_str() {
@@ -113,6 +120,7 @@ impl EffectPresentation {
                 }
             }
         }
+
         if let Some(obj) = val.get("blendCategories").and_then(|v| v.as_object()) {
             for (k, v) in obj {
                 if let Some(s) = v.as_str() {
@@ -120,6 +128,7 @@ impl EffectPresentation {
                 }
             }
         }
+
         if let Some(obj) = val.get("nodeClasses").and_then(|v| v.as_object()) {
             for (k, v) in obj {
                 if let Some(s) = v.as_str() {
@@ -127,6 +136,7 @@ impl EffectPresentation {
                 }
             }
         }
+
         if let Some(obj) = val.get("categories").and_then(|v| v.as_object()) {
             for (id, c) in obj {
                 let name = c.get("name").and_then(|v| v.as_str()).unwrap_or(id).to_string();
@@ -153,6 +163,7 @@ impl EffectPresentation {
                 );
             }
         }
+
         if let Some(obj) = val.get("effects").and_then(|v| v.as_object()) {
             for (guid, e) in obj {
                 let icon = e.get("icon").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -161,18 +172,17 @@ impl EffectPresentation {
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
                     .to_string();
-                p.effects_by_guid.insert(guid.to_lowercase(), EffectEntry { icon, equipment_image });
+                p.effects_by_guid
+                    .insert(guid.to_lowercase(), EffectEntry { icon, equipment_image });
             }
         }
+
         p
     }
 
     pub fn alias_category(&self, cat: &str) -> String {
         let lower = cat.to_lowercase();
-        self.node_category_aliases
-            .get(&lower)
-            .cloned()
-            .unwrap_or(lower)
+        self.node_category_aliases.get(&lower).cloned().unwrap_or(lower)
     }
 
     pub fn blend_category(&self, cat: &str) -> String {
@@ -205,12 +215,15 @@ impl EffectPresentation {
                 return e.icon.clone();
             }
         }
+
         let aliased = self.alias_category(category);
+
         if let Some(c) = self.categories.get(&aliased) {
             if !c.icon.is_empty() {
                 return c.icon.clone();
             }
         }
+
         self.default_icon.clone()
     }
 
@@ -220,12 +233,15 @@ impl EffectPresentation {
                 return Some(e.equipment_image.clone());
             }
         }
+
         let aliased = self.alias_category(category);
+
         if let Some(c) = self.categories.get(&aliased) {
             if !c.equipment_image.is_empty() {
                 return Some(c.equipment_image.clone());
             }
         }
+
         None
     }
 }
@@ -234,27 +250,35 @@ impl EffectPresentation {
 pub fn resolve_ui_asset_root() -> PathBuf {
     if let Ok(env_root) = std::env::var("SOUNDSHED_RUNE_ASSETS") {
         let p = PathBuf::from(env_root);
+
         if p.join("data/effect-presentation.json").exists() {
             return p;
         }
     }
+
     // An app bundle (nano-rune/ios/build.sh) carries the UI's files in `ui/` beside the executable.
-    if let Some(bundled) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join("ui"))) {
+    if let Some(bundled) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join("ui")))
+    {
         if bundled.join("data/effect-presentation.json").exists() {
             return bundled;
         }
     }
+
     let candidates = [
         PathBuf::from("core/ui"),
         PathBuf::from("../core/ui"),
         PathBuf::from("../../core/ui"),
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/ui"),
     ];
+
     for c in candidates {
         if c.join("data/effect-presentation.json").exists() {
             return c.canonicalize().unwrap_or(c);
         }
     }
+
     PathBuf::from("core/ui")
 }
 
@@ -308,12 +332,15 @@ impl Assets {
         if rel.is_empty() {
             return None;
         }
+
         let bucket = (size_pt * scale).round() as u32;
         let key = format!("{rel}@{bucket}");
         let mut map = self.images.borrow_mut();
+
         if let Some(entry) = map.get(&key) {
             return entry.as_ref().map(|img| img.pixels().clone());
         }
+
         let path = self.root.join(rel);
         let loaded = if path.exists() {
             let img = self.cache.file_scaled(&path, size_pt, scale);
@@ -336,12 +363,15 @@ impl Assets {
         if abs_path.is_empty() {
             return None;
         }
+
         let bucket = max_pt.round() as u32;
         let key = format!("abs:{abs_path}@{bucket}");
         let mut map = self.images.borrow_mut();
+
         if let Some(entry) = map.get(&key) {
             return entry.as_ref().map(|img| img.pixels().clone());
         }
+
         let path = Path::new(abs_path);
         let loaded = if path.exists() {
             let img = self.cache.file_scaled(path, max_pt, 1.5);
@@ -367,13 +397,16 @@ impl Assets {
         if rel.is_empty() || !crate::protocol_ext::is_valid_ui_background_url(rel) {
             return None;
         }
+
         if let Some(abs) = proto.resolve_layout_image(rel) {
             if let Some(px) = self.image_abs_sized(&abs, max_pt) {
                 return Some(px);
             }
         }
+
         if !data_folder.is_empty() {
             let base = Path::new(data_folder);
+
             for candidate in [base.join("data").join("v1").join(rel), base.join(rel)] {
                 if candidate.exists() {
                     if let Some(s) = candidate.to_str() {
@@ -384,6 +417,7 @@ impl Assets {
                 }
             }
         }
+
         self.image_sized(rel, max_pt, 1.5)
     }
 
@@ -392,16 +426,21 @@ impl Assets {
         if cache_key.is_empty() || data_url.is_empty() {
             return None;
         }
+
         let key = format!("data:{cache_key}");
         let mut map = self.images.borrow_mut();
+
         if let Some(entry) = map.get(&key) {
             return entry.as_ref().map(|img| img.pixels().clone());
         }
+
         let loaded = data_url.split_once(";base64,").and_then(|(_, b64)| {
             let bytes = decode_base64_inline(b64);
+
             if bytes.is_empty() {
                 return None;
             }
+
             let img = self.cache.load_scaled(Arc::<[u8]>::from(bytes), max_pt, 1.5);
             Some(img)
         });
@@ -414,25 +453,31 @@ impl Assets {
     /// via the engine HTTP bridge (drained in `AppState::poll_engine`).
     pub fn remote_image(&self, url: &str, max_pt: f32) -> Option<Pixels> {
         let url = url.trim();
+
         if !(url.starts_with("https://") || url.starts_with("http://")) {
             return None;
         }
+
         if let Some(entry) = self.remote_images.borrow().get(url) {
             return entry.as_ref().map(|img| img.pixels().clone());
         }
+
         let target_pt = max_pt.clamp(128.0, 768.0);
         {
             let mut mp = self.remote_max_pt.borrow_mut();
             let cur = mp.entry(url.to_string()).or_insert(target_pt);
+
             if target_pt > *cur {
                 *cur = target_pt;
             }
         }
         let mut inflight = self.remote_in_flight.borrow_mut();
+
         if !inflight.contains(url) {
             inflight.insert(url.to_string());
             self.remote_pending.borrow_mut().push(url.to_string());
         }
+
         None
     }
 
@@ -456,6 +501,7 @@ impl Assets {
             if b.is_empty() {
                 return None;
             }
+
             let img = self.cache.load_scaled(Arc::<[u8]>::from(b), max_pt, 1.5);
             Some(img)
         });
@@ -468,10 +514,13 @@ impl Assets {
         if name.is_empty() {
             return None;
         }
+
         let mut map = self.icons.borrow_mut();
+
         if let Some(entry) = map.get(name) {
             return entry.as_ref().map(|img| img.pixels().clone());
         }
+
         let ui_path = self.root.join("images/icons/ui").join(format!("{name}.svg"));
         let raw_svg = std::fs::read_to_string(&ui_path)
             .ok()
@@ -492,10 +541,12 @@ impl Assets {
 /// so Rune's `.pixels_tint(color)` multiplies it cleanly to any ink color.
 fn prepare_tintable_svg(svg: &str) -> String {
     let mut s = svg.replace("currentColor", "#ffffff");
+
     // Ensure xmlns is present for usvg
     if !s.contains("xmlns=") {
         s = s.replacen("<svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"", 1);
     }
+
     // Replace pure black strokes/fills in icon SVGs that don't use currentColor
     s = s
         .replace("stroke=\"#000\"", "stroke=\"#ffffff\"")
@@ -504,10 +555,12 @@ fn prepare_tintable_svg(svg: &str) -> String {
         .replace("fill=\"#000\"", "fill=\"#ffffff\"")
         .replace("fill=\"#000000\"", "fill=\"#ffffff\"")
         .replace("fill=\"black\"", "fill=\"#ffffff\"");
+
     // If an icon has neither fill nor stroke on <svg>, add fill="#ffffff" if no explicit stroke
     if !s.contains("stroke=") && !s.contains("fill=") {
         s = s.replacen("<svg ", "<svg fill=\"#ffffff\" ", 1);
     }
+
     s
 }
 
@@ -515,6 +568,7 @@ fn decode_base64_inline(s: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity((s.len() * 3) / 4);
     let mut buf: u32 = 0;
     let mut bits: u8 = 0;
+
     for b in s.bytes() {
         let v = match b {
             b'A'..=b'Z' => b - b'A',
@@ -527,11 +581,13 @@ fn decode_base64_inline(s: &str) -> Vec<u8> {
         };
         buf = (buf << 6) | (v as u32);
         bits += 6;
+
         if bits >= 8 {
             bits -= 8;
             out.push(((buf >> bits) & 0xFF) as u8);
         }
     }
+
     out
 }
 
@@ -546,28 +602,36 @@ mod tests {
         assert!(ui_icons_dir.is_dir(), "expected {:?}", ui_icons_dir);
         let src_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/ui");
         let mut missing = Vec::new();
+
         for entry in std::fs::read_dir(&src_dir).expect("read src/ui").flatten() {
             let p = entry.path();
+
             if p.extension().and_then(|e| e.to_str()) != Some("rs") {
                 continue;
             }
+
             let content = std::fs::read_to_string(&p).unwrap_or_default();
             let mut rest = content.as_str();
+
             while let Some(idx) = rest.find("\"ui-") {
                 let after = &rest[idx + 1..];
+
                 if let Some(end) = after.find('"') {
                     let name = &after[..end];
+
                     if !name.ends_with('-') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
                         if !ui_icons_dir.join(format!("{name}.svg")).exists() {
                             missing.push(format!("{} (in {:?})", name, p.file_name().unwrap()));
                         }
                     }
+
                     rest = &after[end + 1..];
                 } else {
                     break;
                 }
             }
         }
+
         missing.sort();
         missing.dedup();
         assert!(missing.is_empty(), "Missing shared UI SVGs: {:?}", missing);

@@ -62,32 +62,45 @@ fn class_layout(class: usize) -> Layout {
 unsafe impl GlobalAlloc for SmallAlloc {
     #[inline]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let Some(class) = class(&layout) else { return unsafe { System.alloc(layout) } };
+        let Some(class) = class(&layout) else {
+            return unsafe { System.alloc(layout) };
+        };
         let cached = CACHE.with(|c| {
             if !c.on.get() {
                 return null_mut();
             }
+
             // SAFETY: only this thread reaches its cache, and nothing here allocates.
             let head = unsafe { &mut (&mut *c.free.get())[class] };
             let block = *head;
+
             if !block.is_null() {
                 // SAFETY: a block on the list is free and starts with its link.
                 *head = unsafe { (*block).next };
                 c.bytes.set(c.bytes.get() - (class + 1) * STEP);
             }
+
             block
         });
-        if cached.is_null() { unsafe { System.alloc(class_layout(class)) } } else { cached.cast() }
+
+        if cached.is_null() {
+            unsafe { System.alloc(class_layout(class)) }
+        } else {
+            cached.cast()
+        }
     }
 
     #[inline]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        let Some(class) = class(&layout) else { return unsafe { System.dealloc(ptr, layout) } };
+        let Some(class) = class(&layout) else {
+            return unsafe { System.dealloc(ptr, layout) };
+        };
         let size = (class + 1) * STEP;
         let kept = CACHE.with(|c| {
             if !c.on.get() || c.bytes.get() + size > MOST_BYTES {
                 return false;
             }
+
             let block = ptr.cast::<Free>();
             // SAFETY: as in `alloc`; the caller gave the block up, and it holds at least 16 bytes.
             unsafe {
@@ -98,6 +111,7 @@ unsafe impl GlobalAlloc for SmallAlloc {
             c.bytes.set(c.bytes.get() + size);
             true
         });
+
         if !kept {
             unsafe { System.dealloc(ptr, class_layout(class)) }
         }
@@ -108,10 +122,13 @@ unsafe impl GlobalAlloc for SmallAlloc {
         if class(&layout).is_none() {
             return unsafe { System.alloc_zeroed(layout) };
         }
+
         let ptr = unsafe { self.alloc(layout) };
+
         if !ptr.is_null() {
             unsafe { ptr.write_bytes(0, layout.size()) };
         }
+
         ptr
     }
 
@@ -119,15 +136,18 @@ unsafe impl GlobalAlloc for SmallAlloc {
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         // SAFETY: the caller keeps `new_size` valid for this alignment.
         let new = unsafe { Layout::from_size_align_unchecked(new_size, layout.align()) };
+
         match (class(&layout), class(&new)) {
             (None, None) => unsafe { System.realloc(ptr, layout, new_size) },
             (Some(a), Some(b)) if a == b => ptr,
             _ => unsafe {
                 let to = self.alloc(new);
+
                 if !to.is_null() {
                     to.copy_from_nonoverlapping(ptr, layout.size().min(new_size));
                     self.dealloc(ptr, layout);
                 }
+
                 to
             },
         }
@@ -199,9 +219,11 @@ mod tests {
         cached(|| unsafe {
             let l = layout(LARGEST, 16);
             let blocks: Vec<_> = (0..MOST_BYTES / LARGEST + 50).map(|_| SmallAlloc.alloc(l)).collect();
+
             for b in blocks {
                 SmallAlloc.dealloc(b, l);
             }
+
             assert_eq!(held(), MOST_BYTES);
         });
     }
@@ -224,14 +246,17 @@ mod tests {
         cached(|| unsafe {
             let mut size = 10;
             let mut p = SmallAlloc.alloc(layout(size, 1));
+
             for i in 0..size {
                 p.add(i).write(i as u8);
             }
+
             for next in [16, 17, 900, 5000, 9000, 300, 10] {
                 p = SmallAlloc.realloc(p, layout(size, 1), next);
                 size = next;
                 assert!((0..10).all(|i| *p.add(i) == i as u8));
             }
+
             SmallAlloc.dealloc(p, layout(size, 1));
         });
     }
@@ -254,17 +279,20 @@ mod tests {
                 assert!((0..size).all(|i| *p.add(i) == v));
                 SmallAlloc.dealloc(p, layout(size, 8));
             };
+
             for (n, (p, size, v)) in rx.into_iter().enumerate() {
                 live.push((p as *mut u8, size, v));
                 let own = 1 + (n * 104_729) % 1500;
                 let q = SmallAlloc.alloc(layout(own, 8));
                 q.write_bytes(!v, own);
                 live.push((q, own, !v));
+
                 while live.len() > 200 {
                     let at = (n * 31) % live.len();
                     check(live.swap_remove(at));
                 }
             }
+
             live.into_iter().for_each(check);
         });
         maker.join().unwrap();

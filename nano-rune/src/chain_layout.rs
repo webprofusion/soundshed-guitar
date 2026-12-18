@@ -1,9 +1,6 @@
 #![allow(dead_code)]
 
-use crate::model::{
-    GraphEdge, GraphNode, INPUT_NODE_ID, OUTPUT_NODE_ID, SignalGraph, is_mixer_type,
-    is_splitter_type,
-};
+use crate::model::{GraphEdge, GraphNode, INPUT_NODE_ID, OUTPUT_NODE_ID, SignalGraph, is_mixer_type, is_splitter_type};
 use std::collections::{BTreeMap, HashSet};
 
 #[derive(Clone, Debug)]
@@ -40,15 +37,19 @@ struct GraphIndex<'a> {
 impl<'a> GraphIndex<'a> {
     fn new(graph: &'a SignalGraph) -> Self {
         let mut nodes = BTreeMap::new();
+
         for n in &graph.nodes {
             nodes.insert(n.id.as_str(), n);
         }
+
         let mut outgoing: BTreeMap<&'a str, Vec<GraphEdge>> = BTreeMap::new();
+
         for e in &graph.edges {
             if !e.from.is_empty() && !e.to.is_empty() {
                 outgoing.entry(e.from.as_str()).or_default().push(e.clone());
             }
         }
+
         for edges in outgoing.values_mut() {
             edges.sort_by(|a, b| {
                 a.from_port
@@ -57,6 +58,7 @@ impl<'a> GraphIndex<'a> {
                     .then_with(|| a.to.cmp(&b.to))
             });
         }
+
         Self { nodes, outgoing }
     }
 
@@ -66,9 +68,11 @@ impl<'a> GraphIndex<'a> {
 
     fn primary(&self, id: &str) -> Option<&GraphEdge> {
         let outs = self.out(id);
+
         if outs.is_empty() {
             return None;
         }
+
         outs.iter().find(|e| e.from_port == 0).or_else(|| outs.first())
     }
 
@@ -81,38 +85,49 @@ fn walk_branch(g: &GraphIndex<'_>, start: &str) -> Vec<String> {
     let mut path = Vec::new();
     let mut visited = HashSet::new();
     let mut cur = start.to_string();
+
     for _ in 0..500 {
         if cur.is_empty() || !visited.insert(cur.clone()) || cur == OUTPUT_NODE_ID {
             break;
         }
+
         path.push(cur.clone());
+
         match g.primary(&cur) {
             Some(e) => cur = e.to.clone(),
             None => break,
         }
     }
+
     path
 }
 
 fn find_join(g: &GraphIndex<'_>, split_id: &str) -> Option<String> {
     let outs = g.out(split_id);
+
     if outs.len() < 2 {
         return None;
     }
+
     let mut paths = Vec::new();
+
     for e in outs {
         if !e.to.is_empty() && e.to != OUTPUT_NODE_ID {
             paths.push(walk_branch(g, &e.to));
         }
     }
+
     if paths.len() < 2 {
         return None;
     }
+
     let mut candidates: HashSet<String> = paths[0].iter().cloned().collect();
+
     for p in &paths[1..] {
         let other: HashSet<&str> = p.iter().map(|s| s.as_str()).collect();
         candidates.retain(|id| other.contains(id.as_str()));
     }
+
     candidates.remove(split_id);
     paths[0].iter().find(|id| candidates.contains(*id)).cloned()
 }
@@ -121,6 +136,7 @@ fn build_parallel(g: &GraphIndex<'_>, split_id: &str, depth: usize) -> Option<Ch
     if depth > 16 {
         return None;
     }
+
     let join_id = find_join(g, split_id)?;
     let split_node = g.nodes.get(split_id).copied();
     let join_node = g.nodes.get(join_id.as_str()).copied();
@@ -128,6 +144,7 @@ fn build_parallel(g: &GraphIndex<'_>, split_id: &str, depth: usize) -> Option<Ch
         && join_node.is_some_and(|n| is_mixer_type(&n.node_type));
 
     let mut branches = Vec::new();
+
     for first in g.out(split_id) {
         let mut branch = ChainBranch {
             port: first.from_port,
@@ -135,13 +152,16 @@ fn build_parallel(g: &GraphIndex<'_>, split_id: &str, depth: usize) -> Option<Ch
             edges: Vec::new(),
         };
         let mut edge = Some(first.clone());
+
         for _ in 0..200 {
             let Some(cur_edge) = edge else { break };
             branch.edges.push(cur_edge.clone());
             let next_id = cur_edge.to.clone();
+
             if next_id == join_id || next_id == OUTPUT_NODE_ID {
                 break;
             }
+
             if g.is_split(&next_id) {
                 if let Some(nested) = build_parallel(g, &next_id, depth + 1) {
                     let nested_join = match &nested {
@@ -153,11 +173,13 @@ fn build_parallel(g: &GraphIndex<'_>, split_id: &str, depth: usize) -> Option<Ch
                     continue;
                 }
             }
+
             branch.items.push(ChainItem::Node {
                 node_id: next_id.clone(),
             });
             edge = g.primary(&next_id).cloned();
         }
+
         branches.push(branch);
     }
 
@@ -180,6 +202,7 @@ pub fn build_chain_layout(graph: &SignalGraph) -> ChainLayout {
         if cur.is_empty() || !visited.insert(cur.clone()) {
             break;
         }
+
         if cur != OUTPUT_NODE_ID && g.is_split(&cur) {
             if let Some(par) = build_parallel(&g, &cur, 0) {
                 let join_id = match &par {
@@ -188,21 +211,23 @@ pub fn build_chain_layout(graph: &SignalGraph) -> ChainLayout {
                 };
                 layout.items.push(par);
                 visited.insert(join_id.clone());
+
                 if let Some(edge) = g.primary(&join_id) {
                     layout.edges.push(edge.clone());
                     cur = edge.to.clone();
                     continue;
                 }
+
                 break;
             }
         }
 
-        layout.items.push(ChainItem::Node {
-            node_id: cur.clone(),
-        });
+        layout.items.push(ChainItem::Node { node_id: cur.clone() });
+
         if cur == OUTPUT_NODE_ID {
             break;
         }
+
         match g.primary(&cur) {
             Some(edge) => {
                 layout.edges.push(edge.clone());

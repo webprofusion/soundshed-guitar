@@ -14,10 +14,22 @@ const MIN_AUDIBLE_WEIGHT: f64 = 0.02;
 
 /// Where a model sits on the Blend sweep, as `BlendSupport.cpp` places it: its own value, the one
 /// it was captured at, or its place in the list.
-pub fn sweep_position(value: Option<f64>, parameter_id: &str, parameters: &BTreeMap<String, f64>, index: usize, count: usize) -> f64 {
+pub fn sweep_position(
+    value: Option<f64>,
+    parameter_id: &str,
+    parameters: &BTreeMap<String, f64>,
+    index: usize,
+    count: usize,
+) -> f64 {
     value
         .or_else(|| parameters.get(parameter_id).copied())
-        .unwrap_or_else(|| if count > 1 { index as f64 / (count - 1) as f64 } else { 0.0 })
+        .unwrap_or_else(|| {
+            if count > 1 {
+                index as f64 / (count - 1) as f64
+            } else {
+                0.0
+            }
+        })
 }
 
 /// A mapping's captured values: its parameters, else its one parameter id and value.
@@ -51,7 +63,12 @@ fn ranked(values: &[f64]) -> Vec<usize> {
 /// The models played, as indices into `mappings`, with each one's share: none, one or two.
 /// `target` holds the node's values for the mapped parameters (0..1); `blend` is the Blend
 /// sweep, used when none of them is set.
-pub fn select_blend_mix(mappings: &[BlendModelMapping], target: &BTreeMap<String, f64>, blend: f64, snap: bool) -> Vec<(usize, f64)> {
+pub fn select_blend_mix(
+    mappings: &[BlendModelMapping],
+    target: &BTreeMap<String, f64>,
+    blend: f64,
+    snap: bool,
+) -> Vec<(usize, f64)> {
     if mappings.len() < 2 {
         return mappings.iter().map(|_| (0, 1.0)).collect();
     }
@@ -69,6 +86,7 @@ pub fn select_blend_mix(mappings: &[BlendModelMapping], target: &BTreeMap<String
             .map(|params| {
                 let mut distance = 0.0;
                 let mut matched = false;
+
                 for (id, wanted) in &active {
                     match params.get(*id) {
                         Some(value) => {
@@ -78,14 +96,17 @@ pub fn select_blend_mix(mappings: &[BlendModelMapping], target: &BTreeMap<String
                         None => distance += 4.0,
                     }
                 }
+
                 if matched { distance } else { distance + 9.0 }
             })
             .collect();
         let order = ranked(&distances);
         let (best, second) = (order[0], order[1]);
+
         if snap {
             return vec![(best, 1.0)];
         }
+
         let w1 = 1.0 / distances[best].max(1e-6);
         let w2 = 1.0 / distances[second].max(1e-6);
         return pruned((best, w1 / (w1 + w2)), (second, w2 / (w1 + w2)));
@@ -95,17 +116,33 @@ pub fn select_blend_mix(mappings: &[BlendModelMapping], target: &BTreeMap<String
     let order = ranked(&positions);
     let (first, last) = (order[0], order[order.len() - 1]);
     let at = positions[first] + blend.clamp(0.0, 1.0) * (positions[last] - positions[first]);
+
     if at <= positions[first] {
         return vec![(first, 1.0)];
     }
+
     if at >= positions[last] {
         return vec![(last, 1.0)];
     }
-    let upper = order.iter().position(|&i| positions[i] >= at).unwrap_or(order.len() - 1).max(1);
+
+    let upper = order
+        .iter()
+        .position(|&i| positions[i] >= at)
+        .unwrap_or(order.len() - 1)
+        .max(1);
     let (lo, hi) = (order[upper - 1], order[upper]);
+
     if snap {
-        return vec![(if at - positions[lo] <= positions[hi] - at { lo } else { hi }, 1.0)];
+        return vec![(
+            if at - positions[lo] <= positions[hi] - at {
+                lo
+            } else {
+                hi
+            },
+            1.0,
+        )];
     }
+
     let t = ((at - positions[lo]) / (positions[hi] - positions[lo]).max(1e-9)).clamp(0.0, 1.0);
     pruned((lo, 1.0 - t), (hi, t))
 }
@@ -114,17 +151,23 @@ pub fn select_blend_mix(mappings: &[BlendModelMapping], target: &BTreeMap<String
 /// values, where the engine starts it.
 fn blend_target(node: &GraphNode, mappings: &[BlendModelMapping]) -> BTreeMap<String, f64> {
     let mut captured: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+
     for mapping in mappings {
         for (id, value) in mapping_params(mapping) {
             captured.entry(id).or_default().push(value);
         }
     }
+
     captured
         .into_iter()
         .map(|(id, mut values)| {
             values.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
             let mid = values.len() / 2;
-            let median = if values.len() % 2 == 1 { values[mid] } else { (values[mid - 1] + values[mid]) / 2.0 };
+            let median = if values.len() % 2 == 1 {
+                values[mid]
+            } else {
+                (values[mid - 1] + values[mid]) / 2.0
+            };
             let value = node.param(&id, median);
             (id, value)
         })
@@ -133,10 +176,15 @@ fn blend_target(node: &GraphNode, mappings: &[BlendModelMapping]) -> BTreeMap<St
 
 /// The line under a blend's name: "Playing: model", or the mix of two with their shares.
 pub fn blend_mix_readout(blend: &BlendDefinition, node: &GraphNode) -> String {
-    let mode = node.config.get("blendModeOverride").filter(|m| !m.is_empty()).unwrap_or(&blend.mode);
+    let mode = node
+        .config
+        .get("blendModeOverride")
+        .filter(|m| !m.is_empty())
+        .unwrap_or(&blend.mode);
     let target = blend_target(node, &blend.model_mappings);
     let mix = select_blend_mix(&blend.model_mappings, &target, node.param("blend", 0.0), mode == "snap");
     let name = |index: usize| &blend.model_mappings[index].name;
+
     match mix.as_slice() {
         [] => tr("customEffects.noModelsInBlend").to_string(),
         [(only, _)] => tr_args("common.playing", &[("name", name(*only))]),
@@ -144,7 +192,12 @@ pub fn blend_mix_readout(blend: &BlendDefinition, node: &GraphNode) -> String {
             let share = (share * 100.0).round() as i32;
             tr_args(
                 "common.mix2",
-                &[("primaryName", name(*first)), ("value", &share), ("secondaryName", name(*second)), ("value2", &(100 - share))],
+                &[
+                    ("primaryName", name(*first)),
+                    ("value", &share),
+                    ("secondaryName", name(*second)),
+                    ("value2", &(100 - share)),
+                ],
             )
         }
     }

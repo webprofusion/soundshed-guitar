@@ -10,17 +10,21 @@ use serde_json::Value;
 use crate::blend_mix::{select_blend_mix, sweep_position};
 use crate::model::{EffectParamInfo, format_param_value};
 use crate::model_ext::{
-    BlendModelMapping, IntonationFret, IntonationQuality, format_intonation_cents, fret_reading, intonation_advice, normalise_licence_id,
-    string_advice,
+    BlendModelMapping, IntonationFret, IntonationQuality, format_intonation_cents, fret_reading, intonation_advice,
+    normalise_licence_id, string_advice,
 };
 use crate::name_order::compare_names;
 use crate::saved_filters;
 use crate::ui::tones_t3k::format_compact_count;
 
 fn cases(section: &str) -> Vec<Value> {
-    let all: Value = serde_json::from_str(include_str!("../../core/ui/data/logic-cases.json")).expect("logic-cases.json");
+    let all: Value =
+        serde_json::from_str(include_str!("../../core/ui/data/logic-cases.json")).expect("logic-cases.json");
     let found = section.split('/').fold(&all, |at, key| &at[key]);
-    found.as_array().unwrap_or_else(|| panic!("no cases for {section}")).clone()
+    found
+        .as_array()
+        .unwrap_or_else(|| panic!("no cases for {section}"))
+        .clone()
 }
 
 fn text(v: &Value) -> &str {
@@ -39,6 +43,7 @@ fn names_list_in_the_shared_order() {
         assert_eq!(compare_names(a, b), order, "{a:?} against {b:?}");
         assert_eq!(compare_names(b, a), order.reverse(), "{b:?} against {a:?}");
     }
+
     assert_eq!(compare_names("a", "A"), Ordering::Equal);
 }
 
@@ -51,10 +56,17 @@ fn values_read_as_in_the_other_uis() {
             max_value: number(&case["max"]),
             step: number(&case["step"]),
             log_taper: case["logTaper"].as_bool().unwrap_or(false),
-            labels: case["labels"].as_array().map(|l| l.iter().map(|v| text(v).to_string()).collect()).unwrap_or_default(),
+            labels: case["labels"]
+                .as_array()
+                .map(|l| l.iter().map(|v| text(v).to_string()).collect())
+                .unwrap_or_default(),
             ..Default::default()
         };
-        assert_eq!(format_param_value(&param, number(&case["value"])), text(&case["text"]), "{case}");
+        assert_eq!(
+            format_param_value(&param, number(&case["value"])),
+            text(&case["text"]),
+            "{case}"
+        );
     }
 }
 
@@ -63,6 +75,7 @@ fn licences_and_counts_read_alike() {
     for case in cases("licences") {
         assert_eq!(normalise_licence_id(text(&case[0])), text(&case[1]));
     }
+
     for case in cases("counts") {
         assert_eq!(format_compact_count(case[0].as_i64().unwrap()), text(&case[1]));
     }
@@ -74,19 +87,28 @@ fn intonation_gives_the_same_verdicts() {
         let name = format!("{:?}", IntonationQuality::from_cents(number(&case[0]))).to_lowercase();
         assert_eq!(name, text(&case[1]), "{case}");
     }
+
     for case in cases("intonation/fret") {
         let read = fret_reading(number(&case["open"]), number(&case["heard"]));
         assert_eq!(read.as_ref().map(|r| r.fret as i64), case["fret"].as_i64(), "{case}");
+
         if let Some(read) = read {
             assert!((read.cents - number(&case["cents"])).abs() < 0.005, "{case}");
         }
     }
+
     for case in cases("intonation/cents") {
         assert_eq!(format_intonation_cents(number(&case[0])), text(&case[1]));
     }
+
     for case in cases("intonation/advice") {
-        assert_eq!(intonation_advice(number(&case[0]) as i32, number(&case[1])), text(&case[2]), "{case}");
+        assert_eq!(
+            intonation_advice(number(&case[0]) as i32, number(&case[1])),
+            text(&case[2]),
+            "{case}"
+        );
     }
+
     for case in cases("intonation/string") {
         let frets: Vec<IntonationFret> = case["frets"]
             .as_array()
@@ -94,7 +116,11 @@ fn intonation_gives_the_same_verdicts() {
             .iter()
             .map(|f| {
                 let cents = number(&f["cents"]);
-                IntonationFret { fret: number(&f["fret"]) as i32, cents, quality: IntonationQuality::from_cents(cents) }
+                IntonationFret {
+                    fret: number(&f["fret"]) as i32,
+                    cents,
+                    quality: IntonationQuality::from_cents(cents),
+                }
             })
             .collect();
         let says: Vec<&str> = case["says"].as_array().unwrap().iter().map(text).collect();
@@ -123,7 +149,13 @@ fn a_blend_plays_what_the_engine_plays() {
                 let parameters = serde_json::from_value(m["parameters"].clone()).unwrap_or_default();
                 let parameter_id = text(&m["parameterId"]).to_string();
                 BlendModelMapping {
-                    parameter_value: sweep_position(m["parameterValue"].as_f64(), &parameter_id, &parameters, index, given.len()),
+                    parameter_value: sweep_position(
+                        m["parameterValue"].as_f64(),
+                        &parameter_id,
+                        &parameters,
+                        index,
+                        given.len(),
+                    ),
                     parameter_id,
                     parameters,
                     ..Default::default()
@@ -135,8 +167,12 @@ fn a_blend_plays_what_the_engine_plays() {
             .into_iter()
             .map(|(index, share)| (index as i64, (share * 100.0).round() as i64))
             .collect();
-        let wanted: Vec<(i64, i64)> =
-            case["plays"].as_array().unwrap().iter().map(|p| (p[0].as_i64().unwrap(), p[1].as_i64().unwrap())).collect();
+        let wanted: Vec<(i64, i64)> = case["plays"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p[0].as_i64().unwrap(), p[1].as_i64().unwrap()))
+            .collect();
         assert_eq!(plays, wanted, "{}", case["name"]);
     }
 }

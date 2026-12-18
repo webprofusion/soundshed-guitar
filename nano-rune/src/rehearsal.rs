@@ -42,22 +42,28 @@ impl Rehearsal {
             self.done = 0;
             self.still_since = None;
         }
+
         if busy || self.showing.replace(showing) != Some(showing) {
             self.still_since = None;
         }
+
         if busy {
             return false;
         }
+
         while PAGES.get(self.done).is_some_and(|p| *p == showing) {
             self.done += 1;
         }
+
         let since = *self.still_since.get_or_insert(now);
         self.done < PAGES.len() && now.duration_since(since) >= STILL
     }
 
     /// Starts the next page's rehearsal; returns the page to show.
     pub fn enter(&mut self, showing: Page) -> Page {
-        let Some(page) = PAGES.get(self.done) else { return showing };
+        let Some(page) = PAGES.get(self.done) else {
+            return showing;
+        };
         self.done += 1;
         self.back_to = Some(showing);
         *page
@@ -80,6 +86,7 @@ mod tests {
     /// The pages rehearsed over 20 polls from `at`, 250 ms apart.
     fn run(r: &mut Rehearsal, zoom: f32, showing: Page, at: Instant) -> Vec<Page> {
         let mut seen = Vec::new();
+
         for i in 0..20 {
             if r.due(look(zoom), showing, false, at + Duration::from_millis(250 * i)) {
                 seen.push(r.enter(showing));
@@ -88,13 +95,17 @@ mod tests {
                 assert!(!r.running());
             }
         }
+
         seen
     }
 
     #[test]
     fn rehearses_every_other_page_once() {
         let (mut r, t) = (Rehearsal::default(), Instant::now());
-        assert_eq!(run(&mut r, 1.0, Page::Chain, t), [Page::Tones, Page::Jam, Page::Setlist, Page::Settings]);
+        assert_eq!(
+            run(&mut r, 1.0, Page::Chain, t),
+            [Page::Tones, Page::Jam, Page::Setlist, Page::Settings]
+        );
         assert!(run(&mut r, 1.0, Page::Chain, t + Duration::from_secs(60)).is_empty());
     }
 
@@ -102,15 +113,20 @@ mod tests {
     fn starts_again_for_another_zoom() {
         let (mut r, t) = (Rehearsal::default(), Instant::now());
         run(&mut r, 1.0, Page::Chain, t);
-        assert_eq!(run(&mut r, 1.25, Page::Jam, t + Duration::from_secs(60)), [Page::Tones, Page::Setlist, Page::Settings, Page::Chain]);
+        assert_eq!(
+            run(&mut r, 1.25, Page::Jam, t + Duration::from_secs(60)),
+            [Page::Tones, Page::Setlist, Page::Settings, Page::Chain]
+        );
     }
 
     #[test]
     fn waits_until_the_app_has_been_still() {
         let (mut r, t) = (Rehearsal::default(), Instant::now());
+
         for i in 0..40 {
             assert!(!r.due(look(1.0), Page::Chain, i % 4 == 0, t + Duration::from_millis(250 * i)));
         }
+
         let after = t + Duration::from_secs(10);
         assert!(!r.due(look(1.0), Page::Chain, false, after));
         assert!(r.due(look(1.0), Page::Chain, false, after + STILL));

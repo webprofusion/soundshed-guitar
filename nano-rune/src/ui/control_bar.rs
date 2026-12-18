@@ -1,20 +1,22 @@
 #![allow(dead_code)]
 
-use crate::name_order::compare_names;
-use crate::i18n::{tr, tr_args, tr_upper};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction};
+use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::{LevelReading, TelemetryState};
+use crate::name_order::compare_names;
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
-use crate::ui_shared;
 use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::plots;
 use crate::ui::widgets::{
-    ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, icon_rect_el, level_meter,
-    mini_toggle_switch, record_anchor, rotary_knob_editable, segmented, skinned_button,
-    toggle_switch, with_midi_learn,
+    ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, icon_rect_el, level_meter, mini_toggle_switch,
+    record_anchor, rotary_knob_editable, segmented, skinned_button, toggle_switch, with_midi_learn,
 };
-use rune::{Align, Color, Cursor, El, LineCap, Link, Path, ScrollSpec, Shape, Span, canvas, col, el, rich, row, spacer, text, text_input};
+use crate::ui_shared;
+use rune::{
+    Align, Color, Cursor, El, LineCap, Link, Path, ScrollSpec, Shape, Span, canvas, col, el, rich, row, spacer, text,
+    text_input,
+};
 use serde_json::json;
 
 /// Compact 40 px top bar (identical to `nq-ref-dark.png`: `<`, preset pill + heart + Factory badge, `>`, New, Edit, Save, Random, Share, More, CONTROLS).
@@ -77,7 +79,11 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                 "top/new",
                 theme,
                 &s.assets,
-                if s.new_preset_menu_open { ButtonLook::Active } else { ButtonLook::Tool },
+                if s.new_preset_menu_open {
+                    ButtonLook::Active
+                } else {
+                    ButtonLook::Tool
+                },
                 Some("ui-new"),
                 None,
                 Some(28.0),
@@ -93,31 +99,38 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             .help(tr("common.newPreset")),
             "anchor/tb-new",
         ))
-        .child(skinned_button(
-            "top/edit",
-            theme,
-            &s.assets,
-            ButtonLook::Tool,
-            Some("ui-edit"),
-            None,
-            Some(28.0),
-            28.0,
-            13.0,
-            !can_modify || (is_factory && !s.client.ext.composite_edit.active),
-            |s| {
-                if s.client.ext.composite_edit.active {
-                    let cid = s.client.ext.composite_edit.composite_id.clone();
-                    crate::ui::designers::open_composite_editor_for_active(s, &cid);
-                } else {
-                    open_save_modal(s, false);
-                }
-            },
-        ).help(tr("presets.editPresetDetails")))
+        .child(
+            skinned_button(
+                "top/edit",
+                theme,
+                &s.assets,
+                ButtonLook::Tool,
+                Some("ui-edit"),
+                None,
+                Some(28.0),
+                28.0,
+                13.0,
+                !can_modify || (is_factory && !s.client.ext.composite_edit.active),
+                |s| {
+                    if s.client.ext.composite_edit.active {
+                        let cid = s.client.ext.composite_edit.composite_id.clone();
+                        crate::ui::designers::open_composite_editor_for_active(s, &cid);
+                    } else {
+                        open_save_modal(s, false);
+                    }
+                },
+            )
+            .help(tr("presets.editPresetDetails")),
+        )
         .child(skinned_button(
             "top/save",
             theme,
             &s.assets,
-            if s.client.active_preset_dirty { ButtonLook::Unsaved } else { ButtonLook::Tool },
+            if s.client.active_preset_dirty {
+                ButtonLook::Unsaved
+            } else {
+                ButtonLook::Tool
+            },
             Some("ui-save"),
             None,
             Some(28.0),
@@ -130,10 +143,12 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                     crate::ui::designers::open_composite_editor_for_active(s, &cid);
                     return;
                 }
+
                 let is_factory = s
                     .client
                     .find_preset_summary(&s.client.active_preset_id)
                     .is_some_and(|p| p.source == "factory");
+
                 if is_factory || s.client.active_preset_created {
                     open_save_modal(s, is_factory);
                 } else {
@@ -159,7 +174,11 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                 "top/more",
                 theme,
                 &s.assets,
-                if s.preset_extra_menu_open { ButtonLook::Active } else { ButtonLook::Tool },
+                if s.preset_extra_menu_open {
+                    ButtonLook::Active
+                } else {
+                    ButtonLook::Tool
+                },
                 Some("ui-more"),
                 None,
                 Some(28.0),
@@ -179,7 +198,11 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
         "top/controls",
         theme,
         &s.assets,
-        if s.controls_sheet_open { ButtonLook::Active } else { ButtonLook::Edged },
+        if s.controls_sheet_open {
+            ButtonLook::Active
+        } else {
+            ButtonLook::Edged
+        },
         controls_icon.then_some("ui-sliders"),
         (!controls_icon).then_some(tr("app.controls")),
         controls_icon.then_some(28.0),
@@ -193,11 +216,23 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
         },
     )
     .help(tr("app.controls"));
-    let bar = col().w_full().min_h(42.0).px(COMPACT_PAD).py(5.0).gap(4.0).justify_center();
+    let bar = col()
+        .w_full()
+        .min_h(42.0)
+        .px(COMPACT_PAD)
+        .py(5.0)
+        .gap(4.0)
+        .justify_center();
     let bar = if two_lines {
-        bar.child(selector).child(line().child(controls).child(spacer()).child(actions))
+        bar.child(selector)
+            .child(line().child(controls).child(spacer()).child(actions))
     } else {
-        bar.child(line().child(selector.w(0.0).grow(1.0).min_w(0.0)).child(actions).child(controls))
+        bar.child(
+            line()
+                .child(selector.w(0.0).grow(1.0).min_w(0.0))
+                .child(actions)
+                .child(controls),
+        )
     };
 
     dressed(
@@ -212,6 +247,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     .min_h(42.0)
     .on_layout(|s: &mut AppState, r| {
         let inset = s.viewport[0] - r[2];
+
         if (s.compact_strip_inset - inset).abs() > 0.5 {
             s.compact_strip_inset = inset;
         }
@@ -250,17 +286,34 @@ impl PresetKeys {
         // Edit, random, back, forward and share, and a divider between each group.
         let share = if sharing { 1.0 } else { 0.0 };
         let (plain, dividers) = (4.0 + share, 3.0 + share);
-        let spelt = 2.0 * (18.0 + 14.0 + 6.0) + label_width(tr_upper("common.save")) + label_width(tr_upper("common.saveAs"));
+        let spelt =
+            2.0 * (18.0 + 14.0 + 6.0) + label_width(tr_upper("common.save")) + label_width(tr_upper("common.saveAs"));
         let gaps = plain + dividers + 3.0;
+
         if 2.0 * Self::MENU[0] + plain * Self::KEY[0] + spelt + dividers + gaps * Self::GAP <= room {
-            return Self { labels: true, dividers: true, gap: Self::GAP };
+            return Self {
+                labels: true,
+                dividers: true,
+                gap: Self::GAP,
+            };
         }
+
         let keys = 2.0 * Self::MENU[1] + (plain + 2.0) * Self::KEY[1];
         let divided = (room - keys - dividers) / gaps;
+
         if divided >= 3.0 {
-            return Self { labels: false, dividers: true, gap: divided.min(Self::GAP) };
+            return Self {
+                labels: false,
+                dividers: true,
+                gap: divided.min(Self::GAP),
+            };
         }
-        Self { labels: false, dividers: false, gap: ((room - keys) / (gaps - dividers)).clamp(1.0, Self::GAP) }
+
+        Self {
+            labels: false,
+            dividers: false,
+            gap: ((room - keys) / (gaps - dividers)).clamp(1.0, Self::GAP),
+        }
     }
 }
 
@@ -281,12 +334,21 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .on_press(|s: &mut AppState| {
             s.controls_collapsed = !s.controls_collapsed;
             let val = s.controls_collapsed;
-            s.proto.set_app_setting(&mut s.client, app_config::UI_CONTROLS_COLLAPSED, json!(val));
+            s.proto
+                .set_app_setting(&mut s.client, app_config::UI_CONTROLS_COLLAPSED, json!(val));
         })
-        .help(if s.controls_collapsed { tr("app.showControls") } else { tr("app.hideControls") })
+        .help(if s.controls_collapsed {
+            tr("app.showControls")
+        } else {
+            tr("app.hideControls")
+        })
         .child(icon_el(
             &s.assets,
-            if s.controls_collapsed { "ui-caret" } else { "ui-caret-up" },
+            if s.controls_collapsed {
+                "ui-caret"
+            } else {
+                "ui-caret-up"
+            },
             10.0,
             theme.text_muted(),
         ));
@@ -321,64 +383,68 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .gap(3.0)
         .child(meter_readout("ctrl/in-readout", theme, s, pick_raw_in, meter_col_w))
         .child(level_meter("ctrl/in-meter", theme, s, pick_raw_in, 58.0))
-        .child(
-            record_anchor(
-                row()
-                    .key("ctrl/in-cal-btn")
-                    .h(18.0)
-                    .px(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled { 5.0 } else { 0.0 })
-                    .min_w(18.0)
-                    .gap(3.0)
-                    .center()
-                    .radius(9.0)
-                    .fill(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
-                        set_alpha(theme.accent(), 0.22)
+        .child(record_anchor(
+            row()
+                .key("ctrl/in-cal-btn")
+                .h(18.0)
+                .px(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                    5.0
+                } else {
+                    0.0
+                })
+                .min_w(18.0)
+                .gap(3.0)
+                .center()
+                .radius(9.0)
+                .fill(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                    set_alpha(theme.accent(), 0.22)
+                } else {
+                    set_alpha(theme.text(), 0.07)
+                })
+                .border(
+                    1.0,
+                    if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                        set_alpha(theme.accent(), 0.65)
                     } else {
-                        set_alpha(theme.text(), 0.07)
-                    })
-                    .border(
-                        1.0,
-                        if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
-                            set_alpha(theme.accent(), 0.65)
-                        } else {
-                            Color::TRANSPARENT
-                        },
-                    )
-                    .hover_fill(set_alpha(theme.text(), 0.14))
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut AppState| {
-                        let open = !s.input_levelling_flyout_open;
-                        s.close_all_popovers();
-                        if open && s.client.ext.feature_enabled("pickupMatch") && s.client.global_chain.pickup_enabled {
-                            s.input_levelling_tab = 1;
-                        }
-                        s.input_levelling_flyout_open = open;
-                    })
-                    .help(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
-                        tr("app.inputLevellingPickupMatchActive")
+                        Color::TRANSPARENT
+                    },
+                )
+                .hover_fill(set_alpha(theme.text(), 0.14))
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut AppState| {
+                    let open = !s.input_levelling_flyout_open;
+                    s.close_all_popovers();
+
+                    if open && s.client.ext.feature_enabled("pickupMatch") && s.client.global_chain.pickup_enabled {
+                        s.input_levelling_tab = 1;
+                    }
+
+                    s.input_levelling_flyout_open = open;
+                })
+                .help(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                    tr("app.inputLevellingPickupMatchActive")
+                } else {
+                    tr("common.inputLevelling")
+                })
+                .child(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                    text(tr("app.pu")).font(theme.ui_font(8.0, 800.0)).color(theme.accent())
+                } else {
+                    el()
+                })
+                .child(icon_el(
+                    &s.assets,
+                    "ui-chevron-down",
+                    9.0,
+                    if !s.client.ext.input_levelling.active_id.is_empty()
+                        || (s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled)
+                    {
+                        theme.accent()
                     } else {
-                        tr("common.inputLevelling")
-                    })
-                    .child(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
-                        text(tr("app.pu")).font(theme.ui_font(8.0, 800.0)).color(theme.accent())
-                    } else {
-                        el()
-                    })
-                    .child(icon_el(
-                        &s.assets,
-                        "ui-chevron-down",
-                        9.0,
-                        if !s.client.ext.input_levelling.active_id.is_empty()
-                            || (s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled)
-                        {
-                            theme.accent()
-                        } else {
-                            theme.text_secondary()
-                        },
-                    )),
-                "anchor/in-levelling",
-            ),
-        );
+                        theme.text_secondary()
+                    },
+                )),
+            "anchor/in-levelling",
+        ));
 
     let im = &s.client.ext.input_mode;
     let mode_label = im.shown().map_or(tr("audio.monoIn1"), |o| o.name.as_str());
@@ -391,34 +457,32 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let in_knob = col()
         .items_center()
         .gap(2.0)
-        .child(
-            with_midi_learn(
-                rotary_knob_editable(
-                    s,
-                    "ctrl/in-gain",
-                    theme,
-                    36.0,
-                    ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
-                    0.5,
-                    tr("common.in"),
-                    &format!("{:+.1} dB", gc.input_gain_db),
-                    format!("{:.1}", gc.input_gain_db),
-                    None,
-                    |s, norm| {
-                        let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
-                        s.client.global_chain.input_gain_db = db;
-                        s.proto.set_global_chain_param("input.gain", json!(db));
-                    },
-                    |s, v| {
-                        let db = v.clamp(-12.0, 12.0);
-                        s.client.global_chain.input_gain_db = db;
-                        s.proto.set_global_chain_param("input.gain", json!(db));
-                    },
-                ),
-                "global.inputTrim".to_string(),
-                tr("app.globalInputTrim").to_string(),
+        .child(with_midi_learn(
+            rotary_knob_editable(
+                s,
+                "ctrl/in-gain",
+                theme,
+                36.0,
+                ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
+                0.5,
+                tr("common.in"),
+                &format!("{:+.1} dB", gc.input_gain_db),
+                format!("{:.1}", gc.input_gain_db),
+                None,
+                |s, norm| {
+                    let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
+                    s.client.global_chain.input_gain_db = db;
+                    s.proto.set_global_chain_param("input.gain", json!(db));
+                },
+                |s, v| {
+                    let db = v.clamp(-12.0, 12.0);
+                    s.client.global_chain.input_gain_db = db;
+                    s.proto.set_global_chain_param("input.gain", json!(db));
+                },
             ),
-        )
+            "global.inputTrim".to_string(),
+            tr("app.globalInputTrim").to_string(),
+        ))
         .child(
             row()
                 .key("ctrl/in-mode")
@@ -429,7 +493,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 .gap(3.0)
                 .center_y()
                 .radius(4.0)
-                .fill(if s.input_mode_flyout_open { theme.accent_tint() } else { Color::TRANSPARENT })
+                .fill(if s.input_mode_flyout_open {
+                    theme.accent_tint()
+                } else {
+                    Color::TRANSPARENT
+                })
                 .hover_fill(set_alpha(theme.text(), 0.08))
                 .cursor(Cursor::Pointer)
                 .on_layout(|s: &mut AppState, r| {
@@ -438,9 +506,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 .on_press(|s: &mut AppState| {
                     let open = !s.input_mode_flyout_open;
                     s.close_all_popovers();
+
                     if open {
                         s.hide_other_input_hint();
                     }
+
                     s.input_mode_flyout_open = open;
                 })
                 .help(mode_label)
@@ -470,35 +540,33 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             row()
                 .items_end()
                 .gap(1.0)
-                .child(
-                    with_midi_learn(
-                        rotary_knob_editable(
-                            s,
-                            "ctrl/gate-thresh",
-                            theme,
-                            36.0,
-                            ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
-                            0.25,
-                            "",
-                            &format!("{:.0} dB", gc.gate_threshold_db),
-                            format!("{:.0}", gc.gate_threshold_db),
-                            None,
-                            |s, norm| {
-                                let db = ((norm as f64) * 80.0 - 80.0).clamp(-80.0, 0.0);
-                                s.client.global_chain.gate_threshold_db = db;
-                                s.proto.set_global_chain_param("gate.threshold", json!(db));
-                            },
-                            |s, v| {
-                                let db = v.clamp(-80.0, 0.0);
-                                s.client.global_chain.gate_threshold_db = db;
-                                s.proto.set_global_chain_param("gate.threshold", json!(db));
-                            },
-                        )
-                        .opacity(if gc.gate_enabled { 1.0 } else { 0.48 }),
-                        "global.noiseGate.threshold".to_string(),
-                        tr("app.globalGateThreshold").to_string(),
-                    ),
-                )
+                .child(with_midi_learn(
+                    rotary_knob_editable(
+                        s,
+                        "ctrl/gate-thresh",
+                        theme,
+                        36.0,
+                        ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
+                        0.25,
+                        "",
+                        &format!("{:.0} dB", gc.gate_threshold_db),
+                        format!("{:.0}", gc.gate_threshold_db),
+                        None,
+                        |s, norm| {
+                            let db = ((norm as f64) * 80.0 - 80.0).clamp(-80.0, 0.0);
+                            s.client.global_chain.gate_threshold_db = db;
+                            s.proto.set_global_chain_param("gate.threshold", json!(db));
+                        },
+                        |s, v| {
+                            let db = v.clamp(-80.0, 0.0);
+                            s.client.global_chain.gate_threshold_db = db;
+                            s.proto.set_global_chain_param("gate.threshold", json!(db));
+                        },
+                    )
+                    .opacity(if gc.gate_enabled { 1.0 } else { 0.48 }),
+                    "global.noiseGate.threshold".to_string(),
+                    tr("app.globalGateThreshold").to_string(),
+                ))
                 .child(record_anchor(
                     el().key("ctrl/gate-more")
                         .role("button")
@@ -536,13 +604,15 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             let st = ((norm as f64) * 24.0 - 12.0).round().clamp(-12.0, 12.0);
             s.client.global_chain.transpose_semitones = st;
             s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
-            s.proto.set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
+            s.proto
+                .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
         },
         |s, v| {
             let st = v.round().clamp(-12.0, 12.0);
             s.client.global_chain.transpose_semitones = st;
             s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
-            s.proto.set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
+            s.proto
+                .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
         },
     );
 
@@ -571,7 +641,10 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let room = s.viewport[0] - 2.0 * (BAR_PAD + BAR_GAP) - s.control_bar_sides[0] - s.control_bar_sides[1];
     let keys = PresetKeys::that_fit(room, sharing);
     let labelled = |label: &'static str| keys.labels.then_some(label);
-    let vdiv = || keys.dividers.then(|| el().w(1.0).h(24.0).fill(set_alpha(theme.text(), 0.12)));
+    let vdiv = || {
+        keys.dividers
+            .then(|| el().w(1.0).h(24.0).fill(set_alpha(theme.text(), 0.12)))
+    };
 
     let is_factory = s
         .client
@@ -584,24 +657,46 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .center_y()
         .gap(keys.gap)
         .child(record_anchor(
-            tb_btn("tb/new", s, theme, Some("ui-new"), None, true, !keys.labels, TbLook::Boxed(s.new_preset_menu_open), false, |s| {
-                let open = !s.new_preset_menu_open;
-                s.close_all_popovers();
-                s.new_preset_menu_open = open;
-            })
+            tb_btn(
+                "tb/new",
+                s,
+                theme,
+                Some("ui-new"),
+                None,
+                true,
+                !keys.labels,
+                TbLook::Boxed(s.new_preset_menu_open),
+                false,
+                |s| {
+                    let open = !s.new_preset_menu_open;
+                    s.close_all_popovers();
+                    s.new_preset_menu_open = open;
+                },
+            )
             .help(tr("common.newPreset")),
             "anchor/tb-new",
         ))
         .child(
-            tb_btn("tb/edit", s, theme, Some("ui-edit"), None, false, !keys.labels, TbLook::Boxed(false), save_disabled && !s.client.ext.composite_edit.active, |s| {
-                if s.client.ext.composite_edit.active {
-                    let cid = s.client.ext.composite_edit.composite_id.clone();
-                    crate::ui::designers::open_composite_editor_for_active(s, &cid);
-                } else {
-                    open_save_modal(s, false);
-                }
-            })
-                .help(tr("presets.editPresetDetails")),
+            tb_btn(
+                "tb/edit",
+                s,
+                theme,
+                Some("ui-edit"),
+                None,
+                false,
+                !keys.labels,
+                TbLook::Boxed(false),
+                save_disabled && !s.client.ext.composite_edit.active,
+                |s| {
+                    if s.client.ext.composite_edit.active {
+                        let cid = s.client.ext.composite_edit.composite_id.clone();
+                        crate::ui::designers::open_composite_editor_for_active(s, &cid);
+                    } else {
+                        open_save_modal(s, false);
+                    }
+                },
+            )
+            .help(tr("presets.editPresetDetails")),
         )
         .child(
             tb_btn(
@@ -612,12 +707,19 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 labelled(tr_upper("common.save")),
                 false,
                 !keys.labels,
-                if (s.client.active_preset_dirty && !save_disabled) || (s.client.ext.composite_edit.active && s.client.ext.composite_edit.dirty) { TbLook::Unsaved } else { TbLook::Flat },
+                if (s.client.active_preset_dirty && !save_disabled)
+                    || (s.client.ext.composite_edit.active && s.client.ext.composite_edit.dirty)
+                {
+                    TbLook::Unsaved
+                } else {
+                    TbLook::Flat
+                },
                 save_disabled && !s.client.ext.composite_edit.active,
                 |s| {
                     if s.client.ext.composite_edit.active {
                         let cid = s.client.ext.composite_edit.composite_id.clone();
                         let name = s.client.ext.composite_edit.name.trim().to_string();
+
                         if !cid.is_empty() && !name.is_empty() {
                             let cat = s.composite_editor_category.clone();
                             let desc = s.composite_editor_desc.text.trim().to_string();
@@ -644,50 +746,114 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             .help(tr("common.savePreset2")),
         )
         .child(
-            tb_btn("tb/save-as", s, theme, Some("ui-save-as"), labelled(tr_upper("common.saveAs")), false, !keys.labels, TbLook::Boxed(false), s.client.active_preset.is_none(), |s| open_save_modal(s, true))
-                .help(tr("app.saveAsANewPreset")),
+            tb_btn(
+                "tb/save-as",
+                s,
+                theme,
+                Some("ui-save-as"),
+                labelled(tr_upper("common.saveAs")),
+                false,
+                !keys.labels,
+                TbLook::Boxed(false),
+                s.client.active_preset.is_none(),
+                |s| open_save_modal(s, true),
+            )
+            .help(tr("app.saveAsANewPreset")),
         )
         .children(vdiv())
         .child(
-            tb_btn("tb/random", s, theme, Some("ui-random"), None, false, !keys.labels, TbLook::Boxed(false), false, |s| {
-                s.request_preset_action(PendingPresetAction::RandomPreset)
-            })
+            tb_btn(
+                "tb/random",
+                s,
+                theme,
+                Some("ui-random"),
+                None,
+                false,
+                !keys.labels,
+                TbLook::Boxed(false),
+                false,
+                |s| s.request_preset_action(PendingPresetAction::RandomPreset),
+            )
             .help(tr("app.randomPreset")),
         )
         .children(vdiv())
         .child(
-            tb_btn("tb/back", s, theme, Some("ui-undo"), None, false, !keys.labels, TbLook::Flat, !can_back, |s| {
-                if s.client.preset_trail_pos > 0 {
-                    let target = s.client.preset_trail_pos - 1;
-                    s.request_preset_action(PendingPresetAction::TrailNav(target));
-                }
-            })
+            tb_btn(
+                "tb/back",
+                s,
+                theme,
+                Some("ui-undo"),
+                None,
+                false,
+                !keys.labels,
+                TbLook::Flat,
+                !can_back,
+                |s| {
+                    if s.client.preset_trail_pos > 0 {
+                        let target = s.client.preset_trail_pos - 1;
+                        s.request_preset_action(PendingPresetAction::TrailNav(target));
+                    }
+                },
+            )
             .help(tr("app.backToPreviousPreset")),
         )
         .child(
-            tb_btn("tb/fwd", s, theme, Some("ui-redo"), None, false, !keys.labels, TbLook::Flat, !can_fwd, |s| {
-                if s.client.preset_trail_pos + 1 < s.client.preset_trail.len() {
-                    let target = s.client.preset_trail_pos + 1;
-                    s.request_preset_action(PendingPresetAction::TrailNav(target));
-                }
-            })
+            tb_btn(
+                "tb/fwd",
+                s,
+                theme,
+                Some("ui-redo"),
+                None,
+                false,
+                !keys.labels,
+                TbLook::Flat,
+                !can_fwd,
+                |s| {
+                    if s.client.preset_trail_pos + 1 < s.client.preset_trail.len() {
+                        let target = s.client.preset_trail_pos + 1;
+                        s.request_preset_action(PendingPresetAction::TrailNav(target));
+                    }
+                },
+            )
             .help(tr("app.forwardToNextPreset")),
         )
         .children(vdiv())
         .children(sharing.then(|| {
-            tb_btn("tb/publish", s, theme, Some("ui-share"), None, false, !keys.labels, TbLook::Share, false, |s| {
-                s.close_all_popovers();
-                crate::ui::tones::open_publish_modal(s);
-            })
+            tb_btn(
+                "tb/publish",
+                s,
+                theme,
+                Some("ui-share"),
+                None,
+                false,
+                !keys.labels,
+                TbLook::Share,
+                false,
+                |s| {
+                    s.close_all_popovers();
+                    crate::ui::tones::open_publish_modal(s);
+                },
+            )
             .help(tr("common.publishPreset"))
         }))
         .children(vdiv().filter(|_| sharing))
         .child(record_anchor(
-            tb_btn("tb/more", s, theme, Some("ui-more"), None, true, !keys.labels, TbLook::Boxed(s.preset_extra_menu_open), false, |s| {
-                let open = !s.preset_extra_menu_open;
-                s.close_all_popovers();
-                s.preset_extra_menu_open = open;
-            })
+            tb_btn(
+                "tb/more",
+                s,
+                theme,
+                Some("ui-more"),
+                None,
+                true,
+                !keys.labels,
+                TbLook::Boxed(s.preset_extra_menu_open),
+                false,
+                |s| {
+                    let open = !s.preset_extra_menu_open;
+                    s.close_all_popovers();
+                    s.preset_extra_menu_open = open;
+                },
+            )
             .help(tr("app.morePresetActions")),
             "anchor/tb-more",
         ));
@@ -713,7 +879,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             "preset.previous".to_string(),
             tr("common.previousPreset").to_string(),
         ))
-        .child(build_preset_pill(s, theme, 36.0, room.min(620.0) - 68.0 >= BADGE_ROOM).grow(1.0).min_w(0.0))
+        .child(
+            build_preset_pill(s, theme, 36.0, room.min(620.0) - 68.0 >= BADGE_ROOM)
+                .grow(1.0)
+                .min_w(0.0),
+        )
         .child(with_midi_learn(
             skinned_button(
                 "sel/next",
@@ -740,6 +910,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .gap(6.0)
         .child(toolbar)
         .child(selector_row);
+
     if !s.client.ext.previewing_community_title.is_empty() {
         let ptitle = s.client.ext.previewing_community_title.clone();
         centre = centre.child(
@@ -789,12 +960,15 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 .fill(set_alpha(theme.warning(), 0.15))
                 .border(1.0, set_alpha(theme.warning(), 0.45))
                 .child(
-                    text(tr_args("app.archiveSessionPresets", &[("archiveName", &pas.archive_name), ("presetCount", &pas.preset_count)]))
-                        .font(theme.ui_font(10.0, 600.0))
-                        .color(theme.warning())
-                        .truncate()
-                        .grow(1.0)
-                        .min_w(0.0),
+                    text(tr_args(
+                        "app.archiveSessionPresets",
+                        &[("archiveName", &pas.archive_name), ("presetCount", &pas.preset_count)],
+                    ))
+                    .font(theme.ui_font(10.0, 600.0))
+                    .color(theme.warning())
+                    .truncate()
+                    .grow(1.0)
+                    .min_w(0.0),
                 )
                 .child(skinned_button(
                     "ctrl/end-arch",
@@ -837,7 +1011,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             "ctrl/eq-edit",
             theme,
             &s.assets,
-            if s.global_eq_open { ButtonLook::Active } else { ButtonLook::Edged },
+            if s.global_eq_open {
+                ButtonLook::Active
+            } else {
+                ButtonLook::Edged
+            },
             Some("ui-eq-bars"),
             None,
             Some(44.0),
@@ -848,6 +1026,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 let open = !s.global_eq_open;
                 s.close_all_popovers();
                 s.global_eq_open = open;
+
                 if open {
                     s.proto.watch_spectrum("post", "global_eq");
                     s.last_spectrum_watch_key = "post::global_eq".to_string();
@@ -875,28 +1054,28 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         )
         .child(
             rotary_knob_editable(
-                    s,
-                    "ctrl/doubler-delay",
-                    theme,
-                    36.0,
-                    ((gc.doubler_delay_ms - 0.5) / 49.5).clamp(0.0, 1.0) as f32,
-                    ((6.0 - 0.5) / 49.5) as f32,
-                    "",
-                    &format!("{:.2} ms", gc.doubler_delay_ms),
-                    format!("{:.2}", gc.doubler_delay_ms),
-                    None,
-                    |s, norm| {
-                        let ms = (0.5 + (norm as f64) * 49.5).clamp(0.5, 50.0);
-                        s.client.global_chain.doubler_delay_ms = ms;
-                        s.proto.set_global_chain_param("doubler.delay", json!(ms));
-                    },
-                    |s, v| {
-                        let ms = v.clamp(0.5, 50.0);
-                        s.client.global_chain.doubler_delay_ms = ms;
-                        s.proto.set_global_chain_param("doubler.delay", json!(ms));
-                    },
-                )
-                .opacity(if gc.doubler_enabled { 1.0 } else { 0.48 }),
+                s,
+                "ctrl/doubler-delay",
+                theme,
+                36.0,
+                ((gc.doubler_delay_ms - 0.5) / 49.5).clamp(0.0, 1.0) as f32,
+                ((6.0 - 0.5) / 49.5) as f32,
+                "",
+                &format!("{:.2} ms", gc.doubler_delay_ms),
+                format!("{:.2}", gc.doubler_delay_ms),
+                None,
+                |s, norm| {
+                    let ms = (0.5 + (norm as f64) * 49.5).clamp(0.5, 50.0);
+                    s.client.global_chain.doubler_delay_ms = ms;
+                    s.proto.set_global_chain_param("doubler.delay", json!(ms));
+                },
+                |s, v| {
+                    let ms = v.clamp(0.5, 50.0);
+                    s.client.global_chain.doubler_delay_ms = ms;
+                    s.proto.set_global_chain_param("doubler.delay", json!(ms));
+                },
+            )
+            .opacity(if gc.doubler_enabled { 1.0 } else { 0.48 }),
         );
 
     let out_knob = with_midi_learn(
@@ -940,8 +1119,16 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                     "ctrl/mute",
                     theme,
                     &s.assets,
-                    if s.client.output_muted { ButtonLook::Unsaved } else { ButtonLook::Tool },
-                    Some(if s.client.output_muted { "ui-out-muted" } else { "ui-out-speaker" }),
+                    if s.client.output_muted {
+                        ButtonLook::Unsaved
+                    } else {
+                        ButtonLook::Tool
+                    },
+                    Some(if s.client.output_muted {
+                        "ui-out-muted"
+                    } else {
+                        "ui-out-speaker"
+                    }),
                     None,
                     Some(18.0),
                     18.0,
@@ -967,6 +1154,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                             let open = !s.output_status_flyout_open;
                             s.close_all_popovers();
                             s.output_status_flyout_open = open;
+
                             if open && output_status_shows_loudness(&output_status_shown_items(s)) {
                                 s.proto.watch_loudness("output", "");
                             }
@@ -1061,6 +1249,7 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
     if disp.face.drawn {
         let r = disp.face.box_.radius.min(h * 0.5);
         pill = apply_control_box(pill, &disp.face.box_, Some(r));
+
         for layer in backdrop_layers(&theme.skin.backdrops.preset_display, r, |rel| s.assets.image(rel)) {
             pill = pill.child(layer);
         }
@@ -1093,7 +1282,11 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
             &s.assets,
             if fav { "ui-heart-filled" } else { "ui-heart" },
             14.0,
-            if fav { theme.preset_favorite() } else { set_alpha(text_col, 0.55) },
+            if fav {
+                theme.preset_favorite()
+            } else {
+                set_alpha(text_col, 0.55)
+            },
         ));
 
     let name_el = text(if s.client.active_preset_dirty {
@@ -1123,6 +1316,7 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
                 ),
         );
     }
+
     if badges && s.client.active_preset_dirty {
         pill = pill.child(
             el().px(6.0)
@@ -1155,18 +1349,45 @@ enum TbLook {
 
 /// A WebView preset-toolbar button (`preset-toolbar.css`): 30 px, an icon, an optional label and
 /// an optional menu chevron.
-fn tb_btn<F>(key: &str, s: &AppState, theme: &Theme, icon: Option<&str>, label: Option<&str>, chevron: bool, tight: bool, look: TbLook, disabled: bool, on_click: F) -> El
+fn tb_btn<F>(
+    key: &str,
+    s: &AppState,
+    theme: &Theme,
+    icon: Option<&str>,
+    label: Option<&str>,
+    chevron: bool,
+    tight: bool,
+    look: TbLook,
+    disabled: bool,
+    on_click: F,
+) -> El
 where
     F: Fn(&mut AppState) + 'static,
 {
     let (fill, border, ink) = match look {
         TbLook::Boxed(true) => (theme.accent_tint(), set_alpha(theme.accent(), 0.6), theme.text()),
-        TbLook::Boxed(false) => (set_alpha(theme.text(), 0.035), set_alpha(theme.text(), 0.08), theme.text()),
+        TbLook::Boxed(false) => (
+            set_alpha(theme.text(), 0.035),
+            set_alpha(theme.text(), 0.08),
+            theme.text(),
+        ),
         TbLook::Flat => (Color::TRANSPARENT, Color::TRANSPARENT, theme.text_secondary()),
-        TbLook::Unsaved => (set_alpha(theme.preset_unsaved_border(), 0.16), theme.preset_unsaved_border(), theme.preset_unsaved_ink()),
-        TbLook::Share => (set_alpha(theme.accent(), 0.22), set_alpha(theme.accent(), 0.10), theme.text()),
+        TbLook::Unsaved => (
+            set_alpha(theme.preset_unsaved_border(), 0.16),
+            theme.preset_unsaved_border(),
+            theme.preset_unsaved_ink(),
+        ),
+        TbLook::Share => (
+            set_alpha(theme.accent(), 0.22),
+            set_alpha(theme.accent(), 0.10),
+            theme.text(),
+        ),
     };
-    let (size, menu) = if tight { (PresetKeys::KEY[1], PresetKeys::MENU[1]) } else { (PresetKeys::KEY[0], PresetKeys::MENU[0]) };
+    let (size, menu) = if tight {
+        (PresetKeys::KEY[1], PresetKeys::MENU[1])
+    } else {
+        (PresetKeys::KEY[0], PresetKeys::MENU[0])
+    };
     let mut b = row()
         .key(key)
         .role("button")
@@ -1179,15 +1400,19 @@ where
         .fill(fill)
         .border(1.0, border)
         .hover_fill(set_alpha(theme.text(), 0.09));
+
     if let Some(ic) = icon {
         b = b.child(icon_el(&s.assets, ic, 14.0, ink));
     }
+
     if let Some(l) = label {
         b = b.child(text(l).font(theme.ui_font(11.0, 700.0).tracking(0.6)).color(ink));
     }
+
     if chevron {
         b = b.child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted()));
     }
+
     if disabled {
         b.opacity(0.4).disabled(true).focusable(false)
     } else {
@@ -1197,20 +1422,20 @@ where
 
 /// The peak readout over a control-bar meter (`-∞ dB` in silence).
 /// Fixed-width box so live telemetry changes never shift the control bar layout.
-fn meter_readout(
-    key: &str,
-    theme: &Theme,
-    s: &AppState,
-    pick: fn(&TelemetryState) -> LevelReading,
-    width: f32,
-) -> El {
+fn meter_readout(key: &str, theme: &Theme, s: &AppState, pick: fn(&TelemetryState) -> LevelReading, width: f32) -> El {
     let label = s.live_levels.text(key, &s.client.telemetry, move |t| {
         let r = pick(t);
-        let peak_db = if r.peak_hold_at.is_some() { r.peak_hold_db } else { r.peak_db };
+        let peak_db = if r.peak_hold_at.is_some() {
+            r.peak_hold_db
+        } else {
+            r.peak_db
+        };
+
         if !peak_db.is_finite() || peak_db <= -60.0 {
             "-∞ dB".to_string()
         } else {
             let rounded = peak_db.round() as i32;
+
             if rounded > 0 {
                 format!("+{rounded} dB")
             } else {
@@ -1248,7 +1473,11 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
-                .child(text(tr("app.globalControls")).font(theme.title_font(14.0)).color(theme.modal_text()))
+                .child(
+                    text(tr("app.globalControls"))
+                        .font(theme.title_font(14.0))
+                        .color(theme.modal_text()),
+                )
                 .child(spacer())
                 .child(skinned_button(
                     "controls-sheet/close",
@@ -1265,7 +1494,8 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 )),
         )
         .child({
-            let pick_raw_in: fn(&TelemetryState) -> LevelReading = |t| if t.has_raw_input { t.raw_input } else { t.input };
+            let pick_raw_in: fn(&TelemetryState) -> LevelReading =
+                |t| if t.has_raw_input { t.raw_input } else { t.input };
             row()
                 .w_full()
                 .justify_around()
@@ -1357,13 +1587,15 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                         let st = ((norm as f64) * 24.0 - 12.0).round().clamp(-12.0, 12.0);
                         s.client.global_chain.transpose_semitones = st;
                         s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
-                        s.proto.set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
+                        s.proto
+                            .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
                     },
                     |s, v| {
                         let st = v.round().clamp(-12.0, 12.0);
                         s.client.global_chain.transpose_semitones = st;
                         s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
-                        s.proto.set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
+                        s.proto
+                            .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
                     },
                 ))
                 .child(
@@ -1440,37 +1672,126 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(8.0)
                 .flex_wrap()
-                .child(skinned_button("sheet/in-mode", theme, &s.assets, ButtonLook::Edged, None, Some(tr("app.inputMode")), None, 26.0, 10.5, false, |s| {
-                    s.controls_sheet_open = false;
-                    s.input_mode_flyout_open = true;
-                }))
-                .child(skinned_button("sheet/in-lvl", theme, &s.assets, ButtonLook::Edged, None, Some(tr("app.inputLevelling")), None, 26.0, 10.5, false, |s| {
-                    s.controls_sheet_open = false;
-                    s.input_levelling_flyout_open = true;
-                }))
-                .child(skinned_button("sheet/gate-cfg", theme, &s.assets, ButtonLook::Edged, None, Some(tr("app.gateLearn")), None, 26.0, 10.5, false, |s| {
-                    s.controls_sheet_open = false;
-                    s.gate_settings_flyout_open = true;
-                }))
-                .child(skinned_button("sheet/eq", theme, &s.assets, if gc.eq_enabled { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("app.4BandEq")), None, 26.0, 10.5, false, |s| {
-                    s.controls_sheet_open = false;
-                    s.global_eq_open = true;
-                    s.proto.watch_spectrum("post", "global_eq");
-                    s.last_spectrum_watch_key = "post::global_eq".to_string();
-                }))
-                .child(skinned_button("sheet/out-status", theme, &s.assets, ButtonLook::Edged, None, Some(tr("app.outputStatus")), None, 26.0, 10.5, false, |s| {
-                    s.controls_sheet_open = false;
-                    s.output_status_flyout_open = true;
-                    let items = output_status_shown_items(s);
-                    if output_status_shows_loudness(&items) {
-                        s.proto.watch_loudness("output", "");
-                    }
-                }))
+                .child(skinned_button(
+                    "sheet/in-mode",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("app.inputMode")),
+                    None,
+                    26.0,
+                    10.5,
+                    false,
+                    |s| {
+                        s.controls_sheet_open = false;
+                        s.input_mode_flyout_open = true;
+                    },
+                ))
+                .child(skinned_button(
+                    "sheet/in-lvl",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("app.inputLevelling")),
+                    None,
+                    26.0,
+                    10.5,
+                    false,
+                    |s| {
+                        s.controls_sheet_open = false;
+                        s.input_levelling_flyout_open = true;
+                    },
+                ))
+                .child(skinned_button(
+                    "sheet/gate-cfg",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("app.gateLearn")),
+                    None,
+                    26.0,
+                    10.5,
+                    false,
+                    |s| {
+                        s.controls_sheet_open = false;
+                        s.gate_settings_flyout_open = true;
+                    },
+                ))
+                .child(skinned_button(
+                    "sheet/eq",
+                    theme,
+                    &s.assets,
+                    if gc.eq_enabled {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    None,
+                    Some(tr("app.4BandEq")),
+                    None,
+                    26.0,
+                    10.5,
+                    false,
+                    |s| {
+                        s.controls_sheet_open = false;
+                        s.global_eq_open = true;
+                        s.proto.watch_spectrum("post", "global_eq");
+                        s.last_spectrum_watch_key = "post::global_eq".to_string();
+                    },
+                ))
+                .child(skinned_button(
+                    "sheet/out-status",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("app.outputStatus")),
+                    None,
+                    26.0,
+                    10.5,
+                    false,
+                    |s| {
+                        s.controls_sheet_open = false;
+                        s.output_status_flyout_open = true;
+                        let items = output_status_shown_items(s);
+
+                        if output_status_shows_loudness(&items) {
+                            s.proto.watch_loudness("output", "");
+                        }
+                    },
+                ))
                 .child(spacer())
-                .child(skinned_button("sheet/mute", theme, &s.assets, if s.client.output_muted { ButtonLook::Unsaved } else { ButtonLook::Edged }, Some(if s.client.output_muted { "ui-out-muted" } else { "ui-out-speaker" }), Some(if s.client.output_muted { tr("common.muted") } else { tr("common.mute") }), None, 26.0, 10.5, false, |s| {
-                    let m = !s.client.output_muted;
-                    s.proto.set_output_muted(&mut s.client, m);
-                })),
+                .child(skinned_button(
+                    "sheet/mute",
+                    theme,
+                    &s.assets,
+                    if s.client.output_muted {
+                        ButtonLook::Unsaved
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    Some(if s.client.output_muted {
+                        "ui-out-muted"
+                    } else {
+                        "ui-out-speaker"
+                    }),
+                    Some(if s.client.output_muted {
+                        tr("common.muted")
+                    } else {
+                        tr("common.mute")
+                    }),
+                    None,
+                    26.0,
+                    10.5,
+                    false,
+                    |s| {
+                        let m = !s.client.output_muted;
+                        s.proto.set_output_muted(&mut s.client, m);
+                    },
+                )),
         );
 
     el().key("controls-sheet/backdrop")
@@ -1487,17 +1808,55 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
 pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
     let gc = &s.client.global_chain;
     let specs: [(&str, &str, &str, &str, f64, f64, f64, f64); 4] = [
-        (tr("common.low"), "eq.lowGain", "eq.lowFreq", "eq.lowQ", 20.0, 500.0, 100.0, 0.707),
-        (tr("common.lowMid2"), "eq.lowMidGain", "eq.lowMidFreq", "eq.lowMidQ", 100.0, 2000.0, 400.0, 1.0),
-        (tr("common.highMid2"), "eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 500.0, 8000.0, 2000.0, 1.0),
-        (tr("common.high"), "eq.highGain", "eq.highFreq", "eq.highQ", 2000.0, 16000.0, 8000.0, 0.707),
+        (
+            tr("common.low"),
+            "eq.lowGain",
+            "eq.lowFreq",
+            "eq.lowQ",
+            20.0,
+            500.0,
+            100.0,
+            0.707,
+        ),
+        (
+            tr("common.lowMid2"),
+            "eq.lowMidGain",
+            "eq.lowMidFreq",
+            "eq.lowMidQ",
+            100.0,
+            2000.0,
+            400.0,
+            1.0,
+        ),
+        (
+            tr("common.highMid2"),
+            "eq.highMidGain",
+            "eq.highMidFreq",
+            "eq.highMidQ",
+            500.0,
+            8000.0,
+            2000.0,
+            1.0,
+        ),
+        (
+            tr("common.high"),
+            "eq.highGain",
+            "eq.highFreq",
+            "eq.highQ",
+            2000.0,
+            16000.0,
+            8000.0,
+            0.707,
+        ),
     ];
     let card_w = s.fit_w(900.0);
     let narrow = s.is_narrow();
     let mut bands_row = row().w_full().justify_around().gap(10.0);
+
     if card_w < 900.0 {
         bands_row = bands_row.flex_wrap();
     }
+
     for (idx, band) in gc.eq_bands.iter().enumerate() {
         let (lbl, gk, fk, qk, fmin, fmax, fdef, qdef) = specs[idx];
         let f_norm = ((band.freq_hz.max(fmin) / fmin).ln() / (fmax / fmin).ln()).clamp(0.0, 1.0) as f32;
@@ -1577,13 +1936,12 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                     s.proto.set_global_chain_param(qk, json!(q));
                 },
             ));
-        let mut head = row()
-            .w_full()
-            .h(28.0)
-            .center_y()
-            .justify_center()
-            .gap(8.0)
-            .child(text(lbl.to_uppercase()).font(theme.ui_font(10.5, 700.0).tracking(0.8)).color(theme.text_secondary()));
+        let mut head = row().w_full().h(28.0).center_y().justify_center().gap(8.0).child(
+            text(lbl.to_uppercase())
+                .font(theme.ui_font(10.5, 700.0).tracking(0.8))
+                .color(theme.text_secondary()),
+        );
+
         if idx == 0 || idx == 3 {
             let is_low = idx == 0;
             let shape_val = if is_low { gc.eq_low_shape } else { gc.eq_high_shape };
@@ -1594,21 +1952,31 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                 &format!("geq/shape/{idx}"),
                 s,
                 theme,
-                if shape_val >= 1 { tr("common.bell") } else { tr("common.shelf") },
+                if shape_val >= 1 {
+                    tr("common.bell")
+                } else {
+                    tr("common.shelf")
+                },
                 Some(90.0),
                 26.0,
-                vec![DropdownItem::new(tr("common.shelf"), shape_val < 1), DropdownItem::new(tr("common.bell"), shape_val >= 1)],
+                vec![
+                    DropdownItem::new(tr("common.shelf"), shape_val < 1),
+                    DropdownItem::new(tr("common.bell"), shape_val >= 1),
+                ],
                 move |s, i| {
                     let next = if i == 1 { 1 } else { 0 };
+
                     if is_low {
                         s.client.global_chain.eq_low_shape = next;
                     } else {
                         s.client.global_chain.eq_high_shape = next;
                     }
+
                     s.proto.set_global_chain_param(shape_key, json!(next));
                 },
             ));
         }
+
         let band_col = col()
             .items_center()
             .gap(10.0)
@@ -1640,28 +2008,46 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(10.0)
-                .child(text(tr("common.globalEq")).font(theme.title_font(15.0)).color(theme.modal_text()))
+                .child(
+                    text(tr("common.globalEq"))
+                        .font(theme.title_font(15.0))
+                        .color(theme.modal_text()),
+                )
                 .child(spacer())
-                .child(skinned_button("geq/reset", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.resetFlat")), None, 24.0, 10.5, false, |s| {
-                    let defaults = [
-                        ("eq.lowGain", "eq.lowFreq", "eq.lowQ", 100.0, 0.707),
-                        ("eq.lowMidGain", "eq.lowMidFreq", "eq.lowMidQ", 400.0, 1.0),
-                        ("eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 2000.0, 1.0),
-                        ("eq.highGain", "eq.highFreq", "eq.highQ", 8000.0, 0.707),
-                    ];
-                    for (i, (gk, fk, qk, f, q)) in defaults.iter().enumerate() {
-                        s.client.global_chain.eq_bands[i].gain_db = 0.0;
-                        s.client.global_chain.eq_bands[i].freq_hz = *f;
-                        s.client.global_chain.eq_bands[i].q = *q;
-                        s.proto.set_global_chain_param(gk, json!(0.0));
-                        s.proto.set_global_chain_param(fk, json!(*f));
-                        s.proto.set_global_chain_param(qk, json!(*q));
-                    }
-                    s.client.global_chain.eq_low_shape = 0;
-                    s.client.global_chain.eq_high_shape = 0;
-                    s.proto.set_global_chain_param("eq.lowShape", json!(0));
-                    s.proto.set_global_chain_param("eq.highShape", json!(0));
-                }))
+                .child(skinned_button(
+                    "geq/reset",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.resetFlat")),
+                    None,
+                    24.0,
+                    10.5,
+                    false,
+                    |s| {
+                        let defaults = [
+                            ("eq.lowGain", "eq.lowFreq", "eq.lowQ", 100.0, 0.707),
+                            ("eq.lowMidGain", "eq.lowMidFreq", "eq.lowMidQ", 400.0, 1.0),
+                            ("eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 2000.0, 1.0),
+                            ("eq.highGain", "eq.highFreq", "eq.highQ", 8000.0, 0.707),
+                        ];
+
+                        for (i, (gk, fk, qk, f, q)) in defaults.iter().enumerate() {
+                            s.client.global_chain.eq_bands[i].gain_db = 0.0;
+                            s.client.global_chain.eq_bands[i].freq_hz = *f;
+                            s.client.global_chain.eq_bands[i].q = *q;
+                            s.proto.set_global_chain_param(gk, json!(0.0));
+                            s.proto.set_global_chain_param(fk, json!(*f));
+                            s.proto.set_global_chain_param(qk, json!(*q));
+                        }
+
+                        s.client.global_chain.eq_low_shape = 0;
+                        s.client.global_chain.eq_high_shape = 0;
+                        s.proto.set_global_chain_param("eq.lowShape", json!(0));
+                        s.proto.set_global_chain_param("eq.highShape", json!(0));
+                    },
+                ))
                 .child(toggle_switch("geq/on", theme, gc.eq_enabled, true, |s| {
                     s.client.global_chain.eq_enabled = !s.client.global_chain.eq_enabled;
                     let on = s.client.global_chain.eq_enabled;
@@ -1699,11 +2085,14 @@ fn find_folder_for_preset(folders: &[crate::model_ext::PresetFolder], pid: &str)
         if f.preset_ids.iter().any(|p| p == pid) {
             return f.id.clone();
         }
+
         let child = find_folder_for_preset(&f.children, pid);
+
         if !child.is_empty() {
             return child;
         }
     }
+
     String::new()
 }
 
@@ -1715,6 +2104,7 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
     s.save_preset_tab = 0;
     s.save_preset_folder_open = false;
     s.save_preset_designed_peak = s.client.active_preset.as_ref().and_then(|p| p.designed_peak_input_dbfs);
+
     if let Some(p) = &s.client.active_preset {
         let name = p.name.clone();
         let tag_list: Vec<String> = if !p.tags.is_empty() {
@@ -1726,7 +2116,11 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
                 .unwrap_or_default()
         };
         s.save_preset_name = crate::text_field::TextEdit::new(&name);
-        let cat = if p.category.trim().is_empty() { tr("common.user") } else { p.category.as_str() };
+        let cat = if p.category.trim().is_empty() {
+            tr("common.user")
+        } else {
+            p.category.as_str()
+        };
         s.save_preset_category = crate::text_field::TextEdit::new(cat);
         s.save_preset_desc = crate::text_field::TextEdit::new(&p.description);
         s.save_preset_tags = crate::text_field::TextEdit::new("");
@@ -1736,14 +2130,18 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
             .filter(|t| !t.is_empty())
             .collect();
         let mut fid = find_folder_for_preset(&s.client.ext.preset_folders, &p.id);
+
         if fid.is_empty() {
             let active_f = s.client.ext.active_folder_id.as_str();
+
             if !active_f.is_empty() && !active_f.starts_with("__") {
                 fid = active_f.to_string();
             }
         }
+
         s.save_preset_folder_id = fid;
     }
+
     s.save_preset_modal_open = true;
 }
 
@@ -1766,7 +2164,11 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 s.request_preset_action(PendingPresetAction::NewPreset(cfg.to_string()));
             })
             .child(text(title).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()))
-            .child(text(sub).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted()))
+            .child(
+                text(sub)
+                    .font(theme.ui_font(10.0, 400.0))
+                    .color(theme.modal_text_muted()),
+            )
     };
     let card = col()
         .key("new-preset-menu/card")
@@ -1780,8 +2182,18 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .shadow(10.0, 26.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
-        .child(item("np/empty", tr("common.emptyPreset"), tr("app.cleanInputOutputChain"), "empty"))
-        .child(item("np/basic", tr("app.basicSignalChain"), tr("app.starterAmpCabinetRig"), "basic"));
+        .child(item(
+            "np/empty",
+            tr("common.emptyPreset"),
+            tr("app.cleanInputOutputChain"),
+            "empty",
+        ))
+        .child(item(
+            "np/basic",
+            tr("app.basicSignalChain"),
+            tr("app.starterAmpCabinetRig"),
+            "basic",
+        ));
 
     let x = ((s.viewport[0] - 230.0) * 0.5 - 120.0).max(16.0);
     let (ax, ay) = anchored_popover_pos(s, "anchor/tb-new", 230.0, 140.0, false, x, 86.0);
@@ -1801,35 +2213,38 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .is_some_and(|p| p.source == "factory")
         && !s.client.ext.feature_enabled("factoryPresetArchives");
 
-    let item = |key: &str, icon: &str, label: &str, danger: bool, disabled: bool, on_click: Box<dyn Fn(&mut AppState)>| {
-        let ink = if disabled {
-            theme.modal_text_muted()
-        } else if danger {
-            theme.error()
-        } else {
-            theme.modal_text()
+    let item =
+        |key: &str, icon: &str, label: &str, danger: bool, disabled: bool, on_click: Box<dyn Fn(&mut AppState)>| {
+            let ink = if disabled {
+                theme.modal_text_muted()
+            } else if danger {
+                theme.error()
+            } else {
+                theme.modal_text()
+            };
+            let mut r = row()
+                .key(key)
+                .w_full()
+                .h(30.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(5.0)
+                .child(icon_el(&s.assets, icon, 13.0, ink))
+                .child(text(label).font(theme.ui_font(11.5, 500.0)).color(ink));
+
+            if !disabled {
+                r = r
+                    .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        on_click(s);
+                        s.preset_extra_menu_open = false;
+                    });
+            }
+
+            r
         };
-        let mut r = row()
-            .key(key)
-            .w_full()
-            .h(30.0)
-            .px(10.0)
-            .gap(8.0)
-            .center_y()
-            .radius(5.0)
-            .child(icon_el(&s.assets, icon, 13.0, ink))
-            .child(text(label).font(theme.ui_font(11.5, 500.0)).color(ink));
-        if !disabled {
-            r = r
-                .hover_fill(set_alpha(theme.modal_text(), 0.08))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    on_click(s);
-                    s.preset_extra_menu_open = false;
-                });
-        }
-        r
-    };
 
     let mut card = col()
         .key("preset-extra/card")
@@ -1843,53 +2258,114 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .shadow(10.0, 26.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
-        .child(item("px/save-as", "ui-save", tr("app.saveAs"), false, s.client.active_preset.is_none(), Box::new(|s| open_save_modal(s, true))))
-        .child(item("px/duplicate", "ui-copy", tr("app.duplicatePreset"), false, s.client.active_preset_id.is_empty(), Box::new(|s| {
-            let pid = s.client.active_preset_id.clone();
-            let dup_name = tr_args("common.copy", &[("forkedFrom", &s.client.preset_title())]);
-            let fld = find_folder_for_preset(&s.client.ext.preset_folders, &pid);
-            let fld_opt = if fld.is_empty() { None } else { Some(fld.as_str()) };
-            s.proto.duplicate_preset(&pid, Some(&dup_name), fld_opt);
-        })))
-        .child(item("px/details", "ui-chain", tr("app.presetDetails"), false, s.client.active_preset.is_none(), Box::new(|s| {
-            let pid = s.client.active_preset_id.clone();
-            s.preset_details_scene_idx = 0;
-            s.open_preset_details(&pid);
-        })));
+        .child(item(
+            "px/save-as",
+            "ui-save",
+            tr("app.saveAs"),
+            false,
+            s.client.active_preset.is_none(),
+            Box::new(|s| open_save_modal(s, true)),
+        ))
+        .child(item(
+            "px/duplicate",
+            "ui-copy",
+            tr("app.duplicatePreset"),
+            false,
+            s.client.active_preset_id.is_empty(),
+            Box::new(|s| {
+                let pid = s.client.active_preset_id.clone();
+                let dup_name = tr_args("common.copy", &[("forkedFrom", &s.client.preset_title())]);
+                let fld = find_folder_for_preset(&s.client.ext.preset_folders, &pid);
+                let fld_opt = if fld.is_empty() { None } else { Some(fld.as_str()) };
+                s.proto.duplicate_preset(&pid, Some(&dup_name), fld_opt);
+            }),
+        ))
+        .child(item(
+            "px/details",
+            "ui-chain",
+            tr("app.presetDetails"),
+            false,
+            s.client.active_preset.is_none(),
+            Box::new(|s| {
+                let pid = s.client.active_preset_id.clone();
+                s.preset_details_scene_idx = 0;
+                s.open_preset_details(&pid);
+            }),
+        ));
+
     if s.client.ext.feature_enabled("multiRig") {
-        card = card.child(item("px/mixer", "ui-plus", tr("app.addToMultiRigMixer"), false, s.client.active_preset_id.is_empty(), Box::new(|s| {
-            let pid = s.client.active_preset_id.clone();
-            s.proto.add_active_preset_to_mixer(&pid);
-        })));
+        card = card.child(item(
+            "px/mixer",
+            "ui-plus",
+            tr("app.addToMultiRigMixer"),
+            false,
+            s.client.active_preset_id.is_empty(),
+            Box::new(|s| {
+                let pid = s.client.active_preset_id.clone();
+                s.proto.add_active_preset_to_mixer(&pid);
+            }),
+        ));
     }
+
     if s.client.ext.feature_enabled("compositeEffects") {
-        card = card.child(item("px/composite", "ui-effect", tr("app.saveAsCompositeEffect"), false, s.client.active_preset.is_none(), Box::new(|s| {
-            crate::ui::designers::open_composite_editor_for_active(s, "");
-        })));
+        card = card.child(item(
+            "px/composite",
+            "ui-effect",
+            tr("app.saveAsCompositeEffect"),
+            false,
+            s.client.active_preset.is_none(),
+            Box::new(|s| {
+                crate::ui::designers::open_composite_editor_for_active(s, "");
+            }),
+        ));
     }
+
     card = card
         .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
-        .child(item("px/export", "ui-share", tr("app.exportPreset"), false, s.client.active_preset_id.is_empty(), Box::new(|s| {
-            let pid = s.client.active_preset_id.clone();
-            let title = s.client.preset_title();
-            s.proto.export_preset_archive(&[pid], &title);
-        })))
-        .child(item("px/import", "ui-new", tr("app.importPreset"), false, false, Box::new(|s| {
-            s.proto.import_preset_archive();
-        })))
+        .child(item(
+            "px/export",
+            "ui-share",
+            tr("app.exportPreset"),
+            false,
+            s.client.active_preset_id.is_empty(),
+            Box::new(|s| {
+                let pid = s.client.active_preset_id.clone();
+                let title = s.client.preset_title();
+                s.proto.export_preset_archive(&[pid], &title);
+            }),
+        ))
+        .child(item(
+            "px/import",
+            "ui-new",
+            tr("app.importPreset"),
+            false,
+            false,
+            Box::new(|s| {
+                s.proto.import_preset_archive();
+            }),
+        ))
         .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
-        .child(item("px/delete", "ui-trash", tr("common.deletePreset2"), true, is_factory || s.client.active_preset_id.is_empty(), Box::new(|s| {
-            let pid = s.client.active_preset_id.clone();
-            let pname = s.client.preset_title();
-            s.ask_confirm(
-                tr("app.deletePreset2"),
-                tr_args("app.permanentlyDeleteThisCannotBe", &[("pname", &pname)]),
-                tr("common.delete"),
-                crate::app_state::ConfirmAction::DeletePreset(pid),
-            );
-        })));
+        .child(item(
+            "px/delete",
+            "ui-trash",
+            tr("common.deletePreset2"),
+            true,
+            is_factory || s.client.active_preset_id.is_empty(),
+            Box::new(|s| {
+                let pid = s.client.active_preset_id.clone();
+                let pname = s.client.preset_title();
+                s.ask_confirm(
+                    tr("app.deletePreset2"),
+                    tr_args("app.permanentlyDeleteThisCannotBe", &[("pname", &pname)]),
+                    tr("common.delete"),
+                    crate::app_state::ConfirmAction::DeletePreset(pid),
+                );
+            }),
+        ));
 
-    let x = ((s.viewport[0] - 210.0) * 0.5 + 160.0).min(s.viewport[0] - 224.0).max(16.0);
+    let x = ((s.viewport[0] - 210.0) * 0.5 + 160.0)
+        .min(s.viewport[0] - 224.0)
+        .max(16.0);
     let (ax, ay) = anchored_popover_pos(s, "anchor/tb-more", 218.0, 280.0, false, x, 86.0);
     el().key("preset-extra/backdrop")
         .absolute(0.0, 0.0)
@@ -1899,13 +2375,10 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card.absolute(ax, ay))
 }
 
-fn flatten_folders(
-    folders: &[crate::model_ext::PresetFolder],
-    depth: usize,
-    out: &mut Vec<(String, String, usize)>,
-) {
+fn flatten_folders(folders: &[crate::model_ext::PresetFolder], depth: usize, out: &mut Vec<(String, String, usize)>) {
     let mut sorted: Vec<&crate::model_ext::PresetFolder> = folders.iter().collect();
     sorted.sort_by(|a, b| compare_names(&a.name, &b.name));
+
     for f in sorted {
         out.push((f.id.clone(), f.name.clone(), depth));
         flatten_folders(&f.children, depth + 1, out);
@@ -1914,18 +2387,23 @@ fn flatten_folders(
 
 fn commit_save_preset_modal(s: &mut AppState) {
     let name = s.save_preset_name.text.trim().to_string();
+
     if name.is_empty() {
         return;
     }
+
     let cat = s.save_preset_category.text.trim().to_string();
     let desc = s.save_preset_desc.text.trim().to_string();
     let mut tag_set = s.save_preset_selected_tags.clone();
+
     for extra in s.save_preset_tags.text.split(',') {
         let t = extra.trim().to_lowercase();
+
         if !t.is_empty() {
             tag_set.insert(t);
         }
     }
+
     let mut tags: Vec<String> = tag_set.into_iter().collect();
     tags.sort();
     let mode = if s.save_preset_as_mode {
@@ -1939,7 +2417,8 @@ fn commit_save_preset_modal(s: &mut AppState) {
     let fid = s.save_preset_folder_id.clone();
     let peak = s.save_preset_designed_peak;
     let cleaned = s.client.ext.preset_cleanup_cleaned.take();
-    s.proto.save_preset_detailed(&pid, &name, &cat, &desc, &tags, &fid, mode, peak, cleaned.as_ref());
+    s.proto
+        .save_preset_detailed(&pid, &name, &cat, &desc, &tags, &fid, mode, peak, cleaned.as_ref());
     s.client.active_preset_dirty = false;
     s.save_preset_modal_open = false;
     s.save_preset_folder_open = false;
@@ -1969,7 +2448,11 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         col()
             .w_full()
             .gap(4.0)
-            .child(text(label).font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.modal_text_secondary()))
+            .child(
+                text(label)
+                    .font(theme.ui_font(10.0, 700.0).tracking(0.6))
+                    .color(theme.modal_text_secondary()),
+            )
             .child(
                 row()
                     .w_full()
@@ -1998,7 +2481,11 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let mut folder_section = col()
         .w_full()
         .gap(4.0)
-        .child(text(tr_upper("common.saveFolder")).font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.modal_text_secondary()))
+        .child(
+            text(tr_upper("common.saveFolder"))
+                .font(theme.ui_font(10.0, 700.0).tracking(0.6))
+                .color(theme.modal_text_secondary()),
+        )
         .child(
             row()
                 .key("sp/folder-trigger")
@@ -2011,7 +2498,14 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .radius(6.0)
                 .fill(theme.input())
-                .border(1.0, if s.save_preset_folder_open { theme.accent() } else { theme.modal_border() })
+                .border(
+                    1.0,
+                    if s.save_preset_folder_open {
+                        theme.accent()
+                    } else {
+                        theme.modal_border()
+                    },
+                )
                 .hover_border(theme.accent())
                 .cursor(Cursor::Pointer)
                 .on_press(|s: &mut AppState| s.save_preset_folder_open = !s.save_preset_folder_open)
@@ -2040,15 +2534,28 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .px(8.0)
                 .center_y()
                 .radius(4.0)
-                .fill(if root_active { theme.accent_tint() } else { Color::TRANSPARENT })
+                .fill(if root_active {
+                    theme.accent_tint()
+                } else {
+                    Color::TRANSPARENT
+                })
                 .hover_fill(set_alpha(theme.modal_text(), 0.08))
                 .cursor(Cursor::Pointer)
                 .on_press(|s: &mut AppState| {
                     s.save_preset_folder_id.clear();
                     s.save_preset_folder_open = false;
                 })
-                .child(text(tr("app.allPresetsRoot")).font(theme.ui_font(11.5, if root_active { 600.0 } else { 400.0 })).color(if root_active { theme.accent() } else { theme.modal_text() })),
+                .child(
+                    text(tr("app.allPresetsRoot"))
+                        .font(theme.ui_font(11.5, if root_active { 600.0 } else { 400.0 }))
+                        .color(if root_active {
+                            theme.accent()
+                        } else {
+                            theme.modal_text()
+                        }),
+                ),
         );
+
         for (fid, fname, depth) in &flat_folders {
             let active = s.save_preset_folder_id == *fid;
             let fid_c = fid.clone();
@@ -2063,16 +2570,25 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .px(8.0)
                     .center_y()
                     .radius(4.0)
-                    .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
+                    .fill(if active {
+                        theme.accent_tint()
+                    } else {
+                        Color::TRANSPARENT
+                    })
                     .hover_fill(set_alpha(theme.modal_text(), 0.08))
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         s.save_preset_folder_id = fid_c.clone();
                         s.save_preset_folder_open = false;
                     })
-                    .child(text(format!("{indent}{fname}")).font(theme.ui_font(11.5, if active { 600.0 } else { 400.0 })).color(if active { theme.accent() } else { theme.modal_text() })),
+                    .child(
+                        text(format!("{indent}{fname}"))
+                            .font(theme.ui_font(11.5, if active { 600.0 } else { 400.0 }))
+                            .color(if active { theme.accent() } else { theme.modal_text() }),
+                    ),
             );
         }
+
         // Quick create folder inside Save Preset modal
         let new_fld_row = row()
             .w_full()
@@ -2090,7 +2606,8 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .fill(theme.input())
                     .border(1.0, theme.modal_border())
                     .child(
-                        text_input(&s.preset_new_folder_name, theme.ui_font(11.0, 400.0)).single_line()
+                        text_input(&s.preset_new_folder_name, theme.ui_font(11.0, 400.0))
+                            .single_line()
                             .label(tr("common.newFolderName"))
                             .placeholder(tr("app.createNewFolder"), theme.modal_text_muted())
                             .color(theme.modal_text())
@@ -2099,6 +2616,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .on_edit(|s: &mut AppState| &mut s.preset_new_folder_name)
                             .on_submit(|s: &mut AppState, _tx| {
                                 let nm = s.preset_new_folder_name.text.trim().to_string();
+
                                 if !nm.is_empty() {
                                     s.proto.create_preset_folder(&nm, "");
                                     s.preset_new_folder_name = crate::text_field::TextEdit::new("");
@@ -2106,13 +2624,26 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             }),
                     ),
             )
-            .child(skinned_button("sp/new-fld", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some(tr("common.add")), None, 24.0, 10.0, s.preset_new_folder_name.text.trim().is_empty(), |s| {
-                let nm = s.preset_new_folder_name.text.trim().to_string();
-                if !nm.is_empty() {
-                    s.proto.create_preset_folder(&nm, "");
-                    s.preset_new_folder_name = crate::text_field::TextEdit::new("");
-                }
-            }));
+            .child(skinned_button(
+                "sp/new-fld",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                Some("ui-plus"),
+                Some(tr("common.add")),
+                None,
+                24.0,
+                10.0,
+                s.preset_new_folder_name.text.trim().is_empty(),
+                |s| {
+                    let nm = s.preset_new_folder_name.text.trim().to_string();
+
+                    if !nm.is_empty() {
+                        s.proto.create_preset_folder(&nm, "");
+                        s.preset_new_folder_name = crate::text_field::TextEdit::new("");
+                    }
+                },
+            ));
 
         folder_section = folder_section.child(
             col()
@@ -2142,8 +2673,10 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
     all_tags.extend(custom_tags);
 
     let mut tag_grid = col().w_full().gap(5.0);
+
     for chunk in all_tags.chunks(4) {
         let mut r = row().w_full().gap(6.0).center_y();
+
         for tag in chunk {
             let selected = s.save_preset_selected_tags.contains(tag);
             let tag_c = tag.clone();
@@ -2158,7 +2691,11 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .gap(4.0)
                     .center_y()
                     .radius(12.0)
-                    .fill(if selected { theme.accent() } else { theme.modal_bg_raised() })
+                    .fill(if selected {
+                        theme.accent()
+                    } else {
+                        theme.modal_bg_raised()
+                    })
                     .border(1.0, if selected { theme.accent() } else { theme.modal_border() })
                     .hover_border(theme.accent())
                     .cursor(Cursor::Pointer)
@@ -2170,10 +2707,15 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .child(
                         text(tag.as_str())
                             .font(theme.ui_font(10.5, if selected { 700.0 } else { 500.0 }))
-                            .color(if selected { theme.on_accent() } else { theme.modal_text_secondary() }),
+                            .color(if selected {
+                                theme.on_accent()
+                            } else {
+                                theme.modal_text_secondary()
+                            }),
                     ),
             );
         }
+
         tag_grid = tag_grid.child(r);
     }
 
@@ -2192,7 +2734,8 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.save_preset_tags, theme.ui_font(11.0, 400.0)).single_line()
+                    text_input(&s.save_preset_tags, theme.ui_font(11.0, 400.0))
+                        .single_line()
                         .label(tr("app.addCustomTag"))
                         .placeholder(tr("app.addCustomTagEnter"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -2202,23 +2745,39 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .on_submit(|s: &mut AppState, _tx| {
                             for part in s.save_preset_tags.text.split(',') {
                                 let t = part.trim().to_lowercase();
+
                                 if !t.is_empty() {
                                     s.save_preset_selected_tags.insert(t);
                                 }
                             }
+
                             s.save_preset_tags = crate::text_field::TextEdit::new("");
                         }),
                 ),
         )
-        .child(skinned_button("sp/add-tag", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some(tr("app.addTag")), None, 26.0, 10.0, s.save_preset_tags.text.trim().is_empty(), |s| {
-            for part in s.save_preset_tags.text.split(',') {
-                let t = part.trim().to_lowercase();
-                if !t.is_empty() {
-                    s.save_preset_selected_tags.insert(t);
+        .child(skinned_button(
+            "sp/add-tag",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            Some("ui-plus"),
+            Some(tr("app.addTag")),
+            None,
+            26.0,
+            10.0,
+            s.save_preset_tags.text.trim().is_empty(),
+            |s| {
+                for part in s.save_preset_tags.text.split(',') {
+                    let t = part.trim().to_lowercase();
+
+                    if !t.is_empty() {
+                        s.save_preset_selected_tags.insert(t);
+                    }
                 }
-            }
-            s.save_preset_tags = crate::text_field::TextEdit::new("");
-        }));
+
+                s.save_preset_tags = crate::text_field::TextEdit::new("");
+            },
+        ));
 
     let tags_section = col()
         .w_full()
@@ -2227,12 +2786,19 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
-                .child(text(tr_upper("common.tags")).font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.modal_text_secondary()))
+                .child(
+                    text(tr_upper("common.tags"))
+                        .font(theme.ui_font(10.0, 700.0).tracking(0.6))
+                        .color(theme.modal_text_secondary()),
+                )
                 .child(spacer())
                 .child(
-                    text(tr_args("library.selected3", &[("selected", &s.save_preset_selected_tags.len())]))
-                        .font(theme.ui_font(9.5, 600.0))
-                        .color(theme.modal_text_muted()),
+                    text(tr_args(
+                        "library.selected3",
+                        &[("selected", &s.save_preset_selected_tags.len())],
+                    ))
+                    .font(theme.ui_font(9.5, 600.0))
+                    .color(theme.modal_text_muted()),
                 ),
         )
         .child(tag_grid)
@@ -2260,29 +2826,93 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text(tr_upper("presets.inputPeakLevel")).font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
                 .child(
-                    text(tr_args("app.rawInputPeak10sDesigned", &[("livePeak", &(if live_peak <= -80.0 { "—".to_string() } else { format!("{live_peak:.1} dBFS") })), ("designed", &(s.save_preset_designed_peak
-                            .map(|p| format!("{p:.1} dBFS"))
-                            .unwrap_or_else(|| "—".to_string())))]))
+                    text(tr_upper("presets.inputPeakLevel"))
+                        .font(theme.ui_font(9.0, 700.0).tracking(0.6))
+                        .color(theme.modal_text_muted()),
+                )
+                .child(
+                    text(tr_args(
+                        "app.rawInputPeak10sDesigned",
+                        &[
+                            (
+                                "livePeak",
+                                &(if live_peak <= -80.0 {
+                                    "—".to_string()
+                                } else {
+                                    format!("{live_peak:.1} dBFS")
+                                }),
+                            ),
+                            (
+                                "designed",
+                                &(s.save_preset_designed_peak
+                                    .map(|p| format!("{p:.1} dBFS"))
+                                    .unwrap_or_else(|| "—".to_string())),
+                            ),
+                        ],
+                    ))
                     .font(theme.ui_font(11.0, 500.0))
                     .color(theme.modal_text())
                     .w_full()
                     .wrap(),
                 ),
         )
-        .child(skinned_button("sp/apply-peak", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.applyCurrent")), None, 24.0, 10.0, live_peak <= -80.0, move |s| {
-            s.save_preset_designed_peak = Some(live_peak);
-        }));
+        .child(skinned_button(
+            "sp/apply-peak",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            None,
+            Some(tr("common.applyCurrent")),
+            None,
+            24.0,
+            10.0,
+            live_peak <= -80.0,
+            move |s| {
+                s.save_preset_designed_peak = Some(live_peak);
+            },
+        ));
 
     let tabs = row()
         .w_full()
         .gap(6.0)
-        .child(skinned_button("sp/tab-details", theme, &s.assets, if s.save_preset_tab == 0 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.details")), None, 24.0, 10.5, false, |s| s.save_preset_tab = 0))
-        .child(skinned_button("sp/tab-adv", theme, &s.assets, if s.save_preset_tab == 1 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.advanced")), None, 24.0, 10.5, false, |s| {
-            s.save_preset_tab = 1;
-            s.proto.validate_preset(None);
-        }));
+        .child(skinned_button(
+            "sp/tab-details",
+            theme,
+            &s.assets,
+            if s.save_preset_tab == 0 {
+                ButtonLook::Active
+            } else {
+                ButtonLook::Edged
+            },
+            None,
+            Some(tr("common.details")),
+            None,
+            24.0,
+            10.5,
+            false,
+            |s| s.save_preset_tab = 0,
+        ))
+        .child(skinned_button(
+            "sp/tab-adv",
+            theme,
+            &s.assets,
+            if s.save_preset_tab == 1 {
+                ButtonLook::Active
+            } else {
+                ButtonLook::Edged
+            },
+            None,
+            Some(tr("common.advanced")),
+            None,
+            24.0,
+            10.5,
+            false,
+            |s| {
+                s.save_preset_tab = 1;
+                s.proto.validate_preset(None);
+            },
+        ));
 
     let tab_body = if s.save_preset_tab == 0 {
         col()
@@ -2291,7 +2921,8 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .child(folder_section)
             .child(field(
                 tr_upper("common.presetName"),
-                text_input(&s.save_preset_name, theme.ui_font(12.0, 500.0)).single_line()
+                text_input(&s.save_preset_name, theme.ui_font(12.0, 500.0))
+                    .single_line()
                     .label(tr("common.presetName"))
                     .placeholder(tr("app.enterPresetName"), theme.modal_text_muted())
                     .color(theme.modal_text())
@@ -2303,7 +2934,8 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ))
             .child(field(
                 tr_upper("common.category"),
-                text_input(&s.save_preset_category, theme.ui_font(12.0, 500.0)).single_line()
+                text_input(&s.save_preset_category, theme.ui_font(12.0, 500.0))
+                    .single_line()
                     .label(tr("common.category"))
                     .placeholder("e.g. High Gain, Clean, Crunch, User…", theme.modal_text_muted())
                     .color(theme.modal_text())
@@ -2314,7 +2946,8 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ))
             .child(field(
                 tr_upper("common.description"),
-                text_input(&s.save_preset_desc, theme.ui_font(12.0, 400.0)).single_line()
+                text_input(&s.save_preset_desc, theme.ui_font(12.0, 400.0))
+                    .single_line()
                     .label(tr("common.description"))
                     .placeholder(tr("app.optionalToneNotes"), theme.modal_text_muted())
                     .color(theme.modal_text())
@@ -2348,41 +2981,71 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         } else {
             "{}".to_string()
         };
-        let mut adv = col()
-            .w_full()
-            .gap(8.0)
-            .child(
-                row()
-                    .w_full()
-                    .gap(6.0)
-                    .center_y()
-                    .child(text(tr("app.presetValidationJson")).font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.modal_text_secondary()))
-                    .child(spacer())
-                    .child(skinned_button("sp/validate", theme, &s.assets, ButtonLook::Edged, Some("ui-check"), Some(tr("common.validate")), None, 24.0, 10.0, false, |s| {
+        let mut adv = col().w_full().gap(8.0).child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .center_y()
+                .child(
+                    text(tr("app.presetValidationJson"))
+                        .font(theme.ui_font(10.0, 700.0).tracking(0.6))
+                        .color(theme.modal_text_secondary()),
+                )
+                .child(spacer())
+                .child(skinned_button(
+                    "sp/validate",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    Some("ui-check"),
+                    Some(tr("common.validate")),
+                    None,
+                    24.0,
+                    10.0,
+                    false,
+                    |s| {
                         s.proto.validate_preset(None);
-                    }))
-                    .child(skinned_button("sp/cleanup", theme, &s.assets, ButtonLook::Edged, Some("ui-refresh"), Some(tr("common.cleanUp")), None, 24.0, 10.0, false, |s| {
+                    },
+                ))
+                .child(skinned_button(
+                    "sp/cleanup",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    Some("ui-refresh"),
+                    Some(tr("common.cleanUp")),
+                    None,
+                    24.0,
+                    10.0,
+                    false,
+                    |s| {
                         s.proto.cleanup_preset(None);
-                    }))
-                    .child(skinned_button(
-                        "sp/measure-lvl",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-gauge"),
-                        Some(if s.client.ext.preset_level.loading { tr("app.measuring") } else { tr("app.measureLevel") }),
-                        None,
-                        24.0,
-                        10.0,
-                        s.client.ext.preset_level.loading || s.client.active_preset_id.is_empty(),
-                        |s| {
-                            let pid = s.client.active_preset_id.clone();
-                            let sid = s.client.active_scene_id.clone();
-                            s.proto.measure_preset_level(&mut s.client, &pid, &sid);
-                        },
-                    )),
-            );
+                    },
+                ))
+                .child(skinned_button(
+                    "sp/measure-lvl",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    Some("ui-gauge"),
+                    Some(if s.client.ext.preset_level.loading {
+                        tr("app.measuring")
+                    } else {
+                        tr("app.measureLevel")
+                    }),
+                    None,
+                    24.0,
+                    10.0,
+                    s.client.ext.preset_level.loading || s.client.active_preset_id.is_empty(),
+                    |s| {
+                        let pid = s.client.active_preset_id.clone();
+                        let sid = s.client.active_scene_id.clone();
+                        s.proto.measure_preset_level(&mut s.client, &pid, &sid);
+                    },
+                )),
+        );
         let pl = &s.client.ext.preset_level;
+
         if !pl.error.is_empty() {
             adv = adv.child(
                 el().w_full()
@@ -2391,12 +3054,26 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .radius(6.0)
                     .fill(set_alpha(theme.warning(), 0.14))
                     .border(1.0, set_alpha(theme.warning(), 0.45))
-                    .child(text(tr_args("app.levelMeasurement", &[("error", &pl.error)])).font(theme.ui_font(10.0, 600.0)).color(theme.warning()).wrap()),
+                    .child(
+                        text(tr_args("app.levelMeasurement", &[("error", &pl.error)]))
+                            .font(theme.ui_font(10.0, 600.0))
+                            .color(theme.warning())
+                            .wrap(),
+                    ),
             );
         } else if pl.integrated_lufs.is_some() || pl.peak_dbfs.is_some() {
-            let lufs = pl.integrated_lufs.map(|v| tr_args("common.lufs", &[("value", &format!("{:.1}", v))])).unwrap_or_else(|| "—".into());
-            let pk = pl.peak_dbfs.map(|v| format!("{v:.1} dBFS")).unwrap_or_else(|| "—".into());
-            let rms = pl.rms_dbfs.map(|v| format!("{v:.1} dBFS")).unwrap_or_else(|| "—".into());
+            let lufs = pl
+                .integrated_lufs
+                .map(|v| tr_args("common.lufs", &[("value", &format!("{:.1}", v))]))
+                .unwrap_or_else(|| "—".into());
+            let pk = pl
+                .peak_dbfs
+                .map(|v| format!("{v:.1} dBFS"))
+                .unwrap_or_else(|| "—".into());
+            let rms = pl
+                .rms_dbfs
+                .map(|v| format!("{v:.1} dBFS"))
+                .unwrap_or_else(|| "—".into());
             adv = adv.child(
                 row()
                     .w_full()
@@ -2407,10 +3084,22 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .radius(6.0)
                     .fill(theme.modal_bg_raised())
                     .border(1.0, theme.modal_border())
-                    .child(text(tr("app.measuredLevel")).font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
-                    .child(text(tr_args("app.integratedPeakRms", &[("lufs", &lufs), ("value", &pk), ("rms", &rms)])).font(theme.ui_font(10.5, 600.0)).color(theme.accent())),
+                    .child(
+                        text(tr("app.measuredLevel"))
+                            .font(theme.ui_font(8.5, 700.0).tracking(0.6))
+                            .color(theme.modal_text_muted()),
+                    )
+                    .child(
+                        text(tr_args(
+                            "app.integratedPeakRms",
+                            &[("lufs", &lufs), ("value", &pk), ("rms", &rms)],
+                        ))
+                        .font(theme.ui_font(10.5, 600.0))
+                        .color(theme.accent()),
+                    ),
             );
         }
+
         if let Some(ok) = val_ok {
             if ok {
                 adv = adv.child(
@@ -2424,7 +3113,11 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(set_alpha(theme.success(), 0.14))
                         .border(1.0, set_alpha(theme.success(), 0.45))
                         .child(icon_el(&s.assets, "ui-check", 11.0, theme.success()))
-                        .child(text(tr("app.presetJsonIsValid")).font(theme.ui_font(10.5, 600.0)).color(theme.success())),
+                        .child(
+                            text(tr("app.presetJsonIsValid"))
+                                .font(theme.ui_font(10.5, 600.0))
+                                .color(theme.success()),
+                        ),
                 );
             } else {
                 let mut err_col = col()
@@ -2434,12 +3127,20 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .radius(6.0)
                     .fill(set_alpha(theme.error(), 0.14))
                     .border(1.0, set_alpha(theme.error(), 0.5));
+
                 for e in &val_errs {
-                    err_col = err_col.child(text(format!("• {e}")).font(theme.ui_font(10.5, 500.0)).color(theme.error()).wrap());
+                    err_col = err_col.child(
+                        text(format!("• {e}"))
+                            .font(theme.ui_font(10.5, 500.0))
+                            .color(theme.error())
+                            .wrap(),
+                    );
                 }
+
                 adv = adv.child(err_col);
             }
         }
+
         if !s.client.ext.preset_cleanup_report.is_empty() {
             adv = adv.child(
                 el().w_full()
@@ -2456,6 +3157,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     ),
             );
         }
+
         adv.child(
             col()
                 .w_full()
@@ -2465,7 +3167,11 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .scroll(ScrollSpec::default())
-                .child(text(json_preview).font(theme.ui_font(10.5, 400.0)).color(theme.modal_text_secondary())),
+                .child(
+                    text(json_preview)
+                        .font(theme.ui_font(10.5, 400.0))
+                        .color(theme.modal_text_secondary()),
+                ),
         )
     };
 
@@ -2487,25 +3193,68 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .child(text(heading).font(theme.title_font(14.5)).color(theme.modal_text()))
                 .child(spacer())
-                .child(skinned_button("sp/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| {
-                    s.save_preset_modal_open = false;
-                    s.after_save_action = None;
-                })),
+                .child(skinned_button(
+                    "sp/close",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    Some("ui-close"),
+                    None,
+                    Some(26.0),
+                    26.0,
+                    13.0,
+                    false,
+                    |s| {
+                        s.save_preset_modal_open = false;
+                        s.after_save_action = None;
+                    },
+                )),
         )
         .child(tabs)
-        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(tab_body))
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(tab_body),
+        )
         .child(
             row()
                 .w_full()
                 .justify_end()
                 .gap(8.0)
-                .child(skinned_button("sp/cancel", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.cancel")), None, 28.0, 11.5, false, |s| {
-                    s.save_preset_modal_open = false;
-                    s.after_save_action = None;
-                }))
-                .child(skinned_button("sp/confirm", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(confirm_lbl), None, 28.0, 11.5, s.save_preset_name.text.trim().is_empty(), |s| {
-                    commit_save_preset_modal(s);
-                })),
+                .child(skinned_button(
+                    "sp/cancel",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.cancel")),
+                    None,
+                    28.0,
+                    11.5,
+                    false,
+                    |s| {
+                        s.save_preset_modal_open = false;
+                        s.after_save_action = None;
+                    },
+                ))
+                .child(skinned_button(
+                    "sp/confirm",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-save"),
+                    Some(confirm_lbl),
+                    None,
+                    28.0,
+                    11.5,
+                    s.save_preset_name.text.trim().is_empty(),
+                    |s| {
+                        commit_save_preset_modal(s);
+                    },
+                )),
         );
 
     el().key("save-preset/backdrop")
@@ -2552,18 +3301,34 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(text(tr("common.unsavedChanges")).font(theme.title_font(14.5)).color(theme.modal_text()))
+                .child(
+                    text(tr("common.unsavedChanges"))
+                        .font(theme.title_font(14.5))
+                        .color(theme.modal_text()),
+                )
                 .child(spacer())
-                .child(skinned_button("unsaved/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| {
-                    s.pending_preset_action = None;
-                })),
+                .child(skinned_button(
+                    "unsaved/close",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    Some("ui-close"),
+                    None,
+                    Some(26.0),
+                    26.0,
+                    13.0,
+                    false,
+                    |s| {
+                        s.pending_preset_action = None;
+                    },
+                )),
         )
         .child(
             text(tr_args("app.hasUnsavedChangesDoYou", &[("presetName", &preset_name)]))
-            .font(theme.ui_font(12.0, 400.0))
-            .color(theme.modal_text_secondary())
-            .w_full()
-            .wrap(),
+                .font(theme.ui_font(12.0, 400.0))
+                .color(theme.modal_text_secondary())
+                .w_full()
+                .wrap(),
         )
         .child(
             row()
@@ -2571,21 +3336,62 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .justify_end()
                 .gap(8.0)
                 .pt(4.0)
-                .child(skinned_button("unsaved/cancel", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.cancel")), None, 28.0, 11.0, false, |s| {
-                    s.pending_preset_action = None;
-                }))
-                .child(skinned_button("unsaved/discard", theme, &s.assets, ButtonLook::Unsaved, None, Some(tr("common.discard")), None, 28.0, 11.0, false, move |s| {
-                    s.execute_preset_action(p_discard.clone());
-                }))
-                .child(skinned_button("unsaved/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(if is_factory { tr("app.saveAs") } else { tr("common.save") }), None, 28.0, 11.0, false, move |s| {
-                    s.pending_preset_action = None;
-                    s.after_save_action = Some(p_save.clone());
-                    if is_factory || s.client.active_preset_created {
-                        open_save_modal(s, is_factory);
+                .child(skinned_button(
+                    "unsaved/cancel",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.cancel")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.pending_preset_action = None;
+                    },
+                ))
+                .child(skinned_button(
+                    "unsaved/discard",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Unsaved,
+                    None,
+                    Some(tr("common.discard")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    move |s| {
+                        s.execute_preset_action(p_discard.clone());
+                    },
+                ))
+                .child(skinned_button(
+                    "unsaved/save",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-save"),
+                    Some(if is_factory {
+                        tr("app.saveAs")
                     } else {
-                        s.proto.save_preset(&s.client);
-                    }
-                })),
+                        tr("common.save")
+                    }),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    move |s| {
+                        s.pending_preset_action = None;
+                        s.after_save_action = Some(p_save.clone());
+
+                        if is_factory || s.client.active_preset_created {
+                            open_save_modal(s, is_factory);
+                        } else {
+                            s.proto.save_preset(&s.client);
+                        }
+                    },
+                )),
         );
 
     el().key("unsaved-modal/backdrop")
@@ -2626,31 +3432,50 @@ fn render_markdown_inline_row(line: &str, theme: &Theme, base_col: Color) -> El 
     let mut spans = Vec::new();
     let mut links = Vec::new();
     let mut rest = line;
+
     while let Some(ch) = rest.chars().next() {
         let from = shown.len();
+
         if let Some((bold, after)) = rest.strip_prefix("**").and_then(|r| r.split_once("**")) {
             shown.push_str(bold);
             spans.push(Span::new(from, shown.len()).weight(700.0).color(theme.modal_text()));
             rest = after;
-        } else if let Some((italic, after)) = rest.strip_prefix('*').and_then(|r| r.split_once('*')).filter(|(t, _)| !t.is_empty()) {
+        } else if let Some((italic, after)) = rest
+            .strip_prefix('*')
+            .and_then(|r| r.split_once('*'))
+            .filter(|(t, _)| !t.is_empty())
+        {
             shown.push_str(italic);
-            spans.push(Span::new(from, shown.len()).italic().color(theme.modal_text_secondary()));
+            spans.push(
+                Span::new(from, shown.len())
+                    .italic()
+                    .color(theme.modal_text_secondary()),
+            );
             rest = after;
-        } else if let Some((label, (href, after))) =
-            rest.strip_prefix('[').and_then(|r| r.split_once("](")).and_then(|(label, r)| Some((label, r.split_once(')')?)))
+        } else if let Some((label, (href, after))) = rest
+            .strip_prefix('[')
+            .and_then(|r| r.split_once("]("))
+            .and_then(|(label, r)| Some((label, r.split_once(')')?)))
         {
             shown.push_str(label);
             let safe = is_safe_http_url(href);
-            spans.push(Span::new(from, shown.len()).weight(600.0).color(if safe { theme.accent() } else { base_col }));
+            spans.push(
+                Span::new(from, shown.len())
+                    .weight(600.0)
+                    .color(if safe { theme.accent() } else { base_col }),
+            );
+
             if safe {
                 links.push(Link::new(from..shown.len(), href.trim()).help(href.trim()));
             }
+
             rest = after;
         } else {
             shown.push(ch);
             rest = &rest[ch.len_utf8()..];
         }
     }
+
     let line = rich(shown, spans)
         .font(theme.ui_font(11.0, 400.0))
         .color(base_col)
@@ -2664,6 +3489,7 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
     if !s.update_modal_open {
         return el();
     }
+
     let ai = &s.client.ext.app_info;
     let url = ai.update_url.clone();
     let url_safe = is_safe_http_url(&url);
@@ -2686,7 +3512,10 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .child(
                     text(if is_newer {
-                        tr_args("app.soundshedGuitarVAvailable", &[("version", &ai.update_available_version)])
+                        tr_args(
+                            "app.soundshedGuitarVAvailable",
+                            &[("version", &ai.update_available_version)],
+                        )
                     } else {
                         tr_args("app.soundshedGuitarVUpTo", &[("version", &ai.version)])
                     })
@@ -2697,11 +3526,30 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .min_w(0.0)
                     .wrap(),
                 )
-                .child(skinned_button("upd/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
-                    s.update_modal_open = false;
-                })),
+                .child(skinned_button(
+                    "upd/x",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    Some("ui-close"),
+                    None,
+                    Some(24.0),
+                    24.0,
+                    12.0,
+                    false,
+                    |s| {
+                        s.update_modal_open = false;
+                    },
+                )),
         )
-        .child(text(tr_args("app.installedVersionV", &[("version", &ai.version), ("value", &ai.os), ("cpu", &ai.cpu)])).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text_muted()))
+        .child(
+            text(tr_args(
+                "app.installedVersionV",
+                &[("version", &ai.version), ("value", &ai.os), ("cpu", &ai.cpu)],
+            ))
+            .font(theme.ui_font(11.0, 500.0))
+            .color(theme.modal_text_muted()),
+        )
         .child({
             let raw_notes = if ai.update_notes.is_empty() {
                 tr("app.aNewerVersionOfSoundshed")
@@ -2709,11 +3557,17 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 ai.update_notes.as_str()
             };
             let mut notes_col = col().w_full().gap(4.0);
+
             for line in raw_notes.lines() {
                 let trimmed = line.trim();
+
                 if trimmed.is_empty() {
                     notes_col = notes_col.child(el().h(4.0));
-                } else if let Some(h) = trimmed.strip_prefix("### ").or_else(|| trimmed.strip_prefix("## ")).or_else(|| trimmed.strip_prefix("# ")) {
+                } else if let Some(h) = trimmed
+                    .strip_prefix("### ")
+                    .or_else(|| trimmed.strip_prefix("## "))
+                    .or_else(|| trimmed.strip_prefix("# "))
+                {
                     notes_col = notes_col.child(
                         text(h.trim())
                             .font(theme.ui_font(12.0, 700.0))
@@ -2727,7 +3581,11 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .py(3.0)
                             .gap(8.0)
                             .child(el().w(2.5).h(16.0).radius(1.0).fill(theme.accent()))
-                            .child(render_markdown_inline_row(q.trim(), theme, theme.modal_text_muted()).grow(1.0).min_w(0.0)),
+                            .child(
+                                render_markdown_inline_row(q.trim(), theme, theme.modal_text_muted())
+                                    .grow(1.0)
+                                    .min_w(0.0),
+                            ),
                     );
                 } else if let Some(b) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
                     notes_col = notes_col.child(
@@ -2735,12 +3593,18 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .w_full()
                             .gap(6.0)
                             .child(text("•").font(theme.ui_font(11.0, 700.0)).color(theme.accent()))
-                            .child(render_markdown_inline_row(b.trim(), theme, theme.modal_text_secondary()).grow(1.0).min_w(0.0)),
+                            .child(
+                                render_markdown_inline_row(b.trim(), theme, theme.modal_text_secondary())
+                                    .grow(1.0)
+                                    .min_w(0.0),
+                            ),
                     );
                 } else {
-                    notes_col = notes_col.child(render_markdown_inline_row(trimmed, theme, theme.modal_text_secondary()));
+                    notes_col =
+                        notes_col.child(render_markdown_inline_row(trimmed, theme, theme.modal_text_secondary()));
                 }
             }
+
             col()
                 .w_full()
                 .grow(1.0)
@@ -2758,14 +3622,38 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .justify_end()
                 .gap(8.0)
-                .child(skinned_button("upd/later", theme, &s.assets, ButtonLook::Edged, None, Some(tr("app.later")), None, 28.0, 11.0, false, |s| {
-                    s.update_modal_open = false;
-                }))
-                .child(if url_safe && is_newer {
-                    skinned_button("upd/dl", theme, &s.assets, ButtonLook::Primary, Some("ui-share"), Some(tr("app.downloadUpdate")), None, 28.0, 11.0, false, move |s| {
-                        s.proto.open_url(&url);
+                .child(skinned_button(
+                    "upd/later",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("app.later")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| {
                         s.update_modal_open = false;
-                    })
+                    },
+                ))
+                .child(if url_safe && is_newer {
+                    skinned_button(
+                        "upd/dl",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Primary,
+                        Some("ui-share"),
+                        Some(tr("app.downloadUpdate")),
+                        None,
+                        28.0,
+                        11.0,
+                        false,
+                        move |s| {
+                            s.proto.open_url(&url);
+                            s.update_modal_open = false;
+                        },
+                    )
                 } else {
                     el()
                 }),
@@ -2786,23 +3674,39 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
 pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let im = &s.client.ext.input_mode;
     let mut list = col().w_full().gap(4.0);
+
     for option in &im.options {
         let active = im.shown_mode == option.mode;
         let disabled = !option.unavailable.is_empty();
-        let desc = if disabled { &option.unavailable } else { &option.description };
+        let desc = if disabled {
+            &option.unavailable
+        } else {
+            &option.description
+        };
 
         let icon_badge = el()
             .size(46.0, 34.0)
             .center()
             .radius(6.0)
             .fill(if active { theme.accent_tint() } else { theme.input() })
-            .border(1.0, if active { set_alpha(theme.accent(), 0.55) } else { theme.modal_border() })
+            .border(
+                1.0,
+                if active {
+                    set_alpha(theme.accent(), 0.55)
+                } else {
+                    theme.modal_border()
+                },
+            )
             .child(icon_rect_el(
                 &s.assets,
                 &option.icon,
                 30.0,
                 20.0,
-                if active { theme.accent() } else { theme.modal_text_secondary() },
+                if active {
+                    theme.accent()
+                } else {
+                    theme.modal_text_secondary()
+                },
             ));
 
         let mut row_el = row()
@@ -2814,18 +3718,41 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             .gap(10.0)
             .center_y()
             .radius(7.0)
-            .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
-            .border(1.0, if active { set_alpha(theme.accent(), 0.5) } else { Color::TRANSPARENT })
+            .fill(if active {
+                theme.accent_tint()
+            } else {
+                Color::TRANSPARENT
+            })
+            .border(
+                1.0,
+                if active {
+                    set_alpha(theme.accent(), 0.5)
+                } else {
+                    Color::TRANSPARENT
+                },
+            )
             .child(icon_badge)
             .child(
                 col()
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(1.0)
-                    .child(text(option.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(if active { theme.accent() } else { theme.modal_text() }))
-                    .child(text(desc.as_str()).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted())),
+                    .child(
+                        text(option.name.as_str())
+                            .font(theme.ui_font(12.0, 600.0))
+                            .color(if active { theme.accent() } else { theme.modal_text() }),
+                    )
+                    .child(
+                        text(desc.as_str())
+                            .font(theme.ui_font(10.0, 400.0))
+                            .color(theme.modal_text_muted()),
+                    ),
             )
-            .child(if active { icon_el(&s.assets, "ui-check", 13.0, theme.accent()) } else { el().size(13.0, 13.0) });
+            .child(if active {
+                icon_el(&s.assets, "ui-check", 13.0, theme.accent())
+            } else {
+                el().size(13.0, 13.0)
+            });
 
         if disabled {
             row_el = row_el.opacity(0.45).disabled(true).focusable(false);
@@ -2842,6 +3769,7 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     s.input_mode_flyout_open = false;
                 });
         }
+
         list = list.child(row_el);
     }
 
@@ -2862,12 +3790,22 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .px(4.0)
                 .center_y()
-                .child(text(tr("app.inputRouting")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
+                .child(
+                    text(tr("app.inputRouting"))
+                        .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                        .color(theme.modal_text_muted()),
+                )
                 .child(spacer())
                 .child(if !im.fallback.is_empty() {
-                    el().px(6.0).py(2.0).radius(4.0).fill(set_alpha(theme.warning(), 0.16)).child(
-                        text(tr_args("common.running", &[("effectiveMode", &im.fallback)])).font(theme.ui_font(9.0, 700.0)).color(theme.warning()),
-                    )
+                    el().px(6.0)
+                        .py(2.0)
+                        .radius(4.0)
+                        .fill(set_alpha(theme.warning(), 0.16))
+                        .child(
+                            text(tr_args("common.running", &[("effectiveMode", &im.fallback)]))
+                                .font(theme.ui_font(9.0, 700.0))
+                                .color(theme.warning()),
+                        )
                 } else {
                     el()
                 }),
@@ -2876,16 +3814,20 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 
     if !im.note.is_empty() {
         card = card.child(
-            el().w_full()
-                .px(6.0)
-                .pt(4.0)
-                .child(text(im.note.as_str()).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted())),
+            el().w_full().px(6.0).pt(4.0).child(
+                text(im.note.as_str())
+                    .font(theme.ui_font(10.0, 400.0))
+                    .color(theme.modal_text_muted()),
+            ),
         );
     }
 
     let (ax, ay) = if let Some(r) = s.last_input_mode_rect {
         // on_layout reports [x, y, width, height]: open under the trigger's bottom edge.
-        (r[0].clamp(12.0, (s.viewport[0] - 328.0).max(12.0)), (r[1] + r[3] + 6.0).min(s.viewport[1] - 260.0))
+        (
+            r[0].clamp(12.0, (s.viewport[0] - 328.0).max(12.0)),
+            (r[1] + r[3] + 6.0).min(s.viewport[1] - 260.0),
+        )
     } else {
         (56.0, 152.0)
     };
@@ -2923,6 +3865,7 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(8.0, 24.0, argb(0x77000000))
         .on_hover_change(|s: &mut AppState, hovered, _tx| {
             s.client.ext.other_input_hint.hovered = hovered;
+
             if !hovered {
                 s.client.ext.other_input_hint.shown_at = Some(std::time::Instant::now());
             }
@@ -2951,9 +3894,12 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
                                 .color(theme.modal_text()),
                         )
                         .child(
-                            text(tr_args("common.inputIsCurrentlySelected", &[("inputNum", &current_num)]))
-                                .font(theme.ui_font(10.0, 400.0))
-                                .color(theme.modal_text_muted()),
+                            text(tr_args(
+                                "common.inputIsCurrentlySelected",
+                                &[("inputNum", &current_num)],
+                            ))
+                            .font(theme.ui_font(10.0, 400.0))
+                            .color(theme.modal_text_muted()),
                         ),
                 )
                 .child(
@@ -2989,7 +3935,10 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
 
     let (ax, ay) = if let Some(r) = s.last_input_mode_rect {
         let cx = r[0] + r[2] * 0.5 - 129.0;
-        (cx.clamp(10.0, (s.viewport[0] - 268.0).max(10.0)), (r[1] + r[3] + 6.0).min(s.viewport[1] - 110.0))
+        (
+            cx.clamp(10.0, (s.viewport[0] - 268.0).max(10.0)),
+            (r[1] + r[3] + 6.0).min(s.viewport[1] - 110.0),
+        )
     } else {
         (50.0, 152.0)
     };
@@ -3010,8 +3959,19 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             .py(7.0)
             .center_y()
             .radius(6.0)
-            .fill(if none_active { theme.accent_tint() } else { Color::TRANSPARENT })
-            .border(1.0, if none_active { set_alpha(theme.accent(), 0.5) } else { Color::TRANSPARENT })
+            .fill(if none_active {
+                theme.accent_tint()
+            } else {
+                Color::TRANSPARENT
+            })
+            .border(
+                1.0,
+                if none_active {
+                    set_alpha(theme.accent(), 0.5)
+                } else {
+                    Color::TRANSPARENT
+                },
+            )
             .hover_fill(set_alpha(theme.modal_text(), 0.06))
             .cursor(Cursor::Pointer)
             .on_press(|s: &mut AppState| {
@@ -3019,16 +3979,30 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 s.proto.send("selectInputLevellingProfile", json!({ "id": "" }));
                 s.input_levelling_flyout_open = false;
             })
-            .child(text(tr("app.noLevelling00Db")).font(theme.ui_font(12.0, 600.0)).color(if none_active { theme.accent() } else { theme.modal_text() })),
+            .child(
+                text(tr("app.noLevelling00Db"))
+                    .font(theme.ui_font(12.0, 600.0))
+                    .color(if none_active {
+                        theme.accent()
+                    } else {
+                        theme.modal_text()
+                    }),
+            ),
     );
+
     for prof in &il.profiles {
         let active = il.active_id == prof.id;
         let pid1 = prof.id.clone();
         let pid2 = prof.id.clone();
         let pname = prof.name.clone();
         let sub_parts: Vec<String> = [
-            if !prof.description.is_empty() { Some(prof.description.clone()) } else { None },
-            prof.peak_dbfs.map(|pk| tr_args("app.peakDbfs", &[("value", &format!("{:.1}", pk))])),
+            if !prof.description.is_empty() {
+                Some(prof.description.clone())
+            } else {
+                None
+            },
+            prof.peak_dbfs
+                .map(|pk| tr_args("app.peakDbfs", &[("value", &format!("{:.1}", pk))])),
         ]
         .into_iter()
         .flatten()
@@ -3043,8 +4017,19 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .center_y()
                 .radius(6.0)
-                .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
-                .border(1.0, if active { set_alpha(theme.accent(), 0.5) } else { Color::TRANSPARENT })
+                .fill(if active {
+                    theme.accent_tint()
+                } else {
+                    Color::TRANSPARENT
+                })
+                .border(
+                    1.0,
+                    if active {
+                        set_alpha(theme.accent(), 0.5)
+                    } else {
+                        Color::TRANSPARENT
+                    },
+                )
                 .hover_fill(set_alpha(theme.modal_text(), 0.06))
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
@@ -3057,22 +4042,46 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(1.0)
-                        .child(text(prof.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()).truncate())
+                        .child(
+                            text(prof.name.as_str())
+                                .font(theme.ui_font(12.0, 600.0))
+                                .color(theme.modal_text())
+                                .truncate(),
+                        )
                         .child(if !subtitle.is_empty() {
-                            text(subtitle).font(theme.ui_font(9.5, 400.0)).color(theme.modal_text_muted()).truncate()
+                            text(subtitle)
+                                .font(theme.ui_font(9.5, 400.0))
+                                .color(theme.modal_text_muted())
+                                .truncate()
                         } else {
                             el()
                         }),
                 )
-                .child(text(format!("{:+.1} dB", prof.trim_db)).font(theme.ui_font(11.0, 700.0)).color(theme.accent()))
-                .child(skinned_button(&format!("il/del/{}", prof.id), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(22.0), 22.0, 11.0, false, move |s| {
-                    s.ask_confirm(
-                        tr("settings.deleteInputLevellingProfile2"),
-                        tr_args("settings.deleteInputLevellingProfile", &[("name", &pname)]),
-                        tr("common.delete"),
-                        crate::app_state::ConfirmAction::DeleteInputLevellingProfile(pid2.clone()),
-                    );
-                })),
+                .child(
+                    text(format!("{:+.1} dB", prof.trim_db))
+                        .font(theme.ui_font(11.0, 700.0))
+                        .color(theme.accent()),
+                )
+                .child(skinned_button(
+                    &format!("il/del/{}", prof.id),
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    Some("ui-trash"),
+                    None,
+                    Some(22.0),
+                    22.0,
+                    11.0,
+                    false,
+                    move |s| {
+                        s.ask_confirm(
+                            tr("settings.deleteInputLevellingProfile2"),
+                            tr_args("settings.deleteInputLevellingProfile", &[("name", &pname)]),
+                            tr("common.delete"),
+                            crate::app_state::ConfirmAction::DeleteInputLevellingProfile(pid2.clone()),
+                        );
+                    },
+                )),
         );
     }
 
@@ -3097,39 +4106,102 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(6.0)
-                .child(text(tr("app.inputCalibration")).font(theme.title_font(13.0)).color(theme.modal_text()))
+                .child(
+                    text(tr("app.inputCalibration"))
+                        .font(theme.title_font(13.0))
+                        .color(theme.modal_text()),
+                )
                 .child(spacer())
-                .child(text(tr_args("app.peakDbfs", &[("value", &format!("{:.1}", s.levels().input.peak_db))])).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_secondary())),
+                .child(
+                    text(tr_args(
+                        "app.peakDbfs",
+                        &[("value", &format!("{:.1}", s.levels().input.peak_db))],
+                    ))
+                    .font(theme.ui_font(10.5, 600.0))
+                    .color(theme.modal_text_secondary()),
+                ),
         );
+
     if pickup_enabled {
         card = card.child(
             row()
                 .w_full()
                 .gap(6.0)
-                .child(skinned_button("il/tab/lvl", theme, &s.assets, if !show_pickup { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.levelling")), None, 24.0, 10.5, false, |s| {
-                    s.input_levelling_tab = 0;
-                }))
-                .child(skinned_button("il/tab/pm", theme, &s.assets, if show_pickup { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(tr("common.pickupMatch")), None, 24.0, 10.5, false, |s| {
-                    s.input_levelling_tab = 1;
-                })),
+                .child(skinned_button(
+                    "il/tab/lvl",
+                    theme,
+                    &s.assets,
+                    if !show_pickup {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    None,
+                    Some(tr("common.levelling")),
+                    None,
+                    24.0,
+                    10.5,
+                    false,
+                    |s| {
+                        s.input_levelling_tab = 0;
+                    },
+                ))
+                .child(skinned_button(
+                    "il/tab/pm",
+                    theme,
+                    &s.assets,
+                    if show_pickup {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    None,
+                    Some(tr("common.pickupMatch")),
+                    None,
+                    24.0,
+                    10.5,
+                    false,
+                    |s| {
+                        s.input_levelling_tab = 1;
+                    },
+                )),
         );
     }
+
     if show_pickup {
         let pm_info = s.client.find_effect_type(crate::model_ext::GUID_PICKUP_MATCH);
-        let src_labels: Vec<String> = pm_info.and_then(|e| e.find_param("source")).map(|p| p.labels.clone()).unwrap_or_default();
-        let tgt_labels: Vec<String> = pm_info.and_then(|e| e.find_param("target")).map(|p| p.labels.clone()).unwrap_or_default();
+        let src_labels: Vec<String> = pm_info
+            .and_then(|e| e.find_param("source"))
+            .map(|p| p.labels.clone())
+            .unwrap_or_default();
+        let tgt_labels: Vec<String> = pm_info
+            .and_then(|e| e.find_param("target"))
+            .map(|p| p.labels.clone())
+            .unwrap_or_default();
         let src_cur = gc.pickup_params.get("source").copied().unwrap_or(0.0).round() as i32;
         let tgt_cur = gc.pickup_params.get("target").copied().unwrap_or(0.0).round() as i32;
         let pm_mix = gc.pickup_params.get("mix").copied().unwrap_or(1.0);
         let pm_out = gc.pickup_params.get("outputGain").copied().unwrap_or(0.0);
-        let src_name = src_labels.get(src_cur.max(0) as usize).cloned().unwrap_or_else(|| tr_args("app.pickup", &[("srcCur", &src_cur)]));
-        let tgt_name = tgt_labels.get(tgt_cur.max(0) as usize).cloned().unwrap_or_else(|| tr_args("app.pickup", &[("srcCur", &tgt_cur)]));
+        let src_name = src_labels
+            .get(src_cur.max(0) as usize)
+            .cloned()
+            .unwrap_or_else(|| tr_args("app.pickup", &[("srcCur", &src_cur)]));
+        let tgt_name = tgt_labels
+            .get(tgt_cur.max(0) as usize)
+            .cloned()
+            .unwrap_or_else(|| tr_args("app.pickup", &[("srcCur", &tgt_cur)]));
         let src_len = src_labels.len().max(1);
         let tgt_len = tgt_labels.len().max(1);
         card = card
             .child(
-                row().w_full().center_y()
-                    .child(text(tr("app.globalPickupMatch")).font(theme.ui_font(11.5, 600.0)).color(theme.modal_text()))
+                row()
+                    .w_full()
+                    .center_y()
+                    .child(
+                        text(tr("app.globalPickupMatch"))
+                            .font(theme.ui_font(11.5, 600.0))
+                            .color(theme.modal_text()),
+                    )
                     .child(spacer())
                     .child(toggle_switch("il/pm/on", theme, gc.pickup_enabled, true, |s| {
                         let next = !s.client.global_chain.pickup_enabled;
@@ -3138,54 +4210,172 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     })),
             )
             .child(
-                row().w_full().gap(6.0).center_y()
-                    .child(text(tr("common.source")).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_muted()).w(48.0))
-                    .child(skinned_button("il/pm/src-prev", theme, &s.assets, ButtonLook::Edged, None, Some("<"), Some(24.0), 24.0, 10.0, false, move |s| {
-                        let next = (src_cur - 1).rem_euclid(src_len as i32);
-                        s.client.global_chain.pickup_params.insert("source".to_string(), next as f64);
-                        s.proto.set_global_chain_param("pickup.source", json!(next));
-                    }))
-                    .child(text(src_name).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
-                    .child(skinned_button("il/pm/src-next", theme, &s.assets, ButtonLook::Edged, None, Some(">"), Some(24.0), 24.0, 10.0, false, move |s| {
-                        let next = (src_cur + 1).rem_euclid(src_len as i32);
-                        s.client.global_chain.pickup_params.insert("source".to_string(), next as f64);
-                        s.proto.set_global_chain_param("pickup.source", json!(next));
-                    })),
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .center_y()
+                    .child(
+                        text(tr("common.source"))
+                            .font(theme.ui_font(10.5, 600.0))
+                            .color(theme.modal_text_muted())
+                            .w(48.0),
+                    )
+                    .child(skinned_button(
+                        "il/pm/src-prev",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        None,
+                        Some("<"),
+                        Some(24.0),
+                        24.0,
+                        10.0,
+                        false,
+                        move |s| {
+                            let next = (src_cur - 1).rem_euclid(src_len as i32);
+                            s.client
+                                .global_chain
+                                .pickup_params
+                                .insert("source".to_string(), next as f64);
+                            s.proto.set_global_chain_param("pickup.source", json!(next));
+                        },
+                    ))
+                    .child(
+                        text(src_name)
+                            .font(theme.ui_font(11.0, 500.0))
+                            .color(theme.modal_text())
+                            .truncate()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    )
+                    .child(skinned_button(
+                        "il/pm/src-next",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        None,
+                        Some(">"),
+                        Some(24.0),
+                        24.0,
+                        10.0,
+                        false,
+                        move |s| {
+                            let next = (src_cur + 1).rem_euclid(src_len as i32);
+                            s.client
+                                .global_chain
+                                .pickup_params
+                                .insert("source".to_string(), next as f64);
+                            s.proto.set_global_chain_param("pickup.source", json!(next));
+                        },
+                    )),
             )
             .child(
-                row().w_full().gap(6.0).center_y()
-                    .child(text(tr("common.target")).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_muted()).w(48.0))
-                    .child(skinned_button("il/pm/tgt-prev", theme, &s.assets, ButtonLook::Edged, None, Some("<"), Some(24.0), 24.0, 10.0, false, move |s| {
-                        let next = (tgt_cur - 1).rem_euclid(tgt_len as i32);
-                        s.client.global_chain.pickup_params.insert("target".to_string(), next as f64);
-                        s.proto.set_global_chain_param("pickup.target", json!(next));
-                    }))
-                    .child(text(tgt_name).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
-                    .child(skinned_button("il/pm/tgt-next", theme, &s.assets, ButtonLook::Edged, None, Some(">"), Some(24.0), 24.0, 10.0, false, move |s| {
-                        let next = (tgt_cur + 1).rem_euclid(tgt_len as i32);
-                        s.client.global_chain.pickup_params.insert("target".to_string(), next as f64);
-                        s.proto.set_global_chain_param("pickup.target", json!(next));
-                    })),
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .center_y()
+                    .child(
+                        text(tr("common.target"))
+                            .font(theme.ui_font(10.5, 600.0))
+                            .color(theme.modal_text_muted())
+                            .w(48.0),
+                    )
+                    .child(skinned_button(
+                        "il/pm/tgt-prev",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        None,
+                        Some("<"),
+                        Some(24.0),
+                        24.0,
+                        10.0,
+                        false,
+                        move |s| {
+                            let next = (tgt_cur - 1).rem_euclid(tgt_len as i32);
+                            s.client
+                                .global_chain
+                                .pickup_params
+                                .insert("target".to_string(), next as f64);
+                            s.proto.set_global_chain_param("pickup.target", json!(next));
+                        },
+                    ))
+                    .child(
+                        text(tgt_name)
+                            .font(theme.ui_font(11.0, 500.0))
+                            .color(theme.modal_text())
+                            .truncate()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    )
+                    .child(skinned_button(
+                        "il/pm/tgt-next",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        None,
+                        Some(">"),
+                        Some(24.0),
+                        24.0,
+                        10.0,
+                        false,
+                        move |s| {
+                            let next = (tgt_cur + 1).rem_euclid(tgt_len as i32);
+                            s.client
+                                .global_chain
+                                .pickup_params
+                                .insert("target".to_string(), next as f64);
+                            s.proto.set_global_chain_param("pickup.target", json!(next));
+                        },
+                    )),
             )
             .child(
-                row().w_full().justify_around()
-                    .child(rotary_knob_editable(s, "il/pm/mix", theme, 32.0, pm_mix.clamp(0.0, 1.0) as f32, 1.0, tr_upper("common.mix"), &format!("{:.0}%", pm_mix * 100.0), format!("{:.0}", pm_mix * 100.0), None, |s, n| {
-                        s.client.global_chain.pickup_params.insert("mix".to_string(), n as f64);
-                        s.proto.set_global_chain_param("pickup.mix", json!(n as f64));
-                    }, |s, v| {
-                        let m = (v / 100.0).clamp(0.0, 1.0);
-                        s.client.global_chain.pickup_params.insert("mix".to_string(), m);
-                        s.proto.set_global_chain_param("pickup.mix", json!(m));
-                    }))
-                    .child(rotary_knob_editable(s, "il/pm/out", theme, 32.0, ((pm_out + 12.0) / 24.0).clamp(0.0, 1.0) as f32, 0.5, tr_upper("common.level"), &format!("{:+.1}dB", pm_out), format!("{:.1}", pm_out), None, |s, n| {
-                        let db = (n as f64) * 24.0 - 12.0;
-                        s.client.global_chain.pickup_params.insert("outputGain".to_string(), db);
-                        s.proto.set_global_chain_param("pickup.outputGain", json!(db));
-                    }, |s, v| {
-                        let db = v.clamp(-12.0, 12.0);
-                        s.client.global_chain.pickup_params.insert("outputGain".to_string(), db);
-                        s.proto.set_global_chain_param("pickup.outputGain", json!(db));
-                    })),
+                row()
+                    .w_full()
+                    .justify_around()
+                    .child(rotary_knob_editable(
+                        s,
+                        "il/pm/mix",
+                        theme,
+                        32.0,
+                        pm_mix.clamp(0.0, 1.0) as f32,
+                        1.0,
+                        tr_upper("common.mix"),
+                        &format!("{:.0}%", pm_mix * 100.0),
+                        format!("{:.0}", pm_mix * 100.0),
+                        None,
+                        |s, n| {
+                            s.client.global_chain.pickup_params.insert("mix".to_string(), n as f64);
+                            s.proto.set_global_chain_param("pickup.mix", json!(n as f64));
+                        },
+                        |s, v| {
+                            let m = (v / 100.0).clamp(0.0, 1.0);
+                            s.client.global_chain.pickup_params.insert("mix".to_string(), m);
+                            s.proto.set_global_chain_param("pickup.mix", json!(m));
+                        },
+                    ))
+                    .child(rotary_knob_editable(
+                        s,
+                        "il/pm/out",
+                        theme,
+                        32.0,
+                        ((pm_out + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
+                        0.5,
+                        tr_upper("common.level"),
+                        &format!("{:+.1}dB", pm_out),
+                        format!("{:.1}", pm_out),
+                        None,
+                        |s, n| {
+                            let db = (n as f64) * 24.0 - 12.0;
+                            s.client.global_chain.pickup_params.insert("outputGain".to_string(), db);
+                            s.proto.set_global_chain_param("pickup.outputGain", json!(db));
+                        },
+                        |s, v| {
+                            let db = v.clamp(-12.0, 12.0);
+                            s.client.global_chain.pickup_params.insert("outputGain".to_string(), db);
+                            s.proto.set_global_chain_param("pickup.outputGain", json!(db));
+                        },
+                    )),
             );
 
         // Conversion response curve preview (RLC resonant peak shift between source & target)
@@ -3194,8 +4384,18 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             let ch = 54.0_f32;
             let mut sh = Shape::new().view_box(cw, ch);
             sh = sh.line([0.0, ch * 0.5], [cw, ch * 0.5], 1.0, LineCap::Butt, theme.plot_grid());
-            let f_src = gc.pickup_params.get("sourceResonance").copied().unwrap_or(3200.0).clamp(1000.0, 9000.0);
-            let f_tgt = gc.pickup_params.get("targetResonance").copied().unwrap_or(4600.0).clamp(1000.0, 9000.0);
+            let f_src = gc
+                .pickup_params
+                .get("sourceResonance")
+                .copied()
+                .unwrap_or(3200.0)
+                .clamp(1000.0, 9000.0);
+            let f_tgt = gc
+                .pickup_params
+                .get("targetResonance")
+                .copied()
+                .unwrap_or(4600.0)
+                .clamp(1000.0, 9000.0);
             let q_src = gc.pickup_params.get("sourceQ").copied().unwrap_or(2.2).clamp(0.5, 8.0);
             let q_tgt = gc.pickup_params.get("targetQ").copied().unwrap_or(2.6).clamp(0.5, 8.0);
             let rlc_db = |f: f64, fc: f64, q: f64| -> f64 {
@@ -3204,21 +4404,39 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 20.0 * (1.0 / denom).log10()
             };
             let mut p = Path::new();
+
             for i in 0..=48 {
                 let t = i as f64 / 48.0;
                 let f = (80.0_f64.ln() + t * (12000.0_f64.ln() - 80.0_f64.ln())).exp();
                 let diff = (rlc_db(f, f_tgt, q_tgt) - rlc_db(f, f_src, q_src)) * pm_mix + pm_out * 0.25;
                 let x = (t as f32) * cw;
                 let y = (((18.0 - diff.clamp(-18.0, 18.0)) / 36.0) as f32) * ch;
-                if i == 0 { p = p.move_to([x, y]); } else { p = p.line_to([x, y]); }
+
+                if i == 0 {
+                    p = p.move_to([x, y]);
+                } else {
+                    p = p.line_to([x, y]);
+                }
             }
+
             sh = sh.stroke_path(&p, 1.8, LineCap::Round, theme.accent());
             card = card.child(
                 col()
                     .w_full()
                     .gap(2.0)
-                    .child(text(tr("app.conversionCurve80Hz12")).font(theme.ui_font(8.0, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
-                    .child(el().w_full().h(ch).radius(5.0).fill(theme.input()).border(1.0, theme.modal_border()).child(canvas(sh).w_full().h(ch))),
+                    .child(
+                        text(tr("app.conversionCurve80Hz12"))
+                            .font(theme.ui_font(8.0, 700.0).tracking(0.6))
+                            .color(theme.modal_text_muted()),
+                    )
+                    .child(
+                        el().w_full()
+                            .h(ch)
+                            .radius(5.0)
+                            .fill(theme.input())
+                            .border(1.0, theme.modal_border())
+                            .child(canvas(sh).w_full().h(ch)),
+                    ),
             );
         }
 
@@ -3227,7 +4445,11 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             "il/pm/custom-tog",
             theme,
             &s.assets,
-            if s.pickup_custom_open { ButtonLook::Active } else { ButtonLook::Tool },
+            if s.pickup_custom_open {
+                ButtonLook::Active
+            } else {
+                ButtonLook::Tool
+            },
             Some("ui-sliders"),
             Some(tr("app.customPickupDesign")),
             None,
@@ -3236,6 +4458,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             false,
             |s| s.pickup_custom_open = !s.pickup_custom_open,
         ));
+
         if s.pickup_custom_open {
             let f_src = gc.pickup_params.get("sourceResonance").copied().unwrap_or(3200.0);
             let f_tgt = gc.pickup_params.get("targetResonance").copied().unwrap_or(4600.0);
@@ -3249,42 +4472,94 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     .radius(6.0)
                     .fill(theme.modal_bg_raised())
                     .border(1.0, theme.modal_border())
-                    .child(rotary_knob_editable(s, "il/pm/srcf", theme, 26.0, ((f_src - 1000.0) / 8000.0).clamp(0.0, 1.0) as f32, 0.275, tr("app.srcHz"), &format!("{f_src:.0}"), format!("{f_src:.0}"), None, |s, n| {
-                        let v = 1000.0 + (n as f64) * 8000.0;
-                        s.client.global_chain.pickup_params.insert("sourceResonance".into(), v);
-                        s.proto.set_global_chain_param("pickup.sourceResonance", json!(v));
-                    }, |s, v| {
-                        let c = v.clamp(1000.0, 9000.0);
-                        s.client.global_chain.pickup_params.insert("sourceResonance".into(), c);
-                        s.proto.set_global_chain_param("pickup.sourceResonance", json!(c));
-                    }))
-                    .child(rotary_knob_editable(s, "il/pm/srcq", theme, 26.0, ((q_src - 0.5) / 7.5).clamp(0.0, 1.0) as f32, 0.22, tr("app.srcQ"), &format!("{q_src:.1}"), format!("{q_src:.2}"), None, |s, n| {
-                        let v = 0.5 + (n as f64) * 7.5;
-                        s.client.global_chain.pickup_params.insert("sourceQ".into(), v);
-                        s.proto.set_global_chain_param("pickup.sourceQ", json!(v));
-                    }, |s, v| {
-                        let c = v.clamp(0.5, 8.0);
-                        s.client.global_chain.pickup_params.insert("sourceQ".into(), c);
-                        s.proto.set_global_chain_param("pickup.sourceQ", json!(c));
-                    }))
-                    .child(rotary_knob_editable(s, "il/pm/tgtf", theme, 26.0, ((f_tgt - 1000.0) / 8000.0).clamp(0.0, 1.0) as f32, 0.45, tr("app.tgtHz"), &format!("{f_tgt:.0}"), format!("{f_tgt:.0}"), None, |s, n| {
-                        let v = 1000.0 + (n as f64) * 8000.0;
-                        s.client.global_chain.pickup_params.insert("targetResonance".into(), v);
-                        s.proto.set_global_chain_param("pickup.targetResonance", json!(v));
-                    }, |s, v| {
-                        let c = v.clamp(1000.0, 9000.0);
-                        s.client.global_chain.pickup_params.insert("targetResonance".into(), c);
-                        s.proto.set_global_chain_param("pickup.targetResonance", json!(c));
-                    }))
-                    .child(rotary_knob_editable(s, "il/pm/tgtq", theme, 26.0, ((q_tgt - 0.5) / 7.5).clamp(0.0, 1.0) as f32, 0.28, tr("app.tgtQ"), &format!("{q_tgt:.1}"), format!("{q_tgt:.2}"), None, |s, n| {
-                        let v = 0.5 + (n as f64) * 7.5;
-                        s.client.global_chain.pickup_params.insert("targetQ".into(), v);
-                        s.proto.set_global_chain_param("pickup.targetQ", json!(v));
-                    }, |s, v| {
-                        let c = v.clamp(0.5, 8.0);
-                        s.client.global_chain.pickup_params.insert("targetQ".into(), c);
-                        s.proto.set_global_chain_param("pickup.targetQ", json!(c));
-                    })),
+                    .child(rotary_knob_editable(
+                        s,
+                        "il/pm/srcf",
+                        theme,
+                        26.0,
+                        ((f_src - 1000.0) / 8000.0).clamp(0.0, 1.0) as f32,
+                        0.275,
+                        tr("app.srcHz"),
+                        &format!("{f_src:.0}"),
+                        format!("{f_src:.0}"),
+                        None,
+                        |s, n| {
+                            let v = 1000.0 + (n as f64) * 8000.0;
+                            s.client.global_chain.pickup_params.insert("sourceResonance".into(), v);
+                            s.proto.set_global_chain_param("pickup.sourceResonance", json!(v));
+                        },
+                        |s, v| {
+                            let c = v.clamp(1000.0, 9000.0);
+                            s.client.global_chain.pickup_params.insert("sourceResonance".into(), c);
+                            s.proto.set_global_chain_param("pickup.sourceResonance", json!(c));
+                        },
+                    ))
+                    .child(rotary_knob_editable(
+                        s,
+                        "il/pm/srcq",
+                        theme,
+                        26.0,
+                        ((q_src - 0.5) / 7.5).clamp(0.0, 1.0) as f32,
+                        0.22,
+                        tr("app.srcQ"),
+                        &format!("{q_src:.1}"),
+                        format!("{q_src:.2}"),
+                        None,
+                        |s, n| {
+                            let v = 0.5 + (n as f64) * 7.5;
+                            s.client.global_chain.pickup_params.insert("sourceQ".into(), v);
+                            s.proto.set_global_chain_param("pickup.sourceQ", json!(v));
+                        },
+                        |s, v| {
+                            let c = v.clamp(0.5, 8.0);
+                            s.client.global_chain.pickup_params.insert("sourceQ".into(), c);
+                            s.proto.set_global_chain_param("pickup.sourceQ", json!(c));
+                        },
+                    ))
+                    .child(rotary_knob_editable(
+                        s,
+                        "il/pm/tgtf",
+                        theme,
+                        26.0,
+                        ((f_tgt - 1000.0) / 8000.0).clamp(0.0, 1.0) as f32,
+                        0.45,
+                        tr("app.tgtHz"),
+                        &format!("{f_tgt:.0}"),
+                        format!("{f_tgt:.0}"),
+                        None,
+                        |s, n| {
+                            let v = 1000.0 + (n as f64) * 8000.0;
+                            s.client.global_chain.pickup_params.insert("targetResonance".into(), v);
+                            s.proto.set_global_chain_param("pickup.targetResonance", json!(v));
+                        },
+                        |s, v| {
+                            let c = v.clamp(1000.0, 9000.0);
+                            s.client.global_chain.pickup_params.insert("targetResonance".into(), c);
+                            s.proto.set_global_chain_param("pickup.targetResonance", json!(c));
+                        },
+                    ))
+                    .child(rotary_knob_editable(
+                        s,
+                        "il/pm/tgtq",
+                        theme,
+                        26.0,
+                        ((q_tgt - 0.5) / 7.5).clamp(0.0, 1.0) as f32,
+                        0.28,
+                        tr("app.tgtQ"),
+                        &format!("{q_tgt:.1}"),
+                        format!("{q_tgt:.2}"),
+                        None,
+                        |s, n| {
+                            let v = 0.5 + (n as f64) * 7.5;
+                            s.client.global_chain.pickup_params.insert("targetQ".into(), v);
+                            s.proto.set_global_chain_param("pickup.targetQ", json!(v));
+                        },
+                        |s, v| {
+                            let c = v.clamp(0.5, 8.0);
+                            s.client.global_chain.pickup_params.insert("targetQ".into(), c);
+                            s.proto.set_global_chain_param("pickup.targetQ", json!(c));
+                        },
+                    )),
             );
         }
 
@@ -3303,7 +4578,12 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             .gap(5.0)
             .pt(4.0)
             .child(el().w_full().h(1.0).fill(theme.modal_border()))
-            .child(text(tr_upper("common.myGuitars")).font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.modal_text_muted()));
+            .child(
+                text(tr_upper("common.myGuitars"))
+                    .font(theme.ui_font(9.0, 700.0).tracking(0.8))
+                    .color(theme.modal_text_muted()),
+            );
+
         for g in &saved_guitars {
             let g_params = g.parameters.clone();
             let g_id = g.id.clone();
@@ -3327,22 +4607,43 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                             s.client.global_chain.pickup_params.insert(k.clone(), *v);
                             s.proto.set_global_chain_param(&format!("pickup.{k}"), json!(*v));
                         }
+
                         s.client.set_toast(tr_args("app.loadedGuitar", &[("gName", &g_name)]));
                     })
-                    .child(text(g.name.as_str()).font(theme.ui_font(11.0, 600.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
-                    .child(skinned_button(&format!("il/pm/gdel/{}", g.id), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(20.0), 20.0, 10.0, false, move |s| {
-                        s.ask_confirm(
-                            tr("app.deleteSavedGuitar"),
-                            tr_args("pickup.deleteTheSavedSettingsFor", &[("name", &g_name_del)]),
-                            tr("common.delete"),
-                            crate::app_state::ConfirmAction::DeleteEffectPreset(
-                                crate::model_ext::GUID_PICKUP_MATCH.to_string(),
-                                g_id.clone(),
-                            ),
-                        );
-                    })),
+                    .child(
+                        text(g.name.as_str())
+                            .font(theme.ui_font(11.0, 600.0))
+                            .color(theme.modal_text())
+                            .truncate()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    )
+                    .child(skinned_button(
+                        &format!("il/pm/gdel/{}", g.id),
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some("ui-trash"),
+                        None,
+                        Some(20.0),
+                        20.0,
+                        10.0,
+                        false,
+                        move |s| {
+                            s.ask_confirm(
+                                tr("app.deleteSavedGuitar"),
+                                tr_args("pickup.deleteTheSavedSettingsFor", &[("name", &g_name_del)]),
+                                tr("common.delete"),
+                                crate::app_state::ConfirmAction::DeleteEffectPreset(
+                                    crate::model_ext::GUID_PICKUP_MATCH.to_string(),
+                                    g_id.clone(),
+                                ),
+                            );
+                        },
+                    )),
             );
         }
+
         guitar_sec = guitar_sec.child(
             row()
                 .w_full()
@@ -3359,7 +4660,8 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
                         .child(
-                            text_input(&s.pickup_guitar_name, theme.ui_font(10.5, 400.0)).single_line()
+                            text_input(&s.pickup_guitar_name, theme.ui_font(10.5, 400.0))
+                                .single_line()
                                 .label(tr("app.guitarName"))
                                 .placeholder(tr("pickup.guitarNameEGMy"), theme.modal_text_muted())
                                 .color(theme.modal_text())
@@ -3368,21 +4670,34 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                                 .on_edit(|s: &mut AppState| &mut s.pickup_guitar_name),
                         ),
                 )
-                .child(skinned_button("il/pm/gsave", theme, &s.assets, ButtonLook::Primary, None, Some(tr("common.save")), None, 26.0, 10.0, s.pickup_guitar_name.text.trim().is_empty(), |s| {
-                    let name = s.pickup_guitar_name.text.trim().to_string();
-                    if !name.is_empty() {
-                        s.proto.send(
-                            "saveEffectPreset",
-                            json!({
-                                "effectType": crate::model_ext::GUID_PICKUP_MATCH,
-                                "name": name,
-                                "parameters": s.client.global_chain.pickup_params,
-                            }),
-                        );
-                        s.pickup_guitar_name = crate::text_field::TextEdit::new("");
-                        s.client.set_toast(tr_args("app.savedGuitar", &[("name", &name)]));
-                    }
-                })),
+                .child(skinned_button(
+                    "il/pm/gsave",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    None,
+                    Some(tr("common.save")),
+                    None,
+                    26.0,
+                    10.0,
+                    s.pickup_guitar_name.text.trim().is_empty(),
+                    |s| {
+                        let name = s.pickup_guitar_name.text.trim().to_string();
+
+                        if !name.is_empty() {
+                            s.proto.send(
+                                "saveEffectPreset",
+                                json!({
+                                    "effectType": crate::model_ext::GUID_PICKUP_MATCH,
+                                    "name": name,
+                                    "parameters": s.client.global_chain.pickup_params,
+                                }),
+                            );
+                            s.pickup_guitar_name = crate::text_field::TextEdit::new("");
+                            s.client.set_toast(tr_args("app.savedGuitar", &[("name", &name)]));
+                        }
+                    },
+                )),
         );
         card = card.child(guitar_sec);
     } else {
@@ -3395,18 +4710,33 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     .radius(5.0)
                     .fill(set_alpha(theme.warning(), 0.16))
                     .border(1.0, set_alpha(theme.warning(), 0.45))
-                    .child(text(tr("settings.trainingBypassActive")).font(theme.ui_font(10.0, 700.0)).color(theme.warning())),
+                    .child(
+                        text(tr("settings.trainingBypassActive"))
+                            .font(theme.ui_font(10.0, 700.0))
+                            .color(theme.warning()),
+                    ),
             );
         }
-        card = card
-            .child(rows)
-            .child(skinned_button("il/train", theme, &s.assets, ButtonLook::Primary, None, Some(tr("app.trainInputLevel")), None, 28.0, 11.5, false, |s| {
+
+        card = card.child(rows).child(skinned_button(
+            "il/train",
+            theme,
+            &s.assets,
+            ButtonLook::Primary,
+            None,
+            Some(tr("app.trainInputLevel")),
+            None,
+            28.0,
+            11.5,
+            false,
+            |s| {
                 s.input_levelling_flyout_open = false;
                 s.input_levelling_name = crate::text_field::TextEdit::new("");
                 s.input_levelling_desc = crate::text_field::TextEdit::new("");
                 s.input_levelling_modal_open = true;
                 s.proto.send("startInputLevellingTraining", json!({}));
-            }));
+            },
+        ));
     }
 
     let (ax, ay) = anchored_popover_pos(s, "anchor/in-levelling", 340.0, 320.0, false, 16.0, 152.0);
@@ -3437,25 +4767,68 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
-                .child(text(tr("settings.trainInputLevel")).font(theme.title_font(14.5)).color(theme.modal_text()))
+                .child(
+                    text(tr("settings.trainInputLevel"))
+                        .font(theme.title_font(14.5))
+                        .color(theme.modal_text()),
+                )
                 .child(spacer())
-                .child(skinned_button("ilm/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| {
-                    s.input_levelling_modal_open = false;
-                    s.proto.send("stopInputLevellingTraining", json!({}));
-                })),
+                .child(skinned_button(
+                    "ilm/close",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    Some("ui-close"),
+                    None,
+                    Some(26.0),
+                    26.0,
+                    13.0,
+                    false,
+                    |s| {
+                        s.input_levelling_modal_open = false;
+                        s.proto.send("stopInputLevellingTraining", json!({}));
+                    },
+                )),
         )
-        .child(text(tr("app.strumHardOpenChordsOn")).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_secondary()).w_full().wrap())
+        .child(
+            text(tr("app.strumHardOpenChordsOn"))
+                .font(theme.ui_font(11.5, 400.0))
+                .color(theme.modal_text_secondary())
+                .w_full()
+                .wrap(),
+        )
         .child(
             row()
                 .w_full()
                 .gap(8.0)
-                .child(metric_tile(tr_upper("common.livePeak"), &format!("{:.1} dBFS", il.live_peak_dbfs), theme))
-                .child(metric_tile(tr_upper("common.capturedPeak"), &format!("{:.1} dBFS", il.captured_peak_dbfs), theme))
-                .child(metric_tile(tr("app.recommended"), &format!("{:+.1} dB", il.recommended_trim_db), theme)),
+                .child(metric_tile(
+                    tr_upper("common.livePeak"),
+                    &format!("{:.1} dBFS", il.live_peak_dbfs),
+                    theme,
+                ))
+                .child(metric_tile(
+                    tr_upper("common.capturedPeak"),
+                    &format!("{:.1} dBFS", il.captured_peak_dbfs),
+                    theme,
+                ))
+                .child(metric_tile(
+                    tr("app.recommended"),
+                    &format!("{:+.1} dB", il.recommended_trim_db),
+                    theme,
+                )),
         )
         .child(if il.clipped {
-            el().w_full().px(10.0).py(6.0).radius(6.0).fill(set_alpha(theme.error(), 0.16)).border(1.0, theme.error())
-                .child(text(tr("app.inputClippedLowerYourAudio")).font(theme.ui_font(10.5, 600.0)).color(theme.error()))
+            el().w_full()
+                .px(10.0)
+                .py(6.0)
+                .radius(6.0)
+                .fill(set_alpha(theme.error(), 0.16))
+                .border(1.0, theme.error())
+                .child(
+                    text(tr("app.inputClippedLowerYourAudio"))
+                        .font(theme.ui_font(10.5, 600.0))
+                        .color(theme.error()),
+                )
         } else {
             el().size(0.0, 0.0)
         })
@@ -3469,7 +4842,8 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.input_levelling_name, theme.ui_font(12.0, 500.0)).single_line()
+                    text_input(&s.input_levelling_name, theme.ui_font(12.0, 500.0))
+                        .single_line()
                         .label(tr("app.guitarProfileName"))
                         .placeholder(tr("app.profileNameEGStrat"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -3488,7 +4862,8 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.input_levelling_desc, theme.ui_font(11.5, 400.0)).single_line()
+                    text_input(&s.input_levelling_desc, theme.ui_font(11.5, 400.0))
+                        .single_line()
                         .label(tr("app.profileDescription"))
                         .placeholder(tr("app.optionalNotesEGInterface"), theme.modal_text_muted())
                         .color(theme.modal_text())
@@ -3497,17 +4872,41 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .on_edit(|s: &mut AppState| &mut s.input_levelling_desc),
                 ),
         )
-        .child(
-            fit_row(s, "ilm/foot", || row()
+        .child(fit_row(s, "ilm/foot", || {
+            row()
                 .justify_end()
                 .gap(8.0)
-                .child(skinned_button("ilm/cancel", theme, &s.assets, ButtonLook::Edged, None, Some(tr("common.cancel")), None, 28.0, 11.5, false, |s| {
-                    s.input_levelling_modal_open = false;
-                    s.proto.send("stopInputLevellingTraining", json!({}));
-                }))
-                .child(skinned_button("ilm/reset", theme, &s.assets, ButtonLook::Edged, narrow_icon("ui-refresh"), Some(tr("common.resetPeakHold")), None, 28.0, 11.5, false, |s| {
-                    s.proto.send("resetInputLevellingTraining", json!({}));
-                }))
+                .child(skinned_button(
+                    "ilm/cancel",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.cancel")),
+                    None,
+                    28.0,
+                    11.5,
+                    false,
+                    |s| {
+                        s.input_levelling_modal_open = false;
+                        s.proto.send("stopInputLevellingTraining", json!({}));
+                    },
+                ))
+                .child(skinned_button(
+                    "ilm/reset",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    narrow_icon("ui-refresh"),
+                    Some(tr("common.resetPeakHold")),
+                    None,
+                    28.0,
+                    11.5,
+                    false,
+                    |s| {
+                        s.proto.send("resetInputLevellingTraining", json!({}));
+                    },
+                ))
                 .child(skinned_button(
                     "ilm/save",
                     theme,
@@ -3525,12 +4924,15 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     |s| {
                         let name = s.input_levelling_name.text.trim().to_string();
                         let desc = s.input_levelling_desc.text.trim().to_string();
-                        s.proto.send("saveInputLevellingProfile", json!({ "name": name, "description": desc }));
+                        s.proto.send(
+                            "saveInputLevellingProfile",
+                            json!({ "name": name, "description": desc }),
+                        );
                         s.proto.send("stopInputLevellingTraining", json!({}));
                         s.input_levelling_modal_open = false;
                     },
-                ))),
-        );
+                ))
+        }));
 
     el().key("il-mod/backdrop")
         .absolute(0.0, 0.0)
@@ -3553,20 +4955,32 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let meter_w = s.fit_w(340.0) - 28.0;
     let min_db = -80.0_f64;
     let max_db = 0.0_f64;
-    let db_to_x = |db: f64| -> f32 {
-        (((db - min_db) / (max_db - min_db)).clamp(0.0, 1.0) as f32) * meter_w
-    };
-    let has_floor = gl.scope == "global" && gl.noise_floor_db > -119.0 && (gl.state == "done" || gl.state == "listening");
+    let db_to_x = |db: f64| -> f32 { (((db - min_db) / (max_db - min_db)).clamp(0.0, 1.0) as f32) * meter_w };
+    let has_floor =
+        gl.scope == "global" && gl.noise_floor_db > -119.0 && (gl.state == "done" || gl.state == "listening");
     let floor_w = if has_floor { db_to_x(gl.noise_floor_db) } else { 0.0 };
     let thr_x = db_to_x(gc.gate_threshold_db);
     let close_x = db_to_x(gc.gate_threshold_db - gc.gate_hysteresis_db.abs());
     let live_w = if listening { db_to_x(gl.level_db) } else { 0.0 };
-    let prog_w = if listening { (gl.progress.clamp(0.0, 1.0) as f32) * meter_w } else { 0.0 };
+    let prog_w = if listening {
+        (gl.progress.clamp(0.0, 1.0) as f32) * meter_w
+    } else {
+        0.0
+    };
 
     let learn_status_msg = if listening {
-        tr_args("app.listeningMuteStrings", &[("progress", &format!("{:.0}", gl.progress * 100.0))])
+        tr_args(
+            "app.listeningMuteStrings",
+            &[("progress", &format!("{:.0}", gl.progress * 100.0))],
+        )
     } else if gl.state == "done" && gl.scope == "global" {
-        tr_args("app.noiseFloorDbThresholdDb", &[("noiseFloorDb", &format!("{:.0}", gl.noise_floor_db)), ("thresholdDb", &format!("{:.0}", gl.threshold_db))])
+        tr_args(
+            "app.noiseFloorDbThresholdDb",
+            &[
+                ("noiseFloorDb", &format!("{:.0}", gl.noise_floor_db)),
+                ("thresholdDb", &format!("{:.0}", gl.threshold_db)),
+            ],
+        )
     } else if gl.state == "failed" && gl.scope == "global" {
         match gl.reason.as_str() {
             "playing" => tr("app.guitarSignalDetectedMuteStrings").to_string(),
@@ -3599,7 +5013,9 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         ((clamped.ln() - swell_min.ln()) / (swell_max.ln() - swell_min.ln())).clamp(0.0, 1.0) as f32
     };
     let norm_to_swell = move |n: f32| -> f64 {
-        (swell_min.ln() + (n.clamp(0.0, 1.0) as f64) * (swell_max.ln() - swell_min.ln())).exp().clamp(swell_min, swell_max)
+        (swell_min.ln() + (n.clamp(0.0, 1.0) as f64) * (swell_max.ln() - swell_min.ln()))
+            .exp()
+            .clamp(swell_min, swell_max)
     };
 
     let mut meter = el()
@@ -3609,16 +5025,36 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(set_alpha(Color::BLACK, 0.28))
         .border(1.0, theme.border())
         .clip_rounded(6.0);
+
     if has_floor && floor_w > 0.5 {
         meter = meter.child(el().absolute(0.0, 0.0).w(floor_w).h(18.0).fill(argb(0x5AE8A050)));
     }
+
     if thr_x > close_x {
-        meter = meter.child(el().absolute(close_x, 0.0).w((thr_x - close_x).max(1.0)).h(18.0).fill(set_alpha(theme.accent(), 0.24)));
+        meter = meter.child(
+            el().absolute(close_x, 0.0)
+                .w((thr_x - close_x).max(1.0))
+                .h(18.0)
+                .fill(set_alpha(theme.accent(), 0.24)),
+        );
     }
-    meter = meter.child(el().absolute((thr_x - 1.0).clamp(0.0, meter_w - 2.0), 0.0).w(2.0).h(18.0).fill(theme.accent()));
+
+    meter = meter.child(
+        el().absolute((thr_x - 1.0).clamp(0.0, meter_w - 2.0), 0.0)
+            .w(2.0)
+            .h(18.0)
+            .fill(theme.accent()),
+    );
+
     if listening {
         meter = meter
-            .child(el().absolute(0.0, 3.0).w(live_w).h(12.0).radius(2.0).fill(argb(0x80F0F0F8)))
+            .child(
+                el().absolute(0.0, 3.0)
+                    .w(live_w)
+                    .h(12.0)
+                    .radius(2.0)
+                    .fill(argb(0x80F0F0F8)),
+            )
             .child(el().absolute(0.0, 16.0).w(prog_w).h(2.0).fill(theme.text()));
     }
 
@@ -3639,29 +5075,45 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(text(tr("common.noiseGate")).font(theme.title_font(13.5)).color(theme.modal_text()))
+                .child(
+                    text(tr("common.noiseGate"))
+                        .font(theme.title_font(13.5))
+                        .color(theme.modal_text()),
+                )
                 .child(spacer())
-                .child(skinned_button("gf/reset", theme, &s.assets, ButtonLook::Tool, None, Some(tr("common.reset")), None, 22.0, 10.0, false, |s| {
-                    let gc = &mut s.client.global_chain;
-                    gc.gate_threshold_db = -60.0;
-                    gc.gate_attack_ms = 1.0;
-                    gc.gate_hold_ms = 50.0;
-                    gc.gate_release_ms = 50.0;
-                    gc.gate_hysteresis_db = 4.0;
-                    gc.gate_range_db = -80.0;
-                    gc.gate_stereo_link = true;
-                    gc.gate_mode = 0;
-                    gc.gate_swell_ms = 800.0;
-                    s.proto.set_global_chain_param("gate.threshold", json!(-60.0));
-                    s.proto.set_global_chain_param("gate.attack", json!(1.0));
-                    s.proto.set_global_chain_param("gate.hold", json!(50.0));
-                    s.proto.set_global_chain_param("gate.release", json!(50.0));
-                    s.proto.set_global_chain_param("gate.hysteresis", json!(4.0));
-                    s.proto.set_global_chain_param("gate.range", json!(-80.0));
-                    s.proto.set_global_chain_param("gate.stereoLink", json!(true));
-                    s.proto.set_global_chain_param("gate.mode", json!(0));
-                    s.proto.set_global_chain_param("gate.swell", json!(800.0));
-                }))
+                .child(skinned_button(
+                    "gf/reset",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    None,
+                    Some(tr("common.reset")),
+                    None,
+                    22.0,
+                    10.0,
+                    false,
+                    |s| {
+                        let gc = &mut s.client.global_chain;
+                        gc.gate_threshold_db = -60.0;
+                        gc.gate_attack_ms = 1.0;
+                        gc.gate_hold_ms = 50.0;
+                        gc.gate_release_ms = 50.0;
+                        gc.gate_hysteresis_db = 4.0;
+                        gc.gate_range_db = -80.0;
+                        gc.gate_stereo_link = true;
+                        gc.gate_mode = 0;
+                        gc.gate_swell_ms = 800.0;
+                        s.proto.set_global_chain_param("gate.threshold", json!(-60.0));
+                        s.proto.set_global_chain_param("gate.attack", json!(1.0));
+                        s.proto.set_global_chain_param("gate.hold", json!(50.0));
+                        s.proto.set_global_chain_param("gate.release", json!(50.0));
+                        s.proto.set_global_chain_param("gate.hysteresis", json!(4.0));
+                        s.proto.set_global_chain_param("gate.range", json!(-80.0));
+                        s.proto.set_global_chain_param("gate.stereoLink", json!(true));
+                        s.proto.set_global_chain_param("gate.mode", json!(0));
+                        s.proto.set_global_chain_param("gate.swell", json!(800.0));
+                    },
+                ))
                 .child(toggle_switch("gf/on", theme, gc.gate_enabled, true, |s| {
                     s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
                     let on = s.client.global_chain.gate_enabled;
@@ -3676,9 +5128,17 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(
                     row()
                         .w_full()
-                        .child(text("−80 dB").font(theme.ui_font(9.0, 500.0)).color(theme.modal_text_muted()))
+                        .child(
+                            text("−80 dB")
+                                .font(theme.ui_font(9.0, 500.0))
+                                .color(theme.modal_text_muted()),
+                        )
                         .child(spacer())
-                        .child(text("0 dB").font(theme.ui_font(9.0, 500.0)).color(theme.modal_text_muted())),
+                        .child(
+                            text("0 dB")
+                                .font(theme.ui_font(9.0, 500.0))
+                                .color(theme.modal_text_muted()),
+                        ),
                 )
                 .child(
                     row()
@@ -3686,21 +5146,46 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         .center_y()
                         .gap(8.0)
                         .pt(2.0)
-                        .child(skinned_button("gf/learn", theme, &s.assets, if listening { ButtonLook::Unsaved } else { ButtonLook::Edged }, None, Some(if listening { tr("common.cancel") } else { tr("common.learn") }), None, 24.0, 10.5, false, move |s| {
+                        .child(skinned_button(
+                            "gf/learn",
+                            theme,
+                            &s.assets,
                             if listening {
-                                s.proto.gate_learn("cancel", "global", "global_gate");
+                                ButtonLook::Unsaved
                             } else {
-                                if !s.client.global_chain.gate_enabled {
-                                    s.client.global_chain.gate_enabled = true;
-                                    s.proto.set_global_chain_param("gate.enabled", json!(true));
+                                ButtonLook::Edged
+                            },
+                            None,
+                            Some(if listening {
+                                tr("common.cancel")
+                            } else {
+                                tr("common.learn")
+                            }),
+                            None,
+                            24.0,
+                            10.5,
+                            false,
+                            move |s| {
+                                if listening {
+                                    s.proto.gate_learn("cancel", "global", "global_gate");
+                                } else {
+                                    if !s.client.global_chain.gate_enabled {
+                                        s.client.global_chain.gate_enabled = true;
+                                        s.proto.set_global_chain_param("gate.enabled", json!(true));
+                                    }
+
+                                    s.proto.gate_learn("start", "global", "global_gate");
                                 }
-                                s.proto.gate_learn("start", "global", "global_gate");
-                            }
-                        }))
+                            },
+                        ))
                         .child(
                             text(learn_status_msg)
                                 .font(theme.ui_font(10.5, 500.0))
-                                .color(if gl.state == "failed" && gl.scope == "global" { theme.error() } else { theme.modal_text_secondary() })
+                                .color(if gl.state == "failed" && gl.scope == "global" {
+                                    theme.error()
+                                } else {
+                                    theme.modal_text_secondary()
+                                })
                                 .truncate()
                                 .grow(1.0)
                                 .min_w(0.0),
@@ -3715,7 +5200,11 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(
                     col()
                         .gap(4.0)
-                        .child(text(tr_upper("common.mode")).font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
+                        .child(
+                            text(tr_upper("common.mode"))
+                                .font(theme.ui_font(8.5, 700.0).tracking(0.6))
+                                .color(theme.modal_text_muted()),
+                        )
                         .child(segmented(
                             "gf/mode",
                             theme,
@@ -3782,28 +5271,31 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         s.proto.set_global_chain_param("gate.threshold", json!(db));
                     },
                 ))
-                .child(rotary_knob_editable(
-                    s,
-                    "gf/attack",
-                    theme,
-                    32.0,
-                    ((gc.gate_attack_ms - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                    ((att_def - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                    tr("app.attack"),
-                    &format!("{:.1}ms", gc.gate_attack_ms),
-                    format!("{:.1}", gc.gate_attack_ms),
-                    None,
-                    move |s, norm| {
-                        let ms = (att_min + (norm as f64) * (att_max - att_min)).clamp(att_min, att_max);
-                        s.client.global_chain.gate_attack_ms = ms;
-                        s.proto.set_global_chain_param("gate.attack", json!(ms));
-                    },
-                    move |s, v| {
-                        let ms = v.clamp(att_min, att_max);
-                        s.client.global_chain.gate_attack_ms = ms;
-                        s.proto.set_global_chain_param("gate.attack", json!(ms));
-                    },
-                ).opacity(if is_swell { 0.45 } else { 1.0 }))
+                .child(
+                    rotary_knob_editable(
+                        s,
+                        "gf/attack",
+                        theme,
+                        32.0,
+                        ((gc.gate_attack_ms - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+                        ((att_def - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+                        tr("app.attack"),
+                        &format!("{:.1}ms", gc.gate_attack_ms),
+                        format!("{:.1}", gc.gate_attack_ms),
+                        None,
+                        move |s, norm| {
+                            let ms = (att_min + (norm as f64) * (att_max - att_min)).clamp(att_min, att_max);
+                            s.client.global_chain.gate_attack_ms = ms;
+                            s.proto.set_global_chain_param("gate.attack", json!(ms));
+                        },
+                        move |s, v| {
+                            let ms = v.clamp(att_min, att_max);
+                            s.client.global_chain.gate_attack_ms = ms;
+                            s.proto.set_global_chain_param("gate.attack", json!(ms));
+                        },
+                    )
+                    .opacity(if is_swell { 0.45 } else { 1.0 }),
+                )
                 .child(rotary_knob_editable(
                     s,
                     "gf/hold",
@@ -3903,7 +5395,11 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     col()
                         .items_center()
                         .gap(4.0)
-                        .child(text(tr("app.stereoLink")).font(theme.ui_font(8.5, 700.0)).color(theme.modal_text_muted()))
+                        .child(
+                            text(tr("app.stereoLink"))
+                                .font(theme.ui_font(8.5, 700.0))
+                                .color(theme.modal_text_muted()),
+                        )
                         .child(toggle_switch("gf/slink", theme, gc.gate_stereo_link, false, |s| {
                             let next = !s.client.global_chain.gate_stereo_link;
                             s.client.global_chain.gate_stereo_link = next;
@@ -3926,12 +5422,32 @@ fn output_status_available() -> [(&'static str, &'static str, &'static str); 10]
         ("peak", tr("common.peakAvg"), tr("audio.outputPeakLevelInDbfs")),
         ("rms", tr("common.rmsAvg"), tr("effects.outputRmsLevelAfterThe")),
         ("headroom", tr("common.headroomAvg"), tr("effects.outputRoomLeftBelow0")),
-        ("momentary", tr("common.momentary"), tr("effects.momentaryLoudnessTheLast400")),
-        ("shortTerm", tr("common.shortTerm"), tr("effects.shortTermLoudnessTheLast")),
-        ("integrated", tr("common.integrated"), tr("effects.integratedLoudnessSinceThisReadout")),
-        ("dspLoad", tr("effects.dspLoadAvg"), tr("effects.processingTimeAsAShare")),
+        (
+            "momentary",
+            tr("common.momentary"),
+            tr("effects.momentaryLoudnessTheLast400"),
+        ),
+        (
+            "shortTerm",
+            tr("common.shortTerm"),
+            tr("effects.shortTermLoudnessTheLast"),
+        ),
+        (
+            "integrated",
+            tr("common.integrated"),
+            tr("effects.integratedLoudnessSinceThisReadout"),
+        ),
+        (
+            "dspLoad",
+            tr("effects.dspLoadAvg"),
+            tr("effects.processingTimeAsAShare"),
+        ),
         ("dspPeak", tr("common.loadPeak"), tr("app.heaviestSingleBlockInThe")),
-        ("processing", tr("common.processingAvg"), tr("effects.processingTimePerBlockFor")),
+        (
+            "processing",
+            tr("common.processingAvg"),
+            tr("effects.processingTimePerBlockFor"),
+        ),
         ("latency", tr("common.latency"), tr("effects.delayTheWholeChainAdds")),
     ]
 }
@@ -3939,24 +5455,33 @@ fn output_status_available() -> [(&'static str, &'static str, &'static str); 10]
 const OUTPUT_STATUS_DEFAULTS: &[&str] = &["dspLoad", "dspPeak", "latency", "peak", "rms"];
 
 pub fn output_status_shown_items(s: &AppState) -> Vec<String> {
-    if let Some(arr) = s.client.ext.app_settings.get(app_config::UI_OUTPUT_STATUS_ITEMS).and_then(|v| v.as_array()) {
+    if let Some(arr) = s
+        .client
+        .ext
+        .app_settings
+        .get(app_config::UI_OUTPUT_STATUS_ITEMS)
+        .and_then(|v| v.as_array())
+    {
         let mut out = Vec::new();
+
         for v in arr {
             if let Some(id) = v.as_str() {
-                if output_status_available().iter().any(|(k, _, _)| *k == id)
-                    && !out.iter().any(|x: &String| x == id)
-                {
+                if output_status_available().iter().any(|(k, _, _)| *k == id) && !out.iter().any(|x: &String| x == id) {
                     out.push(id.to_string());
                 }
             }
         }
+
         return out;
     }
+
     OUTPUT_STATUS_DEFAULTS.iter().map(|s| (*s).to_string()).collect()
 }
 
 fn output_status_shows_loudness(items: &[String]) -> bool {
-    items.iter().any(|id| matches!(id.as_str(), "momentary" | "shortTerm" | "integrated"))
+    items
+        .iter()
+        .any(|id| matches!(id.as_str(), "momentary" | "shortTerm" | "integrated"))
 }
 
 /// Output DSP Status flyout (`outputStatus.ts` + `dspStatusReadout.ts` — customisable tiles with 500 ms display smoothing).
@@ -3967,25 +5492,61 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let dp_live = s.dsp_perf();
     let peak_db = if use_sm { sm.peak_db } else { o_live.peak_db };
     let rms_db = if use_sm { sm.rms_db } else { o_live.rms_db };
-    let dsp_load = if use_sm { sm.dsp_load_percent } else { dp_live.dsp_load_percent };
-    let dsp_peak = if use_sm { sm.peak_dsp_load_percent } else { dp_live.peak_dsp_load_percent };
-    let proc_us = if use_sm { sm.total_processing_us } else { dp_live.total_processing_us };
-    let lat_samp = if use_sm { sm.total_latency_samples } else { dp_live.total_latency_samples };
-    let sr = if use_sm { sm.sample_rate } else { dp_live.sample_rate };
-    let mom = if use_sm { sm.momentary } else { dp_live.output_loudness.momentary };
-    let st = if use_sm { sm.short_term } else { dp_live.output_loudness.short_term };
-    let integ = if use_sm { sm.integrated } else { dp_live.output_loudness.integrated };
-    let lat_ms = if sr > 0.0 {
-        (lat_samp as f64 / sr) * 1000.0
+    let dsp_load = if use_sm {
+        sm.dsp_load_percent
     } else {
-        0.0
+        dp_live.dsp_load_percent
     };
+    let dsp_peak = if use_sm {
+        sm.peak_dsp_load_percent
+    } else {
+        dp_live.peak_dsp_load_percent
+    };
+    let proc_us = if use_sm {
+        sm.total_processing_us
+    } else {
+        dp_live.total_processing_us
+    };
+    let lat_samp = if use_sm {
+        sm.total_latency_samples
+    } else {
+        dp_live.total_latency_samples
+    };
+    let sr = if use_sm { sm.sample_rate } else { dp_live.sample_rate };
+    let mom = if use_sm {
+        sm.momentary
+    } else {
+        dp_live.output_loudness.momentary
+    };
+    let st = if use_sm {
+        sm.short_term
+    } else {
+        dp_live.output_loudness.short_term
+    };
+    let integ = if use_sm {
+        sm.integrated
+    } else {
+        dp_live.output_loudness.integrated
+    };
+    let lat_ms = if sr > 0.0 { (lat_samp as f64 / sr) * 1000.0 } else { 0.0 };
 
     let shown = output_status_shown_items(s);
     let format_val = |id: &str| -> String {
         match id {
-            "peak" => if peak_db <= -119.5 { "-∞ dB".into() } else { format!("{peak_db:.1} dBFS") },
-            "rms" => if rms_db <= -119.5 { "-∞ dB".into() } else { format!("{rms_db:.1} dBFS") },
+            "peak" => {
+                if peak_db <= -119.5 {
+                    "-∞ dB".into()
+                } else {
+                    format!("{peak_db:.1} dBFS")
+                }
+            }
+            "rms" => {
+                if rms_db <= -119.5 {
+                    "-∞ dB".into()
+                } else {
+                    format!("{rms_db:.1} dBFS")
+                }
+            }
             "headroom" => format!("{:.1} dB", -peak_db),
             "momentary" => crate::model_ext::LoudnessReading::fmt_lufs(mom),
             "shortTerm" => crate::model_ext::LoudnessReading::fmt_lufs(st),
@@ -3993,11 +5554,16 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             "dspLoad" => format!("{dsp_load:.1}%"),
             "dspPeak" => format!("{dsp_peak:.1}%"),
             "processing" => format!("{proc_us:.0} µs"),
-            "latency" => if lat_samp > 0 {
-                tr_args("common.msSmp", &[("latMs", &format!("{:.1}", lat_ms)), ("latSamp", &lat_samp)])
-            } else {
-                format!("{lat_ms:.1} ms")
-            },
+            "latency" => {
+                if lat_samp > 0 {
+                    tr_args(
+                        "common.msSmp",
+                        &[("latMs", &format!("{:.1}", lat_ms)), ("latSamp", &lat_samp)],
+                    )
+                } else {
+                    format!("{lat_ms:.1} ms")
+                }
+            }
             _ => "—".into(),
         }
     };
@@ -4009,6 +5575,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .collect();
 
     let mut tile_els: Vec<El> = Vec::new();
+
     for id in &shown {
         let (lbl, tip) = output_status_available()
             .iter()
@@ -4055,15 +5622,26 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                                 .on_press(move |s: &mut AppState| {
                                     let mut next = output_status_shown_items(s);
                                     next.retain(|x| x != &id_rm);
+
                                     if !output_status_shows_loudness(&next) {
                                         s.proto.stop_loudness_watch(1);
                                     }
-                                    s.proto.set_app_setting(&mut s.client, app_config::UI_OUTPUT_STATUS_ITEMS, json!(next));
+
+                                    s.proto.set_app_setting(
+                                        &mut s.client,
+                                        app_config::UI_OUTPUT_STATUS_ITEMS,
+                                        json!(next),
+                                    );
                                 })
                                 .child(icon_el(&s.assets, "ui-close", 8.0, theme.modal_text_muted())),
                         ),
                 )
-                .child(text(val).font(theme.ui_font(12.0, 700.0)).color(theme.modal_text()).truncate()),
+                .child(
+                    text(val)
+                        .font(theme.ui_font(12.0, 700.0))
+                        .color(theme.modal_text())
+                        .truncate(),
+                ),
         );
     }
 
@@ -4073,18 +5651,20 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         let groups: [(&str, &[&str]); 3] = [
             (tr("common.level"), &["peak", "rms", "headroom"]),
             (tr("common.loudness"), &["momentary", "shortTerm", "integrated"]),
-            (tr("app.engineLatency"), &["dspLoad", "dspPeak", "processing", "latency"]),
+            (
+                tr("app.engineLatency"),
+                &["dspLoad", "dspPeak", "processing", "latency"],
+            ),
         ];
         let mut placed: Vec<&str> = Vec::new();
+
         for (gname, gkeys) in groups {
-            let group_entries: Vec<(&str, &str)> = unshown
-                .iter()
-                .copied()
-                .filter(|(k, _)| gkeys.contains(k))
-                .collect();
+            let group_entries: Vec<(&str, &str)> = unshown.iter().copied().filter(|(k, _)| gkeys.contains(k)).collect();
+
             if !group_entries.is_empty() {
                 add_items.push(DropdownItem::header(gname));
                 add_keys.push(None);
+
                 for (k, lbl) in group_entries {
                     add_items.push(DropdownItem::new(lbl, false));
                     add_keys.push(Some(k.to_string()));
@@ -4092,64 +5672,68 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 }
             }
         }
-        let rest: Vec<(&str, &str)> = unshown
-            .iter()
-            .copied()
-            .filter(|(k, _)| !placed.contains(k))
-            .collect();
+
+        let rest: Vec<(&str, &str)> = unshown.iter().copied().filter(|(k, _)| !placed.contains(k)).collect();
+
         if !rest.is_empty() {
             add_items.push(DropdownItem::header(tr("common.other")));
             add_keys.push(None);
+
             for (k, lbl) in rest {
                 add_items.push(DropdownItem::new(lbl, false));
                 add_keys.push(Some(k.to_string()));
             }
         }
-        tile_els.push(
-            el().w(0.0)
-                .grow(1.0)
-                .min_w(0.0)
-                .child(dropdown(
-                    "out-stat/add",
-                    s,
-                    theme,
-                    tr("app.add"),
-                    None,
-                    46.0,
-                    add_items,
-                    move |s, idx| {
-                        if let Some(Some(key)) = add_keys.get(idx) {
-                            let mut next = output_status_shown_items(s);
-                            if !next.iter().any(|x| x == key) {
-                                next.push(key.clone());
-                                if output_status_shows_loudness(&next) {
-                                    s.proto.watch_loudness("output", "");
-                                }
-                                s.proto.set_app_setting(&mut s.client, app_config::UI_OUTPUT_STATUS_ITEMS, json!(next));
-                            }
+
+        tile_els.push(el().w(0.0).grow(1.0).min_w(0.0).child(dropdown(
+            "out-stat/add",
+            s,
+            theme,
+            tr("app.add"),
+            None,
+            46.0,
+            add_items,
+            move |s, idx| {
+                if let Some(Some(key)) = add_keys.get(idx) {
+                    let mut next = output_status_shown_items(s);
+
+                    if !next.iter().any(|x| x == key) {
+                        next.push(key.clone());
+
+                        if output_status_shows_loudness(&next) {
+                            s.proto.watch_loudness("output", "");
                         }
-                    },
-                )),
-        );
+
+                        s.proto
+                            .set_app_setting(&mut s.client, app_config::UI_OUTPUT_STATUS_ITEMS, json!(next));
+                    }
+                }
+            },
+        )));
     }
 
     let mut tiles_grid = col().w_full().gap(6.0);
     let mut iter = tile_els.into_iter();
+
     loop {
         let mut r = row().w_full().gap(6.0);
         let mut count = 0usize;
+
         for _ in 0..3 {
             if let Some(tile) = iter.next() {
                 r = r.child(tile);
                 count += 1;
             }
         }
+
         if count == 0 {
             break;
         }
+
         for _ in count..3 {
             r = r.child(el().w(0.0).grow(1.0).min_w(0.0));
         }
+
         tiles_grid = tiles_grid.child(r);
     }
 
@@ -4170,12 +5754,20 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(text(tr("common.output")).font(theme.title_font(13.5)).color(theme.modal_text()))
+                .child(
+                    text(tr("common.output"))
+                        .font(theme.title_font(13.5))
+                        .color(theme.modal_text()),
+                )
                 .child(spacer())
                 .child(
-                    text(if o_live.clipped { tr_upper("common.clip") } else { tr("common.ok") })
-                        .font(theme.ui_font(10.0, 700.0))
-                        .color(if o_live.clipped { theme.error() } else { theme.success() }),
+                    text(if o_live.clipped {
+                        tr_upper("common.clip")
+                    } else {
+                        tr("common.ok")
+                    })
+                    .font(theme.ui_font(10.0, 700.0))
+                    .color(if o_live.clipped { theme.error() } else { theme.success() }),
                 ),
         )
         .child(tiles_grid);
@@ -4202,7 +5794,11 @@ fn metric_tile(label: &str, value: &str, theme: &Theme) -> El {
         .radius(6.0)
         .fill(theme.modal_bg_raised())
         .border(1.0, theme.modal_border())
-        .child(text(label).font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
+        .child(
+            text(label)
+                .font(theme.ui_font(8.5, 700.0).tracking(0.6))
+                .color(theme.modal_text_muted()),
+        )
         .child(text(value).font(theme.ui_font(12.0, 700.0)).color(theme.modal_text()))
 }
 
@@ -4220,7 +5816,11 @@ mod tests {
         } else {
             2.0 * PresetKeys::KEY[1]
         };
-        2.0 * PresetKeys::MENU[size] + plain * PresetKeys::KEY[size] + saves + dividers + (plain + dividers + 3.0) * keys.gap
+        2.0 * PresetKeys::MENU[size]
+            + plain * PresetKeys::KEY[size]
+            + saves
+            + dividers
+            + (plain + dividers + 3.0) * keys.gap
     }
 
     #[test]
@@ -4235,7 +5835,9 @@ mod tests {
 
     #[test]
     fn the_labels_go_first_and_then_the_dividers() {
-        let shown = [600.0, 400.0, 290.0].map(|room| PresetKeys::that_fit(room, true)).map(|k| (k.labels, k.dividers));
+        let shown = [600.0, 400.0, 290.0]
+            .map(|room| PresetKeys::that_fit(room, true))
+            .map(|k| (k.labels, k.dividers));
         assert_eq!(shown, [(true, true), (false, true), (false, false)]);
     }
 }

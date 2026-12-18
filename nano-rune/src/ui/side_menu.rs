@@ -21,7 +21,16 @@ pub fn with_menu(theme: &Theme, above: bool, menu: El, page: El) -> El {
 /// One line of tabs, dragged sideways where they don't all fit. `open` is the open tab's key: the
 /// strip comes up with that one in view.
 pub fn tab_strip(key: &'static str, open: String, tabs: Vec<El>) -> El {
-    let strip = row().key(key).w_full().min_w(0.0).gap(4.0).center_y().scroll_x().scroll_edge_fade(18.0).scroll_margin(18.0).children(tabs);
+    let strip = row()
+        .key(key)
+        .w_full()
+        .min_w(0.0)
+        .gap(4.0)
+        .center_y()
+        .scroll_x()
+        .scroll_edge_fade(18.0)
+        .scroll_margin(18.0)
+        .children(tabs);
     // Laid out for the first time whenever another tab opens, which brings that one into view. It
     // stands outside the strip, whose own scrolling would otherwise count as a move.
     let reveal = el()

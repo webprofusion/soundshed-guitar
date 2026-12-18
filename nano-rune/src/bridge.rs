@@ -30,12 +30,7 @@ pub struct RuneHostCallbacks {
     >,
     pub open_url: Option<extern "C" fn(user_data: *mut c_void, url_utf8: *const c_char)>,
     pub resolve_layout_image: Option<
-        extern "C" fn(
-            user_data: *mut c_void,
-            image_id: *const c_char,
-            out_buf: *mut c_char,
-            out_cap: i32,
-        ) -> i32,
+        extern "C" fn(user_data: *mut c_void, image_id: *const c_char, out_buf: *mut c_char, out_cap: i32) -> i32,
     >,
     pub wake_host: Option<extern "C" fn(user_data: *mut c_void)>,
 }
@@ -75,10 +70,13 @@ impl EmbeddedHostLink {
             buf.as_mut_ptr() as *mut c_char,
             buf.len() as i32,
         );
+
         if n <= 0 {
             return None;
         }
+
         let s = CStr::from_bytes_until_nul(&buf).ok()?.to_string_lossy().into_owned();
+
         if s.is_empty() { None } else { Some(s) }
     }
 
@@ -240,26 +238,19 @@ pub struct EngineBridge {
 
 impl EngineBridge {
     pub fn load(profile_dir: Option<&str>, asset_root: &Path) -> Result<Self, String> {
-        let dll_path = find_bridge_dll()
-            .ok_or_else(|| "soundshed_rune_bridge library not found".to_string())?;
+        let dll_path = find_bridge_dll().ok_or_else(|| "soundshed_rune_bridge library not found".to_string())?;
         unsafe {
             let lib = Library::new(&dll_path)
                 .map_err(|e| tr_args("app.failedToLoad", &[("dllPath", &dll_path.display()), ("value", &e)]))?;
-            let create_fn: CreateFn = *lib
-                .get::<CreateFn>(b"ssg_bridge_create\0")
-                .map_err(|e| e.to_string())?;
+            let create_fn: CreateFn = *lib.get::<CreateFn>(b"ssg_bridge_create\0").map_err(|e| e.to_string())?;
             let destroy_fn: DestroyFn = *lib
                 .get::<DestroyFn>(b"ssg_bridge_destroy\0")
                 .map_err(|e| e.to_string())?;
             let set_wake_fn: SetWakeFn = *lib
                 .get::<SetWakeFn>(b"ssg_bridge_set_wake_callback\0")
                 .map_err(|e| e.to_string())?;
-            let send_fn: SendFn = *lib
-                .get::<SendFn>(b"ssg_bridge_send\0")
-                .map_err(|e| e.to_string())?;
-            let poll_fn: PollFn = *lib
-                .get::<PollFn>(b"ssg_bridge_poll\0")
-                .map_err(|e| e.to_string())?;
+            let send_fn: SendFn = *lib.get::<SendFn>(b"ssg_bridge_send\0").map_err(|e| e.to_string())?;
+            let poll_fn: PollFn = *lib.get::<PollFn>(b"ssg_bridge_poll\0").map_err(|e| e.to_string())?;
             let free_str_fn: FreeStrFn = *lib
                 .get::<FreeStrFn>(b"ssg_bridge_free_str\0")
                 .map_err(|e| e.to_string())?;
@@ -268,16 +259,19 @@ impl EngineBridge {
                 .map_err(|e| e.to_string())?;
             let http_req_fn = lib.get::<HttpReqFn>(b"ssg_bridge_http_request\0").ok().map(|f| *f);
             let open_url_fn = lib.get::<OpenUrlFn>(b"ssg_bridge_open_url\0").ok().map(|f| *f);
-            let youtube_player_fn = lib.get::<YouTubePlayerFn>(b"ssg_bridge_youtube_player\0").ok().map(|f| *f);
+            let youtube_player_fn = lib
+                .get::<YouTubePlayerFn>(b"ssg_bridge_youtube_player\0")
+                .ok()
+                .map(|f| *f);
 
             let c_profile = profile_dir.and_then(|s| CString::new(s).ok());
-            let c_assets = CString::new(asset_root.to_string_lossy().as_ref())
-                .map_err(|e| e.to_string())?;
+            let c_assets = CString::new(asset_root.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
 
             let handle = create_fn(
                 c_profile.as_ref().map(|c| c.as_ptr()).unwrap_or(ptr::null()),
                 c_assets.as_ptr(),
             );
+
             if handle.is_null() {
                 return Err("ssg_bridge_create returned null".to_string());
             }
@@ -318,25 +312,31 @@ impl EngineBridge {
 
     pub fn poll_all(&self) -> Vec<String> {
         let mut msgs = Vec::new();
+
         loop {
             let mut ptr: *mut c_char = ptr::null_mut();
             let got = unsafe { (self.poll_fn)(self.handle, &mut ptr) };
+
             if got == 0 || ptr.is_null() {
                 break;
             }
+
             let s = unsafe { CStr::from_ptr(ptr).to_string_lossy().into_owned() };
             unsafe { (self.free_str_fn)(ptr) };
             msgs.push(s);
         }
+
         msgs
     }
 
     pub fn resolve_layout_image(&self, image_id: &str) -> Option<String> {
         let c = CString::new(image_id).ok()?;
         let ptr = unsafe { (self.resolve_img_fn)(self.handle, c.as_ptr()) };
+
         if ptr.is_null() {
             return None;
         }
+
         let s = unsafe { CStr::from_ptr(ptr).to_string_lossy().into_owned() };
         unsafe { (self.free_str_fn)(ptr) };
         Some(s)
@@ -408,10 +408,12 @@ impl Drop for EngineBridge {
 fn find_bridge_dll() -> Option<PathBuf> {
     if let Ok(p) = std::env::var("SOUNDSHED_RUNE_BRIDGE") {
         let pb = PathBuf::from(p);
+
         if pb.exists() {
             return Some(pb);
         }
     }
+
     let dll_name = if cfg!(target_os = "windows") {
         "soundshed_rune_bridge.dll"
     } else if cfg!(target_vendor = "apple") {
@@ -422,6 +424,7 @@ fn find_bridge_dll() -> Option<PathBuf> {
     };
 
     let mut candidates = Vec::new();
+
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             candidates.push(dir.join(dll_name));
@@ -429,6 +432,7 @@ fn find_bridge_dll() -> Option<PathBuf> {
             candidates.push(dir.join("Frameworks").join(dll_name));
         }
     }
+
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     candidates.push(manifest.join("bridge/build/Release").join(dll_name));
     candidates.push(manifest.join("bridge/build/Debug").join(dll_name));

@@ -3,9 +3,9 @@
 //! the same shape the WebView's `practiceTool/projects.ts` reads and writes, so a project saved
 //! in either UI recalls in the other.
 
-use crate::i18n::{tr, tr_args};
 use crate::app_config;
 use crate::app_state::AppState;
+use crate::i18n::{tr, tr_args};
 use crate::model_ext::{PracticeLoopItem, PracticeLoopSettings, PracticeToolState, new_practice_loop_id};
 use serde_json::{Value, json};
 
@@ -31,7 +31,12 @@ fn stored(s: &AppState) -> Vec<Value> {
         .app_settings
         .get(PROJECTS_KEY)
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter(|p| p.get("id").and_then(|x| x.as_str()).is_some_and(|x| !x.is_empty())).cloned().collect())
+        .map(|a| {
+            a.iter()
+                .filter(|p| p.get("id").and_then(|x| x.as_str()).is_some_and(|x| !x.is_empty()))
+                .cloned()
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -56,6 +61,7 @@ pub fn selected_project_links(s: &AppState) -> Vec<(String, String, String)> {
     if s.pt_project_sel.is_empty() {
         return Vec::new();
     }
+
     stored(s)
         .into_iter()
         .find(|p| str_of(p, "id") == s.pt_project_sel)
@@ -64,9 +70,11 @@ pub fn selected_project_links(s: &AppState) -> Vec<(String, String, String)> {
             arr.into_iter()
                 .filter_map(|v| {
                     let url = v.get("url").and_then(|x| x.as_str())?.trim().to_string();
+
                     if url.is_empty() {
                         return None;
                     }
+
                     let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
                     let title = v
                         .get("title")
@@ -83,11 +91,13 @@ pub fn selected_project_links(s: &AppState) -> Vec<(String, String, String)> {
 
 fn eq_json(pt: &PracticeToolState) -> Value {
     let mut params = serde_json::Map::new();
+
     for i in 0..4 {
         params.insert(EQ_GAIN_KEYS[i].into(), json!(pt.eq_bands_db[i]));
         params.insert(EQ_FREQ_KEYS[i].into(), json!(pt.eq_freqs[i]));
         params.insert(EQ_Q_KEYS[i].into(), json!(pt.eq_qs[i]));
     }
+
     params.insert("lowShape".into(), json!(pt.eq_low_shape));
     params.insert("highShape".into(), json!(pt.eq_high_shape));
     json!({ "enabled": pt.eq_enabled, "params": params })
@@ -103,23 +113,39 @@ impl AppState {
     pub fn save_practice_project(&mut self) {
         let pt = &self.client.ext.practice;
         let name = self.pt_project_name.text.trim().to_string();
+
         if pt.file_path.is_empty() {
             self.client.set_toast(tr("practice.loadATrackFirst"));
             return;
         }
+
         if name.is_empty() {
             self.client.set_toast(tr("practice.nameTheProjectFirst"));
             return;
         }
+
         let mut projects = stored(self);
-        let existing = projects.iter().position(|p| str_of(p, "name").eq_ignore_ascii_case(&name));
+        let existing = projects
+            .iter()
+            .position(|p| str_of(p, "name").eq_ignore_ascii_case(&name));
+
         if existing.is_none() && projects.len() >= MAX_PROJECTS {
-            self.client.set_toast(tr_args("practice.projectLimitReached", &[("max", &MAX_PROJECTS)]));
+            self.client
+                .set_toast(tr_args("practice.projectLimitReached", &[("max", &MAX_PROJECTS)]));
             return;
         }
+
         let id = existing
             .map(|i| str_of(&projects[i], "id").to_string())
-            .unwrap_or_else(|| format!("ptproj-{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)));
+            .unwrap_or_else(|| {
+                format!(
+                    "ptproj-{:x}",
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis())
+                        .unwrap_or(0)
+                )
+            });
         let file_title = if pt.title.is_empty() {
             pt.file_path.rsplit(['\\', '/']).next().unwrap_or("").to_string()
         } else {
@@ -130,9 +156,11 @@ impl AppState {
             .iter()
             .map(|l| {
                 let mut v = json!({ "id": l.id, "name": l.name, "startSec": l.start_sec, "endSec": l.end_sec });
+
                 if let Some(st) = &l.settings {
                     v["settings"] = st.to_json();
                 }
+
                 v
             })
             .collect();
@@ -151,34 +179,45 @@ impl AppState {
             "eq": eq_json(pt),
             "savedAt": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0),
         });
+
         if self.pt_project_include_preset && !self.client.active_preset_id.is_empty() {
             let pid = self.client.active_preset_id.clone();
             proj["presetId"] = json!(pid);
+
             if let Some(ps) = self.client.find_preset_summary(&pid) {
                 proj["presetName"] = json!(ps.name);
             }
         }
+
         match existing {
             Some(i) => {
                 if let Some(links) = projects[i].get("links").cloned() {
                     proj["links"] = links;
                 }
+
                 projects[i] = proj;
             }
             None => projects.push(proj),
         }
-        self.proto.set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
-        self.proto.set_app_setting(&mut self.client, LAST_PROJECT_KEY, json!(id));
+
+        self.proto
+            .set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
+        self.proto
+            .set_app_setting(&mut self.client, LAST_PROJECT_KEY, json!(id));
         self.pt_project_sel = id;
-        self.client.set_toast(tr_args("practice.savedProject", &[("name", &name)]));
+        self.client
+            .set_toast(tr_args("practice.savedProject", &[("name", &name)]));
     }
 
     pub fn delete_practice_project(&mut self, id: &str) {
         let projects: Vec<Value> = stored(self).into_iter().filter(|p| str_of(p, "id") != id).collect();
-        self.proto.set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
+        self.proto
+            .set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
+
         if self.pt_project_sel == id {
             self.pt_project_sel.clear();
-            self.proto.set_app_setting(&mut self.client, LAST_PROJECT_KEY, json!(""));
+            self.proto
+                .set_app_setting(&mut self.client, LAST_PROJECT_KEY, json!(""));
         }
     }
 
@@ -191,11 +230,14 @@ impl AppState {
         self.pt_project_sel = id.to_string();
         self.pt_project_name = crate::text_field::TextEdit::new(str_of(&proj, "name"));
         self.pt_project_include_preset = !str_of(&proj, "presetId").is_empty();
-        self.proto.set_app_setting(&mut self.client, LAST_PROJECT_KEY, json!(id));
+        self.proto
+            .set_app_setting(&mut self.client, LAST_PROJECT_KEY, json!(id));
         let path = str_of(&proj, "filePath").to_string();
+
         if !str_of(&proj, "presetId").is_empty() {
             self.proto.load_preset(str_of(&proj, "presetId"));
         }
+
         if same_path(&path, &self.client.ext.practice.file_path) {
             self.apply_practice_project(&proj);
         } else if !path.is_empty() {
@@ -208,6 +250,7 @@ impl AppState {
         if self.pt_project_sel.is_empty() {
             return;
         }
+
         let mut projects = stored(self);
         let Some(proj) = projects.iter_mut().find(|p| str_of(p, "id") == self.pt_project_sel) else {
             return;
@@ -221,18 +264,18 @@ impl AppState {
         );
         let arr = proj
             .as_object_mut()
-            .map(|o| {
-                o.entry("links")
-                    .or_insert_with(|| Value::Array(Vec::new()))
-            })
+            .map(|o| o.entry("links").or_insert_with(|| Value::Array(Vec::new())))
             .and_then(|v| v.as_array_mut());
+
         if let Some(links) = arr {
             if links.len() >= 30 {
                 self.client.set_toast(tr("practice.linkLimitReached30"));
                 return;
             }
+
             links.push(json!({ "id": id, "title": title, "url": url }));
-            self.proto.set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
+            self.proto
+                .set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
         }
     }
 
@@ -240,13 +283,16 @@ impl AppState {
         if self.pt_project_sel.is_empty() {
             return;
         }
+
         let mut projects = stored(self);
         let Some(proj) = projects.iter_mut().find(|p| str_of(p, "id") == self.pt_project_sel) else {
             return;
         };
+
         if let Some(links) = proj.get_mut("links").and_then(|v| v.as_array_mut()) {
             links.retain(|v| v.get("id").and_then(|x| x.as_str()) != Some(link_id));
-            self.proto.set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
+            self.proto
+                .set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
         }
     }
 
@@ -256,18 +302,24 @@ impl AppState {
         // the picked project, as suggestPracticeToolProjectName does.
         if self.client.ext.practice.file_path != self.pt_last_file {
             self.pt_last_file = self.client.ext.practice.file_path.clone();
+
             if self.pt_pending_project.is_none() && !self.pt_last_file.is_empty() {
-                let owned = stored(self).iter().any(|p| str_of(p, "id") == self.pt_project_sel && same_path(str_of(p, "filePath"), &self.pt_last_file));
+                let owned = stored(self).iter().any(|p| {
+                    str_of(p, "id") == self.pt_project_sel && same_path(str_of(p, "filePath"), &self.pt_last_file)
+                });
+
                 if !owned {
                     self.pt_project_sel.clear();
                     self.pt_project_name = crate::text_field::TextEdit::new(&self.client.ext.practice.title);
                 }
             }
         }
+
         let ready = self
             .pt_pending_project
             .as_ref()
             .is_some_and(|p| same_path(str_of(p, "filePath"), &self.client.ext.practice.file_path));
+
         if ready {
             if let Some(proj) = self.pt_pending_project.take() {
                 self.apply_practice_project(&proj);
@@ -276,23 +328,40 @@ impl AppState {
     }
 
     fn apply_practice_project(&mut self, proj: &Value) {
-        let n = |k: &str, d: f64| proj.get(k).and_then(|x| x.as_f64()).filter(|x| x.is_finite()).unwrap_or(d);
+        let n = |k: &str, d: f64| {
+            proj.get(k)
+                .and_then(|x| x.as_f64())
+                .filter(|x| x.is_finite())
+                .unwrap_or(d)
+        };
         let pt = &mut self.client.ext.practice;
         pt.saved_loops.clear();
+
         for lv in proj.get("loops").and_then(|v| v.as_array()).into_iter().flatten() {
             let start = lv.get("startSec").and_then(|x| x.as_f64()).unwrap_or(0.0);
             let end = lv.get("endSec").and_then(|x| x.as_f64()).unwrap_or(0.0);
+
             if end > start {
-                let id = lv.get("id").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string).unwrap_or_else(|| new_practice_loop_id(&pt.saved_loops));
+                let id = lv
+                    .get("id")
+                    .and_then(|x| x.as_str())
+                    .filter(|x| !x.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| new_practice_loop_id(&pt.saved_loops));
                 pt.saved_loops.push(PracticeLoopItem {
                     id,
-                    name: lv.get("name").and_then(|x| x.as_str()).unwrap_or(tr("common.loop")).to_string(),
+                    name: lv
+                        .get("name")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or(tr("common.loop"))
+                        .to_string(),
                     start_sec: start,
                     end_sec: end,
                     settings: lv.get("settings").and_then(PracticeLoopSettings::from_json),
                 });
             }
         }
+
         pt.gain = n("gain", 1.0);
         pt.balance = n("balance", 0.0);
         pt.speed = n("speed", 1.0);
@@ -302,19 +371,30 @@ impl AppState {
         let params = eq.and_then(|e| e.get("params"));
         let p = |k: &str, d: f64| params.and_then(|m| m.get(k)).and_then(|x| x.as_f64()).unwrap_or(d);
         let def = PracticeToolState::default();
-        pt.eq_enabled = eq.and_then(|e| e.get("enabled")).and_then(|x| x.as_bool()).unwrap_or(false);
+        pt.eq_enabled = eq
+            .and_then(|e| e.get("enabled"))
+            .and_then(|x| x.as_bool())
+            .unwrap_or(false);
+
         for i in 0..4 {
             pt.eq_bands_db[i] = p(EQ_GAIN_KEYS[i], 0.0);
             pt.eq_freqs[i] = p(EQ_FREQ_KEYS[i], def.eq_freqs[i]);
             pt.eq_qs[i] = p(EQ_Q_KEYS[i], def.eq_qs[i]);
         }
+
         pt.eq_low_shape = p("lowShape", 0.0) as i32;
         pt.eq_high_shape = p("highShape", 0.0) as i32;
 
         let active_id = str_of(proj, "activeLoopId");
-        pt.active_loop_idx = pt.saved_loops.iter().position(|l| !active_id.is_empty() && l.id == active_id);
-        let active = pt.active_loop_idx.map(|i| (pt.saved_loops[i].start_sec, pt.saved_loops[i].end_sec));
+        pt.active_loop_idx = pt
+            .saved_loops
+            .iter()
+            .position(|l| !active_id.is_empty() && l.id == active_id);
+        let active = pt
+            .active_loop_idx
+            .map(|i| (pt.saved_loops[i].start_sec, pt.saved_loops[i].end_sec));
         let (gain, balance, speed, pitch) = (pt.gain, pt.balance, pt.speed, pt.pitch_st);
+
         match active {
             Some((a, b)) => {
                 pt.looping = true;
@@ -326,19 +406,28 @@ impl AppState {
 
         self.proto.set_practice_tool_gain(gain);
         self.proto.set_practice_tool_balance(balance);
-        self.proto.practice_cmd("setPracticeToolSpeed", json!({ "ratio": speed }));
-        self.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": pitch }));
+        self.proto
+            .practice_cmd("setPracticeToolSpeed", json!({ "ratio": speed }));
+        self.proto
+            .practice_cmd("setPracticeToolPitch", json!({ "semitones": pitch }));
         self.proto.send_practice_eq(&self.client.ext.practice);
+
         match active {
             Some((a, b)) => {
-                self.proto.practice_cmd("setPracticeToolLoopRegion", json!({ "startSec": a, "endSec": b, "restart": false }));
-                self.proto.practice_cmd("setPracticeToolLooping", json!({ "enabled": true }));
+                self.proto.practice_cmd(
+                    "setPracticeToolLoopRegion",
+                    json!({ "startSec": a, "endSec": b, "restart": false }),
+                );
+                self.proto
+                    .practice_cmd("setPracticeToolLooping", json!({ "enabled": true }));
             }
             None => {
                 self.proto.practice_cmd("setPracticeToolLoopRegion", json!({}));
-                self.proto.practice_cmd("setPracticeToolLooping", json!({ "enabled": false }));
+                self.proto
+                    .practice_cmd("setPracticeToolLooping", json!({ "enabled": false }));
             }
         }
+
         // The recalled set becomes this track's working set (persistLoopsForCurrentFile).
         self.proto.save_practice_loops(&mut self.client);
     }
@@ -377,10 +466,19 @@ mod tests {
         let mut s = AppState::for_tests();
         loaded(&mut s, "C:/Music/song.wav");
         s.apply_pending_practice_project();
-        assert_eq!(s.pt_project_name.text, "Song", "a new track suggests its title as the name");
+        assert_eq!(
+            s.pt_project_name.text, "Song",
+            "a new track suggests its title as the name"
+        );
         {
             let pt = &mut s.client.ext.practice;
-            pt.saved_loops = vec![PracticeLoopItem { id: "loop-a".into(), name: "Solo".into(), start_sec: 10.0, end_sec: 20.0, settings: None }];
+            pt.saved_loops = vec![PracticeLoopItem {
+                id: "loop-a".into(),
+                name: "Solo".into(),
+                start_sec: 10.0,
+                end_sec: 20.0,
+                settings: None,
+            }];
             pt.active_loop_idx = Some(0);
             pt.speed = 0.75;
             pt.pitch_st = -2;

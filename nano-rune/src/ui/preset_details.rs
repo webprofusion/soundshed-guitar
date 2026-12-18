@@ -57,7 +57,11 @@ fn extract_scenes(preset: &Preset) -> Vec<PresetScene> {
             .iter()
             .enumerate()
             .map(|(i, sc)| PresetScene {
-                id: if sc.id.is_empty() { format!("scene-{}", i + 1) } else { sc.id.clone() },
+                id: if sc.id.is_empty() {
+                    format!("scene-{}", i + 1)
+                } else {
+                    sc.id.clone()
+                },
                 title: if sc.title.trim().is_empty() {
                     tr_args("common.scene", &[("index", &(i + 1))])
                 } else {
@@ -67,6 +71,7 @@ fn extract_scenes(preset: &Preset) -> Vec<PresetScene> {
             })
             .collect();
     }
+
     vec![PresetScene {
         id: "scene-1".to_string(),
         title: tr("presets.scene1").to_string(),
@@ -104,26 +109,43 @@ fn append_preset_derived_meta(meta: &mut Vec<MetaItem>, preset: &Preset, scenes:
         label: tr("common.effects").to_string(),
         value: count_graph_effects(graph).to_string(),
     });
+
     if scenes.len() > 1 {
         meta.push(MetaItem {
             label: tr("common.scenes").to_string(),
             value: scenes.len().to_string(),
         });
     }
+
     if let Some(peak) = preset.designed_peak_input_dbfs.filter(|v| v.is_finite()) {
         meta.push(MetaItem {
             label: tr("presets.inputTarget").to_string(),
             value: format!("{peak:.1} dBFS"),
         });
     }
-    if let Some(globals) = preset.raw.as_ref().and_then(|r| r.get("globals")).and_then(|g| g.as_object()) {
-        if let Some(trim) = globals.get("inputTrim").and_then(|v| v.as_f64()).filter(|v| v.is_finite() && v.abs() >= 0.05) {
+
+    if let Some(globals) = preset
+        .raw
+        .as_ref()
+        .and_then(|r| r.get("globals"))
+        .and_then(|g| g.as_object())
+    {
+        if let Some(trim) = globals
+            .get("inputTrim")
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite() && v.abs() >= 0.05)
+        {
             meta.push(MetaItem {
                 label: tr("presets.inputTrim").to_string(),
                 value: format!("{}{trim:.1} dB", if trim > 0.0 { "+" } else { "" }),
             });
         }
-        if let Some(trim) = globals.get("outputTrim").and_then(|v| v.as_f64()).filter(|v| v.is_finite() && v.abs() >= 0.05) {
+
+        if let Some(trim) = globals
+            .get("outputTrim")
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite() && v.abs() >= 0.05)
+        {
             meta.push(MetaItem {
                 label: tr("presets.outputTrim").to_string(),
                 value: format!("{}{trim:.1} dB", if trim > 0.0 { "+" } else { "" }),
@@ -147,6 +169,7 @@ fn collect_resources(
     let mut visit_node = |node: &GraphNode| {
         if let Some(bid) = node.config.get("blendId").map(|v| v.trim()).filter(|v| !v.is_empty()) {
             let key = format!("blend:{bid}");
+
             if seen.insert(key) {
                 let local = s.client.ext.blends.iter().find(|b| b.id == bid);
                 let name = local
@@ -172,10 +195,12 @@ fn collect_resources(
         }
 
         let effect_info = s.client.find_effect_type(&node.node_type);
+
         for r in &node.resources {
             if r.resource_id.is_empty() && r.file_path.is_empty() {
                 continue;
             }
+
             let rtype = if !r.resource_type.is_empty() {
                 r.resource_type.as_str()
             } else {
@@ -187,6 +212,7 @@ fn collect_resources(
                 r.file_path.as_str()
             };
             let key = format!("{rtype}:{id}");
+
             if !seen.insert(key) {
                 continue;
             }
@@ -214,6 +240,7 @@ fn collect_resources(
 
             let mut status = String::new();
             let mut missing = false;
+
             if show_missing_badges {
                 if !r.resource_id.is_empty() && lib.is_none_or(|lr| lr.file_missing) {
                     status = tr("common.missing").to_string();
@@ -243,6 +270,7 @@ fn collect_resources(
             visit_node(n);
         }
     }
+
     out
 }
 
@@ -253,9 +281,18 @@ fn demo_clip_choices(s: &AppState) -> Vec<(String, String)> {
         .iter()
         .map(|c| (c.id.clone(), c.name.clone()))
         .collect();
-    for r in s.client.ext.riffs.riffs.iter().filter(|r| r.favorite && !r.take_id.is_empty()) {
+
+    for r in s
+        .client
+        .ext
+        .riffs
+        .riffs
+        .iter()
+        .filter(|r| r.favorite && !r.take_id.is_empty())
+    {
         out.push((format!("riff:{}", r.take_id), format!("★ {}", r.title)));
     }
+
     out
 }
 
@@ -287,14 +324,21 @@ fn build_demo_audio_controls(
     on_audition: impl Fn(&mut AppState) + 'static,
 ) -> El {
     let choices = demo_clip_choices(s);
+
     if choices.is_empty() {
         return el();
     }
+
     let cur_label = selected_demo_label(s);
     let cur_id = s.client.active_demo_clip_id.clone();
     let items: Vec<DropdownItem> = choices
         .iter()
-        .map(|(id, name)| DropdownItem::new(name.clone(), *id == cur_id || (cur_id.is_empty() && Some(id) == choices.first().map(|(i, _)| i))))
+        .map(|(id, name)| {
+            DropdownItem::new(
+                name.clone(),
+                *id == cur_id || (cur_id.is_empty() && Some(id) == choices.first().map(|(i, _)| i)),
+            )
+        })
         .collect();
     let ids: Vec<String> = choices.into_iter().map(|(id, _)| id).collect();
 
@@ -311,7 +355,9 @@ fn build_demo_audio_controls(
         move |s, idx| {
             if let Some(id) = ids.get(idx).cloned() {
                 s.client.active_demo_clip_id = id.clone();
-                s.proto.set_app_setting(&mut s.client, app_config::DEMO_AUDIO_SELECTED_ID, json!(id));
+                s.proto
+                    .set_app_setting(&mut s.client, app_config::DEMO_AUDIO_SELECTED_ID, json!(id));
+
                 if s.client.demo_playing {
                     s.proto.send("stopDemoAudio", json!({}));
                     on_audition_pick(s);
@@ -352,7 +398,11 @@ fn build_demo_audio_controls(
                     }
                 },
             )
-            .help(if playing { tr("common.stopDemoAudio") } else { tr("presets.playDemoAudioThroughThis") }),
+            .help(if playing {
+                tr("common.stopDemoAudio")
+            } else {
+                tr("presets.playDemoAudioThroughThis")
+            }),
         )
         .child(
             skinned_button(
@@ -369,7 +419,8 @@ fn build_demo_audio_controls(
                 |s| {
                     let next = !s.client.demo_repeat;
                     s.client.demo_repeat = next;
-                    s.proto.set_app_setting(&mut s.client, app_config::NATIVE_UI_DEMO_REPEAT, json!(next));
+                    s.proto
+                        .set_app_setting(&mut s.client, app_config::NATIVE_UI_DEMO_REPEAT, json!(next));
                 },
             )
             .help(tr("common.repeatDemoAudio")),
@@ -400,7 +451,11 @@ fn render_badge(theme: &Theme, b: &Badge) -> El {
         ),
         BadgeKind::Neutral => (theme.elevated(), theme.modal_border(), true),
     };
-    let label = if uppercase { b.label.to_uppercase() } else { b.label.clone() };
+    let label = if uppercase {
+        b.label.to_uppercase()
+    } else {
+        b.label.clone()
+    };
     let font = if uppercase {
         theme.ui_font(9.5, 700.0).tracking(0.5)
     } else {
@@ -458,14 +513,22 @@ fn render_creator_card(s: &AppState, theme: &Theme, c: &CreatorInfo) -> El {
             .child(text(initial).font(theme.ui_font(13.0, 700.0)).color(theme.modal_text()))
     };
 
-    let mut info = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(text(primary).font(theme.ui_font(12.5, 600.0)).color(theme.modal_text()).truncate());
+    let mut info = col().grow(1.0).min_w(0.0).gap(2.0).child(
+        text(primary)
+            .font(theme.ui_font(12.5, 600.0))
+            .color(theme.modal_text())
+            .truncate(),
+    );
+
     if !secondary.is_empty() {
-        info = info.child(text(secondary).font(theme.ui_font(10.5, 400.0)).color(theme.modal_text_muted()).truncate());
+        info = info.child(
+            text(secondary)
+                .font(theme.ui_font(10.5, 400.0))
+                .color(theme.modal_text_muted())
+                .truncate(),
+        );
     }
+
     if !c.bio.is_empty() {
         info = info.child(
             text(c.bio.as_str())
@@ -493,11 +556,14 @@ fn render_meta_grid(s: &AppState, theme: &Theme, items: &[MetaItem], modal_w: f3
     if items.is_empty() {
         return el();
     }
+
     let inner_w = (modal_w - 40.0).max(260.0);
     let cols = (((inner_w + 8.0) / 158.0) as usize).clamp(2, if s.is_narrow() { 2 } else { 5 });
     let mut grid = col().w_full().gap(8.0);
+
     for chunk in items.chunks(cols) {
         let mut r = row().w_full().gap(8.0);
+
         for item in chunk {
             r = r.child(
                 col()
@@ -524,11 +590,14 @@ fn render_meta_grid(s: &AppState, theme: &Theme, items: &[MetaItem], modal_w: f3
                     ),
             );
         }
+
         for _ in chunk.len()..cols {
             r = r.child(el().grow(1.0).min_w(0.0));
         }
+
         grid = grid.child(r);
     }
+
     grid
 }
 
@@ -536,7 +605,9 @@ fn render_resources_section(theme: &Theme, entries: &[ResourceChip]) -> El {
     if entries.is_empty() {
         return el();
     }
+
     let mut chips = row().w_full().gap(8.0).flex_wrap();
+
     for entry in entries {
         let mut chip = row()
             .px(10.0)
@@ -545,7 +616,14 @@ fn render_resources_section(theme: &Theme, entries: &[ResourceChip]) -> El {
             .center_y()
             .radius(6.0)
             .fill(theme.modal_bg_raised())
-            .border(1.0, if entry.missing { set_alpha(theme.warning(), 0.65) } else { theme.modal_border() })
+            .border(
+                1.0,
+                if entry.missing {
+                    set_alpha(theme.warning(), 0.65)
+                } else {
+                    theme.modal_border()
+                },
+            )
             .help(entry.name.clone())
             .child(
                 text(entry.kind.to_uppercase())
@@ -557,6 +635,7 @@ fn render_resources_section(theme: &Theme, entries: &[ResourceChip]) -> El {
                     .font(theme.ui_font(11.5, 500.0))
                     .color(theme.modal_text()),
             );
+
         if !entry.status.is_empty() {
             chip = chip.child(
                 el().px(6.0)
@@ -570,10 +649,15 @@ fn render_resources_section(theme: &Theme, entries: &[ResourceChip]) -> El {
                     .child(
                         text(entry.status.as_str())
                             .font(theme.ui_font(9.5, 600.0))
-                            .color(if entry.missing { theme.modal_text() } else { theme.modal_text_secondary() }),
+                            .color(if entry.missing {
+                                theme.modal_text()
+                            } else {
+                                theme.modal_text_secondary()
+                            }),
                     ),
             );
         }
+
         chips = chips.child(chip);
     }
 
@@ -597,11 +681,11 @@ fn render_chain_status_box(theme: &Theme, message: &str, is_error: bool) -> El {
         .radius(10.0)
         .fill(theme.panel())
         .border(1.0, theme.modal_border())
-        .child(
-            text(message)
-                .font(theme.ui_font(12.5, 500.0))
-                .color(if is_error { theme.error() } else { theme.modal_text_muted() }),
-        )
+        .child(text(message).font(theme.ui_font(12.5, 500.0)).color(if is_error {
+            theme.error()
+        } else {
+            theme.modal_text_muted()
+        }))
 }
 
 struct ModalSpec<'a> {
@@ -635,6 +719,7 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
     let on_select_scene = std::rc::Rc::new(spec.on_select_scene);
 
     let mut badges_row = row().w_full().gap(6.0).flex_wrap();
+
     for b in &spec.badges {
         badges_row = badges_row.child(render_badge(theme, b));
     }
@@ -644,7 +729,10 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         .px(20.0)
         .py(14.0)
         .gap(12.0)
-        .gradient(mix(theme.modal_bg_raised(), theme.accent(), 0.10), theme.modal_bg_raised())
+        .gradient(
+            mix(theme.modal_bg_raised(), theme.accent(), 0.10),
+            theme.modal_bg_raised(),
+        )
         .child(
             col()
                 .grow(1.0)
@@ -659,25 +747,19 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
                         .wrap(),
                 ),
         )
-        .child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(spec.header_extra)
-                .child(skinned_button(
-                    &format!("{}/close-x", spec.key_prefix),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(28.0),
-                    28.0,
-                    13.0,
-                    false,
-                    move |s| on_close_btn(s),
-                )),
-        );
+        .child(row().gap(8.0).center_y().child(spec.header_extra).child(skinned_button(
+            &format!("{}/close-x", spec.key_prefix),
+            theme,
+            &s.assets,
+            ButtonLook::Tool,
+            Some("ui-close"),
+            None,
+            Some(28.0),
+            28.0,
+            13.0,
+            false,
+            move |s| on_close_btn(s),
+        )));
 
     let mut overview = col().w_full().gap(12.0);
     let mut has_overview = false;
@@ -694,9 +776,11 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
     }
 
     let clean_tags: Vec<&str> = spec.tags.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
+
     if !clean_tags.is_empty() {
         has_overview = true;
         let mut tags_row = row().w_full().gap(6.0).flex_wrap();
+
         for tg in clean_tags {
             tags_row = tags_row.child(
                 el().px(9.0)
@@ -704,9 +788,14 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
                     .radius(999.0)
                     .fill(theme.elevated())
                     .border(1.0, theme.modal_border())
-                    .child(text(tg).font(theme.ui_font(10.5, 500.0)).color(theme.modal_text_secondary())),
+                    .child(
+                        text(tg)
+                            .font(theme.ui_font(10.5, 500.0))
+                            .color(theme.modal_text_secondary()),
+                    ),
             );
         }
+
         overview = overview.child(tags_row);
     }
 
@@ -755,6 +844,7 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
 
     if spec.scenes.len() > 1 {
         let mut tabs = row().gap(6.0).flex_wrap();
+
         for (idx, sc) in spec.scenes.iter().enumerate() {
             let active = idx == spec.selected_scene_idx;
             let sid = sc.id.clone();
@@ -779,10 +869,15 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
                     .child(
                         text(sc.title.as_str())
                             .font(theme.ui_font(10.5, 600.0))
-                            .color(if active { theme.modal_text() } else { theme.modal_text_secondary() }),
+                            .color(if active {
+                                theme.modal_text()
+                            } else {
+                                theme.modal_text_secondary()
+                            }),
                     ),
             );
         }
+
         chain_header = chain_header.child(tabs);
     }
 
@@ -796,25 +891,26 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         render_chain_status_box(theme, tr("presets.signalChainDataUnavailable"), false)
     };
 
-    let chain_section = col()
-        .w_full()
-        .gap(10.0)
-        .child(chain_header)
-        .child(chain_stage);
+    let chain_section = col().w_full().gap(10.0).child(chain_header).child(chain_stage);
 
     let mut body = col().w_full().px(20.0).py(16.0).gap(16.0);
+
     if has_overview {
         body = body.child(overview);
     }
+
     body = body.child(chain_section);
+
     if !spec.resources.is_empty() {
         body = body.child(render_resources_section(theme, &spec.resources));
     }
 
     let mut footer_right = row().gap(8.0).center_y().flex_wrap();
+
     for act in spec.footer_actions {
         footer_right = footer_right.child(act);
     }
+
     let footer = row()
         .w_full()
         .px(20.0)
@@ -840,7 +936,14 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         .child(el().w_full().h(3.0).fill(theme.accent()))
         .child(header)
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
-        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(body))
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(body),
+        )
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(footer);
 
@@ -900,15 +1003,22 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         .is_some_and(|v| !v.is_null());
 
     let mut badges = vec![Badge {
-        label: if is_factory { tr("presets.factoryPreset") } else { tr("presets.localPreset") }.to_string(),
+        label: if is_factory {
+            tr("presets.factoryPreset")
+        } else {
+            tr("presets.localPreset")
+        }
+        .to_string(),
         kind: BadgeKind::Accent,
     }];
+
     if !category.is_empty() {
         badges.push(Badge {
             label: category.to_string(),
             kind: BadgeKind::Category,
         });
     }
+
     if is_composite {
         badges.push(Badge {
             label: tr("common.composite3").to_string(),
@@ -917,12 +1027,14 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
     }
 
     let mut meta: Vec<MetaItem> = Vec::new();
+
     if let Some(folder) = folder_path_for(&s.client.ext.preset_folders, &pid) {
         meta.push(MetaItem {
             label: tr("common.folder").to_string(),
             value: folder,
         });
     }
+
     if let Some(&rating) = s.client.ext.preset_ratings.get(&pid).filter(|&&r| r > 0) {
         let clamped = rating.clamp(1, 5) as usize;
         meta.push(MetaItem {
@@ -930,6 +1042,7 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             value: format!("{}{} ({clamped}/5)", "★".repeat(clamped), "☆".repeat(5 - clamped)),
         });
     }
+
     if is_fav {
         meta.push(MetaItem {
             label: tr("common.favourite").to_string(),
@@ -944,22 +1057,29 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|h| !h.is_empty());
-    let from_tone_sharing = summary.is_some_and(|p| !p.tone_sharing_item_id.is_empty() || !p.tone_sharing_pack_id.is_empty())
+    let from_tone_sharing = summary
+        .is_some_and(|p| !p.tone_sharing_item_id.is_empty() || !p.tone_sharing_pack_id.is_empty())
         || hydrated
             .and_then(|p| p.raw.as_ref())
             .and_then(|r| r.get("toneSharingOrigin"))
             .and_then(|o| o.get("source"))
             .and_then(|v| v.as_str())
             == Some("toneSharingApi");
+
     if from_tone_sharing {
         meta.push(MetaItem {
             label: tr("common.source").to_string(),
             value: tr("common.toneSharing").to_string(),
         });
     }
+
     let creator = origin_handle.map(|h| CreatorInfo {
         display_name: String::new(),
-        handle: if h.starts_with('@') { h.to_string() } else { format!("@{h}") },
+        handle: if h.starts_with('@') {
+            h.to_string()
+        } else {
+            format!("@{h}")
+        },
         avatar_url: String::new(),
         bio: String::new(),
     });
@@ -970,11 +1090,15 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
     } else {
         s.preset_details_scene_idx.min(scenes.len() - 1)
     };
-    let selected_scene_id = scenes.get(selected_scene_idx).map(|sc| sc.id.clone()).unwrap_or_default();
+    let selected_scene_id = scenes
+        .get(selected_scene_idx)
+        .map(|sc| sc.id.clone())
+        .unwrap_or_default();
 
     if let Some(p) = hydrated {
         append_preset_derived_meta(&mut meta, p, &scenes);
     }
+
     let resources = if hydrated.is_some() {
         collect_resources(s, &scenes, true, None, None, None, None)
     } else {
@@ -989,6 +1113,7 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         } else if !sc_aud.is_empty() && sc_aud != s.client.active_scene_id {
             s.proto.select_scene(&mut s.client, &sc_aud);
         }
+
         s.client.demo_playing = true;
         s.proto.play_demo_source(&mut s.client);
     });
@@ -1003,7 +1128,11 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             if is_fav { ButtonLook::Active } else { ButtonLook::Edged },
             Some(if is_fav { "ui-heart-filled" } else { "ui-heart" }),
-            Some(if is_fav { tr("common.favourited") } else { tr("common.favourite") }),
+            Some(if is_fav {
+                tr("common.favourited")
+            } else {
+                tr("common.favourite")
+            }),
             None,
             30.0,
             11.0,
@@ -1016,13 +1145,18 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             ButtonLook::Primary,
             None,
-            Some(if is_active { tr("common.loaded") } else { tr("common.loadPreset") }),
+            Some(if is_active {
+                tr("common.loaded")
+            } else {
+                tr("common.loadPreset")
+            }),
             None,
             30.0,
             11.0,
             is_active,
             move |s| {
                 s.preset_details_id = None;
+
                 if s.client.active_preset_dirty && s.client.active_preset.is_some() {
                     s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
                 } else {
@@ -1075,6 +1209,7 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             on_close: Box::new(|s| s.preset_details_id = None),
             on_select_scene: Box::new(move |s, idx, scene_id| {
                 s.preset_details_scene_idx = idx;
+
                 if s.client.active_preset_id == pid_sc {
                     s.proto.select_scene(&mut s.client, &scene_id);
                 }
@@ -1118,20 +1253,24 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         label: tr("common.communityPreset").to_string(),
         kind: BadgeKind::Accent,
     }];
+
     if item.featured {
         badges.push(Badge {
             label: tr("common.featured").to_string(),
             kind: BadgeKind::Featured,
         });
     }
+
     if is_installed {
         badges.push(Badge {
             label: tr("common.installed").to_string(),
             kind: BadgeKind::Installed,
         });
     }
+
     let type_lbl = item.item_type.trim();
     let mut has_cat = false;
+
     if !type_lbl.is_empty() && !type_lbl.eq_ignore_ascii_case("preset") {
         badges.push(Badge {
             label: type_lbl.to_string(),
@@ -1139,6 +1278,7 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         });
         has_cat = true;
     }
+
     if !has_cat {
         if let Some(cat) = hydrated.map(|p| p.category.trim()).filter(|c| !c.is_empty()) {
             badges.push(Badge {
@@ -1147,7 +1287,9 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             });
         }
     }
+
     let mod_st = item.moderation_status.trim().to_ascii_lowercase();
+
     if !mod_st.is_empty() && mod_st != "published" && mod_st != "approved" {
         badges.push(Badge {
             label: mod_st.replace('_', " "),
@@ -1181,12 +1323,14 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
     });
 
     let mut meta: Vec<MetaItem> = Vec::new();
+
     if item.downloads >= 0 {
         meta.push(MetaItem {
             label: tr("common.downloads2").to_string(),
             value: format_compact_count(item.downloads),
         });
     }
+
     if item.rating > 0.05 {
         let votes = if item.rating_count > 0 {
             format!(" ({})", format_compact_count(item.rating_count))
@@ -1198,6 +1342,7 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             value: format!("{:.1} / 5{votes}", item.rating),
         });
     }
+
     if item.favorites > 0 {
         meta.push(MetaItem {
             label: tr("common.favourites").to_string(),
@@ -1211,7 +1356,10 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
     } else {
         s.community_detail_scene_idx.min(scenes.len() - 1)
     };
-    let selected_scene_id = scenes.get(selected_scene_idx).map(|sc| sc.id.clone()).unwrap_or_default();
+    let selected_scene_id = scenes
+        .get(selected_scene_idx)
+        .map(|sc| sc.id.clone())
+        .unwrap_or_default();
 
     if let Some(p) = hydrated {
         append_preset_derived_meta(&mut meta, p, &scenes);
@@ -1245,7 +1393,8 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         false,
         move |s| {
             let seg = if is_pack { "pack" } else { "item" };
-            s.proto.open_url(&format!("{}{seg}/{iid_share}", app_config::LINK_TONE_SHARING_SHARE));
+            s.proto
+                .open_url(&format!("{}{seg}/{iid_share}", app_config::LINK_TONE_SHARING_SHARE));
         },
     )
     .help(tr("toneSharing.copyShareLink"));
@@ -1257,11 +1406,13 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         build_demo_audio_controls(s, theme, "tsid", move |s| {
             let already_prev = s.client.ext.previewing_community_item_id == iid_aud
                 || s.client.ext.previewing_community_title == title_aud;
+
             if !already_prev {
                 s.start_community_preview(&iid_aud, &title_aud);
             } else if !sc_aud.is_empty() && sc_aud != s.client.active_scene_id {
                 s.proto.select_scene(&mut s.client, &sc_aud);
             }
+
             s.client.demo_playing = true;
             s.proto.play_demo_source(&mut s.client);
         })
@@ -1292,7 +1443,11 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             .help(tr("presets.stopPreviewAndRestoreYour"))
             .on_press(|s: &mut AppState| s.stop_community_preview())
             .child(el().size(7.0, 7.0).radius(3.5).fill(theme.success()))
-            .child(text(tr("common.previewingStop")).font(theme.ui_font(11.0, 600.0)).color(theme.modal_text()))
+            .child(
+                text(tr("common.previewingStop"))
+                    .font(theme.ui_font(11.0, 600.0))
+                    .color(theme.modal_text()),
+            )
     } else {
         skinned_button(
             "tsid/prev",
@@ -1307,7 +1462,8 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             is_pack,
             move |s| {
                 s.start_community_preview(&iid_prev, &title_prev);
-                s.client.set_toast(tr_args("tones.downloadingPreviewFor", &[("titlePrev", &title_prev)]));
+                s.client
+                    .set_toast(tr_args("tones.downloadingPreviewFor", &[("titlePrev", &title_prev)]));
             },
         )
         .help(tr("toneSharing.temporarilyLoadThisPresetWithout"))
@@ -1321,14 +1477,22 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             ButtonLook::Primary,
             None,
-            Some(if is_installed { tr("common.installed") } else { tr("common.download") }),
+            Some(if is_installed {
+                tr("common.installed")
+            } else {
+                tr("common.download")
+            }),
             None,
             30.0,
             11.0,
             is_installed,
             move |s| {
-                s.proto.send("installCommunityItem", json!({ "itemId": iid_inst, "title": title_inst }));
-                s.client.set_toast(tr_args("tones.installing", &[("titleInst", &title_inst)]));
+                s.proto.send(
+                    "installCommunityItem",
+                    json!({ "itemId": iid_inst, "title": title_inst }),
+                );
+                s.client
+                    .set_toast(tr_args("tones.installing", &[("titleInst", &title_inst)]));
             },
         ),
         skinned_button(
@@ -1365,7 +1529,11 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             scenes,
             selected_scene_idx,
             chain_loading: detail_matches && detail.loading,
-            chain_error: if detail_matches { detail.error.clone() } else { String::new() },
+            chain_error: if detail_matches {
+                detail.error.clone()
+            } else {
+                String::new()
+            },
             chain_opts: ReadOnlyChainOpts {
                 show_missing_badges: false,
                 preset_id: "",
@@ -1379,6 +1547,7 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             on_close: Box::new(|s| s.client.ext.community_item_detail = None),
             on_select_scene: Box::new(move |s, idx, scene_id| {
                 s.community_detail_scene_idx = idx;
+
                 if s.client.ext.previewing_community_item_id == iid_sc
                     || s.client.ext.previewing_community_title == title_sc
                 {

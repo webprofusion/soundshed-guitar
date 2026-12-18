@@ -56,7 +56,12 @@ fn tag_key(tag: &str) -> String {
 
 /// The kind of gear a category names, whichever way it is spelled (`KindLabel` in ModelsIrs.cpp).
 fn category_key(category: &str) -> String {
-    let key: String = category.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase();
+    let key: String = category
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_lowercase();
+
     match key.as_str() {
         "amp" | "amps" | "amplifier" | "amplifiers" => "amp".into(),
         "pedal" | "pedals" => "pedal".into(),
@@ -83,7 +88,11 @@ impl LibraryFilter {
 
     /// Whether anything is narrowing the list. The sort order is not a filter.
     pub fn is_active(&self) -> bool {
-        *self != Self { sort: self.sort.clone(), ..Self::default() }
+        *self
+            != Self {
+                sort: self.sort.clone(),
+                ..Self::default()
+            }
     }
 
     /// Whether a library entry meets the conditions `without_toolbar_fields` keeps.
@@ -98,7 +107,10 @@ impl LibraryFilter {
             && (self.category == "all" || category_key(&self.category) == category_key(&r.category))
             && (self.creator == "all" || self.creator.trim().to_lowercase() == r.creator.trim().to_lowercase())
             && (self.source == "all" || self.source == r.origin)
-            && self.tags.iter().all(|t| r.tags.iter().any(|have| tag_key(have) == tag_key(t)))
+            && self
+                .tags
+                .iter()
+                .all(|t| r.tags.iter().any(|have| tag_key(have) == tag_key(t)))
     }
 
     /// What it keeps, in a few words, as the other UIs put it: `★ Models A2 by sam Unused #gold "plexi"`.
@@ -106,7 +118,13 @@ impl LibraryFilter {
         let mut parts: Vec<String> = Vec::new();
         let mut select = |value: &str, labels: &[(&str, &str)]| {
             if value != "all" {
-                parts.push(labels.iter().find(|(k, _)| *k == value).map_or(value, |(_, l)| *l).to_string());
+                parts.push(
+                    labels
+                        .iter()
+                        .find(|(k, _)| *k == value)
+                        .map_or(value, |(_, l)| *l)
+                        .to_string(),
+                );
             }
         };
         select(if self.favorites_only { "★" } else { "all" }, &[]);
@@ -126,13 +144,23 @@ impl LibraryFilter {
         );
         select(
             &self.usage,
-            &[("used", tr("common.inUse2")), ("unused", tr("common.unused")), ("missing", tr("library.fileNotFound"))],
+            &[
+                ("used", tr("common.inUse2")),
+                ("unused", tr("common.unused")),
+                ("missing", tr("library.fileNotFound")),
+            ],
         );
         parts.extend(self.tags.iter().map(|t| format!("#{t}")));
+
         if !self.query.trim().is_empty() {
             parts.push(format!("\"{}\"", self.query.trim()));
         }
-        if parts.is_empty() { tr("common.everything").to_string() } else { parts.join(" ") }
+
+        if parts.is_empty() {
+            tr("common.everything").to_string()
+        } else {
+            parts.join(" ")
+        }
     }
 }
 
@@ -144,19 +172,28 @@ pub fn resource_origin(provider: &str, origin: &str, file_path: &str, in_app_dat
         "built-in" | "builtin" | "factory" => return "built-in",
         "local" => return "local",
         _ if origin.trim().eq_ignore_ascii_case("folder-browser") => return "local",
-        "presetarchive" | "blendarchive" | "factory-archives" | "remote" | "generatedpack" | "zipimport" | "tonesharingapi"
-        | "imported" | "manual" => return "imported",
+        "presetarchive" | "blendarchive" | "factory-archives" | "remote" | "generatedpack" | "zipimport"
+        | "tonesharingapi" | "imported" | "manual" => return "imported",
         _ => {}
     }
+
     if file_path.is_empty() {
         return "unknown";
     }
+
     let path = file_path.to_lowercase().replace('\\', "/");
     let has = |parts: &[&str]| parts.iter().any(|p| path.contains(p));
+
     if has(&["/content/tone3000/"]) {
         "tone3000"
     } else if in_app_data
-        || has(&["/content/presetarchive/", "/content/blendarchive/", "/content/factory-archives/", "/content/remote/", "/imports/"])
+        || has(&[
+            "/content/presetarchive/",
+            "/content/blendarchive/",
+            "/content/factory-archives/",
+            "/content/remote/",
+            "/imports/",
+        ])
     {
         "imported"
     } else if has(&["/assets/", "/factory/", "/bundled/"]) {
@@ -179,12 +216,19 @@ pub fn parse(setting: Option<&Value>) -> Vec<SavedFilter> {
         .filter_map(|e| {
             let text = |key: &str, fallback: &str| {
                 let v = e.get(key).and_then(Value::as_str).unwrap_or("").trim();
-                if v.is_empty() { fallback.to_string() } else { v.to_string() }
+
+                if v.is_empty() {
+                    fallback.to_string()
+                } else {
+                    v.to_string()
+                }
             };
             let name = text("name", "");
+
             if name.is_empty() {
                 return None;
             }
+
             let filter = if is_old_format(e) {
                 let arch = text("arch", "any");
                 LibraryFilter {
@@ -208,7 +252,13 @@ pub fn parse(setting: Option<&Value>) -> Vec<SavedFilter> {
                     tags: e
                         .get("tags")
                         .and_then(Value::as_array)
-                        .map(|a| a.iter().filter_map(Value::as_str).filter(|t| !t.trim().is_empty()).map(String::from).collect())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Value::as_str)
+                                .filter(|t| !t.trim().is_empty())
+                                .map(String::from)
+                                .collect()
+                        })
                         .unwrap_or_default(),
                 }
             };
@@ -241,11 +291,19 @@ pub fn to_setting(filters: &[SavedFilter]) -> Value {
 
 /// `filters` with `filter` saved as `name`: in place of one of that name, otherwise at the end.
 pub fn with_saved(mut filters: Vec<SavedFilter>, name: &str, filter: LibraryFilter) -> Vec<SavedFilter> {
-    let saved = SavedFilter { name: name.trim().chars().take(MAX_NAME_CHARS).collect(), filter };
-    match filters.iter_mut().find(|f| f.name.to_lowercase() == saved.name.to_lowercase()) {
+    let saved = SavedFilter {
+        name: name.trim().chars().take(MAX_NAME_CHARS).collect(),
+        filter,
+    };
+
+    match filters
+        .iter_mut()
+        .find(|f| f.name.to_lowercase() == saved.name.to_lowercase())
+    {
         Some(same) => *same = saved,
         None => filters.push(saved),
     }
+
     let over = filters.len().saturating_sub(MAX_SAVED_FILTERS);
     filters.drain(..over);
     filters
@@ -257,16 +315,24 @@ pub fn upgraded(setting: Option<&Value>) -> Option<Value> {
     if !setting?.as_array()?.iter().any(is_old_format) {
         return None;
     }
+
     let mut filters: Vec<SavedFilter> = Vec::new();
+
     for mut saved in parse(setting) {
         let name = saved.name.clone();
         let mut n = 2;
-        while filters.iter().any(|f| f.name.to_lowercase() == saved.name.to_lowercase()) {
+
+        while filters
+            .iter()
+            .any(|f| f.name.to_lowercase() == saved.name.to_lowercase())
+        {
             saved.name = format!("{name} {n}");
             n += 1;
         }
+
         filters.push(saved);
     }
+
     Some(to_setting(&filters))
 }
 
@@ -283,7 +349,10 @@ mod tests {
         ]);
         let new = upgraded(Some(&old)).expect("old entries");
         let filters = parse(Some(&new));
-        assert_eq!(filters.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Gain", "gain 2", "Web"]);
+        assert_eq!(
+            filters.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+            ["Gain", "gain 2", "Web"]
+        );
         assert_eq!(new[0]["query"], "gain");
         assert_eq!(new[0]["type"], "nam");
         assert_eq!(new[0]["architecture"], "all");
@@ -298,13 +367,30 @@ mod tests {
     #[test]
     fn saving_replaces_a_name_whatever_its_case_and_keeps_the_newest() {
         let mut filters = Vec::new();
+
         for i in 0..30 {
             filters = with_saved(filters, &format!("f{i}"), LibraryFilter::default());
         }
+
         assert_eq!((filters.len(), filters[0].name.as_str()), (MAX_SAVED_FILTERS, "f6"));
-        filters = with_saved(filters, " F7 ", LibraryFilter { kind: "ir".into(), ..Default::default() });
-        assert_eq!((filters.len(), filters[1].name.as_str(), filters[1].filter.kind.as_str()), (MAX_SAVED_FILTERS, "F7", "ir"));
-        assert_eq!(with_saved(Vec::new(), &"x".repeat(60), LibraryFilter::default())[0].name.len(), MAX_NAME_CHARS);
+        filters = with_saved(
+            filters,
+            " F7 ",
+            LibraryFilter {
+                kind: "ir".into(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            (filters.len(), filters[1].name.as_str(), filters[1].filter.kind.as_str()),
+            (MAX_SAVED_FILTERS, "F7", "ir")
+        );
+        assert_eq!(
+            with_saved(Vec::new(), &"x".repeat(60), LibraryFilter::default())[0]
+                .name
+                .len(),
+            MAX_NAME_CHARS
+        );
     }
 
     #[test]
@@ -319,16 +405,71 @@ mod tests {
         };
         let all = LibraryFilter::default();
         assert!(all.admits(&amp) && !all.is_active());
+
         for (filter, admits) in [
-            (LibraryFilter { category: "amp".into(), ..all.clone() }, true),
-            (LibraryFilter { category: "cab".into(), ..all.clone() }, false),
-            (LibraryFilter { creator: "sam".into(), ..all.clone() }, true),
-            (LibraryFilter { source: "local".into(), ..all.clone() }, false),
-            (LibraryFilter { usage: "used".into(), ..all.clone() }, true),
-            (LibraryFilter { usage: "unused".into(), ..all.clone() }, false),
-            (LibraryFilter { usage: "missing".into(), ..all.clone() }, false),
-            (LibraryFilter { tags: vec!["lead".into(), "high gain".into()], ..all.clone() }, true),
-            (LibraryFilter { tags: vec!["lead".into(), "clean".into()], ..all.clone() }, false),
+            (
+                LibraryFilter {
+                    category: "amp".into(),
+                    ..all.clone()
+                },
+                true,
+            ),
+            (
+                LibraryFilter {
+                    category: "cab".into(),
+                    ..all.clone()
+                },
+                false,
+            ),
+            (
+                LibraryFilter {
+                    creator: "sam".into(),
+                    ..all.clone()
+                },
+                true,
+            ),
+            (
+                LibraryFilter {
+                    source: "local".into(),
+                    ..all.clone()
+                },
+                false,
+            ),
+            (
+                LibraryFilter {
+                    usage: "used".into(),
+                    ..all.clone()
+                },
+                true,
+            ),
+            (
+                LibraryFilter {
+                    usage: "unused".into(),
+                    ..all.clone()
+                },
+                false,
+            ),
+            (
+                LibraryFilter {
+                    usage: "missing".into(),
+                    ..all.clone()
+                },
+                false,
+            ),
+            (
+                LibraryFilter {
+                    tags: vec!["lead".into(), "high gain".into()],
+                    ..all.clone()
+                },
+                true,
+            ),
+            (
+                LibraryFilter {
+                    tags: vec!["lead".into(), "clean".into()],
+                    ..all.clone()
+                },
+                false,
+            ),
         ] {
             assert_eq!(filter.admits(&amp), admits, "{filter:?}");
             assert!(filter.is_active());

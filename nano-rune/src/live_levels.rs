@@ -29,6 +29,7 @@ impl Display {
             }
             Display::Text(live, label) => {
                 let next = label(levels);
+
                 if *live.get() != *next {
                     live.set(next);
                 }
@@ -75,6 +76,7 @@ impl LiveLevels {
         let build = self.build.get();
         let mut entries = self.entries.borrow_mut();
         entries.retain(|_, e| e.build == build);
+
         for entry in entries.values() {
             entry.display.refresh(levels);
         }
@@ -135,8 +137,12 @@ impl LiveLevels {
     fn put(&self, key: &str, levels: &TelemetryState, display: Display) {
         // The closure is the newest build's, so a theme or selection change shows at once.
         display.refresh(levels);
-        let entry = Entry { display, build: self.build.get() };
+        let entry = Entry {
+            display,
+            build: self.build.get(),
+        };
         let mut entries = self.entries.borrow_mut();
+
         match entries.get_mut(key) {
             Some(e) => *e = entry,
             None => {

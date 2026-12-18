@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
-use crate::i18n::tr;
 use crate::app_config;
+use crate::i18n::tr;
 use crate::model_ext::ExtendedState;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -57,8 +57,10 @@ impl GraphNode {
             if let Some(r) = self.resources.first().filter(|r| !r.is_empty()) {
                 return Some(r);
             }
+
             return self.resource.as_ref().filter(|r| !r.is_empty());
         }
+
         self.resources.get(index).filter(|r| !r.is_empty())
     }
 }
@@ -247,8 +249,8 @@ pub struct GlobalChainConfig {
     pub gate_hysteresis_db: f64,
     pub gate_range_db: f64,
     pub gate_stereo_link: bool,
-    pub gate_mode: i32,      // 0 = Gate, 1 = Swell
-    pub gate_swell_ms: f64,  // 50..3000 ms
+    pub gate_mode: i32,     // 0 = Gate, 1 = Swell
+    pub gate_swell_ms: f64, // 50..3000 ms
     pub pickup_enabled: bool,
     pub pickup_params: BTreeMap<String, f64>,
     pub transpose_semitones: f64,
@@ -284,10 +286,26 @@ impl Default for GlobalChainConfig {
             transpose_semitones: 0.0,
             eq_enabled: false,
             eq_bands: [
-                GlobalEqBand { freq_hz: 100.0, gain_db: 0.0, q: 0.7 },
-                GlobalEqBand { freq_hz: 400.0, gain_db: 0.0, q: 1.0 },
-                GlobalEqBand { freq_hz: 2000.0, gain_db: 0.0, q: 1.0 },
-                GlobalEqBand { freq_hz: 6000.0, gain_db: 0.0, q: 0.7 },
+                GlobalEqBand {
+                    freq_hz: 100.0,
+                    gain_db: 0.0,
+                    q: 0.7,
+                },
+                GlobalEqBand {
+                    freq_hz: 400.0,
+                    gain_db: 0.0,
+                    q: 1.0,
+                },
+                GlobalEqBand {
+                    freq_hz: 2000.0,
+                    gain_db: 0.0,
+                    q: 1.0,
+                },
+                GlobalEqBand {
+                    freq_hz: 6000.0,
+                    gain_db: 0.0,
+                    q: 0.7,
+                },
             ],
             eq_low_shape: 0,
             eq_high_shape: 0,
@@ -353,6 +371,7 @@ impl LevelReading {
         let hold_expired = self
             .peak_hold_at
             .is_none_or(|t| now.duration_since(t).as_secs_f64() >= 2.0);
+
         if hold_expired || fresh.peak_db >= self.peak_hold_db {
             self.peak_hold_db = fresh.peak_db;
             self.peak_hold_at = Some(now);
@@ -487,6 +506,7 @@ pub fn is_param_visible(p: &EffectParamInfo, node: &GraphNode, effect: Option<&E
     if p.visible_when_key.is_empty() || p.visible_when_values.is_empty() {
         return true;
     }
+
     let default_v = effect
         .and_then(|e| e.find_param(&p.visible_when_key))
         .map(|d| d.default_value)
@@ -498,10 +518,13 @@ pub fn is_param_visible(p: &EffectParamInfo, node: &GraphNode, effect: Option<&E
 pub fn norm_from_value(p: &EffectParamInfo, value: f64) -> f64 {
     let min = p.min_value;
     let max = p.max_value;
+
     if (max - min).abs() < 1e-12 {
         return 0.0;
     }
+
     let clamped = value.clamp(min, max);
+
     if p.log_taper && min > 0.0 && max > min {
         ((clamped / min).ln() / (max / min).ln()).clamp(0.0, 1.0)
     } else {
@@ -518,16 +541,19 @@ pub fn value_from_norm(p: &EffectParamInfo, norm: f64) -> f64 {
     } else {
         min + (max - min) * t
     };
+
     if p.step > 0.0 {
         v = min + ((v - min) / p.step).round() * p.step;
     } else if is_enum_param(p) {
         v = min + (v - min).round();
     }
+
     v.clamp(min, max)
 }
 
 fn format_fixed(value: f64, decimals: usize) -> String {
     let s = format!("{value:.decimals$}");
+
     if s.starts_with('-') && s.chars().skip(1).all(|c| c == '0' || c == '.') {
         s[1..].to_string()
     } else {
@@ -538,6 +564,7 @@ fn format_fixed(value: f64, decimals: usize) -> String {
 /// A pan as "L50", "C" or "R25".
 pub fn format_pan(value: f64) -> String {
     let pct = (value * 100.0).round() as i32;
+
     match pct {
         0 => "C".to_string(),
         p if p < 0 => format!("L{}", -p),
@@ -560,14 +587,20 @@ pub fn format_param_value(p: &EffectParamInfo, value: f64) -> String {
     if !p.labels.is_empty() {
         let step = if p.step > 0.0 { p.step } else { 1.0 };
         let index = ((value - p.min_value) / step).round();
-        let label = if index >= 0.0 { p.labels.get(index as usize) } else { None };
+        let label = if index >= 0.0 {
+            p.labels.get(index as usize)
+        } else {
+            None
+        };
         return label.cloned().unwrap_or_else(|| format!("{}", value.round() as i64));
     }
 
     let unit = if p.unit == "amount" { "" } else { p.unit.as_str() };
+
     if unit == "pan" {
         return format_pan(value);
     }
+
     if unit == "blend" {
         let b = (value.clamp(0.0, 1.0) * 100.0).round() as i32;
         return match b {
@@ -585,11 +618,25 @@ pub fn format_param_value(p: &EffectParamInfo, value: f64) -> String {
     // A log taper runs from 1.25 to 18,000: about three figures, and kHz from 1 kHz up.
     if p.log_taper && p.min_value > 0.0 && p.max_value > p.min_value {
         let size = value.abs();
+
         if unit == "Hz" && size >= 999.5 {
             let khz = value / 1000.0;
             return format!("{}kHz", format_fixed(khz, if khz.abs() >= 10.0 { 1 } else { 2 }));
         }
-        return format!("{}{unit}", format_fixed(value, if size >= 100.0 { 0 } else if size >= 10.0 { 1 } else { 2 }));
+
+        return format!(
+            "{}{unit}",
+            format_fixed(
+                value,
+                if size >= 100.0 {
+                    0
+                } else if size >= 10.0 {
+                    1
+                } else {
+                    2
+                }
+            )
+        );
     }
 
     format!("{}{unit}", format_fixed(value, 2))
@@ -600,17 +647,21 @@ pub fn name_in_group(name: &str, group: &str) -> String {
     if group.is_empty() || name.len() <= group.len() + 1 {
         return name.to_string();
     }
+
     let fold = |c: char| if c == '-' { ' ' } else { c.to_ascii_lowercase() };
     let n_chars: Vec<char> = name.chars().collect();
     let g_chars: Vec<char> = group.chars().collect();
+
     if n_chars.len() <= g_chars.len() + 1 {
         return name.to_string();
     }
+
     for (a, b) in n_chars.iter().zip(g_chars.iter()) {
         if fold(*a) != fold(*b) {
             return name.to_string();
         }
     }
+
     if n_chars[g_chars.len()] == ' ' {
         n_chars[g_chars.len() + 1..].iter().collect()
     } else {
@@ -662,18 +713,22 @@ impl ChainHistory {
             .last_param_edit
             .as_ref()
             .is_some_and(|(id, at)| id == node_id && at.elapsed().as_millis() < PARAM_COALESCE_MS);
+
         if !continues {
             self.push_undo(graph.clone());
         }
+
         self.last_param_edit = Some((node_id.to_string(), std::time::Instant::now()));
     }
 
     pub fn push_undo(&mut self, graph: SignalGraph) {
         self.last_param_edit = None;
         self.undo_stack.push(graph);
+
         if self.undo_stack.len() > 32 {
             self.undo_stack.remove(0);
         }
+
         self.redo_stack.clear();
     }
 }
@@ -796,7 +851,16 @@ impl ClientState {
     /// The shared preset source filter (presets.sourceFilter: "all", "user" or "factory"), as the
     /// WebView chooser, Your Presets and Nano Q keep it; "factory" only while factory packs are on.
     pub fn preset_source_filter(&self) -> &'static str {
-        match self.ext.setting_str(app_config::PRESETS_SOURCE_FILTER, app_config::PRESETS_SOURCE_FILTER_DEFAULT).trim().to_lowercase().as_str() {
+        match self
+            .ext
+            .setting_str(
+                app_config::PRESETS_SOURCE_FILTER,
+                app_config::PRESETS_SOURCE_FILTER_DEFAULT,
+            )
+            .trim()
+            .to_lowercase()
+            .as_str()
+        {
             "user" => "user",
             "factory" if self.ext.feature_enabled("factoryPresetPacks") => "factory",
             _ => "all",
@@ -806,9 +870,11 @@ impl ClientState {
     /// Whether a preset passes the source filter, and the factory packs feature.
     pub fn preset_passes_source(&self, p: &PresetSummary) -> bool {
         let factory = p.source == "factory";
+
         if factory && !self.ext.feature_enabled("factoryPresetPacks") {
             return false;
         }
+
         match self.preset_source_filter() {
             "user" => !factory,
             "factory" => factory,
@@ -820,29 +886,33 @@ impl ClientState {
         if id.is_empty() {
             return None;
         }
+
         fn search_list<'a>(list: &'a [LibraryResource], id: &str) -> Option<&'a LibraryResource> {
             if let Some(r) = list.iter().find(|r| r.id == id) {
                 return Some(r);
             }
+
             if let Some(idx) = id.rfind("__") {
                 let suffix = &id[idx + 2..];
                 let tail = format!("__{suffix}");
-                return list
-                    .iter()
-                    .find(|r| r.id == suffix || r.id.ends_with(&tail));
+                return list.iter().find(|r| r.id == suffix || r.id.ends_with(&tail));
             }
+
             None
         }
+
         if let Some(list) = self.resources.get(res_type) {
             if let Some(found) = search_list(list, id) {
                 return Some(found);
             }
         }
+
         for list in self.resources.values() {
             if let Some(found) = search_list(list, id) {
                 return Some(found);
             }
         }
+
         None
     }
 
@@ -852,9 +922,11 @@ impl ClientState {
                 return p.name.clone();
             }
         }
+
         if let Some(s) = self.find_preset_summary(&self.active_preset_id) {
             return s.name.clone();
         }
+
         tr("common.untitledPreset").to_string()
     }
 
@@ -862,19 +934,25 @@ impl ClientState {
         if node.id == INPUT_NODE_ID {
             return tr("common.input").to_string();
         }
+
         if node.id == OUTPUT_NODE_ID {
             return tr("common.output").to_string();
         }
+
         // User-given custom title comes first (matches NodeLabels.cpp).
         let title = node.title.trim();
+
         if !title.is_empty() {
             return title.to_string();
         }
+
         // Resource-backed nodes (NAM amp/pedal, IR cab) show loaded model/IR name(s).
         let type_info = self.find_effect_type(&node.node_type);
+
         if type_info.is_none_or(|t| t.requires_resource) {
             let mut names = Vec::new();
             let count = node.resources.len().max(if node.resource.is_some() { 1 } else { 0 });
+
             for i in 0..count {
                 if let Some(res) = node.resource_at(i) {
                     if !res.resource_id.is_empty() {
@@ -885,33 +963,44 @@ impl ClientState {
                             }
                         }
                     }
+
                     if !res.file_path.is_empty() {
-                        if let Some(stem) = std::path::Path::new(&res.file_path).file_stem().and_then(|s| s.to_str()) {
+                        if let Some(stem) = std::path::Path::new(&res.file_path)
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                        {
                             names.push(stem.to_string());
                             continue;
                         }
                     }
                 }
             }
+
             if !names.is_empty() {
                 return names.join(" + ");
             }
         }
+
         let label = node.label.trim();
+
         if !label.is_empty() {
             return label.to_string();
         }
+
         if node.node_type.eq_ignore_ascii_case(GUID_SPLITTER) {
             return tr("common.split").to_string();
         }
+
         if node.node_type.eq_ignore_ascii_case(GUID_MIXER) {
             return tr("common.mix").to_string();
         }
+
         if let Some(info) = type_info {
             if !info.name.is_empty() {
                 return info.name.clone();
             }
         }
+
         node.id.clone()
     }
 
@@ -919,6 +1008,7 @@ impl ClientState {
         if node.id == INPUT_NODE_ID || node.id == OUTPUT_NODE_ID {
             return String::new();
         }
+
         // When a user manually renamed a resource-backed node, show the loaded resource name as subtitle
         if !node.title.trim().is_empty() {
             if let Some(res) = node.resource_at(0) {
@@ -929,7 +1019,10 @@ impl ClientState {
                         }
                     }
                 } else if !res.file_path.is_empty() {
-                    if let Some(stem) = std::path::Path::new(&res.file_path).file_stem().and_then(|s| s.to_str()) {
+                    if let Some(stem) = std::path::Path::new(&res.file_path)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                    {
                         if !stem.eq_ignore_ascii_case(node.title.trim()) {
                             return stem.to_string();
                         }
@@ -937,12 +1030,15 @@ impl ClientState {
                 }
             }
         }
+
         if let Some(info) = self.find_effect_type(&node.node_type) {
             let disp = self.node_display_name(node);
+
             if !disp.eq_ignore_ascii_case(&info.name) {
                 return info.name.clone();
             }
         }
+
         String::new()
     }
 
@@ -952,11 +1048,13 @@ impl ClientState {
                 if !lib.architecture_version.is_empty() {
                     return lib.architecture_version.clone();
                 }
+
                 if !lib.architecture.is_empty() {
                     return lib.architecture.clone();
                 }
             }
         }
+
         String::new()
     }
 }
@@ -976,7 +1074,10 @@ mod chain_history_tests {
         h.push_param_undo(&g, "delay");
         assert_eq!(h.undo_stack.len(), 2);
         // A rest longer than the window, or any other edit in between, ends the step.
-        h.last_param_edit = Some(("delay".into(), std::time::Instant::now() - std::time::Duration::from_millis(PARAM_COALESCE_MS as u64 + 50)));
+        h.last_param_edit = Some((
+            "delay".into(),
+            std::time::Instant::now() - std::time::Duration::from_millis(PARAM_COALESCE_MS as u64 + 50),
+        ));
         h.push_param_undo(&g, "delay");
         assert_eq!(h.undo_stack.len(), 3);
         h.push_undo(g.clone());

@@ -10,6 +10,7 @@ include!(concat!(env!("OUT_DIR"), "/theme_generated.rs"));
 #[inline]
 pub fn srgb_u8_to_linear(v: u8) -> f32 {
     let s = v as f32 / 255.0;
+
     if s <= 0.04045 {
         s / 12.92
     } else {
@@ -56,12 +57,18 @@ pub fn visible(argb_val: u32) -> bool {
 
 #[inline]
 pub fn with_alpha(c: Color, alpha: f32) -> Color {
-    Color { a: (c.a * alpha).clamp(0.0, 1.0), ..c }
+    Color {
+        a: (c.a * alpha).clamp(0.0, 1.0),
+        ..c
+    }
 }
 
 #[inline]
 pub fn set_alpha(c: Color, alpha: f32) -> Color {
-    Color { a: alpha.clamp(0.0, 1.0), ..c }
+    Color {
+        a: alpha.clamp(0.0, 1.0),
+        ..c
+    }
 }
 
 #[inline]
@@ -151,67 +158,168 @@ impl Theme {
         self.info.tokens
     }
 
-    pub fn accent(&self) -> Color { argb(self.t().accent) }
-    pub fn accent_hover(&self) -> Color { argb(self.t().accent_hover) }
-    pub fn accent_dark(&self) -> Color { argb(self.t().accent_dark) }
-    pub fn success(&self) -> Color { argb(self.t().success) }
-    pub fn info_col(&self) -> Color { argb(self.t().info) }
-    pub fn error(&self) -> Color { argb(self.t().error) }
-    pub fn warning(&self) -> Color { argb(self.t().warning) }
+    pub fn accent(&self) -> Color {
+        argb(self.t().accent)
+    }
+    pub fn accent_hover(&self) -> Color {
+        argb(self.t().accent_hover)
+    }
+    pub fn accent_dark(&self) -> Color {
+        argb(self.t().accent_dark)
+    }
+    pub fn success(&self) -> Color {
+        argb(self.t().success)
+    }
+    pub fn info_col(&self) -> Color {
+        argb(self.t().info)
+    }
+    pub fn error(&self) -> Color {
+        argb(self.t().error)
+    }
+    pub fn warning(&self) -> Color {
+        argb(self.t().warning)
+    }
 
-    pub fn bg(&self) -> Color { argb(self.t().bg_primary) }
-    pub fn bar(&self) -> Color { argb(self.t().bg_secondary) }
-    pub fn tertiary(&self) -> Color { argb(self.t().bg_tertiary) }
-    pub fn surface(&self) -> Color { argb(self.t().bg_surface) }
-    pub fn elevated(&self) -> Color { argb(self.t().bg_elevated) }
-    pub fn panel(&self) -> Color { argb(self.t().bg_panel) }
-    pub fn card(&self) -> Color { argb(self.t().bg_card) }
-    pub fn input(&self) -> Color { argb(self.t().bg_input) }
-    pub fn header(&self) -> Color { argb(self.t().bg_header) }
-    pub fn footer(&self) -> Color { argb(self.t().bg_footer) }
+    pub fn bg(&self) -> Color {
+        argb(self.t().bg_primary)
+    }
+    pub fn bar(&self) -> Color {
+        argb(self.t().bg_secondary)
+    }
+    pub fn tertiary(&self) -> Color {
+        argb(self.t().bg_tertiary)
+    }
+    pub fn surface(&self) -> Color {
+        argb(self.t().bg_surface)
+    }
+    pub fn elevated(&self) -> Color {
+        argb(self.t().bg_elevated)
+    }
+    pub fn panel(&self) -> Color {
+        argb(self.t().bg_panel)
+    }
+    pub fn card(&self) -> Color {
+        argb(self.t().bg_card)
+    }
+    pub fn input(&self) -> Color {
+        argb(self.t().bg_input)
+    }
+    pub fn header(&self) -> Color {
+        argb(self.t().bg_header)
+    }
+    pub fn footer(&self) -> Color {
+        argb(self.t().bg_footer)
+    }
 
-    pub fn text(&self) -> Color { argb(self.t().text_primary) }
-    pub fn text_secondary(&self) -> Color { argb(self.t().text_secondary) }
-    pub fn text_tertiary(&self) -> Color { argb(self.t().text_tertiary) }
-    pub fn text_muted(&self) -> Color { argb(self.t().text_muted) }
-    pub fn text_on_dark(&self) -> Color { argb(self.t().text_on_dark) }
+    pub fn text(&self) -> Color {
+        argb(self.t().text_primary)
+    }
+    pub fn text_secondary(&self) -> Color {
+        argb(self.t().text_secondary)
+    }
+    pub fn text_tertiary(&self) -> Color {
+        argb(self.t().text_tertiary)
+    }
+    pub fn text_muted(&self) -> Color {
+        argb(self.t().text_muted)
+    }
+    pub fn text_on_dark(&self) -> Color {
+        argb(self.t().text_on_dark)
+    }
 
-    pub fn border(&self) -> Color { argb(self.t().border_light) }
-    pub fn border_medium(&self) -> Color { argb(self.t().border_medium) }
-    pub fn border_strong(&self) -> Color { argb(self.t().border_strong) }
+    pub fn border(&self) -> Color {
+        argb(self.t().border_light)
+    }
+    pub fn border_medium(&self) -> Color {
+        argb(self.t().border_medium)
+    }
+    pub fn border_strong(&self) -> Color {
+        argb(self.t().border_strong)
+    }
 
-    pub fn control_bg(&self) -> Color { argb(self.t().control_bg) }
-    pub fn control_knob_bg(&self) -> Color { argb(self.t().control_knob_bg) }
-    pub fn control_border(&self) -> Color { argb(self.t().control_border) }
-    pub fn knob_ring_start(&self) -> Color { argb(self.t().knob_ring_start) }
-    pub fn knob_ring_end(&self) -> Color { argb(self.t().knob_ring_end) }
-    pub fn knob_ring_track(&self) -> Color { argb(self.t().knob_ring_track) }
+    pub fn control_bg(&self) -> Color {
+        argb(self.t().control_bg)
+    }
+    pub fn control_knob_bg(&self) -> Color {
+        argb(self.t().control_knob_bg)
+    }
+    pub fn control_border(&self) -> Color {
+        argb(self.t().control_border)
+    }
+    pub fn knob_ring_start(&self) -> Color {
+        argb(self.t().knob_ring_start)
+    }
+    pub fn knob_ring_end(&self) -> Color {
+        argb(self.t().knob_ring_end)
+    }
+    pub fn knob_ring_track(&self) -> Color {
+        argb(self.t().knob_ring_track)
+    }
 
-    pub fn plot_grid(&self) -> Color { argb(self.t().eq_curve_grid) }
-    pub fn plot_curve(&self) -> Color { argb(self.t().eq_curve_response) }
-    pub fn plot_handle_stroke(&self) -> Color { argb(self.t().eq_curve_handle_stroke) }
-    pub fn plot_spectrum_top(&self) -> Color { argb(self.t().eq_curve_spectrum_fill_top) }
-    pub fn plot_spectrum_bottom(&self) -> Color { argb(self.t().eq_curve_spectrum_fill_bottom) }
-    pub fn plot_spectrum_line(&self) -> Color { argb(self.t().eq_curve_spectrum_line) }
+    pub fn plot_grid(&self) -> Color {
+        argb(self.t().eq_curve_grid)
+    }
+    pub fn plot_curve(&self) -> Color {
+        argb(self.t().eq_curve_response)
+    }
+    pub fn plot_handle_stroke(&self) -> Color {
+        argb(self.t().eq_curve_handle_stroke)
+    }
+    pub fn plot_spectrum_top(&self) -> Color {
+        argb(self.t().eq_curve_spectrum_fill_top)
+    }
+    pub fn plot_spectrum_bottom(&self) -> Color {
+        argb(self.t().eq_curve_spectrum_fill_bottom)
+    }
+    pub fn plot_spectrum_line(&self) -> Color {
+        argb(self.t().eq_curve_spectrum_line)
+    }
 
-    pub fn modal_bg(&self) -> Color { argb(self.t().modal_bg) }
-    pub fn modal_bg_raised(&self) -> Color { argb(self.t().modal_bg_raised) }
-    pub fn modal_border(&self) -> Color { argb(self.t().modal_border) }
-    pub fn modal_text(&self) -> Color { argb(self.t().modal_text) }
-    pub fn modal_text_secondary(&self) -> Color { argb(self.t().modal_text_secondary) }
-    pub fn modal_text_muted(&self) -> Color { argb(self.t().modal_text_muted) }
+    pub fn modal_bg(&self) -> Color {
+        argb(self.t().modal_bg)
+    }
+    pub fn modal_bg_raised(&self) -> Color {
+        argb(self.t().modal_bg_raised)
+    }
+    pub fn modal_border(&self) -> Color {
+        argb(self.t().modal_border)
+    }
+    pub fn modal_text(&self) -> Color {
+        argb(self.t().modal_text)
+    }
+    pub fn modal_text_secondary(&self) -> Color {
+        argb(self.t().modal_text_secondary)
+    }
+    pub fn modal_text_muted(&self) -> Color {
+        argb(self.t().modal_text_muted)
+    }
 
-    pub fn button_bg(&self) -> Color { argb(self.t().button_bg) }
+    pub fn button_bg(&self) -> Color {
+        argb(self.t().button_bg)
+    }
     /// The key colour for something lettered in `text()`. A theme whose keys have their own ink
     /// (cream keys in a dark theme) gives its raised surface instead, or the text would not show.
     pub fn tab_bg(&self) -> Color {
         let (a, b) = (luminance(self.button_bg()) + 0.05, luminance(self.text()) + 0.05);
-        if a.max(b) / a.min(b) >= 3.0 { self.button_bg() } else { self.elevated() }
+
+        if a.max(b) / a.min(b) >= 3.0 {
+            self.button_bg()
+        } else {
+            self.elevated()
+        }
     }
-    pub fn button_border(&self) -> Color { argb(self.t().button_border) }
-    pub fn preset_favorite(&self) -> Color { argb(self.t().preset_favorite) }
-    pub fn preset_unsaved_ink(&self) -> Color { argb(self.t().preset_unsaved_ink) }
-    pub fn preset_unsaved_border(&self) -> Color { argb(self.t().preset_unsaved_border) }
+    pub fn button_border(&self) -> Color {
+        argb(self.t().button_border)
+    }
+    pub fn preset_favorite(&self) -> Color {
+        argb(self.t().preset_favorite)
+    }
+    pub fn preset_unsaved_ink(&self) -> Color {
+        argb(self.t().preset_unsaved_ink)
+    }
+    pub fn preset_unsaved_border(&self) -> Color {
+        argb(self.t().preset_unsaved_border)
+    }
 
     pub fn accent_fill(&self) -> Color {
         if self.is_light() {
@@ -223,6 +331,7 @@ impl Theme {
 
     pub fn on_accent(&self) -> Color {
         let white_contrast = 1.05 / (luminance(self.accent_fill()) + 0.05);
+
         if white_contrast >= 4.5 {
             Color::WHITE
         } else {
@@ -249,8 +358,7 @@ impl Theme {
         } else {
             1.0
         };
-        TextStyle::new(size * scale, self.skin.title.weight as f32)
-            .family(font_family_for(self.skin.title.family))
+        TextStyle::new(size * scale, self.skin.title.weight as f32).family(font_family_for(self.skin.title.family))
     }
 
     pub fn control_text_style(&self, ct: &ControlText) -> TextStyle {
@@ -263,12 +371,14 @@ impl Theme {
 /// Applies a `ControlBox` (vertical fill/gradient, border, radius, ring, drop shadow, inset lines) to a Rune `El`.
 pub fn apply_control_box(mut node: El, b: &ControlBox, radius_override: Option<f32>) -> El {
     let r = radius_override.unwrap_or(b.radius).max(0.0);
+
     if r > 0.0 {
         node = node.radius(r);
     }
 
     let top = argb(b.fill_top);
     let bot = argb(b.fill_bottom);
+
     if visible(b.fill_top) || visible(b.fill_bottom) {
         if b.fill_top == b.fill_bottom {
             node = node.fill(top);
@@ -334,6 +444,7 @@ where
     F: Fn(&str) -> Option<Pixels>,
 {
     let mut out = Vec::new();
+
     for layer in bd.layers.iter().rev() {
         // Determine whether this layer is a fixed-size/edge-pinned sprite or strip vs a full-box fill.
         let full_w = layer.size_mode != 0
@@ -375,12 +486,15 @@ where
         };
 
         let mut layer_el = el().pin(left, top, right, bottom);
+
         if !full_w && layer.width_unit == 0 && layer.width > 0.0 {
             layer_el = layer_el.w(layer.width);
         }
+
         if !full_h && layer.height_unit == 0 && layer.height > 0.0 {
             layer_el = layer_el.h(layer.height);
         }
+
         if radius > 0.0 && full_w && full_h {
             layer_el = layer_el.radius(radius);
         }
@@ -412,6 +526,7 @@ where
                         };
                         layer_el = layer_el.pixels_fit(&px, fit);
                     }
+
                     out.push(layer_el);
                 }
             }
@@ -419,6 +534,7 @@ where
             1 => {
                 if layer.stop_count >= 2 {
                     let stops_slice = &layer.stops[..layer.stop_count];
+
                     if layer.repeating {
                         if let Some((px, tile_w, tile_h)) = repeating_linear_tile(layer.angle, stops_slice) {
                             layer_el = layer_el.pixels_tile(&px, [tile_w, tile_h]);
@@ -431,11 +547,13 @@ where
                             .map(|s| s.at)
                             .fold(0.0_f32, f32::max);
                         let mut stops: Vec<(f32, Color)> = Vec::with_capacity(layer.stop_count);
+
                         if max_px > 0.0 {
                             for s in stops_slice {
                                 let t = if s.px { s.at / max_px } else { s.at };
                                 stops.push((t.clamp(0.0, 1.0), argb(s.colour)));
                             }
+
                             let a = ((layer.angle % 360.0) + 360.0) % 360.0;
                             let mut strip = if (a - 180.0).abs() < 25.0 {
                                 el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(max_px)
@@ -448,15 +566,18 @@ where
                             } else {
                                 layer_el
                             };
+
                             if radius > 0.0 {
                                 strip = strip.radius(radius);
                             }
+
                             let rad = layer.angle * PI / 180.0;
                             out.push(strip.linear_gradient(rad, &stops));
                         } else {
                             for s in stops_slice {
                                 stops.push((s.at.clamp(0.0, 1.0), argb(s.colour)));
                             }
+
                             let rad = layer.angle * PI / 180.0;
                             layer_el = layer_el.linear_gradient(rad, &stops);
                             out.push(layer_el);
@@ -474,10 +595,12 @@ where
                         .map(|s| s.at)
                         .fold(0.0_f32, f32::max);
                     let mut stops: Vec<(f32, Color)> = Vec::with_capacity(layer.stop_count);
+
                     for s in stops_slice {
                         let t = if max_px > 0.0 && s.px { s.at / max_px } else { s.at };
                         stops.push((t.clamp(0.0, 1.0), argb(s.colour)));
                     }
+
                     let rx = if layer.width > 0.0 && layer.width_unit == 0 {
                         layer.width.max(40.0)
                     } else if max_px > 0.0 {
@@ -493,9 +616,11 @@ where
                         rx
                     };
                     let mut rad_el = el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
+
                     if radius > 0.0 {
                         rad_el = rad_el.radius(radius);
                     }
+
                     rad_el = rad_el.radial_gradient([layer.place_x, layer.place_y], [rx, ry], &stops);
                     out.push(rad_el);
                 }
@@ -503,6 +628,7 @@ where
             _ => {}
         }
     }
+
     out
 }
 
@@ -514,23 +640,31 @@ fn repeating_linear_tile(angle_deg: f32, stops: &[BackdropStop]) -> Option<(Pixe
     use std::hash::{Hash, Hasher};
 
     let period = stops.last()?.at;
+
     if !period.is_finite() || period < 1.0 {
         return None;
     }
+
     let period_px = (period.round() as u32).clamp(2, 128);
     let a = ((angle_deg % 360.0) + 360.0) % 360.0;
     let horizontal = (a - 90.0).abs() < 45.0 || (a - 270.0).abs() < 45.0;
     let reverse = (a - 270.0).abs() < 45.0 || a < 45.0 || a > 315.0;
-    let (w, h) = if horizontal { (period_px, 1u32) } else { (1u32, period_px) };
+    let (w, h) = if horizontal {
+        (period_px, 1u32)
+    } else {
+        (1u32, period_px)
+    };
 
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     period_px.hash(&mut hasher);
     horizontal.hash(&mut hasher);
     reverse.hash(&mut hasher);
+
     for s in stops {
         s.colour.hash(&mut hasher);
         s.at.to_bits().hash(&mut hasher);
     }
+
     let cache_key = hasher.finish();
 
     thread_local! {
@@ -539,10 +673,13 @@ fn repeating_linear_tile(angle_deg: f32, stops: &[BackdropStop]) -> Option<(Pixe
 
     let px = TILE_CACHE.with(|cache| {
         let mut map = cache.borrow_mut();
+
         if let Some(existing) = map.get(&cache_key) {
             return existing.clone();
         }
+
         let mut rgba = vec![0u8; (w * h * 4) as usize];
+
         for i in 0..period_px {
             let pos = if reverse {
                 (period_px - 1 - i) as f32 + 0.5
@@ -556,6 +693,7 @@ fn repeating_linear_tile(angle_deg: f32, stops: &[BackdropStop]) -> Option<(Pixe
             rgba[off + 2] = (c & 0xFF) as u8;
             rgba[off + 3] = ((c >> 24) & 0xFF) as u8;
         }
+
         let pixels = Pixels::new();
         pixels.set(w, h, rgba);
         map.insert(cache_key, pixels.clone());
@@ -568,16 +706,21 @@ fn sample_px_stops(stops: &[BackdropStop], pos: f32) -> u32 {
     if stops.is_empty() {
         return 0;
     }
+
     if pos <= stops[0].at {
         return stops[0].colour;
     }
+
     for win in stops.windows(2) {
         let (a, b) = (win[0], win[1]);
+
         if pos <= b.at {
             let span = b.at - a.at;
+
             if span <= 1e-4 {
                 return b.colour;
             }
+
             let t = ((pos - a.at) / span).clamp(0.0, 1.0);
             let lerp = |ca: u32, cb: u32, shift: u32| -> u32 {
                 let va = ((ca >> shift) & 0xFF) as f32;
@@ -590,6 +733,7 @@ fn sample_px_stops(stops: &[BackdropStop], pos: f32) -> u32 {
                 | lerp(a.colour, b.colour, 0);
         }
     }
+
     stops[stops.len() - 1].colour
 }
 
@@ -640,13 +784,21 @@ mod phase2_theme_tests {
         use std::time::{Duration, Instant};
         let t0 = Instant::now();
         let mut r = LevelReading::default();
-        let loud = LevelReading { peak_db: -6.0, rms_db: -18.0, ..LevelReading::default() };
+        let loud = LevelReading {
+            peak_db: -6.0,
+            rms_db: -18.0,
+            ..LevelReading::default()
+        };
         r.update_from(loud, t0);
         assert!((r.peak_hold_db - (-6.0)).abs() < 1e-6);
         assert!(r.vu_rms_norm > 0.3 && r.vu_rms_norm < 0.8);
         assert!((r.vu_peak_db - (-6.0)).abs() < 1e-6);
 
-        let quiet = LevelReading { peak_db: -50.0, rms_db: -60.0, ..LevelReading::default() };
+        let quiet = LevelReading {
+            peak_db: -50.0,
+            rms_db: -60.0,
+            ..LevelReading::default()
+        };
         r.update_from(quiet, t0 + Duration::from_millis(500));
         // Still inside 2-second hold window
         assert!((r.peak_hold_db - (-6.0)).abs() < 1e-6);

@@ -31,8 +31,16 @@ pub struct SignalFlow {
 impl SignalFlow {
     /// 1 while `node_id` passes signal, 0 while it doesn't.
     pub fn light(&self, node_id: &str) -> Live<f32> {
-        let on = if self.last_heard.contains_key(node_id) { 1.0 } else { 0.0 };
-        self.lights.borrow_mut().entry(node_id.to_string()).or_insert_with(|| Live::new(on)).clone()
+        let on = if self.last_heard.contains_key(node_id) {
+            1.0
+        } else {
+            0.0
+        };
+        self.lights
+            .borrow_mut()
+            .entry(node_id.to_string())
+            .or_insert_with(|| Live::new(on))
+            .clone()
     }
 
     /// Whether a lit node has gone quiet, so `update` is due again within the release.
@@ -43,18 +51,20 @@ impl SignalFlow {
     /// Re-reads the levels of the active preset's nodes.
     pub fn update(&mut self, client: &ClientState, now: Instant) {
         let heard = heard_nodes(client, now);
+
         for id in &heard {
             self.last_heard.insert(id.clone(), now);
         }
+
         self.last_heard.retain(|_, at| now.duration_since(*at) < RELEASE);
         self.releasing = self.last_heard.len() > heard.len();
 
         let graph = client.active_preset.as_ref().map(|p| &p.graph);
-        let drawn = |id: &str| {
-            id == INPUT_NODE_ID || id == OUTPUT_NODE_ID || graph.is_some_and(|g| g.find_node(id).is_some())
-        };
+        let drawn =
+            |id: &str| id == INPUT_NODE_ID || id == OUTPUT_NODE_ID || graph.is_some_and(|g| g.find_node(id).is_some());
         let mut lights = self.lights.borrow_mut();
         lights.retain(|id, _| drawn(id));
+
         for (id, light) in lights.iter() {
             light.set(if self.last_heard.contains_key(id) { 1.0 } else { 0.0 });
         }
@@ -65,7 +75,10 @@ impl SignalFlow {
 fn heard_nodes(client: &ClientState, now: Instant) -> HashSet<String> {
     let mut hearing: HashMap<&str, bool> = HashMap::new();
     let telemetry = &client.telemetry;
-    let fresh = telemetry.input.vu_updated_at.is_some_and(|at| now.duration_since(at) < STALE);
+    let fresh = telemetry
+        .input
+        .vu_updated_at
+        .is_some_and(|at| now.duration_since(at) < STALE);
     let Some(preset) = client.active_preset.as_ref().filter(|_| fresh) else {
         return HashSet::new();
     };
@@ -74,27 +87,40 @@ fn heard_nodes(client: &ClientState, now: Instant) -> HashSet<String> {
 
     hearing.insert(INPUT_NODE_ID, hears(&telemetry.input));
     hearing.insert(OUTPUT_NODE_ID, hears(&telemetry.output));
+
     for node in &graph.nodes {
-        if let Some(reading) = telemetry.nodes.get(&format!("{}::{}", client.active_preset_id, node.id)) {
+        if let Some(reading) = telemetry
+            .nodes
+            .get(&format!("{}::{}", client.active_preset_id, node.id))
+        {
             hearing.entry(&node.id).or_insert_with(|| hears(reading));
         }
     }
 
     // What feeds each node without a reading, until nothing more is heard.
     let reported: HashSet<&str> = hearing.keys().copied().collect();
+
     loop {
         let mut grew = false;
+
         for edge in &graph.edges {
             let reaches = hearing.get(edge.from.as_str()) == Some(&true);
+
             if reaches && !reported.contains(edge.to.as_str()) && hearing.insert(&edge.to, true) != Some(true) {
                 grew = true;
             }
         }
+
         if !grew {
             break;
         }
     }
-    hearing.into_iter().filter(|(_, hears)| *hears).map(|(id, _)| id.to_string()).collect()
+
+    hearing
+        .into_iter()
+        .filter(|(_, hears)| *hears)
+        .map(|(id, _)| id.to_string())
+        .collect()
 }
 
 #[cfg(test)]
@@ -106,22 +132,45 @@ mod tests {
     fn client(now: Instant, input: f64, a: f64, b: f64) -> ClientState {
         let mut client = ClientState::default();
         let mut preset = Preset::default();
+
         for id in ["split", "a", "b", "mix"] {
-            preset.graph.nodes.push(GraphNode { id: id.to_string(), ..Default::default() });
+            preset.graph.nodes.push(GraphNode {
+                id: id.to_string(),
+                ..Default::default()
+            });
         }
-        for (from, to) in
-            [(INPUT_NODE_ID, "split"), ("split", "a"), ("split", "b"), ("a", "mix"), ("b", "mix"), ("mix", OUTPUT_NODE_ID)]
-        {
-            preset.graph.edges.push(GraphEdge { from: from.to_string(), to: to.to_string(), ..Default::default() });
+
+        for (from, to) in [
+            (INPUT_NODE_ID, "split"),
+            ("split", "a"),
+            ("split", "b"),
+            ("a", "mix"),
+            ("b", "mix"),
+            ("mix", OUTPUT_NODE_ID),
+        ] {
+            preset.graph.edges.push(GraphEdge {
+                from: from.to_string(),
+                to: to.to_string(),
+                ..Default::default()
+            });
         }
+
         client.active_preset = Some(preset);
         client.active_preset_id = "p".to_string();
         let t = &mut client.telemetry;
         t.input.rms_db = input;
         t.input.vu_updated_at = Some(now);
+
         for (id, db) in [("a", a), ("b", b)] {
-            t.nodes.insert(format!("p::{id}"), LevelReading { rms_db: db, ..Default::default() });
+            t.nodes.insert(
+                format!("p::{id}"),
+                LevelReading {
+                    rms_db: db,
+                    ..Default::default()
+                },
+            );
         }
+
         client
     }
 
@@ -159,9 +208,11 @@ mod tests {
         let client = client(now, -20.0, -20.0, -20.0);
         flow.update(&client, now);
         assert_eq!(light.get(), 1.0);
+
         for ms in [1100, 1600] {
             flow.update(&client, now + Duration::from_millis(ms));
         }
+
         assert_eq!(light.get(), 0.0);
     }
 }
