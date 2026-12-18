@@ -2,7 +2,7 @@
 
 Read `docs/agent-quickstart.md` first — the minimal, high-signal guide for agents working in this repo: core entry points, common task recipes, build shortcuts, and **live UI testing over WebView2 remote debugging** (see `tools/agent-ui-debug/README.md` for the full workflow and script).
 
-See `.github/copilot-instructions.md` for the fuller playbook: coding conventions, C++ formatting (`node tools/format-cpp.mjs --changed`), DSP/messaging essentials, and the change checklist.
+See `.github/copilot-instructions.md` for the fuller playbook: coding conventions, C++ and Rust formatting (`node tools/format-cpp.mjs --changed`, `node tools/format-rust.mjs --changed`), DSP/messaging essentials, and the change checklist.
 
 ## Core Project Rules
 

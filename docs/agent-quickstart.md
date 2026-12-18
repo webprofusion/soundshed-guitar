@@ -322,6 +322,9 @@ merging, and verification of both saved data and the audio path.
   files). It covers all of our C++ (nanoq/ and our code under juce/ too, never vendored
   code), runs uncrustify then clang-format at their pinned versions, and keeps line endings.
   `--check` changes nothing and fails on drift; CI runs it (cpp-structure.yml).
+- Rust format, before committing Rust: `node tools/format-rust.mjs --changed`. rustfmt
+  (nano-rune/rustfmt.toml) plus the C++'s blank lines around control flow; CI runs `--check`
+  (rust-format.yml).
 - C++ structure check: `node tools/check-cpp-file-sizes.js`
 - Benchmarks (`NAMPerformanceBenchmark`, `ResourceLoadBenchmark`, `SignalChainThreadingBenchmark`,
   `TransposeBenchmark`) print measurements and assert nothing about them, so ctest only

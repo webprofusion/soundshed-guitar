@@ -1,0 +1,5 @@
+# rustfmt settings for nano-rune. 120 columns matches the C++ ColumnLimit in ../.clang-format;
+# the default small-item heuristics keep short calls on one line and put long builder chains
+# one call per line. Format with `node tools/format-rust.mjs`, which also adds the blank lines
+# around control flow that the C++ has; CI checks it.
+max_width = 120

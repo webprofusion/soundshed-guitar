@@ -1,0 +1,43 @@
+name: Rust format
+
+# Checks that nano-rune's Rust is in the repo style: rustfmt with nano-rune/rustfmt.toml, plus
+# the blank lines around control flow that the C++ has (tools/format-rust.mjs does both).
+# It needs no build, so it runs in seconds. Fix drift with: node tools/format-rust.mjs --changed
+
+on:
+  push:
+    paths:
+      - "nano-rune/**/*.rs"
+      - "nano-rune/rustfmt.toml"
+      - "tools/format-rust.mjs"
+      - ".github/workflows/rust-format.yml"
+  pull_request:
+    paths:
+      - "nano-rune/**/*.rs"
+      - "nano-rune/rustfmt.toml"
+      - "tools/format-rust.mjs"
+      - ".github/workflows/rust-format.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: rust-format-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    name: rustfmt and blank lines
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Install rustfmt
+        run: rustup component add rustfmt
+
+      - name: Check format
+        run: node tools/format-rust.mjs --check
