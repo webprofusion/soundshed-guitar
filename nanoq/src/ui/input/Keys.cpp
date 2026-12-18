@@ -5,6 +5,8 @@
 #include "ui/library/ModelsIrsPage.h"
 #include "uiclient/ChainLayout.h"
 
+#include <algorithm>
+
 // The keyboard shortcuts, as the web UI's (docs/user-interface.md, keyboard shortcuts): chain
 // undo and redo; Space bypasses the effect whose card was clicked last, or taps the tempo;
 // Delete removes that effect (a splitter or mixer goes back to one lane); F2 renames the scene;
@@ -138,7 +140,14 @@ bool Shell::HandleKey(const el::key_info& k)
 
     if (k.key == key_code::escape)
     {
-        if (mFilePicker)
+        // The file picker, unless an alert or a confirm came up over it (the engine's): that goes
+        // first, as the top layer.
+        const auto layerIndex = [&layers = mSession.View().content()](const Ptr& layer) {
+            const auto found = std::find(layers.begin(), layers.end(), layer);
+            return found != layers.end() ? static_cast<int>(found - layers.begin()) : -1;
+        };
+
+        if (mFilePicker && !(mOverlay && layerIndex(mOverlay) > layerIndex(mFilePickerLayer)))
         {
             CloseFilePicker({});
             return true;
