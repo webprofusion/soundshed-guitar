@@ -440,28 +440,11 @@ class AnalyzerPanel final : public el::element, public Drawn
 };
 } // namespace
 
-Ptr Shell::BuildLiveSection(const guitarfx::GraphNode& node, float& height)
+Ptr Shell::BuildLiveSection(const guitarfx::GraphNode& node, float width, float& height)
 {
     mSpatialPanner.reset();
     mAnalyzerPanel.reset();
     mLiveNodeId = node.id;
-
-    // The width the section gets, as the effect page works it out (EffectPage.cpp): these nodes
-    // take the whole stage, less the panel's and the section's padding, and the equipment
-    // artwork beside the section when that shows.
-    const auto sectionWidth = [this, &node] {
-        const float stage = StageWidth();
-        float width = std::max(448.0f, stage - 20.0f) - 2.0f * (10.0f + 14.0f);
-
-        if (PlayStageShown() && stage >= 860.0f && guitarfx::uiclient::ResolveLayoutForNode(mState, node) == nullptr &&
-            mImages.Find(mPresentation.EquipmentImage(node.type, guitarfx::uiclient::NodeCategory(mState, node))) !=
-                nullptr)
-        {
-            width -= 300.0f + 12.0f;
-        }
-
-        return width;
-    };
 
     if (node.type == guids::kSpatial3D)
     {
@@ -481,7 +464,7 @@ Ptr Shell::BuildLiveSection(const guitarfx::GraphNode& node, float& height)
         };
         mSpatialPanner = card;
         SyncLiveSection();
-        height = SpatialCard::HeightFor(mTheme, sectionWidth());
+        height = SpatialCard::HeightFor(mTheme, width);
         const float below = height - SpatialCard::kPannerTop - SpatialPanner::kHeight;
         return Over(Pad(SpatialCard::kSide, SpatialCard::kPannerTop, SpatialCard::kSide, below, card->PannerPtr()),
                     card);
@@ -495,7 +478,7 @@ Ptr Shell::BuildLiveSection(const guitarfx::GraphNode& node, float& height)
         auto panel = std::make_shared<AnalyzerPanel>(mTheme);
         mAnalyzerPanel = panel;
         SyncLiveSection();
-        height = 2.0f * kInset + AnalyzerPanel::ContentHeight(mTheme, sectionWidth() - 2.0f * kInset);
+        height = 2.0f * kInset + AnalyzerPanel::ContentHeight(mTheme, width - 2.0f * kInset);
         return Over(Pad(kInset, kInset, kInset, kInset, panel), std::make_shared<InsetBox>(mTheme));
     }
 

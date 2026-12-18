@@ -886,8 +886,9 @@ class Shell
     std::shared_ptr<IrAlignmentPanel> mIrAlignment;
 
     // LiveSections.cpp: the 3D Spatial panner and the Signal Analyzer, fed live by the engine.
-    /// The section for `node`, or null for an effect without one; `height` is what it needs.
-    [[nodiscard]] Ptr BuildLiveSection(const guitarfx::GraphNode& node, float& height);
+    /// The section for `node`, or null for an effect without one; `height` is what it needs at
+    /// `width`, the section's inner width as the effect page lays it out.
+    [[nodiscard]] Ptr BuildLiveSection(const guitarfx::GraphNode& node, float width, float& height);
     void SyncLiveSection();
     std::weak_ptr<el::element> mSpatialPanner, mAnalyzerPanel;
     std::string mLiveNodeId;

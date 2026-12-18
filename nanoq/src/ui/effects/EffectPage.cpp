@@ -2387,7 +2387,7 @@ Ptr Shell::BuildEffectPage()
     // analyzer, an EQ's curve, the spatial panner, the cabinet and pickup tools, the gates'
     // Learn, the multi-band plot; then the splitter's branches.
     float liveHeight = 0.0f;
-    const Ptr live = boundary ? nullptr : BuildLiveSection(*node, liveHeight);
+    const Ptr live = boundary ? nullptr : BuildLiveSection(*node, sectionInner, liveHeight);
 
     if (live && node->type == guitarfx::EffectGuids::kInputAnalyzer)
     {
