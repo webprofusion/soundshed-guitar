@@ -15,6 +15,7 @@ import { Features, isFeatureEnabled } from "./featureFlags.js";
 import { createVuMeter } from "./vuMeter.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } from "./presets/sorting.js";
 import { beginPresetFolderDrag } from "./presets/folderDrag.js";
+import { nodeDspPerformanceKey } from "./dspPerformance.js";
 import { tr, trHtml } from "./i18n.js";
 
 const presetListElement = document.getElementById("preset-list");
@@ -743,7 +744,7 @@ function updateSignalPeakHold(diagnostics: SignalLevelDiagnostics): void {
       input: makeEntry(diagnostics.input.peakDbfs),
       output: makeEntry(diagnostics.output.peakDbfs),
       nodes: Object.fromEntries(
-        (diagnostics.nodes ?? []).map((n) => [n.nodeId, makeEntry(n.levels.peakDbfs)])
+        (diagnostics.nodes ?? []).map((n) => [nodeDspPerformanceKey(n), makeEntry(n.levels.peakDbfs)])
       ),
     };
     return;
@@ -773,11 +774,12 @@ function updateSignalPeakHold(diagnostics: SignalLevelDiagnostics): void {
 
   // Per-node
   for (const node of diagnostics.nodes ?? []) {
-    const existing = hold.nodes[node.nodeId];
+    const key = nodeDspPerformanceKey(node);
+    const existing = hold.nodes[key];
     if (!existing) {
-      hold.nodes[node.nodeId] = makeEntry(node.levels.peakDbfs);
+      hold.nodes[key] = makeEntry(node.levels.peakDbfs);
     } else if (now - existing.windowStartedAt > PEAK_HOLD_WINDOW_MS) {
-      hold.nodes[node.nodeId] = makeEntry(node.levels.peakDbfs);
+      hold.nodes[key] = makeEntry(node.levels.peakDbfs);
     } else if (node.levels.peakDbfs >= existing.peakDbfs) {
       existing.peakDbfs = node.levels.peakDbfs;
     }

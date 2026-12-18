@@ -12,7 +12,7 @@
  * the DOM write when nothing moved.
  */
 
-import { nodeDspLatencySamples, nodeDspProcessingSharePercent, nodeDspProcessingTimeUs } from "./dspPerformance.js";
+import { nodeDspLatencySamples, nodeDspPerformanceKey, nodeDspProcessingSharePercent, nodeDspProcessingTimeUs } from "./dspPerformance.js";
 import { EffectGuids } from "./effectGuids.js";
 import { EffectTypeRegistry } from "./presetV2.js";
 import { uiState } from "./state.js";
@@ -253,7 +253,7 @@ export function renderDspNodeTableHtml(
         channelCount: node.channelCount ?? null,
         timeUs: nodeDspProcessingTimeUs(node),
         latencySamples: nodeDspLatencySamples(node),
-        peakDbfs: hold?.nodes[node.nodeId]?.peakDbfs ?? levels.peakDbfs,
+        peakDbfs: hold?.nodes[nodeDspPerformanceKey(node)]?.peakDbfs ?? levels.peakDbfs,
         clipped: levels.clipped,
         clipCount: levels.clipCount,
       }, index % 2 === 1));

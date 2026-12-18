@@ -56,9 +56,9 @@ export function recentPeakDspLoadPercent(now = performance.now()): number | null
   return peak;
 }
 
-/** The key a node's entries live under in both `dspPerformance` node maps. Private: the
- *  two lookups below are the whole of what callers need. */
-function nodeDspPerformanceKey(node: SignalLevelNodeMetrics): string {
+/** The key a node's entries live under in both `dspPerformance` node maps, and in the node
+ *  table's peak hold: the node id alone repeats across chains (`__input__`, Multi-Rig slots). */
+export function nodeDspPerformanceKey(node: SignalLevelNodeMetrics): string {
   if (node.scope === "preset") {
     return `${node.presetId ?? uiState.activePresetId ?? ""}::${node.nodeId}`;
   }
