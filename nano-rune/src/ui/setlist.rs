@@ -33,6 +33,40 @@ fn persist_effect_assignments(s: &mut AppState) {
     );
 }
 
+/// The pads' effects saved for `preset_id`. A preset with none saved shows the first effects of
+/// its chain on the pads, so changing one pad starts from those rather than from empty pads.
+fn effect_assignments_for<'a>(s: &'a mut AppState, preset_id: &str) -> &'a mut Vec<EffectPadAssignment> {
+    if !s.client.ext.setlists.effect_assignments.contains_key(preset_id) {
+        let defaults: Vec<EffectPadAssignment> = s
+            .client
+            .active_preset
+            .as_ref()
+            .map(|p| {
+                p.graph
+                    .nodes
+                    .iter()
+                    .filter(|n| {
+                        n.id != INPUT_NODE_ID
+                            && n.id != OUTPUT_NODE_ID
+                            && !is_splitter_type(&n.node_type)
+                            && !n.node_type.eq_ignore_ascii_case(GUID_MIXER)
+                    })
+                    .enumerate()
+                    .take(8)
+                    .map(|(i, n)| EffectPadAssignment {
+                        pad_index: i,
+                        node_id: n.id.clone(),
+                        effect_type: n.node_type.clone(),
+                        label: s.client.node_display_name(n),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        s.client.ext.setlists.effect_assignments.insert(preset_id.to_string(), defaults);
+    }
+    s.client.ext.setlists.effect_assignments.entry(preset_id.to_string()).or_default()
+}
+
 /// Full-stage Performance Pads / Setlists Panel (`performance-pad-panel.html` + `setlistPads/view.ts`).
 pub fn build_setlist_page(s: &AppState, theme: &Theme) -> El {
     col()
@@ -353,37 +387,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                                             if pid_clr.is_empty() {
                                                 return;
                                             }
-                                            if !s.client.ext.setlists.effect_assignments.contains_key(&pid_clr) {
-                                                let defaults: Vec<EffectPadAssignment> = s
-                                                    .client
-                                                    .active_preset
-                                                    .as_ref()
-                                                    .map(|p| {
-                                                        p.graph
-                                                            .nodes
-                                                            .iter()
-                                                            .filter(|n| {
-                                                                n.id != INPUT_NODE_ID
-                                                                    && n.id != OUTPUT_NODE_ID
-                                                                    && !is_splitter_type(&n.node_type)
-                                                                    && !n.node_type.eq_ignore_ascii_case(GUID_MIXER)
-                                                            })
-                                                            .enumerate()
-                                                            .take(8)
-                                                            .map(|(i, n)| EffectPadAssignment {
-                                                                pad_index: i,
-                                                                node_id: n.id.clone(),
-                                                                effect_type: n.node_type.clone(),
-                                                                label: s.client.node_display_name(n),
-                                                            })
-                                                            .collect()
-                                                    })
-                                                    .unwrap_or_default();
-                                                s.client.ext.setlists.effect_assignments.insert(pid_clr.clone(), defaults);
-                                            }
-                                            if let Some(list) = s.client.ext.setlists.effect_assignments.get_mut(&pid_clr) {
-                                                list.retain(|a| a.pad_index != idx);
-                                            }
+                                            effect_assignments_for(s, &pid_clr).retain(|a| a.pad_index != idx);
                                             persist_effect_assignments(s);
                                         },
                                     )
@@ -419,13 +423,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                 10.5,
                 pid_c.is_empty(),
                 move |s| {
-                    let list = s
-                        .client
-                        .ext
-                        .setlists
-                        .effect_assignments
-                        .entry(pid_c.clone())
-                        .or_default();
+                    let list = effect_assignments_for(s, &pid_c);
                     list.retain(|a| a.pad_index != selected_assign_pad);
                     list.push(EffectPadAssignment {
                         pad_index: selected_assign_pad,
