@@ -727,9 +727,13 @@ class Toast : public el::element
     void draw(const el::context& ctx) override;
 
   private:
+    /// The detail, wrapped to at most three lines (at spaces, or in a path at its separators).
+    [[nodiscard]] const std::vector<std::string>& DetailLines() const;
+
     const Theme& mTheme;
     std::string mTitle, mDetail;
     bool mError;
+    mutable std::optional<std::vector<std::string>> mDetailLines;
 };
 
 /// A rounded panel behind another element.
