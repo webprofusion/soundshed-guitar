@@ -3527,7 +3527,9 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         });
         lib_center = lib_center.child(row().w_full().child(chip.help(tr("common.clearFilter"))));
     }
-    if !s.client.ext.resource_tag_facets.is_empty() {
+    // Tag chips and a watch folder's breadcrumbs show whenever there are any; only the Manage
+    // Tags card inside waits for the facets.
+    if !s.client.ext.resource_tag_facets.is_empty() || !lib_tags.is_empty() || s.tones_lib_source.starts_with("folder:") {
         lib_center = lib_center.child(lib_tag_bar);
     }
     if sel_cnt > 0 {
