@@ -378,7 +378,8 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                 s.request_response_if_needed();
             },
             move |s, typed| {
-                let v = if typed > 1.0 { (typed / 100.0).clamp(0.0, 1.0) } else { typed.clamp(0.0, 1.0) };
+                // The field shows IR B's share as a percent, so "1" is 1 %.
+                let v = (typed / 100.0).clamp(0.0, 1.0);
                 s.proto.set_node_param(&mut s.client, &nid_bl_typed, "irBlend", v);
                 s.request_response_if_needed();
             },
