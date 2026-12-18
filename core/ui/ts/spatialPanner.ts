@@ -133,6 +133,7 @@ export class SpatialPannerInteraction {
   private trail: Array<{ azimuth: number; elevation: number; distance: number }> = [];
   private speakerMode = false;
   private dragTarget: DragTarget = null;
+  private activePointerId: number | null = null;
   private hover: DragTarget = null;
   private focused = false;
   private destroyed = false;
@@ -146,6 +147,7 @@ export class SpatialPannerInteraction {
   private readonly onPointerDown: (e: PointerEvent) => void;
   private readonly onPointerMove: (e: PointerEvent) => void;
   private readonly onPointerUp: (e: PointerEvent) => void;
+  private readonly onPointerCancel: (e: PointerEvent) => void;
   private readonly onPointerLeave: (e: PointerEvent) => void;
   private readonly onDoubleClick: (e: MouseEvent) => void;
   private readonly onKeyDown: (e: KeyboardEvent) => void;
@@ -166,6 +168,7 @@ export class SpatialPannerInteraction {
     this.onPointerDown = (e) => this.handlePointerDown(e);
     this.onPointerMove = (e) => this.handlePointerMove(e);
     this.onPointerUp = (e) => this.handlePointerUp(e);
+    this.onPointerCancel = (e) => this.handlePointerCancel(e);
     this.onPointerLeave = () => this.handlePointerLeave();
     this.onDoubleClick = (e) => this.handleDoubleClick(e);
     this.onKeyDown = (e) => this.handleKeyDown(e);
@@ -181,7 +184,7 @@ export class SpatialPannerInteraction {
     canvas.addEventListener("pointerdown", this.onPointerDown);
     canvas.addEventListener("pointermove", this.onPointerMove);
     canvas.addEventListener("pointerup", this.onPointerUp);
-    canvas.addEventListener("pointercancel", this.onPointerUp);
+    canvas.addEventListener("pointercancel", this.onPointerCancel);
     canvas.addEventListener("pointerleave", this.onPointerLeave);
     canvas.addEventListener("dblclick", this.onDoubleClick);
     canvas.addEventListener("keydown", this.onKeyDown);
@@ -565,7 +568,12 @@ export class SpatialPannerInteraction {
 
   private canvasPoint(event: { clientX: number; clientY: number }): { x: number; y: number } {
     const rect = this.canvas.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    const scaleX = rect.width > 0 ? this.canvas.clientWidth / rect.width : 1;
+    const scaleY = rect.height > 0 ? this.canvas.clientHeight / rect.height : 1;
+    return {
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY,
+    };
   }
 
   private hitTest(x: number, y: number): DragTarget {
@@ -618,12 +626,14 @@ export class SpatialPannerInteraction {
   }
 
   private handlePointerDown(event: PointerEvent): void {
+    if (event.pointerType !== "touch" && event.button !== 0) return;
     const { x, y } = this.canvasPoint(event);
     const target = this.hitTest(x, y);
     if (!target) return;
     event.preventDefault();
     this.canvas.focus();
     this.dragTarget = target;
+    this.activePointerId = event.pointerId;
     try {
       this.canvas.setPointerCapture(event.pointerId);
     } catch {
@@ -633,6 +643,9 @@ export class SpatialPannerInteraction {
   }
 
   private handlePointerMove(event: PointerEvent): void {
+    if (this.dragTarget && this.activePointerId !== null && event.pointerId !== this.activePointerId) {
+      return;
+    }
     const { x, y } = this.canvasPoint(event);
     if (this.dragTarget) {
       event.preventDefault();
@@ -649,6 +662,7 @@ export class SpatialPannerInteraction {
 
   private handlePointerUp(event: PointerEvent): void {
     if (!this.dragTarget) return;
+    if (this.activePointerId !== null && event.pointerId !== this.activePointerId) return;
     const { x, y } = this.canvasPoint(event);
     this.applyDrag(x, y, event.shiftKey, true);
     try {
@@ -657,6 +671,20 @@ export class SpatialPannerInteraction {
       // Already released, or never captured.
     }
     this.dragTarget = null;
+    this.activePointerId = null;
+    this.requestDraw();
+  }
+
+  private handlePointerCancel(event: PointerEvent): void {
+    if (!this.dragTarget) return;
+    if (this.activePointerId !== null && event.pointerId !== this.activePointerId) return;
+    try {
+      this.canvas.releasePointerCapture(event.pointerId);
+    } catch {
+      // Already released, or never captured.
+    }
+    this.dragTarget = null;
+    this.activePointerId = null;
     this.requestDraw();
   }
 
@@ -755,7 +783,7 @@ export class SpatialPannerInteraction {
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.canvas.removeEventListener("pointerup", this.onPointerUp);
-    this.canvas.removeEventListener("pointercancel", this.onPointerUp);
+    this.canvas.removeEventListener("pointercancel", this.onPointerCancel);
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     this.canvas.removeEventListener("dblclick", this.onDoubleClick);
     this.canvas.removeEventListener("keydown", this.onKeyDown);

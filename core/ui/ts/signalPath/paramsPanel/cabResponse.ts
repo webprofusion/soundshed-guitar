@@ -22,6 +22,7 @@ import { enumLabel } from "../../paramLabels.js";
 import { showNotification } from "../../notifications.js";
 import { EffectTypeRegistry, getNodeEffectInfo } from "../../presetV2.js";
 import { resourceBrowserModal } from "../../resourceBrowser.js";
+import { getSignalPathPreset, uiState } from "../../state.js";
 import type { GraphNode, Preset } from "../../types.js";
 import { escapeHtml } from "../../utils.js";
 import { applyEffectPresetParams } from "../effectPresets.js";
@@ -126,7 +127,7 @@ function exportName(node: GraphNode): string {
   return [tr("effects.simpleCab"), label("cabinet"), label("micType")].filter(Boolean).join(" ");
 }
 
-export function bindCabResponseControls(node: GraphNode, preset: Preset): void {
+export function bindCabResponseControls(node: GraphNode, _preset: Preset): void {
   const section = isSimpleCabNode(node)
     ? nodeParamsPanelElement?.querySelector<HTMLElement>(".cab-response")
     : null;
@@ -145,10 +146,12 @@ export function bindCabResponseControls(node: GraphNode, preset: Preset): void {
   const matchIr = (resourceId: string): void => {
     lastMatchedIrId = resourceId;
     const irName = getLibraryResourceName("ir", resourceId) || resourceId;
+    const requestedPresetId = uiState.activePresetId;
+    const requestedNodeId = node.id;
     // Opening the browser rebuilds the panel, so the controls bound above are
     // gone by now: show progress on the section on screen at each step.
     const showMatching = (matching: boolean): void => {
-      const live = liveSection(node.id);
+      const live = liveSection(requestedNodeId);
       const button = live?.querySelector<HTMLButtonElement>(".cab-response-match-btn");
       const text = live?.querySelector<HTMLElement>(".cab-response-status");
       if (button) {
@@ -160,13 +163,22 @@ export function bindCabResponseControls(node: GraphNode, preset: Preset): void {
     };
     showMatching(true);
     requestSimpleCabIrMatch(resourceId, (result) => {
+      if (uiState.activePresetId !== requestedPresetId) {
+        return;
+      }
+      const activePreset = getSignalPathPreset();
+      const liveNode = activePreset?.graph?.nodes?.find((candidate) => candidate.id === requestedNodeId);
+      if (!activePreset || !liveNode || liveNode.type !== node.type) {
+        showMatching(false);
+        return;
+      }
       if (!result.ok) {
         showMatching(false);
         showNotification(tr("effects.matchFailed"), result.error);
         return;
       }
       // Rebuilds the panel, so the knobs and the curve both show the match.
-      applyEffectPresetParams(node, preset, result.params);
+      applyEffectPresetParams(liveNode, activePreset, result.params);
       const error = Number.isFinite(result.rmsErrorDb) ? tr("effects.shapeWithinDb", { rmsErrorDb: result.rmsErrorDb.toFixed(1) }) : "";
       showNotification(tr("effects.cabinetMatched"), `${irName}${error}`);
     });
@@ -188,11 +200,17 @@ export function bindCabResponseControls(node: GraphNode, preset: Preset): void {
   });
 
   exportButton?.addEventListener("click", () => {
+    const requestedNodeId = node.id;
     exportButton.disabled = true;
     setStatus(tr("effects.exporting"));
     exportEffectAsIr(node.type, node.params ?? {}, exportName(node), (result) => {
-      exportButton.disabled = false;
-      setStatus("");
+      const live = liveSection(requestedNodeId);
+      const liveBtn = live?.querySelector<HTMLButtonElement>(".cab-response-export-btn") ?? exportButton;
+      const liveStatus = live?.querySelector<HTMLElement>(".cab-response-status") ?? status;
+      liveBtn.disabled = false;
+      if (liveStatus) {
+        liveStatus.textContent = "";
+      }
       if (result.ok) {
         showNotification(tr("effects.irSavedToYourLibrary"), result.name);
       } else {

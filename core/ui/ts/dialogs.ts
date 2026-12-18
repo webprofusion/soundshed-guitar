@@ -218,11 +218,12 @@ export function initializeDialogModals(): void {
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && isDialogOpen()) {
-      // Handled: a modal under the dialog must not take the same Escape as its own.
+      // Handled in capture phase: no underlying modal, popover, or sheet may also react to this Escape.
       event.preventDefault();
+      event.stopImmediatePropagation();
       closeDialog(false);
     }
-  });
+  }, true);
 
   window.alert = (message?: string) => {
     void showAlert(String(message ?? ""));

@@ -20,10 +20,12 @@ function graphicEqFrequencyValue(params: Record<string, number | undefined>, ind
 export function graphicEqFrequencyBounds(
   params: Record<string, number | undefined>,
   bandNumber: number,
+  bandCount = GRAPHIC_EQ_FREQUENCIES.length,
 ): { min: number; max: number } {
+  const count = Math.max(1, Math.min(GRAPHIC_EQ_FREQUENCIES.length, Math.round(bandCount)));
   const index = bandNumber - 1;
   const min = index > 0 ? graphicEqFrequencyValue(params, index - 1) + 1 : 20;
-  const max = index < GRAPHIC_EQ_FREQUENCIES.length - 1
+  const max = index < count - 1
     ? graphicEqFrequencyValue(params, index + 1) - 1
     : 20000;
   return min <= max ? { min, max } : { min: 20, max: 20000 };
@@ -33,8 +35,9 @@ export function clampGraphicEqFrequency(
   params: Record<string, number | undefined>,
   bandNumber: number,
   frequency: number,
+  bandCount = GRAPHIC_EQ_FREQUENCIES.length,
 ): number {
-  const { min, max } = graphicEqFrequencyBounds(params, bandNumber);
+  const { min, max } = graphicEqFrequencyBounds(params, bandNumber, bandCount);
   return Math.max(min, Math.min(max, frequency));
 }
 
@@ -174,9 +177,14 @@ export class EqCurveInteraction {
   private handles: HandleInfo[] = [];
   private hoveredHandle: HandleInfo | null = null;
   private dragHandle: HandleInfo | null = null;
+  private activePointerId: number | null = null;
   private isDragging = false;
   private destroyed = false;
   private spectrum: EqSpectrum | null = null;
+  private lastTouchTapTime = 0;
+  private lastTouchTapBand = -1;
+  private lastTouchTapX = 0;
+  private lastTouchTapY = 0;
 
   private readonly HANDLE_RADIUS = 7;
   private readonly Q_HANDLE_RADIUS = 5;
@@ -186,11 +194,14 @@ export class EqCurveInteraction {
   private readonly MIN_DB = -18;
   private readonly MAX_DB = 18;
   private readonly HIT_SLOP = 4;
+  private readonly TOUCH_HIT_SLOP = 16;
 
   private boundPointerDown: (e: PointerEvent) => void;
   private boundPointerMove: (e: PointerEvent) => void;
   private boundPointerUp: (e: PointerEvent) => void;
+  private boundPointerCancel: (e: PointerEvent) => void;
   private boundPointerLeave: (e: PointerEvent) => void;
+  private boundDblClick: (e: MouseEvent) => void;
   private boundMouseDown: (e: MouseEvent) => void;
   private boundMouseMove: (e: MouseEvent) => void;
   private boundMouseUp: (e: MouseEvent) => void;
@@ -211,7 +222,9 @@ export class EqCurveInteraction {
     this.boundPointerDown = this.handlePointerDown.bind(this);
     this.boundPointerMove = this.handlePointerMove.bind(this);
     this.boundPointerUp = this.handlePointerUp.bind(this);
+    this.boundPointerCancel = this.handlePointerCancel.bind(this);
     this.boundPointerLeave = this.handlePointerLeave.bind(this);
+    this.boundDblClick = this.handleDblClick.bind(this);
 
     this.boundMouseDown = (e: MouseEvent) => this.handlePointerDown(e as unknown as PointerEvent);
     this.boundMouseMove = (e: MouseEvent) => this.handlePointerMove(e as unknown as PointerEvent);
@@ -224,6 +237,7 @@ export class EqCurveInteraction {
       this.canvas.addEventListener("pointerdown", this.boundPointerDown);
       this.canvas.addEventListener("pointermove", this.boundPointerMove);
       this.canvas.addEventListener("pointerup", this.boundPointerUp);
+      this.canvas.addEventListener("pointercancel", this.boundPointerCancel);
       this.canvas.addEventListener("pointerleave", this.boundPointerLeave);
     } else {
       this.canvas.addEventListener("mousedown", this.boundMouseDown);
@@ -231,6 +245,7 @@ export class EqCurveInteraction {
       window.addEventListener("mouseup", this.boundMouseUp);
       this.canvas.addEventListener("mouseleave", this.boundMouseLeave);
     }
+    this.canvas.addEventListener("dblclick", this.boundDblClick);
     this.canvas.style.touchAction = "none";
 
     this.draw();
@@ -466,8 +481,8 @@ export class EqCurveInteraction {
       const labelY = Math.max(20, handle.y - handle.radius - 10);
       const metrics = ctx.measureText(label);
       const pad = 5;
-      const bgX = handle.x - metrics.width / 2 - pad;
       const bgW = metrics.width + pad * 2;
+      const bgX = Math.max(4, Math.min(this.canvas.width - bgW - 4, handle.x - bgW / 2));
       const bgH = 18;
       const bgY = labelY - 12;
 
@@ -488,24 +503,24 @@ export class EqCurveInteraction {
       ctx.fill();
 
       ctx.fillStyle = themeColors.tooltipText;
-      ctx.fillText(label, handle.x, labelY);
+      ctx.fillText(label, bgX + bgW / 2, labelY);
       ctx.restore();
     }
   }
 
   // --- Pointer event handlers ---
 
-  private getCanvasCoords(e: PointerEvent): { x: number; y: number } {
+  private getCanvasCoords(e: PointerEvent | MouseEvent): { x: number; y: number } {
     const rect = this.canvas.getBoundingClientRect();
-    const scaleX = this.canvas.width / rect.width;
-    const scaleY = this.canvas.height / rect.height;
+    const scaleX = rect.width > 0 ? this.canvas.width / rect.width : 1;
+    const scaleY = rect.height > 0 ? this.canvas.height / rect.height : 1;
     return {
       x: (e.clientX - rect.left) * scaleX,
       y: (e.clientY - rect.top) * scaleY,
     };
   }
 
-  private hitTestHandle(x: number, y: number): HandleInfo | null {
+  private hitTestHandle(x: number, y: number, extraSlop = this.HIT_SLOP): HandleInfo | null {
     let bestDist = Infinity;
     let bestHandle: HandleInfo | null = null;
 
@@ -513,7 +528,7 @@ export class EqCurveInteraction {
       const dx = x - h.x;
       const dy = y - h.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist <= h.radius + this.HIT_SLOP && dist < bestDist) {
+      if (dist <= h.radius + extraSlop && dist < bestDist) {
         bestDist = dist;
         bestHandle = h;
       }
@@ -521,27 +536,58 @@ export class EqCurveInteraction {
     return bestHandle;
   }
 
-  private handlePointerDown(e: PointerEvent): void {
+  private resetBand(bandIndex: number): void {
+    const band = this.bands[bandIndex];
+    if (!band) return;
+    band.freq = Math.max(band.freqMin, Math.min(band.freqMax, band.defaultFreq));
+    band.gainDb = Math.max(band.gainMin, Math.min(band.gainMax, band.defaultGainDb));
+    band.q = Math.max(band.qMin, Math.min(band.qMax, band.defaultQ));
+    this.onChange(bandIndex, band.freq, band.gainDb, band.q);
+    this.onCommit(bandIndex, band.freq, band.gainDb, band.q);
+    this.draw();
+  }
+
+  private handleDblClick(e: MouseEvent): void {
     const coords = this.getCanvasCoords(e);
-    const hit = this.hitTestHandle(coords.x, coords.y);
-    if (hit && hit.type === "main" && e.detail >= 2) {
-      const band = this.bands[hit.bandIndex];
-      band.freq = Math.max(band.freqMin, Math.min(band.freqMax, band.defaultFreq));
-      band.gainDb = Math.max(band.gainMin, Math.min(band.gainMax, band.defaultGainDb));
-      band.q = Math.max(band.qMin, Math.min(band.qMax, band.defaultQ));
-      this.onChange(hit.bandIndex, band.freq, band.gainDb, band.q);
-      this.onCommit(hit.bandIndex, band.freq, band.gainDb, band.q);
-      this.draw();
+    const hit = this.hitTestHandle(coords.x, coords.y, this.HIT_SLOP);
+    if (hit && hit.type === "main") {
+      this.resetBand(hit.bandIndex);
       e.preventDefault();
       e.stopPropagation();
+    }
+  }
+
+  private handlePointerDown(e: PointerEvent): void {
+    if (e.pointerType !== "touch" && typeof e.button === "number" && e.button !== 0) {
       return;
+    }
+    const isTouch = e.pointerType === "touch";
+    const coords = this.getCanvasCoords(e);
+    const hit = this.hitTestHandle(coords.x, coords.y, isTouch ? this.TOUCH_HIT_SLOP : this.HIT_SLOP);
+
+    if (hit && hit.type === "main" && isTouch) {
+      const now = performance.now();
+      const dist = Math.hypot(coords.x - this.lastTouchTapX, coords.y - this.lastTouchTapY);
+      if (hit.bandIndex === this.lastTouchTapBand && now - this.lastTouchTapTime <= 320 && dist <= 24) {
+        this.lastTouchTapTime = 0;
+        this.lastTouchTapBand = -1;
+        this.resetBand(hit.bandIndex);
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      this.lastTouchTapTime = now;
+      this.lastTouchTapBand = hit.bandIndex;
+      this.lastTouchTapX = coords.x;
+      this.lastTouchTapY = coords.y;
     }
 
     if (hit) {
       this.isDragging = true;
       this.dragHandle = hit;
-      if (this.usePointerEvents && typeof e.pointerId === "number" && this.canvas.setPointerCapture) {
-        this.canvas.setPointerCapture(e.pointerId);
+      this.activePointerId = typeof e.pointerId === "number" ? e.pointerId : null;
+      if (this.usePointerEvents && this.activePointerId !== null && this.canvas.setPointerCapture) {
+        try { this.canvas.setPointerCapture(this.activePointerId); } catch { /* ignore */ }
       }
       this.canvas.style.cursor = "grabbing";
       e.preventDefault();
@@ -550,6 +596,9 @@ export class EqCurveInteraction {
   }
 
   private handlePointerMove(e: PointerEvent): void {
+    if (this.isDragging && this.activePointerId !== null && typeof e.pointerId === "number" && e.pointerId !== this.activePointerId) {
+      return;
+    }
     const coords = this.getCanvasCoords(e);
 
     if (this.isDragging && this.dragHandle) {
@@ -604,12 +653,16 @@ export class EqCurveInteraction {
 
   private handlePointerUp(e: PointerEvent): void {
     if (this.isDragging && this.dragHandle) {
+      if (this.activePointerId !== null && typeof e.pointerId === "number" && e.pointerId !== this.activePointerId) {
+        return;
+      }
       const band = this.bands[this.dragHandle.bandIndex];
       this.onCommit(this.dragHandle.bandIndex, band.freq, band.gainDb, band.q);
       this.isDragging = false;
       this.dragHandle = null;
+      this.activePointerId = null;
       if (this.usePointerEvents && typeof e.pointerId === "number" && this.canvas.releasePointerCapture) {
-        this.canvas.releasePointerCapture(e.pointerId);
+        try { this.canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
       }
 
       const coords = this.getCanvasCoords(e);
@@ -618,6 +671,22 @@ export class EqCurveInteraction {
       this.canvas.style.cursor = hit ? "grab" : "";
       this.draw();
     }
+  }
+
+  private handlePointerCancel(e: PointerEvent): void {
+    if (!this.isDragging) return;
+    if (this.activePointerId !== null && typeof e.pointerId === "number" && e.pointerId !== this.activePointerId) {
+      return;
+    }
+    this.isDragging = false;
+    this.dragHandle = null;
+    this.activePointerId = null;
+    if (this.usePointerEvents && typeof e.pointerId === "number" && this.canvas.releasePointerCapture) {
+      try { this.canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+    }
+    this.hoveredHandle = null;
+    this.canvas.style.cursor = "";
+    this.draw();
   }
 
   private handlePointerLeave(_e: PointerEvent): void {
@@ -630,10 +699,12 @@ export class EqCurveInteraction {
 
   destroy(): void {
     this.destroyed = true;
+    this.canvas.removeEventListener("dblclick", this.boundDblClick);
     if (this.usePointerEvents) {
       this.canvas.removeEventListener("pointerdown", this.boundPointerDown);
       this.canvas.removeEventListener("pointermove", this.boundPointerMove);
       this.canvas.removeEventListener("pointerup", this.boundPointerUp);
+      this.canvas.removeEventListener("pointercancel", this.boundPointerCancel);
       this.canvas.removeEventListener("pointerleave", this.boundPointerLeave);
     } else {
       this.canvas.removeEventListener("mousedown", this.boundMouseDown);

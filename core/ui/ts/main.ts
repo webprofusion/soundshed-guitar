@@ -48,7 +48,7 @@ import { initSignalChainHistory } from "./signalPath/history.js";
 import { initResourceSlotDragHighlight } from "./signalPath/resourceFileDrag.js";
 import { initializeCustomEffectDesignerModal } from "./customEffectDesigner.js";
 import { initializeDialogModals } from "./dialogs.js";
-import { initializeModalEscape } from "./modalEscape.js";
+import { initializeModalEscape, topOpenModal } from "./modalEscape.js";
 import { activateTab, initCompactStageDestinations, initCompactStagePersistence, initializeControlBarTabs, initializeIconBarTabs, initSettingsClose, initializePlayFooterPadsToggle, initializeTabButtons, switchMainPanel, initControlBarCollapse, initSignalPathCollapse } from "./navigation.js";
 // Loaded for its registration: navigation opens the Tones panel through tonesPanelLink.ts.
 import "./tonesPanel.js";
@@ -178,7 +178,7 @@ function initFooterActionsPopup(): void {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !footer.classList.contains("footer-actions-open")) {
+    if (event.key !== "Escape" || event.defaultPrevented || topOpenModal() || !footer.classList.contains("footer-actions-open")) {
       return;
     }
     setOpen(false);

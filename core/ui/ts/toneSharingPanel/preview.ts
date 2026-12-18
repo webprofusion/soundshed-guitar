@@ -87,13 +87,13 @@ export async function clearPreviewPreset(): Promise<void> {
  * archive's own model URL is never followed, so it cannot choose where the Tone3000 token goes.
  * One that cannot be had leaves its slot empty for the preview.
  */
-export async function previewPreset(itemId: string, itemTitle: string): Promise<void> {
+export async function previewPreset(itemId: string, itemTitle: string): Promise<boolean> {
   // The first preview replaces the preset being played, and stopping it reloads that preset's
   // saved copy, so unsaved edits would go either way: ask first, as loading from the library does.
   if (!previewState.itemId && uiState.presetDirty && uiState.activePresetId) {
     const discard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
     if (!discard) {
-      return;
+      return false;
     }
     setPresetDirty(false);
   }
@@ -105,7 +105,7 @@ export async function previewPreset(itemId: string, itemTitle: string): Promise<
 
   const response = await toneSharingFetch(`/items/${itemId}/download`);
   if (requestId !== previewRequestId) {
-    return;
+    return false;
   }
   if (!response.ok) {
     throw new Error(tr("toneSharing.previewDownloadFailed", { status: response.status }));
@@ -113,13 +113,13 @@ export async function previewPreset(itemId: string, itemTitle: string): Promise<
 
   const archive = await readDownload({ title: itemTitle, data: await response.arrayBuffer(), itemId });
   if (requestId !== previewRequestId) {
-    return;
+    return false;
   }
 
   const preview: ArchivePreview = { resources: [], unavailable: [] };
   await getToneSharingHostActions().prepareArchiveRemoteResourcesForPreview(archive.remoteRefs, new Map(), preview);
   if (requestId !== previewRequestId) {
-    return;
+    return false;
   }
 
   postMessage({
@@ -160,6 +160,7 @@ export async function previewPreset(itemId: string, itemTitle: string): Promise<
   }
 
   showPreviewIndicator(itemTitle);
+  return true;
 }
 
 function previewMessageId(requestId: number): string {

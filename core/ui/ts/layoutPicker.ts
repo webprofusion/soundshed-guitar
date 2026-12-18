@@ -15,6 +15,7 @@
 
 import { escapeHtml } from "./utils.js";
 import { showNotification } from "./notifications.js";
+import { getUiZoom } from "./pointerDrag.js";
 import {
   STANDARD_LAYOUT_ID,
   getAvailableLayoutEntries,
@@ -409,17 +410,20 @@ function positionPopover(popover: HTMLElement, anchor: HTMLElement): void {
   } else {
     rect = lastAnchorRects.get(anchor) ?? rect;
   }
+  const zoom = getUiZoom();
   const width = popover.offsetWidth;
   const height = popover.offsetHeight;
   const margin = 8;
+  const vw = window.innerWidth / zoom;
+  const vh = window.innerHeight / zoom;
 
-  let left = rect.right - width;
-  left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
+  let left = rect.right / zoom - width;
+  left = Math.max(margin, Math.min(left, vw - width - margin));
 
-  let top = rect.bottom + 6;
-  if (top + height > window.innerHeight - margin) {
+  let top = rect.bottom / zoom + 6;
+  if (top + height > vh - margin) {
     // Not enough room below — flip above the button, then clamp.
-    top = Math.max(margin, rect.top - height - 6);
+    top = Math.max(margin, rect.top / zoom - height - 6);
   }
 
   popover.style.left = `${Math.round(left)}px`;

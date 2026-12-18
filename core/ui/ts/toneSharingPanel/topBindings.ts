@@ -286,7 +286,11 @@ export function bindTopControls(): void {
     } else if (action === "preview") {
       const restoreBusy = setActionButtonBusy(button, tr("toneSharing.previewing"));
       try {
-        await previewPreset(itemId, itemTitle);
+        const applied = await previewPreset(itemId, itemTitle);
+        if (!applied) {
+          restoreBusy();
+          return;
+        }
         const presetsEl = element<HTMLElement>("tone-sharing-pack-view-presets");
         if (presetsEl) {
           syncPackPreviewButtons(presetsEl, itemId);

@@ -9,7 +9,7 @@
 /* Effect presets flyout — same shell as the layout picker, one dropdown wide. */
 .effect-presets-popover {
   position: fixed;
-  z-index: 4000;
+  z-index: calc(var(--z-modal, 1000) + 10);
   width: 260px;
   display: flex;
   flex-direction: column;
@@ -84,7 +84,7 @@
 
 .layout-picker-popover {
   position: fixed;
-  z-index: 4000;
+  z-index: calc(var(--z-modal, 1000) + 10);
   width: 320px;
   max-height: min(70vh, 560px);
   display: flex;

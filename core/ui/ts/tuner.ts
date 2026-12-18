@@ -9,6 +9,7 @@ import {
   setIntonationReference,
 } from "./tunerIntonationView.js";
 import { tr } from "./i18n.js";
+import { topOpenModal } from "./modalEscape.js";
 
 // Note names for display
 const NOTE_NAMES = ["C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B"];
@@ -207,7 +208,8 @@ export function initializeTuner(): void {
 
   // Keyboard shortcut to close
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && tunerState.isOpen) {
+    if (e.key === "Escape" && !e.defaultPrevented && tunerState.isOpen && topOpenModal()?.id === "tuner-modal") {
+      e.preventDefault();
       closeTuner();
     }
   });
@@ -383,10 +385,7 @@ function adjustReference(delta: number): void {
 }
 
 export function handleTunerUpdate(data: TunerData): void {
-  appendLog(`Tuner update: detected=${data.detected}, note=${data.noteName}, freq=${data.frequency?.toFixed(1)}, cents=${data.centOffset?.toFixed(1)}`);
-  
   if (!tunerState.isOpen) {
-    appendLog("Tuner update ignored - modal not open");
     return;
   }
 
@@ -429,11 +428,8 @@ export function handleTunerUpdate(data: TunerData): void {
 function updateTunerDisplay(data: TunerData): void {
   if (!tunerDisplay || !tunerPitchIndicator || !tunerCurrentNote || 
       !tunerNoteLeft || !tunerNoteRight || !tunerCentsValue || !tunerCentsIndicator) {
-    appendLog(`Tuner display missing elements: display=${!!tunerDisplay}, indicator=${!!tunerPitchIndicator}, note=${!!tunerCurrentNote}, left=${!!tunerNoteLeft}, right=${!!tunerNoteRight}, cents=${!!tunerCentsValue}, centsInd=${!!tunerCentsIndicator}`);
     return;
   }
-
-  appendLog(`Updating tuner display: detected=${data.detected}, note=${data.noteName}`);
 
   if (!data.detected) {
     // No pitch detected

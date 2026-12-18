@@ -13,6 +13,8 @@
 
 import { postMessage } from "../bridge.js";
 import { showConfirm } from "../dialogs.js";
+import { topOpenModal } from "../modalEscape.js";
+import { getUiZoom } from "../pointerDrag.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import type { IncomingPayload } from "../messages/types.js";
 import { showNotification } from "../notifications.js";
@@ -197,13 +199,14 @@ export function positionUserInputCalibrationToolbarMenu(): void {
   }
 
   const viewportMargin = 8;
+  const zoom = getUiZoom();
   const parentRect = offsetParent.getBoundingClientRect();
   const triggerRect = userInputCalibrationToolbarTrigger.getBoundingClientRect();
   const menuWidth = userInputCalibrationToolbarMenu.offsetWidth;
 
-  const centeredLeft = (triggerRect.left + (triggerRect.width / 2)) - parentRect.left - (menuWidth / 2);
-  const minLeft = viewportMargin - parentRect.left;
-  const maxLeft = window.innerWidth - viewportMargin - parentRect.left - menuWidth;
+  const centeredLeft = ((triggerRect.left + (triggerRect.width / 2)) - parentRect.left) / zoom - (menuWidth / 2);
+  const minLeft = viewportMargin - (parentRect.left / zoom);
+  const maxLeft = (window.innerWidth / zoom) - viewportMargin - (parentRect.left / zoom) - menuWidth;
   const clampedLeft = Math.min(Math.max(centeredLeft, minLeft), Math.max(minLeft, maxLeft));
 
   userInputCalibrationToolbarMenu.style.left = `${Math.round(clampedLeft)}px`;
@@ -600,8 +603,8 @@ export async function handleUserInputCalibrationToolbarMenuClick(event: MouseEve
 
   const selectedValue = item.dataset.profileId ?? USER_INPUT_CALIBRATION_NONE_VALUE;
   const activeProfileId = selectedValue === USER_INPUT_CALIBRATION_NONE_VALUE ? null : selectedValue;
-  applyUserInputCalibrationProfileSelection(activeProfileId);
   closeUserInputCalibrationToolbarMenu();
+  applyUserInputCalibrationProfileSelection(activeProfileId);
 }
 
 export function refreshUserInputCalibrationView(): void {
@@ -683,7 +686,10 @@ export function initUserInputCalibrationControls(): void {
     }
     openUserInputCalibrationToolbarMenu("pickup");
   });
-  userInputCalibrationToolbarMenu?.addEventListener("click", (event) => void handleUserInputCalibrationToolbarMenuClick(event));
+  userInputCalibrationToolbarMenu?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    void handleUserInputCalibrationToolbarMenuClick(event);
+  });
   userInputCalibrationCloseButton?.addEventListener("click", closeUserInputCalibrationTrainingModal);
   userInputCalibrationCancelButton?.addEventListener("click", closeUserInputCalibrationTrainingModal);
   userInputCalibrationResetButton?.addEventListener("click", resetUserInputCalibrationTrainingPeak);
@@ -716,15 +722,19 @@ export function initUserInputCalibrationControls(): void {
     closeUserInputCalibrationToolbarMenu();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") {
+    if (event.key !== "Escape" || event.defaultPrevented) {
       return;
     }
 
-    if (isUserInputCalibrationToolbarMenuOpen()) {
+    const topModal = topOpenModal();
+    if (isUserInputCalibrationToolbarMenuOpen() && !topModal) {
+      event.preventDefault();
       closeUserInputCalibrationToolbarMenu();
+      return;
     }
 
-    if (isUserInputCalibrationModalOpen()) {
+    if (isUserInputCalibrationModalOpen() && topModal?.id === "user-input-calibration-modal") {
+      event.preventDefault();
       closeUserInputCalibrationTrainingModal();
     }
   });

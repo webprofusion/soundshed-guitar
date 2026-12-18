@@ -21,6 +21,8 @@ import { escapeHtml } from "../utils.js";
 import { tr, trHtml } from "../i18n.js";
 
 let publishPackInFlight = false;
+let packModalOpenSeq = 0;
+let packLoadFailed = false;
 
 let editingPackId: string | null = null;
 
@@ -66,7 +68,9 @@ function resetPackModal(itemsLabel: string, itemsHint: string): void {
 }
 
 export async function openPackModal(packId?: string, preCheckItemId?: string): Promise<void> {
+  const seq = ++packModalOpenSeq;
   editingPackId = packId ?? null;
+  packLoadFailed = false;
   clearFolderPackSession();
   const modal = element<HTMLElement>("tone-sharing-pack-modal");
   if (!modal) {
@@ -77,14 +81,22 @@ export async function openPackModal(packId?: string, preCheckItemId?: string): P
   const titleEl = element<HTMLInputElement>("tone-sharing-pack-title");
   const descEl = element<HTMLTextAreaElement>("tone-sharing-pack-description");
   const titleHeader = element<HTMLElement>("tone-sharing-pack-modal-title");
+  const saveDraftButton = element<HTMLButtonElement>("tone-sharing-save-pack-draft");
+  const publishButton = element<HTMLButtonElement>("tone-sharing-create-pack");
 
   let checkedItemIds = new Set<string>(preCheckItemId ? [preCheckItemId] : []);
 
   if (packId) {
     if (titleHeader) titleHeader.textContent = tr("common.editPack");
     setText("tone-sharing-pack-status", tr("common.loading2"));
+    modal.style.display = "flex";
+    if (saveDraftButton) saveDraftButton.disabled = true;
+    if (publishButton) publishButton.disabled = true;
     try {
       const details = await apiFetch<ToneSharingPackDetails>(`/packs/${packId}`);
+      if (seq !== packModalOpenSeq) {
+        return;
+      }
       if (titleEl) titleEl.value = details.pack.title;
       if (descEl) descEl.value = details.pack.description ?? "";
       checkedItemIds = new Set(details.items.map((item) => item.itemId));
@@ -92,8 +104,15 @@ export async function openPackModal(packId?: string, preCheckItemId?: string): P
         checkedItemIds.add(preCheckItemId);
       }
     } catch (error) {
+      if (seq !== packModalOpenSeq) {
+        return;
+      }
+      packLoadFailed = true;
       setText("tone-sharing-pack-status", tr("common.loadFailed", { message: (error as Error).message }));
+      return;
     }
+    if (saveDraftButton) saveDraftButton.disabled = false;
+    if (publishButton) publishButton.disabled = false;
   } else {
     if (titleHeader) titleHeader.textContent = tr("common.createPack");
   }
@@ -113,7 +132,9 @@ export async function openFolderPackModal(
   presets: Preset[],
   loadPreset: (presetId: string) => Promise<Preset>,
 ): Promise<void> {
+  const seq = ++packModalOpenSeq;
   editingPackId = null;
+  packLoadFailed = false;
   clearFolderPackSession();
   const modal = element<HTMLElement>("tone-sharing-pack-modal");
   if (!modal) {
@@ -130,9 +151,16 @@ export async function openFolderPackModal(
 
   try {
     await startFolderPackSession(folderName, presets, loadPreset);
+    if (seq !== packModalOpenSeq) {
+      return;
+    }
     renderFolderPackSelection();
     setText("tone-sharing-pack-status", "");
   } catch (error) {
+    if (seq !== packModalOpenSeq) {
+      return;
+    }
+    packLoadFailed = true;
     setText("tone-sharing-pack-status", tr("common.loadFailed", { message: (error as Error).message }));
   }
 }
@@ -141,6 +169,8 @@ export function closePackModal(force = false): void {
   if (publishPackInFlight && !force) {
     return;
   }
+  ++packModalOpenSeq;
+  packLoadFailed = false;
   const modal = element<HTMLElement>("tone-sharing-pack-modal");
   if (modal) {
     modal.style.display = "none";
@@ -185,7 +215,7 @@ export async function addItemToExistingPack(packId: string, itemId: string): Pro
 }
 
 export async function savePack(publish: boolean): Promise<void> {
-  if (publishPackInFlight) {
+  if (publishPackInFlight || packLoadFailed) {
     return;
   }
   if (!toneSharingState.user) {
@@ -214,48 +244,44 @@ export async function savePack(publish: boolean): Promise<void> {
     return;
   }
 
-  // A creator has one pack per title: making the same pack again updates the one already there.
-  if (!editingPackId) {
-    let sameTitle: ToneSharingPack | null = null;
-    try {
-      sameTitle = await findMyPackByTitle(title);
-    } catch (error) {
-      setText("tone-sharing-pack-status", tr("toneSharing.couldNotCheckYourPacks", { message: (error as Error).message }));
-      return;
-    }
-    if (sameTitle) {
-      const update = await showConfirm(
-        tr("toneSharing.youAlreadyHaveAPack", { title: sameTitle.title }),
-        tr("toneSharing.updatePack"),
-        { ok: tr("common.update") },
-      );
-      if (!update) {
-        setText("tone-sharing-pack-status", tr("toneSharing.notSaved"));
-        return;
-      }
-      editingPackId = sameTitle.id;
-    }
-  }
-  const updatingPack = editingPackId !== null;
-
-  if (uploadCount > 0) {
-    try {
-      await ensurePublishConsent();
-    } catch (error) {
-      setText("tone-sharing-pack-status", tr("toneSharing.cancelled", { publish: publish ? tr("common.publish") : tr("common.save"), message: (error as Error).message }));
-      return;
-    }
-  }
-
-  // Uploading a folder's presets takes a while, so a draft save locks the form too.
-  const busy = publish || uploadCount > 0;
-  if (busy) {
-    setPublishPackBusy(true, publish ? (editingPackId ? tr("toneSharing.submittingPackForApproval") : tr("toneSharing.publishingPack")) : tr("toneSharing.savingPack"));
-  }
-
-  setText("tone-sharing-pack-status", editingPackId ? tr("common.saving") : tr("toneSharing.creatingPack"));
+  setPublishPackBusy(true, publish ? (editingPackId ? tr("toneSharing.submittingPackForApproval") : tr("toneSharing.publishingPack")) : tr("toneSharing.savingPack"));
 
   try {
+    // A creator has one pack per title: making the same pack again updates the one already there.
+    if (!editingPackId) {
+      let sameTitle: ToneSharingPack | null = null;
+      try {
+        sameTitle = await findMyPackByTitle(title);
+      } catch (error) {
+        setText("tone-sharing-pack-status", tr("toneSharing.couldNotCheckYourPacks", { message: (error as Error).message }));
+        return;
+      }
+      if (sameTitle) {
+        const update = await showConfirm(
+          tr("toneSharing.youAlreadyHaveAPack", { title: sameTitle.title }),
+          tr("toneSharing.updatePack"),
+          { ok: tr("common.update") },
+        );
+        if (!update) {
+          setText("tone-sharing-pack-status", tr("toneSharing.notSaved"));
+          return;
+        }
+        editingPackId = sameTitle.id;
+      }
+    }
+    const updatingPack = editingPackId !== null;
+
+    if (uploadCount > 0) {
+      try {
+        await ensurePublishConsent();
+      } catch (error) {
+        setText("tone-sharing-pack-status", tr("toneSharing.cancelled", { publish: publish ? tr("common.publish") : tr("common.save"), message: (error as Error).message }));
+        return;
+      }
+    }
+
+    setText("tone-sharing-pack-status", editingPackId ? tr("common.saving") : tr("toneSharing.creatingPack"));
+
     const itemIds = folderPack
       ? await resolveFolderPackItemIds((message) => setText("tone-sharing-pack-status", message))
       : checkedItemIds;
@@ -323,9 +349,7 @@ export async function savePack(publish: boolean): Promise<void> {
   } catch (error) {
     setText("tone-sharing-pack-status", tr("common.failed", { action: publish ? tr("common.publish") : tr("common.save"), message: (error as Error).message }));
   } finally {
-    if (busy) {
-      setPublishPackBusy(false, tr("toneSharing.publishingPack"));
-    }
+    setPublishPackBusy(false, tr("toneSharing.publishingPack"));
   }
 }
 

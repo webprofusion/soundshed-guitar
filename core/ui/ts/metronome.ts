@@ -13,6 +13,7 @@ import { uiState } from "./state.js";
 import { setMetronome } from "./bridge.js";
 import { isCompact } from "./compactMode.js";
 import { GenericKnob, enhanceRangeInput } from "./controls.js";
+import { topOpenModal } from "./modalEscape.js";
 import { isWheelAdjustEnabled } from "./wheelAdjust.js";
 import type { EnvironmentState, MetronomeState, MetronomeSubdivisionOption } from "./types.js";
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
@@ -683,7 +684,8 @@ export function initializeMetronome(): void {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && metronomeState.isOpen) {
+    if (event.key === "Escape" && !event.defaultPrevented && metronomeState.isOpen && topOpenModal()?.id === "metronome-modal") {
+      event.preventDefault();
       closeMetronome();
     }
     // Space taps the tempo only while the metronome is open. Elsewhere it belongs to the page

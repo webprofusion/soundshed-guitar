@@ -458,7 +458,7 @@ export function initializeControlBarTabs(): void {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !compactControlsOpen || !isCompact()) {
+    if (event.key !== "Escape" || event.defaultPrevented || topOpenModal() || !compactControlsOpen || !isCompact()) {
       return;
     }
     setCompactControlsOpen(false);

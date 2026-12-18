@@ -8853,7 +8853,7 @@ pub fn write_namz_archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
 /// compact 44-byte-header WAV suitable for Tone2Vec audio similarity upload.
 fn trim_wav_snippet(raw: &[u8], start_sec: f64, end_sec: f64) -> Result<Vec<u8>, String> {
     if raw.len() < 44 || &raw[0..4] != b"RIFF" || &raw[8..12] != b"WAVE" {
-        return Err("Only uncompressed WAV files are supported for audio clip search".to_string());
+        return Err(tr("tone3000.audioClipOnlyWav").to_string());
     }
 
     let mut pos = 12usize;
@@ -8886,18 +8886,19 @@ fn trim_wav_snippet(raw: &[u8], start_sec: f64, end_sec: f64) -> Result<Vec<u8>,
     }
 
     let Some(data) = data_slice else {
-        return Err("WAV file has no audio data chunk".to_string());
+        return Err(tr("tone3000.audioClipWavNoData").to_string());
     };
 
     if channels == 0 || sample_rate == 0 {
-        return Err("WAV file has invalid format header".to_string());
+        return Err(tr("tone3000.audioClipWavInvalidHeader").to_string());
     }
 
     let bytes_per_sample = (bits_per_sample as usize) / 8;
 
     if bytes_per_sample == 0 || !matches!((audio_fmt, bits_per_sample), (1, 8 | 16 | 24 | 32) | (3, 32)) {
-        return Err(format!(
-            "Unsupported WAV encoding (format {audio_fmt}, {bits_per_sample}-bit)"
+        return Err(tr_args(
+            "tone3000.audioClipWavUnsupported",
+            &[("format", &audio_fmt), ("bits", &bits_per_sample)],
         ));
     }
 
@@ -8905,7 +8906,7 @@ fn trim_wav_snippet(raw: &[u8], start_sec: f64, end_sec: f64) -> Result<Vec<u8>,
     let total_frames = data.len() / frame_bytes;
 
     if total_frames == 0 {
-        return Err("WAV file contains no audio frames".to_string());
+        return Err(tr("tone3000.audioClipWavNoFrames").to_string());
     }
 
     let start_clamped = if start_sec.is_finite() { start_sec.max(0.0) } else { 0.0 };
@@ -8919,7 +8920,7 @@ fn trim_wav_snippet(raw: &[u8], start_sec: f64, end_sec: f64) -> Result<Vec<u8>,
     let slice_frames = end_frame.saturating_sub(start_frame);
 
     if (slice_frames as f64) < (sample_rate as f64) * 2.0 {
-        return Err("Audio clip must be at least 2 seconds long".to_string());
+        return Err(tr("tone3000.audioClipMinDuration").to_string());
     }
 
     let mut mono_pcm = Vec::with_capacity(slice_frames * 2);

@@ -140,8 +140,10 @@ export function bindBrowseActions(): void {
       const itemTitle = card.dataset.title ?? "";
       const restoreBusy = setActionButtonBusy(button, tr("toneSharing.previewing"));
       try {
-        await previewPreset(id, itemTitle);
-        setUploadStatus(tr("toneSharing.presetPreviewAppliedNotInstalled"));
+        const applied = await previewPreset(id, itemTitle);
+        if (applied) {
+          setUploadStatus(tr("toneSharing.presetPreviewAppliedNotInstalled"));
+        }
       } catch (error) {
         setUploadStatus(tr("toneSharing.previewFailed", { message: (error as Error).message }));
       } finally {

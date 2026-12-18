@@ -13,6 +13,7 @@ import { getNodeDisplayName } from "./signalPath/nodeLabels.js";
 import { getActivePresetForRender, uiState } from "./state.js";
 import type { AutomationSlot, AutomationRegistryEntry } from "./types.js";
 import { buildTargetOptions, deriveLabel } from "./automationTargets.js";
+import { topOpenModal } from "./modalEscape.js";
 import { getXMarkSvg } from "./iconAssets.js";
 import {
   MIDI_MODE_OPTIONS,
@@ -191,7 +192,8 @@ function wireModal(): void {
   }
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && modal?.style.display === "flex") {
+    if (event.key === "Escape" && !event.defaultPrevented && modal?.style.display === "flex" && topOpenModal()?.id === "midi-modal") {
+      event.preventDefault();
       closeMidiModal();
     }
   });
@@ -749,6 +751,7 @@ document.addEventListener("keydown", (event: KeyboardEvent) => {
   if (isMidiPanelOpen && pendingKeyLearnSlotId) {
     postMessage({ type: "automationKey", key: event.key, repeat: event.repeat });
     event.preventDefault();
+    event.stopPropagation();
     return;
   }
 

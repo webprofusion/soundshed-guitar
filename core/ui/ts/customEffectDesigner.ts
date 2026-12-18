@@ -380,30 +380,38 @@ function setBusy(busy: boolean, statusMessage = ""): void {
   renderDesigner();
 }
 
+let designerOpenToken = 0;
+
 function closeDesigner(): void {
+  designerOpenToken++;
   if (!modal) {
     return;
   }
   modal.style.display = "none";
 }
 
-async function createSessionForNode(node: GraphNode): Promise<void> {
+async function createSessionForNode(node: GraphNode, token: number): Promise<void> {
   const response = await designerApiFetch<DesignerSessionResponse>("/module-sessions", {
     method: "POST",
     body: JSON.stringify({
       nodeContext: buildNodeContext(node),
     }),
   });
-  state.response = response;
   sessionCacheByNodeId.set(node.id, {
     contextKey: buildNodeContextKey(node),
     response,
   });
+  if (token !== designerOpenToken || state.node !== node) {
+    return;
+  }
+  state.response = response;
 }
 
-async function submitPrompt(content: string, options: { clearInput?: boolean } = {}): Promise<DesignerSessionResponse | null> {
+async function submitPrompt(content: string, options: { clearInput?: boolean; token?: number } = {}): Promise<DesignerSessionResponse | null> {
   const sessionId = state.response?.session.id ?? "";
-  if (!content || !sessionId) {
+  const activeNode = state.node;
+  const token = options.token ?? designerOpenToken;
+  if (!content || !sessionId || !activeNode) {
     if (!content) {
       showNotification(tr("customEffects.customEffectDesigner"), tr("customEffects.enterAPromptFirst"));
     }
@@ -414,13 +422,14 @@ async function submitPrompt(content: string, options: { clearInput?: boolean } =
     method: "POST",
     body: JSON.stringify({ content }),
   });
-  state.response = response;
-  if (state.node) {
-    sessionCacheByNodeId.set(state.node.id, {
-      contextKey: buildNodeContextKey(state.node),
-      response,
-    });
+  sessionCacheByNodeId.set(activeNode.id, {
+    contextKey: buildNodeContextKey(activeNode),
+    response,
+  });
+  if (token !== designerOpenToken || state.node !== activeNode) {
+    return null;
   }
+  state.response = response;
   if (options.clearInput !== false && inputElement) {
     inputElement.value = "";
   }
@@ -429,21 +438,28 @@ async function submitPrompt(content: string, options: { clearInput?: boolean } =
 
 async function sendPrompt(): Promise<void> {
   const content = getPendingPrompt();
+  const token = designerOpenToken;
 
   try {
     setBusy(true, tr("customEffects.updatingDesign"));
-    await submitPrompt(content);
+    await submitPrompt(content, { token });
   } catch (error) {
-    showNotification(tr("customEffects.customEffectDesigner"), describeError(error));
+    if (token === designerOpenToken) {
+      showNotification(tr("customEffects.customEffectDesigner"), describeError(error));
+    }
   } finally {
-    setBusy(false);
-    inputElement?.focus();
+    if (token === designerOpenToken) {
+      setBusy(false);
+      inputElement?.focus();
+    }
   }
 }
 
 async function generateRevision(): Promise<void> {
   const sessionId = state.response?.session.id ?? "";
-  if (!sessionId) {
+  const activeNode = state.node;
+  const token = designerOpenToken;
+  if (!sessionId || !activeNode) {
     showNotification(tr("customEffects.customEffectDesigner"), tr("customEffects.openADesignerSessionFirst"));
     return;
   }
@@ -452,7 +468,10 @@ async function generateRevision(): Promise<void> {
     const pendingPrompt = getPendingPrompt();
     setBusy(true, pendingPrompt ? tr("customEffects.designingAndGenerating") : tr("customEffects.generatingModule"));
     if (pendingPrompt) {
-      await submitPrompt(pendingPrompt);
+      const updated = await submitPrompt(pendingPrompt, { token });
+      if (!updated || token !== designerOpenToken) {
+        return;
+      }
     }
 
     const plan = state.response?.session.currentPlan ?? null;
@@ -469,17 +488,22 @@ async function generateRevision(): Promise<void> {
       method: "POST",
       body: JSON.stringify({}),
     });
-    state.response = response;
-    if (state.node) {
-      sessionCacheByNodeId.set(state.node.id, {
-        contextKey: buildNodeContextKey(state.node),
-        response,
-      });
+    sessionCacheByNodeId.set(activeNode.id, {
+      contextKey: buildNodeContextKey(activeNode),
+      response,
+    });
+    if (token !== designerOpenToken || state.node !== activeNode) {
+      return;
     }
+    state.response = response;
   } catch (error) {
-    showNotification(tr("customEffects.customEffectDesigner"), describeError(error));
+    if (token === designerOpenToken) {
+      showNotification(tr("customEffects.customEffectDesigner"), describeError(error));
+    }
   } finally {
-    setBusy(false);
+    if (token === designerOpenToken) {
+      setBusy(false);
+    }
   }
 }
 
@@ -604,6 +628,7 @@ export async function openCustomEffectDesigner(node: GraphNode): Promise<void> {
     return;
   }
 
+  const token = ++designerOpenToken;
   state.node = node;
   modal.style.display = "flex";
 
@@ -611,6 +636,7 @@ export async function openCustomEffectDesigner(node: GraphNode): Promise<void> {
   const contextKey = buildNodeContextKey(node);
   if (cached && cached.contextKey === contextKey) {
     state.response = cached.response;
+    state.busy = false;
     state.statusMessage = "";
     renderDesigner();
     inputElement?.focus();
@@ -623,12 +649,16 @@ export async function openCustomEffectDesigner(node: GraphNode): Promise<void> {
   try {
     state.response = null;
     setBusy(true, tr("customEffects.openingDesigner"));
-    await createSessionForNode(node);
+    await createSessionForNode(node, token);
   } catch (error) {
-    showNotification(tr("customEffects.customEffectDesigner"), describeError(error));
+    if (token === designerOpenToken) {
+      showNotification(tr("customEffects.customEffectDesigner"), describeError(error));
+    }
   } finally {
-    setBusy(false);
-    inputElement?.focus();
+    if (token === designerOpenToken) {
+      setBusy(false);
+      inputElement?.focus();
+    }
   }
 }
 

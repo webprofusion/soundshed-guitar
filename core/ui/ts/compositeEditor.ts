@@ -402,8 +402,16 @@ export function renderActiveCompositeEditor(): void {
   if (editAuthor && document.activeElement !== editAuthor) editAuthor.value = (preset as { author?: string }).author || "";
   if (editTags && document.activeElement !== editTags) editTags.value = (preset.tags ?? []).join(", ");
 
-  renderExposedParams(preset);
-  renderExposedResources(preset);
+  const focusedInParams = Boolean(exposedParamsEl && document.activeElement && exposedParamsEl.contains(document.activeElement));
+  const paramRowCount = exposedParamsEl?.querySelectorAll(".exposed-param-row").length ?? -1;
+  if (!focusedInParams || paramRowCount !== preset.composite.exposedParams.length) {
+    renderExposedParams(preset);
+  }
+  const focusedInResources = Boolean(exposedResourcesEl && document.activeElement && exposedResourcesEl.contains(document.activeElement));
+  const resRowCount = exposedResourcesEl?.querySelectorAll(".exposed-param-row").length ?? -1;
+  if (!focusedInResources || resRowCount !== (preset.composite.exposedResources?.length ?? 0)) {
+    renderExposedResources(preset);
+  }
 }
 
 function saveActiveComposite(saveAsNew: boolean): void {
@@ -511,12 +519,12 @@ function renderExposedParams(preset: Preset): void {
     const unitInput = row.querySelector<HTMLInputElement>(".ep-unit");
     const curveSelect = row.querySelector<HTMLSelectElement>(".ep-curve");
 
-    paramIdInput?.addEventListener("input", () => { ep.paramId = paramIdInput.value.trim(); pushActiveCompositeSpec(preset); });
-    displayInput?.addEventListener("input", () => { ep.displayName = displayInput.value.trim(); pushActiveCompositeSpec(preset); });
-    minInput?.addEventListener("input", () => { ep.minValue = parseFiniteOr(minInput.value, 0); pushActiveCompositeSpec(preset); });
-    maxInput?.addEventListener("input", () => { ep.maxValue = parseFiniteOr(maxInput.value, 1); pushActiveCompositeSpec(preset); });
-    defaultInput?.addEventListener("input", () => { ep.defaultValue = parseFiniteOr(defaultInput.value, 0); pushActiveCompositeSpec(preset); });
-    unitInput?.addEventListener("input", () => { ep.unit = unitInput.value.trim(); pushActiveCompositeSpec(preset); });
+    paramIdInput?.addEventListener("change", () => { ep.paramId = paramIdInput.value.trim(); pushActiveCompositeSpec(preset); });
+    displayInput?.addEventListener("change", () => { ep.displayName = displayInput.value.trim(); pushActiveCompositeSpec(preset); });
+    minInput?.addEventListener("change", () => { ep.minValue = parseFiniteOr(minInput.value, 0); pushActiveCompositeSpec(preset); });
+    maxInput?.addEventListener("change", () => { ep.maxValue = parseFiniteOr(maxInput.value, 1); pushActiveCompositeSpec(preset); });
+    defaultInput?.addEventListener("change", () => { ep.defaultValue = parseFiniteOr(defaultInput.value, 0); pushActiveCompositeSpec(preset); });
+    unitInput?.addEventListener("change", () => { ep.unit = unitInput.value.trim(); pushActiveCompositeSpec(preset); });
     curveSelect?.addEventListener("change", () => {
       ep.curve = (curveSelect.value as ExposedParameter["curve"]) || "linear";
       pushActiveCompositeSpec(preset);
@@ -681,10 +689,10 @@ function renderExposedResources(preset: Preset): void {
     const slotInput = row.querySelector<HTMLInputElement>(".er-slot");
     const browseInput = row.querySelector<HTMLInputElement>(".er-browse");
 
-    idInput?.addEventListener("input", () => { er.resourceId = idInput.value.trim(); pushActiveCompositeSpec(preset); });
-    displayInput?.addEventListener("input", () => { er.displayName = displayInput.value.trim(); pushActiveCompositeSpec(preset); });
-    typeInput?.addEventListener("input", () => { er.resourceType = typeInput.value.trim(); pushActiveCompositeSpec(preset); });
-    slotInput?.addEventListener("input", () => { er.resourceIndex = Math.max(0, parseInt(slotInput.value, 10) || 0); pushActiveCompositeSpec(preset); });
+    idInput?.addEventListener("change", () => { er.resourceId = idInput.value.trim(); pushActiveCompositeSpec(preset); });
+    displayInput?.addEventListener("change", () => { er.displayName = displayInput.value.trim(); pushActiveCompositeSpec(preset); });
+    typeInput?.addEventListener("change", () => { er.resourceType = typeInput.value.trim(); pushActiveCompositeSpec(preset); });
+    slotInput?.addEventListener("change", () => { er.resourceIndex = Math.max(0, parseInt(slotInput.value, 10) || 0); pushActiveCompositeSpec(preset); });
     browseInput?.addEventListener("change", () => { er.allowBrowseFile = browseInput.checked; pushActiveCompositeSpec(preset); });
     nodeSelect?.addEventListener("change", () => {
       er.nodeId = nodeSelect.value;

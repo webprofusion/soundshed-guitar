@@ -292,8 +292,10 @@ async function publishActivePreset(): Promise<void> {
       : (live ? tr("toneSharing.presetPublished") : tr("toneSharing.presetSubmittedForReviewIt"));
 
     if (addToNewPack) {
+      await Promise.all([loadBrowse({ force: true }), loadMine()]);
       await openPackModal(undefined, item.id);
       setUploadStatus(`${outcome}${shareNote}`);
+      return;
     } else if (assignPackId) {
       try {
         await addItemToExistingPack(assignPackId, item.id);

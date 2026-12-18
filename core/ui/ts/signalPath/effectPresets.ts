@@ -8,6 +8,7 @@ import { postMessage } from "../bridge.js";
 import { escapeHtml } from "../utils.js";
 import { showNotification } from "../notifications.js";
 import { isDialogOpen, showConfirm } from "../dialogs.js";
+import { getUiZoom } from "../pointerDrag.js";
 import { EffectTypeRegistry, getNodeEffectInfo } from "../presetV2.js";
 import {
   nodeParamsPanelElement,
@@ -173,12 +174,15 @@ export function openEffectPresetsFlyout(initialAnchor: HTMLElement, nodeId: stri
       return;
     }
     const rect = anchor.getBoundingClientRect();
+    const zoom = getUiZoom();
     const margin = 8;
-    let left = rect.right - popover.offsetWidth;
-    left = Math.max(margin, Math.min(left, window.innerWidth - popover.offsetWidth - margin));
-    let top = rect.bottom + 6;
-    if (top + popover.offsetHeight > window.innerHeight - margin) {
-      top = Math.max(margin, rect.top - popover.offsetHeight - 6);
+    const vw = window.innerWidth / zoom;
+    const vh = window.innerHeight / zoom;
+    let left = rect.right / zoom - popover.offsetWidth;
+    left = Math.max(margin, Math.min(left, vw - popover.offsetWidth - margin));
+    let top = rect.bottom / zoom + 6;
+    if (top + popover.offsetHeight > vh - margin) {
+      top = Math.max(margin, rect.top / zoom - popover.offsetHeight - 6);
     }
     popover.style.left = `${Math.round(left)}px`;
     popover.style.top = `${Math.round(top)}px`;

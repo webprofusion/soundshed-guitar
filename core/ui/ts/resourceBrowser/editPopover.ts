@@ -72,7 +72,11 @@ export class ResourceEditPopover {
       if (event.target === this.popover) this.close();
     });
     this.popover.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") this.close();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.close();
+      }
     });
     return true;
   }

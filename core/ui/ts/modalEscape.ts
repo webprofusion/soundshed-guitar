@@ -21,7 +21,6 @@ const SELF_HANDLED = new Set([
   "tuner-modal",
   "metronome-modal",
   "midi-modal",
-  "resource-browser-modal",
   "update-modal",
   "layout-designer-modal",
   "user-input-calibration-modal",

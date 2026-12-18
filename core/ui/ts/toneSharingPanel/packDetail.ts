@@ -38,8 +38,9 @@ export async function renderPackDetail(details: ToneSharingPackDetails): Promise
         imageUrl = await resolvePackThumbnailUrl(pack);
       } catch { }
     }
+    const safeImageUrl = imageUrl.replace(/[\\"]/g, "\\$&");
     heroEl.style.backgroundImage = imageUrl
-      ? tr("toneSharing.linearGradient180degRgba5", { imageUrl })
+      ? `linear-gradient(180deg, rgba(5,6,12,0.08) 0%, rgba(5,6,12,0.65) 55%, rgba(5,6,12,0.97) 100%), url("${safeImageUrl}")`
       : "";
   }
 

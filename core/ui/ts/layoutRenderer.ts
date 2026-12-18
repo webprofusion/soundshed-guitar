@@ -627,7 +627,7 @@ function renderControls(
             ${customKnobAttr}
             style="${escapeHtml(knobBg)}"
           >
-            ${shadow}${imageKnobParts ? imageKnobParts.children : useCustomKnobImage ? `<div class="custom-knob-face" style="background-image: url('${escapeHtml(knobImageUrl)}');"></div>` : ""}
+            ${shadow}${imageKnobParts ? imageKnobParts.children : useCustomKnobImage ? `<div class="custom-knob-face" style="background-image: ${escapeHtml(layoutImageCssUrl(knobImageUrl))};"></div>` : ""}
             <div class="knob-indicator"></div>
           </div>
         `;
@@ -638,7 +638,7 @@ function renderControls(
       }
 
       if (!isResourceControl && showValue) {
-        controlHtml += `<span class="node-param-value" style="font-size: ${valueSize}px; color: ${escapeHtml(valueColor)}; margin-top: 2px;${escapeHtml(fontStyle)}">${displayValue}</span>`;
+        controlHtml += `<span class="node-param-value" style="font-size: ${valueSize}px; color: ${escapeHtml(valueColor)}; margin-top: 2px;${escapeHtml(fontStyle)}">${escapeHtml(displayValue)}</span>`;
       }
 
       // A resource slot given a width fills it (custom-layouts.css), its name ending in an ellipsis.

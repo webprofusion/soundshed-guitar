@@ -23,6 +23,7 @@
 
 import { armMidiLearn, cancelMidiLearn, getArmedMidiLearnSlotId, getMaxPresetSlots, onMidiLearnChange, presetDisplayName } from "./automationPanel.js";
 import type { MidiLearnCapture } from "./automationPanel.js";
+import { getUiZoom } from "./pointerDrag.js";
 import { postMessage } from "./bridge.js";
 import {
   buildMidiLearnMenuItems,
@@ -145,6 +146,7 @@ function openMenu(target: MidiLearnTarget, x: number, y: number): void {
 
   const menu = document.createElement("div");
   menu.className = "midi-learn-menu";
+  menu.dataset.controlBarPopover = "true";
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", tr("midi.midiLearn"));
   menu.innerHTML = `
@@ -168,9 +170,13 @@ function openMenu(target: MidiLearnTarget, x: number, y: number): void {
 
   // Measured in place, then pulled back inside the window if it would overhang.
   document.body.appendChild(menu);
-  const { width, height } = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(VIEWPORT_MARGIN_PX, Math.min(x, window.innerWidth - width - VIEWPORT_MARGIN_PX))}px`;
-  menu.style.top = `${Math.max(VIEWPORT_MARGIN_PX, Math.min(y, window.innerHeight - height - VIEWPORT_MARGIN_PX))}px`;
+  const zoom = getUiZoom();
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  const vw = window.innerWidth / zoom;
+  const vh = window.innerHeight / zoom;
+  menu.style.left = `${Math.max(VIEWPORT_MARGIN_PX, Math.min(x / zoom, vw - width - VIEWPORT_MARGIN_PX))}px`;
+  menu.style.top = `${Math.max(VIEWPORT_MARGIN_PX, Math.min(y / zoom, vh - height - VIEWPORT_MARGIN_PX))}px`;
   menuElement = menu;
   menu.querySelector<HTMLButtonElement>(".midi-learn-menu-item:not(:disabled)")?.focus();
 }

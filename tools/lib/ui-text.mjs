@@ -36,6 +36,8 @@ export function isPhrase(text) {
   if (/\w=(?:["']|$)/.test(t)) return false;
   if (!/[A-Za-z]{2}/.test(t) || !/\s/.test(t)) return false;
   if (/[{}]|;(?! [A-Za-z\u00d7\u2014"“])|=>|::|\\|^\S+\/\S+$|^[a-z-]+: /.test(t.replace(/\uE000/g, ''))) return false;
+  // CSS function values (e.g. linear-gradient(...), translateX(...) rotate(...)) are never prose.
+  if (/^(?:(?:repeating-)?(?:linear|radial|conic)-gradient|translate[XYZ3d]*|rotate[XYZ3d]*|scale[XYZ3d]*|skew[XY]?|matrix(?:3d)?|calc|url|var|rgba?|hsla?)\s*\(/i.test(t)) return false;
   return /^[\uE000\s"“‘(+\-−–•·\d%]*[A-Z]/.test(t) || (/\uE000/.test(t) && /[a-z]{2,}/.test(t) && !/[=<>_]/.test(t) && !/^[a-z]+\([^)]*\)$/.test(t) && !/^[\uE000\s.,%a-z-]{0,12}$/.test(t.replace(/\b(of|and|in|at|is|on|to)\b/g, 'AAAAAAAAAAAAA')));
 }
 
@@ -179,6 +181,8 @@ export function findTsText(file, source) {
       const op = p.operatorToken.kind;
       if (op !== K.EqualsToken && op !== K.PlusEqualsToken) return null;
       const name = ts.isPropertyAccessExpression(p.left) ? p.left.name.text : exprText(p.left);
+      if (name === 'className' || name === 'cssText') return null;
+      if (ts.isPropertyAccessExpression(p.left) && ts.isPropertyAccessExpression(p.left.expression) && p.left.expression.name.text === 'style') return null;
       return { shown: TS_SHOWN_PROPERTY.test(name), name };
     }
     if (ts.isCallExpression(p) || ts.isNewExpression(p)) {

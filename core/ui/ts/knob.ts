@@ -14,7 +14,6 @@ import { filmstripBackground, filmstripFrame, filmstripFrameCount, knobFaceAngle
 import { effectiveTaper, taperPositionToValue, valueToTaperPosition, type ParamTaper } from "./paramTaper.js";
 import { clampValue, countStepDecimals, deriveRangeStep } from "./utils.js";
 import { isWheelAdjustEnabled } from "./wheelAdjust.js";
-import { tr } from "./i18n.js";
 
 /** A wheel notch on a tapered knob moves this share of its travel: 100 notches end to end. */
 const TAPER_WHEEL_NOTCH = 0.01;
@@ -419,7 +418,7 @@ export class GenericKnob {
     this.knobElement.style.setProperty("--knob-pct", pct.toString());
     const indicator = this.knobElement.querySelector(".knob-indicator") as HTMLElement | null;
     if (indicator) {
-      indicator.style.transform = tr("app.translatex50RotateDeg", { rotation });
+      indicator.style.transform = `translateX(-50%) rotate(${rotation}deg)`;
     }
     const customFace = this.knobElement.querySelector(".custom-knob-face") as HTMLElement | null;
     if (customFace) {

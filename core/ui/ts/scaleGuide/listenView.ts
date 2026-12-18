@@ -10,7 +10,7 @@ import { chordWheelMarkup, updateChordWheel } from "./chordWheel.js";
 import type { ChordMatch, EarRule } from "./listen.js";
 import { noteMarkersSvg, type NeckOptions } from "./neck.js";
 import type { ScaleGuideLabels, ScaleGuideView } from "./types.js";
-import { tr, trHtml } from "../i18n.js";
+import { trHtml } from "../i18n.js";
 
 const SHARP_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const FLAT_NAMES = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
@@ -57,7 +57,7 @@ export function showNotes(neck: HTMLElement, view: ScaleGuideView, options: Neck
 
 export function setReadout(readout: HTMLElement, html: string, state: "idle" | "in" | "out" | "clean"): void {
   readout.hidden = false;
-  readout.className = tr("scaleGuide.sgLiveSgLive", { value: state });
+  readout.className = `sg-live sg-live-${state}`;
   readout.innerHTML = html;
 }
 

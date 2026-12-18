@@ -246,7 +246,10 @@ function openWithItemData(
     ensurePresetActiveForAudition: async (sceneId) => {
       let startedPreview = false;
       if (previewState.itemId !== itemId) {
-        await previewPreset(itemId, title);
+        const applied = await previewPreset(itemId, title);
+        if (!applied) {
+          return false;
+        }
         startedPreview = true;
         const previewBtn = document.querySelector<HTMLButtonElement>('#preset-details-footer-actions [data-details-action="preview"]');
         syncDetailsPreviewButton(previewBtn, true);
@@ -255,6 +258,7 @@ function openWithItemData(
       if (sceneId && (startedPreview || sceneId !== uiState.activePresetSceneId)) {
         selectScene(sceneId);
       }
+      return true;
     },
     headerActions: [
       {
@@ -299,7 +303,11 @@ function openWithItemData(
           button.disabled = true;
           button.textContent = tr("common.previewing2");
           try {
-            await previewPreset(itemId, title);
+            const applied = await previewPreset(itemId, title);
+            if (!applied) {
+              syncDetailsPreviewButton(button, previewState.itemId === itemId);
+              return;
+            }
             const selectedSceneId = getActiveDetailsSceneId();
             if (selectedSceneId) {
               selectScene(selectedSceneId);

@@ -18,7 +18,8 @@ import { openBlendEditorWithDefinition } from "../../signalPathBlend.js";
 import {
   dispatchResourceItemDragStart, dispatchResourceItemQuickLoad, type ResourceItemDragPayload, type ResourceStepSource,
 } from "../../signalPath/resourceItemDragEvents.js";
-import { uiState } from "../../state.js";
+import { showConfirm } from "../../dialogs.js";
+import { setPresetDirty, uiState } from "../../state.js";
 import { canLookUpOnTone3000, lookUpOnTone3000 } from "../../tone3000ContentHash.js";
 import { tone3000ToneFromResource } from "../../tone3000Shared.js";
 import { requestTonesTab } from "../../tonesPanelLink.js";
@@ -91,8 +92,15 @@ export function detailsForRow(row: ResourceRow, allOpen: boolean, activeTab: Det
 
 function handleUseAction(action: string, kind: string, id: string): void {
   if (kind === "preset" && id) {
-    postMessage({ type: "loadPreset", presetId: id });
-    if (action === "edit") switchMainPanel("visualizer");
+    void (async () => {
+      if (uiState.presetDirty && uiState.activePresetId && uiState.activePresetId !== id) {
+        const discard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
+        if (!discard) return;
+        setPresetDirty(false);
+      }
+      postMessage({ type: "loadPreset", presetId: id });
+      if (action === "edit") switchMainPanel("visualizer");
+    })();
     return;
   }
   if (kind === "composite" && id) {

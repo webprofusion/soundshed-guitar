@@ -88,7 +88,7 @@ export type PresetDetailsView = {
    * Called before starting demo audio playback from the details modal so the
    * engine auditions the viewed preset (and selected scene, when applicable).
    */
-  ensurePresetActiveForAudition?: (sceneId: string | null) => Promise<void>;
+  ensurePresetActiveForAudition?: (sceneId: string | null) => Promise<boolean | void>;
   /**
    * Called when the user selects a scene tab in the details modal so an active
    * preview or loaded preset switches to that scene immediately.
@@ -422,7 +422,7 @@ const REPEAT_ICON_SVG = uiIcon("ui-repeat");
 function renderCompactDemoAudio(
   container: HTMLElement,
   requestVersion: number,
-  ensurePresetActive?: (sceneId: string | null) => Promise<void>,
+  ensurePresetActive?: (sceneId: string | null) => Promise<boolean | void>,
 ): void {
   if (!hasDemoAudioSources()) {
     container.innerHTML = "";
@@ -458,7 +458,10 @@ function renderCompactDemoAudio(
     playBtn.innerHTML = `<span class="tone-sharing-btn-busy-spinner" aria-hidden="true"></span>`;
     try {
       if (ensurePresetActive) {
-        await ensurePresetActive(sceneId);
+        const ready = await ensurePresetActive(sceneId);
+        if (ready === false) {
+          return;
+        }
       }
       if (requestVersion !== activeRequestVersion) {
         return;
@@ -525,7 +528,7 @@ function renderFooterActions(
   requestVersion: number,
   options: {
     leftText?: string;
-    ensurePresetActiveForAudition?: (sceneId: string | null) => Promise<void>;
+    ensurePresetActiveForAudition?: (sceneId: string | null) => Promise<boolean | void>;
   } = {},
 ): void {
   const leftEl = byId("preset-details-footer-left");

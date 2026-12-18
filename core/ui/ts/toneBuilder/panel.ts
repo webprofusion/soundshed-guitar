@@ -404,7 +404,12 @@ async function useMatch(action: string, target: HTMLElement): Promise<void> {
   target.textContent = action === "preview-match" ? tr("common.previewing2") : tr("common.installing");
   try {
     if (action === "preview-match") {
-      await previewPreset(id, target.dataset.title ?? "");
+      const applied = await previewPreset(id, target.dataset.title ?? "");
+      if (!applied) {
+        (target as HTMLButtonElement).disabled = false;
+        target.textContent = label;
+        return;
+      }
       target.textContent = tr("common.previewing");
     } else {
       await downloadAsset(kind, id);
