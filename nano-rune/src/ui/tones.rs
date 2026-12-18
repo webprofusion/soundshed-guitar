@@ -3309,6 +3309,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         if is_expanded {
             let rname_init = r.name.clone();
             let rtags_init = r.tags.join(", ");
+            let rcat_init = r.category.clone();
             let mut details = col()
                 .w_full()
                 .px(12.0)
@@ -3426,6 +3427,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         s.tones_lib_editing_id = Some(rkey_edit.clone());
                         s.tones_lib_edit_name = crate::text_field::TextEdit::new(&rname_init);
                         s.tones_lib_edit_tags = crate::text_field::TextEdit::new(&rtags_init);
+                        s.tones_lib_edit_category = crate::text_field::TextEdit::new(&rcat_init);
                     },
                 ));
                 details = details.child(tags_r);
