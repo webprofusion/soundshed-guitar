@@ -217,9 +217,31 @@ void Shell::StartScaleGuideDraft(sg::UserProgression draft)
         mScaleGuideDraftName = box;
         mScaleGuideDraftNameField = el::share(std::move(element));
         mScaleGuideDraftName->on_text = [this](std::string_view text) {
+            // At most 40 characters, as the web UI's maxlength: cut between characters, never
+            // inside one, and the box shows what is kept.
+            constexpr std::size_t kMaxCharacters = 40;
+            std::size_t end = 0;
+
+            for (std::size_t count = 0; end < text.size() && count < kMaxCharacters; ++count)
+            {
+                ++end;
+
+                while (end < text.size() && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
+                {
+                    ++end;
+                }
+            }
+
+            const std::string kept(text.substr(0, end));
+
+            if (end < text.size() && mScaleGuideDraftName)
+            {
+                mScaleGuideDraftName->set_text(kept);
+            }
+
             if (mScaleGuideDraft)
             {
-                mScaleGuideDraft->name = std::string(text).substr(0, 40);
+                mScaleGuideDraft->name = kept;
             }
         };
     }
