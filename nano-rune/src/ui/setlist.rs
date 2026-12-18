@@ -765,15 +765,26 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                         if bid_pad_drop.is_empty() || drag.bank_id != bid_pad_drop || drag.from_index == idx {
                             return;
                         }
-                        s.proto.move_setlist_slot(&bid_pad_drop, drag.from_index, idx);
-                        if let Some(bank) = s.client.ext.setlists.banks.iter_mut().find(|b| b.id == bid_pad_drop) {
-                            let need = drag.from_index.max(idx) + 1;
-                            if bank.slots.len() < need {
-                                bank.slots.resize(need, String::new());
+                        // Onto a pad with a preset the bank's order changes; onto an empty one (the
+                        // engine moves only within the slots it has) the preset goes there and the
+                        // pad it left is emptied, as the web UI's planPadMove.
+                        let Some(bank) = s.client.ext.setlists.banks.iter_mut().find(|b| b.id == bid_pad_drop) else {
+                            return;
+                        };
+                        if bank.slots.get(idx).is_some_and(|p| !p.trim().is_empty()) {
+                            s.proto.move_setlist_slot(&bid_pad_drop, drag.from_index, idx);
+                            let item = bank.slots.remove(drag.from_index.min(bank.slots.len() - 1));
+                            bank.slots.insert(idx.min(bank.slots.len()), item);
+                        } else {
+                            s.proto.send("setSetlistSlot", json!({ "setlistId": bid_pad_drop, "index": idx, "presetId": drag.preset_id }));
+                            s.proto.send("setSetlistSlot", json!({ "setlistId": bid_pad_drop, "index": drag.from_index, "presetId": "" }));
+                            if bank.slots.len() <= idx {
+                                bank.slots.resize(idx + 1, String::new());
                             }
-                            let item = bank.slots.remove(drag.from_index);
-                            let dest = idx.min(bank.slots.len());
-                            bank.slots.insert(dest, item);
+                            bank.slots[idx] = drag.preset_id.clone();
+                            if let Some(from) = bank.slots.get_mut(drag.from_index) {
+                                from.clear();
+                            }
                         }
                         s.client.set_toast(tr_args("setlist.movedToPad", &[("name", &drag.name), ("idx", &(idx + 1))]));
                     });
