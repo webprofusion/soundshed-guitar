@@ -892,7 +892,13 @@ void Shell::OpenToneAccount(el::rect)
 
             status->Set(Tr("common.signingIn"));
             mSession.View().refresh();
-            mSession.Tones().VerifyCode(address, entered, [this, status](const tones::Response& r) {
+            mSession.Tones().VerifyCode(address, entered, [this, alive = std::weak_ptr<bool>(mAlive),
+                                                           status](const tones::Response& r) {
+                if (!alive.lock())
+                {
+                    return;
+                }
+
                 if (!r.ok)
                 {
                     status->Set(Tr("toneSharing.signInFailed", {{"message", r.error}}));
@@ -901,6 +907,7 @@ void Shell::OpenToneAccount(el::rect)
                 }
 
                 CloseOverlay();
+                LoadTones(false); // My Content's lists, now there is someone to list them for
                 Mark(kPage);
             });
         };
@@ -968,6 +975,7 @@ void Shell::OpenToneAccount(el::rect)
                 OpenConfirm(Tr("library.signOutOfToneSharing"), Tr("library.thisSignsSoundshedGuitarOut"),
                             Tr("common.signOut2"), [this] {
                                 mSession.Tones().SignOut();
+                                LoadTones(false); // My Content empties
                                 Mark(kPage);
                             });
             },
