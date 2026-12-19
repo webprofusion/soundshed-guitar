@@ -2093,11 +2093,11 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
             0.707,
         ),
     ];
-    let card_w = s.fit_w(900.0);
+    let card_w = s.fit_w(920.0);
     let narrow = s.is_narrow();
-    let mut bands_row = row().w_full().justify_around().gap(10.0);
+    let mut bands_row = row().w_full().justify_around().gap(8.0);
 
-    if card_w < 900.0 {
+    if card_w < 860.0 {
         bands_row = bands_row.flex_wrap();
     }
 
@@ -2113,7 +2113,8 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
             tr_args("app.hz", &[("freqHz", &format!("{:.0}", band.freq_hz))])
         };
         let knobs = row()
-            .gap(14.0)
+            .gap(8.0)
+            .justify_center()
             .child(rotary_knob_editable(
                 s,
                 &format!("geq/gain/{idx}"),
@@ -2224,7 +2225,7 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
         let band_col = col()
             .items_center()
             .gap(10.0)
-            .padding(12.0)
+            .padding(10.0)
             .radius(8.0)
             .fill(theme.surface())
             .border(1.0, theme.border())
@@ -2232,7 +2233,13 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
             .child(head)
             .child(el().w_full().h(1.0).fill(theme.border()))
             .child(knobs);
-        bands_row = bands_row.child(if narrow { band_col.w_full() } else { band_col });
+        bands_row = bands_row.child(if narrow {
+            band_col.w_full()
+        } else if card_w >= 860.0 {
+            band_col.grow(1.0).min_w(0.0)
+        } else {
+            band_col
+        });
     }
 
     let card = col()
@@ -2311,8 +2318,44 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                     |s| s.global_eq_open = false,
                 )),
         )
-        .child(plots::build_global_eq_plot(s, theme))
-        .child(bands_row);
+        .child(
+            col()
+                .w_full()
+                .gap(6.0)
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(
+                            text(tr_upper("common.eqCurve"))
+                                .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                                .color(theme.modal_text_secondary()),
+                        )
+                        .child(spacer())
+                        .child(
+                            text("±12 dB")
+                                .font(theme.ui_font(9.5, 600.0))
+                                .color(theme.modal_text_muted()),
+                        ),
+                )
+                .child(plots::build_global_eq_plot(s, theme)),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(10.0)
+                .padding(12.0)
+                .radius(10.0)
+                .fill(theme.modal_bg_raised())
+                .border(1.0, theme.modal_border())
+                .items_center()
+                .child(
+                    text(tr_upper("common.parametricEq"))
+                        .font(theme.ui_font(11.0, 700.0).tracking(1.1))
+                        .color(theme.modal_text()),
+                )
+                .child(bands_row),
+        );
 
     el().key("geq/backdrop")
         .absolute(0.0, 0.0)

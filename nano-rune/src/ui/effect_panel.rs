@@ -1408,8 +1408,27 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     let mut list = col().w_full().gap(2.0);
+    let mut factory_presets: Vec<&crate::model::EffectPresetInfo> = info
+        .presets
+        .iter()
+        .filter(|ep| ep.source != "custom" && ep.source != "user")
+        .collect();
+    factory_presets.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name));
+    let mut user_presets: Vec<&crate::model::EffectPresetInfo> = info
+        .presets
+        .iter()
+        .filter(|ep| ep.source == "custom" || ep.source == "user")
+        .collect();
+    user_presets.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name));
 
-    for ep in &info.presets {
+    let ordered_presets: Vec<&crate::model::EffectPresetInfo> = factory_presets
+        .iter()
+        .copied()
+        .chain(user_presets.iter().copied())
+        .collect();
+    let total_rows = ordered_presets.len();
+
+    for ep in ordered_presets {
         let nid = node.id.clone();
         let et_apply = node.node_type.clone();
         let epid_apply = ep.id.clone();
@@ -1537,22 +1556,22 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
                             move |s: &mut AppState, _tx| {
                                 let name = s.effect_preset_save_name.text.trim().to_string();
 
-                                if !name.is_empty() {
-                                    if existing_user_names_sub.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
-                                        s.ask_confirm(
-                                            tr("effects.overwriteEffectPreset"),
-                                            tr_args("effects.replaceExistingEffectPreset", &[("name", &name)]),
-                                            tr("effects.overwrite"),
-                                            crate::app_state::ConfirmAction::OverwriteEffectPreset(
-                                                et_sub.clone(),
-                                                name,
-                                                nid_sub.clone(),
-                                            ),
-                                        );
-                                    } else {
-                                        s.proto.save_effect_preset(&et_sub, &name, &nid_sub);
-                                        s.effect_preset_save_name = crate::text_field::TextEdit::new("");
-                                    }
+                                if name.is_empty() {
+                                    s.client.set_toast(tr("presets.enterANameForThis"));
+                                } else if existing_user_names_sub.iter().any(|n| n == &name) {
+                                    s.ask_confirm(
+                                        tr("effects.overwriteEffectPreset"),
+                                        tr_args("effects.replaceExistingEffectPreset", &[("name", &name)]),
+                                        tr("effects.overwrite"),
+                                        crate::app_state::ConfirmAction::OverwriteEffectPreset(
+                                            et_sub.clone(),
+                                            name,
+                                            nid_sub.clone(),
+                                        ),
+                                    );
+                                } else {
+                                    s.proto.save_effect_preset(&et_sub, &name, &nid_sub);
+                                    s.effect_preset_save_name = crate::text_field::TextEdit::new("");
                                 }
                             }
                         }),
@@ -1568,26 +1587,22 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
             None,
             26.0,
             10.5,
-            s.effect_preset_save_name.text.trim().is_empty(),
+            false,
             move |s| {
                 let name = s.effect_preset_save_name.text.trim().to_string();
 
-                if !name.is_empty() {
-                    if existing_user_names.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
-                        s.ask_confirm(
-                            tr("effects.overwriteEffectPreset"),
-                            tr_args("effects.replaceExistingEffectPreset", &[("name", &name)]),
-                            tr("effects.overwrite"),
-                            crate::app_state::ConfirmAction::OverwriteEffectPreset(
-                                et_save.clone(),
-                                name,
-                                nid_save.clone(),
-                            ),
-                        );
-                    } else {
-                        s.proto.save_effect_preset(&et_save, &name, &nid_save);
-                        s.effect_preset_save_name = crate::text_field::TextEdit::new("");
-                    }
+                if name.is_empty() {
+                    s.client.set_toast(tr("presets.enterANameForThis"));
+                } else if existing_user_names.iter().any(|n| n == &name) {
+                    s.ask_confirm(
+                        tr("effects.overwriteEffectPreset"),
+                        tr_args("effects.replaceExistingEffectPreset", &[("name", &name)]),
+                        tr("effects.overwrite"),
+                        crate::app_state::ConfirmAction::OverwriteEffectPreset(et_save.clone(), name, nid_save.clone()),
+                    );
+                } else {
+                    s.proto.save_effect_preset(&et_save, &name, &nid_save);
+                    s.effect_preset_save_name = crate::text_field::TextEdit::new("");
                 }
             },
         ));
@@ -1628,10 +1643,16 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
         None => (160.0_f32.min((s.viewport[1] - tallest - 8.0).max(8.0)), tallest, false),
     };
 
+    let list_est_h = if total_rows == 0 {
+        40.0
+    } else {
+        (total_rows as f32) * 32.0 + 4.0
+    };
+    let card_h = (82.0 + list_est_h).min(tallest.min(room.max(120.0)));
     let card = col()
         .key("ep-menu/card")
         .w(s.fit_w(310.0))
-        .max_h(tallest.min(room.max(120.0)))
+        .h(card_h)
         .padding(10.0)
         .gap(8.0)
         .radius(10.0)
@@ -2317,7 +2338,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let mut card = col()
         .key("lp/card")
         .w(s.fit_w(400.0))
-        .max_h(s.fit_h(440.0))
+        .h(s.fit_h(440.0))
         .padding(14.0)
         .gap(10.0)
         .radius(12.0)

@@ -4066,7 +4066,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
         col()
             .w_full()
-            .max_h(150.0)
+            .h(150.0)
             .padding(8.0)
             .gap(6.0)
             .radius(8.0)
@@ -4696,7 +4696,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("wasm-ed/card")
-        .w(s.fit_w(460.0))
+        .w(s.fit_w(540.0))
         .max_h(s.dialog_room())
         .scroll(ScrollSpec::default())
         .padding(18.0)
@@ -4790,9 +4790,11 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .on_edit(|s: &mut AppState| &mut s.wasm_designer_tags),
                 ),
         )
-        .child(fit_row(s, "wd/foot", || {
+        .child(
             row()
+                .w_full()
                 .center_y()
+                .flex_wrap()
                 .gap(8.0)
                 .child(skinned_button(
                     "wd/imp",
@@ -4922,8 +4924,8 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         s.proto.save_current_custom_effect(&nid, &name, &cat, &desc, &tags);
                         s.wasm_designer_open = false;
                     },
-                ))
-        }));
+                )),
+        );
 
     el().key("wasm-ed/backdrop")
         .absolute(0.0, 0.0)

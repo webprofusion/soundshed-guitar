@@ -4350,11 +4350,14 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
             let mut stems_col = col()
                 .w_full()
                 .gap(10.0)
-                .child(fit_row(s, "pt/metro-bar", || {
+                .child(
                     row()
+                        .key("pt/metro-bar")
+                        .w_full()
                         .padding(10.0)
                         .gap(8.0)
                         .center_y()
+                        .flex_wrap()
                         .radius(8.0)
                         .fill(theme.surface())
                         .border(1.0, theme.border())
@@ -4386,7 +4389,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             &s.assets,
                             ButtonLook::Tool,
                             None,
-                            Some("÷2"),
+                            Some("½×"),
                             None,
                             22.0,
                             9.5,
@@ -4402,7 +4405,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             &s.assets,
                             ButtonLook::Tool,
                             None,
-                            Some("×2"),
+                            Some("2×"),
                             None,
                             22.0,
                             9.5,
@@ -4418,7 +4421,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             &s.assets,
                             ButtonLook::Tool,
                             None,
-                            Some("◀ Beat"),
+                            Some("−1 Beat"),
                             None,
                             22.0,
                             9.5,
@@ -4434,7 +4437,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             &s.assets,
                             ButtonLook::Tool,
                             None,
-                            Some(tr("jam.beat")),
+                            Some("+1 Beat"),
                             None,
                             22.0,
                             9.5,
@@ -4482,8 +4485,8 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             theme,
                             &s.assets,
                             ButtonLook::Tool,
-                            narrow_icon("ui-refresh"),
-                            Some(tr("jam.reanalyze")),
+                            None,
+                            Some(tr("common.reDetect")),
                             None,
                             22.0,
                             9.5,
@@ -4500,7 +4503,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 theme,
                                 &s.assets,
                                 ButtonLook::Unsaved,
-                                narrow_icon("ui-close"),
+                                None,
                                 Some(tr("common.cancel")),
                                 None,
                                 26.0,
@@ -4523,7 +4526,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 theme,
                                 &s.assets,
                                 ButtonLook::Primary,
-                                narrow_icon("ui-waveform"),
+                                None,
                                 Some(split_lbl),
                                 None,
                                 26.0,
@@ -4542,7 +4545,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 theme,
                                 &s.assets,
                                 ButtonLook::Edged,
-                                narrow_icon("ui-undo"),
+                                None,
                                 Some(tr("common.resetMix")),
                                 None,
                                 26.0,
@@ -4554,8 +4557,8 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             )
                         } else {
                             el()
-                        })
-                }))
+                        }),
+                )
                 .child(if !pt.stems_error.is_empty() {
                     text(tr_args("jam.stemsError", &[("stemsError", &pt.stems_error)]))
                         .font(theme.ui_font(10.5, 600.0))

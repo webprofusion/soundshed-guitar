@@ -829,10 +829,11 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         )
         .child(ref_spinner);
 
+    let ideal_h = if t.intonation_mode { 530.0 } else { 396.0 };
     let body = col()
         .key("tuner/card")
         .w(card_w)
-        .max_h(s.fit_h((s.viewport[1] - 48.0).max(380.0)))
+        .h(s.fit_h(ideal_h))
         .radius(16.0)
         .clip_rounded(16.0)
         .fill(theme.modal_bg())
@@ -1401,7 +1402,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let card = col()
         .key("metro/card")
         .w(s.fit_w(760.0))
-        .max_h(s.fit_h((s.viewport[1] - 40.0).max(400.0)))
+        .h(s.fit_h(440.0))
         .radius(16.0)
         .clip_rounded(16.0)
         .fill(theme.modal_bg())

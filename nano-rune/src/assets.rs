@@ -165,15 +165,24 @@ impl EffectPresentation {
         }
 
         if let Some(obj) = val.get("effects").and_then(|v| v.as_object()) {
-            for (guid, e) in obj {
+            for (entry_key, e) in obj {
                 let icon = e.get("icon").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let equipment_image = e
                     .get("equipmentImage")
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
                     .to_string();
+                // effect-presentation.json keys entries by EffectGuids constant name (e.g.
+                // "kDynamicsGate") with the actual UUID inside "guid". Index by guid first so
+                // lookups by node.node_type match every built-in effect.
+                let guid_key = e
+                    .get("guid")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(entry_key.as_str())
+                    .to_lowercase();
                 p.effects_by_guid
-                    .insert(guid.to_lowercase(), EffectEntry { icon, equipment_image });
+                    .insert(guid_key, EffectEntry { icon, equipment_image });
             }
         }
 

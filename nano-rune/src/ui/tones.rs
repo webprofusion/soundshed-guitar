@@ -3627,7 +3627,7 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         theme,
                         &s.assets,
                         ButtonLook::Edged,
-                        Some("ui-plus"),
+                        None,
                         Some(tr("toneSharing.newPack")),
                         None,
                         30.0,
@@ -3888,7 +3888,7 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let card = col()
         .key("ts-pub/card")
         .w(s.fit_w(540.0))
-        .max_h(s.dialog_room())
+        .h(s.fit_h(600.0))
         .radius(12.0)
         .clip_rounded(12.0)
         .fill(theme.modal_bg())

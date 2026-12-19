@@ -209,7 +209,7 @@ impl ProtocolClient {
                     let parsed: Vec<EffectTypeInfo> = arr.iter().filter_map(parse_effect_type).collect();
 
                     if !parsed.is_empty() {
-                        state.catalog = parsed;
+                        replace_catalog_preserving_presets(state, parsed);
                     }
                 }
 
@@ -262,17 +262,23 @@ impl ProtocolClient {
                 false
             }
             "effectPresets" => {
-                // Rebuild user/factory presets cleanly per effect type so overwrites and deletes propagate
+                // Rebuild user/factory-pack presets per effect type without wiping built-in
+                // registry factory presets (`source == "factory"` from `effectCatalog`).
                 let has_custom = m.get("byEffectType").is_some();
-                let has_factory = m.get("presets").is_some() || m.get("factoryByEffectType").is_some();
+                let has_factory_pack = m.get("factoryByEffectType").is_some();
+                let has_registry = m.get("presets").is_some();
 
                 for eff in &mut state.catalog {
-                    if has_custom && has_factory {
-                        eff.presets.clear();
-                    } else if has_custom {
+                    if has_custom {
                         eff.presets.retain(|p| p.source != "custom" && p.source != "user");
-                    } else if has_factory {
-                        eff.presets.retain(|p| p.source == "custom" || p.source == "user");
+                    }
+
+                    if has_factory_pack {
+                        eff.presets.retain(|p| p.source != "factoryPack");
+                    }
+
+                    if has_registry {
+                        eff.presets.retain(|p| p.source != "factory");
                     }
                 }
 
@@ -290,11 +296,7 @@ impl ProtocolClient {
                                     .find(|e| e.effect_type.eq_ignore_ascii_case(eff_type))
                                 {
                                     for epv in arr {
-                                        if let Some(mut ep) = parse_effect_preset(epv) {
-                                            if ep.source.is_empty() {
-                                                ep.source = default_src.to_string();
-                                            }
-
+                                        if let Some(ep) = parse_effect_preset(epv, default_src) {
                                             if let Some(existing) = eff.presets.iter_mut().find(|x| x.id == ep.id) {
                                                 *existing = ep;
                                             } else {
@@ -762,7 +764,7 @@ impl ProtocolClient {
             let parsed: Vec<EffectTypeInfo> = cat.iter().filter_map(parse_effect_type).collect();
 
             if !parsed.is_empty() {
-                state.catalog = parsed;
+                replace_catalog_preserving_presets(state, parsed);
             }
         }
 
@@ -1959,14 +1961,33 @@ fn parse_preset_summary(v: &Value) -> Option<PresetSummary> {
     })
 }
 
-fn parse_effect_preset(v: &Value) -> Option<EffectPresetInfo> {
+fn replace_catalog_preserving_presets(state: &mut ClientState, mut parsed: Vec<EffectTypeInfo>) {
+    for eff in &mut parsed {
+        if let Some(prev) = state
+            .catalog
+            .iter()
+            .find(|old| old.effect_type.eq_ignore_ascii_case(&eff.effect_type))
+        {
+            for ep in &prev.presets {
+                if ep.source != "factory" && !eff.presets.iter().any(|x| x.id == ep.id) {
+                    eff.presets.push(ep.clone());
+                }
+            }
+        }
+    }
+
+    state.catalog = parsed;
+}
+
+fn parse_effect_preset(v: &Value, default_source: &str) -> Option<EffectPresetInfo> {
     let obj = v.as_object()?;
     let id = obj.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let name = obj.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string();
     let source = obj
         .get("source")
         .and_then(|x| x.as_str())
-        .unwrap_or("factory")
+        .filter(|s| !s.is_empty())
+        .unwrap_or(default_source)
         .to_string();
     let mut parameters = std::collections::BTreeMap::new();
 
@@ -2105,7 +2126,7 @@ fn parse_effect_type(v: &Value) -> Option<EffectTypeInfo> {
     let presets = obj
         .get("presets")
         .and_then(|x| x.as_array())
-        .map(|a| a.iter().filter_map(parse_effect_preset).collect())
+        .map(|a| a.iter().filter_map(|v| parse_effect_preset(v, "factory")).collect())
         .unwrap_or_default();
     let exposed_resources = obj
         .get("exposedResources")
