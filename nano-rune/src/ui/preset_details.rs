@@ -164,6 +164,7 @@ fn collect_resources(
     remote_names: Option<&HashMap<String, String>>,
 ) -> Vec<ResourceChip> {
     let mut seen: HashSet<String> = HashSet::new();
+    let mut seen_display: HashSet<String> = HashSet::new();
     let mut out: Vec<ResourceChip> = Vec::new();
 
     let mut visit_node = |node: &GraphNode| {
@@ -211,7 +212,7 @@ fn collect_resources(
             } else {
                 r.file_path.as_str()
             };
-            let key = format!("{rtype}:{id}");
+            let key = format!("{}:{}", rtype.to_lowercase(), id.to_lowercase());
 
             if !seen.insert(key) {
                 continue;
@@ -256,8 +257,15 @@ fn collect_resources(
                 status = tr("presets.bundled").to_string();
             }
 
+            let kind = resource_kind_label(rtype);
+            let disp_key = format!("{}:{}", kind.to_lowercase(), name.trim().to_lowercase());
+
+            if !seen_display.insert(disp_key) {
+                continue;
+            }
+
             out.push(ResourceChip {
-                kind: resource_kind_label(rtype),
+                kind,
                 name,
                 status,
                 missing,
@@ -587,7 +595,7 @@ fn render_meta_grid(s: &AppState, theme: &Theme, items: &[MetaItem], modal_w: f3
                         text(item.value.as_str())
                             .font(theme.ui_font(12.5, 600.0))
                             .color(theme.modal_text())
-                            .truncate(),
+                            .wrap(),
                     ),
             );
         }

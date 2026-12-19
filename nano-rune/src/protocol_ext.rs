@@ -5008,6 +5008,103 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         return true;
     }
 
+    if req_id == "ts-latest-packs" {
+        if (200..300).contains(&status) {
+            if let Ok(val) = serde_json::from_str::<Value>(body_text) {
+                let data = val.get("data").unwrap_or(&val);
+                let arr = data
+                    .get("packs")
+                    .or_else(|| data.get("items"))
+                    .or_else(|| val.get("packs"))
+                    .and_then(|v| v.as_array())
+                    .or_else(|| data.as_array());
+
+                if let Some(packs) = arr {
+                    state.ext.community_latest_packs = packs
+                        .iter()
+                        .filter_map(|it| {
+                            let id = it.get("id").and_then(|x| x.as_str())?.to_string();
+                            let raw_thumb = it
+                                .get("thumbnailUrl")
+                                .and_then(|x| x.as_str())
+                                .map(resolve_tone_sharing_url)
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or_else(|| {
+                                    if it
+                                        .get("thumbnailAssetId")
+                                        .and_then(|x| x.as_str())
+                                        .is_some_and(|s| !s.is_empty())
+                                    {
+                                        format!("{TONE_SHARING_API}/packs/{id}/thumbnail")
+                                    } else {
+                                        String::new()
+                                    }
+                                });
+                            let raw_avatar = it
+                                .get("creatorAvatarUrl")
+                                .or_else(|| it.get("avatarUrl"))
+                                .and_then(|x| x.as_str())
+                                .unwrap_or("");
+                            Some(CommunityItem {
+                                id,
+                                kind: "pack".to_string(),
+                                item_type: "pack".to_string(),
+                                title: it
+                                    .get("title")
+                                    .or_else(|| it.get("name"))
+                                    .and_then(|x| x.as_str())
+                                    .unwrap_or(tr("common.untitled"))
+                                    .to_string(),
+                                description: it.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                                creator_name: it
+                                    .get("creatorDisplayName")
+                                    .or_else(|| it.get("creatorName"))
+                                    .or_else(|| it.get("author"))
+                                    .and_then(|x| x.as_str())
+                                    .unwrap_or(tr("app.community"))
+                                    .to_string(),
+                                creator_handle: it
+                                    .get("creatorProfileHandle")
+                                    .or_else(|| it.get("creatorHandle"))
+                                    .and_then(|x| x.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                                creator_avatar_url: resolve_tone_sharing_url(raw_avatar),
+                                creator_bio: String::new(),
+                                downloads: it
+                                    .get("downloadCount")
+                                    .or_else(|| it.get("downloads"))
+                                    .and_then(|x| x.as_i64())
+                                    .unwrap_or(0),
+                                favorites: it.get("favoriteCount").and_then(|x| x.as_i64()).unwrap_or(0),
+                                rating: it.get("averageRating").and_then(|x| x.as_f64()).unwrap_or(0.0),
+                                rating_count: it.get("ratingCount").and_then(|x| x.as_i64()).unwrap_or(0),
+                                tags: it
+                                    .get("tags")
+                                    .and_then(|x| x.as_array())
+                                    .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
+                                    .unwrap_or_default(),
+                                thumbnail_url: raw_thumb,
+                                archive_url: it.get("archiveUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                                installed: false,
+                                preset_count: it.get("itemCount").and_then(|x| x.as_u64()).unwrap_or(1) as usize,
+                                moderation_status: it
+                                    .get("moderationStatus")
+                                    .and_then(|x| x.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                                moderation_note: String::new(),
+                                featured: it.get("featured").and_then(|x| x.as_bool()).unwrap_or(false),
+                            })
+                        })
+                        .collect();
+                }
+            }
+        }
+
+        return true;
+    }
+
     if req_id == "ts-my-packs" {
         if status >= 200 && status < 300 {
             if let Ok(val) = serde_json::from_str::<Value>(body_text) {
@@ -7578,12 +7675,17 @@ impl ProtocolClient {
     }
 
     pub fn ts_save_pack(&self, pack_id: &str, title: &str, description: &str) {
+        self.ts_save_pack_with_status(pack_id, title, description, false);
+    }
+
+    pub fn ts_save_pack_with_status(&self, pack_id: &str, title: &str, description: &str, publish: bool) {
         self.tone_sharing_action(json!({
-            "action": "savePack",
+            "action": if publish { "publishPack" } else { "savePack" },
             "packId": pack_id,
             "pack": {
                 "title": title,
                 "description": description,
+                "status": if publish { "published" } else { "draft" },
             },
         }));
     }
@@ -8021,6 +8123,15 @@ impl ProtocolClient {
         }
 
         self.http_get(&state.ext.community_request, &url, &hdrs, false);
+
+        if section == "items"
+            && query.trim().is_empty()
+            && state.ext.community_tag_filter.trim().is_empty()
+            && state.ext.community_latest_packs.is_empty()
+        {
+            let packs_url = format!("{TONE_SHARING_API}/packs?page=1&pageSize=12");
+            self.http_get("ts-latest-packs", &packs_url, "{}", false);
+        }
     }
 
     pub fn fetch_tone3000_discover(&self, state: &mut ClientState, force: bool) {

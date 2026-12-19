@@ -717,65 +717,109 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    // Featured Packs strip on Presets feed when not actively searching/filtering (feed.ts)
+    // Latest Packs horizontal carousel on Presets feed when not actively searching/filtering (feed.ts)
     if s.tones_community_section == 0 && !is_searching {
-        let featured_packs: Vec<&crate::model_ext::CommunityItem> = s
-            .client
-            .ext
-            .community_items
-            .iter()
-            .filter(|i| i.kind.eq_ignore_ascii_case("pack"))
-            .take(4)
-            .collect();
+        let latest_packs: Vec<&crate::model_ext::CommunityItem> = if !s.client.ext.community_latest_packs.is_empty() {
+            s.client.ext.community_latest_packs.iter().take(10).collect()
+        } else {
+            s.client
+                .ext
+                .community_items
+                .iter()
+                .filter(|i| i.kind.eq_ignore_ascii_case("pack"))
+                .take(10)
+                .collect()
+        };
 
-        if !featured_packs.is_empty() {
-            let mut fstrip = row().w_full().gap(8.0).scroll_x();
+        if !latest_packs.is_empty() {
+            let mut fstrip = row().w_full().gap(10.0).scroll_x();
 
-            for pk in featured_packs {
+            for pk in latest_packs {
                 let pk_item = pk.clone();
-                fstrip = fstrip.child(
-                    row()
-                        .key(format!("com/feat-pk/{}", pk.id))
-                        .min_w(190.0)
-                        .px(10.0)
-                        .py(6.0)
-                        .gap(6.0)
-                        .center_y()
-                        .radius(7.0)
-                        .fill(theme.card())
-                        .border(1.0, set_alpha(argb(0xFF8F77FF), 0.45))
-                        .hover_border(theme.accent())
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut AppState| {
-                            s.proto.ts_fetch_pack_detail(&mut s.client, &pk_item);
-                        })
+                let pk_bg = (!pk.thumbnail_url.is_empty())
+                    .then(|| s.assets.remote_image(&pk.thumbnail_url, 320.0))
+                    .flatten();
+                let is_hero = pk_bg.is_some();
+                let mut tile = col()
+                    .key(format!("com/latest-pk/{}", pk.id))
+                    .w(240.0)
+                    .h(106.0)
+                    .radius(8.0)
+                    .clip_rounded(8.0)
+                    .fill(theme.card())
+                    .border(1.0, theme.border())
+                    .hover_border(theme.accent())
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        s.proto.ts_fetch_pack_detail(&mut s.client, &pk_item);
+                    });
+
+                let inner = col()
+                    .w_full()
+                    .h_full()
+                    .padding(10.0)
+                    .gap(4.0)
+                    .child(
+                        row()
+                            .w_full()
+                            .center_y()
+                            .gap(6.0)
+                            .child(
+                                el().px(5.0)
+                                    .py(1.0)
+                                    .radius(3.0)
+                                    .fill(set_alpha(argb(0xFF8F77FF), if is_hero { 0.4 } else { 0.2 }))
+                                    .child(
+                                        text(tr_upper("common.pack"))
+                                            .font(theme.ui_font(8.0, 700.0))
+                                            .color(if is_hero { argb(0xFFE6E0FF) } else { argb(0xFF8F77FF) }),
+                                    ),
+                            )
+                            .child(spacer())
+                            .child(
+                                text(tr_args("mixer.presets", &[("count", &pk.preset_count)]))
+                                    .font(theme.ui_font(9.5, 500.0))
+                                    .color(if is_hero { argb(0xDDD6D8E4) } else { theme.text_muted() }),
+                            ),
+                    )
+                    .child(
+                        text(pk.title.as_str())
+                            .font(theme.title_font(12.5))
+                            .color(if is_hero { argb(0xFFF6F7FB) } else { theme.text() })
+                            .truncate(),
+                    )
+                    .child(spacer())
+                    .child(
+                        text(tr_args("common.by", &[("author", &pk.creator_name)]))
+                            .font(theme.ui_font(10.0, 500.0))
+                            .color(if is_hero { argb(0xBBAFB4C6) } else { theme.text_muted() })
+                            .truncate(),
+                    );
+
+                if let Some(bg) = pk_bg {
+                    tile = tile
                         .child(
-                            el().px(5.0)
-                                .py(1.0)
-                                .radius(3.0)
-                                .fill(set_alpha(argb(0xFF8F77FF), 0.2))
-                                .child(
-                                    text(tr_upper("common.pack"))
-                                        .font(theme.ui_font(8.0, 700.0))
-                                        .color(argb(0xFF8F77FF)),
-                                ),
+                            el().absolute(0.0, 0.0)
+                                .w(240.0)
+                                .h(106.0)
+                                .pixels_fit(&bg, SurfaceFit::Fill),
                         )
-                        .child(
-                            text(pk.title.as_str())
-                                .font(theme.ui_font(11.0, 600.0))
-                                .color(theme.text())
-                                .truncate(),
-                        ),
-                );
+                        .child(el().absolute(0.0, 0.0).w(240.0).h(106.0).fill(argb(0x990D0E12)))
+                        .child(inner);
+                } else {
+                    tile = tile.child(inner);
+                }
+
+                fstrip = fstrip.child(tile);
             }
 
             feed = feed.child(
                 col()
                     .w_full()
-                    .gap(4.0)
+                    .gap(6.0)
                     .child(
-                        text(tr("tones.featuredPacks"))
-                            .font(theme.ui_font(9.0, 700.0).tracking(0.8))
+                        text(tr_upper("common.latestPacks"))
+                            .font(theme.ui_font(9.5, 700.0).tracking(0.8))
                             .color(theme.text_muted()),
                     )
                     .child(fstrip),
@@ -1378,13 +1422,27 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     )
                     .child(meta_chips)
                     .child(if !item.description.trim().is_empty() {
-                        el().w_full().max_h(34.0).clip_rounded(0.0).child(
-                            text(item.description.trim())
-                                .font(theme.ui_font(11.0, 400.0))
-                                .color(desc_col)
-                                .w_full()
-                                .wrap(),
-                        )
+                        let summary: String = {
+                            let d = item
+                                .description
+                                .trim()
+                                .replace('\n', " ")
+                                .replace('→', " → ")
+                                .replace("->", " → ");
+                            let chars: Vec<char> = d.chars().collect();
+
+                            if chars.len() > 86 {
+                                let cut = chars[..84].iter().collect::<String>();
+                                format!("{}…", cut.trim_end())
+                            } else {
+                                d
+                            }
+                        };
+                        text(summary)
+                            .font(theme.ui_font(11.0, 400.0))
+                            .color(desc_col)
+                            .w_full()
+                            .wrap()
                     } else {
                         el()
                     })
@@ -1563,10 +1621,11 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
             feed = emit_grid(feed, &all_items);
         }
 
-        // Community Pagination
+        // Community Load More / Pagination Footer
         if s.client.ext.community_page > 1 || s.client.ext.community_has_more {
             let p = s.client.ext.community_page.max(1);
             let has_more = s.client.ext.community_has_more;
+            let loaded_cnt = s.client.ext.community_items.len();
             feed = feed.child(
                 row()
                     .w_full()
@@ -1574,61 +1633,69 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     .justify_center()
                     .center_y()
                     .gap(10.0)
-                    .child(skinned_button(
-                        "com/prev-p",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-prev"),
-                        Some(tr("common.prev")),
-                        None,
-                        26.0,
-                        10.5,
-                        p <= 1,
-                        |s| {
-                            s.client.ext.community_page = (s.client.ext.community_page - 1).max(1);
+                    .children((p > 1).then(|| {
+                        skinned_button(
+                            "com/prev-p",
+                            theme,
+                            &s.assets,
+                            ButtonLook::Edged,
+                            Some("ui-prev"),
+                            Some(tr("common.prev")),
+                            None,
+                            26.0,
+                            10.5,
+                            false,
+                            |s| {
+                                s.client.ext.community_page = (s.client.ext.community_page - 1).max(1);
 
-                            let sec = match s.tones_community_section {
-                                1 => "packs",
-                                2 => "installed",
-                                3 => "mine",
-                                _ => "items",
-                            };
+                                let sec = match s.tones_community_section {
+                                    1 => "packs",
+                                    2 => "installed",
+                                    3 => "mine",
+                                    _ => "items",
+                                };
 
-                            let q = s.tones_community_search.text.clone();
-                            s.proto.fetch_community(&mut s.client, sec, &q);
-                        },
-                    ))
+                                let q = s.tones_community_search.text.clone();
+                                s.proto.fetch_community(&mut s.client, sec, &q);
+                            },
+                        )
+                    }))
                     .child(
-                        text(tr_args("common.page", &[("page", &p)]))
-                            .font(theme.ui_font(11.0, 600.0))
-                            .color(theme.text_secondary()),
+                        text(format!(
+                            "{} · {}",
+                            tr_args("common.page", &[("page", &p)]),
+                            tr_args("mixer.presets", &[("count", &loaded_cnt)])
+                        ))
+                        .font(theme.ui_font(11.0, 500.0))
+                        .color(theme.text_muted()),
                     )
-                    .child(skinned_button(
-                        "com/next-p",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-next"),
-                        Some(tr("common.next")),
-                        None,
-                        26.0,
-                        10.5,
-                        !has_more,
-                        |s| {
-                            s.client.ext.community_page += 1;
+                    .children(has_more.then(|| {
+                        skinned_button(
+                            "com/next-p",
+                            theme,
+                            &s.assets,
+                            ButtonLook::Edged,
+                            None,
+                            Some(tr("common.loadMore")),
+                            None,
+                            28.0,
+                            11.0,
+                            false,
+                            |s| {
+                                s.client.ext.community_page += 1;
 
-                            let sec = match s.tones_community_section {
-                                1 => "packs",
-                                2 => "installed",
-                                3 => "mine",
-                                _ => "items",
-                            };
+                                let sec = match s.tones_community_section {
+                                    1 => "packs",
+                                    2 => "installed",
+                                    3 => "mine",
+                                    _ => "items",
+                                };
 
-                            let q = s.tones_community_search.text.clone();
-                            s.proto.fetch_community(&mut s.client, sec, &q);
-                        },
-                    )),
+                                let q = s.tones_community_search.text.clone();
+                                s.proto.fetch_community(&mut s.client, sec, &q);
+                            },
+                        )
+                    })),
             );
         }
     }
@@ -1792,13 +1859,10 @@ fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetSummary) -> 
                 ),
         )
         .children((!described.is_empty()).then(|| {
-            el().w_full().max_h(30.0).clip_rounded(0.0).child(
-                text(described)
-                    .font(theme.ui_font(10.5, 400.0))
-                    .color(theme.text_secondary())
-                    .w_full()
-                    .wrap(),
-            )
+            text(described.replace('\n', " "))
+                .font(theme.ui_font(10.5, 400.0))
+                .color(theme.text_secondary())
+                .truncate()
         }))
         .children(folder_subtitle.map(|sub| {
             text(sub)
@@ -3135,6 +3199,15 @@ pub(crate) fn build_audition_bar(s: &AppState, theme: &Theme, combined: &[Resour
 }
 
 pub fn open_publish_modal(s: &mut AppState) {
+    // Block republishing presets installed from Community Tone Sharing (matches WebView).
+    if s.client
+        .find_preset_summary(&s.client.active_preset_id)
+        .is_some_and(|p| !p.tone_sharing_item_id.is_empty() || !p.tone_sharing_pack_id.is_empty())
+    {
+        s.client.set_toast(tr("presets.saveAsBeforePublishingThis"));
+        return;
+    }
+
     let signed_in = s.client.ext.community_user.is_some()
         || !s
             .client
@@ -4150,13 +4223,14 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         &s.assets,
                         ButtonLook::Edged,
                         Some("ui-share"),
-                        Some(tr("tones.openSharePage")),
+                        Some(tr("common.sharePack")),
                         None,
                         28.0,
                         10.5,
                         false,
                         move |s| {
-                            s.proto.open_url(&share_url);
+                            copy_text_to_clipboard(&share_url);
+                            s.client.set_toast(tr("toneSharing.packShareLinkCopiedTo"));
                         },
                     )
                 })
@@ -4214,11 +4288,51 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let editing = !s.ts_pack_edit_id.is_empty();
+    let my_published_presets: Vec<&crate::model_ext::CommunityItem> = s
+        .client
+        .ext
+        .community_items
+        .iter()
+        .filter(|i| !i.kind.eq_ignore_ascii_case("pack"))
+        .take(12)
+        .collect();
+    let mut presets_list = col().w_full().gap(4.0);
+
+    if my_published_presets.is_empty() {
+        presets_list = presets_list.child(
+            text(tr("toneSharing.noPublishedPresetsYetPublish"))
+                .font(theme.ui_font(10.5, 400.0))
+                .color(theme.modal_text_muted())
+                .wrap(),
+        );
+    } else {
+        for item in my_published_presets {
+            presets_list = presets_list.child(
+                row()
+                    .w_full()
+                    .px(8.0)
+                    .py(5.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(theme.modal_bg_raised())
+                    .border(1.0, theme.modal_border())
+                    .child(
+                        text(item.title.as_str())
+                            .font(theme.ui_font(11.0, 500.0))
+                            .color(theme.modal_text())
+                            .truncate()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    ),
+            );
+        }
+    }
+
     let card = col()
         .key("ts-pk-ed/card")
-        .w(s.fit_w(440.0))
-        .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .w(s.fit_w(520.0))
+        .h(s.fit_h(520.0))
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -4258,62 +4372,118 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             col()
                 .w_full()
-                .gap(4.0)
+                .grow(1.0)
+                .min_h(0.0)
+                .gap(12.0)
+                .scroll(ScrollSpec::default())
                 .child(
-                    text(tr_upper("common.packTitle"))
-                        .font(theme.ui_font(9.5, 700.0))
-                        .color(theme.modal_text_secondary()),
+                    col()
+                        .w_full()
+                        .gap(4.0)
+                        .child(
+                            text(tr_upper("common.packTitle"))
+                                .font(theme.ui_font(9.5, 700.0))
+                                .color(theme.modal_text_secondary()),
+                        )
+                        .child(
+                            row()
+                                .w_full()
+                                .h(30.0)
+                                .px(8.0)
+                                .center_y()
+                                .radius(6.0)
+                                .fill(theme.input())
+                                .border(1.0, theme.modal_border())
+                                .child(
+                                    text_input(&s.ts_pack_title, theme.ui_font(12.0, 500.0))
+                                        .single_line()
+                                        .label(tr("common.packTitle"))
+                                        .placeholder("e.g. Modern Metal Collection", theme.modal_text_muted())
+                                        .color(theme.modal_text())
+                                        .grow(1.0)
+                                        .min_w(0.0)
+                                        .autofocus()
+                                        .on_edit(|s: &mut AppState| &mut s.ts_pack_title),
+                                ),
+                        ),
                 )
                 .child(
-                    row()
+                    col()
                         .w_full()
-                        .h(30.0)
-                        .px(8.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.input())
-                        .border(1.0, theme.modal_border())
+                        .gap(4.0)
                         .child(
-                            text_input(&s.ts_pack_title, theme.ui_font(12.0, 500.0))
-                                .single_line()
-                                .label(tr("common.packTitle"))
-                                .placeholder("e.g. Modern Metal Collection", theme.modal_text_muted())
-                                .color(theme.modal_text())
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .autofocus()
-                                .on_edit(|s: &mut AppState| &mut s.ts_pack_title),
+                            text(tr_upper("common.description"))
+                                .font(theme.ui_font(9.5, 700.0))
+                                .color(theme.modal_text_secondary()),
+                        )
+                        .child(
+                            el().w_full()
+                                .h(72.0)
+                                .px(8.0)
+                                .py(6.0)
+                                .radius(6.0)
+                                .fill(theme.input())
+                                .border(1.0, theme.modal_border())
+                                .child(
+                                    text_input(&s.ts_pack_desc, theme.ui_font(11.5, 400.0))
+                                        .label(tr("tones.packDescription"))
+                                        .placeholder(tr("tones.whatTonesAreIncludedIn"), theme.modal_text_muted())
+                                        .color(theme.modal_text())
+                                        .w_full()
+                                        .h_full()
+                                        .on_edit(|s: &mut AppState| &mut s.ts_pack_desc),
+                                ),
                         ),
-                ),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(4.0)
-                .child(
-                    text(tr_upper("common.description"))
-                        .font(theme.ui_font(9.5, 700.0))
-                        .color(theme.modal_text_secondary()),
                 )
                 .child(
-                    row()
+                    col()
                         .w_full()
-                        .h(30.0)
-                        .px(8.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.input())
-                        .border(1.0, theme.modal_border())
+                        .gap(4.0)
                         .child(
-                            text_input(&s.ts_pack_desc, theme.ui_font(12.0, 400.0))
-                                .single_line()
-                                .label(tr("tones.packDescription"))
-                                .placeholder(tr("tones.whatTonesAreIncludedIn"), theme.modal_text_muted())
-                                .color(theme.modal_text())
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.ts_pack_desc),
+                            text(tr_upper("app.packImageOptional"))
+                                .font(theme.ui_font(9.5, 700.0))
+                                .color(theme.modal_text_secondary()),
+                        )
+                        .child(
+                            row()
+                                .w_full()
+                                .center_y()
+                                .gap(8.0)
+                                .child(skinned_button(
+                                    "tspk/choose-img",
+                                    theme,
+                                    &s.assets,
+                                    ButtonLook::Edged,
+                                    None,
+                                    Some(tr("engine.choosePackImage")),
+                                    None,
+                                    26.0,
+                                    10.5,
+                                    false,
+                                    |s| {
+                                        s.proto.tone_sharing_action(json!({ "action": "choosePackImage" }));
+                                    },
+                                ))
+                                .child(
+                                    text(tr("engine.packImagesTakePngJpeg"))
+                                        .font(theme.ui_font(10.0, 400.0))
+                                        .color(theme.modal_text_muted())
+                                        .truncate()
+                                        .grow(1.0)
+                                        .min_w(0.0),
+                                ),
                         ),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .gap(4.0)
+                        .child(
+                            text(tr_upper("toneSharing.myPresetsOnToneSharing"))
+                                .font(theme.ui_font(9.5, 700.0))
+                                .color(theme.modal_text_secondary()),
+                        )
+                        .child(presets_list),
                 ),
         )
         .child(
@@ -4337,12 +4507,12 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     },
                 ))
                 .child(skinned_button(
-                    "tspk/save",
+                    "tspk/draft",
                     theme,
                     &s.assets,
-                    ButtonLook::Primary,
-                    Some("ui-save"),
-                    Some(tr("tones.savePack")),
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.saveDraft")),
                     None,
                     28.0,
                     11.0,
@@ -4357,7 +4527,32 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         let desc = s.ts_pack_desc.text.trim().to_string();
                         s.client.ext.community_pack_save_busy = true;
                         s.client.ext.community_pack_saved_close = false;
-                        s.proto.ts_save_pack(&id, &title, &desc);
+                        s.proto.ts_save_pack_with_status(&id, &title, &desc, false);
+                        s.client.set_toast(tr_args("tones.savingPack", &[("title", &title)]));
+                    },
+                ))
+                .child(skinned_button(
+                    "tspk/save",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-upload"),
+                    Some(tr("common.publishPack")),
+                    None,
+                    28.0,
+                    11.0,
+                    s.ts_pack_title.text.trim().is_empty() || s.client.ext.community_pack_save_busy,
+                    |s| {
+                        if s.client.ext.community_pack_save_busy {
+                            return;
+                        }
+
+                        let id = s.ts_pack_edit_id.clone();
+                        let title = s.ts_pack_title.text.trim().to_string();
+                        let desc = s.ts_pack_desc.text.trim().to_string();
+                        s.client.ext.community_pack_save_busy = true;
+                        s.client.ext.community_pack_saved_close = false;
+                        s.proto.ts_save_pack_with_status(&id, &title, &desc, true);
                         s.client.set_toast(tr_args("tones.savingPack", &[("title", &title)]));
                     },
                 )),
