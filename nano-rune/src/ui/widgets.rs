@@ -1173,17 +1173,22 @@ pub fn param_knob_sized(
     let p_clone2 = param.clone();
     let key = format!("knob/{}/{}", node_id, param.key);
     let midi_target = node_param_midi_target(s, node_id, &param.key);
-    let node_lbl = s
+    let effect_lbl = s
         .client
         .active_preset
         .as_ref()
         .and_then(|p| p.graph.find_node(node_id))
-        .map(|n| s.client.node_display_name(n))
+        .map(|n| {
+            s.client
+                .find_effect_type(&n.node_type)
+                .map(|e| e.name.clone())
+                .unwrap_or_else(|| s.client.node_display_name(n))
+        })
         .unwrap_or_default();
-    let midi_label = if node_lbl.is_empty() {
+    let midi_label = if effect_lbl.is_empty() {
         display_label.to_string()
     } else {
-        format!("{node_lbl} · {display_label}")
+        format!("{effect_lbl}: {display_label}")
     };
 
     rotary_knob_editable(
@@ -1420,6 +1425,77 @@ where
                 s.viewport[1] * 0.4,
                 200.0,
                 28.0,
+            ]);
+            let highlighted = DropdownMenu::initial_highlight(&items);
+            s.dropdown = Some(DropdownMenu {
+                key: k_press.clone(),
+                anchor,
+                items: items.clone(),
+                highlighted,
+                on_pick: pick.clone(),
+            });
+        })
+}
+
+/// Compact square icon trigger (e.g. `ui-more` for `⋯` menus) that opens the shared dropdown overlay
+/// without squeezing text next to a chevron.
+pub fn icon_dropdown<F>(
+    key: &str,
+    s: &AppState,
+    theme: &Theme,
+    icon_name: &str,
+    w: f32,
+    h: f32,
+    icon_size: f32,
+    items: Vec<DropdownItem>,
+    on_pick: F,
+) -> El
+where
+    F: Fn(&mut AppState, usize) + 'static,
+{
+    let open = s.dropdown.as_ref().is_some_and(|d| d.key == key);
+    let k_layout = key.to_string();
+    let k_press = key.to_string();
+    let pick: Rc<dyn Fn(&mut AppState, usize)> = Rc::new(on_pick);
+    let disabled = items.iter().all(|it| !it.is_pickable());
+    let trig = el()
+        .key(key)
+        .role("button")
+        .size(w, h)
+        .center()
+        .radius(6.0)
+        .fill(if open { theme.accent_tint() } else { Color::TRANSPARENT })
+        .border(1.0, if open { theme.accent() } else { theme.border() })
+        .hover_fill(set_alpha(theme.text(), 0.08))
+        .hover_border(theme.accent())
+        .on_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
+            s.anchor_rects.insert(k_layout.clone(), r);
+            tx.live_only();
+        })
+        .child(icon_el(
+            &s.assets,
+            icon_name,
+            icon_size,
+            if open { theme.accent() } else { theme.text_secondary() },
+        ));
+
+    if disabled {
+        return trig.opacity(0.45).disabled(true);
+    }
+
+    trig.focusable(true)
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut AppState| {
+            if s.dropdown.as_ref().is_some_and(|d| d.key == k_press) {
+                s.dropdown = None;
+                return;
+            }
+
+            let anchor = s.anchor_rects.get(&k_press).copied().unwrap_or([
+                s.viewport[0] * 0.5 - 100.0,
+                s.viewport[1] * 0.4,
+                w,
+                h,
             ]);
             let highlighted = DropdownMenu::initial_highlight(&items);
             s.dropdown = Some(DropdownMenu {

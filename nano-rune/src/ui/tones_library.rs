@@ -585,13 +585,14 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         .color(theme.warning())
                         .help(tr("library.driveNotConnected"))
                 }))
-                .child(dropdown(
+                .child(crate::ui::widgets::icon_dropdown(
                     &format!("tlib/fmenu/{wf_path}"),
                     s,
                     theme,
-                    "⋯",
-                    Some(24.0),
+                    "ui-more",
                     22.0,
+                    22.0,
+                    12.0,
                     vec![
                         DropdownItem::new(tr("tones.rescanLibrary"), false),
                         DropdownItem::new(tr("library.showInFolder"), false),
@@ -627,7 +628,6 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             .hover_fill(set_alpha(theme.text(), 0.06))
             .cursor(Cursor::Pointer)
             .on_press(|s: &mut AppState| s.proto.send("browseResourceFolder", json!({})))
-            .child(icon_el(&s.assets, "ui-plus", 10.0, theme.text_muted()))
             .child(
                 text(tr("library.addFolder"))
                     .font(theme.ui_font(11.5, 500.0))
@@ -940,13 +940,14 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         more_actions.push("noop");
     }
 
-    let more_dd = dropdown(
+    let more_dd = crate::ui::widgets::icon_dropdown(
         "tlib/more",
         s,
         theme,
-        "⋯",
-        Some(42.0),
+        "ui-more",
         30.0,
+        30.0,
+        14.0,
         more_items,
         move |s, i| match more_actions.get(i).copied() {
             Some("importNam") => s.proto.send("browseModel", json!({})),

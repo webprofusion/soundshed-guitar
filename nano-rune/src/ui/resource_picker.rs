@@ -163,11 +163,19 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let has_selection = !cur_slot_id.is_empty() || !cur_slot_fp.is_empty();
 
     let modal_title = if s.resource_picker_for_cab_match {
-        tr("effects.matchAnIr")
+        tr("effects.matchAnIr2")
     } else if rp.resource_type == "ir" {
-        tr("library.chooseAnIr")
+        if rp.category.eq_ignore_ascii_case("reverb") {
+            tr("library.selectReverbIr")
+        } else {
+            tr("library.selectIrCabinet")
+        }
     } else if rp.resource_type == "nam" {
-        tr("library.chooseAModel")
+        if rp.category.eq_ignore_ascii_case("pedal") {
+            tr("library.selectPedalModel")
+        } else {
+            tr("library.selectAmpModel")
+        }
     } else {
         tr("library.selectResource")
     };
@@ -362,7 +370,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card_w = s.fit_w(900.0);
     let card_h = s.fit_h((s.viewport[1] * 0.85).clamp(420.0, 740.0));
-    let card = col()
+    let mut card = col()
         .key("res-picker/card")
         .w(card_w)
         .h(card_h)
@@ -375,9 +383,13 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .child(header)
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(tab_bar)
-        .child(body)
-        .child(el().w_full().h(1.0).fill(theme.modal_border()))
-        .child(footer);
+        .child(body);
+
+    if active_tab == 0 {
+        card = card
+            .child(el().w_full().h(1.0).fill(theme.modal_border()))
+            .child(footer);
+    }
 
     el().key("res-picker/backdrop")
         .absolute(0.0, 0.0)
@@ -557,6 +569,7 @@ fn build_library_picker_panel(
         "creator" => {
             combined.sort_by(|a, b| compare_names(&a.creator, &b.creator).then_with(|| compare_names(&a.name, &b.name)))
         }
+        "in_use" => combined.sort_by(|a, b| b.in_use.cmp(&a.in_use).then_with(|| compare_names(&a.name, &b.name))),
         "size" => combined.sort_by(|a, b| {
             b.size_bytes
                 .cmp(&a.size_bytes)
@@ -871,7 +884,6 @@ fn build_library_picker_panel(
             .hover_fill(set_alpha(theme.modal_text(), 0.06))
             .cursor(Cursor::Pointer)
             .on_press(|s: &mut AppState| s.proto.send("browseResourceFolder", json!({})))
-            .child(icon_el(&s.assets, "ui-plus", 10.5, theme.modal_text_muted()))
             .child(
                 text(tr("library.addFolder"))
                     .font(theme.ui_font(11.5, 500.0))
@@ -989,11 +1001,12 @@ fn build_library_picker_panel(
     );
 
     // Sort dropdown
-    let sorts: [(&str, &str); 4] = [
+    let sorts: [(&str, &str); 5] = [
         ("name", tr("common.nameAZ")),
         ("newest", tr("common.newest")),
         ("creator", tr("common.creator")),
         ("size", tr("tones.largest")),
+        ("in_use", tr("library.inUseFirst")),
     ];
     let sort_cur = sorts
         .iter()
@@ -1219,13 +1232,14 @@ fn build_library_picker_panel(
     .help(tr("library.addAFileFromDisk"));
 
     // Tools ⋯ dropdown
-    let tools_dd = dropdown(
+    let tools_dd = crate::ui::widgets::icon_dropdown(
         "rp/tools",
         s,
         theme,
-        "⋯",
-        Some(36.0),
+        "ui-more",
         30.0,
+        30.0,
+        14.0,
         vec![
             DropdownItem::new(tr("tones.rescanLibrary"), false),
             DropdownItem::new(tr("common.addFolder"), false),
@@ -1282,7 +1296,14 @@ fn build_library_picker_panel(
                     text_input(&s.resource_search, theme.ui_font(12.0, 400.0))
                         .single_line()
                         .label(tr("effects.searchResources"))
-                        .placeholder(tr("common.searchModelsAndIrs"), theme.modal_text_muted())
+                        .placeholder(
+                            if rp.resource_type == "ir" {
+                                tr("library.searchIrs")
+                            } else {
+                                tr("common.searchModels")
+                            },
+                            theme.modal_text_muted(),
+                        )
                         .color(theme.modal_text())
                         .grow(1.0)
                         .min_w(0.0)
@@ -1299,9 +1320,13 @@ fn build_library_picker_panel(
         .child(file_btn)
         .child(tools_dd)
         .child(
-            text(format!("{}", combined.len()))
-                .font(theme.ui_font(11.0, 500.0))
-                .color(theme.modal_text_muted()),
+            text(if combined.len() < total_lib_count {
+                tr_args("common.of", &[("count", &combined.len()), ("total", &total_lib_count)])
+            } else {
+                format!("{}", combined.len())
+            })
+            .font(theme.ui_font(11.0, 500.0))
+            .color(theme.modal_text_muted()),
         );
 
     // ── Active Filter Chips Row (only shown when filters are active) ──────────
@@ -1696,7 +1721,12 @@ fn build_library_picker_panel(
                 (!u.is_empty()).then_some(u)
             })
             .unwrap_or("");
-        let open = s.rp_pack_open.get(&r.pack_key).copied().unwrap_or(narrowed);
+        let single_pack = pack_members.values().filter(|m| m.len() >= 2).count() == 1;
+        let open = s
+            .rp_pack_open
+            .get(&r.pack_key)
+            .copied()
+            .unwrap_or(narrowed || single_pack);
         let pk_key = r.pack_key.clone();
         rows = rows.child(build_pack_header_row(
             s,
@@ -1988,9 +2018,47 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
         .ext
         .setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "")
         .is_empty();
+    let t3k_signed_in = !s
+        .client
+        .ext
+        .setting_str(app_config::TONE3000_API_KEY, "")
+        .trim()
+        .is_empty()
+        && !s.client.ext.t3k_auth_expired;
     let mut list = col().w_full().gap(4.0);
 
-    if s.client.ext.t3k_loading {
+    if s.rp_t3k_mode == 1 && !t3k_signed_in {
+        list = list.child(
+            col()
+                .w_full()
+                .py(44.0)
+                .items_center()
+                .gap(12.0)
+                .child(icon_el(&s.assets, "ui-heart", 24.0, theme.modal_text_muted()))
+                .child(
+                    text(tr("library.signInWithYourTone3000"))
+                        .font(theme.ui_font(12.5, 500.0))
+                        .color(theme.modal_text_secondary())
+                        .wrap(),
+                )
+                .child(skinned_button(
+                    "rp-t3k/fav-signin",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-external"),
+                    Some(tr("common.signInWithTone3000")),
+                    None,
+                    30.0,
+                    11.5,
+                    false,
+                    |s| {
+                        s.proto.send("startTone3000OAuth", json!({}));
+                        s.client.set_toast(tr("tone3000.completeSignInInYour"));
+                    },
+                )),
+        );
+    } else if s.client.ext.t3k_loading {
         list = list.child(
             el().w_full().py(36.0).center().child(
                 text(tr("effects.searchingTone3000"))

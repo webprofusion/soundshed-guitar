@@ -492,7 +492,12 @@ pub fn is_toggle_param(p: &EffectParamInfo) -> bool {
 }
 
 pub fn is_switch_param(p: &EffectParamInfo) -> bool {
-    is_toggle_param(p) || (p.labels.len() == 2 && p.min_value == 0.0 && p.max_value == 1.0)
+    is_toggle_param(p)
+        || (p.labels.len() == 2
+            && p.min_value == 0.0
+            && p.max_value == 1.0
+            && ((p.labels[0].eq_ignore_ascii_case("off") && p.labels[1].eq_ignore_ascii_case("on"))
+                || (p.labels[0].eq_ignore_ascii_case("normal") && p.labels[1].eq_ignore_ascii_case("inverted"))))
 }
 
 pub fn is_enum_param(p: &EffectParamInfo) -> bool {

@@ -109,7 +109,6 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
     let mics_on = node.param("micEmulation", node.param("micsEnabled", 0.0)) >= 0.5;
     let inv_a = node.param("slotAPolarity", node.param("invertA", 0.0)) >= 0.5;
     let inv_b = node.param("slotBPolarity", node.param("invertB", 0.0)) >= 0.5;
-    let offset_ms = node.param("slotBOffset", node.param("delayMs", 0.0));
 
     let ir_a_ref = node.resource_at(0);
     let ir_b_ref = node.resource_at(1);
@@ -119,7 +118,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
     let ir_b_path = ir_b_ref.map(|r| r.file_path.clone()).unwrap_or_default();
     let has_a = !ir_a.is_empty() || !ir_a_path.is_empty();
     let has_b = !ir_b.is_empty() || !ir_b_path.is_empty();
-    let ir_list: Vec<&LibraryResource> = s
+    let mut ir_list: Vec<&LibraryResource> = s
         .client
         .resources
         .get("ir")
@@ -129,6 +128,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                 .collect()
         })
         .unwrap_or_default();
+    ir_list.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name));
 
     let share_a = if !has_a {
         tr("common.empty").to_string()
@@ -215,28 +215,32 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             .center_y()
             .gap(6.0)
             .child(
+                el().w(3.0)
+                    .h(14.0)
+                    .radius(1.5)
+                    .fill(if idx == 0 { theme.info_col() } else { theme.accent() }),
+            )
+            .child(
                 text(label)
                     .font(theme.ui_font(11.0, 800.0).tracking(0.8))
                     .color(if idx == 0 { theme.info_col() } else { theme.accent() }),
             )
-            .child(
-                el().px(6.0)
-                    .py(2.0)
-                    .radius(4.0)
-                    .fill(set_alpha(theme.text(), 0.08))
-                    .child(
-                        text(share)
-                            .font(theme.ui_font(9.5, 700.0))
-                            .color(theme.text_secondary()),
-                    ),
-            )
             .child(spacer())
+            .child(
+                text(share.to_uppercase())
+                    .font(theme.ui_font(9.5, 700.0).tracking(0.5))
+                    .color(theme.text_muted()),
+            )
             .child(
                 skinned_button(
                     &format!("ir/inv/{}/{idx}", node.id),
                     theme,
                     &s.assets,
-                    if inverted { ButtonLook::Active } else { ButtonLook::Tool },
+                    if inverted {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
                     None,
                     Some("Ø"),
                     Some(26.0),
@@ -349,7 +353,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                 .clip_rounded(6.0)
                 .fill(theme.input())
                 .center()
-                .child(el().w_full().h(72.0).pixels_fit(&px, SurfaceFit::Fit));
+                .child(el().w_full().h(72.0).pixels_fit(&px, SurfaceFit::Fill));
 
             if !has_slot {
                 art = art.opacity(0.32);
@@ -367,6 +371,13 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
     let nid_bl_typed = node.id.clone();
     let blend_dim = lr_split || !(has_a && has_b);
 
+    let blend_val_str = if blend <= 0.005 {
+        "A".to_string()
+    } else if blend >= 0.995 {
+        "B".to_string()
+    } else {
+        format!("{:.0}/{:.0}", (1.0 - blend) * 100.0, blend * 100.0)
+    };
     let mut blend_knob = with_midi_learn(
         rotary_knob_editable(
             s,
@@ -376,7 +387,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             blend.clamp(0.0, 1.0) as f32,
             0.0,
             tr_upper("common.blend"),
-            &format!("{:.0}/{:.0}", (1.0 - blend) * 100.0, blend * 100.0),
+            &blend_val_str,
             format!("{:.0}", blend * 100.0),
             None,
             move |s, norm| {
@@ -685,6 +696,22 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
         );
     }
 
+    out
+}
+
+/// Post-parameter-groups IR Cabinet section: Dual-IR Alignment (with live offset match score +
+/// advisory copy) when both IRs are loaded, or Single-IR Response plot when one IR is loaded.
+pub fn build_ir_cab_post_params(s: &AppState, node: &GraphNode, theme: &Theme) -> Option<El> {
+    let blend = node.param("irBlend", node.param("blend", 0.0));
+    let lr_split = node.param("lrSplit", node.param("stereoSplit", 0.0)) >= 0.5;
+    let inv_a = node.param("slotAPolarity", node.param("invertA", 0.0)) >= 0.5;
+    let inv_b = node.param("slotBPolarity", node.param("invertB", 0.0)) >= 0.5;
+    let offset_ms = node.param("slotBOffset", node.param("delayMs", 0.0));
+    let ir_a_ref = node.resource_at(0);
+    let ir_b_ref = node.resource_at(1);
+    let has_a = ir_a_ref.is_some_and(|r| !r.resource_id.is_empty() || !r.file_path.is_empty());
+    let has_b = ir_b_ref.is_some_and(|r| !r.resource_id.is_empty() || !r.file_path.is_empty());
+
     // Dual-IR Alignment Panel (when both IR A & IR B are loaded)
     if has_a && has_b {
         let ia = &s.client.ext.ir_alignment;
@@ -750,6 +777,70 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
         let failed = !ia.error.is_empty();
         let dist_cm = offset_ms * 34.3;
 
+        // Live match at current offset (matches core/ui/ts/irAlignment.ts::matchAtOffset).
+        let live_match = if ia.match_by_offset.len() >= 3 {
+            let max_off = ((ia.match_by_offset.len() - 1) / 2) as f64;
+            let pos = (offset_ms * sr / 1000.0 + max_off).clamp(0.0, (ia.match_by_offset.len() - 1) as f64);
+            let lo = pos.floor() as usize;
+            let hi = (lo + 1).min(ia.match_by_offset.len() - 1);
+            let frac = (pos - lo as f64) as f32;
+            let raw = (ia.match_by_offset[lo] + frac * (ia.match_by_offset[hi] - ia.match_by_offset[lo])) as f64;
+
+            if inv_a != inv_b { -raw } else { raw }
+        } else {
+            ia.match_score
+        };
+        let match_pct = (live_match * 100.0).round() as i32;
+        let match_sign = if match_pct > 0 { "+" } else { "" };
+        let match_suffix = if match_pct < 0 { " (cancelling)" } else { "" };
+        let match_text = tr_args(
+            "effects.match",
+            &[
+                ("match", &match_sign),
+                ("match2", &match_pct),
+                ("match3", &match_suffix),
+            ],
+        );
+        let match_col = if match_pct < 0 {
+            theme.error()
+        } else if live_match >= 0.7 {
+            theme.success()
+        } else {
+            theme.warning()
+        };
+        let dist_text = if offset_ms.abs() < 0.005 {
+            format!("{offset_ms:.2} ms · {}", tr("effects.bWhereItWasCaptured"))
+        } else if dist_cm < 0.0 {
+            format!(
+                "{offset_ms:+.2} ms · B {:.1} cm {}",
+                dist_cm.abs(),
+                tr("effects.closer")
+            )
+        } else {
+            format!(
+                "{offset_ms:+.2} ms · B {:.1} cm {}",
+                dist_cm.abs(),
+                tr("effects.furtherAway")
+            )
+        };
+        let is_lined_up = (offset_ms - aligned_ms).abs() <= 0.03 && (inv_b == target_inv_b);
+        let lines_up_hint = tr_args(
+            "effects.linesUpAt",
+            &[
+                ("alignedOffsetMs", &format!("{aligned_ms:+.2} ms")),
+                ("polarity", &(if ia.invert_b { " · Ø" } else { "" })),
+            ],
+        );
+        let advisory = if lr_split {
+            Some(tr("effects.lRSplitIsOn").to_string())
+        } else if blend <= 0.005 {
+            Some(tr_args("effects.irBlendIsAllSo", &[("blend", &"A")]))
+        } else if blend >= 0.995 {
+            Some(tr_args("effects.irBlendIsAllSo", &[("blend", &"B")]))
+        } else {
+            None
+        };
+
         let wave_stage = el()
             .key(format!("ira/wave/{}", node.id))
             .w_full()
@@ -798,244 +889,25 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             .radius(10.0)
             .fill(theme.surface())
             .border(1.0, theme.border())
-            .child(fit_row(s, "ira/nudge", || {
+            .child(
                 row()
+                    .w_full()
                     .center_y()
-                    .gap(6.0)
+                    .gap(8.0)
                     .child(
-                        text(tr("customEffects.dualIrPhaseDelayAlignment"))
+                        text(tr_upper("common.alignment"))
                             .font(theme.ui_font(9.5, 700.0).tracking(0.8))
                             .color(theme.text_secondary()),
                     )
-                    .child(if failed {
-                        el()
-                    } else {
-                        text(tr_args(
-                            "customEffects.match",
-                            &[("matchScore", &format!("{:.0}", ia.match_score * 100.0))],
-                        ))
-                        .font(theme.ui_font(10.5, 700.0))
-                        .color(if ia.match_score >= 0.7 {
-                            theme.success()
-                        } else {
-                            theme.warning()
-                        })
-                    })
-                    .child(
-                        text(tr_args("customEffects.cm", &[("distCm", &format!("{:+.1}", dist_cm))]))
-                            .font(theme.ui_font(10.0, 500.0))
-                            .color(theme.text_muted()),
-                    )
                     .child(spacer())
-                    .child(skinned_button(
-                        "ira/n-10",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        None,
-                        Some("-0.1"),
-                        None,
-                        22.0,
-                        9.5,
-                        false,
-                        move |s| {
-                            s.proto.set_node_param(
-                                &mut s.client,
-                                &nid_n1,
-                                "slotBOffset",
-                                (offset_ms - 0.1).clamp(-10.0, 10.0),
-                            );
-                            s.request_response_if_needed();
-                        },
-                    ))
-                    .child(skinned_button(
-                        "ira/n-01",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        None,
-                        Some("-.01"),
-                        None,
-                        22.0,
-                        9.5,
-                        false,
-                        move |s| {
-                            s.proto.set_node_param(
-                                &mut s.client,
-                                &nid_n2,
-                                "slotBOffset",
-                                (offset_ms - 0.01).clamp(-10.0, 10.0),
-                            );
-                            s.request_response_if_needed();
-                        },
-                    ))
-                    .child({
-                        let off_key = format!("ira/off/{}", node.id);
-                        let is_ed = s.editing_knob.as_ref().is_some_and(|e| e.key == off_key);
-
-                        if is_ed {
-                            let ed = &s.editing_knob.as_ref().unwrap().edit;
-                            let nid_sub = node.id.clone();
-                            let nid_blur = node.id.clone();
-                            el().key(format!("{off_key}/ed"))
-                                .w(68.0)
-                                .h(22.0)
-                                .px(5.0)
-                                .center_y()
-                                .radius(4.0)
-                                .fill(theme.input())
-                                .border(1.0, theme.accent())
-                                .child(
-                                    text_input(ed, theme.ui_font(10.5, 700.0))
-                                        .single_line()
-                                        .label(tr("customEffects.slotBOffsetMs"))
-                                        .color(theme.accent())
-                                        .w(58.0)
-                                        .autofocus()
-                                        .on_edit(|s: &mut AppState| {
-                                            if let Some(k) = &mut s.editing_knob {
-                                                &mut k.edit
-                                            } else {
-                                                &mut s.knob_edit_dummy
-                                            }
-                                        })
-                                        .on_submit(move |s: &mut AppState, _tx| {
-                                            if let Some(k) = s.editing_knob.take() {
-                                                if let Ok(v) =
-                                                    k.edit.text.trim().trim_end_matches("ms").trim().parse::<f64>()
-                                                    && v.is_finite()
-                                                {
-                                                    s.proto.set_node_param(
-                                                        &mut s.client,
-                                                        &nid_sub,
-                                                        "slotBOffset",
-                                                        v.clamp(-10.0, 10.0),
-                                                    );
-                                                    s.request_response_if_needed();
-                                                }
-                                            }
-                                        })
-                                        .on_focus_lost(move |s: &mut AppState, _tx| {
-                                            if let Some(k) = s.editing_knob.take() {
-                                                if let Ok(v) =
-                                                    k.edit.text.trim().trim_end_matches("ms").trim().parse::<f64>()
-                                                    && v.is_finite()
-                                                {
-                                                    s.proto.set_node_param(
-                                                        &mut s.client,
-                                                        &nid_blur,
-                                                        "slotBOffset",
-                                                        v.clamp(-10.0, 10.0),
-                                                    );
-                                                    s.request_response_if_needed();
-                                                }
-                                            }
-                                        }),
-                                )
-                        } else {
-                            let raw = format!("{offset_ms:.2}");
-                            el().key(off_key.clone())
-                                .px(6.0)
-                                .py(2.0)
-                                .radius(4.0)
-                                .hover_fill(set_alpha(theme.text(), 0.08))
-                                .cursor(Cursor::Text)
-                                .help(tr("customEffects.clickToTypeDelayOffset"))
-                                .on_press(move |s: &mut AppState| {
-                                    s.editing_knob = Some(crate::app_state::KnobValueEdit {
-                                        key: off_key.clone(),
-                                        edit: crate::text_field::TextEdit::new(&raw),
-                                    });
-                                })
-                                .child(
-                                    text(format!("{offset_ms:+.2} ms"))
-                                        .font(theme.ui_font(11.0, 700.0))
-                                        .color(theme.accent()),
-                                )
-                        }
-                    })
-                    .child(skinned_button(
-                        "ira/n+01",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        None,
-                        Some("+.01"),
-                        None,
-                        22.0,
-                        9.5,
-                        false,
-                        move |s| {
-                            s.proto.set_node_param(
-                                &mut s.client,
-                                &nid_n3,
-                                "slotBOffset",
-                                (offset_ms + 0.01).clamp(-10.0, 10.0),
-                            );
-                            s.request_response_if_needed();
-                        },
-                    ))
-                    .child(skinned_button(
-                        "ira/n+10",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        None,
-                        Some("+0.1"),
-                        None,
-                        22.0,
-                        9.5,
-                        false,
-                        move |s| {
-                            s.proto.set_node_param(
-                                &mut s.client,
-                                &nid_n4,
-                                "slotBOffset",
-                                (offset_ms + 0.1).clamp(-10.0, 10.0),
-                            );
-                            s.request_response_if_needed();
-                        },
-                    ))
-                    .child(skinned_button(
-                        "ira/auto",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Primary,
-                        narrow_icon("ui-waveform"),
-                        Some(tr("common.autoAlign")),
-                        None,
-                        24.0,
-                        10.0,
-                        failed || ia.waveform_a.is_empty() || ia.waveform_b.is_empty(),
-                        move |s| {
-                            s.proto
-                                .set_node_param(&mut s.client, &nid_auto, "slotBOffset", aligned_ms);
-                            s.proto.set_node_param(
-                                &mut s.client,
-                                &nid_auto,
-                                "slotBPolarity",
-                                if target_inv_b { 1.0 } else { 0.0 },
-                            );
-                            s.request_response_if_needed();
-                        },
-                    ))
-                    .child(skinned_button(
-                        "ira/zero",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        None,
-                        Some(tr("common.zero")),
-                        None,
-                        24.0,
-                        10.0,
-                        false,
-                        move |s| {
-                            s.proto.set_node_param(&mut s.client, &nid_zero, "slotBOffset", 0.0);
-                            s.request_response_if_needed();
-                        },
-                    ))
-            }));
+                    .child(if !failed && !ia.waveform_a.is_empty() {
+                        text(lines_up_hint)
+                            .font(theme.ui_font(9.5, 500.0))
+                            .color(theme.text_muted())
+                    } else {
+                        el()
+                    }),
+            );
 
         if failed {
             align_card = align_card.child(
@@ -1056,9 +928,10 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             msh = msh.line([0.0, mid_y], [w, mid_y], 1.0, LineCap::Butt, theme.plot_grid());
             let n = ia.match_by_offset.len();
             let bw = (w / n as f32).max(1.0);
+            let pol_sign = if inv_a != inv_b { -1.0_f32 } else { 1.0_f32 };
 
             for (i, &score) in ia.match_by_offset.iter().enumerate() {
-                let s_clamped = score.clamp(-1.0, 1.0);
+                let s_clamped = (score * pol_sign).clamp(-1.0, 1.0);
                 let c = if s_clamped >= 0.0 {
                     theme.success()
                 } else {
@@ -1069,11 +942,9 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                 msh = msh.line([x, mid_y], [x, y_end], bw.max(1.2), LineCap::Butt, set_alpha(c, 0.8));
             }
 
-            // Aligned optimal offset marker (dashed accent)
             let aligned_t = ((aligned_ms + 10.0) / 20.0).clamp(0.0, 1.0) as f32;
             let ax = aligned_t * w;
             msh = msh.line([ax, 0.0], [ax, mh], 1.5, LineCap::Butt, set_alpha(theme.accent(), 0.75));
-            // Current offset cursor (-10..+10 ms)
             let cur_t = ((offset_ms + 10.0) / 20.0).clamp(0.0, 1.0) as f32;
             let cx = cur_t * w;
             msh = msh.line([cx, 0.0], [cx, mh], 2.0, LineCap::Butt, Color::WHITE);
@@ -1104,18 +975,243 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                     s.request_response_if_needed();
                 })
                 .child(canvas(msh).w_full().h(mh));
-            align_card = align_card.child(
-                col()
-                    .w_full()
-                    .gap(2.0)
-                    .child(
-                        text(tr("customEffects.phaseCorrelationByOffset10"))
-                            .font(theme.ui_font(8.0, 700.0).tracking(0.6))
-                            .color(theme.text_muted()),
-                    )
-                    .child(strip),
-            );
+            align_card = align_card.child(strip);
         }
+
+        // Controls row: Offset input, nudge buttons, Auto Align, Zero, distance & live Match %
+        align_card = align_card.child(fit_row(s, "ira/nudge", || {
+            row()
+                .center_y()
+                .gap(6.0)
+                .child({
+                    let off_key = format!("ira/off/{}", node.id);
+                    let is_ed = s.editing_knob.as_ref().is_some_and(|e| e.key == off_key);
+
+                    if is_ed {
+                        let ed = &s.editing_knob.as_ref().unwrap().edit;
+                        let nid_sub = node.id.clone();
+                        let nid_blur = node.id.clone();
+                        el().key(format!("{off_key}/ed"))
+                            .w(68.0)
+                            .h(22.0)
+                            .px(5.0)
+                            .center_y()
+                            .radius(4.0)
+                            .fill(theme.input())
+                            .border(1.0, theme.accent())
+                            .child(
+                                text_input(ed, theme.ui_font(10.5, 700.0))
+                                    .single_line()
+                                    .label(tr("customEffects.slotBOffsetMs"))
+                                    .color(theme.accent())
+                                    .w(58.0)
+                                    .autofocus()
+                                    .on_edit(|s: &mut AppState| {
+                                        if let Some(k) = &mut s.editing_knob {
+                                            &mut k.edit
+                                        } else {
+                                            &mut s.knob_edit_dummy
+                                        }
+                                    })
+                                    .on_submit(move |s: &mut AppState, _tx| {
+                                        if let Some(k) = s.editing_knob.take() {
+                                            if let Ok(v) =
+                                                k.edit.text.trim().trim_end_matches("ms").trim().parse::<f64>()
+                                                && v.is_finite()
+                                            {
+                                                s.proto.set_node_param(
+                                                    &mut s.client,
+                                                    &nid_sub,
+                                                    "slotBOffset",
+                                                    v.clamp(-10.0, 10.0),
+                                                );
+                                                s.request_response_if_needed();
+                                            }
+                                        }
+                                    })
+                                    .on_focus_lost(move |s: &mut AppState, _tx| {
+                                        if let Some(k) = s.editing_knob.take() {
+                                            if let Ok(v) =
+                                                k.edit.text.trim().trim_end_matches("ms").trim().parse::<f64>()
+                                                && v.is_finite()
+                                            {
+                                                s.proto.set_node_param(
+                                                    &mut s.client,
+                                                    &nid_blur,
+                                                    "slotBOffset",
+                                                    v.clamp(-10.0, 10.0),
+                                                );
+                                                s.request_response_if_needed();
+                                            }
+                                        }
+                                    }),
+                            )
+                    } else {
+                        let raw = format!("{offset_ms:.2}");
+                        el().key(off_key.clone())
+                            .px(7.0)
+                            .py(3.0)
+                            .radius(4.0)
+                            .fill(theme.input())
+                            .border(1.0, theme.border())
+                            .hover_border(theme.accent())
+                            .cursor(Cursor::Text)
+                            .help(tr("customEffects.clickToTypeDelayOffset"))
+                            .on_press(move |s: &mut AppState| {
+                                s.editing_knob = Some(crate::app_state::KnobValueEdit {
+                                    key: off_key.clone(),
+                                    edit: crate::text_field::TextEdit::new(&raw),
+                                });
+                            })
+                            .child(
+                                text(format!("{offset_ms:+.2} ms"))
+                                    .font(theme.ui_font(10.5, 700.0))
+                                    .color(theme.text()),
+                            )
+                    }
+                })
+                .child(skinned_button(
+                    "ira/n-10",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    None,
+                    Some("−0.1"),
+                    None,
+                    22.0,
+                    9.5,
+                    false,
+                    move |s| {
+                        s.proto.set_node_param(
+                            &mut s.client,
+                            &nid_n1,
+                            "slotBOffset",
+                            (offset_ms - 0.1).clamp(-10.0, 10.0),
+                        );
+                        s.request_response_if_needed();
+                    },
+                ))
+                .child(skinned_button(
+                    "ira/n-01",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    None,
+                    Some("−.01"),
+                    None,
+                    22.0,
+                    9.5,
+                    false,
+                    move |s| {
+                        s.proto.set_node_param(
+                            &mut s.client,
+                            &nid_n2,
+                            "slotBOffset",
+                            (offset_ms - 0.01).clamp(-10.0, 10.0),
+                        );
+                        s.request_response_if_needed();
+                    },
+                ))
+                .child(skinned_button(
+                    "ira/n+01",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    None,
+                    Some("+.01"),
+                    None,
+                    22.0,
+                    9.5,
+                    false,
+                    move |s| {
+                        s.proto.set_node_param(
+                            &mut s.client,
+                            &nid_n3,
+                            "slotBOffset",
+                            (offset_ms + 0.01).clamp(-10.0, 10.0),
+                        );
+                        s.request_response_if_needed();
+                    },
+                ))
+                .child(skinned_button(
+                    "ira/n+10",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    None,
+                    Some("+0.1"),
+                    None,
+                    22.0,
+                    9.5,
+                    false,
+                    move |s| {
+                        s.proto.set_node_param(
+                            &mut s.client,
+                            &nid_n4,
+                            "slotBOffset",
+                            (offset_ms + 0.1).clamp(-10.0, 10.0),
+                        );
+                        s.request_response_if_needed();
+                    },
+                ))
+                .child(skinned_button(
+                    "ira/auto",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.autoAlign")),
+                    None,
+                    24.0,
+                    10.0,
+                    failed || ia.waveform_a.is_empty() || ia.waveform_b.is_empty(),
+                    move |s| {
+                        s.proto
+                            .set_node_param(&mut s.client, &nid_auto, "slotBOffset", aligned_ms);
+                        s.proto.set_node_param(
+                            &mut s.client,
+                            &nid_auto,
+                            "slotBPolarity",
+                            if target_inv_b { 1.0 } else { 0.0 },
+                        );
+                        s.request_response_if_needed();
+                    },
+                ))
+                .child(skinned_button(
+                    "ira/zero",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.zero")),
+                    None,
+                    24.0,
+                    10.0,
+                    false,
+                    move |s| {
+                        s.proto.set_node_param(&mut s.client, &nid_zero, "slotBOffset", 0.0);
+                        s.request_response_if_needed();
+                    },
+                ))
+                .child(spacer())
+                .child(
+                    text(dist_text)
+                        .font(theme.ui_font(10.0, 500.0))
+                        .color(theme.text_muted()),
+                )
+                .child(if failed {
+                    el()
+                } else {
+                    text(match_text).font(theme.ui_font(10.5, 700.0)).color(match_col)
+                })
+                .child(if !failed && is_lined_up {
+                    text(tr("effects.linedUp"))
+                        .font(theme.ui_font(10.0, 600.0))
+                        .color(theme.success())
+                } else {
+                    el()
+                })
+        }));
 
         // A+B Summed vs Unrelated Frequency Response comparison (`ia.summed_freqs`/`summed_db`/`unrelated_db`)
         if ia.summed_freqs.len() >= 8 && ia.summed_db.len() == ia.summed_freqs.len() {
@@ -1163,14 +1259,14 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             align_card = align_card.child(
                 col()
                     .w_full()
-                    .gap(2.0)
+                    .gap(4.0)
                     .child(
                         row()
                             .w_full()
                             .center_y()
                             .child(
-                                text(tr("customEffects.aBSummedResponseVs"))
-                                    .font(theme.ui_font(8.0, 700.0).tracking(0.6))
+                                text(tr_upper("effects.aBResponse"))
+                                    .font(theme.ui_font(8.5, 700.0).tracking(0.6))
                                     .color(theme.text_muted()),
                             )
                             .child(spacer())
@@ -1186,19 +1282,32 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                             .radius(4.0)
                             .fill(theme.input())
                             .child(canvas(rsh).w_full().h(rh)),
-                    ),
+                    )
+                    .children(advisory.map(|msg| {
+                        text(msg)
+                            .font(theme.ui_font(10.0, 400.0))
+                            .color(theme.text_muted())
+                            .wrap()
+                    })),
             );
         }
 
-        out = out.child(align_card);
+        return Some(align_card);
     } else if has_a || has_b {
-        // Single-IR Frequency Response curve when only Slot A or Slot B is loaded (WebView irCab.ts parity)
-        if let Some(rc) = s
-            .client
-            .response_curve
-            .as_ref()
-            .filter(|rc| rc.node_id == node.id && rc.freqs_hz.len() >= 8)
-        {
+        // Single-IR Frequency Response curve (reads engine irAlignmentResponse first, then response_curve fallback)
+        let ia = &s.client.ext.ir_alignment;
+        let single_data: Option<(&[f64], &[f64])> =
+            if ia.summed_freqs.len() >= 8 && ia.summed_db.len() == ia.summed_freqs.len() {
+                Some((&ia.summed_freqs, &ia.summed_db))
+            } else {
+                s.client
+                    .response_curve
+                    .as_ref()
+                    .filter(|rc| rc.node_id == node.id && rc.freqs_hz.len() >= 8)
+                    .map(|rc| (rc.freqs_hz.as_slice(), rc.mags_db.as_slice()))
+            };
+
+        if let Some((freqs, mags)) = single_data {
             let w = s.dynamic_widths.get("ir_align").copied().unwrap_or(680.0).max(260.0);
             let rh = 76.0_f32;
             let mut rsh = Shape::new().view_box(w, rh);
@@ -1229,7 +1338,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             let mut sp = Path::new();
             let mut first = true;
 
-            for (&f, &db) in rc.freqs_hz.iter().zip(rc.mags_db.iter()) {
+            for (&f, &db) in freqs.iter().zip(mags.iter()) {
                 if !(40.0..=16000.0).contains(&f) {
                     continue;
                 }
@@ -1246,7 +1355,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
 
             let curve_col = if has_a { theme.info_col() } else { theme.accent() };
             rsh = rsh.stroke_path(&sp, 1.8, LineCap::Round, curve_col);
-            out = out.child(
+            return Some(
                 col()
                     .w_full()
                     .padding(12.0)
@@ -1266,13 +1375,9 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                             .w_full()
                             .center_y()
                             .child(
-                                text(if has_a {
-                                    tr("customEffects.irAFrequencyResponse40")
-                                } else {
-                                    tr("customEffects.irBFrequencyResponse40")
-                                })
-                                .font(theme.ui_font(9.0, 700.0).tracking(0.7))
-                                .color(theme.text_secondary()),
+                                text(tr_upper("effects.irResponse2"))
+                                    .font(theme.ui_font(9.0, 700.0).tracking(0.7))
+                                    .color(theme.text_secondary()),
                             )
                             .child(spacer())
                             .child(
@@ -1292,7 +1397,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
         }
     }
 
-    out
+    None
 }
 
 fn has_full_rig_nam_in_path(s: &AppState, cab_node: &GraphNode) -> bool {
@@ -1887,8 +1992,8 @@ fn build_simple_cab_actions(s: &AppState, node: &GraphNode, theme: &Theme) -> El
             theme,
             &s.assets,
             ButtonLook::Edged,
-            Some("ui-search"),
-            Some(tr("effects.matchAnIr")),
+            None,
+            Some(tr("effects.matchAnIr2")),
             None,
             26.0,
             11.0,
@@ -1915,7 +2020,7 @@ fn build_simple_cab_actions(s: &AppState, node: &GraphNode, theme: &Theme) -> El
             theme,
             &s.assets,
             ButtonLook::Edged,
-            Some("ui-save"),
+            None,
             Some(tr("effects.exportAsIr")),
             None,
             26.0,
@@ -1989,11 +2094,11 @@ fn build_gate_learn_panel(s: &AppState, node: &GraphNode, theme: &Theme, is_mult
     let bar_total_w = s.dynamic_widths.get("gate_learn").copied().unwrap_or(560.0).max(200.0);
     let mut card = col().w_full().padding(12.0).gap(6.0).child(
         text(if is_multiband {
-            tr("effects.noiseFloorByBand")
+            tr_upper("effects.noiseFloorByBand")
         } else {
-            tr("common.noiseFloor")
+            tr_upper("common.noiseFloor")
         })
-        .font(theme.ui_font(10.5, 700.0))
+        .font(theme.ui_font(9.5, 700.0).tracking(0.8))
         .color(theme.text_secondary()),
     );
 

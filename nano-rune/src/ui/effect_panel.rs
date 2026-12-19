@@ -112,12 +112,16 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         });
     let info = &info_owned;
 
-    let cat_alias = s.assets.presentation.alias_category(&info.category);
+    let cat_label = if info.category.trim().is_empty() {
+        s.assets.presentation.alias_category(&info.category)
+    } else {
+        info.category.clone()
+    };
     let node_class = s.assets.presentation.node_class(&info.category);
     let accent = node_class_accent(node_class);
 
     // Header bar (matching nq-ref-dark.png!)
-    let header = build_effect_header(s, node, info, &cat_alias, accent, theme);
+    let header = build_effect_header(s, node, info, &cat_label, accent, theme);
 
     // Check if a custom effect layout is active for this node!
     let pref_rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
@@ -166,35 +170,100 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         }
     }
 
-    // 2. WebView specialized custom effect panel (IR A/B + Alignment, Graphic EQ vertical rack,
+    // 2. WebView specialized custom effect panel (IR A/B, Graphic EQ vertical rack,
     //    Gate Noise Floor Learn, Multiband crossover plot, Signal Analyzer, 3D Spatializer, Mixer inputs)
     let (custom_panel, replace_params) = custom_effects::build_custom_effect_section(s, node, info, theme);
-
-    // 3. Main / Advanced underline tabs (if effect has BOTH main and advanced parameters and doesn't replace params)
+    let viz_panel = plots::build_effect_visualisation(s, node, info, theme);
+    let is_simple_cab = node.node_type.eq_ignore_ascii_case(GUID_SIMPLE_CAB);
+    let is_gate_node = node
+        .node_type
+        .eq_ignore_ascii_case(crate::model_ext::GUID_DYNAMICS_GATE)
+        || node
+            .node_type
+            .eq_ignore_ascii_case(crate::model_ext::GUID_MULTIBAND_GATE);
     let has_main = info.parameters.iter().any(|p| !p.advanced);
     let has_advanced = info.parameters.iter().any(|p| p.advanced);
 
-    if !replace_params && has_main && has_advanced {
-        controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
+    if is_ir_cab {
+        // WebView order for IR Cabinet: A/B cards first, MAIN/ADVANCED tabs below, parameter groups, then Alignment / IR Response.
+        if let Some(cp) = custom_panel {
+            controls_col = controls_col.child(cp);
+        }
+
+        if !replace_params && has_main && has_advanced {
+            controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
+        }
+
+        if !replace_params {
+            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
+        }
+
+        if let Some(post) = custom_effects::build_ir_cab_post_params(s, node, theme) {
+            controls_col = controls_col.child(post);
+        }
+    } else if is_simple_cab {
+        // WebView order for Simple Cabinet: response curve + Match/Export buttons above MAIN/ADVANCED tabs and knobs.
+        if let Some(viz) = viz_panel {
+            controls_col = controls_col.child(viz);
+        }
+
+        if let Some(cp) = custom_panel {
+            controls_col = controls_col.child(cp);
+        }
+
+        if !replace_params && has_main && has_advanced {
+            controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
+        }
+
+        if !replace_params {
+            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
+        }
+    } else if is_gate_node {
+        // WebView order for Noise Gate: NOISE FLOOR learn strip above MAIN/ADVANCED tabs and knobs.
+        if let Some(cp) = custom_panel {
+            controls_col = controls_col.child(cp);
+        }
+
+        if !replace_params && has_main && has_advanced {
+            controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
+        }
+
+        if let Some(viz) = viz_panel {
+            controls_col = controls_col.child(viz);
+        }
+
+        if !replace_params {
+            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
+        }
+    } else {
+        if !replace_params && has_main && has_advanced {
+            controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
+        }
+
+        if let Some(viz) = viz_panel {
+            controls_col = controls_col.child(viz);
+        }
+
+        if let Some(cp) = custom_panel {
+            controls_col = controls_col.child(cp);
+        }
+
+        if is_splitter_type(&node.node_type) {
+            controls_col = controls_col.child(build_splitter_controls(s, node, theme));
+        }
+
+        if !replace_params {
+            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
+        }
     }
 
-    // 4. Dedicated DSP visualisation plot (EQ curve, Cab response, Pickup Match)
-    if let Some(viz) = plots::build_effect_visualisation(s, node, info, theme) {
-        controls_col = controls_col.child(viz);
-    }
-
-    if let Some(cp) = custom_panel {
-        controls_col = controls_col.child(cp);
-    }
-
-    // 5. Splitter branches control
-    if is_splitter_type(&node.node_type) {
-        controls_col = controls_col.child(build_splitter_controls(s, node, theme));
-    }
-
-    // 6. Parameter groups (LEVEL, TONE, etc. inside inset ControlBox group cards!)
-    if !replace_params {
-        controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
+    // Wrap controls column in a subtle inset card when paired with equipment art (matches WebView `.default-effect-section-controls`).
+    if show_art {
+        controls_col = controls_col
+            .padding(12.0)
+            .radius(8.0)
+            .fill(set_alpha(theme.text(), 0.025))
+            .border(1.0, set_alpha(theme.text(), 0.06));
     }
 
     let body = if let Some(entry) = active_layout {
@@ -299,10 +368,19 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
 fn build_boundary_editor(s: &AppState, theme: &Theme, is_input: bool) -> El {
     let nid = if is_input { INPUT_NODE_ID } else { OUTPUT_NODE_ID };
     let title = if is_input {
-        tr("effects.inputStage")
+        tr("common.input")
     } else {
-        tr("effects.outputStage")
+        tr("common.output")
     };
+    let subtitle = format!(
+        "{} · {}",
+        tr_upper("common.utility"),
+        if is_input {
+            tr_upper("common.input")
+        } else {
+            tr_upper("common.output")
+        }
+    );
     let trim = boundary_gain_param();
     let cur_val = s
         .client
@@ -312,32 +390,75 @@ fn build_boundary_editor(s: &AppState, theme: &Theme, is_input: bool) -> El {
         .map(|n| n.param(BOUNDARY_GAIN_PARAM, 0.0))
         .unwrap_or(0.0);
 
-    let mut group = col()
-        .padding(14.0)
-        .gap(10.0)
-        .items_center()
-        .child(
-            text(tr_upper("common.level"))
-                .font(theme.control_text_style(&theme.skin.group_title))
-                .color(argb(theme.skin.group_title.colour)),
-        )
-        .child(param_knob(s, nid, &trim, tr("common.gain2"), cur_val, theme));
+    let mut group = col().padding(14.0).gap(10.0).items_center().child(param_knob(
+        s,
+        nid,
+        &trim,
+        tr("common.gain2"),
+        cur_val,
+        theme,
+    ));
     group = apply_control_box(group, &theme.skin.group, None);
 
+    let rail = {
+        let (clip, hot, ok) = (theme.error(), theme.warning(), theme.success());
+        let id = nid.to_string();
+        s.live_levels.shape("eff/peak-rail", &s.client.telemetry, move |t, sh| {
+            let reading = t.nodes.get(&id).copied().unwrap_or_default();
+            let w = 240.0 * ((reading.peak_db + 48.0) / 48.0).clamp(0.0, 1.0) as f32;
+            let sh = sh.view_box(240.0, 4.0);
+
+            if w <= 0.0 {
+                return sh;
+            }
+
+            let col = if reading.clipped {
+                clip
+            } else if reading.peak_db > -6.0 {
+                hot
+            } else {
+                ok
+            };
+            let x1 = (w - 2.0).max(2.0);
+            sh.line([2.0, 2.0], [x1, 2.0], 4.0, LineCap::Round, col)
+        })
+    };
+
     let mut panel = col()
-        .w(480.0)
+        .w(s.fit_w(640.0))
         .padding(16.0)
         .gap(14.0)
         .child(
             row()
                 .w_full()
                 .center_y()
-                .gap(8.0)
-                .child(el().size(8.0, 8.0).radius(4.0).fill(theme.success()))
+                .gap(10.0)
+                .child(el().size(9.0, 9.0).radius(4.5).fill(theme.error()).shadow(
+                    0.0,
+                    7.0,
+                    set_alpha(theme.error(), 0.7),
+                ))
                 .child(
-                    text(title)
-                        .font(theme.title_font(15.0))
-                        .color(argb(theme.t().effect_shell_title_ink)),
+                    col()
+                        .gap(2.0)
+                        .child(
+                            text(title)
+                                .font(theme.title_font(13.5))
+                                .color(argb(theme.t().effect_shell_title_ink)),
+                        )
+                        .child(
+                            text(subtitle)
+                                .font(theme.ui_font(9.5, 600.0).tracking(0.8))
+                                .color(theme.text_muted()),
+                        ),
+                )
+                .child(
+                    el().grow(1.0)
+                        .min_w(60.0)
+                        .h(4.0)
+                        .radius(2.0)
+                        .fill(set_alpha(theme.text(), 0.08))
+                        .child(canvas_live(&rail).w_full().h(4.0)),
                 ),
         )
         .child(group);
@@ -368,44 +489,26 @@ fn build_effect_header(
         });
     let subtitle = format!("{} · {}", cat_alias.to_uppercase(), info.name.to_uppercase());
 
-    // Live signal LED (bright red/orange when active like nq-ref-dark.png, or green when audio flowing)
-    let led_col = {
-        let (off, clip, on, idle) = (
-            set_alpha(theme.text_muted(), 0.3),
-            theme.error(),
-            theme.success(),
-            set_alpha(theme.accent(), 0.7),
-        );
-        let (node_id, enabled) = (node.id.clone(), node.enabled);
-        move |t: &TelemetryState| {
-            let reading = t.nodes.get(&node_id).copied().unwrap_or_default();
-
-            if !enabled {
-                off
-            } else if reading.clipped {
-                clip
-            } else if reading.peak_db > -60.0 {
-                on
-            } else {
-                idle
-            }
-        }
+    // Live power LED (red glowing dot when enabled, dim when bypassed — matches WebView `.default-effect-led`)
+    let led_col = if node.enabled {
+        theme.error()
+    } else {
+        set_alpha(theme.text_muted(), 0.3)
     };
-    let led_glow = {
-        let led_col = led_col.clone();
-        s.live_levels
-            .color("eff/led-glow", &s.client.telemetry, move |t| set_alpha(led_col(t), 0.7))
+    let led_glow_col = if node.enabled {
+        set_alpha(theme.error(), 0.72)
+    } else {
+        Color::TRANSPARENT
     };
-    let led_fill = s.live_levels.color("eff/led", &s.client.telemetry, led_col);
 
     let nid_toggle = node.id.clone();
-    let nid_replace = node.id.clone();
     let cur_enabled = node.enabled;
 
     let is_renaming = s.effect_rename_node_id.as_deref() == Some(node.id.as_str());
     let nid_ren_open = node.id.clone();
     let nid_ren_save = node.id.clone();
     let nid_ren_sub = node.id.clone();
+    let nid_ren_blur = node.id.clone();
     let disp_for_edit = disp_name.clone();
 
     let title_row = if is_renaming {
@@ -415,6 +518,8 @@ fn build_effect_header(
             .child(
                 row()
                     .h(26.0)
+                    .min_w(240.0)
+                    .max_w(380.0)
                     .px(8.0)
                     .center_y()
                     .radius(5.0)
@@ -422,10 +527,13 @@ fn build_effect_header(
                     .border(1.0, theme.accent())
                     .child(
                         text_input(&s.effect_rename_edit, theme.ui_font(12.5, 600.0))
+                            .key(format!("eff/ren-input/{}", node.id))
                             .single_line()
                             .label(tr("common.effectName"))
+                            .placeholder(&info.name, theme.text_muted())
                             .color(theme.text())
-                            .w(210.0)
+                            .grow(1.0)
+                            .min_w(0.0)
                             .autofocus()
                             .on_edit(|s: &mut AppState| &mut s.effect_rename_edit)
                             .on_submit(move |s: &mut AppState, _tx| {
@@ -433,6 +541,22 @@ fn build_effect_header(
                                 s.proto.rename_node(&mut s.client, &nid_ren_sub, &t);
                                 s.client.active_preset_dirty = true;
                                 s.effect_rename_node_id = None;
+                            })
+                            .on_focus_lost(move |s: &mut AppState, _tx| {
+                                if s.effect_rename_node_id.as_deref() == Some(nid_ren_blur.as_str()) {
+                                    let t = s.effect_rename_edit.text.trim().to_string();
+                                    s.proto.rename_node(&mut s.client, &nid_ren_blur, &t);
+                                    s.client.active_preset_dirty = true;
+                                    s.effect_rename_node_id = None;
+                                }
+                            })
+                            .on_key(|s: &mut AppState, ev, _tx| {
+                                if ev.key == rune::Key::Escape {
+                                    s.effect_rename_node_id = None;
+                                    true
+                                } else {
+                                    false
+                                }
                             }),
                     ),
             )
@@ -475,7 +599,7 @@ fn build_effect_header(
             .gap(6.0)
             .child(
                 text(&disp_name)
-                    .font(theme.title_font(14.5))
+                    .font(theme.title_font(13.5))
                     .color(argb(theme.t().effect_shell_title_ink))
                     .truncate(),
             )
@@ -497,18 +621,15 @@ fn build_effect_header(
     let left = row()
         .center_y()
         .gap(10.0)
-        .grow(1.0)
         .min_w(0.0)
         .child(
             el().size(9.0, 9.0)
                 .radius(4.5)
-                .fill(led_fill.get())
-                .live_fill(&led_fill)
-                .shadow(0.0, 7.0, led_glow.get())
-                .live_shadow(&led_glow),
+                .fill(led_col)
+                .shadow(0.0, 7.0, led_glow_col),
         )
         .child(
-            col().grow(1.0).min_w(0.0).gap(2.0).child(title_row).child(
+            col().min_w(0.0).gap(2.0).child(title_row).child(
                 row()
                     .center_y()
                     .gap(6.0)
@@ -519,12 +640,13 @@ fn build_effect_header(
                             .truncate(),
                     )
                     .child(if !arch_badge.is_empty() {
+                        let badge_col = if arch_badge == "A2" { theme.success() } else { accent };
                         el().px(5.0)
                             .py(1.0)
                             .radius(3.0)
-                            .fill(set_alpha(accent, 0.18))
-                            .border(1.0, set_alpha(accent, 0.45))
-                            .child(text(arch_badge).font(theme.ui_font(8.0, 700.0)).color(accent))
+                            .fill(set_alpha(badge_col, 0.18))
+                            .border(1.0, set_alpha(badge_col, 0.45))
+                            .child(text(arch_badge).font(theme.ui_font(8.0, 700.0)).color(badge_col))
                     } else {
                         el()
                     })
@@ -545,14 +667,20 @@ fn build_effect_header(
             ),
         );
 
-    // Center live peak meter rail (WebView `.default-effect-shell-rail`)
+    // Center flexing live peak meter rail (WebView `.default-effect-shell-rail`)
+    let node_reading = s.levels().nodes.get(&node.id).copied().unwrap_or_default();
+    let rail_tip = format!(
+        "Node peak: {:.1} dBFS · Headroom: {:.1} dB",
+        node_reading.peak_db,
+        (-node_reading.peak_db).max(0.0)
+    );
     let rail = {
         let (clip, hot, ok) = (theme.error(), theme.warning(), theme.success());
         let id = node.id.clone();
         s.live_levels.shape("eff/peak-rail", &s.client.telemetry, move |t, sh| {
             let reading = t.nodes.get(&id).copied().unwrap_or_default();
-            let w = 88.0 * ((reading.peak_db + 48.0) / 48.0).clamp(0.0, 1.0) as f32;
-            let sh = sh.view_box(88.0, 7.0);
+            let w = 240.0 * ((reading.peak_db + 48.0) / 48.0).clamp(0.0, 1.0) as f32;
+            let sh = sh.view_box(240.0, 4.0);
 
             if w <= 0.0 {
                 return sh;
@@ -565,19 +693,20 @@ fn build_effect_header(
             } else {
                 ok
             };
-            let x1 = (w - 3.5).max(3.5);
-            sh.line([3.5, 3.5], [x1, 3.5], 7.0, LineCap::Round, col)
+            let x1 = (w - 2.0).max(2.0);
+            sh.line([2.0, 2.0], [x1, 2.0], 4.0, LineCap::Round, col)
         })
     };
     let nid_watch = node.id.clone();
     let peak_rail = el()
         .key("eff/peak-rail")
-        .w(88.0)
-        .h(7.0)
-        .radius(3.5)
+        .grow(1.0)
+        .min_w(48.0)
+        .h(4.0)
+        .radius(2.0)
         .fill(set_alpha(theme.text(), 0.08))
-        .border(1.0, set_alpha(theme.text(), 0.1))
         .cursor(Cursor::Pointer)
+        .help(rail_tip)
         .on_press(move |s: &mut AppState| {
             s.effect_dsp_drawer_open = !s.effect_dsp_drawer_open;
 
@@ -587,7 +716,7 @@ fn build_effect_header(
                 s.proto.stop_loudness_watch(0);
             }
         })
-        .child(canvas_live(&rail).size(88.0, 7.0));
+        .child(canvas_live(&rail).w_full().h(4.0));
 
     let show_channels = s.client.ext.setting_bool(
         app_config::AUDIO_SIGNAL_PATH_CHANNEL_MODE_CONTROL,
@@ -607,89 +736,37 @@ fn build_effect_header(
         &s.client.active_preset_id,
     );
 
-    let mut right = row()
-        .center_y()
-        .gap(7.0)
-        .child(peak_rail)
-        .child(skinned_button(
-            "eff/replace",
+    let mut right = row().center_y().gap(7.0).child(
+        skinned_button(
+            "eff/dsp-drawer",
             theme,
             &s.assets,
-            ButtonLook::Tool,
-            Some("ui-more"),
+            if s.effect_dsp_drawer_open {
+                ButtonLook::Active
+            } else {
+                ButtonLook::Tool
+            },
+            Some("ui-gauge"),
             None,
             Some(26.0),
             26.0,
             14.0,
             false,
-            move |s| {
-                s.close_all_popovers();
-                s.effect_picker = Some(PickerTarget::ReplaceNode(nid_replace.clone()));
-            },
-        ))
-        .child(
-            skinned_button(
-                "eff/dsp-drawer",
-                theme,
-                &s.assets,
-                if s.effect_dsp_drawer_open {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Tool
-                },
-                Some("ui-gauge"),
-                None,
-                Some(26.0),
-                26.0,
-                14.0,
-                false,
-                {
-                    let nid_w = node.id.clone();
-                    move |s| {
-                        s.effect_dsp_drawer_open = !s.effect_dsp_drawer_open;
+            {
+                let nid_w = node.id.clone();
+                move |s| {
+                    s.effect_dsp_drawer_open = !s.effect_dsp_drawer_open;
 
-                        if s.effect_dsp_drawer_open {
-                            s.proto.watch_loudness("preset", &nid_w);
-                        } else {
-                            s.proto.stop_loudness_watch(0);
-                        }
+                    if s.effect_dsp_drawer_open {
+                        s.proto.watch_loudness("preset", &nid_w);
+                    } else {
+                        s.proto.stop_loudness_watch(0);
                     }
-                },
-            )
-            .help(tr("effects.toggleLiveDspStatusLoudness")),
-        );
-
-    if show_channels {
-        let ch_lbl = match cur_ch.as_str() {
-            "mono" => tr("common.mono"),
-            "monoLeft" => tr("effects.monoL"),
-            "monoRight" => tr("effects.monoR"),
-            _ => tr("effects.follow"),
-        };
-
-        right = right.child(skinned_button(
-            "eff/ch-mode",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            None,
-            Some(ch_lbl),
-            None,
-            26.0,
-            10.5,
-            false,
-            move |s| {
-                let next = match cur_ch.as_str() {
-                    "mono" => "monoLeft",
-                    "monoLeft" => "monoRight",
-                    "monoRight" => "",
-                    _ => "mono",
-                };
-
-                s.proto.set_node_channel_mode(&mut s.client, &nid_ch, next);
+                }
             },
-        ));
-    }
+        )
+        .help(tr("effects.toggleLiveDspStatusLoudness")),
+    );
 
     if !available_layouts.is_empty() || s.client.ext.feature_enabled("effectLayouts") {
         let lookup_key = lookup_keys_for_node(node).into_iter().next().unwrap_or_default();
@@ -773,6 +850,34 @@ fn build_effect_header(
         );
     }
 
+    if show_channels {
+        let ch_opts: [(&str, &str); 4] = [
+            ("", tr("effects.follow")),
+            ("mono", tr("effects.monoSum")),
+            ("monoLeft", tr("effects.monoLeft")),
+            ("monoRight", tr("effects.monoRight")),
+        ];
+        let ch_cur = ch_opts.iter().position(|(v, _)| *v == cur_ch.as_str()).unwrap_or(0);
+        right = right.child(dropdown(
+            "eff/ch-mode",
+            s,
+            theme,
+            ch_opts[ch_cur].1,
+            None,
+            26.0,
+            ch_opts
+                .iter()
+                .enumerate()
+                .map(|(i, (_, l))| DropdownItem::new(*l, i == ch_cur))
+                .collect(),
+            move |s, idx| {
+                if let Some((val, _)) = ch_opts.get(idx) {
+                    s.proto.set_node_channel_mode(&mut s.client, &nid_ch, val);
+                }
+            },
+        ));
+    }
+
     right = right.child(with_midi_learn(
         toggle_switch(&format!("eff/on/{}", node.id), theme, cur_enabled, true, move |s| {
             s.proto.set_node_bypassed(&mut s.client, &nid_toggle, cur_enabled);
@@ -781,7 +886,13 @@ fn build_effect_header(
         tr_args("effects.bypass", &[("dispName", &disp_name)]),
     ));
 
-    row().w_full().center_y().gap(10.0).child(left).child(right)
+    row()
+        .w_full()
+        .center_y()
+        .gap(10.0)
+        .child(left)
+        .child(peak_rail)
+        .child(right)
 }
 
 fn build_resource_slots(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> Option<El> {
@@ -809,7 +920,7 @@ fn build_resource_slots(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, t
 
         let label = match rtype.as_str() {
             "nam" => tr_upper("common.model"),
-            "ir" => tr_upper("effects.impulseResponse"),
+            "ir" => tr_upper("common.ir"),
             _ => tr_upper("common.resource"),
         };
 
@@ -1096,7 +1207,7 @@ fn build_parameter_groups(s: &AppState, node: &GraphNode, info: &EffectTypeInfo,
             let short_label = name_in_group(&p.name, &gname);
 
             let midi_target = format!("node.{}.{}|id:{}", node.node_type, p.key, node.id);
-            let midi_label = format!("{} · {}", s.client.node_display_name(node), short_label);
+            let midi_label = format!("{}: {}", info.name, short_label);
             let cell = if is_switch_param(p) {
                 let on = val >= 0.5;
                 let nid = node.id.clone();
@@ -1305,9 +1416,15 @@ fn build_parameter_groups(s: &AppState, node: &GraphNode, info: &EffectTypeInfo,
                                 .child(text("B").font(theme.ui_font(9.5, 700.0)).color(theme.accent())),
                         )
                         .child(
-                            text(format!("{pct_a}% / {pct_b}%"))
-                                .font(theme.control_text_style(&theme.skin.value))
-                                .color(argb(theme.skin.value.colour)),
+                            text(if pct_b <= 0 {
+                                "A".to_string()
+                            } else if pct_b >= 100 {
+                                "B".to_string()
+                            } else {
+                                format!("{pct_a}% / {pct_b}%")
+                            })
+                            .font(theme.control_text_style(&theme.skin.value))
+                            .color(argb(theme.skin.value.colour)),
                         ),
                     midi_target,
                     midi_label,
@@ -1966,15 +2083,16 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
     };
 
     let all_items = [
-        ("peak", tr_upper("common.peak")),
-        ("rms", tr("common.rms")),
-        ("headroom", tr_upper("common.headroom")),
+        ("peak", tr_upper("common.peakAvg")),
+        ("rms", tr_upper("common.rmsAvg")),
+        ("headroom", tr_upper("common.headroomAvg")),
         ("momentary", tr_upper("common.momentary")),
         ("shortTerm", tr_upper("common.shortTerm")),
         ("integrated", tr_upper("common.integrated")),
-        ("cpu", tr("effects.cpu")),
+        ("processing", tr_upper("common.processingAvg")),
         ("latency", tr_upper("common.latency")),
     ];
+    let default_items = ["peak", "rms", "processing", "latency"];
     let active_items: Vec<String> = s
         .client
         .ext
@@ -1982,24 +2100,61 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
         .get(app_config::UI_DSP_STATUS_ITEMS)
         .and_then(|v| v.as_array())
         .map(|arr| {
-            arr.iter()
-                .filter_map(|x| x.as_str().map(str::to_string))
-                .filter(|id| all_items.iter().any(|(k, _)| k == id))
-                .collect::<Vec<_>>()
+            let mut out: Vec<String> = Vec::new();
+
+            for x in arr.iter().filter_map(|v| v.as_str()) {
+                // Migrate legacy Rune tile id "cpu" -> WebView shared id "processing".
+                let norm = if x == "cpu" { "processing" } else { x };
+
+                if all_items.iter().any(|(k, _)| *k == norm) && !out.iter().any(|e| e == norm) {
+                    out.push(norm.to_string());
+                }
+            }
+
+            out
         })
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| all_items.iter().map(|(k, _)| (*k).to_string()).collect());
+        .unwrap_or_else(|| default_items.iter().map(|k| (*k).to_string()).collect());
 
     let value_for = |id: &str| -> String {
         match id {
-            "peak" => format!("{:.1} dBFS", reading.peak_db),
-            "rms" => format!("{:.1} dBFS", reading.rms_db),
-            "headroom" => format!("{:.1} dB", (-reading.peak_db).max(0.0)),
+            "peak" => {
+                if reading.peak_db <= -119.5 {
+                    "-∞ dB".to_string()
+                } else {
+                    format!("{:.1} dBFS", reading.peak_db)
+                }
+            }
+            "rms" => {
+                if reading.rms_db <= -119.5 {
+                    "-∞ dB".to_string()
+                } else {
+                    format!("{:.1} dBFS", reading.rms_db)
+                }
+            }
+            "headroom" => {
+                if reading.peak_db <= -119.5 {
+                    "∞ dB".to_string()
+                } else {
+                    format!("{:.1} dB", (-reading.peak_db).max(0.0))
+                }
+            }
             "momentary" => crate::model_ext::LoudnessReading::fmt_lufs(l.momentary),
             "shortTerm" => crate::model_ext::LoudnessReading::fmt_lufs(l.short_term),
             "integrated" => crate::model_ext::LoudnessReading::fmt_lufs(l.integrated),
-            "cpu" => format!("{proc_us:.0} µs"),
-            "latency" => format!("{lat_ms:.2} ms"),
+            "processing" => format!("{proc_us:.1} µs"),
+            "latency" => {
+                if lat_samp <= 0 {
+                    "—".to_string()
+                } else if dp.sample_rate > 0.0 {
+                    format!(
+                        "{lat_samp} smp{}",
+                        tr_args("common.ms", &[("sampleRate", &format!("{lat_ms:.2}"))])
+                    )
+                } else {
+                    format!("{lat_samp} smp")
+                }
+            }
             _ => "—".to_string(),
         }
     };
@@ -2019,11 +2174,14 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
         let mut hdr = row().w_full().center_y().child(
             text(lbl)
                 .font(theme.ui_font(8.0, 700.0).tracking(0.5))
-                .color(theme.text_muted()),
+                .color(theme.text_muted())
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
         );
 
         if can_remove {
-            hdr = hdr.child(spacer()).child(
+            hdr = hdr.child(
                 el().key(format!("eff-dsp/rm/{id}"))
                     .size(12.0, 12.0)
                     .center()
@@ -2053,7 +2211,12 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
                 .fill(theme.input())
                 .border(1.0, theme.border())
                 .child(hdr)
-                .child(text(val).font(theme.ui_font(10.5, 700.0)).color(theme.text())),
+                .child(
+                    text(val)
+                        .font(theme.ui_font(10.5, 700.0))
+                        .color(theme.text())
+                        .truncate(),
+                ),
         );
     }
 
@@ -2065,17 +2228,39 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
 
     if !missing.is_empty() {
         let cur_list = active_items.clone();
-        let missing_keys: Vec<String> = missing.iter().map(|(k, _)| (*k).to_string()).collect();
-        tiles = tiles.child(dropdown(
+        let mut add_items: Vec<DropdownItem> = Vec::new();
+        let mut add_keys: Vec<Option<String>> = Vec::new();
+        let groups: [(&str, &[&str]); 3] = [
+            (tr("common.level"), &["peak", "rms", "headroom"]),
+            (tr("common.loudness"), &["momentary", "shortTerm", "integrated"]),
+            (tr("app.engineLatency"), &["processing", "latency"]),
+        ];
+
+        for (gname, gkeys) in groups {
+            let entries: Vec<(&str, &str)> = missing.iter().copied().filter(|(k, _)| gkeys.contains(k)).collect();
+
+            if !entries.is_empty() {
+                add_items.push(DropdownItem::header(gname));
+                add_keys.push(None);
+
+                for (k, lbl) in entries {
+                    add_items.push(DropdownItem::new(lbl, false));
+                    add_keys.push(Some(k.to_string()));
+                }
+            }
+        }
+
+        tiles = tiles.child(crate::ui::widgets::icon_dropdown(
             "eff-dsp/add",
             s,
             theme,
-            "+",
-            Some(36.0),
+            "ui-plus",
             28.0,
-            missing.iter().map(|(_, l)| DropdownItem::new(*l, false)).collect(),
+            28.0,
+            11.0,
+            add_items,
             move |s, idx| {
-                if let Some(k) = missing_keys.get(idx) {
+                if let Some(Some(k)) = add_keys.get(idx) {
                     let mut next = cur_list.clone();
 
                     if !next.contains(k) {
@@ -2088,6 +2273,23 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
             },
         ));
     }
+
+    tiles = tiles.child(skinned_button(
+        "eff-dsp/close",
+        theme,
+        &s.assets,
+        ButtonLook::Tool,
+        Some("ui-close"),
+        None,
+        Some(26.0),
+        28.0,
+        11.0,
+        false,
+        |s| {
+            s.effect_dsp_drawer_open = false;
+            s.proto.stop_loudness_watch(0);
+        },
+    ));
 
     tiles
 }

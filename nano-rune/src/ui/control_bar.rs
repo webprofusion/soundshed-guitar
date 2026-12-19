@@ -936,7 +936,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 save_lbl(tr_upper("common.saveAs")),
                 false,
                 tight,
-                TbLook::Tool(false),
+                if s.client.active_preset_dirty && save_disabled {
+                    TbLook::Unsaved
+                } else {
+                    TbLook::Tool(false)
+                },
                 s.client.active_preset.is_none(),
                 |s| open_save_modal(s, true),
             )

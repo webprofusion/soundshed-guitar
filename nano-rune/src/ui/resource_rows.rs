@@ -10,7 +10,7 @@ use crate::i18n::{tr, tr_args};
 use crate::model::{LibraryResource, ResourcePickerState};
 use crate::model_ext::LocalIndexEntry;
 use crate::theme::{Theme, set_alpha};
-use crate::ui::widgets::{ButtonLook, dropdown, icon_el, skinned_button};
+use crate::ui::widgets::{ButtonLook, icon_el, skinned_button};
 use rune::{Color, Cursor, El, SurfaceFit, col, el, row, text, text_input};
 use serde_json::json;
 
@@ -284,10 +284,15 @@ pub fn build_pack_header_row(
     with_checkbox_indent: bool,
     on_toggle: impl Fn(&mut AppState) + 'static,
 ) -> El {
-    let sub = if creator.is_empty() {
+    let count_str = if resource_type.eq_ignore_ascii_case("ir") {
         tr_args("library.itemCount", &[("count", &count)])
     } else {
-        tr_args("tones.itemsBy", &[("count", &count), ("creator", &creator)])
+        tr_args("library.modelCount", &[("count", &count)])
+    };
+    let sub = if creator.is_empty() {
+        count_str
+    } else {
+        format!("{} · {count_str}", tr_args("common.by", &[("author", &creator)]))
     };
     let mut thumb = build_resource_thumbnail(s, theme, resource_type, image_url);
 
@@ -725,9 +730,14 @@ pub fn build_resource_row(
         menu_actions.push("copyPath");
     }
 
-    if r.origin_is_library && !r.built_in && !r.library_id.is_empty() && !r.in_use {
-        menu_items.push(DropdownItem::new(tr("common.delete3"), false));
-        menu_actions.push("delete");
+    if r.origin_is_library && !r.built_in && !r.library_id.is_empty() {
+        if r.in_use {
+            menu_items.push(DropdownItem::header(tr("common.inUse2")));
+            menu_actions.push("noop");
+        } else {
+            menu_items.push(DropdownItem::new(tr("common.delete3"), false));
+            menu_actions.push("delete");
+        }
     } else if !r.origin_is_library
         && !r.index_entry_id.is_empty()
         && (r.file_missing || r.index_status.eq_ignore_ascii_case("moved"))
@@ -743,13 +753,14 @@ pub fn build_resource_row(
         let rname_m = r.name.clone();
         let rid_m = r.library_id.clone();
         actions = actions.child(
-            dropdown(
+            crate::ui::widgets::icon_dropdown(
                 &format!("{key_prefix}/menu/{}", r.key),
                 s,
                 theme,
-                "⋯",
-                Some(32.0),
+                "ui-more",
                 26.0,
+                26.0,
+                13.0,
                 menu_items,
                 move |s, idx| match menu_actions.get(idx).copied() {
                     Some("edit") => on_start_edit(s),
@@ -1394,79 +1405,161 @@ pub fn build_inline_resource_slot(
         } else {
             tr("library.chooseAResource")
         };
+        let drop_hint = if resource_type.eq_ignore_ascii_case("ir") {
+            "or drop a .wav file here"
+        } else if resource_type.eq_ignore_ascii_case("nam") {
+            "or drop a .nam file here"
+        } else {
+            tr("library.chooseANamModelOr")
+        };
+        let nid_prev = node_id.to_string();
+        let rt_prev = resource_type.to_string();
+        let nid_next = node_id.to_string();
+        let rt_next = resource_type.to_string();
+        let prev_btn = skinned_button(
+            &format!("res/prev/{node_id}/{slot_index}"),
+            theme,
+            &s.assets,
+            ButtonLook::Soft,
+            Some("ui-prev"),
+            None,
+            Some(28.0),
+            28.0,
+            13.0,
+            prev_id.is_none(),
+            move |s| {
+                if let Some(new_id) = &prev_id {
+                    s.proto
+                        .set_node_resource(&mut s.client, &nid_prev, &rt_prev, new_id, slot_index);
+                    s.request_response_if_needed();
+                }
+            },
+        );
+        let next_btn = skinned_button(
+            &format!("res/next/{node_id}/{slot_index}"),
+            theme,
+            &s.assets,
+            ButtonLook::Soft,
+            Some("ui-next"),
+            None,
+            Some(28.0),
+            28.0,
+            13.0,
+            next_id.is_none(),
+            move |s| {
+                if let Some(new_id) = &next_id {
+                    s.proto
+                        .set_node_resource(&mut s.client, &nid_next, &rt_next, new_id, slot_index);
+                    s.request_response_if_needed();
+                }
+            },
+        );
+        let clear_btn = skinned_button(
+            &format!("res/clear/{node_id}/{slot_index}"),
+            theme,
+            &s.assets,
+            ButtonLook::Soft,
+            Some("ui-close"),
+            None,
+            Some(28.0),
+            28.0,
+            11.5,
+            true,
+            |_| {},
+        );
 
         if is_optional {
             return row()
-                .key(format!("res/empty/{node_id}/{slot_index}"))
-                .role("button")
-                .focusable(true)
                 .w_full()
-                .h(32.0)
-                .px(10.0)
-                .gap(8.0)
+                .gap(5.0)
                 .center_y()
-                .radius(6.0)
-                .fill(Color::TRANSPARENT)
-                .border(1.0, theme.border_medium())
-                .hover_border(theme.accent())
-                .hover_fill(set_alpha(theme.accent(), 0.06))
-                .cursor(Cursor::Pointer)
-                .on_press(open_picker)
-                .child(icon_el(&s.assets, "ui-plus", 12.0, theme.text_muted()))
+                .child(prev_btn)
                 .child(
-                    text(prompt)
-                        .font(theme.ui_font(11.5, 500.0))
-                        .color(theme.text_muted())
-                        .truncate()
+                    row()
+                        .key(format!("res/empty/{node_id}/{slot_index}"))
+                        .role("button")
+                        .focusable(true)
                         .grow(1.0)
-                        .min_w(0.0),
-                );
+                        .min_w(0.0)
+                        .h(30.0)
+                        .px(10.0)
+                        .gap(8.0)
+                        .center_y()
+                        .radius(6.0)
+                        .fill(Color::TRANSPARENT)
+                        .border(1.0, theme.border_medium())
+                        .hover_border(theme.accent())
+                        .hover_fill(set_alpha(theme.accent(), 0.06))
+                        .cursor(Cursor::Pointer)
+                        .on_press(open_picker)
+                        .child(icon_el(&s.assets, "ui-plus", 12.0, theme.text_muted()))
+                        .child(
+                            text(prompt)
+                                .font(theme.ui_font(11.5, 500.0))
+                                .color(theme.text_muted())
+                                .truncate()
+                                .grow(1.0)
+                                .min_w(0.0),
+                        ),
+                )
+                .child(next_btn)
+                .child(clear_btn);
         }
 
-        // Required empty CTA (matching resourcePickerLabel.ts & resource-picker.css)
+        // Required empty CTA with prev/next arrows & disabled clear (matching WebView resourcePickerLabel.ts)
         return row()
-            .key(format!("res/empty/{node_id}/{slot_index}"))
-            .role("button")
-            .focusable(true)
             .w_full()
-            .min_h(44.0)
-            .px(12.0)
-            .py(8.0)
-            .gap(10.0)
+            .gap(5.0)
             .center_y()
-            .radius(8.0)
-            .fill(set_alpha(theme.accent(), 0.08))
-            .border(1.5, set_alpha(theme.accent(), 0.55))
-            .hover_border(theme.accent())
-            .hover_fill(set_alpha(theme.accent(), 0.14))
-            .cursor(Cursor::Pointer)
-            .on_press(open_picker)
-            .child(icon_el(&s.assets, "ui-plus", 15.0, theme.accent()))
+            .child(prev_btn)
             .child(
-                col()
+                row()
+                    .key(format!("res/empty/{node_id}/{slot_index}"))
+                    .role("button")
+                    .focusable(true)
                     .grow(1.0)
                     .min_w(0.0)
-                    .gap(2.0)
+                    .min_h(44.0)
+                    .px(12.0)
+                    .py(8.0)
+                    .gap(10.0)
+                    .center_y()
+                    .radius(8.0)
+                    .fill(set_alpha(theme.accent(), 0.08))
+                    .border(1.5, set_alpha(theme.accent(), 0.55))
+                    .hover_border(theme.accent())
+                    .hover_fill(set_alpha(theme.accent(), 0.14))
+                    .cursor(Cursor::Pointer)
+                    .on_press(open_picker)
+                    .child(icon_el(&s.assets, "ui-plus", 15.0, theme.accent()))
                     .child(
-                        text(prompt)
-                            .font(theme.ui_font(12.5, 600.0))
-                            .color(theme.text())
-                            .truncate(),
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(
+                                text(prompt)
+                                    .font(theme.ui_font(12.5, 600.0))
+                                    .color(theme.text())
+                                    .truncate(),
+                            )
+                            .child(
+                                text(drop_hint)
+                                    .font(theme.ui_font(10.0, 400.0))
+                                    .color(theme.text_muted())
+                                    .truncate(),
+                            ),
                     )
                     .child(
-                        text(tr("library.chooseANamModelOr"))
-                            .font(theme.ui_font(10.0, 400.0))
-                            .color(theme.text_muted())
-                            .truncate(),
+                        el().px(10.0).py(5.0).radius(5.0).fill(theme.accent()).child(
+                            text(tr("common.browse"))
+                                .font(theme.ui_font(11.0, 600.0))
+                                .color(theme.on_accent()),
+                        ),
                     ),
             )
-            .child(
-                el().px(10.0).py(5.0).radius(5.0).fill(theme.accent()).child(
-                    text(tr("common.browse"))
-                        .font(theme.ui_font(11.0, 600.0))
-                        .color(theme.on_accent()),
-                ),
-            );
+            .child(next_btn)
+            .child(clear_btn);
     }
 
     // Loaded state: [◀] [Label + ▾] [▶] [×] (+ quiet path readout when loaded from disk path)

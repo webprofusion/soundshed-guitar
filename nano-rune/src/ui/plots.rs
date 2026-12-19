@@ -1170,11 +1170,14 @@ fn build_frequency_response_card(s: &AppState, node: &GraphNode, info: &EffectTy
     }
 
     if pts.len() >= 2 {
-        let mut poly = Vec::with_capacity(pts.len() + 2);
-        poly.push([pts[0][0], plot_h - EQ_PAD]);
-        poly.extend_from_slice(&pts);
-        poly.push([pts.last().unwrap()[0], plot_h - EQ_PAD]);
-        sh = sh.fill(poly, set_alpha(curve_col, 0.16));
+        if !is_simple_cab {
+            let mut poly = Vec::with_capacity(pts.len() + 2);
+            poly.push([pts[0][0], plot_h - EQ_PAD]);
+            poly.extend_from_slice(&pts);
+            poly.push([pts.last().unwrap()[0], plot_h - EQ_PAD]);
+            sh = sh.fill(poly, set_alpha(curve_col, 0.16));
+        }
+
         sh = sh.stroke(pts, 2.0, curve_col);
     }
 
@@ -1192,7 +1195,11 @@ fn build_frequency_response_card(s: &AppState, node: &GraphNode, info: &EffectTy
         .child(canvas(sh).w_full().h(plot_h));
     plot_box = apply_control_box(plot_box, &theme.skin.plot, None);
 
-    let axis_row = build_log_axis_row(plot_w, EQ_PAD, theme);
+    let axis_row = if is_simple_cab {
+        el()
+    } else {
+        build_log_axis_row(plot_w, EQ_PAD, theme)
+    };
 
     let title = if is_pickup {
         tr_upper("common.pickupConversion")
