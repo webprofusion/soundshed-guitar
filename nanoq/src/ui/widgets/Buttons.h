@@ -353,7 +353,7 @@ class IconButton final : public Pressable
             line = mTheme.ModalRule();
             break;
         case Look::Edged:
-            radius = 6.0f;
+            radius = skin.keys.plain.drawn ? skin.keys.plain.box.radius : 6.0f;
             fill = mHover ? mTheme.Text().opacity(0.06f) : fill;
             line = mTheme.Border();
             ink = mTheme.TextSecondary();
@@ -365,7 +365,7 @@ class IconButton final : public Pressable
             ink = mHover ? mTheme.Text() : mTheme.TextSecondary();
             break;
         case Look::Well:
-            radius = 6.0f;
+            radius = skin.keys.plain.drawn ? skin.keys.plain.box.radius : 6.0f;
             fill = mTheme.Text().opacity(mHover ? 0.15f : 0.05f);
             line = mTheme.Border();
             ink = mHover ? mTheme.TextSecondary() : mTheme.TextMuted();
@@ -580,7 +580,6 @@ class IconButton final : public Pressable
         case Look::Boxed:
         case Look::Tool:
         case Look::Footer:
-        case Look::Edged:
             key = &skin.keys.tool;
             break;
         case Look::Soft:
@@ -618,7 +617,6 @@ class IconButton final : public Pressable
         case Look::Boxed:
         case Look::Tool:
         case Look::Footer:
-        case Look::Edged:
             return b.keyTool;
         case Look::Soft:
             return b.keyNav;

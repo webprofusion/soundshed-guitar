@@ -664,7 +664,8 @@ constexpr int kLadderSegments = 8;
 
 float MeterBar::ColumnHeight(const Theme& theme)
 {
-    return ThemeGauge(theme) ? 84.0f : kLadderTop + kSegmentPitch * (kLadderSegments - 1) + kSegmentHeight;
+    return ThemeGauge(theme) ? std::ceil(16.0f + theme.Controls().gaugeHeight)
+                             : kLadderTop + kSegmentPitch * (kLadderSegments - 1) + kSegmentHeight;
 }
 
 el::view_limits MeterBar::limits(const el::basic_context&) const
@@ -758,7 +759,7 @@ void MeterBar::draw(const el::context& ctx)
             text = number;
         }
 
-        FillText(cnv, text, Font(Weight::SemiBold).size(9.0f), mTheme.TextSecondary(),
+        FillText(cnv, text, Font(Weight::Regular).size(9.0f), mTheme.TextMuted(),
                  el::rect{b.left - 6.0f, b.top, b.right + 6.0f, b.top + (Gauge() ? 12.0f : 10.0f)},
                  Text::Align::Centre);
 

@@ -180,7 +180,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
             {
                 knob->ValueInset(20.0f);
                 top = Over(
-                    Col({VGap(kHeadRow + kStackGap + kKnobControl - 12.0f),
+                    Col({VGap(kHeadRow + kStackGap + kKnobControl - 13.0f),
                          FixedHeight(14, Row({Stretch(), std::move(besideValue)})), std::make_shared<el::element>()}),
                     top);
             }
@@ -351,7 +351,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
         },
         [](double v) {
             const int semitones = static_cast<int>(std::lround(v));
-            return std::string(semitones > 0 ? "+" : "") + std::to_string(semitones) + " st";
+            return std::string(semitones >= 0 ? "+" : "") + std::to_string(semitones) + " st";
         });
 
     // ── EQ: its switch, and a button that opens its four bands ──

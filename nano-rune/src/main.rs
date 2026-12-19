@@ -107,6 +107,10 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Full;
             }),
+            ("stage", |s| {
+                s.client.theme = "stage".to_string();
+                s.client.density = DensityMode::Full;
+            }),
             ("dark-compact", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Compact;

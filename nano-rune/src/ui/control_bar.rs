@@ -9,8 +9,8 @@ use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, v
 use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::plots;
 use crate::ui::widgets::{
-    ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, icon_rect_el, level_meter, mini_toggle_switch,
-    record_anchor, rotary_knob_editable, segmented, skinned_button, toggle_switch, with_midi_learn,
+    ButtonLook, anchored_popover_pos, control_bar_knob_editable, dressed, dropdown, icon_el, icon_rect_el, level_meter,
+    mini_toggle_switch, record_anchor, rotary_knob_editable, segmented, skinned_button, toggle_switch, with_midi_learn,
 };
 use crate::ui_shared;
 use rune::{
@@ -294,9 +294,6 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     })
 }
 
-/// Either side of the wide control bar, and between its three groups.
-const BAR_PAD: f32 = 14.0;
-const BAR_GAP: f32 = 12.0;
 /// Either side of the compact top bar.
 const COMPACT_PAD: f32 = 8.0;
 /// The preset's badges show in a pill this wide or wider: the name needs the room more.
@@ -304,72 +301,150 @@ const COMPACT_BADGE_ROOM: f32 = 340.0;
 /// The least a pill beside a labelled CONTROLS is left with.
 const COMPACT_NAME_ROOM: f32 = 240.0;
 const BADGE_ROOM: f32 = 280.0;
+/// WebView `.preset-action-btn-label-essential` (`toolbar.css` `@media (max-width: 1320px)`):
+/// NEW and PUBLISH spell out their labels above this viewport width when room allows.
+const ESSENTIAL_LABELS_MIN_VIEWPORT: f32 = 1320.0;
 
 /// How the preset keys are drawn in the room between the two knob groups. A row wider than that
 /// would run under them, where no press reaches its ends.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct PresetKeys {
+    /// NEW and PUBLISH spelt out beside their icons.
+    essential_labels: bool,
     /// SAVE and SAVE AS spelt out beside their icons.
     labels: bool,
     dividers: bool,
-    gap: f32,
+    key_gap: f32,
+    group_gap: f32,
 }
 
 impl PresetKeys {
-    /// The sizes of a key, and of one with a caret, with the labels and without.
+    /// The sizes of a key, and of one with a caret, with labels and without.
     const KEY: [f32; 2] = [30.0, 28.0];
-    const MENU: [f32; 2] = [46.0, 38.0];
-    const GAP: f32 = 6.0;
+    const MENU: [f32; 2] = [40.0, 38.0];
+    const KEY_GAP: [f32; 2] = [4.0, 6.0];
+    const GROUP_GAP: [f32; 2] = [6.0, 8.0];
 
-    /// The fullest row that fits `room`: without the labels, then closer, then without dividers.
-    fn that_fit(room: f32, sharing: bool) -> Self {
-        // Edit, random, back, forward and share, and a divider between each group.
-        let share = if sharing { 1.0 } else { 0.0 };
-        let (plain, dividers) = (4.0 + share, 3.0 + share);
-        let spelt =
-            2.0 * (18.0 + 14.0 + 6.0) + label_width(tr_upper("common.save")) + label_width(tr_upper("common.saveAs"));
-        let gaps = plain + dividers + 3.0;
+    fn estimated_width(self, sharing: bool) -> f32 {
+        let size = if self.labels || self.essential_labels { 0 } else { 1 };
+        let new_w = if self.essential_labels {
+            43.0 + label_width(tr_upper("common.new"))
+        } else {
+            Self::MENU[size]
+        };
+        let edit_w = Self::KEY[size];
+        let save_w = if self.labels {
+            33.0 + label_width(tr_upper("common.save"))
+        } else {
+            Self::KEY[size]
+        };
+        let save_as_w = if self.labels {
+            33.0 + label_width(tr_upper("common.saveAs"))
+        } else {
+            Self::KEY[size]
+        };
+        let group1 = new_w + edit_w + save_w + save_as_w + 3.0 * self.key_gap;
+        let random_w = Self::KEY[size];
+        let history_w = 2.0 * Self::KEY[size] + self.key_gap;
+        let publish_w = if !sharing {
+            0.0
+        } else if self.essential_labels {
+            33.0 + label_width(tr_upper("common.publish"))
+        } else {
+            Self::KEY[size]
+        };
+        let more_w = Self::MENU[size];
+        let groups: f32 = if sharing { 5.0 } else { 4.0 };
+        let dividers: f32 = if self.dividers { groups - 1.0 } else { 0.0 };
+        let outer_gaps = (groups + dividers - 1.0).max(0.0);
+        group1 + random_w + history_w + publish_w + more_w + dividers + outer_gaps * self.group_gap
+    }
 
-        if 2.0 * Self::MENU[0] + plain * Self::KEY[0] + spelt + dividers + gaps * Self::GAP <= room {
-            return Self {
+    /// The fullest row that fits `room`: NEW+PUBLISH above 1320 px, then SAVE+SAVE AS, then
+    /// icon-only with dividers, then icon-only without dividers.
+    fn that_fit(room: f32, viewport_w: f32, sharing: bool) -> Self {
+        if viewport_w > ESSENTIAL_LABELS_MIN_VIEWPORT {
+            let full = Self {
+                essential_labels: true,
                 labels: true,
                 dividers: true,
-                gap: Self::GAP,
+                key_gap: Self::KEY_GAP[0],
+                group_gap: Self::GROUP_GAP[0],
             };
+
+            if full.estimated_width(sharing) <= room {
+                return full;
+            }
         }
 
-        let keys = 2.0 * Self::MENU[1] + (plain + 2.0) * Self::KEY[1];
-        let divided = (room - keys - dividers) / gaps;
+        let saves = Self {
+            essential_labels: false,
+            labels: true,
+            dividers: true,
+            key_gap: Self::KEY_GAP[1],
+            group_gap: Self::GROUP_GAP[1],
+        };
 
-        if divided >= 3.0 {
+        if saves.estimated_width(sharing) <= room {
+            return saves;
+        }
+
+        let saves_tight = Self {
+            essential_labels: false,
+            labels: true,
+            dividers: true,
+            key_gap: Self::KEY_GAP[0],
+            group_gap: Self::GROUP_GAP[0],
+        };
+
+        if saves_tight.estimated_width(sharing) <= room {
+            return saves_tight;
+        }
+
+        let groups: f32 = if sharing { 5.0 } else { 4.0 };
+        let keys_no_gaps = Self::MENU[1] + Self::KEY[1] * (if sharing { 7.0 } else { 6.0 }) + Self::MENU[1];
+        let dividers: f32 = groups - 1.0;
+        let divided_gaps: f32 = 4.0 + (groups + dividers - 1.0);
+        let divided_gap = (room - keys_no_gaps - dividers) / divided_gaps;
+
+        if divided_gap >= 3.0 {
             return Self {
+                essential_labels: false,
                 labels: false,
                 dividers: true,
-                gap: divided.min(Self::GAP),
+                key_gap: divided_gap.min(Self::KEY_GAP[1]),
+                group_gap: divided_gap.min(Self::GROUP_GAP[1]),
             };
         }
 
+        let plain_gaps: f32 = 4.0 + (groups - 1.0);
+        let plain_gap = ((room - keys_no_gaps) / plain_gaps).clamp(1.0, Self::GROUP_GAP[0]);
+
         Self {
+            essential_labels: false,
             labels: false,
             dividers: false,
-            gap: ((room - keys) / (gaps - dividers)).clamp(1.0, Self::GAP),
+            key_gap: plain_gap.min(Self::KEY_GAP[0]),
+            group_gap: plain_gap,
         }
     }
 }
 
 /// No less than a key's label takes, so a row said to fit does.
 pub(super) fn label_width(label: &str) -> f32 {
-    label.chars().map(|c| if c.is_ascii() { 8.5 } else { 12.0 }).sum()
+    label.chars().map(|c| if c.is_ascii() { 7.2 } else { 11.0 }).sum()
 }
 
-/// Wide collapsible Control Bar (`WideFrame.cpp`: input meter + IN / GATE / TRANSPOSE | preset toolbar + selector | EQ / DOUBLER / OUT + output meter & mute).
+/// Wide collapsible Control Bar (matching WebView `control-bar.html` and Nano Q `WideFrame.cpp`:
+/// input meter + IN / GATE / TRANSPOSE | preset toolbar + selector | EQ / DOUBLER / OUT + output meter & mute).
 pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let fold_btn = row()
         .key("ctrl/fold")
-        .h(18.0)
+        .h(13.0)
         .px(6.0)
         .gap(4.0)
         .center_y()
+        .opacity(0.38)
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut AppState| {
             s.controls_collapsed = !s.controls_collapsed;
@@ -385,16 +460,22 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .child(icon_el(
             &s.assets,
             if s.controls_collapsed {
-                "ui-caret"
+                "ui-chevron-down"
             } else {
                 "ui-caret-up"
             },
-            10.0,
+            11.0,
             theme.text_muted(),
         ));
 
     if s.controls_collapsed {
-        let mut collapsed = row().w_full().min_h(24.0).px(8.0).gap(8.0).center_y().child(fold_btn);
+        let mut collapsed = row().w_full().min_h(20.0).px(4.0).gap(8.0).center_y().child(
+            fold_btn.child(
+                text(tr_upper("app.controls"))
+                    .font(theme.ui_font(10.0, 600.0).tracking(0.8))
+                    .color(theme.text_muted()),
+            ),
+        );
         let has_preview = !s.client.ext.previewing_community_title.is_empty();
 
         if has_preview {
@@ -405,7 +486,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             );
         }
 
-        let bar_h = if has_preview { 30.0 } else { 24.0 };
+        let bar_h = if has_preview { 30.0 } else { 20.0 };
         return dressed(
             theme,
             &s.assets,
@@ -423,44 +504,62 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let meter_col_w = if !theme.skin.gauge_face.is_empty() {
         theme.skin.gauge_width.max(68.0)
     } else {
-        52.0
+        36.0
+    };
+
+    let stack_label = |label: &str| {
+        let mut st = theme.control_text_style(&theme.skin.label);
+        st.size = 9.0;
+        let txt = if theme.skin.label.upper {
+            label.to_uppercase()
+        } else {
+            label.to_string()
+        };
+        text(txt).font(st).color(argb(theme.skin.label.colour))
+    };
+
+    let pill_btn_base = |key: &str, w: f32, h: f32, active: bool, active_col: Color| {
+        el().key(key)
+            .role("button")
+            .focusable(true)
+            .size(w, h)
+            .center()
+            .radius(h * 0.5)
+            .fill(theme.elevated())
+            .border(1.0, if active { active_col } else { theme.border() })
+            .hover_fill(set_alpha(theme.text(), 0.08))
+            .cursor(Cursor::Pointer)
     };
 
     // Left global group: Input meter (raw pre-trim signal) + Levelling chevron + IN + Input Mode + GATE (+ chevron) + TRANSPOSE
     let pick_raw_in: fn(&TelemetryState) -> LevelReading = |t| if t.has_raw_input { t.raw_input } else { t.input };
+    let pickup_on = s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled;
+    let cal_active = !s.client.ext.input_levelling.active_id.is_empty() || pickup_on;
     let in_meter = col()
         .w(meter_col_w)
+        .mt(2.0)
         .items_center()
-        .gap(3.0)
+        .gap(4.0)
         .child(meter_readout("ctrl/in-readout", theme, s, pick_raw_in, meter_col_w))
-        .child(level_meter("ctrl/in-meter", theme, s, pick_raw_in, 58.0))
+        .child(level_meter("ctrl/in-meter", theme, s, pick_raw_in, 54.0))
         .child(record_anchor(
             row()
                 .key("ctrl/in-cal-btn")
-                .h(18.0)
-                .px(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
-                    5.0
-                } else {
-                    0.0
-                })
+                .role("button")
+                .focusable(true)
+                .h(16.0)
+                .px(if pickup_on { 5.0 } else { 0.0 })
                 .min_w(18.0)
                 .gap(3.0)
                 .center()
-                .radius(9.0)
-                .fill(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                .radius(8.0)
+                .fill(if pickup_on {
                     set_alpha(theme.accent(), 0.22)
                 } else {
-                    set_alpha(theme.text(), 0.07)
+                    theme.elevated()
                 })
-                .border(
-                    1.0,
-                    if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
-                        set_alpha(theme.accent(), 0.65)
-                    } else {
-                        Color::TRANSPARENT
-                    },
-                )
-                .hover_fill(set_alpha(theme.text(), 0.14))
+                .border(1.0, if cal_active { theme.accent() } else { theme.border() })
+                .hover_fill(set_alpha(theme.text(), 0.08))
                 .cursor(Cursor::Pointer)
                 .on_press(|s: &mut AppState| {
                     let open = !s.input_levelling_flyout_open;
@@ -472,12 +571,12 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
                     s.input_levelling_flyout_open = open;
                 })
-                .help(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                .help(if pickup_on {
                     tr("app.inputLevellingPickupMatchActive")
                 } else {
                     tr("common.inputLevelling")
                 })
-                .child(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                .child(if pickup_on {
                     text(tr("app.pu")).font(theme.ui_font(8.0, 800.0)).color(theme.accent())
                 } else {
                     el()
@@ -485,10 +584,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 .child(icon_el(
                     &s.assets,
                     "ui-chevron-down",
-                    9.0,
-                    if !s.client.ext.input_levelling.active_id.is_empty()
-                        || (s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled)
-                    {
+                    10.0,
+                    if cal_active {
                         theme.accent()
                     } else {
                         theme.text_secondary()
@@ -502,171 +599,184 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let mode_ink = if !im.fallback.is_empty() || im.shares_plugins() {
         theme.warning()
     } else {
-        theme.text_secondary()
+        theme.text_tertiary()
     };
 
     let in_knob = col()
+        .min_w(67.0)
         .items_center()
-        .gap(2.0)
-        .child(with_midi_learn(
-            rotary_knob_editable(
-                s,
-                "ctrl/in-gain",
-                theme,
-                36.0,
-                ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
-                0.5,
-                tr("common.in"),
-                &format!("{:+.1} dB", gc.input_gain_db),
-                format!("{:.1}", gc.input_gain_db),
-                None,
-                |s, norm| {
-                    let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
-                    s.client.global_chain.input_gain_db = db;
-                    s.proto.set_global_chain_param("input.gain", json!(db));
-                },
-                |s, v| {
-                    let db = v.clamp(-12.0, 12.0);
-                    s.client.global_chain.input_gain_db = db;
-                    s.proto.set_global_chain_param("input.gain", json!(db));
-                },
-            ),
-            "global.inputTrim".to_string(),
-            tr("app.globalInputTrim").to_string(),
-        ))
-        .child(record_anchor(
-            row()
-                .key("ctrl/in-mode")
-                .role("button")
-                .focusable(true)
-                .h(16.0)
-                .px(4.0)
-                .gap(3.0)
-                .center_y()
-                .radius(4.0)
-                .fill(if s.input_mode_flyout_open {
-                    theme.accent_tint()
-                } else {
-                    Color::TRANSPARENT
-                })
-                .hover_fill(set_alpha(theme.text(), 0.08))
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut AppState| {
-                    let open = !s.input_mode_flyout_open;
-                    s.close_all_popovers();
+        .gap(8.0)
+        .child(row().h(22.0).center().child(stack_label(tr("common.in"))))
+        .child(
+            col()
+                .items_center()
+                .gap(2.0)
+                .child(with_midi_learn(
+                    control_bar_knob_editable(
+                        s,
+                        "ctrl/in-gain",
+                        theme,
+                        ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
+                        0.5,
+                        tr("common.in"),
+                        &format!("{:+.1} dB", gc.input_gain_db),
+                        format!("{:.1}", gc.input_gain_db),
+                        Some(46.0),
+                        false,
+                        None,
+                        |s, norm| {
+                            let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
+                            s.client.global_chain.input_gain_db = db;
+                            s.proto.set_global_chain_param("input.gain", json!(db));
+                        },
+                        |s, v| {
+                            let db = v.clamp(-12.0, 12.0);
+                            s.client.global_chain.input_gain_db = db;
+                            s.proto.set_global_chain_param("input.gain", json!(db));
+                        },
+                    ),
+                    "global.inputTrim".to_string(),
+                    tr("app.globalInputTrim").to_string(),
+                ))
+                .child(record_anchor(
+                    row()
+                        .key("ctrl/in-mode")
+                        .role("button")
+                        .focusable(true)
+                        .h(14.0)
+                        .px(4.0)
+                        .gap(2.0)
+                        .center_y()
+                        .radius(7.0)
+                        .fill(if s.input_mode_flyout_open {
+                            set_alpha(theme.text(), 0.08)
+                        } else {
+                            Color::TRANSPARENT
+                        })
+                        .hover_fill(set_alpha(theme.text(), 0.08))
+                        .cursor(Cursor::Pointer)
+                        .on_press(|s: &mut AppState| {
+                            let open = !s.input_mode_flyout_open;
+                            s.close_all_popovers();
 
-                    if open {
-                        s.hide_other_input_hint();
-                    }
+                            if open {
+                                s.hide_other_input_hint();
+                            }
 
-                    s.input_mode_flyout_open = open;
-                })
-                .help(mode_label)
-                .child(text(mode_label).font(theme.ui_font(10.5, 500.0)).color(mode_ink))
-                .child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted())),
-            "anchor/input-mode",
-        ));
+                            s.input_mode_flyout_open = open;
+                        })
+                        .help(mode_label)
+                        .child(
+                            text(mode_label)
+                                .min_w(49.0)
+                                .align(Align::Center)
+                                .font(theme.ui_font(10.0, 500.0))
+                                .color(mode_ink),
+                        )
+                        .child(icon_el(&s.assets, "ui-chevron-down", 8.0, mode_ink)),
+                    "anchor/input-mode",
+                )),
+        );
+
+    let gate_more_btn = record_anchor(
+        pill_btn_base(
+            "ctrl/gate-more",
+            16.0,
+            14.0,
+            s.gate_settings_flyout_open,
+            theme.accent(),
+        )
+        .help(tr("app.gateSettings"))
+        .on_press(|s: &mut AppState| {
+            let open = !s.gate_settings_flyout_open;
+            s.close_all_popovers();
+            s.gate_settings_flyout_open = open;
+        })
+        .child(icon_el(&s.assets, "ui-chevron-down", 9.0, theme.text_secondary())),
+        "anchor/gate-cfg",
+    );
 
     let gate_cell = col()
+        .min_w(57.0)
         .items_center()
-        .gap(2.0)
+        .gap(8.0)
         .child(
             row()
-                .center_y()
-                .gap(5.0)
-                .child(
-                    text(tr("common.gate"))
-                        .font(theme.control_text_style(&theme.skin.label))
-                        .color(argb(theme.skin.label.colour)),
-                )
+                .h(22.0)
+                .center()
+                .gap(6.0)
+                .child(stack_label(tr("common.gate")))
                 .child(mini_toggle_switch("ctrl/gate-on", theme, gc.gate_enabled, |s| {
                     s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
                     let on = s.client.global_chain.gate_enabled;
                     s.proto.set_global_chain_param("gate.enabled", json!(on));
                 })),
         )
-        .child(
-            row()
-                .items_end()
-                .gap(1.0)
-                .child(with_midi_learn(
-                    rotary_knob_editable(
-                        s,
-                        "ctrl/gate-thresh",
-                        theme,
-                        36.0,
-                        ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
-                        0.25,
-                        "",
-                        &format!("{:.0} dB", gc.gate_threshold_db),
-                        format!("{:.0}", gc.gate_threshold_db),
-                        None,
-                        |s, norm| {
-                            let db = ((norm as f64) * 80.0 - 80.0).clamp(-80.0, 0.0);
-                            s.client.global_chain.gate_threshold_db = db;
-                            s.proto.set_global_chain_param("gate.threshold", json!(db));
-                        },
-                        |s, v| {
-                            let db = v.clamp(-80.0, 0.0);
-                            s.client.global_chain.gate_threshold_db = db;
-                            s.proto.set_global_chain_param("gate.threshold", json!(db));
-                        },
-                    )
-                    .opacity(if gc.gate_enabled { 1.0 } else { 0.48 }),
-                    "global.noiseGate.threshold".to_string(),
-                    tr("app.globalGateThreshold").to_string(),
-                ))
-                .child(record_anchor(
-                    el().key("ctrl/gate-more")
-                        .role("button")
-                        .focusable(true)
-                        .size(18.0, 18.0)
-                        .mb(2.0)
-                        .center()
-                        .radius(9.0)
-                        .fill(set_alpha(theme.text(), 0.07))
-                        .hover_fill(set_alpha(theme.text(), 0.14))
-                        .help(tr("app.gateSettings"))
-                        .cursor(Cursor::Pointer)
-                        .on_press(|s: &mut AppState| {
-                            let open = !s.gate_settings_flyout_open;
-                            s.close_all_popovers();
-                            s.gate_settings_flyout_open = open;
-                        })
-                        .child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted())),
-                    "anchor/gate-cfg",
-                )),
-        );
+        .child(with_midi_learn(
+            control_bar_knob_editable(
+                s,
+                "ctrl/gate-thresh",
+                theme,
+                ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
+                0.25,
+                tr("common.gate"),
+                &format!("{:.0} dB", gc.gate_threshold_db),
+                format!("{:.0}", gc.gate_threshold_db),
+                Some(37.0),
+                !gc.gate_enabled,
+                Some(gate_more_btn),
+                |s, norm| {
+                    let db = ((norm as f64) * 80.0 - 80.0).clamp(-80.0, 0.0);
+                    s.client.global_chain.gate_threshold_db = db;
+                    s.proto.set_global_chain_param("gate.threshold", json!(db));
+                },
+                |s, v| {
+                    let db = v.clamp(-80.0, 0.0);
+                    s.client.global_chain.gate_threshold_db = db;
+                    s.proto.set_global_chain_param("gate.threshold", json!(db));
+                },
+            ),
+            "global.noiseGate.threshold".to_string(),
+            tr("app.globalGateThreshold").to_string(),
+        ));
 
-    let transpose_cell = rotary_knob_editable(
-        s,
-        "ctrl/transpose",
-        theme,
-        36.0,
-        ((gc.transpose_semitones + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
-        0.5,
-        tr("common.transpose"),
-        &format!("{:+.0} st", gc.transpose_semitones),
-        format!("{:.0}", gc.transpose_semitones),
-        None,
-        |s, norm| {
-            let st = ((norm as f64) * 24.0 - 12.0).round().clamp(-12.0, 12.0);
-            s.client.global_chain.transpose_semitones = st;
-            s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
-            s.proto
-                .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
-        },
-        |s, v| {
-            let st = v.round().clamp(-12.0, 12.0);
-            s.client.global_chain.transpose_semitones = st;
-            s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
-            s.proto
-                .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
-        },
-    );
+    let transpose_cell = col()
+        .min_w(59.0)
+        .items_center()
+        .gap(8.0)
+        .child(row().h(22.0).center().child(stack_label(tr("common.transpose"))))
+        .child(control_bar_knob_editable(
+            s,
+            "ctrl/transpose",
+            theme,
+            ((gc.transpose_semitones + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
+            0.5,
+            tr("common.transpose"),
+            &format!("{:+.0} st", gc.transpose_semitones),
+            format!("{:.0}", gc.transpose_semitones),
+            None,
+            false,
+            None,
+            |s, norm| {
+                let st = ((norm as f64) * 24.0 - 12.0).round().clamp(-12.0, 12.0);
+                s.client.global_chain.transpose_semitones = st;
+                s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
+                s.proto
+                    .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
+            },
+            |s, v| {
+                let st = v.round().clamp(-12.0, 12.0);
+                s.client.global_chain.transpose_semitones = st;
+                s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
+                s.proto
+                    .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
+            },
+        ));
 
-    // The web UI's spacing (`.control-bar-group`): 1.6% of the window's width.
-    let cell_gap = (s.viewport[0] * 0.016).clamp(12.0, 20.0);
+    // WebView `.control-bar-body-inner` & `.control-bar-group` clamps.
+    let outer_pad = (s.viewport[0] * 0.03).round().clamp(18.0, 44.0);
+    let col_gap = (s.viewport[0] * 0.03).round().clamp(24.0, 56.0);
+    let cell_gap = (s.viewport[0] * 0.016).round().clamp(12.0, 24.0);
     let measured = |side: usize| {
         move |s: &mut AppState, r: [f32; 4]| {
             if (s.control_bar_sides[side] - r[2]).abs() > 0.5 {
@@ -675,7 +785,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         }
     };
     let left_group = row()
-        .center_y()
+        .items_start()
         .gap(cell_gap)
         .on_layout(measured(0))
         .child(in_meter)
@@ -687,12 +797,25 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let can_back = s.client.preset_trail_pos > 0;
     let can_fwd = s.client.preset_trail_pos + 1 < s.client.preset_trail.len();
     let sharing = s.client.ext.feature_enabled("toneSharing");
-    let room = s.viewport[0] - 2.0 * (BAR_PAD + BAR_GAP) - s.control_bar_sides[0] - s.control_bar_sides[1];
-    let keys = PresetKeys::that_fit(room, sharing);
-    let labelled = |label: &'static str| keys.labels.then_some(label);
+    let left_w = if s.control_bar_sides[0] > 1.0 {
+        s.control_bar_sides[0]
+    } else {
+        meter_col_w + 67.0 + 57.0 + 59.0 + 3.0 * cell_gap
+    };
+    let right_w = if s.control_bar_sides[1] > 1.0 {
+        s.control_bar_sides[1]
+    } else {
+        48.0 + 68.0 + 46.0 + 16.0 + meter_col_w + 2.0 * cell_gap
+    };
+    let room = (s.viewport[0] - 2.0 * (outer_pad + col_gap) - left_w - right_w).max(0.0);
+    let toolbar_room = (room.min(800.0) - 16.0).max(0.0);
+    let keys = PresetKeys::that_fit(toolbar_room, s.viewport[0], sharing);
+    let tight = !(keys.labels || keys.essential_labels);
+    let save_lbl = |label: &'static str| keys.labels.then_some(label);
+    let essential_lbl = |label: &'static str| keys.essential_labels.then_some(label);
     let vdiv = || {
         keys.dividers
-            .then(|| el().w(1.0).h(24.0).fill(set_alpha(theme.text(), 0.12)))
+            .then(|| el().w(1.0).h(24.0).fill(set_alpha(theme.text(), 0.14)))
     };
 
     let is_factory = s
@@ -702,19 +825,19 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         && !s.client.ext.feature_enabled("factoryPresetArchives");
 
     let save_disabled = s.client.active_preset.is_none() || is_factory;
-    let toolbar = row()
+    let group1 = row()
         .center_y()
-        .gap(keys.gap)
+        .gap(keys.key_gap)
         .child(record_anchor(
             tb_btn(
                 "tb/new",
                 s,
                 theme,
                 Some("ui-new"),
-                None,
+                essential_lbl(tr_upper("common.new")),
                 true,
-                !keys.labels,
-                TbLook::Boxed(s.new_preset_menu_open),
+                tight,
+                TbLook::Tool(s.new_preset_menu_open),
                 false,
                 |s| {
                     let open = !s.new_preset_menu_open;
@@ -733,8 +856,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 Some("ui-edit"),
                 None,
                 false,
-                !keys.labels,
-                TbLook::Boxed(false),
+                tight,
+                TbLook::Tool(false),
                 save_disabled && !s.client.ext.composite_edit.active,
                 |s| {
                     if s.client.ext.composite_edit.active {
@@ -753,15 +876,15 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 s,
                 theme,
                 Some("ui-save"),
-                labelled(tr_upper("common.save")),
+                save_lbl(tr_upper("common.save")),
                 false,
-                !keys.labels,
+                tight,
                 if (s.client.active_preset_dirty && !save_disabled)
                     || (s.client.ext.composite_edit.active && s.client.ext.composite_edit.dirty)
                 {
                     TbLook::Unsaved
                 } else {
-                    TbLook::Flat
+                    TbLook::Tool(false)
                 },
                 save_disabled && !s.client.ext.composite_edit.active,
                 |s| {
@@ -800,32 +923,19 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 s,
                 theme,
                 Some("ui-save-as"),
-                labelled(tr_upper("common.saveAs")),
+                save_lbl(tr_upper("common.saveAs")),
                 false,
-                !keys.labels,
-                TbLook::Boxed(false),
+                tight,
+                TbLook::Tool(false),
                 s.client.active_preset.is_none(),
                 |s| open_save_modal(s, true),
             )
             .help(tr("app.saveAsANewPreset")),
-        )
-        .children(vdiv())
-        .child(
-            tb_btn(
-                "tb/random",
-                s,
-                theme,
-                Some("ui-random"),
-                None,
-                false,
-                !keys.labels,
-                TbLook::Boxed(false),
-                false,
-                |s| s.request_preset_action(PendingPresetAction::RandomPreset),
-            )
-            .help(tr("app.randomPreset")),
-        )
-        .children(vdiv())
+        );
+
+    let history_group = row()
+        .center_y()
+        .gap(keys.key_gap)
         .child(
             tb_btn(
                 "tb/back",
@@ -834,8 +944,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 Some("ui-undo"),
                 None,
                 false,
-                !keys.labels,
-                TbLook::Flat,
+                tight,
+                TbLook::Tool(false),
                 !can_back,
                 |s| {
                     if s.client.preset_trail_pos > 0 {
@@ -854,8 +964,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 Some("ui-redo"),
                 None,
                 false,
-                !keys.labels,
-                TbLook::Flat,
+                tight,
+                TbLook::Tool(false),
                 !can_fwd,
                 |s| {
                     if s.client.preset_trail_pos + 1 < s.client.preset_trail.len() {
@@ -865,7 +975,31 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 },
             )
             .help(tr("app.forwardToNextPreset")),
+        );
+
+    let toolbar = row()
+        .h(28.0)
+        .center_y()
+        .gap(keys.group_gap)
+        .child(group1)
+        .children(vdiv())
+        .child(
+            tb_btn(
+                "tb/random",
+                s,
+                theme,
+                Some("ui-random"),
+                None,
+                false,
+                tight,
+                TbLook::Tool(false),
+                false,
+                |s| s.request_preset_action(PendingPresetAction::RandomPreset),
+            )
+            .help(tr("app.randomPreset")),
         )
+        .children(vdiv())
+        .child(history_group)
         .children(vdiv())
         .children(sharing.then(|| {
             tb_btn(
@@ -873,9 +1007,9 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 s,
                 theme,
                 Some("ui-share"),
-                None,
+                essential_lbl(tr_upper("common.publish")),
                 false,
-                !keys.labels,
+                tight,
                 TbLook::Share,
                 false,
                 |s| {
@@ -894,8 +1028,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 Some("ui-more"),
                 None,
                 true,
-                !keys.labels,
-                TbLook::Boxed(s.preset_extra_menu_open),
+                tight,
+                TbLook::Tool(s.preset_extra_menu_open),
                 false,
                 |s| {
                     let open = !s.preset_extra_menu_open;
@@ -909,6 +1043,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
     let selector_row = row()
         .w_full()
+        .h(36.0)
         .center_y()
         .gap(6.0)
         .child(with_midi_learn(
@@ -921,7 +1056,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 None,
                 Some(28.0),
                 28.0,
-                16.0,
+                20.0,
                 false,
                 |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
             ),
@@ -929,7 +1064,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             tr("common.previousPreset").to_string(),
         ))
         .child(
-            build_preset_pill(s, theme, 36.0, room.min(620.0) - 68.0 >= BADGE_ROOM)
+            build_preset_pill(s, theme, 36.0, room.min(800.0) - 84.0 >= BADGE_ROOM)
                 .grow(1.0)
                 .min_w(0.0),
         )
@@ -943,7 +1078,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 None,
                 Some(28.0),
                 28.0,
-                16.0,
+                20.0,
                 false,
                 |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
             ),
@@ -953,10 +1088,13 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
     let mut centre = col()
         .grow(1.0)
-        .min_w(280.0)
-        .max_w(620.0)
+        .min_w(320.0)
+        .max_w(800.0)
+        .px(8.0)
+        .pt(6.0)
+        .pb(6.0)
         .items_center()
-        .gap(6.0)
+        .gap(14.0)
         .child(toolbar)
         .child(selector_row);
 
@@ -1003,205 +1141,221 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    // Right global group: EQ + DOUBLER + OUT + Output meter & mute
+    // Right global group: EQ + DOUBLER + (OUT + 16 px + Output meter & mute)
+    let eq_radius = if theme.skin.keys.plain.drawn {
+        theme.skin.keys.plain.box_.radius.min(6.0)
+    } else {
+        6.0
+    };
+    let eq_lit = gc.eq_enabled || s.global_eq_open;
+    let mut eq_btn = el()
+        .key("ctrl/eq-edit")
+        .role("button")
+        .focusable(true)
+        .size(48.0, 48.0)
+        .center()
+        .radius(eq_radius)
+        .fill(set_alpha(theme.text(), if eq_lit { 0.12 } else { 0.05 }))
+        .border(
+            1.0,
+            if s.global_eq_open {
+                theme.accent()
+            } else {
+                theme.border()
+            },
+        )
+        .hover_fill(set_alpha(theme.text(), 0.12))
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut AppState| {
+            let open = !s.global_eq_open;
+            s.close_all_popovers();
+            s.global_eq_open = open;
+
+            if open {
+                s.proto.watch_spectrum("post", "global_eq");
+                s.last_spectrum_watch_key = "post::global_eq".to_string();
+            }
+        })
+        .help(tr("common.eq"))
+        .child(icon_el(
+            &s.assets,
+            "ui-eq-bars",
+            18.0,
+            if eq_lit { theme.accent() } else { theme.text_muted() },
+        ));
+
+    if gc.eq_enabled {
+        eq_btn = eq_btn.shadow(0.0, 8.0, set_alpha(theme.accent(), 0.65));
+    }
+
     let eq_cell = col()
+        .w(48.0)
         .items_center()
-        .gap(4.0)
+        .gap(8.0)
         .child(
             row()
-                .center_y()
-                .gap(5.0)
-                .child(
-                    text(tr("common.eq"))
-                        .font(theme.control_text_style(&theme.skin.label))
-                        .color(argb(theme.skin.label.colour)),
-                )
+                .h(22.0)
+                .center()
+                .gap(6.0)
+                .child(stack_label(tr("common.eq")))
                 .child(mini_toggle_switch("ctrl/eq-on", theme, gc.eq_enabled, |s| {
                     s.client.global_chain.eq_enabled = !s.client.global_chain.eq_enabled;
                     let on = s.client.global_chain.eq_enabled;
                     s.proto.set_global_chain_param("eq.enabled", json!(on));
                 })),
         )
-        .child(skinned_button(
-            "ctrl/eq-edit",
-            theme,
-            &s.assets,
-            if s.global_eq_open {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Edged
-            },
-            Some("ui-eq-bars"),
-            None,
-            Some(44.0),
-            44.0,
-            17.0,
-            false,
-            |s| {
-                let open = !s.global_eq_open;
-                s.close_all_popovers();
-                s.global_eq_open = open;
-
-                if open {
-                    s.proto.watch_spectrum("post", "global_eq");
-                    s.last_spectrum_watch_key = "post::global_eq".to_string();
-                }
-            },
-        ));
+        .child(eq_btn);
 
     let doubler_cell = col()
+        .min_w(68.0)
         .items_center()
-        .gap(2.0)
+        .gap(8.0)
         .child(
             row()
-                .center_y()
-                .gap(5.0)
-                .child(
-                    text(tr("common.doubler"))
-                        .font(theme.control_text_style(&theme.skin.label))
-                        .color(argb(theme.skin.label.colour)),
-                )
+                .h(22.0)
+                .center()
+                .gap(6.0)
+                .child(stack_label(tr("common.doubler")))
                 .child(mini_toggle_switch("ctrl/doubler-on", theme, gc.doubler_enabled, |s| {
                     s.client.global_chain.doubler_enabled = !s.client.global_chain.doubler_enabled;
                     let on = s.client.global_chain.doubler_enabled;
                     s.proto.set_global_chain_param("doubler.enabled", json!(on));
                 })),
         )
-        .child(
-            rotary_knob_editable(
-                s,
-                "ctrl/doubler-delay",
-                theme,
-                36.0,
-                ((gc.doubler_delay_ms - 0.5) / 49.5).clamp(0.0, 1.0) as f32,
-                ((6.0 - 0.5) / 49.5) as f32,
-                "",
-                &format!("{:.2} ms", gc.doubler_delay_ms),
-                format!("{:.2}", gc.doubler_delay_ms),
-                None,
-                |s, norm| {
-                    let ms = (0.5 + (norm as f64) * 49.5).clamp(0.5, 50.0);
-                    s.client.global_chain.doubler_delay_ms = ms;
-                    s.proto.set_global_chain_param("doubler.delay", json!(ms));
-                },
-                |s, v| {
-                    let ms = v.clamp(0.5, 50.0);
-                    s.client.global_chain.doubler_delay_ms = ms;
-                    s.proto.set_global_chain_param("doubler.delay", json!(ms));
-                },
-            )
-            .opacity(if gc.doubler_enabled { 1.0 } else { 0.48 }),
-        );
-
-    let out_knob = with_midi_learn(
-        rotary_knob_editable(
+        .child(control_bar_knob_editable(
             s,
-            "ctrl/out-gain",
+            "ctrl/doubler-delay",
             theme,
-            36.0,
-            ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
-            0.5,
-            tr("common.out"),
-            &format!("{:+.1} dB", gc.output_gain_db),
-            format!("{:.1}", gc.output_gain_db),
+            ((gc.doubler_delay_ms - 0.5) / 49.5).clamp(0.0, 1.0) as f32,
+            ((6.0 - 0.5) / 49.5) as f32,
+            tr("common.doubler"),
+            &format!("{:.2} ms", gc.doubler_delay_ms),
+            format!("{:.2}", gc.doubler_delay_ms),
+            None,
+            !gc.doubler_enabled,
             None,
             |s, norm| {
-                let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
-                s.client.global_chain.output_gain_db = db;
-                s.proto.set_global_chain_param("output.gain", json!(db));
+                let ms = (0.5 + (norm as f64) * 49.5).clamp(0.5, 50.0);
+                s.client.global_chain.doubler_delay_ms = ms;
+                s.proto.set_global_chain_param("doubler.delay", json!(ms));
             },
             |s, v| {
-                let db = v.clamp(-12.0, 12.0);
-                s.client.global_chain.output_gain_db = db;
-                s.proto.set_global_chain_param("output.gain", json!(db));
+                let ms = v.clamp(0.5, 50.0);
+                s.client.global_chain.doubler_delay_ms = ms;
+                s.proto.set_global_chain_param("doubler.delay", json!(ms));
             },
-        ),
-        "global.outputTrim".to_string(),
-        tr("app.globalOutputTrim").to_string(),
+        ));
+
+    let out_knob = col()
+        .min_w(46.0)
+        .items_center()
+        .gap(8.0)
+        .child(row().h(22.0).center().child(stack_label(tr("common.out"))))
+        .child(with_midi_learn(
+            control_bar_knob_editable(
+                s,
+                "ctrl/out-gain",
+                theme,
+                ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
+                0.5,
+                tr("common.out"),
+                &format!("{:+.1} dB", gc.output_gain_db),
+                format!("{:.1}", gc.output_gain_db),
+                Some(46.0),
+                false,
+                None,
+                |s, norm| {
+                    let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
+                    s.client.global_chain.output_gain_db = db;
+                    s.proto.set_global_chain_param("output.gain", json!(db));
+                },
+                |s, v| {
+                    let db = v.clamp(-12.0, 12.0);
+                    s.client.global_chain.output_gain_db = db;
+                    s.proto.set_global_chain_param("output.gain", json!(db));
+                },
+            ),
+            "global.outputTrim".to_string(),
+            tr("app.globalOutputTrim").to_string(),
+        ));
+
+    let mute_coral = argb(0xFFF08A65);
+    let out_mute_btn = pill_btn_base("ctrl/mute", 18.0, 14.0, s.client.output_muted, mute_coral)
+        .help(tr("common.muteOutput"))
+        .on_press(|s: &mut AppState| {
+            let m = !s.client.output_muted;
+            s.proto.set_output_muted(&mut s.client, m);
+        })
+        .child(icon_el(
+            &s.assets,
+            if s.client.output_muted {
+                "ui-out-muted"
+            } else {
+                "ui-out-speaker"
+            },
+            10.0,
+            if s.client.output_muted {
+                mute_coral
+            } else {
+                theme.text_secondary()
+            },
+        ));
+
+    let out_status_btn = record_anchor(
+        pill_btn_base(
+            "ctrl/out-status",
+            18.0,
+            10.0,
+            s.output_status_flyout_open,
+            theme.accent(),
+        )
+        .help(tr("common.outputStatus"))
+        .on_press(|s: &mut AppState| {
+            let open = !s.output_status_flyout_open;
+            s.close_all_popovers();
+            s.output_status_flyout_open = open;
+
+            if open && output_status_shows_loudness(&output_status_shown_items(s)) {
+                s.proto.watch_loudness("output", "");
+            }
+        })
+        .child(icon_el(&s.assets, "ui-chevron-down", 9.0, theme.text_secondary())),
+        "anchor/out-status",
     );
 
     let out_meter = col()
         .w(meter_col_w)
+        .mt(2.0)
         .items_center()
-        .gap(3.0)
+        .gap(4.0)
         .child(meter_readout("ctrl/out-readout", theme, s, |t| t.output, meter_col_w))
-        .child(level_meter("ctrl/out-meter", theme, s, |t| t.output, 58.0))
-        .child(
-            row()
-                .center_y()
-                .gap(4.0)
-                .child(skinned_button(
-                    "ctrl/mute",
-                    theme,
-                    &s.assets,
-                    if s.client.output_muted {
-                        ButtonLook::Unsaved
-                    } else {
-                        ButtonLook::Tool
-                    },
-                    Some(if s.client.output_muted {
-                        "ui-out-muted"
-                    } else {
-                        "ui-out-speaker"
-                    }),
-                    None,
-                    Some(18.0),
-                    18.0,
-                    11.0,
-                    false,
-                    |s| {
-                        let m = !s.client.output_muted;
-                        s.proto.set_output_muted(&mut s.client, m);
-                    },
-                ))
-                .child(record_anchor(
-                    el().key("ctrl/out-status")
-                        .role("button")
-                        .focusable(true)
-                        .size(18.0, 18.0)
-                        .center()
-                        .radius(9.0)
-                        .fill(set_alpha(theme.text(), 0.07))
-                        .hover_fill(set_alpha(theme.text(), 0.14))
-                        .help(tr("common.outputStatus"))
-                        .cursor(Cursor::Pointer)
-                        .on_press(|s: &mut AppState| {
-                            let open = !s.output_status_flyout_open;
-                            s.close_all_popovers();
-                            s.output_status_flyout_open = open;
+        .child(level_meter("ctrl/out-meter", theme, s, |t| t.output, 54.0))
+        .child(col().items_center().gap(2.0).child(out_mute_btn).child(out_status_btn));
 
-                            if open && output_status_shows_loudness(&output_status_shown_items(s)) {
-                                s.proto.watch_loudness("output", "");
-                            }
-                        })
-                        .child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted())),
-                    "anchor/out-status",
-                )),
-        );
+    let out_pair = row().items_start().gap(16.0).child(out_knob).child(out_meter);
 
     let right_group = row()
-        .center_y()
+        .items_start()
         .gap(cell_gap)
         .on_layout(measured(1))
         .child(eq_cell)
         .child(doubler_cell)
-        .child(out_knob)
-        .child(out_meter);
+        .child(out_pair);
 
     let bar_body = col()
         .w_full()
         .h(134.0)
-        .px(BAR_PAD)
-        .pt(3.0)
-        .pb(6.0)
-        .child(row().w_full().child(fold_btn))
+        .child(row().w_full().h(13.0).child(fold_btn))
         .child(
             row()
                 .w_full()
                 .grow(1.0)
-                .center_y()
+                .px(outer_pad)
+                .pt(10.0)
+                .pb(10.0)
+                .items_start()
                 .justify_between()
-                .gap(BAR_GAP)
+                .gap(col_gap)
                 .child(left_group)
                 .child(centre)
                 .child(right_group),
@@ -1229,7 +1383,7 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
         .find_preset_summary(&pid)
         .map(|p| p.source.as_str())
         .unwrap_or("factory");
-    let badge_text = if s.client.active_preset_created {
+    let badge_base = if s.client.active_preset_created {
         tr("common.new")
     } else {
         match source {
@@ -1239,6 +1393,15 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
             "imported" => tr("common.imported2"),
             _ => "",
         }
+    };
+    let badge_text = if s.client.active_preset_dirty {
+        if badge_base.is_empty() {
+            tr("app.unsaved").to_string()
+        } else {
+            tr_args("app.unsaved2", &[("badge", &badge_base)])
+        }
+    } else {
+        badge_base.to_string()
     };
 
     let disp = &theme.skin.preset_display;
@@ -1251,8 +1414,10 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
     let mut pill = row()
         .key("preset/pill")
         .h(h)
-        .px(10.0)
-        .gap(8.0)
+        .pl(4.0)
+        .pr(8.0)
+        .py(2.0)
+        .gap(0.0)
         .center_y()
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut AppState| {
@@ -1270,25 +1435,24 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
         }
     } else {
         pill = pill
-            .radius(8.0)
+            .radius(10.0)
             .fill(theme.input())
             .border(
                 1.0,
                 if s.client.active_preset_dirty {
-                    theme.preset_unsaved_border()
+                    set_alpha(theme.accent(), 0.45)
                 } else {
-                    theme.border()
+                    set_alpha(theme.text(), 0.06)
                 },
             )
-            .hover_border(theme.accent());
+            .hover_border(set_alpha(theme.text(), 0.14));
     }
 
     let pid_for_fav = pid.clone();
     let heart = el()
         .key("preset/fav")
-        .size(22.0, 22.0)
+        .size(32.0, (h - 4.0).max(20.0))
         .center()
-        .radius(4.0)
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut AppState| {
             s.proto.set_preset_favorite(&mut s.client, &pid_for_fav, !fav);
@@ -1296,54 +1460,53 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
         .child(icon_el(
             &s.assets,
             if fav { "ui-heart-filled" } else { "ui-heart" },
-            14.0,
+            15.0,
             if fav {
                 theme.preset_favorite()
             } else {
-                set_alpha(text_col, 0.55)
+                set_alpha(text_col, 0.7)
             },
         ));
 
-    let name_el = text(if s.client.active_preset_dirty {
-        format!("{title} *")
+    let name_font = if disp.face.drawn {
+        let mut st = theme.control_text_style(&disp.text);
+        st.size = 11.0;
+        st
     } else {
-        title
-    })
-    .font(theme.ui_font(12.5, 600.0))
-    .color(text_col)
-    .truncate()
-    .grow(1.0)
-    .min_w(0.0);
+        theme.ui_font(11.0, 700.0).tracking(0.55)
+    };
+    let name_el = text(title)
+        .px(10.0)
+        .font(name_font)
+        .color(text_col)
+        .truncate()
+        .grow(1.0)
+        .min_w(0.0);
 
     pill = pill.child(heart).child(name_el);
 
     if badges && !badge_text.is_empty() {
+        let badge_r = if disp.face.drawn {
+            disp.face.box_.radius.min(3.0)
+        } else {
+            4.0
+        };
         pill = pill.child(
             el().px(7.0)
                 .py(2.0)
-                .radius(4.0)
-                .fill(set_alpha(theme.text(), 0.08))
-                .border(1.0, set_alpha(theme.text(), 0.12))
-                .child(
-                    text(badge_text)
-                        .font(theme.ui_font(9.5, 600.0))
-                        .color(set_alpha(text_col, 0.78)),
-                ),
-        );
-    }
-
-    if badges && s.client.active_preset_dirty {
-        pill = pill.child(
-            el().px(6.0)
-                .py(2.0)
-                .radius(4.0)
-                .fill(set_alpha(theme.preset_unsaved_border(), 0.16))
-                .border(1.0, theme.preset_unsaved_border())
-                .child(
-                    text(tr("app.unsaved"))
-                        .font(theme.ui_font(9.0, 700.0))
-                        .color(theme.preset_unsaved_ink()),
-                ),
+                .radius(badge_r)
+                .fill(if disp.face.drawn {
+                    set_alpha(text_col, 0.10)
+                } else {
+                    set_alpha(theme.text(), 0.06)
+                })
+                .child(text(&badge_text).font(theme.ui_font(9.0, 700.0).tracking(0.54)).color(
+                    if s.client.active_preset_dirty {
+                        theme.accent()
+                    } else {
+                        set_alpha(text_col, 0.62)
+                    },
+                )),
         );
     }
 
@@ -1352,18 +1515,17 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
 
 #[derive(Clone, Copy, PartialEq)]
 enum TbLook {
-    /// `.preset-toolbar-btn`: a faint box (tinted while its menu is open).
-    Boxed(bool),
-    /// No box until hover (Save, Back, Forward).
-    Flat,
-    /// The unsaved Save.
+    /// `.preset-action-btn`: uses `theme.skin.keys.tool` when drawn, else flat until hover (tinted while menu open).
+    Tool(bool),
+    /// The unsaved Save (`.preset-action-btn-unsaved`).
     Unsaved,
-    /// Publish: the accent-tinted share button.
+    /// Publish (`.preset-action-btn-primary`): uses `theme.skin.keys.primary` when drawn, else accent-tinted.
     Share,
 }
 
-/// A WebView preset-toolbar button (`preset-toolbar.css`): 30 px, an icon, an optional label and
-/// an optional menu chevron.
+/// A WebView preset-toolbar button (`preset-library/toolbar.css`): 28 px tall, 12 px icon,
+/// optional uppercase 10 px bold label and optional 9 px menu caret.
+#[allow(clippy::too_many_arguments)]
 fn tb_btn<F>(
     key: &str,
     s: &AppState,
@@ -1379,58 +1541,124 @@ fn tb_btn<F>(
 where
     F: Fn(&mut AppState) + 'static,
 {
-    let (fill, border, ink) = match look {
-        TbLook::Boxed(true) => (theme.accent_tint(), set_alpha(theme.accent(), 0.6), theme.text()),
-        TbLook::Boxed(false) => (
-            set_alpha(theme.text(), 0.035),
-            set_alpha(theme.text(), 0.08),
-            theme.text(),
-        ),
-        TbLook::Flat => (Color::TRANSPARENT, Color::TRANSPARENT, theme.text_secondary()),
-        TbLook::Unsaved => (
-            set_alpha(theme.preset_unsaved_border(), 0.16),
-            theme.preset_unsaved_border(),
-            theme.preset_unsaved_ink(),
-        ),
-        TbLook::Share => (
-            set_alpha(theme.accent(), 0.22),
-            set_alpha(theme.accent(), 0.10),
-            theme.text(),
-        ),
+    let size = if tight { PresetKeys::KEY[1] } else { PresetKeys::KEY[0] };
+    let menu = if tight {
+        PresetKeys::MENU[1]
+    } else {
+        PresetKeys::MENU[0]
     };
 
-    let (size, menu) = if tight {
-        (PresetKeys::KEY[1], PresetKeys::MENU[1])
-    } else {
-        (PresetKeys::KEY[0], PresetKeys::MENU[0])
+    let skin_key = match look {
+        TbLook::Tool(true) if theme.skin.keys.on.drawn => Some((&theme.skin.keys.on, &theme.skin.backdrops.key_on)),
+        TbLook::Tool(_) if theme.skin.keys.tool.drawn => Some((&theme.skin.keys.tool, &theme.skin.backdrops.key_tool)),
+        TbLook::Share if theme.skin.keys.primary.drawn => {
+            Some((&theme.skin.keys.primary, &theme.skin.backdrops.key_primary))
+        }
+        _ => None,
     };
+
+    let ink = match look {
+        TbLook::Unsaved => theme.preset_unsaved_ink(),
+        TbLook::Share => match skin_key {
+            Some((ks, _)) if visible(ks.ink) => argb(ks.ink),
+            _ => theme.text(),
+        },
+        TbLook::Tool(_) => match skin_key {
+            Some((ks, _)) if visible(ks.ink) => argb(ks.ink),
+            _ => theme.text(),
+        },
+    };
+
     let mut b = row()
         .key(key)
         .role("button")
-        .h(size)
-        .min_w(if chevron { menu } else { size })
-        .px(if label.is_some() { 9.0 } else { 0.0 })
-        .gap(if tight { 4.0 } else { 6.0 })
-        .center()
-        .radius(8.0)
-        .fill(fill)
-        .border(1.0, border)
-        .hover_fill(set_alpha(theme.text(), 0.09));
+        .h(28.0)
+        .gap(if chevron { 3.0 } else { 5.0 })
+        .center();
+
+    if label.is_some() {
+        b = b.px(8.0);
+    } else if chevron {
+        b = b.min_w(menu).pl(7.0).pr(5.0);
+    } else {
+        b = b.w(size);
+    }
+
+    if let Some((ks, bd)) = skin_key {
+        let r = ks.box_.radius.min(14.0);
+        b = apply_control_box(b, &ks.box_, Some(r));
+
+        if ks.wall > 0.0 && visible(ks.wall_bottom) {
+            b = b.child(
+                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
+                    .h(ks.wall.min(4.0))
+                    .radius(r)
+                    .gradient(argb(ks.wall_top), argb(ks.wall_bottom)),
+            );
+
+            if ks.wall_edge > 0.0 && visible(ks.wall_edge_colour) {
+                b = b.child(
+                    el().pin(Some(0.0), None, Some(0.0), Some(ks.wall.min(4.0)))
+                        .h(ks.wall_edge.min(1.5))
+                        .fill(argb(ks.wall_edge_colour)),
+                );
+            }
+        }
+
+        for layer in backdrop_layers(bd, r, |rel| s.assets.image(rel)) {
+            b = b.child(layer);
+        }
+
+        if matches!(look, TbLook::Share) {
+            b = b.hover_brightness(1.08);
+        } else {
+            b = b.hover_fill(set_alpha(theme.text(), 0.12));
+        }
+    } else {
+        match look {
+            TbLook::Tool(true) => {
+                b = b
+                    .radius(8.0)
+                    .fill(set_alpha(theme.text(), 0.12))
+                    .hover_fill(set_alpha(theme.text(), 0.16));
+            }
+            TbLook::Tool(false) => {
+                b = b
+                    .radius(8.0)
+                    .fill(Color::TRANSPARENT)
+                    .hover_fill(set_alpha(theme.text(), 0.12));
+            }
+            TbLook::Unsaved => {
+                b = b
+                    .radius(8.0)
+                    .fill(set_alpha(theme.preset_unsaved_border(), 0.18))
+                    .border(1.0, set_alpha(theme.preset_unsaved_border(), 0.38))
+                    .hover_fill(set_alpha(theme.preset_unsaved_border(), 0.28));
+            }
+            TbLook::Share => {
+                b = b
+                    .radius(8.0)
+                    .fill(set_alpha(theme.accent(), 0.14))
+                    .border(1.0, set_alpha(theme.accent(), 0.64))
+                    .hover_fill(set_alpha(theme.accent(), 0.22));
+            }
+        }
+    }
 
     if let Some(ic) = icon {
-        b = b.child(icon_el(&s.assets, ic, 14.0, ink));
+        b = b.child(icon_el(&s.assets, ic, 12.0, ink));
     }
 
     if let Some(l) = label {
-        b = b.child(text(l).font(theme.ui_font(11.0, 700.0).tracking(0.6)).color(ink));
+        b = b.child(text(l).font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(ink));
     }
 
     if chevron {
-        b = b.child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted()));
+        b = b.child(icon_el(&s.assets, "ui-caret", 9.0, set_alpha(ink, 0.7)));
     }
 
     if disabled {
-        b.opacity(0.4).disabled(true).focusable(false)
+        b.opacity(0.35).disabled(true).focusable(false)
     } else {
         b.focusable(true).cursor(Cursor::Pointer).on_press(on_click)
     }
@@ -1462,10 +1690,10 @@ fn meter_readout(key: &str, theme: &Theme, s: &AppState, pick: fn(&TelemetryStat
     text(&*label.get())
         .key(key)
         .w(width)
-        .h(13.0)
+        .h(10.0)
         .align(Align::Center)
-        .font(theme.ui_font(9.5, 500.0))
-        .color(theme.text_secondary())
+        .font(theme.ui_font(9.0, 500.0))
+        .color(theme.text_muted())
         .live_text(&label)
 }
 
@@ -5836,38 +6064,35 @@ fn metric_tile(label: &str, value: &str, theme: &Theme) -> El {
 mod tests {
     use super::*;
 
-    /// What a row drawn as `keys` says takes, its labels at their estimate.
-    fn row_width(keys: PresetKeys, sharing: bool) -> f32 {
-        let share = if sharing { 1.0 } else { 0.0 };
-        let size = if keys.labels { 0 } else { 1 };
-        let (plain, dividers) = (4.0 + share, if keys.dividers { 3.0 + share } else { 0.0 });
-        let saves = if keys.labels {
-            76.0 + label_width(tr_upper("common.save")) + label_width(tr_upper("common.saveAs"))
-        } else {
-            2.0 * PresetKeys::KEY[1]
-        };
-        2.0 * PresetKeys::MENU[size]
-            + plain * PresetKeys::KEY[size]
-            + saves
-            + dividers
-            + (plain + dividers + 3.0) * keys.gap
-    }
-
     #[test]
     fn the_preset_keys_fit_the_room_between_the_knobs() {
         for sharing in [false, true] {
-            for room in 285..700 {
-                let keys = PresetKeys::that_fit(room as f32, sharing);
-                assert!(row_width(keys, sharing) <= room as f32 + 0.1, "{room}: {keys:?}");
+            for viewport_w in [1100.0_f32, 1440.0] {
+                for room in 285..750 {
+                    let keys = PresetKeys::that_fit(room as f32, viewport_w, sharing);
+                    assert!(
+                        keys.estimated_width(sharing) <= room as f32 + 0.1,
+                        "vp={viewport_w} room={room} sharing={sharing}: {keys:?} w={}",
+                        keys.estimated_width(sharing)
+                    );
+                }
             }
         }
     }
 
     #[test]
     fn the_labels_go_first_and_then_the_dividers() {
-        let shown = [600.0, 400.0, 290.0]
-            .map(|room| PresetKeys::that_fit(room, true))
-            .map(|k| (k.labels, k.dividers));
-        assert_eq!(shown, [(true, true), (false, true), (false, false)]);
+        let shown = [(700.0, 1440.0), (600.0, 1280.0), (400.0, 1280.0), (290.0, 1280.0)]
+            .map(|(room, vp)| PresetKeys::that_fit(room, vp, true))
+            .map(|k| (k.essential_labels, k.labels, k.dividers));
+        assert_eq!(
+            shown,
+            [
+                (true, true, true),
+                (false, true, true),
+                (false, false, true),
+                (false, false, false),
+            ]
+        );
     }
 }

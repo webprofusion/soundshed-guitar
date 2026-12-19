@@ -332,14 +332,14 @@ Ptr Shell::BuildTabBar()
     // No Presets tab, as in the web UI: the preset pill opens the presets.
     auto tabs = Tight(tabItems);
     // A newer release's Update button sits beside the gear, as the web UI's header pill does.
-    std::vector<Ptr> row{HGap(38), Stretch(), tabs, Stretch()};
+    std::vector<Ptr> row{HGap(46), Stretch(), tabs, Stretch()};
 
     if (auto update = BuildUpdateButton())
     {
-        row.insert(row.end(), {Pad(0, 5, 0, 5, update), HGap(8)});
+        row.insert(row.end(), {Pad(0, 5, 0, 5, update), HGap(10)});
     }
 
-    row.insert(row.end(), {Pad(0, 5, 0, 5, settings), HGap(10)});
+    row.insert(row.end(), {Pad(0, 5, 0, 5, settings), HGap(20)});
     return Dressed(mTheme, mTheme.Background(), &Backdrops::header, Row(row));
 }
 
@@ -396,12 +396,12 @@ Ptr Shell::BuildHeader()
 
         if (labelled)
         {
-            create->Size(66, 28).Label(TrUpper("common.new"), 10.0f);
+            create->Size(keyWidth, 28).Label(TrUpper("common.new"), 10.0f).LabelPadding(16.0f);
         }
         else
         {
-            // An icon and a caret don't fit a 28 px square (.preset-action-btn-menu).
-            create->Size(38, 28);
+            // An icon and a caret don't fit a 28 px square (.preset-action-btn-menu); FaceWidth adds 12 for the caret.
+            create->Size(28, 28);
         }
 
         create->onClick = [this, b = create.get()] { OpenNewPresetMenu(b->Bounds()); };
@@ -431,13 +431,13 @@ Ptr Shell::BuildHeader()
         auto random = boxed("ui-random", [this] { LoadRandomPreset(); });
 
         // Back and forward through the presets loaded (#preset-undo, #preset-redo).
-        auto back = ToolButton(mTheme, mIcons, "ui-undo", [this] { StepPresetTrail(-1); }, 28.0f, 15.0f);
+        auto back = boxed("ui-undo", [this] { StepPresetTrail(-1); });
         back->Disabled(!mPresetTrail.CanGoBack());
-        auto forward = ToolButton(mTheme, mIcons, "ui-redo", [this] { StepPresetTrail(1); }, 28.0f, 15.0f);
+        auto forward = boxed("ui-redo", [this] { StepPresetTrail(1); });
         forward->Disabled(!mPresetTrail.CanGoForward());
 
         auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-more", IconButton::Look::Tool);
-        more->Size(38, 28).IconSize(12).Caret(true);
+        more->Size(28, 28).IconSize(12).Caret(true);
         more->onClick = [this, b = more.get()] { OpenPresetMenu(b->Bounds()); };
 
         // Publish (#preset-publish).
@@ -446,7 +446,7 @@ Ptr Shell::BuildHeader()
 
         if (labelled)
         {
-            publish->Size(84, 28).Label(TrUpper("common.publish"), 10.0f);
+            publish->Size(keyWidth, 28).Label(TrUpper("common.publish"), 10.0f).LabelPadding(16.0f);
         }
         else
         {
@@ -527,25 +527,26 @@ Ptr Shell::BuildHeader()
         pillItem = LibraryDragSource(std::move(drag), pill);
     }
 
-    // The web UI's .control-bar-body-inner: 10 px under the fold's 13 px row, its sides and the
-    // gap either side of the preset group 3% of the window's width, the stacks in a group 1.6%
-    // apart (.control-bar-group); the output's meter 16 px from OUT (.output-vu-meter). Touch
-    // sizes keep their taller rows lower down.
+    // The web UI's .control-bar-body-inner: 10 px under the fold's 13 px row, outer padding
+    // clamp(18px, 3vw, 44px), column-gap clamp(24px, 3vw, 56px), stacks in a group
+    // clamp(12px, 1.6vw, 24px) apart (.control-bar-group); the output's meter 16 px from OUT
+    // (.output-vu-meter). Touch sizes keep their taller rows lower down.
     const bool touch = metrics::Touch();
     const float viewWidth = ViewSize().x;
-    const float side = std::round(viewWidth * 0.03f);
-    const float stackGap = std::round(viewWidth * 0.016f);
+    const float outerPad = std::clamp(std::round(viewWidth * 0.03f), 18.0f, 44.0f);
+    const float colGap = std::clamp(std::round(viewWidth * 0.03f), 24.0f, 56.0f);
+    const float stackGap = std::clamp(std::round(viewWidth * 0.016f), 12.0f, 24.0f);
     const float groupTop = touch ? 28.0f : 23.0f;
 
     // As wide as the web's (36), or the theme's needle gauge (Studio 1973's VU meters).
     const float meterWidth = MeterBar::ColumnWidth(mTheme);
-    auto meterColumn = [this, meterWidth, touch, groupTop](Ptr meter, Ptr below) {
+    auto meterColumn = [this, meterWidth, groupTop](Ptr meter, Ptr below, float belowHeight) {
         std::vector<Ptr> parts{VGap(groupTop + 2.0f), FixedHeight(MeterBar::ColumnHeight(mTheme), std::move(meter))};
 
         if (below)
         {
             parts.push_back(VGap(4));
-            parts.push_back(FixedHeight(touch ? 36.0f : 26.0f, Row({Stretch(), std::move(below), Stretch()})));
+            parts.push_back(FixedHeight(belowHeight, Row({Stretch(), std::move(below), Stretch()})));
         }
 
         parts.push_back(std::make_shared<el::element>());
@@ -569,10 +570,10 @@ Ptr Shell::BuildHeader()
     };
 
     // Each group only as wide as its stacks: the room goes to the centre.
-    auto left = Tight({meterColumn(cells.inMeter, cells.levelling), HGap(stackGap),
+    auto left = Tight({meterColumn(cells.inMeter, cells.levelling, touch ? 36.0f : 16.0f), HGap(stackGap),
                        cellsAt({cells.in, cells.gate, cells.transpose}, stackGap)});
-    auto right = Tight(
-        {cellsAt({cells.eq, cells.doubler, cells.out}, stackGap), HGap(16), meterColumn(cells.outMeter, cells.mute)});
+    auto right = Tight({cellsAt({cells.eq, cells.doubler, cells.out}, stackGap), HGap(16),
+                        meterColumn(cells.outMeter, cells.mute, touch ? 36.0f : 26.0f)});
 
     // The middle takes what the groups leave, up to the web UI's 800 px (.preset-group, padded
     // 6 x 8); the toolbar 6 px into it, 14 between the toolbar and the selector, whose row is 6
@@ -585,8 +586,8 @@ Ptr Shell::BuildHeader()
                  std::make_shared<el::element>()})));
 
     // Any room the centre can't take (past its 800) goes either side of it.
-    auto bar = Row({HGap(side), left, HGap(side), Stretch(nullptr, 0.001), centre, Stretch(nullptr, 0.001), HGap(side),
-                    right, HGap(side)});
+    auto bar = Row({HGap(outerPad), left, HGap(colGap), Stretch(nullptr, 0.001), centre, Stretch(nullptr, 0.001),
+                    HGap(colGap), right, HGap(outerPad)});
     // The chevron in its top-left corner.
     return Dressed(
         mTheme, mTheme.Tertiary(), &Backdrops::controlBar,

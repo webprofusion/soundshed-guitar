@@ -477,7 +477,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
             .role("tab")
             .focusable(true)
             .h(36.0)
-            .px(14.0)
+            .px(12.0)
             .center()
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
@@ -489,28 +489,41 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
         if active {
             let bar_col = if ts.line != 0 { argb(ts.line) } else { theme.accent() };
             let bar_h = ts.line_width.max(2.0);
-            item = item.child(el().pin(Some(10.0), None, Some(10.0), Some(0.0)).h(bar_h).fill(bar_col));
+            item = item.child(el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(bar_h).fill(bar_col));
         }
 
         item
     };
 
-    let settings_btn = skinned_button(
-        "wide/settings",
-        theme,
-        &s.assets,
-        if s.page == Page::Settings {
-            ButtonLook::Active
+    let settings_active = s.page == Page::Settings;
+    let settings_radius = if theme.skin.keys.plain.drawn {
+        theme.skin.keys.plain.box_.radius.min(6.0)
+    } else {
+        6.0
+    };
+    let settings_btn = el()
+        .key("wide/settings")
+        .role("button")
+        .focusable(true)
+        .size(26.0, 26.0)
+        .center()
+        .radius(settings_radius)
+        .fill(if settings_active {
+            set_alpha(theme.text(), 0.06)
         } else {
-            ButtonLook::Edged
-        },
-        Some("ui-gear"),
-        None,
-        Some(26.0),
-        26.0,
-        15.0,
-        false,
-        |s| {
+            Color::TRANSPARENT
+        })
+        .border(
+            1.0,
+            if settings_active {
+                theme.accent()
+            } else {
+                theme.border()
+            },
+        )
+        .hover_fill(set_alpha(theme.text(), 0.06))
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut AppState| {
             s.close_all_popovers();
 
             if s.page == Page::Settings {
@@ -519,38 +532,63 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
                 s.page_before_settings = s.page;
                 s.page = Page::Settings;
             }
-        },
-    )
-    .help(tr("common.settings"))
-    .help_keys(["Ctrl", ","]);
+        })
+        .child(icon_el(
+            &s.assets,
+            "ui-gear",
+            15.0,
+            if settings_active {
+                theme.accent()
+            } else {
+                theme.text_muted()
+            },
+        ))
+        .help(tr("common.settings"))
+        .help_keys(["Ctrl", ","]);
 
-    let quick_jump_btn = skinned_button(
-        "wide/cmd-palette",
-        theme,
-        &s.assets,
-        if s.command_palette_open {
-            ButtonLook::Active
+    let quick_jump_btn = el()
+        .key("wide/cmd-palette")
+        .role("button")
+        .focusable(true)
+        .size(26.0, 26.0)
+        .center()
+        .radius(settings_radius)
+        .fill(if s.command_palette_open {
+            set_alpha(theme.text(), 0.08)
         } else {
-            ButtonLook::Tool
-        },
-        Some("ui-search"),
-        None,
-        Some(26.0),
-        26.0,
-        13.0,
-        false,
-        |s| {
+            Color::TRANSPARENT
+        })
+        .border(
+            1.0,
+            if s.command_palette_open {
+                theme.accent()
+            } else {
+                Color::TRANSPARENT
+            },
+        )
+        .hover_fill(set_alpha(theme.text(), 0.06))
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut AppState| {
             s.close_all_popovers();
             s.command_palette_open = true;
             s.command_palette_query = crate::text_field::TextEdit::new("");
             s.command_palette_selected = 0;
-        },
-    )
-    .help(tr("app.quickJumpPresetsEffectsTools"))
-    .help_keys(["Ctrl", "K"]);
+        })
+        .child(icon_el(
+            &s.assets,
+            "ui-search",
+            13.0,
+            if s.command_palette_open {
+                theme.accent()
+            } else {
+                theme.text_muted()
+            },
+        ))
+        .help(tr("app.quickJumpPresetsEffectsTools"))
+        .help_keys(["Ctrl", "K"]);
 
     let mut nav_tabs = row()
-        .gap(4.0)
+        .gap(0.0)
         .child(tab(tr("common.playCaps"), play_active, Page::Chain))
         .child(tab(tr("app.tonesCaps"), s.page == Page::Tones, Page::Tones));
 
@@ -584,8 +622,8 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
 
     let inner = row()
         .w_full()
-        .h(40.0)
-        .px(14.0)
+        .h(36.0)
+        .px(20.0)
         .center_y()
         .child(if s.client.ext.window_custom_caption {
             el().w(180.0)
@@ -612,7 +650,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
 
     dressed(theme, &s.assets, theme.bg(), &theme.skin.backdrops.header, 0.0, inner)
         .w_full()
-        .h(40.0)
+        .h(36.0)
 }
 
 /// 60 px compact left rail (identical to Nano Q `ShellFrame.cpp` and `nq-ref-dark.png`).
