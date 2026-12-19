@@ -244,9 +244,9 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
                 .center_y()
                 .child(
                     row()
-                        .grow(20.0)
-                        .max_w(480.0)
-                        .h(32.0)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .h(34.0)
                         .px(10.0)
                         .gap(6.0)
                         .center_y()
@@ -277,7 +277,7 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
                     Some("ui-search"),
                     Some(tr("common.search")),
                     None,
-                    32.0,
+                    34.0,
                     11.5,
                     s.client.ext.backing_loading,
                     |s| {
@@ -285,7 +285,6 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
                         s.proto.fetch_backing_tracks(&mut s.client, &q);
                     },
                 ))
-                .child(spacer())
                 .child(if !list.is_empty() {
                     text(tr_args("jam.results", &[("count", &list.len())]))
                         .font(theme.ui_font(10.5, 500.0))
@@ -443,7 +442,11 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
         content = content.child(
             col()
                 .w_full()
+                .padding(14.0)
                 .gap(10.0)
+                .radius(10.0)
+                .fill(theme.card())
+                .border(1.0, theme.border())
                 .child(
                     text(if favs_only {
                         tr("jam.noFavouriteBackingTracksPinned")
@@ -1144,7 +1147,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         let mut progs: Vec<(String, String)> = sg.progressions.clone();
 
         if !progs.iter().any(|(id, _)| id.is_empty()) {
-            progs.insert(0, (String::new(), tr("common.none").to_string()));
+            progs.insert(0, (String::new(), tr("scaleGuide.oneChord").to_string()));
         }
 
         for (uid, uname, _) in &sg.user_progressions {
@@ -1211,7 +1214,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             },
         ));
 
-        if !sg.arpeggio_string_choices.is_empty() {
+        if sg.arpeggio_style != "box" && !sg.arpeggio_string_choices.is_empty() {
             let choices = sg.arpeggio_string_choices.clone();
             arp_bar = arp_bar.child(label(tr("common.strings"))).child(segmented(
                 "sg/as",
@@ -1225,27 +1228,6 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 },
             ));
         }
-
-        arp_bar = arp_bar.child(skinned_button(
-            "sg/arp-slides",
-            theme,
-            &s.assets,
-            if sg.arpeggio_slides {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Edged
-            },
-            None,
-            Some(tr("common.slides")),
-            None,
-            28.0,
-            9.5,
-            false,
-            |s| {
-                s.client.ext.scale_guide.arpeggio_slides = !s.client.ext.scale_guide.arpeggio_slides;
-                sg_commit(s);
-            },
-        ));
 
         if !arp_own_row {
             bar = bar.child(arp_bar);
@@ -1332,10 +1314,20 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         el()
     };
 
-    // Position (Shape for chords): All and each one the engine found, as joined segments.
+    // Position (Shape for chords): All and each one the engine found, with CAGED / start interval hints.
     let pos_count = sg.position_titles.len();
     let mut pos_labels = vec![tr("common.all").to_string()];
-    pos_labels.extend((1..=pos_count).map(|i| i.to_string()));
+    pos_labels.extend((1..=pos_count).map(|i| {
+        match sg
+            .position_hints
+            .get(i - 1)
+            .map(|h| h.as_str())
+            .filter(|h| !h.is_empty())
+        {
+            Some(h) => format!("{i} {h}"),
+            None => i.to_string(),
+        }
+    }));
     let pos_seg = segmented(
         "sg/pos",
         theme,
@@ -1454,12 +1446,19 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 )
         });
     let actions = || {
+        let play_btn_lbl = if sg.play_busy() {
+            tr_upper("common.stop").to_string()
+        } else if chord_mode && single_chord && !sg.key.is_empty() {
+            format!("{} {}", tr("common.play"), sg.key)
+        } else {
+            tr("common.playCaps").to_string()
+        };
+        // One Play/Stop control, as the WebView's: a press while it sounds (or was just asked
+        // for) stops it, so two quick presses never start overlapping runs.
         row()
             .center_y()
             .justify_end()
             .gap(10.0)
-            // One Play/Stop control, as the WebView's: a press while it sounds (or was just asked
-            // for) stops it, so two quick presses never start overlapping runs.
             .child(skinned_button(
                 "sg/play",
                 theme,
@@ -1470,11 +1469,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                     ButtonLook::Edged
                 },
                 Some(if sg.play_busy() { "ui-stop" } else { "ui-play" }),
-                Some(if sg.play_busy() {
-                    tr_upper("common.stop")
-                } else {
-                    tr("common.playCaps")
-                }),
+                Some(play_btn_lbl.as_str()),
                 None,
                 32.0,
                 10.0,
@@ -1540,11 +1535,11 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     let num_strings = sg.string_labels.len().clamp(4, 8);
     // Fitted to a phone the dots are too small to read: the neck keeps this width and scrolls.
     let neck_w = s.dynamic_widths.get("sg_neck").copied().unwrap_or(920.0).max(680.0);
-    let neck_h = 256.0_f32;
+    let neck_h = 224.0_f32;
     let pad_l = 40.0_f32;
     let pad_r = 16.0_f32;
-    let pad_y = 24.0_f32;
-    let pad_bottom = 40.0_f32;
+    let pad_y = 20.0_f32;
+    let pad_bottom = 32.0_f32;
     // The engine's neck length (`view.frets`, 24 by default), as the WebView draws it.
     let frets = sg.neck_frets.clamp(12, 30) as usize;
     let fret_w = (neck_w - pad_l - pad_r) / frets as f32;
@@ -1616,6 +1611,35 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         );
     }
 
+    // Arpeggio sweep-path connector lines under the dots (matching WebView's `sg-run-path` in neck.ts).
+    if arp_mode && sg.position > 0 {
+        let note_xy = |string: i32, fret: i32| -> Option<[f32; 2]> {
+            if fret < 0 || fret as usize > frets || string < 0 || string as usize >= num_strings {
+                return None;
+            }
+
+            let raw_x = if fret == 0 {
+                pad_l - 13.0
+            } else {
+                pad_l + (fret as f32 - 0.5) * fret_w
+            };
+            let vis_row = (num_strings - 1).saturating_sub(string as usize);
+            Some([fx(raw_x), pad_y + vis_row as f32 * str_gap])
+        };
+
+        let path_pts: Vec<[f32; 2]> = if let Some(run) = &sg.run {
+            run.notes.iter().filter_map(|n| note_xy(n.string, n.fret)).collect()
+        } else {
+            let mut ordered: Vec<&ScaleGuideDot> = dots.iter().filter(|d| d.in_position && d.order > 0).collect();
+            ordered.sort_by_key(|d| d.order);
+            ordered.into_iter().filter_map(|d| note_xy(d.string, d.fret)).collect()
+        };
+
+        if path_pts.len() >= 2 {
+            sh = sh.stroke(path_pts, 2.6, set_alpha(theme.accent(), 0.85));
+        }
+    }
+
     let mut fretboard = el().w(neck_w).h(neck_h).child(canvas(sh).w_full().h(neck_h));
 
     // String labels (left in right-handed, right in left-handed)
@@ -1674,21 +1698,28 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         let is_heard_exact = is_heard_live && heard_note_midi == Some(d.midi);
         // The note Play is sounding now (scaleGuidePlayback), as the WebView's sg-dot-playing.
         let is_playing_note = sg.note_sounding(d.string, d.fret);
-        // White under the dark label in any theme, ringed in the accent.
         // Outside the chosen position: dimmed, as the web UI's sg-dot-dim.
+        // Non-root in-position dots match WebView's hollow dark circles ringed with theme text color.
         let dim = sg.position > 0 && !d.in_position && !is_playing_note && !is_heard_live;
         let fill = if dim {
-            set_alpha(theme.text_muted(), 0.3)
+            set_alpha(theme.text_muted(), 0.22)
         } else if is_playing_note {
             Color::WHITE
         } else if is_heard_live {
             theme.success()
         } else if d.is_root {
             theme.accent()
-        } else if d.is_chord_tone {
-            theme.warning()
         } else {
-            argb(0xFFEDEEF2)
+            theme.bg()
+        };
+        let label_col = if dim {
+            set_alpha(theme.text_muted(), 0.72)
+        } else if is_playing_note || is_heard_live {
+            argb(0xFF12141A)
+        } else if d.is_root {
+            theme.on_accent()
+        } else {
+            theme.text()
         };
         let order_s = if d.order > 0 {
             format!("{}", d.order)
@@ -1714,11 +1745,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         fretboard = fretboard.child(
             text(label)
                 .font(theme.ui_font(if dot_d < 18.0 { 7.5 } else { 8.5 }, 800.0))
-                .color(if dim {
-                    set_alpha(theme.text_muted(), 0.8)
-                } else {
-                    argb(0xFF12141A)
-                })
+                .color(label_col)
                 .key(format!("sg/dot/{}/{}", d.string, d.fret))
                 .absolute(x - dot_d * 0.5, y - dot_d * 0.5)
                 .size(dot_d, dot_d)
@@ -1733,15 +1760,17 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                         2.8
                     } else if is_heard_live {
                         2.0
-                    } else {
+                    } else if d.is_root {
                         1.4
+                    } else {
+                        1.6
                     },
                     if is_playing_note {
                         theme.accent()
                     } else if is_heard_exact || d.is_root {
-                        Color::WHITE
+                        set_alpha(Color::WHITE, 0.85)
                     } else {
-                        argb(0xFF2A2D35)
+                        set_alpha(theme.text(), 0.82)
                     },
                 )
                 .cursor(Cursor::Pointer)
@@ -2022,8 +2051,8 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
 
     let mut summary_card = row()
         .w_full()
-        .padding(16.0)
-        .gap(20.0)
+        .padding(12.0)
+        .gap(16.0)
         .center_y()
         .flex_wrap()
         .radius(10.0)
@@ -2031,8 +2060,8 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.border())
         .child(
             el().key("sg/audition-root")
-                .size(64.0, 64.0)
-                .radius(32.0)
+                .size(56.0, 56.0)
+                .radius(28.0)
                 .center()
                 .fill(theme.accent())
                 .cursor(Cursor::Pointer)
@@ -2163,8 +2192,8 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .padding(16.0)
-        .gap(12.0)
+        .padding(14.0)
+        .gap(10.0)
         .scroll(ScrollSpec::default())
         .child(header)
         .child(bar);
@@ -2404,11 +2433,22 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     let run_tab = crate::ui::scale_guide::build_run_tab_card(s, theme);
     let prog_tab = crate::ui::scale_guide::build_progression_tab_card(s, theme);
 
+    let has_chord_boxes = chord_mode && (!sg.progression_chord_items.is_empty() || !sg.shapes.is_empty());
+    let chord_row_or_stack = if has_chord_boxes && avail >= 860.0 {
+        row()
+            .w_full()
+            .gap(12.0)
+            .items_start()
+            .child(el().grow(1.0).min_w(0.0).child(chord_boxes))
+            .child(el().w(450.0).child(chord_tab))
+    } else {
+        col().w_full().gap(10.0).child(chord_boxes).child(chord_tab)
+    };
+
     page.child(heard_bar)
         .child(neck_bar)
         .child(fretboard)
-        .child(chord_boxes)
-        .child(chord_tab)
+        .child(chord_row_or_stack)
         .child(run_tab)
         .child(prog_tab)
         .child(summary_card)
@@ -2654,7 +2694,7 @@ fn compute_local_scale_dots(key: &str, scale: &str, mode: &str, chord: &str) -> 
                     interval: int_names[rel as usize].to_string(),
                     degree: format!("{}", deg_idx + 1),
                     is_root: rel == 0,
-                    is_chord_tone: matches!(rel, 3 | 4 | 7 | 10 | 11),
+                    is_chord_tone: false,
                     finger: 0,
                     order: deg_idx as i32,
                     in_position: true,
@@ -3073,7 +3113,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         theme,
                         &s.assets,
                         ButtonLook::Edged,
-                        Some("ui-repeat"),
+                        Some("ui-refresh"),
                         None,
                         Some(30.0),
                         30.0,
@@ -3173,20 +3213,16 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                             );
                         })
                         .child(
-                            el().size(13.0, 13.0)
+                            el().size(14.0, 14.0)
                                 .radius(3.0)
                                 .center()
-                                .fill(if use_riff_preset {
-                                    theme.accent()
-                                } else {
-                                    Color::TRANSPARENT
-                                })
+                                .fill(if use_riff_preset { theme.accent() } else { theme.input() })
                                 .border(
-                                    1.0,
+                                    1.5,
                                     if use_riff_preset {
                                         theme.accent()
                                     } else {
-                                        theme.border_medium()
+                                        set_alpha(theme.text(), 0.55)
                                     },
                                 )
                                 .child(if use_riff_preset {
@@ -3201,33 +3237,6 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                                 .color(theme.text_secondary()),
                         ),
                 )
-                .child(spacer())
-                .child({
-                    let rates = ui_shared::RENDER_SAMPLE_RATES;
-                    let cur_sr = s.jam_riff_export_rate;
-                    let cur = rates.iter().find(|r| r.value == cur_sr).unwrap_or(&rates[0]);
-                    let cur_lbl = tr_args("jam.export", &[("label", &tr_text(cur.label))]);
-                    dropdown(
-                        "riff/exp-sr",
-                        s,
-                        theme,
-                        &cur_lbl,
-                        Some(156.0),
-                        28.0,
-                        rates
-                            .iter()
-                            .map(|r| {
-                                DropdownItem::new(
-                                    tr_args("jam.export", &[("label", &tr_text(r.label))]),
-                                    r.value == cur.value,
-                                )
-                            })
-                            .collect(),
-                        move |s, i| {
-                            s.jam_riff_export_rate = rates.get(i).map_or(0, |r| r.value);
-                        },
-                    )
-                })
         })
         .child(
             text(tr("jam.tipStarFavouriteARiff"))
@@ -3360,11 +3369,18 @@ fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                         .help(tr("jam.alsoRecallTheSelectedPreset"))
                         .on_press(move |s: &mut AppState| s.pt_project_include_preset = !include)
                         .child(
-                            el().size(13.0, 13.0)
+                            el().size(14.0, 14.0)
                                 .radius(3.0)
                                 .center()
-                                .fill(if include { theme.accent() } else { Color::TRANSPARENT })
-                                .border(1.0, if include { theme.accent() } else { theme.border_medium() })
+                                .fill(if include { theme.accent() } else { theme.input() })
+                                .border(
+                                    1.5,
+                                    if include {
+                                        theme.accent()
+                                    } else {
+                                        set_alpha(theme.text(), 0.55)
+                                    },
+                                )
                                 .child(if include {
                                     icon_el(&s.assets, "ui-check", 10.0, theme.on_accent())
                                 } else {
@@ -3389,7 +3405,22 @@ fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                     10.5,
                     !has_track,
                     |s| {
-                        s.save_practice_project();
+                        let name = s.pt_project_name.text.trim().to_string();
+                        let exists = !name.is_empty()
+                            && crate::practice_projects::list(s)
+                                .iter()
+                                .any(|p| p.name.eq_ignore_ascii_case(&name));
+
+                        if exists {
+                            s.ask_confirm(
+                                tr("practice.overwriteProject"),
+                                tr_args("practice.overwriteTheSavedProject", &[("name", &name)]),
+                                tr("effects.overwrite"),
+                                ConfirmAction::OverwritePracticeProject,
+                            );
+                        } else {
+                            s.save_practice_project();
+                        }
                     },
                 ))
         }))
@@ -3461,14 +3492,33 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
         )
     };
 
-    let sub_tab = |idx: usize, lbl: &'static str| {
-        crate::ui::widgets::pill_tab(
-            &format!("pt/sub/{idx}"),
-            theme,
-            lbl,
-            s.jam_practice_tab == idx,
-            move |s: &mut AppState| s.jam_practice_tab = idx,
-        )
+    let sub_tab = |idx: usize, icon: &'static str, lbl: &'static str| {
+        let active = s.jam_practice_tab == idx;
+        row()
+            .key(format!("pt/sub/{idx}"))
+            .role("tab")
+            .focusable(true)
+            .h(28.0)
+            .px(10.0)
+            .gap(6.0)
+            .center_y()
+            .radius(6.0)
+            .fill(if active { theme.accent_tint() } else { theme.input() })
+            .border(1.0, if active { theme.accent() } else { theme.border() })
+            .hover_border(theme.accent())
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| s.jam_practice_tab = idx)
+            .child(icon_el(
+                &s.assets,
+                icon,
+                12.0,
+                if active { theme.accent() } else { theme.text_muted() },
+            ))
+            .child(
+                text(lbl)
+                    .font(theme.ui_font(11.0, if active { 700.0 } else { 500.0 }))
+                    .color(if active { theme.text() } else { theme.text_secondary() }),
+            )
     };
 
     let sub_body = match s.jam_practice_tab {
@@ -3875,25 +3925,20 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             10.0,
                             false,
                             move |s| {
-                                if i < s.client.ext.practice.saved_loops.len() {
-                                    s.client.ext.practice.saved_loops.remove(i);
-
-                                    match s.client.ext.practice.active_loop_idx {
-                                        Some(active) if active == i => {
-                                            s.client.ext.practice.active_loop_idx = None;
-                                            s.client.ext.practice.looping = false;
-                                            s.proto
-                                                .practice_cmd("setPracticeToolLooping", json!({ "enabled": false }));
-                                            s.proto.practice_cmd("setPracticeToolLoopRegion", json!({}));
-                                        }
-                                        Some(active) if active > i => {
-                                            s.client.ext.practice.active_loop_idx = Some(active - 1);
-                                        }
-                                        _ => {}
-                                    }
-
-                                    s.proto.save_practice_loops(&mut s.client);
-                                }
+                                let name = s
+                                    .client
+                                    .ext
+                                    .practice
+                                    .saved_loops
+                                    .get(i)
+                                    .map(|l| l.name.clone())
+                                    .unwrap_or_default();
+                                s.ask_confirm(
+                                    tr("common.deleteLoop"),
+                                    format!("{} \"{name}\"?", tr("common.deleteLoop")),
+                                    tr("common.delete"),
+                                    ConfirmAction::DeletePracticeLoop(i),
+                                );
                             },
                         )),
                 );
@@ -4366,8 +4411,26 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 .font(theme.ui_font(9.5, 700.0).tracking(0.8))
                                 .color(theme.text_secondary()),
                         )
-                        .child(
-                            toggle_switch("pt/sm-on", theme, sm.enabled, false, |s| {
+                        .child(skinned_button(
+                            "pt/sm-on",
+                            theme,
+                            &s.assets,
+                            if sm.enabled {
+                                ButtonLook::Active
+                            } else {
+                                ButtonLook::Edged
+                            },
+                            Some("ui-metronome"),
+                            Some(if sm.enabled {
+                                tr("practice.syncedToTrack")
+                            } else {
+                                tr("practice.syncMetronomeFx")
+                            }),
+                            None,
+                            24.0,
+                            9.5,
+                            pt.file_path.is_empty() || !sm.valid,
+                            |s| {
                                 if !s.client.ext.practice.smart_metro.valid {
                                     return;
                                 }
@@ -4375,9 +4438,8 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 let en = !s.client.ext.practice.smart_metro.enabled;
                                 s.proto
                                     .practice_cmd("setPracticeToolSmartMetronome", json!({ "enabled": en }));
-                            })
-                            .opacity(if sm.valid { 1.0 } else { 0.45 }),
-                        )
+                            },
+                        ))
                         .child(text(bpm_readout).font(theme.ui_font(11.0, 600.0)).color(if sm.valid {
                             theme.accent()
                         } else {
@@ -4571,30 +4633,12 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         .w_full()
                         .gap(6.0)
                         .center_y()
+                        .flex_wrap()
                         .child(
                             text(tr("jam.quickMix"))
                                 .font(theme.ui_font(9.0, 700.0))
                                 .color(theme.text_muted()),
                         )
-                        .child(skinned_button(
-                            "pt/qm-full",
-                            theme,
-                            &s.assets,
-                            if active_preset == Some("full") && stems_ready {
-                                ButtonLook::Active
-                            } else {
-                                ButtonLook::Edged
-                            },
-                            None,
-                            Some(tr("common.fullMix")),
-                            None,
-                            22.0,
-                            9.5,
-                            !stems_ready,
-                            |s| {
-                                s.proto.practice_cmd("resetPracticeToolStems", json!({}));
-                            },
-                        ))
                         .child(skinned_button(
                             "pt/qm-nogtr",
                             theme,
@@ -4605,7 +4649,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 ButtonLook::Edged
                             },
                             None,
-                            Some(tr("jam.noGuitar")),
+                            Some(tr("jam.playAlongNoGuitar")),
                             None,
                             22.0,
                             9.5,
@@ -4626,7 +4670,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 ButtonLook::Edged
                             },
                             None,
-                            Some(tr("jam.guitarOnly")),
+                            Some(tr("common.isolateGuitar")),
                             None,
                             22.0,
                             9.5,
@@ -4666,6 +4710,25 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                         json!({ "stem": st, "muted": false, "solo": false }),
                                     );
                                 }
+                            },
+                        ))
+                        .child(skinned_button(
+                            "pt/qm-full",
+                            theme,
+                            &s.assets,
+                            if active_preset == Some("full") && stems_ready {
+                                ButtonLook::Active
+                            } else {
+                                ButtonLook::Edged
+                            },
+                            None,
+                            Some(tr("common.fullMix")),
+                            None,
+                            22.0,
+                            9.5,
+                            !stems_ready,
+                            |s| {
+                                s.proto.practice_cmd("resetPracticeToolStems", json!({}));
                             },
                         )),
                 );
@@ -4792,6 +4855,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
 
             for (i, (lid, t, u)) in proj_links.iter().enumerate() {
                 let u_open = u.clone();
+                let t_rm = t.clone();
                 let lid_rm = lid.clone();
                 lcol = lcol.child(
                     row()
@@ -4846,7 +4910,12 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             10.0,
                             false,
                             move |s| {
-                                s.remove_practice_project_link(&lid_rm);
+                                s.ask_confirm(
+                                    tr("common.delete"),
+                                    format!("Remove link \"{t_rm}\"?"),
+                                    tr("common.delete"),
+                                    ConfirmAction::DeletePracticeLink(lid_rm.clone()),
+                                );
                             },
                         )),
                 );
@@ -4920,7 +4989,18 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             11.0,
                             false,
                             |s| {
-                                s.proto.practice_cmd("browsePracticeToolFile", json!({}));
+                                if !s.client.ext.practice.file_path.is_empty()
+                                    && !s.client.ext.practice.saved_loops.is_empty()
+                                {
+                                    s.ask_confirm(
+                                        tr("common.browseFile"),
+                                        tr("common.discardUnsavedChanges"),
+                                        tr("common.browseFile"),
+                                        ConfirmAction::BrowsePracticeFile,
+                                    );
+                                } else {
+                                    s.proto.practice_cmd("browsePracticeToolFile", json!({}));
+                                }
                             },
                         )),
                 )
@@ -5172,48 +5252,26 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         )
                         .child(spacer())
                         .child(
-                            row()
-                                .gap(8.0)
-                                .center_y()
-                                .child(
-                                    text(tr("jam.vol"))
-                                        .font(theme.ui_font(8.5, 700.0))
-                                        .color(theme.text_muted()),
-                                )
-                                .child(h_slider(
-                                    "pt/vol",
-                                    theme,
-                                    74.0,
-                                    PRACTICE_VOLUME.position(pt.gain),
-                                    PRACTICE_VOLUME.position(PRACTICE_VOLUME.default),
-                                    |s, n| {
-                                        let g = PRACTICE_VOLUME.value_at(n);
-                                        s.client.ext.practice.gain = g;
-                                        s.proto.set_practice_tool_gain(g);
-                                    },
-                                )),
-                        )
-                        .child(
-                            row()
-                                .gap(8.0)
-                                .center_y()
-                                .child(
-                                    text(tr("jam.bal"))
-                                        .font(theme.ui_font(8.5, 700.0))
-                                        .color(theme.text_muted()),
-                                )
-                                .child(h_slider(
-                                    "pt/bal",
-                                    theme,
-                                    64.0,
-                                    PRACTICE_BALANCE.position(pt.balance),
-                                    PRACTICE_BALANCE.position(PRACTICE_BALANCE.default),
-                                    |s, n| {
-                                        let b = PRACTICE_BALANCE.value_at(n);
-                                        s.client.ext.practice.balance = b;
-                                        s.proto.set_practice_tool_balance(b);
-                                    },
-                                )),
+                            skinned_button(
+                                "pt/mix-btn",
+                                theme,
+                                &s.assets,
+                                if s.pt_mix_open || pt.eq_enabled {
+                                    ButtonLook::Active
+                                } else {
+                                    ButtonLook::Edged
+                                },
+                                Some("ui-sliders"),
+                                Some(tr("common.mix")),
+                                None,
+                                26.0,
+                                10.5,
+                                false,
+                                |s| {
+                                    s.pt_mix_open = !s.pt_mix_open;
+                                },
+                            )
+                            .help(tr("jam.backingTrackVolumeBalanceAnd")),
                         )
                         .child(skinned_button(
                             "pt/eq-btn",
@@ -5235,6 +5293,74 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             },
                         ))
                 }))
+                .child(if s.pt_mix_open {
+                    row()
+                        .w_full()
+                        .px(10.0)
+                        .py(6.0)
+                        .gap(16.0)
+                        .center_y()
+                        .flex_wrap()
+                        .radius(6.0)
+                        .fill(theme.surface())
+                        .border(1.0, theme.border())
+                        .child(
+                            row()
+                                .gap(8.0)
+                                .center_y()
+                                .child(
+                                    text(tr("jam.vol"))
+                                        .font(theme.ui_font(9.0, 700.0))
+                                        .color(theme.text_muted()),
+                                )
+                                .child(h_slider(
+                                    "pt/vol",
+                                    theme,
+                                    110.0,
+                                    PRACTICE_VOLUME.position(pt.gain),
+                                    PRACTICE_VOLUME.position(PRACTICE_VOLUME.default),
+                                    |s, n| {
+                                        let g = PRACTICE_VOLUME.value_at(n);
+                                        s.client.ext.practice.gain = g;
+                                        s.proto.set_practice_tool_gain(g);
+                                    },
+                                ))
+                                .child(
+                                    text(format!("{:.0}%", pt.gain * 100.0))
+                                        .font(theme.ui_font(10.0, 600.0))
+                                        .color(theme.text_secondary()),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .gap(8.0)
+                                .center_y()
+                                .child(
+                                    text(tr("jam.bal"))
+                                        .font(theme.ui_font(9.0, 700.0))
+                                        .color(theme.text_muted()),
+                                )
+                                .child(h_slider(
+                                    "pt/bal",
+                                    theme,
+                                    100.0,
+                                    PRACTICE_BALANCE.position(pt.balance),
+                                    PRACTICE_BALANCE.position(PRACTICE_BALANCE.default),
+                                    |s, n| {
+                                        let b = PRACTICE_BALANCE.value_at(n);
+                                        s.client.ext.practice.balance = b;
+                                        s.proto.set_practice_tool_balance(b);
+                                    },
+                                ))
+                                .child(
+                                    text(format!("{:+.0}%", pt.balance * 100.0))
+                                        .font(theme.ui_font(10.0, 600.0))
+                                        .color(theme.text_secondary()),
+                                ),
+                        )
+                } else {
+                    el()
+                })
                 .child(
                     row()
                         .w_full()
@@ -5397,65 +5523,68 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                 .child({
                     let mut sub_row = row()
                         .gap(6.0)
-                        .child(sub_tab(0, tr("common.loops")))
-                        .child(sub_tab(1, tr("common.tablature")));
+                        .child(sub_tab(0, "ui-loop", tr("common.loops")))
+                        .child(sub_tab(1, "ui-waveform", tr("common.tablature")));
 
                     if s.client.ext.feature_enabled("practiceStems") {
-                        sub_row = sub_row.child(sub_tab(2, tr("common.stemsBeat")));
+                        sub_row = sub_row.child(sub_tab(2, "ui-sliders", tr("common.stemsBeat")));
                     }
 
-                    sub_row.child(sub_tab(3, tr("common.links")))
+                    sub_row.child(sub_tab(3, "ui-external", tr("common.links")))
                 })
                 .child(el().w_full().h(1.0).fill(theme.border()))
                 .child(sub_body),
         )
 }
 
-/// Practice Tool 4-Band Backing Track EQ Modal (`practice-tool-eq-modal.html`).
+/// Practice Tool 4-Band Backing Track EQ Modal (`practice-tool-eq-modal.html`), aligned with
+/// the shared 920px `EqPanelBinding` layout of Global EQ (interactive curve + Q wings + 4 horizontal band cards).
 pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
     if !s.practice_eq_modal_open {
         return el();
     }
 
     let pt = &s.client.ext.practice;
-    let band_meta: [(&str, f64, f64, f64); 4] = [
-        (tr_upper("common.low"), 20.0, 500.0, 100.0),
-        (tr_upper("common.lowMid"), 100.0, 2000.0, 400.0),
-        (tr_upper("common.highMid"), 500.0, 8000.0, 2000.0),
-        (tr_upper("common.high"), 2000.0, 16000.0, 8000.0),
+    let band_meta: [(&str, f64, f64, f64, f64); 4] = [
+        (tr("common.low"), 20.0, 500.0, 100.0, 0.707),
+        (tr("common.lowMid2"), 100.0, 2000.0, 400.0, 1.0),
+        (tr("common.highMid2"), 500.0, 8000.0, 2000.0, 1.0),
+        (tr("common.high"), 2000.0, 16000.0, 8000.0, 0.707),
     ];
-    let mut bands_row = row().w_full().gap(10.0);
+    let card_w = s.fit_w(920.0);
+    let narrow = s.is_narrow();
+    let mut bands_row = row().w_full().justify_around().gap(8.0);
 
-    for (i, &(lbl, fmin, fmax, fdef)) in band_meta.iter().enumerate() {
+    if card_w < 860.0 {
+        bands_row = bands_row.flex_wrap();
+    }
+
+    for (i, &(lbl, fmin, fmax, fdef, q_def)) in band_meta.iter().enumerate() {
         let g = pt.eq_bands_db[i];
         let f = pt.eq_freqs[i];
         let q = pt.eq_qs[i];
-        let q_def = if i == 0 || i == 3 { 0.707 } else { 1.0 };
-        let fn_ = ((f / fmin).ln() / (fmax / fmin).ln()).clamp(0.0, 1.0) as f32;
+        let fn_ = ((f.max(fmin) / fmin).ln() / (fmax / fmin).ln()).clamp(0.0, 1.0) as f32;
+        let f_def_norm = ((fdef / fmin).ln() / (fmax / fmin).ln()).clamp(0.0, 1.0) as f32;
         let qn = ((q - 0.1) / 9.9).clamp(0.0, 1.0) as f32;
-        let mut bcol = col()
-            .grow(1.0)
-            .min_w(0.0)
-            .padding(10.0)
+        let q_def_norm = ((q_def - 0.1) / 9.9).clamp(0.0, 1.0) as f32;
+        let freq_txt = if f >= 1000.0 {
+            format!("{:.1}kHz", f / 1000.0)
+        } else {
+            tr_args("app.hz", &[("freqHz", &format!("{:.0}", f))])
+        };
+
+        let knobs = row()
             .gap(8.0)
-            .items_center()
-            .radius(8.0)
-            .fill(theme.modal_bg_raised())
-            .border(1.0, theme.modal_border())
-            .child(
-                text(lbl)
-                    .font(theme.ui_font(9.5, 700.0).tracking(0.7))
-                    .color(theme.accent()),
-            )
+            .justify_center()
             .child(rotary_knob_editable(
                 s,
                 &format!("pteq/g/{i}"),
                 theme,
-                42.0,
+                34.0,
                 ((g + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                 0.5,
                 tr("common.gain"),
-                &format!("{g:+.1} dB"),
+                &format!("{g:+.1}dB"),
                 format!("{g:.1}"),
                 None,
                 move |s, n| {
@@ -5471,15 +5600,11 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 s,
                 &format!("pteq/f/{i}"),
                 theme,
-                40.0,
+                28.0,
                 fn_,
-                ((fdef / fmin).ln() / (fmax / fmin).ln()).clamp(0.0, 1.0) as f32,
+                f_def_norm,
                 tr("common.freq"),
-                &if f >= 1000.0 {
-                    format!("{:.2} kHz", f / 1000.0)
-                } else {
-                    tr_args("common.hz", &[("value", &format!("{:.0}", f))])
-                },
+                &freq_txt,
                 format!("{f:.0}"),
                 None,
                 move |s, n| {
@@ -5495,9 +5620,9 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 s,
                 &format!("pteq/q/{i}"),
                 theme,
-                38.0,
+                26.0,
                 qn,
-                (((q_def - 0.1_f64) / 9.9_f64).clamp(0.0, 1.0)) as f32,
+                q_def_norm,
                 "Q",
                 &format!("{q:.2}"),
                 format!("{q:.2}"),
@@ -5512,28 +5637,37 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 },
             ));
 
+        let mut head = row().w_full().h(28.0).center_y().justify_center().gap(8.0).child(
+            text(lbl.to_uppercase())
+                .font(theme.ui_font(10.5, 700.0).tracking(0.8))
+                .color(theme.text_secondary()),
+        );
+
         if i == 0 || i == 3 {
-            let shape = if i == 0 { pt.eq_low_shape } else { pt.eq_high_shape };
-            bcol = bcol.child(skinned_button(
+            let is_low = i == 0;
+            let shape_val = if is_low { pt.eq_low_shape } else { pt.eq_high_shape };
+            head = head.child(dropdown(
                 &format!("pteq/sh/{i}"),
+                s,
                 theme,
-                &s.assets,
-                ButtonLook::Edged,
-                None,
-                Some(if shape == 0 {
-                    tr("common.shelf")
-                } else {
+                if shape_val >= 1 {
                     tr("common.bell")
-                }),
-                None,
-                22.0,
-                9.5,
-                false,
-                move |s| {
-                    if i == 0 {
-                        s.client.ext.practice.eq_low_shape = 1 - s.client.ext.practice.eq_low_shape;
+                } else {
+                    tr("common.shelf")
+                },
+                Some(90.0),
+                26.0,
+                vec![
+                    DropdownItem::new(tr("common.shelf"), shape_val < 1),
+                    DropdownItem::new(tr("common.bell"), shape_val >= 1),
+                ],
+                move |s, pick| {
+                    let next = if pick == 1 { 1 } else { 0 };
+
+                    if is_low {
+                        s.client.ext.practice.eq_low_shape = next;
                     } else {
-                        s.client.ext.practice.eq_high_shape = 1 - s.client.ext.practice.eq_high_shape;
+                        s.client.ext.practice.eq_high_shape = next;
                     }
 
                     s.proto.send_practice_eq(&s.client.ext.practice);
@@ -5541,65 +5675,30 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ));
         }
 
-        bands_row = bands_row.child(bcol);
-    }
+        let band_col = col()
+            .items_center()
+            .gap(10.0)
+            .padding(10.0)
+            .radius(8.0)
+            .fill(theme.surface())
+            .border(1.0, theme.border())
+            .opacity(if pt.eq_enabled { 1.0 } else { 0.55 })
+            .child(head)
+            .child(el().w_full().h(1.0).fill(theme.border()))
+            .child(knobs);
 
-    // Live 4-Band Practice EQ response curve plot
-    let eq_w = s.fit_w(560.0) - 36.0;
-    let eq_h = 94.0_f32;
-    let mut eq_sh = Shape::new().view_box(eq_w, eq_h);
-    eq_sh = eq_sh.line(
-        [0.0, eq_h * 0.5],
-        [eq_w, eq_h * 0.5],
-        1.0,
-        LineCap::Butt,
-        set_alpha(theme.text_muted(), 0.35),
-    );
-    let mut eq_pts = Vec::with_capacity(96);
-
-    for i in 0..96 {
-        let t = i as f64 / 95.0;
-        let f = (20.0_f64.ln() + t * (20000.0_f64.ln() - 20.0_f64.ln())).exp();
-        let mut db = 0.0;
-
-        for b in 0..4 {
-            let g = pt.eq_bands_db[b];
-
-            if g.abs() < 0.01 {
-                continue;
-            }
-
-            let fc = pt.eq_freqs[b].max(20.0);
-            let q = pt.eq_qs[b].max(0.2);
-            let oct = (f / fc).max(1e-4).log2();
-            let bw = (1.0 / q).clamp(0.15, 3.0);
-
-            if b == 0 && pt.eq_low_shape == 0 {
-                db += g / (1.0 + (oct * 2.4).exp());
-            } else if b == 3 && pt.eq_high_shape == 0 {
-                db += g / (1.0 + (-oct * 2.4).exp());
-            } else {
-                db += g / (1.0 + (2.0 * oct / bw).powi(2));
-            }
-        }
-
-        let x = (t as f32) * eq_w;
-        let y = (((12.0 - db.clamp(-12.0, 12.0)) / 24.0) as f32) * eq_h;
-        eq_pts.push([x, y]);
-    }
-
-    if eq_pts.len() >= 2 {
-        let mut poly = Vec::with_capacity(eq_pts.len() + 2);
-        poly.push([eq_pts[0][0], eq_h * 0.5]);
-        poly.extend_from_slice(&eq_pts);
-        poly.push([eq_pts.last().unwrap()[0], eq_h * 0.5]);
-        eq_sh = eq_sh.fill(poly, set_alpha(theme.accent(), 0.16));
-        eq_sh = eq_sh.stroke(eq_pts, 2.0, theme.accent());
+        bands_row = bands_row.child(if narrow {
+            band_col.w_full()
+        } else if card_w >= 860.0 {
+            band_col.grow(1.0).min_w(0.0)
+        } else {
+            band_col
+        });
     }
 
     let card = col()
         .key("pteq/card")
-        .w(s.fit_w(560.0))
+        .w(card_w)
         .max_h(s.dialog_room())
         .scroll(ScrollSpec::default())
         .padding(18.0)
@@ -5609,30 +5708,27 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
-        .child(fit_row(s, "pteq/head", || {
+        .child(
             row()
+                .w_full()
                 .center_y()
-                .gap(8.0)
+                .gap(10.0)
                 .child(
                     text(tr("common.backingTrackEq"))
-                        .font(theme.title_font(14.5))
+                        .font(theme.title_font(15.0))
                         .color(theme.modal_text()),
                 )
-                .child(toggle_switch("pteq/en", theme, pt.eq_enabled, true, |s| {
-                    s.client.ext.practice.eq_enabled = !s.client.ext.practice.eq_enabled;
-                    s.proto.send_practice_eq(&s.client.ext.practice);
-                }))
                 .child(spacer())
                 .child(skinned_button(
                     "pteq/flat",
                     theme,
                     &s.assets,
                     ButtonLook::Edged,
-                    narrow_icon("ui-refresh"),
+                    None,
                     Some(tr("common.resetFlat")),
                     None,
                     24.0,
-                    10.0,
+                    10.5,
                     false,
                     |s| {
                         s.client.ext.practice.eq_bands_db = [0.0; 4];
@@ -5644,6 +5740,10 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         s.proto.practice_project_action(json!({ "action": "resetEq" }));
                     },
                 ))
+                .child(toggle_switch("pteq/en", theme, pt.eq_enabled, true, |s| {
+                    s.client.ext.practice.eq_enabled = !s.client.ext.practice.eq_enabled;
+                    s.proto.send_practice_eq(&s.client.ext.practice);
+                }))
                 .child(skinned_button(
                     "pteq/x",
                     theme,
@@ -5651,82 +5751,53 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     ButtonLook::Tool,
                     Some("ui-close"),
                     None,
-                    Some(24.0),
-                    24.0,
-                    12.0,
+                    Some(26.0),
+                    26.0,
+                    14.0,
                     false,
                     |s| {
                         s.practice_eq_modal_open = false;
                     },
-                ))
-        }))
-        .child({
-            let mut eq_plot = el()
+                )),
+        )
+        .child(
+            col()
                 .w_full()
-                .h(eq_h)
-                .radius(6.0)
-                .fill(theme.input())
+                .gap(6.0)
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(
+                            text(tr_upper("common.eqCurve"))
+                                .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                                .color(theme.modal_text_secondary()),
+                        )
+                        .child(spacer())
+                        .child(
+                            text("±12 dB")
+                                .font(theme.ui_font(9.5, 600.0))
+                                .color(theme.modal_text_muted()),
+                        ),
+                )
+                .child(crate::ui::plots::build_practice_eq_plot(s, theme)),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(10.0)
+                .padding(12.0)
+                .radius(10.0)
+                .fill(theme.modal_bg_raised())
                 .border(1.0, theme.modal_border())
-                .child(canvas(eq_sh).w_full().h(eq_h));
-            let band_cols = [theme.warning(), theme.accent(), theme.success(), theme.info_col()];
-            let log_min = 20.0_f64.ln();
-            let log_span = 20000.0_f64.ln() - log_min;
-
-            for (b, &(_lbl, fmin, fmax, fdef)) in band_meta.iter().enumerate() {
-                let f = pt.eq_freqs[b].clamp(20.0, 20000.0);
-                let g = pt.eq_bands_db[b].clamp(-12.0, 12.0);
-                let tx = ((f.ln() - log_min) / log_span).clamp(0.0, 1.0) as f32;
-                let ty = ((12.0 - g) / 24.0).clamp(0.0, 1.0) as f32;
-                let hx = (tx * eq_w - 7.0).clamp(0.0, eq_w - 14.0);
-                let hy = (ty * eq_h - 7.0).clamp(0.0, eq_h - 14.0);
-                let col_b = band_cols[b];
-                eq_plot = eq_plot.child(
-                    el().key(format!("pteq/h/{b}"))
-                        .absolute(hx, hy)
-                        .size(14.0, 14.0)
-                        .radius(7.0)
-                        .fill(col_b)
-                        .border(2.0, theme.modal_bg())
-                        .cursor(Cursor::Grab)
-                        .help(tr("jam.dragToAdjustFrequencyGain"))
-                        .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| {
-                            if d.phase == Phase::Down {
-                                if d.clicks >= 2 {
-                                    s.client.ext.practice.eq_bands_db[b] = 0.0;
-                                    s.client.ext.practice.eq_freqs[b] = fdef;
-                                    s.proto.send_practice_eq(&s.client.ext.practice);
-                                    d.set_data_xy([-999.0, 0.0]);
-                                } else {
-                                    d.set_data_xy([
-                                        (s.client.ext.practice.eq_freqs[b].ln() - log_min) as f32,
-                                        s.client.ext.practice.eq_bands_db[b] as f32,
-                                    ]);
-                                }
-
-                                return;
-                            }
-
-                            let [start_log, start_g] = d.data_xy();
-
-                            if start_log < -500.0 {
-                                return;
-                            }
-
-                            let start_tx = (start_log as f64 / log_span).clamp(0.0, 1.0);
-                            let new_tx = (start_tx + (d.dx as f64 / eq_w.max(1.0) as f64)).clamp(0.0, 1.0);
-                            let new_f = (log_min + new_tx * log_span).exp().clamp(fmin, fmax);
-                            let new_g =
-                                (start_g as f64 - (d.dy as f64 / eq_h.max(1.0) as f64) * 24.0).clamp(-12.0, 12.0);
-                            s.client.ext.practice.eq_freqs[b] = new_f;
-                            s.client.ext.practice.eq_bands_db[b] = new_g;
-                            s.proto.send_practice_eq(&s.client.ext.practice);
-                        }),
-                );
-            }
-
-            eq_plot
-        })
-        .child(bands_row);
+                .items_center()
+                .child(
+                    text(tr_upper("common.parametricEq"))
+                        .font(theme.ui_font(11.0, 700.0).tracking(1.1))
+                        .color(theme.modal_text()),
+                )
+                .child(bands_row),
+        );
 
     el().key("pteq/backdrop")
         .absolute(0.0, 0.0)
@@ -5912,10 +5983,12 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     },
                 )),
         )
-        .child(fit_row(s, "rcap/bar", || {
+        .child(
             row()
+                .w_full()
                 .gap(6.0)
                 .center_y()
+                .flex_wrap()
                 .child(
                     skinned_button(
                         "rcap/sync-metro",
@@ -5930,7 +6003,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         false,
                         |s| {
                             let m = &s.client.ext.metronome;
-                            s.client.ext.riffs.capture.tempo_bpm = m.bpm.clamp(40.0, 260.0);
+                            s.client.ext.riffs.capture.tempo_bpm = m.bpm.clamp(30.0, 300.0);
                             s.client.ext.riffs.capture.time_sig_num = m.time_sig_num.max(1);
                             s.client.ext.riffs.capture.time_sig_den = m.time_sig_den.max(1);
                             s.client.set_toast(tr("jam.syncedTempoMeterFromMetronome"));
@@ -5956,7 +6029,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     false,
                     |s| {
                         s.client.ext.riffs.capture.tempo_bpm =
-                            (s.client.ext.riffs.capture.tempo_bpm - 5.0).clamp(40.0, 260.0);
+                            (s.client.ext.riffs.capture.tempo_bpm - 5.0).clamp(30.0, 300.0);
                     },
                 ))
                 .child({
@@ -5990,7 +6063,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                             if let Ok(v) = k.edit.text.trim().parse::<f64>()
                                                 && v.is_finite()
                                             {
-                                                s.client.ext.riffs.capture.tempo_bpm = v.clamp(40.0, 260.0);
+                                                s.client.ext.riffs.capture.tempo_bpm = v.clamp(30.0, 300.0);
                                             }
                                         }
                                     })
@@ -5999,7 +6072,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                             if let Ok(v) = k.edit.text.trim().parse::<f64>()
                                                 && v.is_finite()
                                             {
-                                                s.client.ext.riffs.capture.tempo_bpm = v.clamp(40.0, 260.0);
+                                                s.client.ext.riffs.capture.tempo_bpm = v.clamp(30.0, 300.0);
                                             }
                                         }
                                     }),
@@ -6039,105 +6112,82 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     false,
                     |s| {
                         s.client.ext.riffs.capture.tempo_bpm =
-                            (s.client.ext.riffs.capture.tempo_bpm + 5.0).clamp(40.0, 260.0);
+                            (s.client.ext.riffs.capture.tempo_bpm + 5.0).clamp(30.0, 300.0);
                     },
                 ))
-                .child(
-                    text(tr_upper("common.bars"))
-                        .font(theme.ui_font(9.5, 700.0))
-                        .color(theme.modal_text_muted()),
-                )
-                .child(skinned_button(
-                    "rcap/bars",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(&if c.bars >= 64 {
-                        tr("jam.64Max").to_string()
-                    } else {
-                        format!("{}", c.bars)
-                    }),
-                    None,
-                    24.0,
-                    10.0,
-                    false,
-                    |s| {
-                        s.client.ext.riffs.capture.bars = match s.client.ext.riffs.capture.bars {
-                            2 => 4,
-                            4 => 8,
-                            8 => 16,
-                            16 => 32,
-                            32 => 64,
-                            _ => 2,
-                        };
-                    },
-                ))
-                .child(
-                    text(tr_upper("common.countIn"))
-                        .font(theme.ui_font(9.5, 700.0))
-                        .color(theme.modal_text_muted()),
-                )
-                .child(skinned_button(
-                    "rcap/ci",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(&format!("{}", c.count_in_bars)),
-                    None,
-                    24.0,
-                    10.0,
-                    false,
-                    |s| {
-                        s.client.ext.riffs.capture.count_in_bars = (s.client.ext.riffs.capture.count_in_bars + 1) % 3;
-                    },
-                ))
-                .child(skinned_button(
-                    "rcap/click",
-                    theme,
-                    &s.assets,
-                    if c.click_enabled {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("common.click")),
-                    None,
-                    24.0,
-                    10.0,
-                    false,
-                    |s| {
-                        s.client.ext.riffs.capture.click_enabled = !s.client.ext.riffs.capture.click_enabled;
-                    },
-                ))
-                .child(
-                    skinned_button(
-                        "rcap/pat",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        None,
-                        Some(if s.riff_cap_pattern_type == "drum" {
-                            tr("jam.drum")
-                        } else {
-                            tr("common.metronome")
-                        }),
-                        None,
-                        24.0,
-                        9.5,
-                        false,
-                        |s| {
-                            s.riff_cap_pattern_type = if s.riff_cap_pattern_type == "drum" {
-                                "click".to_string()
+                .child(if !is_editing {
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(
+                            text(tr_upper("common.countIn"))
+                                .font(theme.ui_font(9.5, 700.0))
+                                .color(theme.modal_text_muted()),
+                        )
+                        .child(skinned_button(
+                            "rcap/ci",
+                            theme,
+                            &s.assets,
+                            ButtonLook::Edged,
+                            None,
+                            Some(&format!("{}", c.count_in_bars)),
+                            None,
+                            24.0,
+                            10.0,
+                            false,
+                            |s| {
+                                s.client.ext.riffs.capture.count_in_bars =
+                                    (s.client.ext.riffs.capture.count_in_bars + 1) % 3;
+                            },
+                        ))
+                        .child(skinned_button(
+                            "rcap/click",
+                            theme,
+                            &s.assets,
+                            if c.click_enabled {
+                                ButtonLook::Active
                             } else {
-                                "drum".to_string()
-                            };
-                        },
-                    )
-                    .help(tr("jam.toggleClickVsDrumRhythm")),
-                )
+                                ButtonLook::Edged
+                            },
+                            None,
+                            Some(tr("common.click")),
+                            None,
+                            24.0,
+                            10.0,
+                            false,
+                            |s| {
+                                s.client.ext.riffs.capture.click_enabled = !s.client.ext.riffs.capture.click_enabled;
+                            },
+                        ))
+                        .child(
+                            skinned_button(
+                                "rcap/pat",
+                                theme,
+                                &s.assets,
+                                ButtonLook::Edged,
+                                None,
+                                Some(if s.riff_cap_pattern_type == "drum" {
+                                    tr("jam.drum")
+                                } else {
+                                    tr("common.metronome")
+                                }),
+                                None,
+                                24.0,
+                                9.5,
+                                false,
+                                |s| {
+                                    s.riff_cap_pattern_type = if s.riff_cap_pattern_type == "drum" {
+                                        "click".to_string()
+                                    } else {
+                                        "drum".to_string()
+                                    };
+                                },
+                            )
+                            .help(tr("jam.toggleClickVsDrumRhythm")),
+                        )
+                } else {
+                    el()
+                })
                 .child(skinned_button(
                     "rcap/ts",
                     theme,
@@ -6186,8 +6236,8 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     |s| {
                         s.jam_riff_repeat = !s.jam_riff_repeat;
                     },
-                ))
-        }))
+                )),
+        )
         .child(trim_wf)
         .child(fit_row(s, "rcap/trim", || {
             row()
@@ -6207,22 +6257,26 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .color(theme.modal_text_secondary()),
                 )
                 .child(spacer())
-                .child(skinned_button(
-                    "rcap/trim-apply",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some(tr("jam.cropAudio")),
-                    None,
-                    22.0,
-                    9.5,
-                    !c.has_audio || (sr <= 0.001 && er >= 0.999),
-                    move |s| {
-                        s.proto
-                            .send("trimCapturedRiff", json!({ "startRatio": sr, "endRatio": er }));
-                    },
-                ))
+                .child(if !is_editing {
+                    skinned_button(
+                        "rcap/trim-apply",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        None,
+                        Some(tr("jam.cropAudio")),
+                        None,
+                        22.0,
+                        9.5,
+                        !c.has_audio || (sr <= 0.001 && er >= 0.999),
+                        move |s| {
+                            s.proto
+                                .send("trimCapturedRiff", json!({ "startRatio": sr, "endRatio": er }));
+                        },
+                    )
+                } else {
+                    el()
+                })
                 .child(skinned_button(
                     "rcap/trim-rst",
                     theme,
@@ -6241,81 +6295,80 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 ))
         }))
         .child(fit_row(s, "rcap/transport", || {
+            let edit_tid = c.editing_take_id.clone();
             row()
                 .gap(8.0)
                 .center_y()
-                .child(skinned_button(
-                    "rcap/arm",
-                    theme,
-                    &s.assets,
-                    if c.armed {
-                        ButtonLook::Unsaved
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(if c.armed {
-                        tr("jam.armed")
-                    } else {
-                        tr("jam.armWaitNote")
-                    }),
-                    None,
-                    28.0,
-                    11.0,
-                    c.active,
-                    |s| {
-                        let c = &s.client.ext.riffs.capture;
-                        s.proto.send(
-                            "armRiffCapture",
-                            json!({
-                                "tempoBpm": c.tempo_bpm,
-                                "timeSigNum": c.time_sig_num,
-                                "timeSigDen": c.time_sig_den,
-                                "bars": c.bars,
-                                "countInBars": c.count_in_bars,
-                                "metronomeClickEnabled": c.click_enabled,
-                                "patternType": s.riff_cap_pattern_type,
-                            }),
-                        );
-                    },
-                ))
-                .child(skinned_button(
-                    "rcap/rec",
-                    theme,
-                    &s.assets,
-                    if c.active || c.armed {
-                        ButtonLook::Unsaved
-                    } else {
-                        ButtonLook::Primary
-                    },
-                    None,
-                    Some(if c.active { "■ Stop" } else { "● Record" }),
-                    None,
-                    28.0,
-                    11.5,
-                    false,
-                    |s| {
-                        let active = s.client.ext.riffs.capture.active || s.client.ext.riffs.capture.armed;
-
-                        if active {
-                            s.proto.send("stopRiffCapture", json!({ "canceled": false }));
+                .child(if !is_editing {
+                    skinned_button(
+                        "rcap/rec",
+                        theme,
+                        &s.assets,
+                        if c.active || c.armed {
+                            ButtonLook::Unsaved
                         } else {
-                            let c = &s.client.ext.riffs.capture;
-                            s.proto.send(
-                                "startRiffCapture",
-                                json!({
-                                    "tempoBpm": c.tempo_bpm,
-                                    "timeSigNum": c.time_sig_num,
-                                    "timeSigDen": c.time_sig_den,
-                                    "bars": c.bars,
-                                    "countInBars": c.count_in_bars,
-                                    "metronomeClickEnabled": c.click_enabled,
-                                    "patternType": s.riff_cap_pattern_type,
-                                }),
-                            );
-                        }
-                    },
-                ))
+                            ButtonLook::Primary
+                        },
+                        None,
+                        Some(if c.active {
+                            "■ Stop"
+                        } else if c.armed {
+                            tr("jam.armed")
+                        } else {
+                            "● Record"
+                        }),
+                        None,
+                        28.0,
+                        11.5,
+                        false,
+                        |s| {
+                            let active = s.client.ext.riffs.capture.active || s.client.ext.riffs.capture.armed;
+
+                            if active {
+                                s.proto.send("stopRiffCapture", json!({ "canceled": false }));
+                            } else {
+                                let c = &s.client.ext.riffs.capture;
+                                s.proto.send(
+                                    "armRiffCapture",
+                                    json!({
+                                        "tempoBpm": c.tempo_bpm,
+                                        "timeSigNum": c.time_sig_num,
+                                        "timeSigDen": c.time_sig_den,
+                                        "bars": 64,
+                                        "countInBars": c.count_in_bars,
+                                        "metronomeClickEnabled": c.click_enabled,
+                                        "patternType": s.riff_cap_pattern_type,
+                                    }),
+                                );
+                            }
+                        },
+                    )
+                } else {
+                    let rates = ui_shared::RENDER_SAMPLE_RATES;
+                    let cur_sr = s.jam_riff_export_rate;
+                    let cur = rates.iter().find(|r| r.value == cur_sr).unwrap_or(&rates[0]);
+                    let cur_lbl = tr_args("jam.export", &[("label", &tr_text(cur.label))]);
+                    dropdown(
+                        "rcap/exp-sr",
+                        s,
+                        theme,
+                        &cur_lbl,
+                        Some(164.0),
+                        28.0,
+                        rates
+                            .iter()
+                            .map(|r| {
+                                DropdownItem::new(
+                                    tr_args("jam.export", &[("label", &tr_text(r.label))]),
+                                    r.value == cur.value,
+                                )
+                            })
+                            .collect(),
+                        move |s, i| {
+                            s.jam_riff_export_rate = rates.get(i).map_or(0, |r| r.value);
+                        },
+                    )
+                })
                 .child(spacer())
                 .child(skinned_button(
                     "rcap/prev",
@@ -6327,13 +6380,28 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.0,
-                    !c.has_audio,
+                    !c.has_audio && !is_editing,
                     move |s| {
                         let rep = s.jam_riff_repeat;
-                        s.proto.send(
-                            "previewCapturedRiff",
-                            json!({ "startRatio": sr, "endRatio": er, "repeat": rep }),
-                        );
+
+                        if is_editing && !edit_tid.is_empty() {
+                            s.client.ext.riffs.playing_take_id = edit_tid.clone();
+                            s.proto.send(
+                                "previewRiffTake",
+                                json!({
+                                    "takeId": edit_tid,
+                                    "useRiffPreset": s.client.ext.riffs.use_preset_on_playback,
+                                    "startRatio": sr,
+                                    "endRatio": er,
+                                    "repeat": rep,
+                                }),
+                            );
+                        } else {
+                            s.proto.send(
+                                "previewCapturedRiff",
+                                json!({ "startRatio": sr, "endRatio": er, "repeat": rep }),
+                            );
+                        }
                     },
                 ))
         }))
@@ -6599,97 +6667,137 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     },
                 )),
         )
-        .child(row().w_full().justify_end().gap(8.0).child(skinned_button(
-            "rcap/save",
-            theme,
-            &s.assets,
-            ButtonLook::Primary,
-            Some("ui-save"),
-            Some(if is_editing {
-                tr("jam.updateRiff")
-            } else {
-                tr("common.saveRiff")
-            }),
-            None,
-            28.0,
-            11.5,
-            !c.has_audio,
-            move |s| {
-                let title = s.jam_riff_save_title.text.trim().to_string();
-                let mut tags = s.riff_save_tag_list.clone();
+        .child(
+            row()
+                .w_full()
+                .justify_end()
+                .gap(8.0)
+                .child(skinned_button(
+                    "rcap/cancel",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.cancel")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| {
+                        if s.client.ext.riffs.capture.active || s.client.ext.riffs.capture.armed {
+                            s.proto.send("stopRiffCapture", json!({ "canceled": true }));
+                        }
 
-                for extra in s
-                    .riff_save_tags
-                    .text
-                    .split(',')
-                    .map(|x| x.trim())
-                    .filter(|x| !x.is_empty())
-                {
-                    if !tags.iter().any(|t| t.eq_ignore_ascii_case(extra)) {
-                        tags.push(extra.to_string());
-                    }
-                }
+                        s.proto.send("stopDemoAudio", json!({}));
+                        s.close_all_popovers();
+                    },
+                ))
+                .child(skinned_button(
+                    "rcap/save",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-save"),
+                    Some(if is_editing {
+                        tr("jam.updateRiff")
+                    } else {
+                        tr("common.saveRiff")
+                    }),
+                    None,
+                    28.0,
+                    11.5,
+                    !c.has_audio && !is_editing,
+                    move |s| {
+                        let title = s.jam_riff_save_title.text.trim().to_string();
+                        let mut tags = s.riff_save_tag_list.clone();
 
-                let cats: Vec<String> = s
-                    .jam_riff_edit_categories
-                    .text
-                    .split(',')
-                    .map(|x| x.trim().to_string())
-                    .filter(|x| !x.is_empty())
-                    .collect();
-                let notes = s.riff_save_notes.text.trim().to_string();
-                let song = s.jam_riff_edit_song.text.trim().to_string();
-                let fav = s.jam_riff_edit_favorite;
-                let used = s.jam_riff_edit_used || !song.is_empty();
-                let cap = &s.client.ext.riffs.capture;
+                        for extra in s
+                            .riff_save_tags
+                            .text
+                            .split(',')
+                            .map(|x| x.trim())
+                            .filter(|x| !x.is_empty())
+                        {
+                            if !tags.iter().any(|t| t.eq_ignore_ascii_case(extra)) {
+                                tags.push(extra.to_string());
+                            }
+                        }
 
-                if !cap.editing_riff_id.is_empty() {
-                    s.proto.send(
-                        "updateRiff",
-                        json!({
-                            "riffId": cap.editing_riff_id,
-                            "takeId": cap.editing_take_id,
-                            "title": if title.is_empty() { "Untitled Riff" } else { &title },
-                            "categories": cats,
-                            "tags": tags,
-                            "notes": notes,
-                            "favorite": fav,
-                            "used": used,
-                            "usedSongTitle": song,
-                            "tempoBpm": cap.tempo_bpm,
-                            "timeSigNum": cap.time_sig_num,
-                            "timeSigDen": cap.time_sig_den,
-                            "trimStartRatio": cap.start_ratio,
-                            "trimEndRatio": cap.end_ratio,
-                        }),
-                    );
-                } else {
-                    s.proto.send(
-                        "saveRiffTake",
-                        json!({
-                            "title": if title.is_empty() { "New Riff" } else { &title },
-                            "categories": cats,
-                            "tags": tags,
-                            "notes": notes,
-                            "favorite": fav,
-                            "used": used,
-                            "usedSongTitle": song,
-                            "tempoBpm": cap.tempo_bpm,
-                            "timeSigNum": cap.time_sig_num,
-                            "timeSigDen": cap.time_sig_den,
-                            "bars": cap.bars,
-                            "metronomeClickEnabled": cap.click_enabled,
-                            "presetId": s.client.active_preset_id,
-                            "presetName": s.client.preset_title(),
-                            "trimStartRatio": cap.start_ratio,
-                            "trimEndRatio": cap.end_ratio,
-                        }),
-                    );
-                }
+                        let cats: Vec<String> = s
+                            .jam_riff_edit_categories
+                            .text
+                            .split(',')
+                            .map(|x| x.trim().to_string())
+                            .filter(|x| !x.is_empty())
+                            .collect();
+                        let notes = s.riff_save_notes.text.trim().to_string();
+                        let song = s.jam_riff_edit_song.text.trim().to_string();
+                        let fav = s.jam_riff_edit_favorite;
+                        let used = s.jam_riff_edit_used || !song.is_empty();
+                        let chosen_pid = if !s.jam_riff_edit_preset_id.is_empty() {
+                            s.jam_riff_edit_preset_id.clone()
+                        } else {
+                            s.client.active_preset_id.clone()
+                        };
+                        let chosen_pname = s
+                            .client
+                            .preset_list
+                            .iter()
+                            .find(|p| p.id == chosen_pid)
+                            .map(|p| p.name.clone())
+                            .unwrap_or_else(|| s.client.preset_title());
+                        let cap = &s.client.ext.riffs.capture;
 
-                s.close_all_popovers();
-            },
-        )));
+                        if !cap.editing_riff_id.is_empty() {
+                            s.proto.send(
+                                "updateRiff",
+                                json!({
+                                    "riffId": cap.editing_riff_id,
+                                    "takeId": cap.editing_take_id,
+                                    "title": if title.is_empty() { "Untitled Riff" } else { &title },
+                                    "categories": cats,
+                                    "tags": tags,
+                                    "notes": notes,
+                                    "favorite": fav,
+                                    "used": used,
+                                    "usedSongTitle": song,
+                                    "tempoBpm": cap.tempo_bpm,
+                                    "timeSigNum": cap.time_sig_num,
+                                    "timeSigDen": cap.time_sig_den,
+                                    "presetId": chosen_pid,
+                                    "presetName": chosen_pname,
+                                    "trimStartRatio": cap.start_ratio,
+                                    "trimEndRatio": cap.end_ratio,
+                                }),
+                            );
+                        } else {
+                            s.proto.send(
+                                "saveRiffTake",
+                                json!({
+                                    "title": if title.is_empty() { "New Riff" } else { &title },
+                                    "categories": cats,
+                                    "tags": tags,
+                                    "notes": notes,
+                                    "favorite": fav,
+                                    "used": used,
+                                    "usedSongTitle": song,
+                                    "tempoBpm": cap.tempo_bpm,
+                                    "timeSigNum": cap.time_sig_num,
+                                    "timeSigDen": cap.time_sig_den,
+                                    "bars": 64,
+                                    "metronomeClickEnabled": cap.click_enabled,
+                                    "presetId": chosen_pid,
+                                    "presetName": chosen_pname,
+                                    "trimStartRatio": cap.start_ratio,
+                                    "trimEndRatio": cap.end_ratio,
+                                }),
+                            );
+                        }
+
+                        s.close_all_popovers();
+                    },
+                )),
+        );
 
     el().key("riff-cap/backdrop")
         .absolute(0.0, 0.0)

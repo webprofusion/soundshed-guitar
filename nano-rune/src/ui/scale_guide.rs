@@ -59,10 +59,19 @@ pub fn active_heard_note(s: &AppState) -> Option<(usize, i32, String)> {
 }
 
 /// Live Heard / Detected Match bar shown across Scales, Chords, and Arpeggios.
+/// Hidden at rest when no guitar note/chord is heard so the fretboard and Summary Card
+/// stay compact inside 1280×820 (matching WebView's `heardView.ts`).
 pub fn build_heard_match_bar(s: &AppState, theme: &Theme) -> El {
     let sg = &s.client.ext.scale_guide;
 
     if !sg.listen_enabled {
+        return el();
+    }
+
+    let heard_now = active_heard_note(s);
+
+    if heard_now.is_none() && sg.heard_key.is_empty() && sg.heard_chord.is_empty() && sg.heard_recent_chords.is_empty()
+    {
         return el();
     }
 

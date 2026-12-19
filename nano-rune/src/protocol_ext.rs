@@ -2138,6 +2138,10 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     if let Some(sc) = arp.get("stringChoices").and_then(|v| v.as_array()) {
                         sg.arpeggio_string_choices = sc.iter().filter_map(|x| x.as_i64().map(|n| n as i32)).collect();
                     }
+
+                    if let Some(chosen) = arp.get("strings").and_then(|v| v.as_i64()) {
+                        sg.arpeggio_strings = chosen as i32;
+                    }
                 }
 
                 // A view with no progression or no shapes (another mode) leaves no strip or chord box.
@@ -2240,6 +2244,25 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                                 }
                             })
                             .collect()
+                    };
+
+                    sg.position_hints = if mode == "chord" {
+                        list("shapes")
+                            .iter()
+                            .map(|sh| sh.get("caged").and_then(|v| v.as_str()).unwrap_or("").to_string())
+                            .collect()
+                    } else if mode == "arpeggio" {
+                        view.get("arpeggio")
+                            .and_then(|a| a.get("runs"))
+                            .and_then(|v| v.as_array())
+                            .map(|runs| {
+                                runs.iter()
+                                    .map(|r| r.get("start").and_then(|v| v.as_str()).unwrap_or("").to_string())
+                                    .collect()
+                            })
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
                     };
 
                     if let Some(pos) = view.get("position").and_then(|v| v.as_i64()) {

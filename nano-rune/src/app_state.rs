@@ -77,6 +77,10 @@ pub enum ConfirmAction {
     DeleteScene(String),
     DeleteRiff(String),
     DeletePracticeProject(String),
+    DeletePracticeLoop(usize),
+    DeletePracticeLink(String),
+    OverwritePracticeProject,
+    BrowsePracticeFile,
     DeleteFolder(String),
     /// Take a model/IR folder (by path) off the library's list; its files stay on disk.
     RemoveLibraryFolder(String),
@@ -123,6 +127,8 @@ impl ConfirmAction {
             Self::DownloadMissingModels(..)
                 | Self::OverwriteSetlistPad(..)
                 | Self::OverwriteEffectPreset(..)
+                | Self::OverwritePracticeProject
+                | Self::BrowsePracticeFile
                 | Self::LoadLooperProject(..)
                 | Self::RenamePresetFolder(..)
                 | Self::Noop
@@ -505,6 +511,7 @@ pub struct AppState {
     pub jam_section: usize, // 0=Backing Search, 1=Backing Favs, 2=Scale Guide, 3=Riff Library, 4=Practice Tool
     pub jam_backing_search: TextEdit,
     pub jam_practice_tab: usize, // 0=Loops, 1=Tablature, 2=Stems & Beat, 3=Links
+    pub pt_mix_open: bool,
     pub jam_practice_link_title: TextEdit,
     pub jam_practice_link_url: TextEdit,
     pub jam_riff_search: TextEdit,
@@ -1025,8 +1032,9 @@ impl AppState {
             rp_t3k_detail_tab: 0,
             rp_t3k_sig: String::new(),
             jam_section: 2, // Default to Scale Guide (interactive fretboard ready immediately)
-            jam_backing_search: TextEdit::new(""),
+            jam_backing_search: TextEdit::new("backing track"),
             jam_practice_tab: 0,
+            pt_mix_open: false,
             jam_practice_link_title: TextEdit::new(""),
             jam_practice_link_url: TextEdit::new(""),
             jam_riff_search: TextEdit::new(""),
@@ -1800,6 +1808,37 @@ impl AppState {
             }
             ConfirmAction::DeletePracticeProject(id) => {
                 self.delete_practice_project(&id);
+            }
+            ConfirmAction::DeletePracticeLoop(i) => {
+                if i < self.client.ext.practice.saved_loops.len() {
+                    self.client.ext.practice.saved_loops.remove(i);
+
+                    match self.client.ext.practice.active_loop_idx {
+                        Some(active) if active == i => {
+                            self.client.ext.practice.active_loop_idx = None;
+                            self.client.ext.practice.looping = false;
+                            self.proto
+                                .practice_cmd("setPracticeToolLooping", serde_json::json!({ "enabled": false }));
+                            self.proto
+                                .practice_cmd("setPracticeToolLoopRegion", serde_json::json!({}));
+                        }
+                        Some(active) if active > i => {
+                            self.client.ext.practice.active_loop_idx = Some(active - 1);
+                        }
+                        _ => {}
+                    }
+
+                    self.proto.save_practice_loops(&mut self.client);
+                }
+            }
+            ConfirmAction::DeletePracticeLink(link_id) => {
+                self.remove_practice_project_link(&link_id);
+            }
+            ConfirmAction::OverwritePracticeProject => {
+                self.save_practice_project();
+            }
+            ConfirmAction::BrowsePracticeFile => {
+                self.proto.practice_cmd("browsePracticeToolFile", serde_json::json!({}));
             }
             ConfirmAction::DeleteFolder(id) => {
                 self.proto.delete_preset_folder(&id);

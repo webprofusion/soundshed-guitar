@@ -1135,7 +1135,7 @@ impl Default for RiffCaptureState {
             tempo_bpm: 120.0,
             time_sig_num: 4,
             time_sig_den: 4,
-            bars: 4,
+            bars: 64,
             count_in_bars: 1,
             click_enabled: true,
             has_audio: false,
@@ -1316,6 +1316,8 @@ pub struct ScaleGuideState {
     /// What each position the engine found is (scale positions, chord shapes or arpeggio runs),
     /// as the web UI's positionsView titles them; POS steps through All and these.
     pub position_titles: Vec<String>,
+    /// Short sub-label shown inside each Position/Shape segment (CAGED letter in Chords, start interval in Arpeggios).
+    pub position_hints: Vec<String>,
     pub dots_mode: String, // "notes" | "intervals" | "degrees"
     pub left_handed: bool,
     pub listen_enabled: bool,
@@ -1441,6 +1443,7 @@ impl Default for ScaleGuideState {
             capo: 0,
             position: 0,
             position_titles: Vec::new(),
+            position_hints: Vec::new(),
             dots_mode: "notes".to_string(),
             left_handed: false,
             listen_enabled: true,
