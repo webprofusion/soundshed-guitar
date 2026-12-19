@@ -148,6 +148,31 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 s.viewport = [w, h];
             }
         })
+        .accepts_payload(|_s: &AppState, payload| payload.is::<chain::ChainNodeDrag>())
+        .on_payload_hover(|s: &mut AppState, hover, _tx| {
+            if hover.left() {
+                s.chain_drag_bypass_armed = false;
+            } else if let (Some([sx, sy]), Some(pt)) = (s.chain_drag_start, hover.point()) {
+                s.chain_drag_bypass_armed = chain::is_bypass_flick(pt.window_x - sx, pt.window_y - sy);
+            }
+        })
+        .on_payload_drop_as::<AppState, chain::ChainNodeDrag>(|s, drag, pt, _tx| {
+            if let Some([sx, sy]) = s.chain_drag_start {
+                if chain::is_bypass_flick(pt.window_x - sx, pt.window_y - sy) {
+                    let next_enabled = s
+                        .client
+                        .active_preset
+                        .as_ref()
+                        .and_then(|p| p.graph.find_node(&drag.node_id))
+                        .map(|n| !n.enabled)
+                        .unwrap_or(true);
+                    s.proto.set_node_bypassed(&mut s.client, &drag.node_id, next_enabled);
+                }
+            }
+
+            s.chain_drag_start = None;
+            s.chain_drag_bypass_armed = false;
+        })
         .child(frame);
 
     // Popovers, flyouts, modals & context menus

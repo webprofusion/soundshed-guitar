@@ -868,7 +868,8 @@ void RemoteContentService::HandleInstallCommunityPack(const nlohmann::json& msg)
     });
 }
 
-void RemoteContentService::FetchTone3000Url(const std::string& url, std::function<void(FetchResult)> done)
+void RemoteContentService::FetchTone3000Url(const std::string& url, std::function<void(FetchResult)> done,
+                                            std::shared_ptr<net::CancelToken> cancel)
 {
     const std::string proxyBase = ReadStringSetting(kTone3000ProxyBaseKey);
     const std::string oauthToken = ReadStringSetting(controller_detail::kTone3000OAuthAccessTokenSettingKey);
@@ -876,50 +877,52 @@ void RemoteContentService::FetchTone3000Url(const std::string& url, std::functio
 
     EnsureWorkers();
     auto alive = mAlive;
-    mWorkers->Run([this, alive, url, proxiedUrl, oauthToken, done = std::move(done)]() mutable {
-        if (!alive->load(std::memory_order_acquire))
-        {
-            return;
-        }
+    mWorkers->Run(
+        [this, alive, url, proxiedUrl, oauthToken, cancel = std::move(cancel), done = std::move(done)]() mutable {
+            if (!alive->load(std::memory_order_acquire) || (cancel && cancel->IsCancelled()))
+            {
+                return;
+            }
 
-        net::HttpRequest req;
-        req.method = "GET";
-        req.url = proxiedUrl;
-        req.timeoutMs = 25000;
+            net::HttpRequest req;
+            req.method = "GET";
+            req.url = proxiedUrl;
+            req.timeoutMs = 15000;
 
-        auto res = mWorkers->Perform(req);
+            auto res = mWorkers->Perform(req, cancel);
 
-        // Private Tone3000 fallback: retry direct official API with OAuth Bearer on 403/404.
-        if ((res.status == 403 || res.status == 404) && !oauthToken.empty() && proxiedUrl != url)
-        {
-            net::HttpRequest directReq;
-            directReq.method = "GET";
-            directReq.url = url;
-            directReq.timeoutMs = 25000;
-            directReq.headers.emplace_back("Authorization", "Bearer " + oauthToken);
-            res = mWorkers->Perform(directReq);
-        }
+            // Private Tone3000 fallback: retry direct official API with OAuth Bearer on 403/404.
+            if (!res.cancelled && !(cancel && cancel->IsCancelled()) && (res.status == 403 || res.status == 404) &&
+                !oauthToken.empty() && proxiedUrl != url)
+            {
+                net::HttpRequest directReq;
+                directReq.method = "GET";
+                directReq.url = url;
+                directReq.timeoutMs = 15000;
+                directReq.headers.emplace_back("Authorization", "Bearer " + oauthToken);
+                res = mWorkers->Perform(directReq, cancel);
+            }
 
-        if (!alive->load(std::memory_order_acquire) || res.cancelled)
-        {
-            return;
-        }
+            if (!alive->load(std::memory_order_acquire) || res.cancelled || (cancel && cancel->IsCancelled()))
+            {
+                return;
+            }
 
-        FetchResult out;
-        out.status = res.status;
-        out.contentType = res.Header("content-type");
-        out.error = res.error;
-        out.bytes.assign(res.body.begin(), res.body.end());
+            FetchResult out;
+            out.status = res.status;
+            out.contentType = res.Header("content-type");
+            out.error = res.error;
+            out.bytes.assign(res.body.begin(), res.body.end());
 
-        if (mCallbacks.runOnMainThread && done)
-        {
-            mCallbacks.runOnMainThread([alive, done = std::move(done), out = std::move(out)]() mutable {
-                if (alive->load(std::memory_order_acquire))
-                {
-                    done(std::move(out));
-                }
-            });
-        }
-    });
+            if (mCallbacks.runOnMainThread && done)
+            {
+                mCallbacks.runOnMainThread([alive, cancel, done = std::move(done), out = std::move(out)]() mutable {
+                    if (alive->load(std::memory_order_acquire) && !(cancel && cancel->IsCancelled()))
+                    {
+                        done(std::move(out));
+                    }
+                });
+            }
+        });
 }
 } // namespace guitarfx

@@ -131,23 +131,29 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
     mPresetLevelMeter->RegisterMessageHandlers(mMessageHandlers);
     mTuner = std::make_unique<TunerService>(sendToUI, mPresetMixer, mDSPMutex);
     mTuner->RegisterMessageHandlers(mMessageHandlers);
-    RegisterScaleGuideMessages(mMessageHandlers, sendToUI,
-                               {[this] { return mHost.GetSampleRate(); }, [this] { return GetEffectiveTempoBpm(); },
-                                [this] { return mMetronome->BarSeconds(); },
-                                [this](std::vector<float> samples, double sampleRate, bool announce, bool onBar) {
-                                    // What LISTEN hears until the guide's sound has died away is not the player's.
-                                    const double seconds =
-                                        sampleRate > 0.0 ? static_cast<double>(samples.size()) / sampleRate : 0.0;
-                                    const double wait = mDemoPreview->StartPreviewFromSamples(
-                                        std::move(samples), sampleRate, "scale-guide", "Scale Guide", announce,
-                                        onBar ? &mMetronome->Clock() : nullptr);
-                                    mTuner->HoldListen(wait + seconds + kScaleGuideSoundTail);
-                                    return wait;
-                                },
-                                [this] {
-                                    HandleStopDemoRequest();
-                                    mTuner->HoldListen(kScaleGuideSoundTail);
-                                }});
+    RegisterScaleGuideMessages(
+        mMessageHandlers, sendToUI,
+        {[this] { return mHost.GetSampleRate(); }, [this] { return GetEffectiveTempoBpm(); },
+         [this] { return mMetronome->BarSeconds(); },
+         [this](std::vector<float> samples, double sampleRate, bool announce, bool onBar, float gain) {
+             // What LISTEN hears until the guide's sound has died away is not the player's.
+             const double seconds = sampleRate > 0.0 ? static_cast<double>(samples.size()) / sampleRate : 0.0;
+             const double wait =
+                 mDemoPreview->StartPreviewFromSamples(std::move(samples), sampleRate, "scale-guide", "Scale Guide",
+                                                       announce, onBar ? &mMetronome->Clock() : nullptr, gain);
+             mTuner->HoldListen(wait + seconds + kScaleGuideSoundTail);
+             return wait;
+         },
+         [this](float gain) {
+             if (mDemoPreview)
+             {
+                 mDemoPreview->SetPlaybackGain(gain);
+             }
+         },
+         [this] {
+             HandleStopDemoRequest();
+             mTuner->HoldListen(kScaleGuideSoundTail);
+         }});
     mGateLearn = std::make_unique<GateLearnService>(sendToUI, mPresetMixer, mDSPMutex, [this]() {
         return mActivePresetId.empty() ? std::string("p1") : mActivePresetId;
     });
@@ -170,139 +176,141 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
                                                            std::move(done));
                                  },
                                  [this]() -> storage::JsonStore& { return Store(); }, sendToUI, onError});
-    mTone3000OAuth = std::make_unique<Tone3000OAuthService>(Tone3000OAuthService::Callbacks{
-        [this](std::function<void()> fn) {
-            std::weak_ptr<const bool> alive = mAliveForPostedTasks;
-            mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
-                if (!alive.expired() && fn)
+    mTone3000OAuth = std::make_unique<Tone3000OAuthService>(
+        Tone3000OAuthService::Callbacks{
+            [this](std::function<void()> fn) {
+                std::weak_ptr<const bool> alive = mAliveForPostedTasks;
+                mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
+                    if (!alive.expired() && fn)
+                    {
+                        fn();
+                    }
+                });
+            },
+            sendToUI,
+            [this](const std::string& line) { AppendSessionLog(line); },
+            [this](const std::string& key) -> std::optional<nlohmann::json> {
+                if (mAppSettings.is_object() && mAppSettings.contains(key))
                 {
-                    fn();
+                    return mAppSettings[key];
                 }
-            });
-        },
-        sendToUI,
-        [this](const std::string& line) { AppendSessionLog(line); },
-        [this](const std::string& key) -> std::optional<nlohmann::json> {
-            if (mAppSettings.is_object() && mAppSettings.contains(key))
-            {
-                return mAppSettings[key];
-            }
 
-            return std::nullopt;
-        },
-        [this](const net::Tone3000OAuthTokens& tokens, const std::string& username) {
-            if (!mAppSettings.is_object())
-            {
-                mAppSettings = nlohmann::json::object();
-            }
+                return std::nullopt;
+            },
+            [this](const net::Tone3000OAuthTokens& tokens, const std::string& username) {
+                if (!mAppSettings.is_object())
+                {
+                    mAppSettings = nlohmann::json::object();
+                }
 
-            mAppSettings[controller_detail::kTone3000OAuthAccessTokenSettingKey] = tokens.accessToken;
+                mAppSettings[controller_detail::kTone3000OAuthAccessTokenSettingKey] = tokens.accessToken;
 
-            if (!tokens.refreshToken.empty())
-            {
-                mAppSettings[controller_detail::kTone3000OAuthRefreshTokenSettingKey] = tokens.refreshToken;
-            }
+                if (!tokens.refreshToken.empty())
+                {
+                    mAppSettings[controller_detail::kTone3000OAuthRefreshTokenSettingKey] = tokens.refreshToken;
+                }
 
-            mAppSettings[controller_detail::kTone3000OAuthExpiresAtSettingKey] = tokens.expiresAtMs;
+                mAppSettings[controller_detail::kTone3000OAuthExpiresAtSettingKey] = tokens.expiresAtMs;
 
-            if (!username.empty())
-            {
-                mAppSettings[controller_detail::kTone3000OAuthUsernameSettingKey] = username;
-            }
+                if (!username.empty())
+                {
+                    mAppSettings[controller_detail::kTone3000OAuthUsernameSettingKey] = username;
+                }
 
-            SaveAppSettings();
-            nlohmann::json syncMsg = {{"type", "sharedSyncState"}, {"appSettings", mAppSettings}};
-            SendMessageToUI(syncMsg.dump());
-        },
-        [this]() {
-            if (mAppSettings.is_object())
-            {
-                mAppSettings.erase(controller_detail::kTone3000OAuthAccessTokenSettingKey);
-                mAppSettings.erase(controller_detail::kTone3000OAuthRefreshTokenSettingKey);
-                mAppSettings.erase(controller_detail::kTone3000OAuthExpiresAtSettingKey);
-                mAppSettings.erase(controller_detail::kTone3000OAuthUsernameSettingKey);
                 SaveAppSettings();
                 nlohmann::json syncMsg = {{"type", "sharedSyncState"}, {"appSettings", mAppSettings}};
                 SendMessageToUI(syncMsg.dump());
-            }
-        },
-    },
-                                                          mHost.MakeHttpTransport());
-    mTone3000OAuth->RegisterMessageHandlers(mMessageHandlers);
-    mRemoteContent = std::make_unique<RemoteContentService>(RemoteContentService::Callbacks{
-        [this](std::function<void()> fn) {
-            std::weak_ptr<const bool> alive = mAliveForPostedTasks;
-            mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
-                if (!alive.expired() && fn)
+            },
+            [this]() {
+                if (mAppSettings.is_object())
                 {
-                    fn();
+                    mAppSettings.erase(controller_detail::kTone3000OAuthAccessTokenSettingKey);
+                    mAppSettings.erase(controller_detail::kTone3000OAuthRefreshTokenSettingKey);
+                    mAppSettings.erase(controller_detail::kTone3000OAuthExpiresAtSettingKey);
+                    mAppSettings.erase(controller_detail::kTone3000OAuthUsernameSettingKey);
+                    SaveAppSettings();
+                    nlohmann::json syncMsg = {{"type", "sharedSyncState"}, {"appSettings", mAppSettings}};
+                    SendMessageToUI(syncMsg.dump());
                 }
-            });
+            },
         },
-        sendToUI,
-        [this](const std::string& key) -> std::optional<nlohmann::json> {
-            if (!mAppSettings.is_object())
-            {
-                return std::nullopt;
-            }
+        mHost.MakeHttpTransport());
+    mTone3000OAuth->RegisterMessageHandlers(mMessageHandlers);
+    mRemoteContent = std::make_unique<RemoteContentService>(
+        RemoteContentService::Callbacks{
+            [this](std::function<void()> fn) {
+                std::weak_ptr<const bool> alive = mAliveForPostedTasks;
+                mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
+                    if (!alive.expired() && fn)
+                    {
+                        fn();
+                    }
+                });
+            },
+            sendToUI,
+            [this](const std::string& key) -> std::optional<nlohmann::json> {
+                if (!mAppSettings.is_object())
+                {
+                    return std::nullopt;
+                }
 
-            const auto it = mAppSettings.find(key);
+                const auto it = mAppSettings.find(key);
 
-            if (it == mAppSettings.end())
-            {
-                return std::nullopt;
-            }
+                if (it == mAppSettings.end())
+                {
+                    return std::nullopt;
+                }
 
-            return *it;
-        },
-        [this](const std::string& key, const nlohmann::json& value) {
-            if (!mAppSettings.is_object())
-            {
-                mAppSettings = nlohmann::json::object();
-            }
+                return *it;
+            },
+            [this](const std::string& key, const nlohmann::json& value) {
+                if (!mAppSettings.is_object())
+                {
+                    mAppSettings = nlohmann::json::object();
+                }
 
-            if (value.is_null())
-            {
-                mAppSettings.erase(key);
-            }
-            else
-            {
-                mAppSettings[key] = value;
-            }
+                if (value.is_null())
+                {
+                    mAppSettings.erase(key);
+                }
+                else
+                {
+                    mAppSettings[key] = value;
+                }
 
-            SaveAppSettings();
-            SendMessageToUI(nlohmann::json{{"type", "sharedSyncState"}, {"appSettings", mAppSettings}}.dump());
-        },
-        [this](const nlohmann::json& payload) { HandlePreviewPresetArchiveRequest(payload); },
-        [this](const nlohmann::json& payload) { HandleInstallPresetArchivesRequest(payload); },
-        []() -> std::string { return GUITARFX_APP_VERSION; },
-        []() -> std::string {
+                SaveAppSettings();
+                SendMessageToUI(nlohmann::json{{"type", "sharedSyncState"}, {"appSettings", mAppSettings}}.dump());
+            },
+            [this](const nlohmann::json& payload) { HandlePreviewPresetArchiveRequest(payload); },
+            [this](const nlohmann::json& payload) { HandleInstallPresetArchivesRequest(payload); },
+            []() -> std::string { return GUITARFX_APP_VERSION; },
+            []() -> std::string {
 #if defined(_WIN32)
-            return "Windows";
+                return "Windows";
 #elif defined(__APPLE__)
-            return "macOS";
+                return "macOS";
 #elif defined(__linux__)
-            return "Linux";
+                return "Linux";
 #else
-            return "Unknown";
+                return "Unknown";
 #endif
-        },
-        []() -> std::string {
+            },
+            []() -> std::string {
 #if defined(_M_ARM64EC)
-            return "arm64";
+                return "arm64";
 #elif defined(__x86_64__) || defined(_M_X64)
-            return "x64";
+                return "x64";
 #elif defined(__i386__) || defined(_M_IX86)
-            return "x86";
+                return "x86";
 #elif defined(__aarch64__) || defined(_M_ARM64)
-            return "arm64";
+                return "arm64";
 #else
-            return "Unknown";
+                return "Unknown";
 #endif
+            },
+            [this]() -> bool { return mHost.IsStandalone(); },
         },
-        [this]() -> bool { return mHost.IsStandalone(); },
-    },
-                                                          mHost.MakeHttpTransport());
+        mHost.MakeHttpTransport());
     mRemoteContent->RegisterMessageHandlers(mMessageHandlers);
     InitUiBackendServices();
     mHostStateRelay = std::make_unique<HostStateRelay>(mHost);

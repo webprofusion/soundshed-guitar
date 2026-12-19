@@ -670,7 +670,14 @@ mod poll_tests {
         assert_eq!(s.poll_interval(), Duration::from_millis(250));
 
         s.client.ext.scale_guide.playing = true;
-        s.client.ext.scale_guide.play_notes = vec![(0, 3, 0.0, 200.0)];
+        s.client.ext.scale_guide.play_notes = vec![crate::model_ext::ScaleGuideTimedNote {
+            string: 0,
+            fret: 3,
+            start_ms: 0.0,
+            length_ms: 200.0,
+            step: 0,
+            chord: -1,
+        }];
         assert_eq!(s.poll_interval(), Duration::from_millis(33));
     }
 }

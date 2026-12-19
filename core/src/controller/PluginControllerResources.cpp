@@ -2117,6 +2117,31 @@ void PluginController::HandleBrowseResourceFolderRequest()
                           });
 }
 
+void PluginController::HandleBrowseTone3000AudioFileRequest(const nlohmann::json& payload)
+{
+    const std::string requestId = payload.value("requestId", std::string{});
+    mHost.BrowseFileAsync(
+        BrowseFileType::AudioFile, Tr("engine.importRiffAudio"), [this, requestId](const BrowseFileResult& result) {
+            nlohmann::json msg;
+            msg["type"] = "tone3000AudioFilePicked";
+            msg["requestId"] = requestId;
+
+            if (result.success && !result.path.empty())
+            {
+                msg["cancelled"] = false;
+                msg["path"] = util::PathToUtf8(result.path);
+                const auto leaf = result.path.filename();
+                msg["fileName"] = leaf.empty() ? util::PathToUtf8(result.path) : util::PathToUtf8(leaf);
+            }
+            else
+            {
+                msg["cancelled"] = true;
+            }
+
+            SendMessageToUI(msg.dump());
+        });
+}
+
 void PluginController::HandleDeleteImportedToneSharingPackRequest(const nlohmann::json& payload)
 {
     const std::string rawPath = payload.value("path", "");
@@ -2199,43 +2224,68 @@ void PluginController::HandleDeleteImportedToneSharingPackRequest(const nlohmann
 void PluginController::HandlePreviewRemoteResourceRequest(const nlohmann::json& payload)
 {
     const std::string resourceType = payload.value("resourceType", "");
-    const std::string tempResourceId = payload.value("tempResourceId", "");
     const std::string nodeId = payload.value("nodeId", "");
-    const int resourceIndex = payload.value("resourceIndex", 0);
     const std::string data = payload.value("data", "");
     const std::string remoteUrl = payload.value("url", "");
     const bool isZip = payload.value("isZip", false);
+
+    // Any new preview supersedes an in-flight remote preview fetch.
+    ++mPreviewFetchGeneration;
+
+    if (mPreviewFetchCancel)
+    {
+        mPreviewFetchCancel->Cancel();
+        mPreviewFetchCancel.reset();
+    }
 
     // Shared backend URL fetch when UI passes a remote URL instead of pre-downloaded base64 data.
     if (data.empty() && !remoteUrl.empty() && !resourceType.empty() && mRemoteContent)
     {
         nlohmann::json originalPayload = payload;
-        mRemoteContent->FetchTone3000Url(remoteUrl, [this, originalPayload = std::move(originalPayload),
-                                                     resourceType](RemoteContentService::FetchResult res) mutable {
-            if (res.status < 200 || res.status >= 300 || res.bytes.empty())
-            {
-                const std::string err =
-                    res.error.empty() ? (Tr("engine.previewDownloadFailedHttp", {{"status", res.status}})) : res.error;
-                ReportErrorToUI(Tr("common.previewFailed"), err);
-                return;
-            }
+        const std::uint64_t generation = mPreviewFetchGeneration;
+        auto cancel = std::make_shared<net::CancelToken>();
+        mPreviewFetchCancel = cancel;
 
-            const bool zipMagic = res.bytes.size() >= 4 && res.bytes[0] == 0x50 && res.bytes[1] == 0x4B &&
-                                  res.bytes[2] == 0x03 && res.bytes[3] == 0x04;
-            nlohmann::json enriched = originalPayload;
-            enriched.erase("url");
-            enriched["data"] = util::EncodeBase64(res.bytes);
-            enriched["isZip"] = originalPayload.value("isZip", false) || zipMagic;
+        mRemoteContent->FetchTone3000Url(
+            remoteUrl,
+            [this, originalPayload = std::move(originalPayload), generation, nodeId,
+             resourceType](RemoteContentService::FetchResult res) mutable {
+                if (generation != mPreviewFetchGeneration || res.cancelled)
+                {
+                    return;
+                }
 
-            if (enriched.value("tempResourceId", "").empty())
-            {
-                const std::string srcId = originalPayload.value("sourceId", "");
-                enriched["tempResourceId"] =
-                    "preview:tone3000:" + (srcId.empty() ? originalPayload.value("url", "") : srcId);
-            }
+                mPreviewFetchCancel.reset();
 
-            HandlePreviewRemoteResourceRequest(enriched);
-        });
+                if (res.status < 200 || res.status >= 300 || res.bytes.empty())
+                {
+                    const std::string err = res.error.empty()
+                                                ? (Tr("engine.previewDownloadFailedHttp", {{"status", res.status}}))
+                                                : res.error;
+                    SendMessageToUI(nlohmann::json{
+                        {"type", "previewResourceFailed"},
+                        {"nodeId", nodeId},
+                        {"resourceType", resourceType},
+                        {"error", err}}.dump());
+                    ReportErrorToUI(Tr("common.previewFailed"), err);
+                    return;
+                }
+
+                const bool zipMagic = res.bytes.size() >= 4 && res.bytes[0] == 0x50 && res.bytes[1] == 0x4B &&
+                                      res.bytes[2] == 0x03 && res.bytes[3] == 0x04;
+                nlohmann::json enriched = originalPayload;
+                enriched.erase("url");
+
+                if (enriched.value("tempResourceId", "").empty())
+                {
+                    const std::string srcId = originalPayload.value("sourceId", "");
+                    enriched["tempResourceId"] =
+                        "preview:tone3000:" + (srcId.empty() ? originalPayload.value("url", "") : srcId);
+                }
+
+                ApplyPreviewResourceBytes(enriched, res.bytes, originalPayload.value("isZip", false) || zipMagic);
+            },
+            cancel);
         return;
     }
 
@@ -2250,6 +2300,23 @@ void PluginController::HandlePreviewRemoteResourceRequest(const nlohmann::json& 
     if (bytes.empty())
     {
         AppendSessionLog("Preview failed: invalid base64 payload");
+        return;
+    }
+
+    ApplyPreviewResourceBytes(payload, bytes, isZip);
+}
+
+void PluginController::ApplyPreviewResourceBytes(const nlohmann::json& payload, const std::vector<std::uint8_t>& bytes,
+                                                 bool isZip)
+{
+    const std::string resourceType = payload.value("resourceType", "");
+    const std::string tempResourceId = payload.value("tempResourceId", "");
+    const std::string nodeId = payload.value("nodeId", "");
+    const int resourceIndex = payload.value("resourceIndex", 0);
+
+    if (resourceType.empty() || bytes.empty())
+    {
+        AppendSessionLog("Preview failed: missing resource type or bytes");
         return;
     }
 
@@ -2343,6 +2410,16 @@ void PluginController::HandlePreviewRemoteResourceRequest(const nlohmann::json& 
 
 void PluginController::HandleCancelPreviewResourceRequest(const nlohmann::json& payload)
 {
+    // Always abort any in-flight preview download even before mPreviewState becomes active.
+    ++mPreviewFetchGeneration;
+
+    if (mPreviewFetchCancel)
+    {
+        mPreviewFetchCancel->Cancel();
+        mPreviewFetchCancel.reset();
+        AppendSessionLog("Preview download cancelled");
+    }
+
     if (!mPreviewState.active)
     {
         return;

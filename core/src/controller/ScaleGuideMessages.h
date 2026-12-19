@@ -33,9 +33,12 @@ struct ScaleGuideAudio
     /// One bar of the metronome's, in seconds: a progression's chords each start on one.
     std::function<double()> barSeconds;
     /// A mono signal to play into the input. `announce` as for DemoPreviewService. With `onBar` it
-    /// waits for the metronome's next bar line, if the metronome is clicking. Returns the wait, in
-    /// seconds.
-    std::function<double(std::vector<float> samples, double sampleRate, bool announce, bool onBar)> play;
+    /// waits for the metronome's next bar line, if the metronome is clicking. `gain` is the live
+    /// playback level (0..1) applied on the audio thread so `setGain` can adjust it mid-play.
+    /// Returns the wait, in seconds.
+    std::function<double(std::vector<float> samples, double sampleRate, bool announce, bool onBar, float gain)> play;
+    /// Updates the live playback gain (0..1) while Scale Guide playback is sounding.
+    std::function<void(float gain)> setGain;
     std::function<void()> stop;
 };
 

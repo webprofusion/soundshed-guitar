@@ -133,13 +133,13 @@ void HttpWorkers::Run(std::function<void()> job)
     mImpl->wake.notify_one();
 }
 
-HttpResponse HttpWorkers::Perform(const HttpRequest& request)
+HttpResponse HttpWorkers::Perform(const HttpRequest& request, std::shared_ptr<CancelToken> externalCancel)
 {
-    auto token = std::make_shared<CancelToken>();
+    auto token = externalCancel ? std::move(externalCancel) : std::make_shared<CancelToken>();
     {
         std::lock_guard<std::mutex> lock(mImpl->mutex);
 
-        if (mImpl->stopping || !mImpl->transport)
+        if (mImpl->stopping || !mImpl->transport || token->IsCancelled())
         {
             HttpResponse cut;
             cut.cancelled = true;

@@ -1164,6 +1164,11 @@ void UiCommands::PlayScaleGuideNote(int midi, double volume)
     mClient.Send("scaleGuide", {{"action", "playNote"}, {"midi", midi}, {"volume", volume}});
 }
 
+void UiCommands::SetScaleGuideVolume(double volume)
+{
+    mClient.Send("scaleGuide", {{"action", "setVolume"}, {"volume", volume}});
+}
+
 void UiCommands::StopScaleGuide()
 {
     mClient.Send("scaleGuide", {{"action", "stop"}});

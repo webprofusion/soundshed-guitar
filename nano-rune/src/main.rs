@@ -216,7 +216,16 @@ fn main() {
                 let sg = &mut s.client.ext.scale_guide;
                 sg.playing = true;
                 sg.play_notes = (0..8)
-                    .flat_map(|st| (0..25).map(move |f| (st, f, 0.0, 600_000.0)))
+                    .flat_map(|st| {
+                        (0..25).map(move |f| soundshed_nano_rune_ui::model_ext::ScaleGuideTimedNote {
+                            string: st,
+                            fret: f,
+                            start_ms: 0.0,
+                            length_ms: 600_000.0,
+                            step: -1,
+                            chord: -1,
+                        })
+                    })
                     .collect();
                 sg.play_notes_at = Some(std::time::Instant::now());
             }),

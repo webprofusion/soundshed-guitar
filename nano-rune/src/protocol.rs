@@ -126,10 +126,32 @@ impl ProtocolClient {
         match msg_type {
             "state" => {
                 self.apply_state(m, state);
+
+                if state.ext.t3k_preview_loading
+                    && state.active_preset.as_ref().is_some_and(|p| {
+                        p.graph
+                            .find_node(&state.ext.t3k_preview_node_id)
+                            .is_some_and(|n| n.resources.iter().any(|r| r.file_path.contains("preview_")))
+                    })
+                {
+                    state.ext.t3k_preview_loading = false;
+                }
+
                 true
             }
             "presetLoaded" => {
                 self.apply_preset_loaded(m, state);
+
+                if state.ext.t3k_preview_loading
+                    && state.active_preset.as_ref().is_some_and(|p| {
+                        p.graph
+                            .find_node(&state.ext.t3k_preview_node_id)
+                            .is_some_and(|n| n.resources.iter().any(|r| r.file_path.contains("preview_")))
+                    })
+                {
+                    state.ext.t3k_preview_loading = false;
+                }
+
                 true
             }
             "signalPathNodeParamUpdated" => {

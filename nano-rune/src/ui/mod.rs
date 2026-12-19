@@ -12,6 +12,7 @@ pub mod plots;
 pub mod preset_details;
 pub mod resource_picker;
 pub mod resource_rows;
+pub mod scale_guide;
 pub mod setlist;
 pub mod settings;
 pub mod shell;

@@ -60,7 +60,12 @@ export function showPlayVolume(percent: number): void {
 }
 
 export function bindPlayVolume(changed: (percent: number) => void): void {
-  document.getElementById("sg-volume")?.addEventListener("input", (event) => changed(Number((event.target as HTMLInputElement).value)));
+  document.getElementById("sg-volume")?.addEventListener("input", (event) => {
+    const percent = Number((event.target as HTMLInputElement).value);
+    volume = Math.min(100, Math.max(0, percent)) / 100;
+    postMessage({ type: "scaleGuide", action: "setVolume", volume });
+    changed(percent);
+  });
 }
 let showChord: ((chord: number) => void) | null = null;
 

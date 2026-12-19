@@ -986,6 +986,11 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
                 s.client.ext.scale_guide.mode = id.to_string();
+
+                if matches!(id, "arpeggio" | "chord") && s.client.ext.scale_guide.position == 0 {
+                    s.client.ext.scale_guide.position = 1;
+                }
+
                 sg_commit(s);
             })
             .child(text(lbl).font(theme.ui_font(15.0, 700.0).tracking(1.0)).color(if on {
@@ -1485,7 +1490,9 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 },
             ))
             .child(h_slider("sg/vol", theme, 72.0, sg.play_volume as f32, 0.75, |s, n| {
-                s.client.ext.scale_guide.play_volume = n as f64;
+                let vol = (n as f64).clamp(0.0, 1.0);
+                s.client.ext.scale_guide.play_volume = vol;
+                s.proto.scale_guide_set_volume(vol);
                 s.proto.save_scale_guide_settings(&mut s.client);
             }))
             .child(skinned_button(
@@ -1643,13 +1650,11 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    // Clickable Note Dots on Fretboard (with live heard-note glow highlight!)
+    // Clickable Note Dots on Fretboard (with live heard-note glow highlight across all matching notes!)
     let dot_d = (fret_w * 0.62).clamp(16.0, 22.0);
-    let heard_note_pc = if sg.listen_enabled && heard.detected {
-        CHROMATIC.iter().position(|&n| n.eq_ignore_ascii_case(&heard.note_name))
-    } else {
-        None
-    };
+    let heard_live = crate::ui::scale_guide::active_heard_note(s);
+    let heard_note_pc = heard_live.as_ref().map(|(pc, _, _)| *pc);
+    let heard_note_midi = heard_live.as_ref().map(|(_, m, _)| *m);
 
     for d in &dots {
         if d.fret < 0 || d.fret as usize > frets || d.string < 0 || d.string as usize >= num_strings {
@@ -1664,8 +1669,9 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         let x = fx(raw_x);
         let vis_row = (num_strings - 1).saturating_sub(d.string as usize);
         let y = pad_y + vis_row as f32 * str_gap;
-        let is_heard_live = heard_note_pc.is_some_and(|hpc| (d.midi.rem_euclid(12) as usize) == hpc)
-            && (sg.listen_all_positions || sg.position == 0 || d.in_position);
+        let pc_match = heard_note_pc.is_some_and(|hpc| (d.midi.rem_euclid(12) as usize) == hpc);
+        let is_heard_live = pc_match && (sg.listen_all_positions || sg.position == 0 || d.in_position);
+        let is_heard_exact = is_heard_live && heard_note_midi == Some(d.midi);
         // The note Play is sounding now (scaleGuidePlayback), as the WebView's sg-dot-playing.
         let is_playing_note = sg.note_sounding(d.string, d.fret);
         // White under the dark label in any theme, ringed in the accent.
@@ -1723,14 +1729,16 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 .border(
                     if dim {
                         0.0
-                    } else if is_playing_note || is_heard_live {
-                        2.5
+                    } else if is_playing_note || is_heard_exact {
+                        2.8
+                    } else if is_heard_live {
+                        2.0
                     } else {
                         1.4
                     },
                     if is_playing_note {
                         theme.accent()
-                    } else if d.is_root {
+                    } else if is_heard_exact || d.is_root {
                         Color::WHITE
                     } else {
                         argb(0xFF2A2D35)
@@ -1752,6 +1760,8 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         .fill(theme.input())
         .border(1.0, theme.border())
         .scroll_x()
+        .scroll_x_wheel(true)
+        .scroll_edge_fade(16.0)
         .on_layout(|s: &mut AppState, r| {
             if (s.dynamic_widths.get("sg_neck").copied().unwrap_or(0.0) - r[2]).abs() > 1.0 {
                 s.dynamic_widths.insert("sg_neck".to_string(), r[2]);
@@ -2388,7 +2398,20 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         page = page.child(custom_card);
     }
 
-    page.child(neck_bar).child(fretboard).child(summary_card)
+    let heard_bar = crate::ui::scale_guide::build_heard_match_bar(s, theme);
+    let chord_boxes = crate::ui::scale_guide::build_chord_boxes_section(s, theme);
+    let chord_tab = crate::ui::scale_guide::build_chord_tab_card(s, theme);
+    let run_tab = crate::ui::scale_guide::build_run_tab_card(s, theme);
+    let prog_tab = crate::ui::scale_guide::build_progression_tab_card(s, theme);
+
+    page.child(heard_bar)
+        .child(neck_bar)
+        .child(fretboard)
+        .child(chord_boxes)
+        .child(chord_tab)
+        .child(run_tab)
+        .child(prog_tab)
+        .child(summary_card)
 }
 
 /// Re-asks the engine for the guide's view and stores its settings.

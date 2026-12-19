@@ -103,8 +103,8 @@ class HttpWorkers
     void Run(std::function<void()> job);
 
     /// One request, blocking, from inside a job. Cut short (status 0, `cancelled`) once the
-    /// workers are being destroyed.
-    [[nodiscard]] HttpResponse Perform(const HttpRequest& request);
+    /// workers are being destroyed or `externalCancel` is cancelled.
+    [[nodiscard]] HttpResponse Perform(const HttpRequest& request, std::shared_ptr<CancelToken> externalCancel = {});
 
   private:
     struct Impl;

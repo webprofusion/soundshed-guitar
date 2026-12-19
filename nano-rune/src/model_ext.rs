@@ -1177,6 +1177,132 @@ pub struct ScaleGuideDot {
 }
 
 #[derive(Clone, Debug)]
+pub struct ScaleGuideToneInfo {
+    pub name: String,
+    pub interval: String,
+    pub degree: i32,
+    pub pitch_class: i32,
+    pub is_root: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScaleGuideBarre {
+    pub fret: i32,
+    pub from_string: i32,
+    pub to_string: i32,
+    pub finger: i32,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScaleGuideShape {
+    pub frets: Vec<i32>,
+    pub fingers: Vec<i32>,
+    pub barres: Vec<ScaleGuideBarre>,
+    pub position: i32,
+    pub caged: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScaleGuideProgChord {
+    pub name: String,
+    pub numeral: String,
+    pub root_pc: i32,
+    pub shape: Option<ScaleGuideShape>,
+    pub position: i32,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScaleGuideRunNote {
+    pub string: i32,
+    pub fret: i32,
+    pub tone: i32,
+    pub name: String,
+    pub interval: String,
+    pub is_root: bool,
+    pub finger: i32,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScaleGuideRunStep {
+    pub note: usize,
+    pub stroke: String, // "down" | "up" | "hammer" | "pull" | "slide"
+}
+
+#[derive(Clone, Debug)]
+pub struct ScaleGuideRun {
+    pub name: String,
+    pub start: String,
+    pub fret_from: i32,
+    pub fret_to: i32,
+    pub notes: Vec<ScaleGuideRunNote>,
+    pub steps: Vec<ScaleGuideRunStep>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScaleGuideProgBar {
+    pub chord: usize,
+    pub name: String,
+    pub numeral: String,
+    pub from: usize,
+    pub count: usize,
+    pub run: String,
+    pub fret_from: i32,
+    pub fret_to: i32,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScaleGuideProgRun {
+    pub name: String,
+    pub slides: bool,
+    pub fret_from: i32,
+    pub fret_to: i32,
+    pub notes: Vec<ScaleGuideRunNote>,
+    pub steps: Vec<ScaleGuideRunStep>,
+    pub bars: Vec<ScaleGuideProgBar>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScaleGuideTimedNote {
+    pub string: i32,
+    pub fret: i32,
+    pub start_ms: f64,
+    pub length_ms: f64,
+    pub step: i32,
+    pub chord: i32,
+}
+
+/// Parses a pitch class (0..11) from engine note names such as `"E"`, `"C#/Db"`, `"F♯"`, `"B♭"`.
+pub fn parse_pitch_class(name: &str) -> Option<usize> {
+    let part = name.trim().split('/').next()?.trim();
+    let mut chars = part.chars();
+    let letter = chars.next()?.to_ascii_uppercase();
+
+    let base: i32 = match letter {
+        'C' => 0,
+        'D' => 2,
+        'E' => 4,
+        'F' => 5,
+        'G' => 7,
+        'A' => 9,
+        'B' => 11,
+        _ => return None,
+    };
+
+    let mut acc: i32 = 0;
+
+    for ch in chars {
+        match ch {
+            '#' | '♯' => acc += 1,
+            'b' | '♭' => acc -= 1,
+            '0'..='9' | '-' => break,
+            _ => {}
+        }
+    }
+
+    Some((base + acc).rem_euclid(12) as usize)
+}
+
+#[derive(Clone, Debug)]
 pub struct ScaleGuideState {
     pub loaded: bool,
     pub mode: String, // "scale" | "chord" | "arpeggio"
@@ -1211,14 +1337,29 @@ pub struct ScaleGuideState {
     pub diatonic_chords: Vec<String>,
     pub diatonic_details: Vec<(String, String, String, i32)>, // (name, numeral, quality, root_pc)
     pub progression_chords: Vec<String>,
+    pub progression_chord_items: Vec<ScaleGuideProgChord>,
     pub progression_step: i32,
     pub current_chord_frets: Vec<i32>,
+    pub shapes: Vec<ScaleGuideShape>,
+    pub tones: Vec<ScaleGuideToneInfo>,
+    pub flats: bool,
+    pub run: Option<ScaleGuideRun>,
+    pub progression_run: Option<ScaleGuideProgRun>,
     pub live_chroma: [f32; 12],
     pub heard_chord: String,
     /// The heard chord's root pitch class and the engine's chord id ("m", "maj7"), for opening it.
     pub heard_chord_root: Option<i32>,
     pub heard_chord_id: String,
+    pub heard_chord_ringing: bool,
+    pub heard_recent_chords: Vec<(String, i32, String)>, // (name, root_pc, id)
     pub heard_key: String,
+    pub heard_key_tonic: Option<i32>,
+    pub heard_key_minor: bool,
+    pub heard_key_scale: String,
+    pub heard_key_scale_name: String,
+    pub heard_key_alt: String,
+    /// Last heard single note (pitch class 0..11, midi, note label, timestamp) for stable neck highlighting.
+    pub last_heard_note: Option<(usize, i32, String, std::time::Instant)>,
     pub summary_text: String,
     /// The summary card's fields, as the WebView's renderSummary reads the view: the scale's
     /// steps ("3 2 2 3 2"), the scale or chord name with its quality, each tone's interval
@@ -1235,8 +1376,8 @@ pub struct ScaleGuideState {
     pub playing: bool,
     /// When Play was last asked for: until the engine reports the start, a second press stops it.
     pub play_requested_at: Option<std::time::Instant>,
-    /// The engine's timing for what Play sounds (scaleGuidePlayback): (string, fret, start ms, length ms).
-    pub play_notes: Vec<(i32, i32, f64, f64)>,
+    /// The engine's timing for what Play sounds (scaleGuidePlayback).
+    pub play_notes: Vec<ScaleGuideTimedNote>,
     /// When those timings arrived, and how long Play waits for the bar line first.
     pub play_notes_at: Option<std::time::Instant>,
     pub play_delay_ms: f64,
@@ -1259,7 +1400,22 @@ impl ScaleGuideState {
         let t = at.elapsed().as_secs_f64() * 1000.0 - self.play_delay_ms;
         self.play_notes
             .iter()
-            .any(|&(s, f, start, len)| s == string && f == fret && t >= start && t < start + len)
+            .any(|n| n.string == string && n.fret == fret && t >= n.start_ms && t < n.start_ms + n.length_ms)
+    }
+
+    /// Whether tab step `step_idx` is sounding now in Play's run.
+    pub fn step_sounding(&self, step_idx: usize) -> bool {
+        let Some(at) = self.play_notes_at else { return false };
+
+        if !self.playing {
+            return false;
+        }
+
+        let t = at.elapsed().as_secs_f64() * 1000.0 - self.play_delay_ms;
+        let idx = step_idx as i32;
+        self.play_notes
+            .iter()
+            .any(|n| n.step == idx && t >= n.start_ms && t < n.start_ms + n.length_ms)
     }
 
     pub fn clear_playback(&mut self) {
@@ -1287,8 +1443,8 @@ impl Default for ScaleGuideState {
             position_titles: Vec::new(),
             dots_mode: "notes".to_string(),
             left_handed: false,
-            listen_enabled: false,
-            listen_all_positions: false,
+            listen_enabled: true,
+            listen_all_positions: true,
             play_volume: 1.0,
             arpeggio_style: "sweep".to_string(),
             arpeggio_strings: 0,
@@ -1347,13 +1503,27 @@ impl Default for ScaleGuideState {
             diatonic_chords: Vec::new(),
             diatonic_details: Vec::new(),
             progression_chords: Vec::new(),
+            progression_chord_items: Vec::new(),
             progression_step: 0,
             current_chord_frets: Vec::new(),
+            shapes: Vec::new(),
+            tones: Vec::new(),
+            flats: false,
+            run: None,
+            progression_run: None,
             live_chroma: [0.0; 12],
             heard_chord: String::new(),
             heard_chord_root: None,
             heard_chord_id: String::new(),
+            heard_chord_ringing: false,
+            heard_recent_chords: Vec::new(),
             heard_key: String::new(),
+            heard_key_tonic: None,
+            heard_key_minor: false,
+            heard_key_scale: String::new(),
+            heard_key_scale_name: String::new(),
+            heard_key_alt: String::new(),
+            last_heard_note: None,
             summary_text: String::new(),
             steps: String::new(),
             summary_name: String::new(),
@@ -2261,8 +2431,14 @@ pub struct ExtendedState {
     /// A preset to load at the next poll: the one a late preview replaced.
     pub preview_restore_now: Option<String>,
     pub t3k_preview_active: bool,
+    pub t3k_preview_loading: bool,
     pub t3k_preview_node_id: String,
     pub t3k_preview_name: String,
+    pub t3k_auth_expired: bool,
+    pub t3k_fav_refresh_attempted: bool,
+    pub t3k_fav_needs_refresh: bool,
+    pub t3k_fav_retry_after_refresh: bool,
+    pub t3k_audio_picked_path: Option<String>,
     pub t3k_health_status: String,
     pub blends: Vec<BlendDefinition>,
     pub composites: Vec<CompositeDefinition>,
@@ -2462,8 +2638,14 @@ impl Default for ExtendedState {
             preview_cancelled: None,
             preview_restore_now: None,
             t3k_preview_active: false,
+            t3k_preview_loading: false,
             t3k_preview_node_id: String::new(),
             t3k_preview_name: String::new(),
+            t3k_auth_expired: false,
+            t3k_fav_refresh_attempted: false,
+            t3k_fav_needs_refresh: false,
+            t3k_fav_retry_after_refresh: false,
+            t3k_audio_picked_path: None,
             t3k_health_status: String::new(),
             blends: Vec::new(),
             composites: Vec::new(),
@@ -3123,14 +3305,54 @@ mod scale_guide_playback_tests {
     fn only_the_note_in_its_window_sounds() {
         let mut sg = ScaleGuideState::default();
         sg.playing = true;
-        sg.play_notes = vec![(0, 3, 0.0, 600_000.0), (1, 5, 600_000.0, 1000.0)];
+        sg.play_notes = vec![
+            ScaleGuideTimedNote {
+                string: 0,
+                fret: 3,
+                start_ms: 0.0,
+                length_ms: 600_000.0,
+                step: 0,
+                chord: -1,
+            },
+            ScaleGuideTimedNote {
+                string: 1,
+                fret: 5,
+                start_ms: 600_000.0,
+                length_ms: 1000.0,
+                step: 1,
+                chord: -1,
+            },
+        ];
         sg.play_notes_at = Some(Instant::now());
         assert!(sg.note_sounding(0, 3));
+        assert!(sg.step_sounding(0));
         assert!(!sg.note_sounding(1, 5));
+        assert!(!sg.step_sounding(1));
         assert!(!sg.note_sounding(0, 4));
         sg.clear_playback();
         assert!(!sg.note_sounding(0, 3));
         assert!(!sg.play_busy());
+    }
+
+    #[test]
+    fn listen_defaults_and_pitch_class_parsing() {
+        let sg = ScaleGuideState::default();
+        assert!(sg.listen_enabled, "Scale Guide listen should be on by default");
+        assert!(
+            sg.listen_all_positions,
+            "Listen should highlight all matching notes by default"
+        );
+
+        assert_eq!(parse_pitch_class("C"), Some(0));
+        assert_eq!(parse_pitch_class("C#/Db"), Some(1));
+        assert_eq!(parse_pitch_class("D#/Eb"), Some(3));
+        assert_eq!(parse_pitch_class("E"), Some(4));
+        assert_eq!(parse_pitch_class("F#/Gb"), Some(6));
+        assert_eq!(parse_pitch_class("F♯"), Some(6));
+        assert_eq!(parse_pitch_class("G#/Ab"), Some(8));
+        assert_eq!(parse_pitch_class("A#/Bb"), Some(10));
+        assert_eq!(parse_pitch_class("B♭"), Some(10));
+        assert_eq!(parse_pitch_class(""), None);
     }
 }
 

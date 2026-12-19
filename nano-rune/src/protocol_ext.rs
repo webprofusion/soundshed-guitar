@@ -499,12 +499,14 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 .map(|a| {
                     a.iter()
                         .filter_map(|n| {
-                            Some((
-                                n.get("string")?.as_i64()? as i32,
-                                n.get("fret")?.as_i64()? as i32,
-                                n.get("startMs").and_then(|x| x.as_f64()).unwrap_or(0.0),
-                                n.get("lengthMs").and_then(|x| x.as_f64()).unwrap_or(0.0),
-                            ))
+                            Some(ScaleGuideTimedNote {
+                                string: n.get("string")?.as_i64()? as i32,
+                                fret: n.get("fret")?.as_i64()? as i32,
+                                start_ms: n.get("startMs").and_then(|x| x.as_f64()).unwrap_or(0.0),
+                                length_ms: n.get("lengthMs").and_then(|x| x.as_f64()).unwrap_or(0.0),
+                                step: n.get("step").and_then(|x| x.as_i64()).unwrap_or(-1) as i32,
+                                chord: n.get("chord").and_then(|x| x.as_i64()).unwrap_or(-1) as i32,
+                            })
                         })
                         .collect()
                 })
@@ -1033,9 +1035,16 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             }
 
             let mut hk_out = String::new();
+            let mut hk_tonic = None;
+            let mut hk_minor = false;
+            let mut hk_scale = String::new();
+            let mut hk_scale_name = String::new();
+            let mut hk_alt = String::new();
             let mut hc_out = String::new();
             let mut hc_root = None;
             let mut hc_id = String::new();
+            let mut hc_ringing = false;
+            let mut hc_recent: Vec<(String, i32, String)> = Vec::new();
             let mut has_heard = false;
 
             if let Some(h) = m.get("heard").and_then(|v| v.as_object()) {
@@ -1045,6 +1054,15 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     .and_then(|v| v.as_str().or_else(|| v.get("name").and_then(|n| n.as_str())))
                     .unwrap_or("")
                     .to_string();
+
+                if let Some(k) = h.get("key").filter(|v| v.is_object()) {
+                    hk_tonic = k.get("tonic").and_then(|v| v.as_i64()).map(|r| r as i32);
+                    hk_minor = k.get("minor").and_then(|v| v.as_bool()).unwrap_or(false);
+                    hk_scale = k.get("scale").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    hk_scale_name = k.get("scaleName").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    hk_alt = k.get("alternative").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                }
+
                 hc_out = h
                     .get("chord")
                     .and_then(|v| v.as_str().or_else(|| v.get("name").and_then(|n| n.as_str())))
@@ -1054,6 +1072,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 if let Some(c) = h.get("chord").filter(|v| v.is_object()) {
                     hc_root = c.get("root").and_then(|v| v.as_i64()).map(|r| r as i32);
                     hc_id = c.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    hc_ringing = c.get("ringing").and_then(|v| v.as_bool()).unwrap_or(false);
                 }
 
                 t.heard_key = hk_out.clone();
@@ -1068,6 +1087,23 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                                 .map(String::from)
                         })
                         .collect();
+                    hc_recent = rec
+                        .iter()
+                        .filter_map(|x| {
+                            let name = x.get("name").and_then(|n| n.as_str())?.to_string();
+                            let root = x.get("root").and_then(|r| r.as_i64()).unwrap_or(0) as i32;
+                            let id = x.get("id").and_then(|i| i.as_str()).unwrap_or("").to_string();
+                            Some((name, root, id))
+                        })
+                        .collect();
+                }
+            }
+
+            if t.detected {
+                if let Some(pc) = parse_pitch_class(&t.note_name) {
+                    let midi = (t.octave + 1) * 12 + pc as i32;
+                    let label = format!("{}{}", t.note_name.split('/').next().unwrap_or(&t.note_name), t.octave);
+                    state.ext.scale_guide.last_heard_note = Some((pc, midi, label, std::time::Instant::now()));
                 }
             }
 
@@ -1077,9 +1113,16 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
 
             if has_heard {
                 state.ext.scale_guide.heard_key = hk_out;
+                state.ext.scale_guide.heard_key_tonic = hk_tonic;
+                state.ext.scale_guide.heard_key_minor = hk_minor;
+                state.ext.scale_guide.heard_key_scale = hk_scale;
+                state.ext.scale_guide.heard_key_scale_name = hk_scale_name;
+                state.ext.scale_guide.heard_key_alt = hk_alt;
                 state.ext.scale_guide.heard_chord = hc_out;
                 state.ext.scale_guide.heard_chord_root = hc_root;
                 state.ext.scale_guide.heard_chord_id = hc_id;
+                state.ext.scale_guide.heard_chord_ringing = hc_ringing;
+                state.ext.scale_guide.heard_recent_chords = hc_recent;
             }
 
             true
@@ -1919,7 +1962,146 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                                 .map(String::from)
                         })
                         .collect();
+                    sg.tones = sn
+                        .iter()
+                        .filter_map(|x| {
+                            let name = x.get("name").and_then(|n| n.as_str())?.to_string();
+                            Some(ScaleGuideToneInfo {
+                                name,
+                                interval: x.get("interval").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                degree: x.get("degree").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                                pitch_class: x.get("pitchClass").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                                is_root: x.get("root").and_then(|v| v.as_bool()).unwrap_or(false),
+                            })
+                        })
+                        .collect();
                 }
+
+                sg.flats = view.get("flats").and_then(|v| v.as_bool()).unwrap_or(false);
+
+                let parse_shape = |sh: &Value| -> Option<ScaleGuideShape> {
+                    let frets: Vec<i32> = sh
+                        .get("frets")?
+                        .as_array()?
+                        .iter()
+                        .filter_map(|x| x.as_i64().map(|n| n as i32))
+                        .collect();
+                    let fingers: Vec<i32> = sh
+                        .get("fingers")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|x| x.as_i64().map(|n| n as i32)).collect())
+                        .unwrap_or_default();
+                    let barres: Vec<ScaleGuideBarre> = sh
+                        .get("barres")
+                        .and_then(|v| v.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|b| {
+                                    Some(ScaleGuideBarre {
+                                        fret: b.get("fret")?.as_i64()? as i32,
+                                        from_string: b.get("fromString")?.as_i64()? as i32,
+                                        to_string: b.get("toString")?.as_i64()? as i32,
+                                        finger: b.get("finger").and_then(|v| v.as_i64()).unwrap_or(1) as i32,
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    Some(ScaleGuideShape {
+                        frets,
+                        fingers,
+                        barres,
+                        position: sh.get("position").and_then(|v| v.as_i64()).unwrap_or(1) as i32,
+                        caged: sh.get("caged").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    })
+                };
+
+                let parse_run_notes = |arr: &Value| -> Vec<ScaleGuideRunNote> {
+                    arr.as_array()
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|n| {
+                                    Some(ScaleGuideRunNote {
+                                        string: n.get("string")?.as_i64()? as i32,
+                                        fret: n.get("fret")?.as_i64()? as i32,
+                                        tone: n.get("tone").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                                        name: n.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                        interval: n.get("interval").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                        is_root: n.get("root").and_then(|v| v.as_bool()).unwrap_or(false),
+                                        finger: n.get("finger").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
+
+                let parse_run_steps = |arr: &Value| -> Vec<ScaleGuideRunStep> {
+                    arr.as_array()
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|st| {
+                                    Some(ScaleGuideRunStep {
+                                        note: st.get("note")?.as_u64()? as usize,
+                                        stroke: st.get("stroke").and_then(|v| v.as_str()).unwrap_or("down").to_string(),
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
+
+                sg.run = view.get("run").and_then(|r| r.as_object()).map(|r| ScaleGuideRun {
+                    name: r.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    start: r.get("start").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    fret_from: r.get("fretFrom").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                    fret_to: r.get("fretTo").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                    notes: r.get("notes").map(&parse_run_notes).unwrap_or_default(),
+                    steps: r.get("steps").map(&parse_run_steps).unwrap_or_default(),
+                });
+
+                sg.progression_run =
+                    view.get("progressionRun")
+                        .and_then(|r| r.as_object())
+                        .map(|r| ScaleGuideProgRun {
+                            name: r.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                            slides: r.get("slides").and_then(|v| v.as_bool()).unwrap_or(false),
+                            fret_from: r.get("fretFrom").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                            fret_to: r.get("fretTo").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                            notes: r.get("notes").map(&parse_run_notes).unwrap_or_default(),
+                            steps: r.get("steps").map(&parse_run_steps).unwrap_or_default(),
+                            bars: r
+                                .get("bars")
+                                .and_then(|v| v.as_array())
+                                .map(|a| {
+                                    a.iter()
+                                        .filter_map(|b| {
+                                            Some(ScaleGuideProgBar {
+                                                chord: b.get("chord")?.as_u64()? as usize,
+                                                name: b.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                                numeral: b
+                                                    .get("numeral")
+                                                    .and_then(|v| v.as_str())
+                                                    .unwrap_or("")
+                                                    .to_string(),
+                                                from: b.get("from").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
+                                                count: b.get("count").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
+                                                run: b.get("run").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                                fret_from: b.get("fretFrom").and_then(|v| v.as_i64()).unwrap_or(0)
+                                                    as i32,
+                                                fret_to: b.get("fretTo").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                                            })
+                                        })
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                        });
+
+                sg.shapes = view
+                    .get("shapes")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(&parse_shape).collect())
+                    .unwrap_or_default();
 
                 if let Some(dc) = view
                     .get("scale")
@@ -1961,6 +2143,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 // A view with no progression or no shapes (another mode) leaves no strip or chord box.
                 if !view.get("progression").is_some_and(|v| v.is_object()) {
                     sg.progression_chords.clear();
+                    sg.progression_chord_items.clear();
                     sg.progression_step = 0;
                 }
 
@@ -1981,6 +2164,19 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                                     .or_else(|| c.get("name").and_then(|s| s.as_str()))
                                     .or_else(|| c.get("numeral").and_then(|s| s.as_str()))
                                     .map(String::from)
+                            })
+                            .collect();
+                        sg.progression_chord_items = chords
+                            .iter()
+                            .filter_map(|c| {
+                                let name = c.get("name").and_then(|s| s.as_str())?.to_string();
+                                Some(ScaleGuideProgChord {
+                                    name,
+                                    numeral: c.get("numeral").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                                    root_pc: c.get("rootPitchClass").and_then(|s| s.as_i64()).unwrap_or(0) as i32,
+                                    shape: c.get("shape").and_then(&parse_shape),
+                                    position: c.get("position").and_then(|s| s.as_i64()).unwrap_or(0) as i32,
+                                })
                             })
                             .collect();
                     }
@@ -3766,7 +3962,18 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 state.ext.pending_open_url = Some(auth_url);
             }
 
-            if matches!(o.status.as_str(), "disconnected" | "expired") {
+            if matches!(o.status.as_str(), "connected") {
+                state.ext.t3k_auth_expired = false;
+                state.ext.t3k_fav_refresh_attempted = false;
+            } else if o.status == "expired" {
+                state.ext.t3k_auth_expired = true;
+                state.ext.t3k_error.clear();
+                state.ext.t3k_query_cache.clear();
+                state.ext.t3k_favorites_ids.clear();
+            } else if o.status == "disconnected" {
+                state.ext.t3k_auth_expired = false;
+                state.ext.t3k_fav_refresh_attempted = false;
+                state.ext.t3k_error.clear();
                 state.ext.t3k_query_cache.clear();
                 state.ext.t3k_favorites_ids.clear();
             }
@@ -3783,14 +3990,41 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             if ok {
                 state.ext.t3k_oauth.status = "connected".to_string();
                 state.ext.t3k_oauth.error.clear();
+                state.ext.t3k_auth_expired = false;
+                state.ext.t3k_error.clear();
 
                 if let Some(u) = m.get("username").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
                     state.ext.t3k_oauth.username = u.to_string();
                 }
-            } else if let Some(err) = m.get("error").and_then(|v| v.as_str()) {
-                state.ext.t3k_oauth.error = err.to_string();
+            } else {
+                state.ext.t3k_auth_expired = true;
+                state.ext.t3k_fav_retry_after_refresh = false;
+                state.ext.t3k_loading = false;
+                state.ext.t3k_error.clear();
+
+                if let Some(err) = m.get("error").and_then(|v| v.as_str()) {
+                    state.ext.t3k_oauth.error = err.to_string();
+                }
             }
 
+            true
+        }
+        "tone3000AudioFilePicked" => {
+            let cancelled = m.get("cancelled").and_then(|v| v.as_bool()).unwrap_or(false);
+
+            if !cancelled {
+                if let Some(p) = m.get("path").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+                    state.ext.t3k_audio_picked_path = Some(p.to_string());
+                }
+            }
+
+            true
+        }
+        "previewResourceFailed" => {
+            state.ext.t3k_preview_active = false;
+            state.ext.t3k_preview_loading = false;
+            state.ext.t3k_preview_node_id.clear();
+            state.ext.t3k_preview_name.clear();
             true
         }
         "presetArchivePreviewed" => {
@@ -3924,6 +4158,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 && (msg.to_ascii_lowercase().contains("preview") || detail.to_ascii_lowercase().contains("preview"))
             {
                 state.ext.t3k_preview_active = false;
+                state.ext.t3k_preview_loading = false;
                 state.ext.t3k_preview_node_id.clear();
                 state.ext.t3k_preview_name.clear();
             }
@@ -5043,6 +5278,9 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 .ext
                 .t3k_query_cache
                 .retain(|k, _| !k.starts_with("t3k:favorites:"));
+        } else if status == 401 {
+            state.ext.t3k_auth_expired = true;
+            state.set_toast(tr("tone3000.tone3000SessionExpiredSignIn").to_string());
         } else {
             state.set_toast(tr_args("app.couldNotUpdateTone3000Favourite", &[("status", &status)]));
         }
@@ -5157,14 +5395,34 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
 
         if status < 200 || status >= 300 {
             if latest {
-                state.ext.t3k_error = if !err.is_empty() {
-                    err.to_string()
+                if req_id.starts_with("t3k:favorites:") && status == 401 {
+                    if !state.ext.t3k_fav_refresh_attempted {
+                        state.ext.t3k_fav_refresh_attempted = true;
+                        state.ext.t3k_fav_needs_refresh = true;
+                        state.ext.t3k_fav_retry_after_refresh = true;
+                        state.ext.t3k_loading = true;
+                        state.ext.t3k_error.clear();
+                    } else {
+                        state.ext.t3k_auth_expired = true;
+                        state.ext.t3k_loading = false;
+                        state.ext.t3k_error.clear();
+                        state.ext.t3k_tones.clear();
+                    }
                 } else {
-                    tr_args("common.http", &[("status", &status)])
-                };
+                    state.ext.t3k_error = if !err.is_empty() {
+                        err.to_string()
+                    } else {
+                        tr_args("common.http", &[("status", &status)])
+                    };
+                }
             }
 
             return true;
+        }
+
+        if req_id.starts_with("t3k:favorites:") {
+            state.ext.t3k_auth_expired = false;
+            state.ext.t3k_fav_refresh_attempted = false;
         }
 
         if latest {
@@ -6346,7 +6604,7 @@ impl ProtocolClient {
                 }),
             );
         } else {
-            let action = if sg.mode == "scale" && sg.progression.is_empty() {
+            let action = if sg.mode == "scale" && sg.progression.is_empty() && sg.position == 0 {
                 "playScale"
             } else {
                 "play"
@@ -6356,6 +6614,29 @@ impl ProtocolClient {
                 json!({ "action": action, "volume": sg.play_volume, "request": req }),
             );
         }
+    }
+
+    pub fn scale_guide_play_bar(&self, sg: &ScaleGuideState, bar: usize) {
+        let req = Self::scale_guide_request(sg);
+        self.send(
+            "scaleGuide",
+            json!({ "action": "play", "volume": sg.play_volume, "bar": bar, "request": req }),
+        );
+    }
+
+    pub fn scale_guide_play_chord_frets(&self, sg: &ScaleGuideState, frets: &[i32]) {
+        let req = Self::scale_guide_request(sg);
+        self.send(
+            "scaleGuide",
+            json!({ "action": "playChord", "volume": sg.play_volume, "frets": frets, "request": req }),
+        );
+    }
+
+    pub fn scale_guide_set_volume(&self, volume: f64) {
+        self.send(
+            "scaleGuide",
+            json!({ "action": "setVolume", "volume": volume.clamp(0.0, 1.0) }),
+        );
     }
 
     pub fn save_scale_guide_settings(&self, state: &mut ClientState) {
@@ -7792,9 +8073,10 @@ impl ProtocolClient {
         if mode == "favorites" {
             let token = state.ext.setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "");
 
-            if token.is_empty() {
+            if token.is_empty() || state.ext.t3k_auth_expired {
                 state.ext.t3k_loading = false;
-                state.ext.t3k_error = tr("common.signInWithTone3000To").to_string();
+                state.ext.t3k_error.clear();
+                state.ext.t3k_tones.clear();
                 return;
             }
 
@@ -9231,5 +9513,121 @@ mod phase1_wire_tests {
 
         // Under 2s fails cleanly.
         assert!(trim_wav_snippet(&wav, 0.0, 1.0).is_err());
+    }
+
+    #[test]
+    fn tone3000_audio_pick_preview_failure_and_401_auth_expiry() {
+        let mut st = ClientState::default();
+
+        // 1. Audio file picker reply populates handoff path
+        assert!(apply_extended_message(
+            "tone3000AudioFilePicked",
+            &json!({ "requestId": "t3k-audio", "cancelled": false, "path": "C:/clips/riff.wav" }),
+            &mut st,
+        ));
+        assert_eq!(st.ext.t3k_audio_picked_path.as_deref(), Some("C:/clips/riff.wav"));
+
+        // 2. Preview failure clears both active and loading states
+        st.ext.t3k_preview_active = true;
+        st.ext.t3k_preview_loading = true;
+        st.ext.t3k_preview_node_id = "n1".to_string();
+        st.ext.t3k_preview_name = "Amp A".to_string();
+        assert!(apply_extended_message(
+            "previewResourceFailed",
+            &json!({ "nodeId": "n1", "resourceType": "nam", "error": "timeout" }),
+            &mut st,
+        ));
+        assert!(!st.ext.t3k_preview_active);
+        assert!(!st.ext.t3k_preview_loading);
+        assert!(st.ext.t3k_preview_name.is_empty());
+
+        // 3. Favourites 401 first attempts refresh, second marks auth expired with no error string
+        st.ext.t3k_request = "t3k:favorites::popular:all:::1".to_string();
+        assert!(apply_extended_message(
+            "runeHttpResponse",
+            &json!({ "requestId": "t3k:favorites::popular:all:::1", "status": 401, "bodyText": "" }),
+            &mut st,
+        ));
+        assert!(st.ext.t3k_fav_needs_refresh);
+        assert!(st.ext.t3k_error.is_empty());
+        assert!(!st.ext.t3k_auth_expired);
+
+        assert!(apply_extended_message(
+            "runeHttpResponse",
+            &json!({ "requestId": "t3k:favorites::popular:all:::1", "status": 401, "bodyText": "" }),
+            &mut st,
+        ));
+        assert!(st.ext.t3k_auth_expired);
+        assert!(st.ext.t3k_error.is_empty());
+    }
+
+    #[test]
+    fn scale_guide_view_parses_run_shapes_and_heard_details() {
+        let mut st = ClientState::default();
+        assert!(apply_extended_message(
+            "scaleGuideView",
+            &json!({
+                "view": {
+                    "mode": "scale",
+                    "position": 1,
+                    "flats": false,
+                    "tones": [
+                        { "name": "E", "interval": "R", "degree": 1, "pitchClass": 4, "root": true },
+                        { "name": "G", "interval": "♭3", "degree": 2, "pitchClass": 7, "root": false }
+                    ],
+                    "run": {
+                        "name": "Position 1",
+                        "start": "R",
+                        "fretFrom": 0,
+                        "fretTo": 3,
+                        "notes": [
+                            { "string": 0, "fret": 0, "tone": 0, "name": "E", "interval": "R", "root": true, "finger": 0 }
+                        ],
+                        "steps": [
+                            { "note": 0, "stroke": "down" }
+                        ]
+                    },
+                    "shapes": [
+                        {
+                            "frets": [0, 2, 2, 0, 0, 0],
+                            "fingers": [0, 2, 3, 0, 0, 0],
+                            "barres": [{ "fret": 2, "fromString": 1, "toString": 2, "finger": 1 }],
+                            "position": 1,
+                            "caged": "E"
+                        }
+                    ]
+                }
+            }),
+            &mut st,
+        ));
+        assert_eq!(st.ext.scale_guide.tones.len(), 2);
+        assert_eq!(st.ext.scale_guide.run.as_ref().unwrap().steps.len(), 1);
+        assert_eq!(st.ext.scale_guide.shapes.len(), 1);
+        assert_eq!(st.ext.scale_guide.shapes[0].barres.len(), 1);
+
+        assert!(apply_extended_message(
+            "tunerUpdate",
+            &json!({
+                "detected": true,
+                "noteName": "F#/Gb",
+                "octave": 3,
+                "frequency": 185.0,
+                "centOffset": 0.0,
+                "confidence": 0.95,
+                "levelDb": -20.0,
+                "heard": {
+                    "key": { "name": "E minor", "tonic": 4, "minor": true, "scale": "minpent", "scaleName": "E Minor Pentatonic", "alternative": "G major" },
+                    "chord": { "name": "Em", "root": 4, "id": "m", "ringing": true },
+                    "recent": [{ "name": "Em", "root": 4, "id": "m" }]
+                }
+            }),
+            &mut st,
+        ));
+        assert_eq!(st.ext.scale_guide.heard_key, "E minor");
+        assert_eq!(st.ext.scale_guide.heard_key_tonic, Some(4));
+        assert_eq!(st.ext.scale_guide.heard_key_scale, "minpent");
+        assert_eq!(st.ext.scale_guide.heard_chord, "Em");
+        assert!(st.ext.scale_guide.heard_chord_ringing);
+        assert_eq!(st.ext.scale_guide.last_heard_note.as_ref().map(|x| x.0), Some(6));
     }
 }

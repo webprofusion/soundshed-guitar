@@ -107,6 +107,8 @@ fn revert_picker(s: &mut AppState) {
     if s.client.ext.t3k_preview_active {
         let nid = s.client.ext.t3k_preview_node_id.clone();
         s.client.ext.t3k_preview_active = false;
+        s.client.ext.t3k_preview_loading = false;
+        s.client.ext.t3k_preview_node_id.clear();
         s.client.ext.t3k_preview_name.clear();
         s.proto.cancel_preview_resource(&nid, 0);
     }
@@ -2360,10 +2362,13 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
                                             move |s| {
                                                 if is_prev {
                                                     s.client.ext.t3k_preview_active = false;
+                                                    s.client.ext.t3k_preview_loading = false;
+                                                    s.client.ext.t3k_preview_node_id.clear();
                                                     s.client.ext.t3k_preview_name.clear();
                                                     s.proto.cancel_preview_resource(&nid_prev, ridx);
                                                 } else {
                                                     s.client.ext.t3k_preview_active = true;
+                                                    s.client.ext.t3k_preview_loading = true;
                                                     s.client.ext.t3k_preview_node_id = nid_prev.clone();
                                                     s.client.ext.t3k_preview_name = mname.clone();
                                                     s.proto.send(

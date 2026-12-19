@@ -895,7 +895,10 @@ Ptr Shell::BuildScaleGuide(float width)
 
     // How loud Play's guitar is going into the preset, like its volume knob: the web's range.
     auto level = std::make_shared<LevelSlider>(mTheme, settings.playVolume);
-    level->onCommit = [keep](int percent) { keep([percent](sg::Settings& s) { s.playVolume = percent; }); };
+    level->onCommit = [this, keep](int percent) {
+        mSession.Commands().SetScaleGuideVolume(percent / 100.0);
+        keep([percent](sg::Settings& s) { s.playVolume = percent; });
+    };
     auto instrumentTip = instrument;
     instrumentTip->Tooltip(Tr("jam.instrumentTuningCapoAndHand"));
 

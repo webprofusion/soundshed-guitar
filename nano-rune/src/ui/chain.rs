@@ -33,6 +33,11 @@ pub(super) struct ChainNodeDrag {
     visual_index: usize,
 }
 
+/// Matches `core/src/uiclient/ChainDropRules.h` (`kBypassFlickDistance = 36`, `kBypassFlickRatio = 1.2`).
+pub(super) fn is_bypass_flick(dx: f32, dy: f32) -> bool {
+    dy.abs() >= 36.0 && dy.abs() > dx.abs() * 1.2
+}
+
 /// Resolves the exact paired `(splitter_id, mixer_id)` for a Splitter or Join Mixer node
 /// using the structured `ChainLayout` (safe for presets with multiple parallel splits).
 pub fn find_paired_split_for_node(graph: &SignalGraph, node_id: &str) -> Option<(String, String)> {
@@ -1248,12 +1253,16 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
                     visual_index,
                 })
                 .drag_preview_label(drag_lbl)
-                .on_payload_drag_start(move |s: &mut AppState, _p, _tx| {
+                .on_payload_drag_start(move |s: &mut AppState, _p, tx| {
                     s.dragging_node_id = Some(drag_nid.clone());
+                    s.chain_drag_start = tx.active_app_drag().and_then(|d| d.pointer());
+                    s.chain_drag_bypass_armed = false;
                 })
                 .on_payload_drag_end(|s: &mut AppState, _o, _tx| {
                     s.dragging_node_id = None;
                     s.drag_hover_target = None;
+                    s.chain_drag_start = None;
+                    s.chain_drag_bypass_armed = false;
                 })
                 .accepts_payload(move |_s: &AppState, payload| {
                     payload
@@ -1589,12 +1598,16 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
                 visual_index,
             })
             .drag_preview_label(drag_lbl)
-            .on_payload_drag_start(move |s: &mut AppState, _p, _tx| {
+            .on_payload_drag_start(move |s: &mut AppState, _p, tx| {
                 s.dragging_node_id = Some(drag_nid.clone());
+                s.chain_drag_start = tx.active_app_drag().and_then(|d| d.pointer());
+                s.chain_drag_bypass_armed = false;
             })
             .on_payload_drag_end(|s: &mut AppState, _o, _tx| {
                 s.dragging_node_id = None;
                 s.drag_hover_target = None;
+                s.chain_drag_start = None;
+                s.chain_drag_bypass_armed = false;
             })
             .accepts_payload(move |_s: &AppState, payload| {
                 payload
@@ -3198,4 +3211,19 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .scroll(ScrollSpec::default())
         .child(strips)
+}
+
+#[cfg(test)]
+mod bypass_flick_tests {
+    use super::is_bypass_flick;
+
+    #[test]
+    fn bypass_flick_matches_chain_drop_rules() {
+        assert!(is_bypass_flick(0.0, -40.0), "straight drag up toggles bypass");
+        assert!(is_bypass_flick(0.0, 40.0), "straight drag down toggles bypass");
+        assert!(is_bypass_flick(20.0, -40.0), "mostly vertical drag up toggles bypass");
+        assert!(!is_bypass_flick(0.0, -35.0), "too short vertically");
+        assert!(!is_bypass_flick(40.0, -40.0), "diagonal 45deg is not steep enough");
+        assert!(!is_bypass_flick(80.0, -20.0), "mostly horizontal reorder");
+    }
 }

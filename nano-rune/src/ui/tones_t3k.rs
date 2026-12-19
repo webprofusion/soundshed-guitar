@@ -363,8 +363,22 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                     2 => {}
                     3 => {
                         s.client.ext.t3k_page = 1;
-                        s.proto
-                            .fetch_tone3000_with_creator(&mut s.client, "favorites", "", "popular", "all", "");
+                        let token_ok = !s
+                            .client
+                            .ext
+                            .setting_str(crate::app_config::TONE3000_OAUTH_ACCESS_TOKEN, "")
+                            .is_empty()
+                            && !s.client.ext.t3k_auth_expired;
+
+                        if token_ok {
+                            s.client.ext.t3k_fav_refresh_attempted = false;
+                            s.proto
+                                .fetch_tone3000_with_creator(&mut s.client, "favorites", "", "popular", "all", "");
+                        } else {
+                            s.client.ext.t3k_loading = false;
+                            s.client.ext.t3k_error.clear();
+                            s.client.ext.t3k_tones.clear();
+                        }
                     }
                     _ => {}
                 }
@@ -1409,8 +1423,14 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
     };
 
     let mut content = col().w_full().gap(10.0);
+    let fav_auth_ok = signed_in && !s.client.ext.t3k_auth_expired;
 
-    if favorites_mode && !signed_in {
+    if favorites_mode && !fav_auth_ok {
+        let auth_msg = if s.client.ext.t3k_auth_expired {
+            tr("tone3000.tone3000SessionExpiredSignIn")
+        } else {
+            tr("common.signInWithTone3000To")
+        };
         content = content.child(
             col()
                 .w_full()
@@ -1419,7 +1439,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                 .gap(12.0)
                 .child(icon_el(&s.assets, "ui-heart", 26.0, theme.text_muted()))
                 .child(
-                    text(tr("common.signInWithTone3000To"))
+                    text(auth_msg)
                         .font(theme.ui_font(13.0, 500.0))
                         .color(theme.text_secondary()),
                 )
@@ -2112,6 +2132,22 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                                             }),
                                     ),
                             )
+                            .child(skinned_button(
+                                "t3k/aud-browse",
+                                theme,
+                                &s.assets,
+                                ButtonLook::Edged,
+                                Some("ui-folder"),
+                                Some(tr("common.browse")),
+                                None,
+                                28.0,
+                                10.5,
+                                false,
+                                |s| {
+                                    s.proto
+                                        .send("browseTone3000AudioFile", json!({ "requestId": "t3k-audio" }));
+                                },
+                            ))
                             .child(
                                 text(tr_args(
                                     "tone3000.snippetSS",
@@ -2392,6 +2428,7 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                             }
 
                             s.client.ext.t3k_preview_active = true;
+                            s.client.ext.t3k_preview_loading = true;
                             s.client.ext.t3k_preview_node_id = nid.clone();
                             s.client.ext.t3k_preview_name = mname.clone();
                             s.proto.send(
@@ -3197,6 +3234,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                             }
 
                             s.client.ext.t3k_preview_active = true;
+                            s.client.ext.t3k_preview_loading = true;
                             s.client.ext.t3k_preview_node_id = nid.clone();
                             s.client.ext.t3k_preview_name = mname.clone();
                             s.proto.send(

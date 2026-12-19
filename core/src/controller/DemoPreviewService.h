@@ -40,8 +40,12 @@ class DemoPreviewService
     /// such as one note. Whatever was playing gives way, its last moment fading under the new start.
     /// With `barClock`, and its metronome clicking, the signal waits for the next bar line so it is
     /// in time with the click; what was playing then stops at once. Returns the wait, in seconds.
+    /// `gain` is the initial live playback gain (can be updated while playing via SetPlaybackGain).
     double StartPreviewFromSamples(std::vector<float> samples, double sampleRate, const std::string& id,
-                                   const std::string& title, bool announce, const TransportClock* barClock = nullptr);
+                                   const std::string& title, bool announce, const TransportClock* barClock = nullptr,
+                                   float gain = 1.0f);
+    /// Live playback gain applied on the audio thread (smoothly ramped to avoid zipper noise).
+    void SetPlaybackGain(float gain);
     void StopPreview();
     void OnIdle();
     [[nodiscard]] bool IsPreviewActive() const;
@@ -127,5 +131,9 @@ class DemoPreviewService
     // Audio-thread only, set under the DSP lock with the buffer: frames of silence still to go
     // before a preview that is waiting for the metronome's bar line.
     std::size_t mStartDelay = 0;
+
+    // Live playback gain (written on message thread, smoothly ramped on audio thread).
+    std::atomic<float> mTargetGain{1.0f};
+    float mCurrentGain = 1.0f;
 };
 } // namespace guitarfx

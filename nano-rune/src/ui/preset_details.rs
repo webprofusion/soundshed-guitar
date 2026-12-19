@@ -887,14 +887,20 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
     } else if !spec.chain_error.is_empty() {
         render_chain_status_box(theme, &spec.chain_error, true)
     } else if let Some(sc) = spec.scenes.get(spec.selected_scene_idx).or_else(|| spec.scenes.first()) {
-        build_readonly_strip(s, theme, &sc.graph, &spec.chain_opts)
+        let scroll_key = format!("{}/chain-scroll/{}", spec.key_prefix, spec.selected_scene_idx);
+        build_readonly_strip(s, theme, &sc.graph, &spec.chain_opts, &scroll_key)
     } else {
         render_chain_status_box(theme, tr("presets.signalChainDataUnavailable"), false)
     };
 
-    let chain_section = col().w_full().gap(10.0).child(chain_header).child(chain_stage);
+    let chain_section = col()
+        .w_full()
+        .min_w(0.0)
+        .gap(10.0)
+        .child(chain_header)
+        .child(chain_stage);
 
-    let mut body = col().w_full().px(20.0).py(16.0).gap(16.0);
+    let mut body = col().w_full().min_w(0.0).px(20.0).py(16.0).gap(16.0);
 
     if has_overview {
         body = body.child(overview);
@@ -934,7 +940,6 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         .border(1.0, theme.modal_border())
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
-        .child(el().w_full().h(3.0).fill(theme.accent()))
         .child(header)
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(

@@ -71,6 +71,11 @@ class PracticeToolService;
 class LooperService;
 class Tone3000OAuthService;
 class RemoteContentService;
+
+namespace net
+{
+class CancelToken;
+}
 class UiBackendService;
 class UiBackendBlendLayoutService;
 class ToneSharingBackendService;
@@ -482,9 +487,11 @@ class PluginController
     void HandleOpenDataFolderRequest();
     void HandleBrowseLibraryResourcePathRequest(const nlohmann::json& payload);
     void HandleBrowseResourceFolderRequest();
+    void HandleBrowseTone3000AudioFileRequest(const nlohmann::json& payload);
     void HandleDeleteImportedToneSharingPackRequest(const nlohmann::json& payload);
     void HandlePreviewRemoteResourceRequest(const nlohmann::json& payload);
     void HandleCancelPreviewResourceRequest(const nlohmann::json& payload);
+    void ApplyPreviewResourceBytes(const nlohmann::json& payload, const std::vector<std::uint8_t>& bytes, bool isZip);
     /// Imports the model or IR being previewed into the library as its preview request
     /// described it (`keepAs`), points the slot at the library entry and ends the preview.
     /// Returns false, leaving the preview as it is, when there is nothing to keep.
@@ -1507,6 +1514,8 @@ class PluginController
     };
 
     PreviewState mPreviewState;
+    std::uint64_t mPreviewFetchGeneration = 0;
+    std::shared_ptr<net::CancelToken> mPreviewFetchCancel;
 
     /// The folder holding the files the previewed shared tone plays (HandlePreviewPresetRequest),
     /// kept until the next preview replaces it. Empty when nothing was staged.

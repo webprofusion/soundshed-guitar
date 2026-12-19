@@ -158,27 +158,29 @@ class WinHttpTransport final : public HttpTransport
             return response;
         }
 
-        // Cancel closes the request handle from the other thread: the call blocked on it fails
-        // with ERROR_WINHTTP_OPERATION_CANCELLED. The handle is closed once, by whoever is first.
+        // Cancel closes both request and connection handles from the other thread so any blocked
+        // send, connect, or read fails immediately with ERROR_WINHTTP_OPERATION_CANCELLED.
         auto closed = std::make_shared<std::atomic<bool>>(false);
-        const auto closeRequest = [handle, closed] {
+        const auto closeHandles = [handle, connection, closed] {
             if (!closed->exchange(true))
             {
                 WinHttpCloseHandle(handle);
+                WinHttpCloseHandle(connection);
             }
         };
 
-        if (!cancel.SetAbort(closeRequest))
+        if (!cancel.SetAbort(closeHandles))
         {
-            closeRequest();
-            WinHttpCloseHandle(connection);
+            closeHandles();
             response.cancelled = true;
             response.error = Tr("toneBuilder.cancelled");
             return response;
         }
 
         const int timeout = std::max(1000, request.timeoutMs);
-        WinHttpSetTimeouts(handle, timeout, timeout, timeout, timeout);
+        const int resolveTimeout = std::min(timeout, 6000);
+        const int connectTimeout = std::min(timeout, 10000);
+        WinHttpSetTimeouts(handle, resolveTimeout, connectTimeout, timeout, timeout);
 
         std::wstring headers;
 
@@ -221,6 +223,12 @@ class WinHttpTransport final : public HttpTransport
 
             for (;;)
             {
+                if (cancel.IsCancelled())
+                {
+                    ok = false;
+                    break;
+                }
+
                 DWORD available = 0;
 
                 if (!WinHttpQueryDataAvailable(handle, &available))
@@ -293,8 +301,7 @@ class WinHttpTransport final : public HttpTransport
         }
 
         cancel.ClearAbort();
-        closeRequest();
-        WinHttpCloseHandle(connection);
+        closeHandles();
         return response;
     }
 

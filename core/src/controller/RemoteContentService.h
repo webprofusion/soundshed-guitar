@@ -51,6 +51,7 @@ class RemoteContentService
         std::vector<std::uint8_t> bytes;
         std::string contentType;
         std::string error;
+        bool cancelled = false;
     };
 
     explicit RemoteContentService(Callbacks callbacks, std::shared_ptr<net::HttpTransport> transport = {});
@@ -64,7 +65,9 @@ class RemoteContentService
 
     /// Downloads a Tone3000 resource URL asynchronously through the configured proxy
     /// (falling back to direct OAuth Bearer on 403/404 when signed in) and invokes `done` on the main thread.
-    void FetchTone3000Url(const std::string& url, std::function<void(FetchResult)> done);
+    /// Pass `cancel` to abort an in-flight download from another thread.
+    void FetchTone3000Url(const std::string& url, std::function<void(FetchResult)> done,
+                          std::shared_ptr<net::CancelToken> cancel = {});
 
   private:
     void EnsureWorkers();

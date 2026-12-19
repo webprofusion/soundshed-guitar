@@ -13,7 +13,10 @@ use crate::i18n::tr;
 use crate::model::{GraphEdge, PickerTarget, SignalGraph};
 use crate::theme::{Theme, argb, branch_colour, mix, set_alpha};
 use crate::ui::widgets::icon_el;
-use rune::{Color, Cursor, Curve, Easing, El, LineCap, LoopSpec, Path, ScrollSpec, Shape, canvas, col, el, row};
+use rune::{
+    Color, Cursor, Curve, Drag, Easing, El, LineCap, LoopSpec, Path, Phase, ScrollSpec, Shape, canvas, col, el, row,
+    spacer,
+};
 use std::f32::consts::FRAC_PI_2;
 use std::ops::Range;
 
@@ -689,7 +692,13 @@ fn build_lane(s: &AppState, theme: &Theme, split_id: &str, index: usize, branch:
 
 /// Read-only mini signal chain diagram for Preset Details modals (local & community),
 /// matching WebView's `.preset-details-chain-stage` and Nano Q's `BuildReadOnlyChain`.
-pub fn build_readonly_strip(s: &AppState, theme: &Theme, graph: &SignalGraph, opts: &ReadOnlyChainOpts<'_>) -> El {
+pub fn build_readonly_strip(
+    s: &AppState,
+    theme: &Theme,
+    graph: &SignalGraph,
+    opts: &ReadOnlyChainOpts<'_>,
+    scroll_key: &str,
+) -> El {
     let m = Metrics::new(false);
     let layout = build_chain_layout(graph);
 
@@ -710,25 +719,138 @@ pub fn build_readonly_strip(s: &AppState, theme: &Theme, graph: &SignalGraph, op
         parts.push(piece.el);
     }
 
+    let content_w = total_w + 32.0;
     let strip = row().size(total_w, total_h).center_y().children(parts);
     let content = row()
-        .min_w(total_w + 32.0)
+        .min_w(content_w)
         .h(total_h + 38.0)
         .px(16.0)
         .pt(22.0)
         .pb(16.0)
         .center_y()
-        .justify_center()
-        .child(strip);
+        .child(spacer())
+        .child(strip)
+        .child(spacer());
 
-    row()
+    let view_w = s.preset_details_chain_view_w;
+    let overflows = view_w > 1.0 && content_w > view_w + 2.0;
+    let max_scroll = (content_w - view_w).max(0.0);
+    let scroll_k = scroll_key.to_string();
+    let scroll_k_drag = scroll_k.clone();
+    let scroll_k_l = scroll_k.clone();
+    let scroll_k_r = scroll_k.clone();
+
+    let viewport = row()
+        .key(scroll_k)
         .w_full()
+        .min_w(0.0)
         .min_h(118.0)
         .radius(10.0)
         .fill(theme.panel())
         .border(1.0, theme.modal_border())
         .scroll_x()
-        .child(content)
+        .scroll_x_wheel(true)
+        .scroll_edge_fade(20.0)
+        .cursor(if overflows { Cursor::Grab } else { Cursor::Default })
+        .on_layout(|s: &mut AppState, r| {
+            let w = r[2];
+
+            if (s.preset_details_chain_view_w - w).abs() > 1.0 {
+                s.preset_details_chain_view_w = w;
+            }
+        })
+        .on_drag(move |s: &mut AppState, d: &mut Drag, tx| {
+            let max_x = (content_w - s.preset_details_chain_view_w).max(0.0);
+
+            if max_x <= 0.0 {
+                return;
+            }
+
+            match d.phase {
+                Phase::Down => {
+                    s.preset_details_chain_drag_origin = Some((d.x, s.preset_details_chain_scroll_x));
+                }
+                Phase::Move => {
+                    if let Some((start_x, start_scroll)) = s.preset_details_chain_drag_origin {
+                        let next = (start_scroll + (start_x - d.x)).clamp(0.0, max_x);
+                        s.preset_details_chain_scroll_x = next;
+                        tx.scroll_to_x(&scroll_k_drag, next);
+                    }
+                }
+                Phase::Up => {
+                    s.preset_details_chain_drag_origin = None;
+                }
+            }
+        })
+        .child(content);
+
+    if !overflows {
+        return viewport;
+    }
+
+    let arrow_btn = |key: String, icon_name: &'static str, delta: f32, target_key: String| {
+        el().key(key)
+            .role("button")
+            .focusable(true)
+            .size(24.0, 24.0)
+            .center()
+            .radius(6.0)
+            .fill(theme.modal_bg_raised())
+            .border(1.0, theme.modal_border())
+            .hover_border(theme.accent())
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState, tx: &mut rune::Tx| {
+                let next = (s.preset_details_chain_scroll_x + delta).clamp(0.0, max_scroll);
+                s.preset_details_chain_scroll_x = next;
+                tx.scroll_to(&target_key, next, 0.0);
+            })
+            .child(icon_el(&s.assets, icon_name, 12.0, theme.modal_text()))
+    };
+
+    col().w_full().min_w(0.0).gap(6.0).child(viewport).child(
+        row()
+            .w_full()
+            .center_y()
+            .gap(6.0)
+            .child(arrow_btn(
+                format!("{scroll_key}/scroll-l"),
+                "ui-chevron-left",
+                -220.0,
+                scroll_k_l,
+            ))
+            .child(
+                el().grow(1.0)
+                    .min_w(0.0)
+                    .h(4.0)
+                    .radius(2.0)
+                    .fill(set_alpha(theme.modal_text(), 0.10))
+                    .child({
+                        let frac = (view_w / content_w).clamp(0.12, 1.0);
+                        let pos = if max_scroll > 0.0 {
+                            (s.preset_details_chain_scroll_x / max_scroll).clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        };
+                        row()
+                            .w_full()
+                            .h_full()
+                            .child(el().grow(pos * (1.0 - frac)).h_full())
+                            .child(
+                                el().grow(frac)
+                                    .h_full()
+                                    .radius(2.0)
+                                    .fill(set_alpha(theme.accent(), 0.7)),
+                            )
+                            .child(el().grow((1.0 - pos) * (1.0 - frac)).h_full())
+                    }),
+            )
+            .child(arrow_btn(
+                format!("{scroll_key}/scroll-r"),
+                "ui-chevron-right",
+                220.0,
+                scroll_k_r,
+            )),
+    )
 }
 
 fn build_readonly_item(

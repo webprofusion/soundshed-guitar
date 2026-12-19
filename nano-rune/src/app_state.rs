@@ -537,6 +537,11 @@ pub struct AppState {
 
     // Drag-to-reorder state on signal chain & scenes
     pub dragging_node_id: Option<String>,
+    pub chain_drag_start: Option<[f32; 2]>,
+    pub chain_drag_bypass_armed: bool,
+    pub preset_details_chain_scroll_x: f32,
+    pub preset_details_chain_drag_origin: Option<(f32, f32)>,
+    pub preset_details_chain_view_w: f32,
     pub drag_hover_target: Option<String>,
     pub scene_drag_hover: Option<(usize, bool)>,
 
@@ -1038,6 +1043,11 @@ impl AppState {
             last_view_saved: None,
             page_shown: Default::default(),
             dragging_node_id: None,
+            chain_drag_start: None,
+            chain_drag_bypass_armed: false,
+            preset_details_chain_scroll_x: 0.0,
+            preset_details_chain_drag_origin: None,
+            preset_details_chain_view_w: 0.0,
             drag_hover_target: None,
             scene_drag_hover: None,
             eq_plot_width: 0.0,
@@ -2247,6 +2257,8 @@ impl AppState {
     pub fn open_community_item_detail(&mut self, item: crate::model_ext::CommunityItem) {
         let iid = item.id.clone();
         self.community_detail_scene_idx = 0;
+        self.preset_details_chain_scroll_x = 0.0;
+        self.preset_details_chain_drag_origin = None;
         self.client.ext.community_item_detail = Some(item);
         self.client.ext.community_item_detail_data = crate::model_ext::CommunityItemDetailData {
             item_id: iid.clone(),
@@ -3036,6 +3048,43 @@ impl AppState {
 
         if let Some(url) = self.client.ext.pending_open_url.take() {
             self.proto.open_url(&url);
+        }
+
+        if let Some(picked_path) = self.client.ext.t3k_audio_picked_path.take() {
+            self.t3k_audio_file_path = TextEdit::new(&picked_path);
+            self.client.ext.t3k_audio_error.clear();
+            self.client.ext.t3k_audio_seed_model = None;
+
+            if let Some(dur) = probe_wav_duration_secs(&picked_path) {
+                self.t3k_audio_start_sec = 0.0;
+                self.t3k_audio_end_sec = dur.clamp(2.0, 15.0);
+            }
+
+            should_repaint = true;
+        }
+
+        if self.client.ext.t3k_fav_needs_refresh {
+            self.client.ext.t3k_fav_needs_refresh = false;
+            self.proto.send("refreshTone3000OAuth", serde_json::json!({}));
+        }
+
+        if self.client.ext.t3k_fav_retry_after_refresh
+            && !self.client.ext.t3k_auth_expired
+            && self.client.ext.t3k_oauth.status == "connected"
+            && !self
+                .client
+                .ext
+                .setting_str(crate::app_config::TONE3000_OAUTH_ACCESS_TOKEN, "")
+                .is_empty()
+        {
+            self.client.ext.t3k_fav_retry_after_refresh = false;
+            self.client
+                .ext
+                .t3k_query_cache
+                .retain(|k, _| !k.starts_with("t3k:favorites:"));
+            self.proto
+                .fetch_tone3000_with_creator(&mut self.client, "favorites", "", "popular", "all", "");
+            should_repaint = true;
         }
 
         if let Some(arrived_tid) = self.client.ext.t3k_models_arrived_for.take() {
@@ -4430,6 +4479,41 @@ impl SavedRuneView {
             jam_practice_tab: tab("jamPracticeTab", 3),
             settings_tab: tab("settingsTab", 5),
         })
+    }
+}
+
+/// Fast header-only WAV duration probe so picking an audio file for Tone3000 Tone2Vec
+/// auto-clamps the snippet end to the file's real length.
+fn probe_wav_duration_secs(path: &str) -> Option<f64> {
+    let raw = std::fs::read(path).ok()?;
+
+    if raw.len() < 44 || &raw[0..4] != b"RIFF" || &raw[8..12] != b"WAVE" {
+        return None;
+    }
+
+    let mut pos = 12usize;
+    let mut byte_rate = 0u32;
+    let mut data_size = 0u32;
+
+    while pos + 8 <= raw.len() {
+        let id = &raw[pos..pos + 4];
+        let size = u32::from_le_bytes([raw[pos + 4], raw[pos + 5], raw[pos + 6], raw[pos + 7]]);
+        pos += 8;
+        let end = pos.saturating_add(size as usize).min(raw.len());
+
+        if id == b"fmt " && end >= pos + 12 {
+            byte_rate = u32::from_le_bytes([raw[pos + 8], raw[pos + 9], raw[pos + 10], raw[pos + 11]]);
+        } else if id == b"data" {
+            data_size = size;
+        }
+
+        pos = end + ((size as usize) & 1);
+    }
+
+    if byte_rate > 0 && data_size > 0 {
+        Some(f64::from(data_size) / f64::from(byte_rate))
+    } else {
+        None
     }
 }
 

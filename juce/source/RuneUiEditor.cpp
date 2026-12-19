@@ -791,16 +791,18 @@ struct RuneUiEditor::Impl
             const float y = static_cast<float>(GET_Y_LPARAM(lParam));
             const uint8_t btn = msg == WM_LBUTTONUP ? 0 : (msg == WM_RBUTTONUP ? 1 : 2);
 
-            if (self->api.pointerButton)
-            {
-                self->api.pointerButton(self->runeInst, x, y, btn, 0);
-            }
-
+            // Release OS mouse capture BEFORE dispatching button-up handlers so modal dialogs or
+            // slow callbacks never hold desktop-wide mouse capture.
             if (GetCapture() == hwnd && (wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)) == 0)
             {
                 self->releasingCapture = true;
                 ReleaseCapture();
                 self->releasingCapture = false;
+            }
+
+            if (self->api.pointerButton)
+            {
+                self->api.pointerButton(self->runeInst, x, y, btn, 0);
             }
 
             if (self->owner)

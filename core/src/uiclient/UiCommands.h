@@ -302,6 +302,8 @@ class UiCommands
     void PlayScaleGuideChord(const nlohmann::json& request, const std::vector<int>& frets, double volume = 1.0);
     /// One note, as a click on the neck.
     void PlayScaleGuideNote(int midi, double volume = 1.0);
+    /// Adjusts the live playback level (0 to 1) while Scale Guide audio is playing.
+    void SetScaleGuideVolume(double volume);
     void StopScaleGuide();
     void PreviewDemoClip(const std::string& clipId, bool repeat);
     void PreviewRiff(const std::string& takeId);

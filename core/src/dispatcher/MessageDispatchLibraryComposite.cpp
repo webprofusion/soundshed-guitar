@@ -186,6 +186,12 @@ bool MessageDispatcher::DispatchLibraryAndComposite(PluginController& c, const n
         return true;
     }
 
+    if (type == "browseTone3000AudioFile")
+    {
+        c.HandleBrowseTone3000AudioFileRequest(msg);
+        return true;
+    }
+
     if (type == "exportLibraryArchive")
     {
         c.HandleExportLibraryArchiveRequest(msg);

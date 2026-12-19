@@ -36,25 +36,14 @@ nlohmann::json RequestedView(const nlohmann::json& payload, int position = -1)
     return music::BuildScaleGuideView(music::ParseScaleGuideRequest(request));
 }
 
-/// The notes rendered at the level the payload's `volume` asks for, 0 to 1, full without one. The
-/// slider is squared, so its middle is a quarter of the level (-12 dB), as a volume control feels.
-std::vector<float> Rendered(const std::vector<music::PlayedNote>& notes, double rate, const nlohmann::json& payload)
+/// Gain from payload's `volume` (0 to 1, full without one). Squared so its middle is a quarter
+/// of the level (-12 dB), as a volume control feels.
+float VolumeGain(const nlohmann::json& payload)
 {
-    auto samples = music::RenderPluckedNotes(notes, rate);
     const auto asked = payload.find("volume");
     const double volume =
         asked != payload.end() && asked->is_number() ? std::clamp(asked->get<double>(), 0.0, 1.0) : 1.0;
-    const auto gain = static_cast<float>(volume * volume);
-
-    if (gain < 1.0f)
-    {
-        for (auto& sample : samples)
-        {
-            sample *= gain;
-        }
-    }
-
-    return samples;
+    return static_cast<float>(volume * volume);
 }
 
 /// Sounds the notes, and tells the UI when each one falls so it can follow along. `onBar` waits for
@@ -68,7 +57,7 @@ void PlayNotes(const std::vector<music::PlayedNote>& notes, const ScaleGuideAudi
     }
 
     const double rate = RenderRate(audio);
-    const double delaySec = audio.play(Rendered(notes, rate, payload), rate, true, onBar);
+    const double delaySec = audio.play(music::RenderPluckedNotes(notes, rate), rate, true, onBar, VolumeGain(payload));
 
     nlohmann::json timed = nlohmann::json::array();
 
@@ -132,7 +121,18 @@ void RegisterScaleGuideMessages(MessageHandlerRegistry& registry, std::function<
             {
                 const int midi = std::clamp(payload.value("midi", 60), 0, 127);
                 const double rate = RenderRate(audio);
-                audio.play(Rendered({music::SingleNote(midi)}, rate, payload), rate, false, false);
+                audio.play(music::RenderPluckedNotes({music::SingleNote(midi)}, rate), rate, false, false,
+                           VolumeGain(payload));
+                return;
+            }
+
+            if (action == "setVolume")
+            {
+                if (audio.setGain)
+                {
+                    audio.setGain(VolumeGain(payload));
+                }
+
                 return;
             }
 

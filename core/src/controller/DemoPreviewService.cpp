@@ -141,14 +141,52 @@ void DemoPreviewService::MixIntoInput(float** inputs, int numSamples)
     // level alone. The branch is hoisted out of the per-sample loop.
     float* const left = inputs[0];
     float* const right = inputs[1];
+    const float targetGain = mTargetGain.load(std::memory_order_relaxed);
+    // ~5ms ramp (or immediate when already settled) so live volume drags never click.
+    const float gainStep = (buf->sampleRate > 0.0) ? static_cast<float>(1.0 / (0.005 * buf->sampleRate)) : 0.005f;
+    float& currentGain = mCurrentGain;
 
-    const auto mixRun = [left, right](int at, const float* l, const float* r, size_t count) {
+    const auto mixRun = [left, right, targetGain, gainStep, &currentGain](int at, const float* l, const float* r,
+                                                                          size_t count) {
+        const bool settled = std::abs(currentGain - targetGain) < 1e-6f;
+
+        if (settled)
+        {
+            const float g = targetGain;
+
+            if (g <= 0.0f)
+            {
+                return;
+            }
+
+            if (right)
+            {
+                for (size_t n = 0; n < count; ++n)
+                {
+                    left[at + static_cast<int>(n)] += l[n] * g;
+                    right[at + static_cast<int>(n)] += r[n] * g;
+                }
+
+                return;
+            }
+
+            for (size_t n = 0; n < count; ++n)
+            {
+                left[at + static_cast<int>(n)] += 0.5f * (l[n] + r[n]) * g;
+            }
+
+            return;
+        }
+
         if (right)
         {
             for (size_t n = 0; n < count; ++n)
             {
-                left[at + static_cast<int>(n)] += l[n];
-                right[at + static_cast<int>(n)] += r[n];
+                const float diff = targetGain - currentGain;
+                currentGain =
+                    std::abs(diff) <= gainStep ? targetGain : currentGain + (diff > 0.0f ? gainStep : -gainStep);
+                left[at + static_cast<int>(n)] += l[n] * currentGain;
+                right[at + static_cast<int>(n)] += r[n] * currentGain;
             }
 
             return;
@@ -156,7 +194,9 @@ void DemoPreviewService::MixIntoInput(float** inputs, int numSamples)
 
         for (size_t n = 0; n < count; ++n)
         {
-            left[at + static_cast<int>(n)] += 0.5f * (l[n] + r[n]);
+            const float diff = targetGain - currentGain;
+            currentGain = std::abs(diff) <= gainStep ? targetGain : currentGain + (diff > 0.0f ? gainStep : -gainStep);
+            left[at + static_cast<int>(n)] += 0.5f * (l[n] + r[n]) * currentGain;
         }
     };
 
@@ -399,6 +439,8 @@ void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& de
         // it smeared the end of the loop over its start and then played that start again.
         mCarryPos = region ? region->carryL.size() : 0;
         mStartDelay = 0;
+        mTargetGain.store(1.0f, std::memory_order_relaxed);
+        mCurrentGain = 1.0f;
         std::atomic_store_explicit(&mPreviewRegion, region, std::memory_order_release);
         std::atomic_store_explicit(&mDemoAudioBuffer, buffer, std::memory_order_release);
         mPresetMixer.SetStereoDemoOverride(buffer->channels >= 2);
@@ -414,12 +456,14 @@ void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& de
 
 double DemoPreviewService::StartPreviewFromSamples(std::vector<float> samples, double sampleRate, const std::string& id,
                                                    const std::string& title, bool announce,
-                                                   const TransportClock* barClock)
+                                                   const TransportClock* barClock, float gain)
 {
     if (samples.empty() || sampleRate <= 0.0)
     {
         return 0.0;
     }
+
+    const float clampedGain = std::clamp(gain, 0.0f, 2.0f);
 
     const bool waits = barClock != nullptr && barClock->running.load(std::memory_order_relaxed) &&
                        barClock->samplesPerBar.load(std::memory_order_relaxed) > 0.0;
@@ -465,6 +509,8 @@ double DemoPreviewService::StartPreviewFromSamples(std::vector<float> samples, d
         }
 
         mStartDelay = delay;
+        mTargetGain.store(clampedGain, std::memory_order_relaxed);
+        mCurrentGain = clampedGain;
         mDemoAudioCursor.store(0, std::memory_order_release);
         mCarryPos = 0;
         std::atomic_store_explicit(&mPreviewRegion, std::shared_ptr<const PreviewRegion>{}, std::memory_order_release);
@@ -493,6 +539,11 @@ double DemoPreviewService::StartPreviewFromSamples(std::vector<float> samples, d
     }
 
     return static_cast<double>(delay) / sampleRate;
+}
+
+void DemoPreviewService::SetPlaybackGain(float gain)
+{
+    mTargetGain.store(std::clamp(gain, 0.0f, 2.0f), std::memory_order_relaxed);
 }
 
 void DemoPreviewService::StopPreview()
