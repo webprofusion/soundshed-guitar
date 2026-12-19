@@ -200,18 +200,39 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
 
     // Floating circular '+' button at bottom-right of chain stage: opens Add FX / Add Scene menu
     let in_comp_fab = in_composite_edit;
-    let fab = record_anchor(
-        el().key("chain/fab-add")
-            .role("button")
-            .focusable(true)
-            .size(34.0, 34.0)
-            .radius(17.0)
-            .center()
+    let mut fab_el = el()
+        .key("chain/fab-add")
+        .role("button")
+        .focusable(true)
+        .size(34.0, 34.0)
+        .radius(17.0)
+        .center();
+    let fab_ink = if theme.skin.keys.tool.drawn {
+        let ks = &theme.skin.keys.tool;
+        fab_el = apply_control_box(fab_el, &ks.box_, Some(17.0));
+
+        for layer in backdrop_layers(&theme.skin.backdrops.key_tool, 17.0, |rel| s.assets.image(rel)) {
+            fab_el = fab_el.child(layer);
+        }
+
+        fab_el = fab_el.hover_brightness(1.08);
+
+        if crate::theme::visible(ks.ink) {
+            argb(ks.ink)
+        } else {
+            theme.text()
+        }
+    } else {
+        fab_el = fab_el
             .fill(theme.elevated())
             .border(1.0, theme.border_medium())
             .shadow(3.0, 10.0, argb(0x55000000))
             .hover_fill(theme.accent())
-            .hover_border(theme.accent())
+            .hover_border(theme.accent());
+        theme.text()
+    };
+    let fab = record_anchor(
+        fab_el
             .cursor(Cursor::Pointer)
             .help(tr("effects.addEffectOrScene"))
             .on_press(move |s: &mut AppState| {
@@ -255,7 +276,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
                     }),
                 });
             })
-            .child(icon_el(&s.assets, "ui-plus", 16.0, theme.text())),
+            .child(icon_el(&s.assets, "ui-plus", 16.0, fab_ink)),
         "chain/fab-add",
     );
 
@@ -539,11 +560,7 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
         .size(24.0, 24.0)
         .radius(5.0)
         .center()
-        .fill(if s.chain_wrap {
-            theme.accent_tint()
-        } else {
-            Color::TRANSPARENT
-        })
+        .fill(Color::TRANSPARENT)
         .hover_fill(set_alpha(theme.text(), 0.08))
         .cursor(Cursor::Pointer)
         .help(if s.chain_wrap {
@@ -557,7 +574,7 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
             "ui-wrap",
             14.0,
             if s.chain_wrap {
-                theme.accent()
+                theme.text_secondary()
             } else {
                 theme.text_muted()
             },
@@ -940,13 +957,14 @@ pub(super) fn build_readonly_node_card(
     }
 
     if !arch_badge.is_empty() {
+        let badge_col = if arch_badge == "A2" { theme.success() } else { accent };
         card = card.child(
             el().px(4.0)
                 .py(1.0)
                 .radius(3.0)
-                .fill(set_alpha(accent, 0.22))
-                .border(1.0, set_alpha(accent, 0.45))
-                .child(text(arch_badge).font(theme.ui_font(7.5, 700.0)).color(accent)),
+                .fill(set_alpha(badge_col, 0.22))
+                .border(1.0, set_alpha(badge_col, 0.45))
+                .child(text(arch_badge).font(theme.ui_font(7.5, 700.0)).color(badge_col)),
         );
     }
 
@@ -1180,17 +1198,18 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
         if !is_boundary {
             let ctx_nid = node_id.to_string();
             let bp_nid = node_id.to_string();
-            tile = tile.on_secondary_press(move |s: &mut AppState, pt, _tx| {
-                s.close_all_popovers();
-                s.context_menu = Some(ContextMenuState {
-                    node_id: ctx_nid.clone(),
-                    x: pt.x,
-                    y: pt.y,
-                });
-            });
-
-            if selected {
-                tile = tile.child(
+            let pwr_rest_op = if !enabled { 0.85 } else { 0.0 };
+            tile = tile
+                .hover_group()
+                .on_secondary_press(move |s: &mut AppState, pt, _tx| {
+                    s.close_all_popovers();
+                    s.context_menu = Some(ContextMenuState {
+                        node_id: ctx_nid.clone(),
+                        x: pt.x,
+                        y: pt.y,
+                    });
+                })
+                .child(
                     el().key(format!("node-tile/{node_id}/pwr"))
                         .size(14.0, 14.0)
                         .radius(7.0)
@@ -1202,6 +1221,7 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
                             set_alpha(theme.error(), 0.34)
                         })
                         .border(1.0, if enabled { theme.success() } else { theme.error() })
+                        .group_opacity(pwr_rest_op, 1.0)
                         .cursor(Cursor::Pointer)
                         .help(if enabled {
                             tr("effects.bypassEffectSpace")
@@ -1219,25 +1239,25 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
                         )),
                 );
 
-                if !is_protected {
-                    let rm_nid = node_id.to_string();
-                    tile = tile.child(
-                        el().key(format!("node-tile/{node_id}/rm"))
-                            .size(14.0, 14.0)
-                            .radius(7.0)
-                            .center()
-                            .absolute(1.0, 1.0)
-                            .fill(set_alpha(theme.bg(), 0.85))
-                            .border(1.0, theme.border())
-                            .hover_fill(theme.error())
-                            .cursor(Cursor::Pointer)
-                            .help(tr("effects.removeEffectDelete"))
-                            .on_press(move |s: &mut AppState| {
-                                s.proto.remove_node(&mut s.client, &rm_nid);
-                            })
-                            .child(icon_el(&s.assets, "ui-close", 7.0, theme.text())),
-                    );
-                }
+            if !is_protected {
+                let rm_nid = node_id.to_string();
+                tile = tile.child(
+                    el().key(format!("node-tile/{node_id}/rm"))
+                        .size(14.0, 14.0)
+                        .radius(7.0)
+                        .center()
+                        .absolute(1.0, 1.0)
+                        .fill(set_alpha(theme.bg(), 0.85))
+                        .border(1.0, theme.border())
+                        .hover_fill(theme.error())
+                        .group_opacity(0.0, 1.0)
+                        .cursor(Cursor::Pointer)
+                        .help(tr("effects.removeEffectDelete"))
+                        .on_press(move |s: &mut AppState| {
+                            s.proto.remove_node(&mut s.client, &rm_nid);
+                        })
+                        .child(icon_el(&s.assets, "ui-close", 7.0, theme.text())),
+                );
             }
         }
 
@@ -1414,13 +1434,14 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
 
     // NAM architecture badge
     if !arch_badge.is_empty() {
+        let badge_col = if arch_badge == "A2" { theme.success() } else { accent };
         card = card.child(
             el().px(4.0)
                 .py(1.0)
                 .radius(3.0)
-                .fill(set_alpha(accent, 0.22))
-                .border(1.0, set_alpha(accent, 0.45))
-                .child(text(arch_badge).font(theme.ui_font(7.5, 700.0)).color(accent)),
+                .fill(set_alpha(badge_col, 0.22))
+                .border(1.0, set_alpha(badge_col, 0.45))
+                .child(text(arch_badge).font(theme.ui_font(7.5, 700.0)).color(badge_col)),
         );
     }
 
@@ -1465,10 +1486,10 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
         );
     }
 
-    // Hover / selected corner controls for non-boundary cards (top-left × remove/collapse, top-right power bypass)
+    // Hover corner controls for non-boundary cards (top-left × remove/collapse, top-right power bypass)
     if !is_boundary {
-        let rest_op = if selected || !enabled { 0.95 } else { 0.0 };
-        let rm_rest_op = if selected { 0.9 } else { 0.0 };
+        let rest_op = if !enabled { 0.85 } else { 0.0 };
+        let rm_rest_op = 0.0;
         let node_opt = s.client.active_preset.as_ref().and_then(|p| p.graph.find_node(node_id));
         let node_is_splitter = node_opt.is_some_and(|n| is_splitter_type(&n.node_type));
         let node_is_mixer = node_opt.is_some_and(|n| is_mixer_type(&n.node_type));
@@ -2214,6 +2235,25 @@ fn filter_fx_picker_entries(s: &AppState, entries: &[FxPickerEntry]) -> Vec<usiz
 }
 
 fn apply_fx_picker_entry(s: &mut AppState, target: &PickerTarget, entry: &FxPickerEntry) {
+    // Replacing a node with its own effect type is a no-op (WebView parity: do not reset params).
+    if let (PickerTarget::ReplaceNode(nid), FxPickerKind::Catalog { effect_type }) = (target, &entry.kind) {
+        if s.client
+            .active_preset
+            .as_ref()
+            .and_then(|p| p.graph.find_node(nid))
+            .is_some_and(|n| n.node_type == *effect_type)
+        {
+            return;
+        }
+    }
+
+    // Snapshot existing node IDs so the newly inserted node is auto-selected once the engine replies.
+    if matches!(target, PickerTarget::AppendEnd | PickerTarget::InsertOnEdge(_)) {
+        if let Some(p) = &s.client.active_preset {
+            s.pending_select_new_node = Some(p.graph.nodes.iter().map(|n| n.id.clone()).collect());
+        }
+    }
+
     s.proto.record_fx_recent(&mut s.client, &entry.item_key);
 
     match &entry.kind {
@@ -3160,7 +3200,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             .find(|(id, _)| id == &cur_id)
                         {
                             let name = cname.clone();
-                            s.proto.save_composite_preset(&name, "");
+                            s.proto.save_composite_preset_with_id(&name, "", &cur_id);
                             return;
                         }
                     }

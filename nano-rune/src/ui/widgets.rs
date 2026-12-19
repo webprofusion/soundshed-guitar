@@ -391,11 +391,12 @@ fn build_knob_shape(theme: &Theme, size: f32, norm: f32, accent_override: Option
     let cy = size * 0.5;
     let mut shape = Shape::new().view_box(size, size);
 
-    // 1. Value ring (when inset > 0 — Studio 1973 uses inset = -1 with full-bleed knob image)
+    // 1. Value ring (when inset >= 0, or Studio 2003 whose milled outer channel carries the orange value arc)
     let start_deg = 135.0_f32; // 7:30 in screen coords (0° = 3 o'clock, y-down)
     let sweep_deg = 270.0_f32;
+    let draw_ring = ks.inset >= 0.0 || theme.id() == "studio-2003";
 
-    if ks.inset >= 0.0 {
+    if draw_ring {
         let ring_r = (size * 0.5 - 1.5 * scale).max(4.0);
         let stroke_w = (2.4 * scale).max(1.5);
         let track_path = arc_path(cx, cy, ring_r, start_deg, start_deg + sweep_deg, 36);
@@ -429,7 +430,13 @@ fn build_knob_shape(theme: &Theme, size: f32, norm: f32, accent_override: Option
     let ptr = &ks.pointer;
     let angle_deg = -135.0 + norm.clamp(0.0, 1.0) * 270.0; // 0° = 12 o'clock
     let rad = angle_deg * PI / 180.0;
-    let face_inset = ks.inset.max(0.0) * scale;
+    let face_inset = if ks.inset >= 0.0 {
+        ks.inset * scale
+    } else if theme.id() == "studio-2003" {
+        5.0 * scale
+    } else {
+        0.0
+    };
     let face_r = (size * 0.5 - face_inset).max(4.0);
     let r_outer = (face_r - ptr.top * scale * 0.5).max(3.0);
     let r_inner = (r_outer - ptr.height * scale).max(1.5);
@@ -864,7 +871,13 @@ fn rotary_knob_dial(
 ) -> El {
     let ks = &theme.skin.knob;
     let scale = size / ks.size.max(1.0);
-    let face_inset = ks.inset.max(0.0) * scale;
+    let face_inset = if ks.inset >= 0.0 {
+        ks.inset * scale
+    } else if theme.id() == "studio-2003" {
+        5.0 * scale
+    } else {
+        0.0
+    };
     let face_size = (size - 2.0 * face_inset).max(10.0);
 
     let dial = el()
@@ -1263,12 +1276,21 @@ pub fn level_meter(
 
     // Standard vertical 8-segment non-linear dBFS LED ladder + 2-second peak-hold tick (vuMeter.ts):
     // 14 px wide, 8 x 5 px segments with 2 px gap (54 px tall), no outer box.
-    let w = 14.0;
-    let h = height;
+    let is_studio_2003 = theme.id() == "studio-2003";
+    let w = if is_studio_2003 { 12.0 } else { 14.0 };
+    let h = if is_studio_2003 {
+        (height - 6.0).max(20.0)
+    } else {
+        height
+    };
     let green = theme.success();
     let yellow = theme.warning();
     let red = theme.error();
-    let off = set_alpha(theme.text(), 0.14);
+    let off = if is_studio_2003 {
+        argb(0xFF34383F)
+    } else {
+        set_alpha(theme.text(), 0.14)
+    };
     let hold_col = set_alpha(Color::WHITE, 0.85);
     let ladder = s.live_levels.shape(key, levels, move |t, sh| {
         const THRESHOLDS: [f64; 8] = [-48.0, -36.0, -24.0, -18.0, -12.0, -9.0, -6.0, -3.0];
@@ -1315,7 +1337,17 @@ pub fn level_meter(
         sh
     });
 
-    el().key(key).size(w, h).child(canvas_live(&ladder).size(w, h))
+    if is_studio_2003 {
+        el().key(key)
+            .size(w + 6.0, height)
+            .center()
+            .radius(3.0)
+            .fill(argb(0xFF1D1F23))
+            .border(1.0, argb(0xFF5A5954))
+            .child(canvas_live(&ladder).size(w, h))
+    } else {
+        el().key(key).size(w, h).child(canvas_live(&ladder).size(w, h))
+    }
 }
 
 // ── Dropdown (the WebView's `<select>`) and segmented control ─────────────────────

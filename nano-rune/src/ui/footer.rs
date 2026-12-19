@@ -921,6 +921,33 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             row()
                 .w_full()
+                .center_y()
+                .gap(6.0)
+                .child(
+                    text("30")
+                        .font(theme.ui_font(9.0, 500.0))
+                        .color(theme.modal_text_muted()),
+                )
+                .child(crate::ui::widgets::h_slider(
+                    "bpm/slider",
+                    theme,
+                    (s.fit_w(240.0) - 68.0).max(80.0),
+                    ((bpm - 30.0) / 270.0).clamp(0.0, 1.0) as f32,
+                    (120.0 - 30.0) / 270.0,
+                    |s, n| {
+                        let b = (30.0 + (n as f64) * 270.0).round().clamp(30.0, 300.0);
+                        s.proto.set_metronome_bpm(&mut s.client, b);
+                    },
+                ))
+                .child(
+                    text("300")
+                        .font(theme.ui_font(9.0, 500.0))
+                        .color(theme.modal_text_muted()),
+                ),
+        )
+        .child(
+            row()
+                .w_full()
                 .justify_between()
                 .gap(4.0)
                 .child(skinned_button(
@@ -1058,10 +1085,10 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
         s,
         "anchor/bpm",
         240.0,
-        128.0,
+        156.0,
         true,
         (s.viewport[0] - 360.0).max(16.0),
-        (s.viewport[1] - 156.0).max(40.0),
+        (s.viewport[1] - 184.0).max(40.0),
     );
     el().key("bpm-pop/backdrop")
         .absolute(0.0, 0.0)
@@ -1859,7 +1886,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .unwrap_or(usize::MAX)
         });
     } else {
-        filtered.sort_by_cached_key(|p| p.name.to_lowercase());
+        filtered.sort_by(|a, b| compare_names(&a.name, &b.name));
     }
 
     let chip = |label: &'static str, f: PresetFilter| {
@@ -1895,6 +1922,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         let id_click = id.clone();
         row()
             .key(format!("pc/fld/{id}"))
+            .hover_group()
             .w_full()
             .h(25.0)
             .pl(8.0 + (depth as f32) * 12.0)
@@ -1987,8 +2015,9 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
     fn append_folder_tree_rows(
         folders: &[crate::model_ext::PresetFolder],
         visible_ids: &std::collections::HashSet<&str>,
+        factory_ids: &std::collections::HashSet<&str>,
         depth: usize,
-        out: &mut Vec<(String, String, usize, usize)>,
+        out: &mut Vec<(String, String, usize, usize, bool)>,
     ) {
         let mut sorted: Vec<&crate::model_ext::PresetFolder> = folders.iter().collect();
         sorted.sort_by(|a, b| compare_names(&a.name, &b.name));
@@ -1997,18 +2026,27 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             let mut ids = std::collections::HashSet::new();
             f.collect_all_preset_ids(&mut ids);
             let cnt = ids.iter().filter(|id| visible_ids.contains(id.as_str())).count();
-            out.push((f.id.clone(), f.name.clone(), cnt, depth));
-            append_folder_tree_rows(&f.children, visible_ids, depth + 1, out);
+            let all_factory = !ids.is_empty() && ids.iter().all(|id| factory_ids.contains(id.as_str()));
+            let is_factory_fld = f.id.starts_with("factory") || f.id.starts_with("__") || all_factory;
+            out.push((f.id.clone(), f.name.clone(), cnt, depth, is_factory_fld));
+            append_folder_tree_rows(&f.children, visible_ids, factory_ids, depth + 1, out);
         }
     }
 
     if !s.client.ext.preset_folders.is_empty() {
         folder_tree = folder_tree.child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()));
+        let factory_ids: std::collections::HashSet<&str> = s
+            .client
+            .preset_list
+            .iter()
+            .filter(|p| p.source == "factory")
+            .map(|p| p.id.as_str())
+            .collect();
         let mut flat = Vec::new();
-        append_folder_tree_rows(&s.client.ext.preset_folders, &visible_ids, 0, &mut flat);
+        append_folder_tree_rows(&s.client.ext.preset_folders, &visible_ids, &factory_ids, 0, &mut flat);
 
-        for (fid, fname, fcount, fdepth) in flat {
-            let is_user_fld = !fid.starts_with("factory::") && !fid.starts_with("__");
+        for (fid, fname, fcount, fdepth, is_factory_fld) in flat {
+            let is_user_fld = !is_factory_fld;
             let mut r = make_folder_row(fid.clone(), fname.clone(), fcount, fdepth);
 
             if is_user_fld {
@@ -2023,6 +2061,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                             .center()
                             .radius(4.0)
                             .hover_fill(set_alpha(theme.modal_text(), 0.12))
+                            .group_opacity(0.0, 1.0)
                             .cursor(Cursor::Pointer)
                             .help(tr("common.renameFolder"))
                             .on_press(move |s: &mut AppState| {
@@ -2043,6 +2082,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                             .center()
                             .radius(4.0)
                             .hover_fill(set_alpha(theme.error(), 0.18))
+                            .group_opacity(0.0, 1.0)
                             .cursor(Cursor::Pointer)
                             .help(tr("common.deleteFolder"))
                             .on_press(move |s: &mut AppState| {

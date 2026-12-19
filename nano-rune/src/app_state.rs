@@ -323,6 +323,9 @@ pub struct AppState {
     pub page: Page,
     pub viewport: [f32; 2],
     pub selected_node_id: String,
+    /// Snapshot of node IDs taken right before adding a node from the FX Library;
+    /// once the engine replies with the updated graph, the new node is auto-selected.
+    pub pending_select_new_node: Option<std::collections::HashSet<String>>,
     pub effect_tab_advanced: bool,
     pub controls_collapsed: bool,
     pub chain_collapsed: bool,
@@ -860,6 +863,7 @@ impl AppState {
             page: Page::Chain,
             viewport: [1280.0, 820.0],
             selected_node_id,
+            pending_select_new_node: None,
             effect_tab_advanced: false,
             controls_collapsed: false,
             chain_collapsed: false,
@@ -3585,6 +3589,27 @@ impl AppState {
         self.sync_local_index_query_if_needed();
 
         if drain.state_changed || drain.telemetry_changed || drain.levels_changed {
+            if drain.state_changed {
+                if let Some(prev_ids) = &self.pending_select_new_node {
+                    let added_id = self.client.active_preset.as_ref().and_then(|p| {
+                        p.graph
+                            .nodes
+                            .iter()
+                            .find(|n| {
+                                n.id != crate::model::INPUT_NODE_ID
+                                    && n.id != crate::model::OUTPUT_NODE_ID
+                                    && !prev_ids.contains(&n.id)
+                            })
+                            .map(|n| n.id.clone())
+                    });
+
+                    if let Some(new_id) = added_id {
+                        self.pending_select_new_node = None;
+                        self.select_node(new_id);
+                    }
+                }
+            }
+
             self.ensure_valid_selection();
             self.request_response_if_needed();
             // Auto-apply Gate Learn threshold when engine reports "done" (guarded against preset switch)

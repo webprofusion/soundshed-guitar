@@ -6121,10 +6121,17 @@ impl ProtocolClient {
     }
 
     pub fn save_composite_preset(&self, name: &str, description: &str) {
-        self.send(
-            "saveCompositePreset",
-            json!({ "name": name, "description": description }),
-        );
+        self.save_composite_preset_with_id(name, description, "");
+    }
+
+    pub fn save_composite_preset_with_id(&self, name: &str, description: &str, id: &str) {
+        let mut payload = json!({ "name": name, "description": description });
+
+        if !id.is_empty() {
+            payload["id"] = json!(id);
+        }
+
+        self.send("saveCompositePreset", payload);
     }
 
     pub fn save_composite_preset_with_tags(&self, name: &str, description: &str, tags: &[String]) {
