@@ -138,7 +138,9 @@ fn button_face(
         ButtonLook::Unsaved => theme.preset_unsaved_ink(),
         ButtonLook::Danger => theme.error(),
         ButtonLook::Primary | ButtonLook::Accent => {
-            if let Some((ks, _)) = skin_key {
+            if disabled {
+                set_alpha(theme.text(), 0.58)
+            } else if let Some((ks, _)) = skin_key {
                 if ks.drawn && visible(ks.ink) {
                     argb(ks.ink)
                 } else {
@@ -251,12 +253,19 @@ fn button_face(
                 btn = btn.radius(6.0).fill(theme.accent_tint()).border(1.0, theme.accent());
             }
             ButtonLook::Accent | ButtonLook::Primary => {
-                btn = btn
-                    .radius(6.0)
-                    .fill(theme.accent_fill())
-                    .gradient(theme.accent(), theme.accent_dark())
-                    .border(1.0, theme.accent_dark())
-                    .hover_brightness(1.08);
+                if disabled {
+                    btn = btn
+                        .radius(6.0)
+                        .fill(set_alpha(theme.accent(), 0.24))
+                        .border(1.0, set_alpha(theme.accent(), 0.35));
+                } else {
+                    btn = btn
+                        .radius(6.0)
+                        .fill(theme.accent_fill())
+                        .gradient(theme.accent(), theme.accent_dark())
+                        .border(1.0, theme.accent_dark())
+                        .hover_brightness(1.08);
+                }
             }
             ButtonLook::Unsaved => {
                 btn = btn
@@ -287,7 +296,12 @@ fn button_face(
     }
 
     if disabled {
-        btn.opacity(0.38).disabled(true).focusable(false)
+        let alpha = if matches!(look, ButtonLook::Primary | ButtonLook::Accent) && skin.is_none() {
+            0.88
+        } else {
+            0.46
+        };
+        btn.opacity(alpha).disabled(true).focusable(false)
     } else {
         btn.focusable(true).cursor(Cursor::Pointer)
     }

@@ -621,7 +621,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
         nav_tabs = nav_tabs.child(tab(tr("app.jamCaps"), s.page == Page::Jam, Page::Jam));
     }
 
-    let mut right_actions = row().w(180.0).justify_end().center_y().gap(6.0);
+    let mut right_actions = row().min_w(180.0).justify_end().center_y().gap(6.0);
 
     if !s.client.ext.app_info.update_available_version.is_empty() {
         let ver = s.client.ext.app_info.update_available_version.clone();
@@ -630,11 +630,11 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
             theme,
             &s.assets,
             ButtonLook::Primary,
-            None,
-            Some(&format!("v{ver}")),
+            Some("ui-download"),
+            Some(&format!("Update {ver}")),
             None,
             24.0,
-            10.0,
+            10.5,
             false,
             |s| {
                 s.close_all_popovers();

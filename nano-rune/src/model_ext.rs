@@ -1674,6 +1674,8 @@ pub struct InputLevellingState {
     pub captured_peak_dbfs: f64,
     pub recommended_trim_db: f64,
     pub clipped: bool,
+    /// Set by `inputLevellingSaved` (`ok: true`) so `poll_engine` closes the training modal only on confirmed save.
+    pub save_succeeded: bool,
 }
 
 impl Default for InputLevellingState {
@@ -1687,6 +1689,7 @@ impl Default for InputLevellingState {
             captured_peak_dbfs: -120.0,
             recommended_trim_db: 0.0,
             clipped: false,
+            save_succeeded: false,
         }
     }
 }

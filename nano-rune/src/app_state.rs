@@ -3404,6 +3404,26 @@ impl AppState {
             }
         }
 
+        // Pre-fill the Riff Library path input from the engine's current storage path when empty & unfocused.
+        if !self.riff_library_path_edit.focused
+            && self.riff_library_path_edit.text.trim().is_empty()
+            && !self.client.ext.riffs.storage_path.trim().is_empty()
+        {
+            self.riff_library_path_edit = TextEdit::new(self.client.ext.riffs.storage_path.trim());
+            should_repaint = true;
+        }
+
+        // Close the Input Level Training modal only after the engine confirms the save succeeded.
+        if self.client.ext.input_levelling.save_succeeded {
+            self.client.ext.input_levelling.save_succeeded = false;
+
+            if self.input_levelling_modal_open {
+                self.input_levelling_modal_open = false;
+                self.proto.send("stopInputLevellingTraining", serde_json::json!({}));
+                should_repaint = true;
+            }
+        }
+
         let want_audio_levels =
             self.page == Page::Settings && self.settings_tab == 1 && self.client.ext.environment.audio_device_settings;
 

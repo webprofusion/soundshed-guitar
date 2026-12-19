@@ -1173,6 +1173,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             if ok {
                 state.set_toast(tr("common.inputLevellingProfileSaved").to_string());
                 state.ext.input_levelling.training_active = false;
+                state.ext.input_levelling.save_succeeded = true;
             } else {
                 let msg = m
                     .get("message")

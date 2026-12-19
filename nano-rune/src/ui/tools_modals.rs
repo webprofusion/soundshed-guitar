@@ -1549,13 +1549,15 @@ fn next_automation_slot_id(slots: &[crate::model_ext::AutomationSlot], prefix: &
     }
 }
 
+const MAX_AUTOMATION_SLOTS: usize = 16;
+
 fn find_or_create_slot_for_target(
     s: &mut AppState,
     address: &str,
     node_selector: &str,
     preset_id: &str,
     label: &str,
-) -> String {
+) -> Option<String> {
     if let Some(existing) = s
         .client
         .ext
@@ -1564,7 +1566,16 @@ fn find_or_create_slot_for_target(
         .iter()
         .find(|sl| sl.address == address && sl.node_selector == node_selector && sl.preset_id == preset_id)
     {
-        return existing.slot_id.clone();
+        return Some(existing.slot_id.clone());
+    }
+
+    let custom_count = s.client.ext.automation.slots.iter().filter(|sl| !sl.is_default).count();
+
+    if custom_count >= MAX_AUTOMATION_SLOTS {
+        s.client.set_toast(format!(
+            "Maximum of {MAX_AUTOMATION_SLOTS} custom automation slots reached."
+        ));
+        return None;
     }
 
     let prefix = if preset_id.is_empty() { "custom" } else { "preset" };
@@ -1584,7 +1595,7 @@ fn find_or_create_slot_for_target(
     }
 
     s.proto.send("setAutomationSlot", payload);
-    slot_id
+    Some(slot_id)
 }
 
 fn midi_mode_label(mode: i32) -> &'static str {
@@ -1853,29 +1864,6 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
                         srow = srow
                             .child(skinned_button(
-                                &format!("midi/test/{}", slot.slot_id),
-                                theme,
-                                &s.assets,
-                                ButtonLook::Tool,
-                                None,
-                                Some(tr("common.test")),
-                                None,
-                                22.0,
-                                9.5,
-                                false,
-                                move |s| {
-                                    s.proto.send(
-                                        "setAutomationValue",
-                                        json!({
-                                            "slotId": sid_test,
-                                            "value": next_test_val,
-                                            "toggle": true,
-                                            "source": "ui"
-                                        }),
-                                    );
-                                },
-                            ))
-                            .child(skinned_button(
                                 &format!("midi/learn/{}", slot.slot_id),
                                 theme,
                                 &s.assets,
@@ -1906,6 +1894,29 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                                 .send("armMidiLearn", json!({ "slotId": sid1, "mode": mode_keep }));
                                         }
                                     }
+                                },
+                            ))
+                            .child(skinned_button(
+                                &format!("midi/test/{}", slot.slot_id),
+                                theme,
+                                &s.assets,
+                                ButtonLook::Edged,
+                                None,
+                                Some(tr("common.test")),
+                                None,
+                                24.0,
+                                9.5,
+                                false,
+                                move |s| {
+                                    s.proto.send(
+                                        "setAutomationValue",
+                                        json!({
+                                            "slotId": sid_test,
+                                            "value": next_test_val,
+                                            "toggle": true,
+                                            "source": "ui"
+                                        }),
+                                    );
                                 },
                             ));
 
@@ -2121,7 +2132,14 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .radius(3.5)
                             .center()
                             .fill(if checked { theme.accent() } else { theme.input() })
-                            .border(1.0, if checked { theme.accent() } else { theme.border_medium() })
+                            .border(
+                                1.5,
+                                if checked {
+                                    theme.accent()
+                                } else {
+                                    set_alpha(theme.modal_text(), 0.55)
+                                },
+                            )
                             .child(if checked {
                                 icon_el(&s.assets, "ui-check", 10.0, theme.on_accent())
                             } else {
@@ -2159,9 +2177,8 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .collect();
 
             let mut pc_fields = row()
-                .w_full()
                 .pl(23.0)
-                .gap(16.0)
+                .gap(14.0)
                 .center_y()
                 .child(
                     row()
@@ -2194,7 +2211,8 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                 },
                             )
                         } else {
-                            el().w(64.0)
+                            row()
+                                .w(64.0)
                                 .h(26.0)
                                 .px(8.0)
                                 .center_y()
@@ -2204,8 +2222,10 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                 .child(
                                     text(format!("{pc_ch}"))
                                         .font(theme.ui_font(11.0, 500.0))
-                                        .color(theme.modal_text_muted()),
+                                        .color(theme.modal_text_muted())
+                                        .grow(1.0),
                                 )
+                                .child(icon_el(&s.assets, "ui-chevron-down", 9.0, theme.modal_text_muted()))
                         }),
                 )
                 .child(
@@ -2242,7 +2262,8 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                 },
                             )
                         } else {
-                            el().w(126.0)
+                            row()
+                                .w(126.0)
                                 .h(26.0)
                                 .px(8.0)
                                 .center_y()
@@ -2252,8 +2273,11 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                 .child(
                                     text(bank_label)
                                         .font(theme.ui_font(11.0, 500.0))
-                                        .color(theme.modal_text_muted()),
+                                        .color(theme.modal_text_muted())
+                                        .grow(1.0)
+                                        .truncate(),
                                 )
+                                .child(icon_el(&s.assets, "ui-chevron-down", 9.0, theme.modal_text_muted()))
                         }),
                 );
 
@@ -2261,37 +2285,51 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 pc_fields = pc_fields.opacity(0.68);
             }
 
-            let add_slot = skinned_button(
-                "midi/add-slot",
-                theme,
-                &s.assets,
-                if s.midi_add_target_open {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Primary
-                },
-                Some("ui-plus"),
-                Some(if s.midi_add_target_open {
-                    tr("app.closePicker")
-                } else {
-                    tr("app.addMapping")
-                }),
-                None,
-                26.0,
-                10.5,
-                false,
-                |s| {
-                    s.midi_add_target_open = !s.midi_add_target_open;
-
+            let custom_count = auto.slots.iter().filter(|sl| !sl.is_default).count();
+            let slots_full = custom_count >= MAX_AUTOMATION_SLOTS;
+            let add_slot = row()
+                .gap(8.0)
+                .center_y()
+                .child(
+                    text(format!("{custom_count} of {MAX_AUTOMATION_SLOTS}"))
+                        .font(theme.ui_font(10.0, 600.0))
+                        .color(if slots_full {
+                            theme.warning()
+                        } else {
+                            theme.modal_text_muted()
+                        }),
+                )
+                .child(skinned_button(
+                    "midi/add-slot",
+                    theme,
+                    &s.assets,
                     if s.midi_add_target_open {
-                        s.midi_add_target_search = crate::text_field::TextEdit::new("");
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Primary
+                    },
+                    Some("ui-plus"),
+                    Some(if s.midi_add_target_open {
+                        tr("app.closePicker")
+                    } else {
+                        tr("app.addMapping")
+                    }),
+                    None,
+                    26.0,
+                    10.5,
+                    slots_full && !s.midi_add_target_open,
+                    |s| {
+                        s.midi_add_target_open = !s.midi_add_target_open;
 
-                        if s.client.ext.automation.registry.is_empty() {
-                            s.proto.send("getAutomation", json!({}));
+                        if s.midi_add_target_open {
+                            s.midi_add_target_search = crate::text_field::TextEdit::new("");
+
+                            if s.client.ext.automation.registry.is_empty() {
+                                s.proto.send("getAutomation", json!({}));
+                            }
                         }
-                    }
-                },
-            );
+                    },
+                ));
             let pc_fields = if s.is_narrow() {
                 col()
                     .w_full()
@@ -2478,12 +2516,13 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .hover_fill(theme.accent_tint())
                             .cursor(Cursor::Pointer)
                             .on_press(move |s: &mut AppState| {
-                                let sid = find_or_create_slot_for_target(s, &addr_c, &sel_c, &pid_c, &lbl_c);
-                                s.client.ext.automation.midi_learn_slot_id = sid.clone();
-                                s.proto.send("armMidiLearn", json!({ "slotId": sid }));
-                                s.midi_add_target_open = false;
-                                s.client
-                                    .set_toast(tr_args("app.addedMoveAMidiController", &[("lblC", &lbl_c)]));
+                                if let Some(sid) = find_or_create_slot_for_target(s, &addr_c, &sel_c, &pid_c, &lbl_c) {
+                                    s.client.ext.automation.midi_learn_slot_id = sid.clone();
+                                    s.proto.send("armMidiLearn", json!({ "slotId": sid }));
+                                    s.midi_add_target_open = false;
+                                    s.client
+                                        .set_toast(tr_args("app.addedMoveAMidiController", &[("lblC", &lbl_c)]));
+                                }
                             })
                             .child(
                                 el().px(5.0)
@@ -2683,7 +2722,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         Some(if learning {
                             tr("app.pressKeyCancel")
                         } else {
-                            tr("app.assignKey")
+                            tr("common.learn")
                         }),
                         None,
                         24.0,

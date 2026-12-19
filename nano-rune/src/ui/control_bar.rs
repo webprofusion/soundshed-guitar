@@ -6,7 +6,7 @@ use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::{LevelReading, TelemetryState};
 use crate::name_order::compare_names;
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
-use crate::ui::fit_row::{fit_row, narrow_icon};
+use crate::ui::fit_row::narrow_icon;
 use crate::ui::plots;
 use crate::ui::widgets::{
     ButtonLook, anchored_popover_pos, control_bar_knob_editable, dressed, dropdown, icon_el, icon_rect_el, level_meter,
@@ -3169,36 +3169,33 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w(0.0)
                 .grow(1.0)
                 .min_w(0.0)
-                .gap(2.0)
+                .gap(3.0)
                 .child(
                     text(tr_upper("presets.inputPeakLevel"))
                         .font(theme.ui_font(9.0, 700.0).tracking(0.6))
                         .color(theme.modal_text_muted()),
                 )
                 .child(
-                    text(tr_args(
-                        "app.rawInputPeak10sDesigned",
-                        &[
-                            (
-                                "livePeak",
-                                &(if live_peak <= -80.0 {
-                                    "—".to_string()
-                                } else {
-                                    format!("{live_peak:.1} dBFS")
-                                }),
-                            ),
-                            (
-                                "designed",
-                                &(s.save_preset_designed_peak
-                                    .map(|p| format!("{p:.1} dBFS"))
-                                    .unwrap_or_else(|| "—".to_string())),
-                            ),
-                        ],
+                    text(format!(
+                        "Raw Input Peak (10s): {}",
+                        if live_peak <= -80.0 {
+                            "—".to_string()
+                        } else {
+                            format!("{live_peak:.1} dBFS")
+                        }
                     ))
                     .font(theme.ui_font(11.0, 500.0))
-                    .color(theme.modal_text())
-                    .w_full()
-                    .wrap(),
+                    .color(theme.modal_text()),
+                )
+                .child(
+                    text(format!(
+                        "Designed Input Peak: {}",
+                        s.save_preset_designed_peak
+                            .map(|p| format!("{p:.1} dBFS"))
+                            .unwrap_or_else(|| "—".to_string())
+                    ))
+                    .font(theme.ui_font(10.5, 500.0))
+                    .color(theme.modal_text_secondary()),
                 ),
         )
         .child(skinned_button(
@@ -3288,17 +3285,33 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .on_edit(|s: &mut AppState| &mut s.save_preset_category)
                     .on_submit(|s: &mut AppState, _tx| commit_save_preset_modal(s)),
             ))
-            .child(field(
-                tr_upper("common.description"),
-                text_input(&s.save_preset_desc, theme.ui_font(12.0, 400.0))
-                    .single_line()
-                    .label(tr("common.description"))
-                    .placeholder(tr("app.optionalToneNotes"), theme.modal_text_muted())
-                    .color(theme.modal_text())
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .on_edit(|s: &mut AppState| &mut s.save_preset_desc),
-            ))
+            .child(
+                col()
+                    .w_full()
+                    .gap(4.0)
+                    .child(
+                        text(tr_upper("common.description"))
+                            .font(theme.ui_font(10.0, 700.0).tracking(0.6))
+                            .color(theme.modal_text_secondary()),
+                    )
+                    .child(
+                        el().w_full()
+                            .h(64.0)
+                            .padding(8.0)
+                            .radius(6.0)
+                            .fill(theme.input())
+                            .border(1.0, theme.modal_border())
+                            .child(
+                                text_input(&s.save_preset_desc, theme.ui_font(11.5, 400.0))
+                                    .label(tr("common.description"))
+                                    .placeholder(tr("app.optionalToneNotes"), theme.modal_text_muted())
+                                    .color(theme.modal_text())
+                                    .w_full()
+                                    .h_full()
+                                    .on_edit(|s: &mut AppState| &mut s.save_preset_desc),
+                            ),
+                    ),
+            )
             .child(tags_section)
             .child(peak_row)
     } else {
@@ -5148,12 +5161,66 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card.absolute(ax, ay))
 }
 
-/// Train Input Level modal (`user-input-calibration-modal.html`).
+/// Input Level Training modal (`user-input-calibration-modal.html`).
 pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let il = &s.client.ext.input_levelling;
+    let has_capture = il.captured_peak_dbfs.is_finite() && il.captured_peak_dbfs > -90.0;
+    let train_tile = |title: &str, value: String, sub: &str| {
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .padding(10.0)
+            .gap(4.0)
+            .radius(8.0)
+            .fill(theme.modal_bg_raised())
+            .border(1.0, theme.modal_border())
+            .child(
+                text(title)
+                    .font(theme.ui_font(9.0, 700.0).tracking(0.6))
+                    .color(theme.modal_text_muted()),
+            )
+            .child(text(value).font(theme.title_font(16.0)).color(theme.accent()))
+            .child(
+                text(sub)
+                    .font(theme.ui_font(9.5, 400.0))
+                    .color(theme.modal_text_muted())
+                    .w_full()
+                    .wrap(),
+            )
+    };
+    let live_str = if il.live_peak_dbfs.is_finite() && il.live_peak_dbfs > -115.0 {
+        format!("{:.1} dBFS", il.live_peak_dbfs)
+    } else {
+        "—".to_string()
+    };
+    let cap_str = if has_capture {
+        format!("{:.1} dBFS", il.captured_peak_dbfs)
+    } else {
+        "—".to_string()
+    };
+    let trim_str = if has_capture {
+        format!("{:+.1} dB", il.recommended_trim_db)
+    } else {
+        "—".to_string()
+    };
+    let target_str = format!("{:.1} dBFS", il.target_peak_dbfs);
+    let status_msg = if il.clipped {
+        tr("app.inputClippedLowerYourAudio").to_string()
+    } else if has_capture {
+        tr_args(
+            "settings.capturedSavingThisProfileWill",
+            &[
+                ("capturedPeakDbfs", &cap_str),
+                ("recommendedTrimDb", &trim_str),
+                ("targetPeakDbfs", &target_str),
+            ],
+        )
+    } else {
+        "Waiting for signal — strum loudly to capture your raw peak level.".to_string()
+    };
     let card = col()
         .key("il-mod/card")
-        .w(s.fit_w(440.0))
+        .w(s.fit_w(500.0))
         .max_h(s.dialog_room())
         .scroll(ScrollSpec::default())
         .padding(18.0)
@@ -5168,8 +5235,8 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .child(
-                    text(tr("settings.trainInputLevel"))
-                        .font(theme.title_font(14.5))
+                    text(tr("audio.inputLevelTraining"))
+                        .font(theme.title_font(15.0))
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
@@ -5191,7 +5258,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )),
         )
         .child(
-            text(tr("app.strumHardOpenChordsOn"))
+            text(tr("audio.playTheLoudestPickingOr"))
                 .font(theme.ui_font(11.5, 400.0))
                 .color(theme.modal_text_secondary())
                 .w_full()
@@ -5201,80 +5268,132 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .gap(8.0)
-                .child(metric_tile(
+                .child(train_tile(
                     tr_upper("common.livePeak"),
-                    &format!("{:.1} dBFS", il.live_peak_dbfs),
-                    theme,
+                    live_str,
+                    "Current raw hardware input",
                 ))
-                .child(metric_tile(
+                .child(train_tile(
                     tr_upper("common.capturedPeak"),
-                    &format!("{:.1} dBFS", il.captured_peak_dbfs),
-                    theme,
+                    cap_str,
+                    "Highest clean peak held",
                 ))
-                .child(metric_tile(
-                    tr("app.recommended"),
-                    &format!("{:+.1} dB", il.recommended_trim_db),
-                    theme,
+                .child(train_tile(
+                    tr_upper("common.recommendedTrim"),
+                    trim_str,
+                    "Global trim toward target",
                 )),
         )
-        .child(if il.clipped {
-            el().w_full()
+        .child(
+            row()
+                .w_full()
                 .px(10.0)
-                .py(6.0)
-                .radius(6.0)
-                .fill(set_alpha(theme.error(), 0.16))
-                .border(1.0, theme.error())
+                .py(8.0)
+                .gap(10.0)
+                .center_y()
+                .radius(8.0)
+                .fill(if il.clipped {
+                    set_alpha(theme.error(), 0.16)
+                } else {
+                    theme.modal_bg_raised()
+                })
+                .border(
+                    1.0,
+                    if il.clipped {
+                        theme.error()
+                    } else {
+                        theme.modal_border()
+                    },
+                )
                 .child(
-                    text(tr("app.inputClippedLowerYourAudio"))
-                        .font(theme.ui_font(10.5, 600.0))
-                        .color(theme.error())
+                    text(status_msg)
+                        .font(theme.ui_font(10.5, if il.clipped { 600.0 } else { 500.0 }))
+                        .color(if il.clipped {
+                            theme.error()
+                        } else {
+                            theme.modal_text_secondary()
+                        })
+                        .w(0.0)
+                        .grow(1.0)
+                        .min_w(0.0)
                         .wrap(),
                 )
-        } else {
-            el().size(0.0, 0.0)
-        })
+                .child(skinned_button(
+                    "ilm/reset",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    narrow_icon("ui-refresh"),
+                    Some(tr("common.resetPeakHold")),
+                    None,
+                    26.0,
+                    10.5,
+                    false,
+                    |s| {
+                        s.proto.send("resetInputLevellingTraining", json!({}));
+                    },
+                )),
+        )
         .child(
-            row()
+            col()
                 .w_full()
-                .h(32.0)
-                .px(10.0)
-                .center_y()
-                .radius(6.0)
-                .fill(theme.input())
-                .border(1.0, theme.modal_border())
+                .gap(4.0)
                 .child(
-                    text_input(&s.input_levelling_name, theme.ui_font(12.0, 500.0))
-                        .single_line()
-                        .label(tr("app.guitarProfileName"))
-                        .placeholder(tr("app.profileNameEGStrat"), theme.modal_text_muted())
-                        .color(theme.modal_text())
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.input_levelling_name),
+                    text(tr_upper("app.guitarProfileName"))
+                        .font(theme.ui_font(9.5, 700.0).tracking(0.6))
+                        .color(theme.modal_text_secondary()),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .h(32.0)
+                        .px(10.0)
+                        .center_y()
+                        .radius(6.0)
+                        .fill(theme.input())
+                        .border(1.0, theme.modal_border())
+                        .child(
+                            text_input(&s.input_levelling_name, theme.ui_font(12.0, 500.0))
+                                .single_line()
+                                .label(tr("app.guitarProfileName"))
+                                .placeholder(tr("app.profileNameEGStrat"), theme.modal_text_muted())
+                                .color(theme.modal_text())
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .on_edit(|s: &mut AppState| &mut s.input_levelling_name),
+                        ),
+                ),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(4.0)
+                .child(
+                    text(tr_upper("common.description"))
+                        .font(theme.ui_font(9.5, 700.0).tracking(0.6))
+                        .color(theme.modal_text_secondary()),
+                )
+                .child(
+                    el().w_full()
+                        .h(62.0)
+                        .padding(8.0)
+                        .radius(6.0)
+                        .fill(theme.input())
+                        .border(1.0, theme.modal_border())
+                        .child(
+                            text_input(&s.input_levelling_desc, theme.ui_font(11.5, 400.0))
+                                .label(tr("app.profileDescription"))
+                                .placeholder(tr("app.optionalNotesEGInterface"), theme.modal_text_muted())
+                                .color(theme.modal_text())
+                                .w_full()
+                                .h_full()
+                                .on_edit(|s: &mut AppState| &mut s.input_levelling_desc),
+                        ),
                 ),
         )
         .child(
             row()
                 .w_full()
-                .h(30.0)
-                .px(10.0)
-                .center_y()
-                .radius(6.0)
-                .fill(theme.input())
-                .border(1.0, theme.modal_border())
-                .child(
-                    text_input(&s.input_levelling_desc, theme.ui_font(11.5, 400.0))
-                        .single_line()
-                        .label(tr("app.profileDescription"))
-                        .placeholder(tr("app.optionalNotesEGInterface"), theme.modal_text_muted())
-                        .color(theme.modal_text())
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.input_levelling_desc),
-                ),
-        )
-        .child(fit_row(s, "ilm/foot", || {
-            row()
                 .justify_end()
                 .gap(8.0)
                 .child(skinned_button(
@@ -5294,21 +5413,6 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     },
                 ))
                 .child(skinned_button(
-                    "ilm/reset",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    narrow_icon("ui-refresh"),
-                    Some(tr("common.resetPeakHold")),
-                    None,
-                    28.0,
-                    11.5,
-                    false,
-                    |s| {
-                        s.proto.send("resetInputLevellingTraining", json!({}));
-                    },
-                ))
-                .child(skinned_button(
                     "ilm/save",
                     theme,
                     &s.assets,
@@ -5318,22 +5422,18 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.5,
-                    s.input_levelling_name.text.trim().is_empty()
-                        || il.clipped
-                        || !il.captured_peak_dbfs.is_finite()
-                        || il.captured_peak_dbfs <= -90.0,
+                    s.input_levelling_name.text.trim().is_empty() || il.clipped || !has_capture,
                     |s| {
                         let name = s.input_levelling_name.text.trim().to_string();
                         let desc = s.input_levelling_desc.text.trim().to_string();
+                        s.client.ext.input_levelling.save_succeeded = false;
                         s.proto.send(
                             "saveInputLevellingProfile",
                             json!({ "name": name, "description": desc }),
                         );
-                        s.proto.send("stopInputLevellingTraining", json!({}));
-                        s.input_levelling_modal_open = false;
                     },
-                ))
-        }));
+                )),
+        );
 
     el().key("il-mod/backdrop")
         .absolute(0.0, 0.0)

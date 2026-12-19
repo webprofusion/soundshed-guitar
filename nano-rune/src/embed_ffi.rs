@@ -161,9 +161,14 @@ pub unsafe extern "C" fn rune_ui_create(
             scenes: &[],
         };
 
-        let app = App::new_with(spec, move || AppState::new_embedded(asset_root, link)).recover_panics(true);
-
         let size = (logical_w.max(64.0), logical_h.max(64.0));
+        let app = App::new_with(spec, move || {
+            let mut state = AppState::new_embedded(asset_root, link);
+            state.viewport = [size.0, size.1];
+            state
+        })
+        .recover_panics(true);
+
         let mut host =
             unsafe { attach_layer_host(window, display, app, size, scale.max(1.0), wake) }?.with_system_clipboard();
 

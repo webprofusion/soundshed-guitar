@@ -3886,11 +3886,11 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     &format!("ld/add/{pk}"),
                     theme,
                     &s.assets,
-                    ButtonLook::Tool,
+                    ButtonLook::Edged,
                     Some("ui-plus"),
                     Some(&p.name),
                     None,
-                    20.0,
+                    22.0,
                     9.0,
                     false,
                     move |s| {
@@ -4143,6 +4143,42 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             zoom >= 1.5,
             |s| s.layout_designer_zoom = (s.layout_designer_zoom + 0.25).min(1.5),
         ))
+        .child(skinned_button(
+            "ld/h-undo",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            Some("ui-undo"),
+            None,
+            Some(24.0),
+            24.0,
+            11.0,
+            s.layout_designer_undo.is_empty(),
+            |s| {
+                if let Some(prev) = s.layout_designer_undo.pop() {
+                    s.layout_designer_redo.push(s.layout_designer_controls.clone());
+                    s.layout_designer_controls = prev;
+                }
+            },
+        ))
+        .child(skinned_button(
+            "ld/h-redo",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            Some("ui-redo"),
+            None,
+            Some(24.0),
+            24.0,
+            11.0,
+            s.layout_designer_redo.is_empty(),
+            |s| {
+                if let Some(next) = s.layout_designer_redo.pop() {
+                    s.layout_designer_undo.push(s.layout_designer_controls.clone());
+                    s.layout_designer_controls = next;
+                }
+            },
+        ))
         .child(spacer())
         .child(skinned_button(
             "ld/dup",
@@ -4314,7 +4350,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     if s.layout_designer_shadow_enabled {
                         ButtonLook::Active
                     } else {
-                        ButtonLook::Tool
+                        ButtonLook::Edged
                     },
                     None,
                     Some(tr("common.shadow")),
@@ -4330,7 +4366,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     "ld/scale-m",
                     theme,
                     &s.assets,
-                    ButtonLook::Tool,
+                    ButtonLook::Edged,
                     None,
                     Some(&s.layout_designer_scaling_mode),
                     None,
@@ -4371,52 +4407,16 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     if snap_grid {
                         ButtonLook::Active
                     } else {
-                        ButtonLook::Tool
+                        ButtonLook::Edged
                     },
                     None,
                     Some("8px"),
                     None,
-                    22.0,
+                    24.0,
                     9.0,
                     false,
                     |s| {
                         s.layout_designer_snap_grid = !s.layout_designer_snap_grid;
-                    },
-                ))
-                .child(skinned_button(
-                    "ld/undo",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-undo"),
-                    None,
-                    Some(22.0),
-                    22.0,
-                    10.5,
-                    s.layout_designer_undo.is_empty(),
-                    |s| {
-                        if let Some(prev) = s.layout_designer_undo.pop() {
-                            s.layout_designer_redo.push(s.layout_designer_controls.clone());
-                            s.layout_designer_controls = prev;
-                        }
-                    },
-                ))
-                .child(skinned_button(
-                    "ld/redo",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-redo"),
-                    None,
-                    Some(22.0),
-                    22.0,
-                    10.5,
-                    s.layout_designer_redo.is_empty(),
-                    |s| {
-                        if let Some(next) = s.layout_designer_redo.pop() {
-                            s.layout_designer_undo.push(s.layout_designer_controls.clone());
-                            s.layout_designer_controls = next;
-                        }
                     },
                 ))
                 .child(
