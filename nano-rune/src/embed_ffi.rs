@@ -216,7 +216,9 @@ unsafe fn attach_layer_host(
             LayerHost::from_window_handle_app(
                 RawDisplayHandle::Windows(WindowsDisplayHandle::new()),
                 RawWindowHandle::Win32(handle),
-                app,
+                // JUCE already paces draws to vblank. Keep a queued animation frame from
+                // adding another refresh of latency to the next knob move.
+                app.frame_latency(1),
                 size,
                 scale,
                 true,
