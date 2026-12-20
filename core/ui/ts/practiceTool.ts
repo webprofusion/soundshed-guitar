@@ -610,14 +610,10 @@ function ensureLoopNameTemplatesDatalist(): void {
 
 function renderLoopList(): void {
   const list = document.getElementById("practice-tool-loop-list");
-  if (!list) {
-    return;
-  }
+  if (!list) { return; }
   const player = ensurePracticeToolState();
 
-  // No confirmation dialog on delete — this banner (shown until the undo
-  // window elapses, another delete supersedes it, or undo is clicked) IS
-  // the confirmation, just reversible instead of blocking.
+  // Delete is immediate and reversible via this inline undo banner until the window elapses.
   const undoBannerHtml = pendingDeletedLoop
     ? `
         <div class="practice-tool-loop-undo-banner">
@@ -628,12 +624,33 @@ function renderLoopList(): void {
     : "";
 
   if (!player.loops.length) {
+    delete list.dataset.loopListSig;
     list.innerHTML = `${undoBannerHtml}<div class="practice-tool-empty-loops">${trHtml("practice.noLoopsSavedForThis")} <strong>${trHtml("common.newLoop")}</strong> ${trHtml("practice.toMarkARiffSolo")}</div>`;
     return;
   }
 
   const maxSec = player.durationSec.toFixed(2);
   const dur = Math.max(0.001, player.durationSec);
+  const loopSig = `${pendingDeletedLoop?.loop.id ?? ""}|${editingLoopId ?? ""}|${maxSec}|${player.loops
+    .map((l) => `${l.id}:${l.name}:${l.startSec.toFixed(2)}:${l.endSec.toFixed(2)}:${l.settings && Math.abs(l.settings.speed - 1) > 0.005 ? Math.round(l.settings.speed * 100) : ""}:${l.settings && Math.abs(l.settings.pitchSemitones) > 0.05 ? l.settings.pitchSemitones.toFixed(1) : ""}`)
+    .join("|")}`;
+
+  // Update active selection in place when structure is unchanged so click 1 of a double-click doesn't detach the row.
+  if (list.dataset.loopListSig === loopSig && list.querySelector(".practice-tool-loop-row")) {
+    list.querySelectorAll<HTMLElement>(".practice-tool-loop-row").forEach((row) => {
+      const isActive = row.dataset.loopId === player.activeLoopId;
+      row.classList.toggle("is-active", isActive);
+      const sel = row.querySelector<HTMLButtonElement>(".practice-tool-loop-select-btn");
+      if (sel) {
+        sel.setAttribute("aria-pressed", String(isActive));
+        sel.title = isActive ? tr("practice.activeLoopClickToDeactivate") : tr("practice.selectLoop");
+        sel.textContent = isActive ? "●" : "○";
+      }
+    });
+    renderLoopPlayButtons();
+    return;
+  }
+  list.dataset.loopListSig = loopSig;
 
   list.innerHTML = undoBannerHtml + player.loops
     .map((loop) => {
@@ -707,23 +724,26 @@ function renderLoopPlayButtons(): void {
   });
 }
 
-/** A row's ▶: select the loop and play it from the top, whatever was playing
- * before. Its ■: stop, which the engine rewinds to the loop's start. */
-function toggleLoopPlayback(loopId: string): void {
+/** Activates the loop at its start and ensures main playback is running. */
+function playLoopFromStart(loopId: string): void {
   const player = ensurePracticeToolState();
   const loop = player.loops.find((entry) => entry.id === loopId);
-  if (!loop || player.durationSec <= 0) {
-    return;
-  }
-  if (loop.id === player.activeLoopId && player.playing) {
-    setPracticeToolTransport("stop");
-    return;
-  }
+  if (!loop || player.durationSec <= 0) { return; }
   editingLoopId = null;
   activateLoop(loop);
   setPracticeToolTransport("play");
   appendLog(`practice tool loop played → ${loop.name} (${loop.startSec.toFixed(2)}-${loop.endSec.toFixed(2)}s)`);
   renderPracticeToolPanel();
+}
+
+/** Row ▶ plays from the top; ■ stops (rewinding to the loop's start). */
+function toggleLoopPlayback(loopId: string): void {
+  const player = ensurePracticeToolState();
+  if (loopId === player.activeLoopId && player.playing && player.durationSec > 0) {
+    setPracticeToolTransport("stop");
+    return;
+  }
+  playLoopFromStart(loopId);
 }
 
 function selectLoop(loopId: string): void {
@@ -1058,50 +1078,29 @@ function bindLoopListActions(): void {
     list.dataset.bound = "true";
     list.addEventListener("click", (event) => {
       const target = event.target as HTMLElement | null;
-      if (!target) {
-        return;
-      }
-      if (target.closest(".practice-tool-loop-undo-btn")) {
-        undoDeleteLoop();
-        return;
-      }
+      if (!target) { return; }
+      if (target.closest(".practice-tool-loop-undo-btn")) { undoDeleteLoop(); return; }
       const selectBtn = target.closest<HTMLButtonElement>(".practice-tool-loop-select-btn");
-      if (selectBtn) {
-        const loopId = selectBtn.dataset.loopId ?? "";
-        if (loopId) {
-          selectLoop(loopId);
-        }
-        return;
-      }
+      if (selectBtn) { if (selectBtn.dataset.loopId) { selectLoop(selectBtn.dataset.loopId); } return; }
       const playBtn = target.closest<HTMLButtonElement>(".practice-tool-loop-play-btn");
-      if (playBtn) {
-        const loopId = playBtn.dataset.loopId ?? "";
-        if (loopId) {
-          toggleLoopPlayback(loopId);
-        }
-        return;
-      }
+      if (playBtn) { if (playBtn.dataset.loopId) { toggleLoopPlayback(playBtn.dataset.loopId); } return; }
       const renameBtn = target.closest<HTMLButtonElement>(".practice-tool-loop-rename-btn");
-      if (renameBtn) {
-        editingLoopId = renameBtn.dataset.loopId ?? null;
-        renderLoopList();
-        return;
-      }
+      if (renameBtn) { editingLoopId = renameBtn.dataset.loopId ?? null; renderLoopList(); return; }
       const deleteBtn = target.closest<HTMLButtonElement>(".practice-tool-loop-delete-btn");
-      if (deleteBtn) {
-        const loopId = deleteBtn.dataset.loopId ?? "";
-        if (loopId) {
-          deleteLoop(loopId);
-        }
-        return;
-      }
+      if (deleteBtn) { if (deleteBtn.dataset.loopId) { deleteLoop(deleteBtn.dataset.loopId); } return; }
       const rowMain = target.closest<HTMLElement>(".practice-tool-loop-row-main");
-      if (rowMain && !target.closest(".practice-tool-loop-editable")) {
+      if (rowMain && !target.closest(".practice-tool-loop-editable") && event.detail < 2) {
         const loopId = rowMain.dataset.loopId ?? "";
-        if (loopId && loopId !== editingLoopId) {
-          selectLoop(loopId);
-        }
+        if (loopId && loopId !== editingLoopId) { selectLoop(loopId); }
       }
+    });
+    list.addEventListener("dblclick", (event) => {
+      const target = event.target as HTMLElement | null;
+      const rowMain = target && !target.closest(".practice-tool-loop-editable")
+        ? target.closest<HTMLElement>(".practice-tool-loop-row-main")
+        : null;
+      const loopId = rowMain?.dataset.loopId ?? "";
+      if (loopId && loopId !== editingLoopId) { playLoopFromStart(loopId); }
     });
 
     // Picking a bare template name from the datalist (or typing one exactly)

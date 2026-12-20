@@ -487,18 +487,73 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
     const auto star = [this, target, add] {
         // The entry may have arrived since the row was made (a file just added).
         std::string id = target->id;
+        const LibraryResource* entry = id.empty() ? nullptr : mState.FindLibraryResource(target->type, id);
 
-        if (id.empty() && target->file)
+        if (entry == nullptr && target->file)
         {
             if (const auto* now = mi::LibraryEntryOf(mState, *target->file))
             {
+                entry = now;
                 id = now->id;
             }
         }
 
+        std::string idxId;
+
+        if (target->file)
+        {
+            idxId = FolderFavoriteId(*target->file);
+        }
+        else if (entry != nullptr)
+        {
+            const auto hash = MetaText(entry->metadata, "contentHash");
+
+            if (!hash.empty())
+            {
+                idxId = "idx:" + hash;
+            }
+        }
+
+        const bool libFav = !id.empty() && IsResourceFavorite(mState, id);
+        const bool idxFav = !idxId.empty() && IsResourceFavorite(mState, idxId);
+
+        if (libFav || idxFav)
+        {
+            if (libFav)
+            {
+                mSession.Commands().SetResourceFavorite(id, false);
+            }
+
+            if (idxFav)
+            {
+                mSession.Commands().SetResourceFavorite(idxId, false);
+            }
+
+            if (target->file)
+            {
+                ShowToast(Tr("library.removedFromFavourites"), mi::ListedName(*target->file), false);
+            }
+
+            return;
+        }
+
         if (!id.empty())
         {
-            mSession.Commands().SetResourceFavorite(id, !IsResourceFavorite(mState, id));
+            mSession.Commands().SetResourceFavorite(id, true);
+
+            if (target->file)
+            {
+                ShowToast(Tr("library.addedToFavourites"), mi::ListedName(*target->file), false);
+            }
+        }
+        else if (!idxId.empty())
+        {
+            mSession.Commands().SetResourceFavorite(idxId, true);
+
+            if (target->file)
+            {
+                ShowToast(Tr("library.addedToFavourites"), mi::ListedName(*target->file), false);
+            }
         }
         else if (target->file)
         {
@@ -509,10 +564,30 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
     favourite.lit = [this, target] {
         if (!target->id.empty())
         {
-            return IsResourceFavorite(mState, target->id);
+            if (const auto* entry = mState.FindLibraryResource(target->type, target->id))
+            {
+                if (IsLibraryResourceFavorite(mState, *entry))
+                {
+                    return true;
+                }
+            }
+            else if (IsResourceFavorite(mState, target->id))
+            {
+                return true;
+            }
         }
 
-        return target->file && mPendingResourceStars.count(mi::ComparablePath(target->file->path)) > 0;
+        if (target->file)
+        {
+            if (IsFolderFileFavorite(mState, *target->file, mi::LibraryEntryOf(mState, *target->file)))
+            {
+                return true;
+            }
+
+            return mPendingResourceStars.count(mi::ComparablePath(target->file->path)) > 0;
+        }
+
+        return false;
     };
     favourite.enabled = entry != nullptr || available;
     row->actions.push_back(std::move(favourite));

@@ -64,6 +64,13 @@ struct ResourceFacets
 
 /// Starred in any chooser: the engine-owned app setting resources.favorites.
 [[nodiscard]] bool IsResourceFavorite(const ClientState& state, const std::string& resourceId);
+/// Stable favourite key for an indexed folder file (`idx:<contentHash>`), or empty if unindexed.
+[[nodiscard]] std::string FolderFavoriteId(const ResourceFolderListing::File& file);
+/// Whether a library entry is starred directly or via its indexed content hash (`idx:<contentHash>`).
+[[nodiscard]] bool IsLibraryResourceFavorite(const ClientState& state, const LibraryResource& resource);
+/// Whether a folder file is starred via its library entry or its indexed entry id (`idx:<contentHash>`).
+[[nodiscard]] bool IsFolderFileFavorite(const ClientState& state, const ResourceFolderListing::File& file,
+                                        const LibraryResource* entry = nullptr);
 /// Stars or unstars it (setResourceFavorite).
 void SetResourceFavorite(UiCommands& commands, const std::string& resourceId, bool favorite);
 

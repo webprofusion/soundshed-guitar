@@ -250,7 +250,8 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
         listen(row);
       } else if (action === "favourite") {
         toggleRowFavourite(row);
-        host.draw();
+        if (state.filter.favouritesOnly && (state.mode === "index" || state.mode === "all")) host.reload();
+        else host.draw();
       } else if (action === "details") {
         toggleDetails(row);
       } else if (action === "used-by") {

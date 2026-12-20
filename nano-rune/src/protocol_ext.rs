@@ -1688,11 +1688,13 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 .and_then(|v| v.as_str())
                 .unwrap_or(tr("common.tab"))
                 .to_string();
-            p.tab_data_len = m
-                .get("data")
-                .and_then(|v| v.as_str())
-                .map(|s| (s.len() * 3) / 4)
-                .unwrap_or(0);
+            let raw_b64 = m.get("data").and_then(|v| v.as_str()).unwrap_or("");
+            p.tab_data_len = (raw_b64.len() * 3) / 4;
+            p.tab_data_base64 = raw_b64.to_string();
+            p.tab_generation = p.tab_generation.wrapping_add(1).max(1);
+            p.tab_tracks.clear();
+            p.tab_track_idx = 0;
+            p.tab_webview_unavailable = false;
             p.tab_error.clear();
             let msg = tr_args("app.loadedTablature", &[("tabFileName", &p.tab_file_name)]);
             state.set_toast(msg);
@@ -1706,6 +1708,54 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             state.ext.practice.tab_error = err.to_string();
             state.set_toast(tr_args("app.tabError", &[("err", &err)]));
             true
+        }
+        "runePracticeTabEvent" => {
+            let p = &mut state.ext.practice;
+
+            match m.get("event").and_then(|v| v.as_str()).unwrap_or("") {
+                "tracks" => {
+                    p.tab_tracks = m
+                        .get("tracks")
+                        .and_then(|v| v.as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|t| t.as_str().map(String::from))
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+
+                    if p.tab_track_idx >= p.tab_tracks.len() {
+                        p.tab_track_idx = 0;
+                    }
+
+                    true
+                }
+                "seek" => {
+                    if let Some(ms) = m.get("ms").and_then(|v| v.as_f64()) {
+                        if ms.is_finite() && ms >= 0.0 && p.duration_sec > 0.0 {
+                            let sec = (ms / 1000.0).clamp(0.0, p.duration_sec);
+                            p.position_sec = sec;
+                            p.pending_tab_seek_sec = Some(sec);
+                            return true;
+                        }
+                    }
+
+                    false
+                }
+                "error" => {
+                    let err = m
+                        .get("message")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(tr("app.failedToLoadTablature"));
+                    p.tab_error = err.to_string();
+                    true
+                }
+                "unavailable" => {
+                    p.tab_webview_unavailable = true;
+                    true
+                }
+                _ => false,
+            }
         }
         // ── Riff Library & Capture ───────────────────────────────────────
         "riffLibraryState" | "riffSaved" | "riffUpdated" => {
@@ -9866,5 +9916,50 @@ mod phase1_wire_tests {
             &mut st,
         ));
         assert_eq!(st.ext.scale_guide.play_last_chord, None);
+    }
+
+    #[test]
+    fn practice_tool_tab_loaded_and_webview_events_update_state() {
+        let mut st = ClientState::default();
+        st.ext.practice.duration_sec = 90.0;
+
+        assert!(apply_extended_message(
+            "practiceToolTabLoaded",
+            &json!({
+                "id": "tab-1",
+                "fileName": "solo.gp5",
+                "data": "SGVsbG8="
+            }),
+            &mut st,
+        ));
+        assert_eq!(st.ext.practice.tab_id, "tab-1");
+        assert_eq!(st.ext.practice.tab_file_name, "solo.gp5");
+        assert_eq!(st.ext.practice.tab_data_base64, "SGVsbG8=");
+        assert_eq!(st.ext.practice.tab_generation, 1);
+
+        assert!(apply_extended_message(
+            "runePracticeTabEvent",
+            &json!({
+                "event": "tracks",
+                "tracks": ["Lead Guitar", "Rhythm Guitar"]
+            }),
+            &mut st,
+        ));
+        assert_eq!(st.ext.practice.tab_tracks, vec!["Lead Guitar", "Rhythm Guitar"]);
+
+        assert!(apply_extended_message(
+            "runePracticeTabEvent",
+            &json!({ "event": "seek", "ms": 15250.0 }),
+            &mut st,
+        ));
+        assert_eq!(st.ext.practice.pending_tab_seek_sec, Some(15.25));
+        assert!((st.ext.practice.position_sec - 15.25).abs() < 1e-6);
+
+        assert!(apply_extended_message(
+            "runePracticeTabEvent",
+            &json!({ "event": "unavailable" }),
+            &mut st,
+        ));
+        assert!(st.ext.practice.tab_webview_unavailable);
     }
 }

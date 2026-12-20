@@ -532,6 +532,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 5px;
+  user-select: none;
 }
 
 .practice-tool-loop-row-top {

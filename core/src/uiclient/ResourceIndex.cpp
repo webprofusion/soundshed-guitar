@@ -400,6 +400,11 @@ ResourceFacets LibraryFacets(const std::vector<const LibraryResource*>& resource
 
 bool IsResourceFavorite(const ClientState& state, const std::string& resourceId)
 {
+    if (resourceId.empty())
+    {
+        return false;
+    }
+
     const auto it = state.appSettings.find(settings::kResourcesFavorites);
 
     if (it == state.appSettings.end() || !it->is_array())
@@ -408,6 +413,54 @@ bool IsResourceFavorite(const ClientState& state, const std::string& resourceId)
     }
 
     return std::find(it->begin(), it->end(), nlohmann::json(resourceId)) != it->end();
+}
+
+std::string FolderFavoriteId(const ResourceFolderListing::File& file)
+{
+    if (!file.indexEntryId.empty())
+    {
+        return file.indexEntryId;
+    }
+
+    return file.contentHash.empty() ? std::string{} : ("idx:" + file.contentHash);
+}
+
+bool IsLibraryResourceFavorite(const ClientState& state, const LibraryResource& resource)
+{
+    if (IsResourceFavorite(state, resource.id))
+    {
+        return true;
+    }
+
+    if (resource.metadata.is_object())
+    {
+        const auto it = resource.metadata.find("contentHash");
+
+        if (it != resource.metadata.end() && it->is_string())
+        {
+            const auto contentHash = Trim(it->get<std::string>());
+            return !contentHash.empty() && IsResourceFavorite(state, "idx:" + contentHash);
+        }
+    }
+
+    return false;
+}
+
+bool IsFolderFileFavorite(const ClientState& state, const ResourceFolderListing::File& file,
+                          const LibraryResource* entry)
+{
+    if (entry != nullptr && IsLibraryResourceFavorite(state, *entry))
+    {
+        return true;
+    }
+
+    if (!file.libraryId.empty() && IsResourceFavorite(state, file.libraryId))
+    {
+        return true;
+    }
+
+    const auto idxId = FolderFavoriteId(file);
+    return !idxId.empty() && IsResourceFavorite(state, idxId);
 }
 
 void SetResourceFavorite(UiCommands& commands, const std::string& resourceId, bool favorite)
@@ -495,7 +548,7 @@ std::vector<const LibraryResource*> FilterLibrary(const ClientState& state, cons
             }
         }
 
-        if (filter.favouritesOnly && !IsResourceFavorite(state, r->id))
+        if (filter.favouritesOnly && !IsLibraryResourceFavorite(state, *r))
         {
             continue;
         }
@@ -520,7 +573,7 @@ std::vector<const LibraryResource*> FilterLibrary(const ClientState& state, cons
     }
 
     std::stable_sort(list.begin(), list.end(), [&state](const LibraryResource* a, const LibraryResource* b) {
-        const bool fa = IsResourceFavorite(state, a->id), fb = IsResourceFavorite(state, b->id);
+        const bool fa = IsLibraryResourceFavorite(state, *a), fb = IsLibraryResourceFavorite(state, *b);
 
         if (fa != fb)
         {

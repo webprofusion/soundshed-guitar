@@ -22,6 +22,8 @@ export interface RailFolder {
 export interface RailModel {
   /** The library group shows only with the Resource Library feature on. */
   library: boolean;
+  /** Whether the Library section offers "+ Add file…" to open and import a file from disk. */
+  canAddFile?: boolean;
   /** Combined deduplicated count across Library and Indexed Folders (null when unknown). */
   allCount?: number | null;
   libraryCount: number;
@@ -71,6 +73,9 @@ export function renderRail(model: RailModel): string {
       }, "✕");
       parts.push(railRow(source, model.active, railButton(source, model.active, name, "", tr("library.savedFilter")) + remove));
     }
+    if (model.canAddFile) {
+      parts.push(`<div class="models-rail-row"><button class="models-rail-btn models-rail-add" type="button" data-add-file title="${trHtml("library.addAFileFromDisk")}">${trHtml("library.addFile")}</button></div>`);
+    }
   }
   const everywhere: ModelsSource = { group: "folders", id: "all" };
   parts.push(`<div class="models-rail-heading">${trHtml("common.folders")}</div>`);
@@ -104,6 +109,7 @@ export function sourceLabel(model: RailModel): string {
   return model.folders.find((folder) => folder.id === source.rootId)?.label ?? tr("common.folder");
 }
 
+export const ADD_FILE_MENU_ID = "add-file";
 export const ADD_FOLDER_MENU_ID = "add-folder";
 
 /** The rail as a menu, for the compact layout: top-level All, then Library and Folders. */
@@ -122,6 +128,7 @@ export function railMenuItems(model: RailModel): PopupMenuItem[] {
     items.push(entry({ group: "library", id: "all" }, tr("common.allLibrary"), count(model.libraryCount)));
     items.push(entry({ group: "library", id: "favourites" }, tr("common.favourites"), count(model.favouriteCount)));
     for (const name of model.savedFilters) items.push(entry({ group: "library", id: "saved", name }, name));
+    if (model.canAddFile) items.push({ id: ADD_FILE_MENU_ID, label: tr("common.addFile") });
   }
   items.push({ id: "", label: tr("common.folders"), note: true, separator: items.length > 0 });
   items.push(entry({ group: "folders", id: "all" }, tr("common.allFolders"), model.indexCount === null ? undefined : count(model.indexCount)));

@@ -1941,8 +1941,16 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         let all_visible_keys: Vec<String> = combined.iter().map(|r| r.key.clone()).collect();
         let sel_fav_ids: Vec<String> = combined
             .iter()
-            .filter(|r| s.tones_lib_selected.contains(&r.key) && !r.library_id.is_empty())
-            .map(|r| r.library_id.clone())
+            .filter(|r| s.tones_lib_selected.contains(&r.key))
+            .filter_map(|r| {
+                if !r.library_id.is_empty() {
+                    Some(r.library_id.clone())
+                } else if !r.index_entry_id.is_empty() {
+                    Some(r.index_entry_id.clone())
+                } else {
+                    None
+                }
+            })
             .collect();
         let sel_cat_items: Vec<(String, String)> = combined
             .iter()

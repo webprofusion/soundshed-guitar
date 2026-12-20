@@ -1727,6 +1727,7 @@ Ptr Shell::BuildPracticeTool(float width)
                 mainHit->AccessName(Tr("common.select", {{"name", loop.name}}));
                 mainHit->Size(std::max(80.0f, width - 116.0f), 32);
                 mainHit->onClick = [this, id] { mPractice->SelectLoop(id); };
+                mainHit->onDoubleClick = [this, id] { mPractice->PlayLoopFromStart(id); };
 
                 auto edit = std::make_shared<IconButton>(mTheme, mIcons, "ui-edit", IconButton::Look::Ghost);
                 edit->Size(24, 24).IconSize(11);
@@ -2450,9 +2451,8 @@ void Shell::SyncPracticeTabWebView(bool covered, float scale, float dpi)
     }
 
     const float stageTop = mWide ? WideHeaderHeight() : metrics::TopBarHeight();
-    const float stageBottom =
-        ViewSize().y - (mWide ? metrics::kWideFooterHeight : metrics::FooterHeight()) -
-        (mLooperOpen ? LooperStripHeight() : 0.0f);
+    const float stageBottom = ViewSize().y - (mWide ? metrics::kWideFooterHeight : metrics::FooterHeight()) -
+                              (mLooperOpen ? LooperStripHeight() : 0.0f);
     const float visTop = std::max(bounds->top, stageTop);
     const float visBottom = std::min(bounds->bottom, stageBottom);
 

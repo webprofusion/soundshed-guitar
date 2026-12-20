@@ -1011,6 +1011,12 @@ pub struct PracticeToolState {
     pub tab_file_name: String,
     pub tab_staves: String, // "tab" | "scoretab" | "score"
     pub tab_data_len: usize,
+    pub tab_data_base64: String,
+    pub tab_generation: u64,
+    pub tab_tracks: Vec<String>,
+    pub tab_track_idx: usize,
+    pub tab_webview_unavailable: bool,
+    pub pending_tab_seek_sec: Option<f64>,
     pub tab_error: String,
     pub links: Vec<(String, String)>, // (title, url)
 }
@@ -1064,6 +1070,12 @@ impl Default for PracticeToolState {
             tab_file_name: String::new(),
             tab_staves: "tab".to_string(),
             tab_data_len: 0,
+            tab_data_base64: String::new(),
+            tab_generation: 0,
+            tab_tracks: Vec::new(),
+            tab_track_idx: 0,
+            tab_webview_unavailable: false,
+            pending_tab_seek_sec: None,
             tab_error: String::new(),
             links: Vec::new(),
         }

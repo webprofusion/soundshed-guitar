@@ -24,6 +24,7 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
 {
   public:
     std::function<void()> onClick;
+    std::function<void()> onDoubleClick;
     /// A right click (a long press on a touch screen), at a point in view coordinates: the
     /// control's context menu, such as MIDI Learn.
     std::function<void(el::point at)> onMenu;
@@ -102,6 +103,17 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
 
         if (btn.down)
         {
+            if (btn.num_clicks >= 2 && onDoubleClick)
+            {
+                mDown = false;
+                mBounds = ctx.bounds;
+                Tooltips::Press();
+                ctx.view.refresh(ctx);
+                Pressed();
+                RunFromCopy(onDoubleClick); // it may rebuild the row this button is in
+                return true;
+            }
+
             mDown = true;
             Tooltips::Press();
             ctx.view.refresh(ctx);

@@ -365,7 +365,7 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
             continue;
         }
 
-        if (filter.favoritesOnly && !IsResourceFavorite(state, r.id))
+        if (filter.favoritesOnly && !IsLibraryResourceFavorite(state, r))
         {
             continue;
         }

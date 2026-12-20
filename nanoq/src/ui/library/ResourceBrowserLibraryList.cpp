@@ -382,7 +382,12 @@ Ptr PickerLibraryPane::BuildAllList()
                                     mExpandedId.clear();
                                     Refresh(kList);
                                 };
-                                spec.onAdd = [this, file](bool) {
+                                spec.onAdd = [this, file](bool favourite) {
+                                    if (favourite)
+                                    {
+                                        s.mPendingResourceStars.insert(mi::ComparablePath(file.path));
+                                    }
+
                                     SaveFolderFile(file, std::nullopt, std::nullopt, std::nullopt, false);
                                     Refresh(kList);
                                 };
@@ -810,7 +815,12 @@ Ptr PickerLibraryPane::BuildFoldersList()
             mExpandedPath = mExpandedPath == path ? std::string() : path;
             Refresh(kList);
         };
-        spec.onAdd = [this, file](bool) {
+        spec.onAdd = [this, file](bool favourite) {
+            if (favourite)
+            {
+                s.mPendingResourceStars.insert(mi::ComparablePath(file.path));
+            }
+
             SaveFolderFile(file, std::nullopt, std::nullopt, std::nullopt, false);
             Refresh(kList);
         };

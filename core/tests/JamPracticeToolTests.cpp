@@ -338,6 +338,25 @@ void TestSession()
     tool.SelectLoop(id);
     Expect(!tool.ActiveLoop(), "picking it again lets it go");
 
+    // Double-clicking a loop activates it from its start and starts main playback, even if already playing.
+    tool.PlayLoopFromStart(id);
+    const auto* dblRegion = h.Last("setPracticeToolLoopRegion");
+    const auto* dblTransport = h.Last("setPracticeToolTransport");
+    Expect(tool.ActiveLoop() && tool.ActiveLoop()->id == id, "PlayLoopFromStart activates the loop");
+    Expect(dblRegion && dblRegion->value("restart", false) && Near(dblRegion->value("startSec", 0.0), 9.0),
+           "PlayLoopFromStart restarts from loop start");
+    Expect(dblTransport && dblTransport->value("action", std::string()) == "play",
+           "PlayLoopFromStart starts main playback");
+    h.Receive({{"type", "practiceToolTransport"}, {"playing", true}, {"positionSec", 11.0}});
+    const int playCountBefore = h.Count("setPracticeToolTransport");
+    tool.PlayLoopFromStart(id);
+    Expect(h.Count("setPracticeToolTransport") == playCountBefore + 1 &&
+               h.Last("setPracticeToolTransport")->value("action", std::string()) == "play" &&
+               Near(tool.Track().positionSec, 9.0),
+           "PlayLoopFromStart restarts from start instead of stopping when already playing");
+    tool.SelectLoop(id);
+    Expect(!tool.ActiveLoop(), "deselects after play-from-start check");
+
     tool.DeleteLoop(id);
     Expect(tool.Loops().empty() && tool.DeletedLoop(), "deleted, with an undo");
     tool.UndoDelete();

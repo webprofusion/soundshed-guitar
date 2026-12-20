@@ -67,7 +67,7 @@ bool ModelsIrsPage::IndexView() const
 
     if (AllSource())
     {
-        return mFolderStatus != "inLibrary" && !mFilter.favoritesOnly;
+        return mFolderStatus != "inLibrary";
     }
 
     return mSource == Source::AllFolders || !mFilter.query.empty() || mFilter.category != "all" ||
@@ -504,7 +504,7 @@ Ptr ModelsIrsPage::BuildRail()
     {
         const auto all = mi::LibraryItems(s.mState);
         const auto favourites = std::count_if(all.begin(), all.end(), [this](const lm::Item& item) {
-            return IsResourceFavorite(s.mState, item.resource->id);
+            return IsLibraryResourceFavorite(s.mState, *item.resource);
         });
         auto combined =
             std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.all"),
@@ -614,7 +614,7 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
     {
         const auto all = mi::LibraryItems(s.mState);
         const auto favourites = std::count_if(all.begin(), all.end(), [this](const lm::Item& item) {
-            return IsResourceFavorite(s.mState, item.resource->id);
+            return IsLibraryResourceFavorite(s.mState, *item.resource);
         });
         items.push_back({Tr("library.all", {{"state", mi::Grouped(mi::AggregatedTotalCount(s.mState))}}),
                          mSource == Source::All, false, [this] { SetSource(Source::All); }});

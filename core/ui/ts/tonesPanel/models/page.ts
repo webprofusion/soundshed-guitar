@@ -258,7 +258,8 @@ function railModel(): RailModel {
     for (const type of ["nam", "ir"]) {
       for (const resource of uiState.resourceLibrary[type] ?? []) {
         libraryCount += 1;
-        if (favourites.has(resource.id)) favouriteCount += 1;
+        const contentHash = (resource.metadata?.contentHash ?? "").trim();
+        if (favourites.has(resource.id) || (contentHash && favourites.has(`idx:${contentHash}`))) favouriteCount += 1;
       }
     }
   }

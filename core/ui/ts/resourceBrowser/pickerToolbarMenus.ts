@@ -15,7 +15,7 @@ import {
   type ModelsSort, type ModelsSource,
 } from "../tonesPanel/models/model.js";
 import { openFiltersPopover, openTagsPopover } from "../tonesPanel/models/popovers.js";
-import { ADD_FOLDER_MENU_ID, railMenuItems } from "../tonesPanel/models/view.js";
+import { ADD_FILE_MENU_ID, ADD_FOLDER_MENU_ID, railMenuItems } from "../tonesPanel/models/view.js";
 import { readSavedLibraryFilters, writeSavedLibraryFilters } from "../tonesPanel/savedFilters.js";
 import { getFolderRoots, removeFolderRoot } from "./folderRoots.js";
 import { FOLDER_LOOKUP_BATCH, isFolderLookupRunning, lookUpFolderFiles, needsFolderLookup } from "./folderTone3000.js";
@@ -40,6 +40,7 @@ export interface PickerMenusHost {
   getListedFolderFiles(): FolderListingFile[];
   offlineFolders: Set<string>;
   addFolder(): void;
+  browseForFile(): void;
   draw(resetScroll?: boolean): void;
 }
 
@@ -98,8 +99,9 @@ export async function openPickerSourceMenu(anchor: HTMLElement, host: PickerMenu
   const choice = await openPopupMenu({
     label: tr("library.whereToLook"),
     anchor,
-    items: railMenuItems(pickerRailModel(options.resourceType, host.getSource(), host.offlineFolders)),
+    items: railMenuItems(pickerRailModel(options.resourceType, host.getSource(), host.offlineFolders, Boolean(options.nodeId))),
   });
+  if (choice === ADD_FILE_MENU_ID) { host.browseForFile(); return; }
   if (choice === ADD_FOLDER_MENU_ID) { host.addFolder(); return; }
   const source = parseSourceKey(choice);
   if (source) host.setSource(source);

@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const postMessageMock = vi.fn();
+const sendResourceFavoriteMock = vi.fn();
 
 vi.mock("../ts/bridge.js", () => ({
   postMessage: (...args: unknown[]) => postMessageMock(...args),
+  sendResourceFavorite: (...args: unknown[]) => sendResourceFavoriteMock(...args),
   setAppSetting: vi.fn(),
 }));
 
@@ -15,7 +17,7 @@ vi.mock("../ts/notifications.js", () => ({
 import { ResourceBrowserModal } from "../ts/resourceBrowser.js";
 import { applyLocalIndexStatus, aggregatedFacets } from "../ts/resourceBrowser/localIndexStore.js";
 import { pickerKindOptions, pickerTagCounts } from "../ts/resourceBrowser/pickerLibraryModel.js";
-import { FOLDER_ROOTS_SETTING } from "../ts/resourceBrowser/settings.js";
+import { FOLDER_ROOTS_SETTING, RESOURCE_FAVORITES_SETTING } from "../ts/resourceBrowser/settings.js";
 import { uiState } from "../ts/state.js";
 import { readPagePart } from "./pageParts";
 
@@ -34,6 +36,7 @@ describe("Consolidated Effect Resource Picker & aggregated facets", () => {
   beforeEach(() => {
     mountModal();
     postMessageMock.mockClear();
+    sendResourceFavoriteMock.mockClear();
     uiState.appSettings = {
       [FOLDER_ROOTS_SETTING]: [
         { id: "root-cabs", path: "D:/IRs/Cabs", label: "Cabs" },
@@ -275,6 +278,125 @@ describe("Consolidated Effect Resource Picker & aggregated facets", () => {
       resourceType: "ir",
       library: "notIn",
     });
+    modal.close();
+  });
+
+  it("places + Add file… under Library in the rail and triggers browseNodeResource", () => {
+    const modal = new ResourceBrowserModal();
+    modal.open({
+      resourceType: "ir",
+      nodeId: "cab-node",
+      resourceIndex: 0,
+      libraryCategoryHint: "cab",
+      contextKey: "ir-cab-add-file",
+      onSelect: () => {},
+    });
+
+    expect(document.getElementById("resource-browser-library-browse")).toBeNull();
+    const rail = document.getElementById("resource-browser-rail")!;
+    const addFileBtn = rail.querySelector<HTMLButtonElement>("[data-add-file]");
+    expect(addFileBtn).not.toBeNull();
+    expect(addFileBtn!.textContent).toContain("Add file");
+
+    postMessageMock.mockClear();
+    addFileBtn!.click();
+    expect(postMessageMock).toHaveBeenCalledWith(expect.objectContaining({
+      type: "browseNodeResource",
+      nodeId: "cab-node",
+      resourceType: "ir",
+      resourceIndex: 0,
+    }));
+    modal.close();
+  });
+
+  it("lists both Library and Folder favourites under top-level All + ★ and stars indexed files without importing", () => {
+    uiState.appSettings = {
+      ...uiState.appSettings,
+      [RESOURCE_FAVORITES_SETTING]: ["cab-1", "idx:ir-content-v1:fav-folder"],
+    };
+    const modal = new ResourceBrowserModal();
+    modal.open({
+      resourceType: "ir",
+      nodeId: "cab-node",
+      libraryCategoryHint: "cab",
+      contextKey: "ir-cab-favs",
+      onSelect: () => {},
+    });
+
+    const rail = document.getElementById("resource-browser-rail")!;
+    rail.querySelector<HTMLElement>('[data-source="all"]')!.click();
+    postMessageMock.mockClear();
+
+    // Filter top-level All to favourites: must still query local index for non-library favourites.
+    document.getElementById("resource-browser-fav")!.click();
+    const favQuery = postMessageMock.mock.calls.find(
+      (call) => (call[0] as { type?: string })?.type === "queryLocalIndex",
+    );
+    expect(favQuery).toBeDefined();
+    const req = favQuery![0] as { requestId: string; library: string; favorites: boolean };
+    expect(req).toMatchObject({
+      type: "queryLocalIndex",
+      resourceType: "ir",
+      library: "notIn",
+      favorites: true,
+    });
+
+    document.dispatchEvent(new CustomEvent("resource-browser:local-index-results", {
+      detail: {
+        requestId: req.requestId,
+        total: 1,
+        offset: 0,
+        hasMore: false,
+        files: [
+          {
+            name: "AlnicoBlue.wav",
+            displayName: "Alnico Blue 2x12",
+            path: "D:/IRs/Cabs/AlnicoBlue.wav",
+            resourceType: "ir",
+            indexEntryId: "idx:ir-content-v1:fav-folder",
+            contentHash: "ir-content-v1:fav-folder",
+            indexStatus: "present",
+          },
+        ],
+      },
+    }));
+
+    const list = document.getElementById("resource-browser-library-list")!;
+    const names = [...list.querySelectorAll<HTMLElement>(".resource-row-name")].map((el) => el.textContent);
+    expect(names).toEqual(["Alnico Blue 2x12", "Greenback 4x12"]);
+
+    // Turn off favourites filter and star another indexed file: must star idx:<hash> without importing.
+    document.getElementById("resource-browser-fav")!.click();
+    const unfavQuery = postMessageMock.mock.calls.filter(
+      (call) => (call[0] as { type?: string })?.type === "queryLocalIndex",
+    ).pop();
+    const unfavReq = unfavQuery![0] as { requestId: string };
+    document.dispatchEvent(new CustomEvent("resource-browser:local-index-results", {
+      detail: {
+        requestId: unfavReq.requestId,
+        total: 1,
+        offset: 0,
+        hasMore: false,
+        files: [
+          {
+            name: "Creamback.wav",
+            displayName: "Creamback 4x12",
+            path: "D:/IRs/Cabs/Creamback.wav",
+            resourceType: "ir",
+            indexEntryId: "idx:ir-content-v1:creamback",
+            contentHash: "ir-content-v1:creamback",
+            indexStatus: "present",
+          },
+        ],
+      },
+    }));
+
+    postMessageMock.mockClear();
+    sendResourceFavoriteMock.mockClear();
+    const fileRow = list.querySelector<HTMLElement>('[data-kind="file"][data-path="D:/IRs/Cabs/Creamback.wav"]')!;
+    fileRow.querySelector<HTMLElement>('[data-row-action="favourite"]')!.click();
+    expect(sendResourceFavoriteMock).toHaveBeenCalledWith("idx:ir-content-v1:creamback", true);
+    expect(postMessageMock.mock.calls.some((call) => (call[0] as { type?: string })?.type === "saveLocalLibraryResource")).toBe(false);
     modal.close();
   });
 });

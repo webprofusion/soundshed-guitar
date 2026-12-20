@@ -391,7 +391,8 @@ pub fn build_resource_row(
     cb: ResourceRowCallbacks,
 ) -> El {
     let available = r.is_available();
-    let is_fav = !r.library_id.is_empty() && s.client.ext.resource_favorites.contains(&r.library_id);
+    let is_fav = (!r.library_id.is_empty() && s.client.ext.resource_favorites.contains(&r.library_id))
+        || (!r.index_entry_id.is_empty() && s.client.ext.resource_favorites.contains(&r.index_entry_id));
     let in_library = r.origin_is_library || !r.is_indexed_only;
 
     let (is_selected, is_checked, is_listening, can_listen, is_page_mode) = match &host {
@@ -623,8 +624,9 @@ pub fn build_resource_row(
             )),
     );
 
-    // ★ / ☆ Favourite (on non-library folder files, adds to library & stars!)
+    // ★ / ☆ Favourite (stars library entries or indexed folder files directly; only unindexed files import first)
     let rid_fav = r.library_id.clone();
+    let idx_fav = r.index_entry_id.clone();
     let fpath_fav = r.file_path.clone();
     let rtype_fav = r.resource_type.clone();
     let rname_fav = r.name.clone();
@@ -649,19 +651,41 @@ pub fn build_resource_row(
                     return;
                 }
 
-                if !rid_fav.is_empty() {
-                    if is_fav {
-                        s.client.ext.resource_favorites.remove(&rid_fav);
-                    } else {
-                        s.client.ext.resource_favorites.insert(rid_fav.clone());
+                if is_fav {
+                    if !rid_fav.is_empty() && s.client.ext.resource_favorites.remove(&rid_fav) {
+                        s.proto.send(
+                            "setResourceFavorite",
+                            json!({ "resourceId": rid_fav, "favorite": false }),
+                        );
                     }
 
+                    if !idx_fav.is_empty() && s.client.ext.resource_favorites.remove(&idx_fav) {
+                        s.proto.send(
+                            "setResourceFavorite",
+                            json!({ "resourceId": idx_fav, "favorite": false }),
+                        );
+                    }
+
+                    s.resource_picker_index_sig.clear();
+                    s.client.ext.local_index.last_query_sig.clear();
+                } else if !rid_fav.is_empty() {
+                    s.client.ext.resource_favorites.insert(rid_fav.clone());
                     s.proto.send(
                         "setResourceFavorite",
-                        json!({ "resourceId": rid_fav, "favorite": !is_fav }),
+                        json!({ "resourceId": rid_fav, "favorite": true }),
                     );
+                    s.resource_picker_index_sig.clear();
+                    s.client.ext.local_index.last_query_sig.clear();
+                } else if !idx_fav.is_empty() {
+                    s.client.ext.resource_favorites.insert(idx_fav.clone());
+                    s.proto.send(
+                        "setResourceFavorite",
+                        json!({ "resourceId": idx_fav, "favorite": true }),
+                    );
+                    s.resource_picker_index_sig.clear();
+                    s.client.ext.local_index.last_query_sig.clear();
                 } else if !fpath_fav.is_empty() {
-                    // Add file to library and mark favourite
+                    // Unindexed file: add to library and mark favourite
                     s.proto
                         .save_local_library_resource(&fpath_fav, &rtype_fav, &rname_fav, true);
                     s.client

@@ -290,11 +290,24 @@ bool TestQueryLibraryAndFavorites()
         ok &= Expect(library.favoriteIds.contains(row.libraryId), "favourites returned a file that is not starred");
     }
 
-    // A favourite is in the library, so asking for both changes nothing, and none is outside it.
+    // Before starring any non-library entry, every favourite is in the library.
     query.library = Filter::InLibrary;
     ok &= Expect(index.QueryEntries(query).total == expectedFavorites, "favourites within the library differ");
     query.library = Filter::NotInLibrary;
-    ok &= Expect(index.QueryEntries(query).total == 0, "a favourite outside the library");
+    ok &= Expect(index.QueryEntries(query).total == 0, "unexpected favourite outside the library");
+
+    // Starring an unimported indexed entry by its indexEntryId (`idx:<contentHash>`) makes it
+    // appear under favoritesOnly for both Any and NotInLibrary (used by top-level All + ★).
+    const std::string unimportedFavId = notIn.rows.front().entry.id;
+    library.favoriteIds.insert(unimportedFavId);
+    query.library = Filter::NotInLibrary;
+    const auto notInFavs = index.QueryEntries(query);
+    ok &= Expect(notInFavs.total == 1 && notInFavs.rows.front().entry.id == unimportedFavId, "notIn idx fav");
+    query.library = Filter::Any;
+    ok &= Expect(index.QueryEntries(query).total == expectedFavorites + 1, "Any idx + lib favs");
+    query.library = Filter::InLibrary;
+    ok &= Expect(index.QueryEntries(query).total == expectedFavorites, "InLibrary excludes idx-only favs");
+    library.favoriteIds.erase(unimportedFavId);
 
     // The bug this replaces: the largest file not in the library is on the first page, however
     // far down the name order it is, and the count is of every such file.

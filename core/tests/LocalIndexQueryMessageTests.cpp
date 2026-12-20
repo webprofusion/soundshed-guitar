@@ -354,7 +354,41 @@ bool TestQueryLocalIndexMessage()
     ok &= Expect(favorites.value("total", -1) == 1 && FilePaths(favorites) == Paths{path("Charlie.wav")},
                  "favorites should list the starred file");
     ok &= Expect(host.Query(controller, {{"favorites", true}, {"library", "notIn"}}).value("total", -1) == 0,
-                 "a favourite cannot be outside the library");
+                 "no non-library favourite yet");
+
+    // Starring an unimported folder entry by its indexEntryId (`idx:<contentHash>`) makes it
+    // appear under favorites + notIn (top-level All + ★) without importing it into the library.
+    std::string deltaIndexId;
+    const auto deltaQuery = host.Query(controller, {{"query", "DELTA"}});
+
+    if (deltaQuery.contains("files") && deltaQuery["files"].is_array() && !deltaQuery["files"].empty())
+    {
+        deltaIndexId = deltaQuery["files"][0].value("indexEntryId", std::string());
+    }
+
+    ok &= Expect(!deltaIndexId.empty(), "Delta should have an indexEntryId");
+    controller.HandleUIMessage(
+        nlohmann::json{{"type", "setResourceFavorite"}, {"resourceId", deltaIndexId}, {"favorite", true}}.dump());
+    const auto notInFavs = host.Query(controller, {{"favorites", true}, {"library", "notIn"}});
+    ok &= Expect(notInFavs.value("total", -1) == 1 && FilePaths(notInFavs) == Paths{path("Delta.wav")},
+                 "favorites + notIn should list folder-only favourites");
+    const auto allFavs = host.Query(controller, {{"favorites", true}});
+    ok &= Expect(allFavs.value("total", -1) == 2 && FilePaths(allFavs) == Paths{path("Charlie.wav"), path("Delta.wav")},
+                 "favorites across all indexed folders should list both library and folder-only favourites");
+
+    // Importing a folder-favourited file migrates its idx:<hash> favourite to the new library id.
+    const std::string deltaLibId = addToLibrary("Delta.wav", "Delta");
+    ok &= Expect(!deltaLibId.empty(), "importing Delta failed");
+    const auto afterImportNotInFavs = host.Query(controller, {{"favorites", true}, {"library", "notIn"}});
+    ok &= Expect(afterImportNotInFavs.value("total", -1) == 0,
+                 "once imported, Delta should no longer be returned under notIn");
+    const auto afterImportInFavs = host.Query(controller, {{"favorites", true}, {"library", "in"}});
+    ok &= Expect(afterImportInFavs.value("total", -1) == 2 &&
+                     FilePaths(afterImportInFavs) == Paths{path("Charlie.wav"), path("Delta.wav")},
+                 "migrated favourite should remain starred in the library");
+    // Unstar Delta so later checks see the original fixture state.
+    controller.HandleUIMessage(
+        nlohmann::json{{"type", "setResourceFavorite"}, {"resourceId", deltaLibId}, {"favorite", false}}.dump());
 
     // The folder, a text search and the copies filter still narrow the list, and are counted.
     const auto inFolder = host.Query(controller, {{"scope", "subfolders"}, {"folderPath", rawPath("Copies")}});

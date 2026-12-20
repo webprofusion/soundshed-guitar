@@ -231,7 +231,7 @@ struct LocalIndexQuery
     /// `folderPrefix`, `statusFilter` and the library filters then apply to each location.
     std::string contentHash;
     LocalIndexLibraryFilter library = LocalIndexLibraryFilter::Any;
-    /// Only files whose library entry is a favourite.
+    /// Only files whose index entry id (`idx:<contentHash>`) or library entry is a favourite.
     bool favoritesOnly = false;
     /// Needed by `library` and `favoritesOnly`, and fills each row's `libraryId`. May be null.
     const LocalIndexLibraryLookup* libraryLookup = nullptr;

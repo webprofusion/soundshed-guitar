@@ -12,7 +12,7 @@ import { buildFolderTransferPayload, sendLocalIndexEdit } from "../../resourceBr
 import { folderFileTone3000Metadata } from "../../resourceBrowser/folderTone3000.js";
 import { getAllLibraryTagSuggestions } from "../../resourceBrowser/libraryTagActions.js";
 import { describeRows } from "../../resourceBrowser/rowActions.js";
-import { isRowAvailable, isRowInLibrary, rowLibraryId, type ResourceRow } from "../../resourceBrowser/resourceRow.js";
+import { folderFavoriteKey, isRowAvailable, isRowInLibrary, rowLibraryId, type ResourceRow } from "../../resourceBrowser/resourceRow.js";
 
 import { countTags } from "../../resourceBrowser/tagBar.js";
 import { suggestTagsForMany } from "../../resourceBrowser/tagSuggestions.js";
@@ -96,11 +96,24 @@ export function addRowsToLibrary(rows: ResourceRow[], options: { favourite?: boo
 
 // ── Favourites ─────────────────────────────────────────────────────────────────
 
-/** The star: a file that is not in the library is added to it, and says so. */
+/** The star: stars a library entry or an indexed folder file directly; only an unindexed file is added first. */
 export function toggleRowFavourite(row: ResourceRow): void {
+  const favs = favouriteIds();
   const id = rowLibraryId(row);
+  const resContentHash = (row.resource?.metadata?.contentHash ?? "").trim();
+  const idxKey = folderFavoriteKey(row) || (resContentHash ? `idx:${resContentHash}` : "");
+  const libFav = Boolean(id) && favs.has(id);
+  const idxFav = Boolean(idxKey) && favs.has(idxKey);
+  if (libFav || idxFav) {
+    setFavourites([libFav ? id : "", idxFav ? idxKey : ""].filter(Boolean), false);
+    return;
+  }
   if (id) {
-    setFavourites([id], !favouriteIds().has(id));
+    setFavourites([id], true);
+    return;
+  }
+  if (idxKey) {
+    setFavourites([idxKey], true);
     return;
   }
   if (row.origin === "file" && !isRowInLibrary(row) && addRowsToLibrary([row], { favourite: true, quiet: true })) {
@@ -108,11 +121,17 @@ export function toggleRowFavourite(row: ResourceRow): void {
   }
 }
 
-/** The bulk bar's star: favourites every row, adding to the library the files that are not in it. */
+/** The bulk bar's star: favourites library entries and indexed folder files directly; only unindexed files are added. */
 export function favouriteRows(rows: ResourceRow[]): void {
-  const ids = rows.map(rowLibraryId).filter(Boolean);
+  const ids: string[] = [];
+  const unindexed: ResourceRow[] = [];
+  for (const row of rows) {
+    const key = rowLibraryId(row) || folderFavoriteKey(row);
+    if (key) ids.push(key);
+    else unindexed.push(row);
+  }
   if (ids.length) setFavourites(ids, true);
-  const added = addRowsToLibrary(rows, { favourite: true, quiet: true });
+  const added = unindexed.length ? addRowsToLibrary(unindexed, { favourite: true, quiet: true }) : 0;
   showNotification(
     added ? tr("library.addedToYourLibraryAnd") : tr("library.addedToFavourites"),
     rows.length === 1 ? rows[0].name : describeRows(rows),

@@ -15,7 +15,7 @@ import {
   kindName, mergeAllRows, parseSourceKey, popoverFilterCount, pruneSelection, rangeKeys, resolveSource, sameCategory, sortRows, sortsFor,
   sourceKey, statusesFor, toggleTag, toSavedFilter, usesIndex, withoutChip, type ModelsFilter, type ModelsSource,
 } from "../ts/tonesPanel/models/model.js";
-import { railMenuItems, renderRail, sourceLabel } from "../ts/tonesPanel/models/view.js";
+import { ADD_FILE_MENU_ID, railMenuItems, renderRail, sourceLabel } from "../ts/tonesPanel/models/view.js";
 
 const filter = (over: Partial<ModelsFilter> = {}): ModelsFilter => ({ ...EMPTY_FILTER, tags: [], ...over });
 
@@ -75,6 +75,7 @@ describe("sources", () => {
   it("renders a top-level All option above Library and Folders in the rail and menu", () => {
     const rail = {
       library: true,
+      canAddFile: true,
       allCount: 520,
       libraryCount: 120,
       favouriteCount: 12,
@@ -88,10 +89,13 @@ describe("sources", () => {
     expect(html.indexOf('data-source="all"')).toBeLessThan(html.indexOf("Library"));
     expect(html).toContain("All library");
     expect(html).toContain("520");
+    expect(html.indexOf("data-add-file")).toBeGreaterThan(html.indexOf("Favourites"));
+    expect(html.indexOf("data-add-file")).toBeLessThan(html.indexOf("Folders"));
     expect(sourceLabel(rail)).toBe("All");
     const menu = railMenuItems(rail);
     expect(menu[0]).toMatchObject({ id: "all", label: "All", hint: "520", checked: true });
     expect(menu[2]).toMatchObject({ id: "library:all", label: "All library" });
+    expect(menu.some((item) => item.id === ADD_FILE_MENU_ID)).toBe(true);
   });
 
   it("reads nothing from a key it does not know", () => {
@@ -317,7 +321,7 @@ describe("index listings", () => {
     expect(usesIndex({ group: "library", id: "all" }, filter({ query: "x" }))).toBe(false);
     expect(usesIndex(ALL_SOURCES, filter())).toBe(true);
     expect(usesIndex(ALL_SOURCES, filter({ status: "in-library" }))).toBe(false);
-    expect(usesIndex(ALL_SOURCES, filter({ favouritesOnly: true }))).toBe(false);
+    expect(usesIndex(ALL_SOURCES, filter({ favouritesOnly: true }))).toBe(true);
     expect(buildIndexQuery({ filter: filter({ status: "not-found" }), folderPath: "", offset: 0, requestId: "r", excludeInLibrary: true }))
       .toMatchObject({ status: "missing", library: "notIn" });
     expect(buildIndexQuery({ filter: filter({ status: "offline" }), folderPath: "", offset: 0, requestId: "r", excludeInLibrary: true }))

@@ -64,18 +64,26 @@ describe("a resource browser opened without a node", () => {
     expect(sent.filter((message) => message.type === "updateNodeResource")).toEqual([]);
   });
 
-  it("shows the caller's title and hint without File…, and gives them back to a node's picker", () => {
+  it("shows the caller's title and hint without Add file…, and gives them back to a node's picker", () => {
     const browser = new ResourceBrowserModal();
     const title = document.getElementById("resource-browser-title")!;
     const hint = document.querySelector<HTMLElement>(".resource-browser-footer-hint")!;
-    const file = document.getElementById("resource-browser-library-browse")!;
+    const rail = document.getElementById("resource-browser-rail")!;
     const defaultHint = hint.textContent;
 
     browser.open(pickOnly(() => {}));
-    expect([title.textContent, hint.textContent, file.hidden]).toEqual(["Match an IR", "Pick one.", true]);
+    expect([title.textContent, hint.textContent, rail.querySelector("[data-add-file]") !== null]).toEqual([
+      "Match an IR",
+      "Pick one.",
+      false,
+    ]);
 
     document.querySelector<HTMLButtonElement>("#resource-browser-cancel")!.click();
     browser.open({ resourceType: "ir", nodeId: "cab", resourceIndex: 0, onSelect: () => {} });
-    expect([title.textContent, hint.textContent, file.hidden]).toEqual(["Select IR Cabinet", defaultHint, false]);
+    expect([title.textContent, hint.textContent, rail.querySelector("[data-add-file]") !== null]).toEqual([
+      "Select IR Cabinet",
+      defaultHint,
+      true,
+    ]);
   });
 });

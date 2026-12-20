@@ -758,6 +758,36 @@ fn build_library_picker_panel(
         );
     }
 
+    if !s.resource_picker_for_cab_match {
+        let nid_file = rp.node_id.clone();
+        let rt_file = rp.resource_type.clone();
+        let ridx_file = rp.resource_index;
+        rail = rail.child(
+            row()
+                .key("rp/rail/add-file")
+                .role("button")
+                .focusable(true)
+                .w_full()
+                .h(28.0)
+                .px(8.0)
+                .gap(6.0)
+                .center_y()
+                .radius(5.0)
+                .hover_fill(set_alpha(theme.modal_text(), 0.06))
+                .cursor(Cursor::Pointer)
+                .help(tr("library.addAFileFromDisk"))
+                .on_press(move |s: &mut AppState| {
+                    s.rp_places_open = false;
+                    s.proto.browse_node_resource(&nid_file, &rt_file, ridx_file);
+                })
+                .child(
+                    text(tr("library.addFile"))
+                        .font(theme.ui_font(11.5, 500.0))
+                        .color(theme.modal_text_muted()),
+                ),
+        );
+    }
+
     rail = rail.child(rail_heading(tr("common.folders"))).child(src_btn(
         "all_folders".into(),
         tr("common.allFolders").into(),
@@ -1210,27 +1240,6 @@ fn build_library_picker_panel(
         el()
     };
 
-    // Disk File… button (WebView `resource-picker-file-btn`)
-    let nid_file = rp.node_id.clone();
-    let rt_file = rp.resource_type.clone();
-    let ridx_file = rp.resource_index;
-    let file_btn = skinned_button(
-        "rp/file",
-        theme,
-        &s.assets,
-        ButtonLook::Edged,
-        None,
-        Some(tr("common.file")),
-        None,
-        30.0,
-        11.5,
-        false,
-        move |s| {
-            s.proto.browse_node_resource(&nid_file, &rt_file, ridx_file);
-        },
-    )
-    .help(tr("library.addAFileFromDisk"));
-
     // Tools ⋯ dropdown
     let tools_dd = crate::ui::widgets::icon_dropdown(
         "rp/tools",
@@ -1317,7 +1326,6 @@ fn build_library_picker_panel(
         .child(sort_dd)
         .child(filters_dd)
         .child(nav_pair)
-        .child(file_btn)
         .child(tools_dd)
         .child(
             text(if combined.len() < total_lib_count {

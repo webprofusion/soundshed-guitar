@@ -548,7 +548,61 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     // Left global group: Input meter (raw pre-trim signal) + Levelling chevron + IN + Input Mode + GATE (+ chevron) + TRANSPOSE
     let pick_raw_in: fn(&TelemetryState) -> LevelReading = |t| if t.has_raw_input { t.raw_input } else { t.input };
     let pickup_on = s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled;
-    let cal_active = !s.client.ext.input_levelling.active_id.is_empty() || pickup_on;
+    let cal_open = s.input_levelling_flyout_open;
+    let mut in_cal_btn = row()
+        .key("ctrl/in-cal-btn")
+        .role("button")
+        .focusable(true)
+        .h(16.0)
+        .px(if pickup_on { 5.0 } else { 0.0 })
+        .min_w(18.0)
+        .gap(if pickup_on { 3.0 } else { 0.0 })
+        .center()
+        .radius(8.0)
+        .fill(if cal_open {
+            set_alpha(theme.accent(), 0.14)
+        } else {
+            theme.elevated()
+        })
+        .border(1.0, if cal_open { theme.accent() } else { theme.border() })
+        .hover_fill(set_alpha(theme.text(), 0.08))
+        .hover_border(theme.accent())
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut AppState| {
+            let open = !s.input_levelling_flyout_open;
+            s.close_all_popovers();
+
+            if open && s.client.ext.feature_enabled("pickupMatch") && s.client.global_chain.pickup_enabled {
+                s.input_levelling_tab = 1;
+            }
+
+            s.input_levelling_flyout_open = open;
+        })
+        .help(if pickup_on {
+            tr("app.inputLevellingPickupMatchActive")
+        } else {
+            tr("common.inputLevelling")
+        });
+
+    if pickup_on {
+        in_cal_btn = in_cal_btn.child(text(tr("app.pu")).font(theme.ui_font(8.0, 800.0)).color(if cal_open {
+            theme.accent()
+        } else {
+            theme.text_secondary()
+        }));
+    }
+
+    in_cal_btn = in_cal_btn.child(icon_el(
+        &s.assets,
+        "ui-chevron-down",
+        10.0,
+        if cal_open {
+            theme.accent()
+        } else {
+            theme.text_secondary()
+        },
+    ));
+
     let in_meter = col()
         .w(meter_col_w)
         .mt(2.0)
@@ -556,57 +610,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .gap(4.0)
         .child(meter_readout("ctrl/in-readout", theme, s, pick_raw_in, meter_col_w))
         .child(level_meter("ctrl/in-meter", theme, s, pick_raw_in, 54.0))
-        .child(record_anchor(
-            row()
-                .key("ctrl/in-cal-btn")
-                .role("button")
-                .focusable(true)
-                .h(16.0)
-                .px(if pickup_on { 5.0 } else { 0.0 })
-                .min_w(18.0)
-                .gap(3.0)
-                .center()
-                .radius(8.0)
-                .fill(if pickup_on {
-                    set_alpha(theme.accent(), 0.22)
-                } else {
-                    theme.elevated()
-                })
-                .border(1.0, if cal_active { theme.accent() } else { theme.border() })
-                .hover_fill(set_alpha(theme.text(), 0.08))
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut AppState| {
-                    let open = !s.input_levelling_flyout_open;
-                    s.close_all_popovers();
-
-                    if open && s.client.ext.feature_enabled("pickupMatch") && s.client.global_chain.pickup_enabled {
-                        s.input_levelling_tab = 1;
-                    }
-
-                    s.input_levelling_flyout_open = open;
-                })
-                .help(if pickup_on {
-                    tr("app.inputLevellingPickupMatchActive")
-                } else {
-                    tr("common.inputLevelling")
-                })
-                .child(if pickup_on {
-                    text(tr("app.pu")).font(theme.ui_font(8.0, 800.0)).color(theme.accent())
-                } else {
-                    el()
-                })
-                .child(icon_el(
-                    &s.assets,
-                    "ui-chevron-down",
-                    10.0,
-                    if cal_active {
-                        theme.accent()
-                    } else {
-                        theme.text_secondary()
-                    },
-                )),
-            "anchor/in-levelling",
-        ));
+        .child(record_anchor(in_cal_btn, "anchor/in-levelling"));
 
     let im = &s.client.ext.input_mode;
     let mode_label = im.shown().map_or(tr("audio.monoIn1"), |o| o.name.as_str());

@@ -31,6 +31,7 @@
 #include <shellapi.h>
 #include <shobjidl.h>
 #ifdef SOUNDSHED_RUNE_WEBVIEW2
+#include "Win32PracticeTabWebView.h"
 #include "Win32YouTubeWebView.h"
 #endif
 #else
@@ -398,6 +399,10 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
     {
         mStopping.store(true, std::memory_order_release);
         mAlive->store(false, std::memory_order_release);
+#if defined(_WIN32) && defined(SOUNDSHED_RUNE_WEBVIEW2)
+        mPracticeTab.reset();
+        mYouTubePlayer.reset();
+#endif
         mHttpWorkers.reset();
         mWake.notify_all();
 
@@ -443,6 +448,15 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
                 if (parsed.is_object() && parsed.value("type", "") == "openUrl")
                 {
                     OpenExternalUrl(parsed.value("url", ""));
+                    return;
+                }
+            }
+            if (json.find("\"runePracticeTab\"") != std::string::npos)
+            {
+                const auto parsed = nlohmann::json::parse(json);
+                if (parsed.is_object() && parsed.value("type", "") == "runePracticeTab")
+                {
+                    HandlePracticeTab(parsed);
                     return;
                 }
             }
@@ -919,6 +933,36 @@ public:
 #endif
     }
 
+    void HandlePracticeTab(const nlohmann::json& cmd)
+    {
+#if defined(_WIN32) && defined(SOUNDSHED_RUNE_WEBVIEW2)
+        const std::string action = cmd.value("action", std::string{});
+        if (!mPracticeTab)
+        {
+            if (action == "clear" || (action == "bounds" && !cmd.value("visible", false)))
+            {
+                return;
+            }
+            HWND host = FindMainVisibleWindow();
+            if (host == nullptr)
+            {
+                return;
+            }
+            const auto alphaTabDir =
+                soundshed::Win32PracticeTabWebView::FindAlphaTabDir(guitarfx::util::PathFromUtf8(mAssetRoot));
+            mPracticeTab = std::make_unique<soundshed::Win32PracticeTabWebView>(
+                host, GetUserDataPath() / "RuneWebView2", alphaTabDir,
+                [this](const std::string& msg) { SendMessageToUI(msg); }, true);
+        }
+        mPracticeTab->HandleCommand(cmd);
+#else
+        if (cmd.value("action", "") == "load")
+        {
+            SendMessageToUI(R"({"type":"runePracticeTabEvent","event":"unavailable"})");
+        }
+#endif
+    }
+
 private:
 #if defined(_WIN32) && defined(SOUNDSHED_RUNE_WEBVIEW2)
     static HWND FindMainVisibleWindow()
@@ -950,6 +994,7 @@ private:
     }
 
     std::unique_ptr<soundshed::Win32YouTubeWebView> mYouTubePlayer;
+    std::unique_ptr<soundshed::Win32PracticeTabWebView> mPracticeTab;
 #endif
     std::mutex mOutboxMutex;
     std::deque<std::string> mOutbox;

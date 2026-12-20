@@ -470,7 +470,7 @@ export function filterFolderFiles(files: FolderListingFile[], filter: ModelsFilt
  * a directory, subfolders first.
  */
 export function usesIndex(source: ModelsSource, filter: ModelsFilter): boolean {
-  if (source.group === "all") return filter.status !== "in-library" && !filter.favouritesOnly;
+  if (source.group === "all") return filter.status !== "in-library";
   if (source.group !== "folders") return false;
   if (source.id === "all") return true;
   return Boolean(filter.query.trim()) || filter.category !== "all" || filter.tags.length > 0 || filter.status !== "all" || filter.favouritesOnly || filter.copiesOf !== null;

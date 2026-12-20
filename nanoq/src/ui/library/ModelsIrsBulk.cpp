@@ -69,12 +69,13 @@ Ptr ModelsIrsPage::BuildBulk()
             const bool canEdit = entry != nullptr && lm::CanEdit({entry, row->type});
             editable += canEdit ? 1 : 0;
             libEditable += (!row->file && canEdit) ? 1 : 0;
-            allStarred = allStarred && IsResourceFavorite(s.mState, row->id);
+            allStarred = allStarred && (entry != nullptr ? IsLibraryResourceFavorite(s.mState, *entry)
+                                                         : IsResourceFavorite(s.mState, row->id));
         }
         else if (row->file && row->available)
         {
             ++notAdded;
-            allStarred = false;
+            allStarred = allStarred && IsFolderFileFavorite(s.mState, *row->file);
         }
 
         if (row->file && row->available && s.mSession.FolderLookup().NeedsLookup(*row->file))
@@ -246,7 +247,20 @@ void ModelsIrsPage::FavouriteSelection()
 
     for (const auto* row : selected)
     {
-        allStarred = allStarred && !row->id.empty() && IsResourceFavorite(s.mState, row->id);
+        if (!row->id.empty())
+        {
+            const auto* entry = s.mState.FindLibraryResource(row->type, row->id);
+            allStarred = allStarred && (entry != nullptr ? IsLibraryResourceFavorite(s.mState, *entry)
+                                                         : IsResourceFavorite(s.mState, row->id));
+        }
+        else if (row->file)
+        {
+            allStarred = allStarred && IsFolderFileFavorite(s.mState, *row->file);
+        }
+        else
+        {
+            allStarred = false;
+        }
     }
 
     std::size_t added = 0;
@@ -255,16 +269,44 @@ void ModelsIrsPage::FavouriteSelection()
     {
         if (!row->id.empty())
         {
-            if (IsResourceFavorite(s.mState, row->id) == allStarred)
+            const auto* entry = s.mState.FindLibraryResource(row->type, row->id);
+            const auto idxId = row->file ? FolderFavoriteId(*row->file)
+                                         : (entry != nullptr && !MetaText(entry->metadata, "contentHash").empty()
+                                                ? "idx:" + MetaText(entry->metadata, "contentHash")
+                                                : std::string{});
+
+            if (allStarred)
             {
-                s.mSession.Commands().SetResourceFavorite(row->id, !allStarred);
+                if (IsResourceFavorite(s.mState, row->id))
+                {
+                    s.mSession.Commands().SetResourceFavorite(row->id, false);
+                }
+
+                if (!idxId.empty() && IsResourceFavorite(s.mState, idxId))
+                {
+                    s.mSession.Commands().SetResourceFavorite(idxId, false);
+                }
+            }
+            else if (!IsResourceFavorite(s.mState, row->id))
+            {
+                s.mSession.Commands().SetResourceFavorite(row->id, true);
             }
         }
         else if (row->file && row->available)
         {
-            // Starred once its entry arrives.
-            s.AddFolderFileToLibrary(*row->file, s.mSession.FolderLookup().DetailsFor(*row->file), true, true);
-            ++added;
+            if (const auto idxId = FolderFavoriteId(*row->file); !idxId.empty())
+            {
+                if (IsResourceFavorite(s.mState, idxId) == allStarred)
+                {
+                    s.mSession.Commands().SetResourceFavorite(idxId, !allStarred);
+                }
+            }
+            else if (!allStarred)
+            {
+                // Unindexed file: add to library and star once its entry arrives.
+                s.AddFolderFileToLibrary(*row->file, s.mSession.FolderLookup().DetailsFor(*row->file), true, true);
+                ++added;
+            }
         }
     }
 

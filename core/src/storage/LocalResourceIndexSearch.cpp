@@ -214,7 +214,9 @@ bool PassesLibraryFilters(const LocalIndexQuery& query, const std::string& norma
         return false;
     }
 
-    if (query.favoritesOnly && (libraryId == nullptr || !query.libraryLookup->favoriteIds.contains(*libraryId)))
+    if (query.favoritesOnly && (query.libraryLookup == nullptr ||
+                                (!query.libraryLookup->favoriteIds.contains(entryId) &&
+                                 (libraryId == nullptr || !query.libraryLookup->favoriteIds.contains(*libraryId)))))
     {
         return false;
     }

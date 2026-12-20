@@ -298,6 +298,18 @@ impl DropdownMenu {
 }
 
 /// Top-level application state owned by Rune's `Runtime<AppState>`.
+#[derive(Default)]
+pub struct PracticeTabSync {
+    pub viewport: Option<[f32; 4]>,
+    pub scroll_viewport: Option<[f32; 4]>,
+    pub last_bounds_sig: String,
+    pub last_loaded_gen: u64,
+    pub last_track_idx: usize,
+    pub last_staves: String,
+    pub last_pos_ms: i64,
+    pub last_playing: bool,
+}
+
 pub struct AppState {
     /// On the heap for the reason in `text_field`: it is 13 KB.
     pub client: Box<ClientState>,
@@ -448,6 +460,7 @@ pub struct AppState {
     pub backing_player_pos: [f32; 2],
     pub backing_player_viewport: Option<[f32; 4]>,
     pub last_yt_player_sig: String,
+    pub practice_tab_sync: Box<PracticeTabSync>,
     pub midi_learn_menu: Option<(String, String, f32, f32)>, // (slot_id, label, x, y)
     pub chain_mixer_view: bool,
 
@@ -999,6 +1012,7 @@ impl AppState {
             backing_player_pos: [-1.0, -1.0],
             backing_player_viewport: None,
             last_yt_player_sig: String::new(),
+            practice_tab_sync: Box::new(PracticeTabSync::default()),
             midi_learn_menu: None,
             chain_mixer_view: false,
             tones_tab: 1, // Default to Your Presets (always populated locally)
@@ -3086,8 +3100,13 @@ impl AppState {
     /// The longest `poll_engine` may wait to run again when nothing else asks for it.
     pub fn poll_interval(&self) -> std::time::Duration {
         let sg = &self.client.ext.scale_guide;
-        // The Scale Guide lights notes as they sound; the rest is timers of half a second and up.
-        let ms = if sg.playing && !sg.play_notes.is_empty() {
+        let pt_tab_playing = self.client.ext.practice.transport == "playing"
+            && self.page == Page::Jam
+            && self.jam_section == 4
+            && self.jam_practice_tab == 1
+            && !self.client.ext.practice.tab_data_base64.is_empty();
+        // The Scale Guide lights notes as they sound; the Practice Tab cursor tracks playback.
+        let ms = if (sg.playing && !sg.play_notes.is_empty()) || pt_tab_playing {
             33
         } else if self.signal_flow.releasing() {
             100
@@ -3470,6 +3489,7 @@ impl AppState {
         self.autoload_tone3000_discover();
         self.autoload_backing_tracks();
         self.sync_youtube_player();
+        self.sync_practice_tab_view();
         self.maybe_check_for_updates();
 
         if self.sync_remote_images() {
@@ -3967,13 +3987,14 @@ impl AppState {
                         } else {
                             vec![self.rp_tag_filter.clone()]
                         };
+                        let library_filter = if self.rp_source == "all" { "notIn" } else { "" };
                         self.proto.query_local_index(
                             &mut self.client,
                             src,
                             folder,
                             self.resource_search.text.trim(),
                             &rp.resource_type,
-                            &self.rp_arch_filter,
+                            library_filter,
                             self.rp_favorites_only,
                             sort,
                             &tags,
@@ -4059,6 +4080,21 @@ impl AppState {
         }
     }
 
+    fn is_webview_overlay_occluded(&self) -> bool {
+        self.is_heavy_modal_open()
+            || self.dropdown.is_some()
+            || self.preset_chooser_open
+            || self.theme_flyout_open
+            || self.gate_settings_flyout_open
+            || self.output_status_flyout_open
+            || self.input_mode_flyout_open
+            || self.input_levelling_flyout_open
+            || self.global_eq_open
+            || self.bpm_popover_open
+            || self.sg_setup_open
+            || self.context_menu.is_some()
+    }
+
     /// Synchronises the native WebView2 child window for the floating Jam YouTube player.
     fn sync_youtube_player(&mut self) {
         // Only Windows has a web view to play it in here: the browser does elsewhere.
@@ -4074,18 +4110,7 @@ impl AppState {
             return;
         }
 
-        let overlay_occluded = self.is_heavy_modal_open()
-            || self.dropdown.is_some()
-            || self.preset_chooser_open
-            || self.theme_flyout_open
-            || self.gate_settings_flyout_open
-            || self.output_status_flyout_open
-            || self.input_mode_flyout_open
-            || self.input_levelling_flyout_open
-            || self.global_eq_open
-            || self.bpm_popover_open
-            || self.sg_setup_open
-            || self.context_menu.is_some();
+        let overlay_occluded = self.is_webview_overlay_occluded();
 
         let (url, rect, visible) = if self.backing_player_open {
             if let Some(vid) = &self.client.ext.active_backing_track {
@@ -4119,6 +4144,174 @@ impl AppState {
             self.last_yt_player_sig = sig;
             self.proto
                 .set_youtube_player(&url, rect[0], rect[1], rect[2], rect[3], visible);
+        }
+    }
+
+    /// Synchronises only the native alphaTab WebView2 bounds (called both from `on_layout_tx` on
+    /// scroll/resize and from `sync_practice_tab_view`).
+    pub fn sync_practice_tab_bounds(&mut self) {
+        if cfg!(any(target_os = "macos", target_os = "linux")) {
+            return;
+        }
+
+        let pt = &self.client.ext.practice;
+        let has_tab = !pt.tab_data_base64.is_empty() && !pt.tab_webview_unavailable;
+        let wanted = self.page == Page::Jam
+            && self.jam_section == 4
+            && self.jam_practice_tab == 1
+            && has_tab
+            && !self.is_webview_overlay_occluded();
+
+        let (rect, visible) = if wanted {
+            if let Some(slot) = self.practice_tab_sync.viewport {
+                let clip =
+                    self.practice_tab_sync
+                        .scroll_viewport
+                        .unwrap_or([0.0, 0.0, self.viewport[0], self.viewport[1]]);
+                let left = slot[0].max(clip[0]).max(0.0);
+                let top = slot[1].max(clip[1]).max(0.0);
+                let right = (slot[0] + slot[2]).min(clip[0] + clip[2]).min(self.viewport[0]);
+                let bottom = (slot[1] + slot[3]).min(clip[1] + clip[3]).min(self.viewport[1]);
+                let w = (right - left).max(0.0);
+                let h = (bottom - top).max(0.0);
+                let z = self.client.zoom.max(0.25);
+                ([left * z, top * z, w * z, h * z], w >= 40.0 && h >= 40.0)
+            } else {
+                ([0.0; 4], false)
+            }
+        } else {
+            ([0.0; 4], false)
+        };
+
+        let sig = format!(
+            "{}|{}|{}|{}|{}",
+            rect[0].round() as i32,
+            rect[1].round() as i32,
+            rect[2].round() as i32,
+            rect[3].round() as i32,
+            visible as u8
+        );
+
+        if sig != self.practice_tab_sync.last_bounds_sig {
+            self.practice_tab_sync.last_bounds_sig = sig;
+            self.proto.send(
+                "runePracticeTab",
+                serde_json::json!({
+                    "action": "bounds",
+                    "x": rect[0],
+                    "y": rect[1],
+                    "w": rect[2],
+                    "h": rect[3],
+                    "visible": visible,
+                }),
+            );
+        }
+    }
+
+    /// Synchronises the native Win32 WebView2 alphaTab tablature host (score load, track, staves,
+    /// cursor tick, beat-click seek, and bounds).
+    fn sync_practice_tab_view(&mut self) {
+        if let Some(sec) = self.client.ext.practice.pending_tab_seek_sec.take() {
+            self.pt_last_click_sec = Some(sec);
+            self.proto
+                .practice_cmd("seekPracticeToolFile", serde_json::json!({ "seconds": sec }));
+        }
+
+        if cfg!(any(target_os = "macos", target_os = "linux")) {
+            if !self.client.ext.practice.tab_data_base64.is_empty() {
+                self.client.ext.practice.tab_webview_unavailable = true;
+            }
+
+            return;
+        }
+
+        let has_data = !self.client.ext.practice.tab_data_base64.is_empty();
+
+        if !has_data {
+            if self.practice_tab_sync.last_loaded_gen != 0 {
+                self.practice_tab_sync.last_loaded_gen = 0;
+                self.practice_tab_sync.last_bounds_sig.clear();
+                self.proto
+                    .send("runePracticeTab", serde_json::json!({ "action": "clear" }));
+            } else {
+                self.sync_practice_tab_bounds();
+            }
+
+            return;
+        }
+
+        let tab_gen = self.client.ext.practice.tab_generation;
+        let track_idx = self.client.ext.practice.tab_track_idx;
+        let staves = self.client.ext.practice.tab_staves.clone();
+
+        if tab_gen != self.practice_tab_sync.last_loaded_gen && !self.client.ext.practice.tab_webview_unavailable {
+            self.practice_tab_sync.last_loaded_gen = tab_gen;
+            self.practice_tab_sync.last_track_idx = track_idx;
+            self.practice_tab_sync.last_staves = staves.clone();
+            self.practice_tab_sync.last_pos_ms = -1;
+            let data = self.client.ext.practice.tab_data_base64.clone();
+            self.proto.send(
+                "runePracticeTab",
+                serde_json::json!({
+                    "action": "load",
+                    "generation": tab_gen,
+                    "data": data,
+                    "trackIdx": track_idx,
+                    "staves": staves,
+                }),
+            );
+        } else if !self.client.ext.practice.tab_webview_unavailable {
+            if track_idx != self.practice_tab_sync.last_track_idx {
+                self.practice_tab_sync.last_track_idx = track_idx;
+                self.proto.send(
+                    "runePracticeTab",
+                    serde_json::json!({
+                        "action": "setTrack",
+                        "trackIdx": track_idx,
+                    }),
+                );
+            }
+
+            if staves != self.practice_tab_sync.last_staves {
+                self.practice_tab_sync.last_staves = staves.clone();
+                self.proto.send(
+                    "runePracticeTab",
+                    serde_json::json!({
+                        "action": "setStaves",
+                        "staves": staves,
+                    }),
+                );
+            }
+        }
+
+        self.sync_practice_tab_bounds();
+
+        let visible_tab = self.page == Page::Jam
+            && self.jam_section == 4
+            && self.jam_practice_tab == 1
+            && !self.client.ext.practice.tab_webview_unavailable
+            && !self.is_webview_overlay_occluded();
+
+        if visible_tab && self.client.ext.practice.duration_sec > 0.0 {
+            let pos_ms = (self.client.ext.practice.position_sec * 1000.0).round() as i64;
+            let dur_ms = (self.client.ext.practice.duration_sec * 1000.0).round() as i64;
+            let playing = self.client.ext.practice.transport == "playing";
+
+            if playing != self.practice_tab_sync.last_playing
+                || (pos_ms - self.practice_tab_sync.last_pos_ms).abs() >= 30
+            {
+                self.practice_tab_sync.last_playing = playing;
+                self.practice_tab_sync.last_pos_ms = pos_ms;
+                self.proto.send(
+                    "runePracticeTab",
+                    serde_json::json!({
+                        "action": "tick",
+                        "ms": pos_ms,
+                        "playing": playing,
+                        "durationMs": dur_ms,
+                    }),
+                );
+            }
         }
     }
 

@@ -10,6 +10,7 @@
 
 #include "PluginController.h"
 
+#include "config/AppConfig.generated.h"
 #include "controller/LocalFolderIndexer.h"
 #include "controller/RemoteContentService.h"
 #include "controller/internal/BlendSupport.h"
@@ -23,6 +24,7 @@
 #include "presets/PresetStorage.h"
 #include "resources/PluginPathUtils.h"
 #include "resources/ResourceLibrary.h"
+#include "storage/LocalResourceIndex.h"
 #include "util/Base64.h"
 #include "util/FileIO.h"
 #include "util/LongPath.h"
@@ -1036,6 +1038,47 @@ std::optional<LibraryResource> PluginController::SaveLocalLibraryResource(const 
     }
 
     AppendUserLibraryResource(resource);
+
+    // If this file was starred in an indexed folder (`idx:<contentHash>`) before import, or the
+    // request asked to star it on import, carry the favourite over to the new library entry id.
+    const bool wantFavorite = payload.value("favorite", false);
+    const auto hashIt = resource.metadata.find("contentHash");
+    const std::string indexFavId = (hashIt != resource.metadata.end() && !hashIt->second.empty())
+                                       ? storage::MakeLocalIndexId(hashIt->second)
+                                       : std::string{};
+    auto favorites = mAppSettings.value(settings::kResourcesFavorites, nlohmann::json::array());
+
+    if (!favorites.is_array())
+    {
+        favorites = nlohmann::json::array();
+    }
+
+    const auto idxIt = indexFavId.empty() ? favorites.end()
+                                          : std::find(favorites.begin(), favorites.end(), nlohmann::json(indexFavId));
+    const bool migrated = idxIt != favorites.end();
+
+    if (migrated || wantFavorite)
+    {
+        if (migrated)
+        {
+            favorites.erase(idxIt);
+        }
+
+        if (std::find(favorites.begin(), favorites.end(), nlohmann::json(resource.id)) == favorites.end())
+        {
+            favorites.push_back(resource.id);
+        }
+
+        mAppSettings[settings::kResourcesFavorites] = favorites;
+        SaveAppSettings();
+
+        nlohmann::json favMsg;
+        favMsg["type"] = "appSettingChanged";
+        favMsg["key"] = settings::kResourcesFavorites;
+        favMsg["value"] = favorites;
+        SendMessageToUI(favMsg.dump());
+    }
+
     return resource;
 }
 

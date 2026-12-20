@@ -25,6 +25,7 @@
     #include <shellapi.h>
     #include <shlobj.h>
     #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
+        #include "../../nano-rune/bridge/Win32PracticeTabWebView.h"
         #include "../../nano-rune/bridge/Win32YouTubeWebView.h"
     #endif
 #else
@@ -472,6 +473,50 @@ struct RuneUiEditor::Impl
 
         ytPlayer->Update(url, x, y, w, h, visible);
     }
+
+    std::unique_ptr<soundshed::Win32PracticeTabWebView> practiceTab;
+
+    void handlePracticeTab(const nlohmann::json& cmd)
+    {
+        const std::string action = cmd.value("action", std::string{});
+
+        if (!practiceTab)
+        {
+            if (action == "clear" || (action == "bounds" && !cmd.value("visible", false)) || childHwnd == nullptr)
+            {
+                return;
+            }
+
+            const auto dataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                                     .getChildFile("Soundshed Guitar")
+                                     .getChildFile("RuneWebView2");
+            auto alphaTabDir = soundshed::Win32PracticeTabWebView::FindAlphaTabDir(
+                processor != nullptr ? processor->GetBundledAssetsPath() : std::filesystem::path{});
+
+            if (alphaTabDir.empty())
+            {
+                const auto exeDir = juce::File::getSpecialLocation(juce::File::currentExecutableFile)
+                                        .getParentDirectory()
+                                        .getChildFile("resources");
+                alphaTabDir = soundshed::Win32PracticeTabWebView::FindAlphaTabDir(
+                    guitarfx::util::PathFromUtf8(exeDir.getFullPathName().toStdString()));
+            }
+
+            auto aliveFlag = alive;
+            practiceTab = std::make_unique<soundshed::Win32PracticeTabWebView>(
+                childHwnd, guitarfx::util::PathFromUtf8(dataDir.getFullPathName().toStdString()), alphaTabDir,
+                [this, aliveFlag](const std::string& msg) {
+                    if (aliveFlag->load(std::memory_order_acquire) && runeInst != nullptr && api.pushMessage != nullptr)
+                    {
+                        api.pushMessage(runeInst, msg.c_str());
+                        cbWakeHost(this);
+                    }
+                },
+                false);
+        }
+
+        practiceTab->HandleCommand(cmd);
+    }
     #endif
 #else
     std::unique_ptr<RuneUiSurface> surface;
@@ -562,6 +607,41 @@ struct RuneUiEditor::Impl
 
 #endif
             // Elsewhere the UI opens the video in the browser instead of asking for the player.
+            return;
+        }
+
+        // Intercept host-only Rune alphaTab WebView overlay commands before forwarding to the engine.
+        if (std::strstr(jsonUtf8, "\"runePracticeTab\"") != nullptr)
+        {
+            if (auto parsed = nlohmann::json::parse(jsonUtf8, nullptr, false);
+                parsed.is_object() && parsed.value("type", "") == "runePracticeTab")
+            {
+                auto aliveFlag = self->alive;
+#if JUCE_WINDOWS && defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
+                juce::MessageManager::callAsync([self, aliveFlag, cmd = std::move(parsed)] {
+                    if (aliveFlag->load(std::memory_order_acquire))
+                    {
+                        self->handlePracticeTab(cmd);
+                    }
+                });
+#else
+
+                if (parsed.value("action", "") == "load")
+                {
+                    juce::MessageManager::callAsync([self, aliveFlag] {
+                        if (aliveFlag->load(std::memory_order_acquire) && self->runeInst != nullptr &&
+                            self->api.pushMessage != nullptr)
+                        {
+                            self->api.pushMessage(self->runeInst,
+                                                  R"({"type":"runePracticeTabEvent","event":"unavailable"})");
+                            cbWakeHost(self);
+                        }
+                    });
+                }
+
+#endif
+            }
+
             return;
         }
 
@@ -1519,6 +1599,7 @@ void RuneUiEditor::destroyChildWindow()
 #if JUCE_WINDOWS
     #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
     mImpl->ytPlayer.reset();
+    mImpl->practiceTab.reset();
     #endif
 
     if (mImpl->childHwnd != nullptr)

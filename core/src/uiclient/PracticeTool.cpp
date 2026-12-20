@@ -1330,6 +1330,20 @@ void PracticeTool::SelectLoop(const std::string& loopId)
     Changed();
 }
 
+void PracticeTool::PlayLoopFromStart(const std::string& loopId)
+{
+    auto* loop = FindLoop(loopId);
+
+    if (!loop || !HasAudio())
+    {
+        return;
+    }
+
+    ActivateLoop(*loop);
+    mCommands.SetPracticeToolTransport("play");
+    Changed();
+}
+
 void PracticeTool::ToggleLoopPlayback(const std::string& loopId)
 {
     auto* loop = FindLoop(loopId);
@@ -1345,9 +1359,7 @@ void PracticeTool::ToggleLoopPlayback(const std::string& loopId)
         return;
     }
 
-    ActivateLoop(*loop);
-    mCommands.SetPracticeToolTransport("play");
-    Changed();
+    PlayLoopFromStart(loopId);
 }
 
 void PracticeTool::RenameLoop(const std::string& loopId, const std::string& name)

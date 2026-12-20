@@ -234,6 +234,8 @@ class PracticeTool
     std::string AddLoop(const std::string& name = {});
     /// Picks a loop (its settings, looping from its start), or lets it go when it is the one.
     void SelectLoop(const std::string& loopId);
+    /// Picks a loop from its start and starts (or restarts) main playback.
+    void PlayLoopFromStart(const std::string& loopId);
     /// The row's play button: picks the loop and plays it from the top, or stops it.
     void ToggleLoopPlayback(const std::string& loopId);
     void RenameLoop(const std::string& loopId, const std::string& name);

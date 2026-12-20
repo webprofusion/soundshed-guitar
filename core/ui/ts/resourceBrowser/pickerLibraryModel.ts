@@ -58,6 +58,7 @@ export function pickerRailModel(
   resourceType: ResourceType,
   active: ModelsSource,
   offlineFolders: ReadonlySet<string>,
+  canAddFile = false,
 ): RailModel {
   const libraryOn = isFeatureEnabled(Features.ResourceLibrary);
   const rawFavs = getAppSetting(RESOURCE_FAVORITES_SETTING);
@@ -68,13 +69,15 @@ export function pickerRailModel(
     const deduped = deduplicateResourcesByHashAndPath(uiState.resourceLibrary[resourceType] ?? []).deduped;
     libraryCount = deduped.length;
     for (const resource of deduped) {
-      if (favourites.has(resource.id)) favouriteCount += 1;
+      const contentHash = (resource.metadata?.contentHash ?? "").trim();
+      if (favourites.has(resource.id) || (contentHash && favourites.has(`idx:${contentHash}`))) favouriteCount += 1;
     }
   }
   const totalEntries = localIndexStatus().stats?.totalEntries;
   const indexCount = typeof totalEntries === "number" ? totalEntries : null;
   return {
     library: libraryOn,
+    canAddFile: libraryOn && canAddFile,
     allCount: libraryOn ? pickerAllCount(resourceType) : null,
     libraryCount,
     favouriteCount,

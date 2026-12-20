@@ -3,12 +3,12 @@
 // Consolidated Library + Folders view for the Effect Resource Picker dialog
 // (ResourceBrowser.cpp), mirroring Tones > Models & IRs (ModelsIrsPage.h) and the
 // WebView picker (core/ui/ts/resourceBrowser/pickerLibraryView.ts):
-//   - Left rail with LIBRARY (All, Favourites, type-compatible saved filters) and
-//     FOLDERS (All folders, saved roots with context menu, + Add folder…), collapsing
-//     to a Source dropdown on narrow dialogs (and hiding FOLDERS in pick-only mode).
+//   - Left rail with All, LIBRARY (All library, Favourites, type-compatible saved filters,
+//     + Add file… when not pick-only) and FOLDERS (All folders, saved roots with context
+//     menu, + Add folder…), collapsing to a Source dropdown on narrow dialogs (and hiding
+//     FOLDERS in pick-only mode).
 //   - Unified toolbar with Search, aggregated Category selector, ★ Favourites,
-//     aggregated Tags popover + Manage tags…, Sort, Filters popover, File… (when not
-//     pick-only), ⋯ Tools, and item count.
+//     aggregated Tags popover + Manage tags…, Sort, Filters popover, ⋯ Tools, and item count.
 //   - Active filter chips row and folder path/default-location/problems bar.
 //   - Pick-mode Library list (pack-grouped) or virtualized Folder/Index list.
 
