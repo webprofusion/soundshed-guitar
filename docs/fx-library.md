@@ -2640,8 +2640,7 @@ shifter (Pitch Shift's Low Latency engine until it moved to `SpliceTransposer`).
 per sample, so a step starts on its own sample whatever the block size. From one shifted step to the next the shifter only changes speed,
 so the new pitch is heard on the step's first sample, without a click; a 0 st step and a shifted
 one cross-fade over 5 ms. The shifter's history is written on every sample, so a shifted step
-after a 0 st one plays what is coming in now. A shifted step runs 2–25 ms behind its input, and
-the node reports the nominal 10 ms. The dry mix is not delayed.
+after a 0 st one plays what is coming in now. A shifted step runs 2–25 ms behind its input, while the dry mix and 0 st steps are undelayed. The node reports 0 samples of latency (matching the Harmonizer), so adding or removing it never forces a host PDC restart or an extra swap warm-up delay. Pitch-trigger transitions cross-fade over 5 ms, and the first 2 ms written into the shifter history after reset fade in to avoid a cold-start step edge when a pattern opens on a shifted interval.
 
 Until 2026-10 the arp used Signalsmith Stretch. Stretch was not fed during 0 st steps, so the next
 shifted step replayed the audio from before them. After a chord change that was the old chord,

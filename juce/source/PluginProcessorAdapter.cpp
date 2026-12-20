@@ -1641,8 +1641,9 @@ void PluginProcessorAdapter::NotifyStateChanged()
 
 void PluginProcessorAdapter::NotifyLatencyChanged(int newLatencySamples)
 {
+    // AudioProcessor::setLatencySamples already dispatches updateHostDisplay(withLatencyChanged)
+    // when the latency actually changes; calling it a second time triggered duplicate host restarts.
     setLatencySamples(newLatencySamples);
-    updateHostDisplay(juce::AudioProcessor::ChangeDetails().withLatencyChanged(true));
 }
 
 double PluginProcessorAdapter::GetHostTempo() const

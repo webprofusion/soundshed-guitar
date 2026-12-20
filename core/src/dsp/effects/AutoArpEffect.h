@@ -37,25 +37,10 @@ namespace guitarfx
  *  - The gate envelope shapes each step's length and attack, whichever path plays.
  *  - Wet/dry mix controls blend between gated-wet and always-on-dry.
  *
- * Signalsmith Stretch did the shifting until 2026-10. It was not fed during 0 st steps, so the next
- * shifted step replayed the audio from before them: after a chord change, the old chord at full
- * level. Measured at 48 kHz in 64-sample blocks, with that fixed (Stretch re-seeked onto the input
- * history), against this engine:
- *
- *   a new pitch after a shifted step                     40-51 ms     0.1 ms
- *   CPU per block: mean / p99 / max                 11 / 217 / 396 us   2.7 / 20 / 40 us
- *   pitch of a held step, notes E2-E4, -12 to +12 st    up to 30 cents   1.5 cents
- *   latency of a shifted step                               80 ms     2-25 ms (10 nominal)
- *
- * Pitch trigger (Above/Below a threshold): the left input feeds the shared
- * PitchTracker (dsp/PitchTracker.h), and every analysis frame of 2048 samples at
- * 48 kHz (about 43 ms at any rate) the frame's pitch is smoothed and debounced
- * into the arp's on/off state. The pitch used to come from a brute-force YIN run
- * over each 2048-sample frame on the audio thread: a burst of about 340 us in one
- * 64-sample block of every 32, read up to 190 cents sharp (it took the first whole-
- * sample period under its threshold, not the bottom of the dip, so a note a
- * semitone below the threshold tripped it), and no pitch at all at 96 kHz and
- * above, where the longest period no longer fit the frame.
+ * Signalsmith Stretch did the shifting until 2026-10 (see docs/fx-library.md for the A/B
+ * benchmarks against TimeDomainPitchShifter). Pitch trigger (Above/Below a threshold) feeds the
+ * shared PitchTracker (dsp/PitchTracker.h) and evaluates the debounced on/off state once per
+ * 2048-sample frame at 48 kHz (~43 ms at any rate).
  */
 class AutoArpEffect : public EffectProcessor
 {
@@ -78,6 +63,7 @@ class AutoArpEffect : public EffectProcessor
 
         mShifter.Prepare(sampleRate);
         mPathFadeStep = 1.0f / std::max(1.0f, static_cast<float>(sampleRate * kPathFadeSeconds));
+        mHistoryFadeLength = std::max(1, static_cast<int>(std::lround(sampleRate * kHistoryFadeSeconds)));
         mConfigured = true;
         // A fixed seed: the Random pattern plays the same steps from the same input, so a render
         // matches playback, and a dual-mono twin matches the primary on identical sides. Seeded
@@ -108,10 +94,12 @@ class AutoArpEffect : public EffectProcessor
         }
 
         StopShifter();
+        mHistoryFadePos = 0;
         mDetectedHz = 0.0;
         mSmoothedHz = 0.0;
         mTriggerVote = 0;
         mArpActive = (mPitchMode == 0);
+        mArpActiveGain = mArpActive ? 1.0f : 0.0f;
         ResetPitchGate();
     }
 
@@ -141,32 +129,6 @@ class AutoArpEffect : public EffectProcessor
             mPitchGateRunning = false;
         }
 
-        // When pitch-gated off, pass through dry audio unchanged.
-        if (!mArpActive)
-        {
-            StopShifter();
-
-            for (int i = 0; i < numSamples; ++i)
-            {
-                const float inL = inputs[0] ? inputs[0][i] : 0.0f;
-                const float inR = inputs[1] ? inputs[1][i] : 0.0f;
-                // Kept current, so the arp starts on what is being played when it turns on.
-                mShifter.Write(inL, inR);
-
-                if (outputs[0])
-                {
-                    outputs[0][i] = inL;
-                }
-
-                if (outputs[1])
-                {
-                    outputs[1][i] = inR;
-                }
-            }
-
-            return;
-        }
-
         // Per-sample: apply gate envelope, advance phase, detect step transitions.
         const float dryMix = static_cast<float>(1.0 - mMix);
         const float wetMix = static_cast<float>(mMix);
@@ -180,69 +142,92 @@ class AutoArpEffect : public EffectProcessor
 
         for (int i = 0; i < numSamples; ++i)
         {
-            // Gate envelope: [0, attack) ramp up | [attack, gate) hold | [gate, gate+release) ramp down | silence
-            const double phase = mPhase;
-            double gateGain = 0.0;
-
-            if (phase < attackFrac)
-            {
-                gateGain = phase / attackFrac;
-            }
-            else if (phase < gateFrac)
-            {
-                gateGain = 1.0;
-            }
-            else if (releaseFrac > 0.0 && phase < releaseEnd)
-            {
-                gateGain = 1.0 - (phase - gateFrac) / releaseFrac;
-            }
-
             const float dryL = inputs[0] ? inputs[0][i] : 0.0f;
             const float dryR = inputs[1] ? inputs[1][i] : 0.0f;
-            float wetL = dryL;
-            float wetR = dryR;
-            ShiftSample(dryL, dryR, wetL, wetR);
+            float outL = dryL;
+            float outR = dryR;
 
-            const auto wetGain = static_cast<float>(gateGain) * wetMix;
+            if (!mArpActive && mArpActiveGain <= 0.0f)
+            {
+                // Kept current, so the arp starts on what is being played when it turns on.
+                WriteShifterHistory(dryL, dryR);
+            }
+            else
+            {
+                // Gate envelope: [0, attack) ramp up | [attack, gate) hold | [gate, gate+release) ramp down | silence
+                const double phase = mPhase;
+                double gateGain = 0.0;
+
+                if (phase < attackFrac)
+                {
+                    gateGain = phase / attackFrac;
+                }
+                else if (phase < gateFrac)
+                {
+                    gateGain = 1.0;
+                }
+                else if (releaseFrac > 0.0 && phase < releaseEnd)
+                {
+                    gateGain = 1.0 - (phase - gateFrac) / releaseFrac;
+                }
+
+                float wetL = dryL;
+                float wetR = dryR;
+                ShiftSample(dryL, dryR, wetL, wetR);
+
+                const auto wetGain = static_cast<float>(gateGain) * wetMix;
+                const float arpL = dryL * dryMix + wetL * wetGain;
+                const float arpR = dryR * dryMix + wetR * wetGain;
+                outL = (mArpActiveGain >= 1.0f) ? arpL : dryL + (arpL - dryL) * mArpActiveGain;
+                outR = (mArpActiveGain >= 1.0f) ? arpR : dryR + (arpR - dryR) * mArpActiveGain;
+
+                mArpActiveGain = mArpActive ? std::min(1.0f, mArpActiveGain + mPathFadeStep)
+                                            : std::max(0.0f, mArpActiveGain - mPathFadeStep);
+
+                if (!mArpActive && mArpActiveGain <= 0.0f)
+                {
+                    StopShifter();
+                }
+
+                // Advance phase; on wrap, advance to next step.
+                mPhase += mPhaseIncrement;
+
+                if (mPhase >= 1.0)
+                {
+                    mPhase -= 1.0;
+
+                    if (mRandomDirection)
+                    {
+                        mCurrentStep = static_cast<int>(mRng() % static_cast<unsigned>(mStepCount));
+                    }
+                    else
+                    {
+                        mCurrentStep = (mCurrentStep + 1) % mStepCount;
+                    }
+
+                    if (mRandomPattern)
+                    {
+                        // Fresh random semitone for this step so every note is unpredictable.
+                        mCurrentSemitones = RandomSemitones();
+                        mStepSemitones[static_cast<size_t>(mCurrentStep)] = mCurrentSemitones;
+                    }
+                    else
+                    {
+                        mCurrentSemitones = mStepSemitones[static_cast<size_t>(mCurrentStep)];
+                    }
+
+                    ApplyShift(mCurrentSemitones);
+                }
+            }
 
             if (outputs[0])
             {
-                outputs[0][i] = dryL * dryMix + wetL * wetGain;
+                outputs[0][i] = outL;
             }
 
             if (outputs[1])
             {
-                outputs[1][i] = dryR * dryMix + wetR * wetGain;
-            }
-
-            // Advance phase; on wrap, advance to next step.
-            mPhase += mPhaseIncrement;
-
-            if (mPhase >= 1.0)
-            {
-                mPhase -= 1.0;
-
-                if (mRandomDirection)
-                {
-                    mCurrentStep = static_cast<int>(mRng() % static_cast<unsigned>(mStepCount));
-                }
-                else
-                {
-                    mCurrentStep = (mCurrentStep + 1) % mStepCount;
-                }
-
-                if (mRandomPattern)
-                {
-                    // Fresh random semitone for this step so every note is unpredictable.
-                    mCurrentSemitones = RandomSemitones();
-                    mStepSemitones[static_cast<size_t>(mCurrentStep)] = mCurrentSemitones;
-                }
-                else
-                {
-                    mCurrentSemitones = mStepSemitones[static_cast<size_t>(mCurrentStep)];
-                }
-
-                ApplyShift(mCurrentSemitones);
+                outputs[1][i] = outR;
             }
         }
     }
@@ -400,23 +385,20 @@ class AutoArpEffect : public EffectProcessor
         return "modulation";
     }
 
+    /// The dry mix and 0 st steps are undelayed, so nothing downstream needs compensating; shifted
+    /// steps play 2-25 ms behind the input by design (matching HarmonizerEffect). Reporting a
+    /// non-zero latency here also forced host PDC restarts and long swap overlaps on add/remove.
     [[nodiscard]] int GetLatencySamples() const override
     {
-        // A shifted step plays 2-25 ms behind its input as the tap drifts and splices; this is the
-        // engine's nominal 10 ms. Steps at 0 st and the dry mix are undelayed (variable by design).
-        if (!mConfigured)
-        {
-            return 0;
-        }
-
-        return mShifter.NominalLatencySamples();
+        return 0;
     }
 
   private:
     // ── Pattern table ─────────────────────────────────────────────────────
     static constexpr int kMaxCustomSteps = 8;
     static constexpr int kMaxResolvedSteps = 2 * kMaxCustomSteps - 2; // eight steps, Up-Down
-    static constexpr double kPathFadeSeconds = 0.005;                 // input <-> shifter hand-over
+    static constexpr double kPathFadeSeconds = 0.005;                 // input <-> shifter and pitch-gate hand-over
+    static constexpr double kHistoryFadeSeconds = 0.002;              // cold-start ramp into the shifter history
     static constexpr int kPatternCustom = 4;
     static constexpr int kPatternRandom = 5;
     static constexpr std::uint32_t kRngSeed = 0xa4b1e5u;
@@ -544,12 +526,25 @@ class AutoArpEffect : public EffectProcessor
         return key[4] - '0';
     }
 
+    // Fades in the first 2 ms after Reset() so a cold-start shifted step never crosses a step edge.
+    void WriteShifterHistory(float inL, float inR) noexcept
+    {
+        if (mHistoryFadePos < mHistoryFadeLength)
+        {
+            const float g = static_cast<float>(mHistoryFadePos++) / static_cast<float>(mHistoryFadeLength);
+            mShifter.Write(inL * g, inR * g);
+            return;
+        }
+
+        mShifter.Write(inL, inR);
+    }
+
     // One sample of the wet path: the input on a 0 st step, the shifter on any other, and a
     // cross-fade between them as one hands over to the other.
     void ShiftSample(float inL, float inR, float& wetL, float& wetR)
     {
         // Written on every sample, so the shifter starts on what is being played now.
-        mShifter.Write(inL, inR);
+        WriteShifterHistory(inL, inR);
         const bool shifted = mCurrentSemitones != 0;
 
         if (shifted && !mShifterRunning)
@@ -710,6 +705,9 @@ class AutoArpEffect : public EffectProcessor
     bool mShifterRunning = false; // a shifted step is playing, or one is fading out
     float mShifterGain = 0.0f;    // 0 = the input, 1 = the shifter
     float mPathFadeStep = 1.0f / 240.0f;
+    int mHistoryFadeLength = 96;
+    int mHistoryFadePos = 0;
+    float mArpActiveGain = 1.0f;
     // Pitch detection state
     PitchTracker mTracker;
     std::uint64_t mDetectionsSeen = 0;

@@ -230,6 +230,63 @@ void TestSwapsLineUpWithChainLatency()
     PumpDc(mixer, 20, ignored, 0.1f);
     Check(mixer.GetRetiringPresetCount() == 0, "and then ends");
 }
+
+/// input -> auto arpeggiator -> output.
+Preset MakeAutoArpPreset(const std::string& id, double direction)
+{
+    Preset preset;
+    preset.id = id;
+    preset.name = id;
+
+    GraphNode in;
+    in.id = "in";
+    in.type = kNodeTypeInput;
+    in.enabled = true;
+
+    GraphNode arp;
+    arp.id = "arp";
+    arp.type = EffectGuids::kAutoArp;
+    arp.enabled = true;
+    arp.params["direction"] = direction;
+    arp.params["gate"] = 1.0;
+    arp.params["attack"] = 0.0;
+    arp.params["release"] = 0.0;
+    arp.params["mix"] = 0.8;
+
+    GraphNode out;
+    out.id = "out";
+    out.type = kNodeTypeOutput;
+    out.enabled = true;
+
+    preset.graph.nodes = {in, arp, out};
+    preset.graph.edges = {{in.id, arp.id, 0, 0, 1.0}, {arp.id, out.id, 0, 0, 1.0}};
+    return preset;
+}
+
+void TestAutoArpSwapsHaveNoClicksOrLatencyJump()
+{
+    const Preset dry = MakeGainPreset("A", 0.0);
+    const Preset arpUp = MakeAutoArpPreset("A", 0.0);
+    const Preset arpDown = MakeAutoArpPreset("A", 1.0);
+
+    CheckLatentSwapIsSeamless("dry -> auto-arp (up)", dry, arpUp);
+    CheckLatentSwapIsSeamless("auto-arp (up) -> dry", arpUp, dry);
+    CheckLatentSwapIsSeamless("dry -> auto-arp (down, +12 st cold start)", dry, arpDown);
+    CheckLatentSwapIsSeamless("auto-arp (down) -> dry", arpDown, dry);
+
+    MultiPresetMixer mixer;
+    ResourceLibrary lib;
+    mixer.SetResourceLibrary(&lib);
+    mixer.Prepare(kTestSampleRate, kTestBlockSize);
+    Check(mixer.AddActivePreset(dry, "A", "A"), "auto-arp latency check: add dry");
+    Check(mixer.GetTotalLatencySamples() == 0, "auto-arp latency check: dry latency is 0");
+    mixer.PreparePresetSwap(arpUp, "A", "A");
+    mixer.CommitPresetSwap();
+    Check(mixer.GetTotalLatencySamples() == 0, "auto-arp latency check: adding auto-arp keeps latency 0");
+    mixer.PreparePresetSwap(dry, "A", "A");
+    mixer.CommitPresetSwap();
+    Check(mixer.GetTotalLatencySamples() == 0, "auto-arp latency check: removing auto-arp keeps latency 0");
+}
 } // namespace
 
 int main()
@@ -238,6 +295,7 @@ int main()
     RegisterAllEffects();
 
     TestSwapsLineUpWithChainLatency();
+    TestAutoArpSwapsHaveNoClicksOrLatencyJump();
 
     if (gAllPassed)
     {

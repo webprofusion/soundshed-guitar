@@ -371,6 +371,47 @@ void TestNoClicks()
         Check(differ == 0, "0 st steps at a 100% gate pass the input untouched, mix " + Num(mix, 1),
               std::to_string(differ) + " samples differ");
     }
+
+    // Cold-starting on a shifted step with a non-zero first sample (cosine) must not click when
+    // the shifter tap crosses sample 0 of its history.
+    {
+        std::vector<float> cosTone(static_cast<size_t>(0.5 * 48000.0));
+
+        for (size_t n = 0; n < cosTone.size(); ++n)
+        {
+            cosTone[n] = static_cast<float>(0.3 * std::cos(2.0 * kPi * 220.0 * static_cast<double>(n) / 48000.0));
+        }
+
+        const double upSlope = 0.3 * 2.0 * kPi * 440.0 / 48000.0;
+        const auto out = Render(cosTone, Legato(12.0, 12.0, 0.0));
+        double worst = 0.0;
+
+        for (size_t n = 1; n < out.size(); ++n)
+        {
+            worst = std::max(worst, static_cast<double>(std::abs(out[n] - out[n - 1])));
+        }
+
+        Check(worst < 2.0 * upSlope, "cold-start +12 st on non-zero first sample never clicks",
+              Num(worst / upSlope) + "x the shifted tone's steepest");
+    }
+
+    // Pitch-trigger activation and deactivation cross-fade rather than stepping from dry to wet.
+    {
+        std::vector<float> tone = Sine(330.0, 1.5);
+        std::fill(tone.begin() + static_cast<std::ptrdiff_t>(0.7 * 48000.0), tone.end(), 0.0f);
+        const Params triggered = {{"pitchMode", 1.0}, {"pitchThreshold", 150.0}, {"bpm", 120.0}, {"mix", 0.8}};
+        const auto out = Render(tone, triggered);
+        const double maxSlope = 0.3 * 2.0 * kPi * 660.0 / 48000.0;
+        double worstD2 = 0.0;
+
+        for (size_t n = 2; n < static_cast<size_t>(0.65 * 48000.0); ++n)
+        {
+            worstD2 = std::max(worstD2, static_cast<double>(std::abs(out[n] - 2.0f * out[n - 1] + out[n - 2])));
+        }
+
+        Check(worstD2 < 0.02 && worstD2 < 2.0 * maxSlope, "pitch-trigger activation never clicks",
+              "max d2 " + Num(worstD2, 5));
+    }
 }
 
 void TestBlockSizeIndependence()
@@ -560,7 +601,7 @@ void TestDeclarations()
 
     AutoArpEffect effect;
     effect.Prepare(48000.0, 64);
-    Check(effect.GetLatencySamples() == 480, "reports the shifter's nominal 10 ms",
+    Check(effect.GetLatencySamples() == 0, "reports no latency: dry and 0 st steps are undelayed",
           std::to_string(effect.GetLatencySamples()) + " samples");
 }
 } // namespace
