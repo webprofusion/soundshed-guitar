@@ -989,9 +989,12 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
                 s.client.ext.scale_guide.mode = id.to_string();
+                s.client.ext.scale_guide.progression_step = 0;
+                s.client.ext.scale_guide.progression_anchor_step = 0;
 
                 if matches!(id, "arpeggio" | "chord") && s.client.ext.scale_guide.position == 0 {
                     s.client.ext.scale_guide.position = 1;
+                    s.client.ext.scale_guide.view_position = 1;
                 }
 
                 sg_commit(s);
@@ -1159,6 +1162,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             .child(catalog_dd("sg/progression", progs, &sg.progression, 220.0, |s, id| {
                 s.client.ext.scale_guide.progression = id;
                 s.client.ext.scale_guide.progression_step = 0;
+                s.client.ext.scale_guide.progression_anchor_step = 0;
             }))
             .child(skinned_button(
                 "sg/custom-prog-btn",
@@ -1332,10 +1336,12 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         "sg/pos",
         theme,
         &pos_labels,
-        Some(sg.position.clamp(0, pos_count as i32) as usize),
+        Some(sg.view_position.clamp(0, pos_count as i32) as usize),
         32.0,
         |s, i| {
+            s.client.ext.scale_guide.progression_anchor_step = s.client.ext.scale_guide.progression_step;
             s.client.ext.scale_guide.position = i as i32;
+            s.client.ext.scale_guide.view_position = i as i32;
             sg_commit(s);
         },
     );
@@ -1612,7 +1618,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     }
 
     // Arpeggio sweep-path connector lines under the dots (matching WebView's `sg-run-path` in neck.ts).
-    if arp_mode && sg.position > 0 {
+    if arp_mode && sg.view_position > 0 {
         let note_xy = |string: i32, fret: i32| -> Option<[f32; 2]> {
             if fret < 0 || fret as usize > frets || string < 0 || string as usize >= num_strings {
                 return None;
@@ -1694,13 +1700,13 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         let vis_row = (num_strings - 1).saturating_sub(d.string as usize);
         let y = pad_y + vis_row as f32 * str_gap;
         let pc_match = heard_note_pc.is_some_and(|hpc| (d.midi.rem_euclid(12) as usize) == hpc);
-        let is_heard_live = pc_match && (sg.listen_all_positions || sg.position == 0 || d.in_position);
+        let is_heard_live = pc_match && (sg.listen_all_positions || sg.view_position == 0 || d.in_position);
         let is_heard_exact = is_heard_live && heard_note_midi == Some(d.midi);
         // The note Play is sounding now (scaleGuidePlayback), as the WebView's sg-dot-playing.
         let is_playing_note = sg.note_sounding(d.string, d.fret);
         // Outside the chosen position: dimmed, as the web UI's sg-dot-dim.
         // Non-root in-position dots match WebView's hollow dark circles ringed with theme text color.
-        let dim = sg.position > 0 && !d.in_position && !is_playing_note && !is_heard_live;
+        let dim = sg.view_position > 0 && !d.in_position && !is_playing_note && !is_heard_live;
         let fill = if dim {
             set_alpha(theme.text_muted(), 0.22)
         } else if is_playing_note {
@@ -2035,7 +2041,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 "jam.nextStepThroughEachChord",
                 &[("progressionNext", &sg.progression_next)],
             )
-        } else if sg.position > 0 {
+        } else if sg.view_position > 0 {
             tr("jam.numbersAreFingersIsA").to_string()
         } else {
             tr("scaleGuide.pickAShapeToSeeOne").to_string()
@@ -2390,6 +2396,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                                     .push((new_id.clone(), name, chords));
                                 s.client.ext.scale_guide.progression = format!("u:{new_id}");
                                 s.client.ext.scale_guide.progression_step = 0;
+                                s.client.ext.scale_guide.progression_anchor_step = 0;
                                 sg_commit(s);
                             }
 

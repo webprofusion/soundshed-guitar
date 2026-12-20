@@ -513,6 +513,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 .unwrap_or_default();
             sg.play_delay_ms = m.get("delayMs").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0);
             sg.play_notes_at = Some(std::time::Instant::now());
+            sg.play_last_chord = None;
             true
         }
         "previewStarted" if m.get("id").and_then(|v| v.as_str()) == Some(SCALE_GUIDE_PREVIEW_ID) => {
@@ -2150,6 +2151,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     sg.progression_chords.clear();
                     sg.progression_chord_items.clear();
                     sg.progression_step = 0;
+                    sg.progression_anchor_step = 0;
                 }
 
                 if !view
@@ -2188,6 +2190,12 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
 
                     if let Some(st) = prog.get("step").and_then(|v| v.as_i64()) {
                         sg.progression_step = st as i32;
+                    }
+
+                    if let Some(anchor) = prog.get("anchorStep").and_then(|v| v.as_i64()) {
+                        sg.progression_anchor_step = anchor.max(0) as i32;
+                    } else {
+                        sg.progression_anchor_step = 0;
                     }
                 }
 
@@ -2266,13 +2274,29 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                         Vec::new()
                     };
 
-                    if let Some(pos) = view.get("position").and_then(|v| v.as_i64()) {
-                        sg.position = (pos.max(0) as i32).min(sg.position_titles.len() as i32);
+                    let max_pos = sg.position_titles.len() as i32;
+                    let view_pos = view.get("position").and_then(|v| v.as_i64()).map(|p| p.max(0) as i32);
+                    let anchor_pos = view
+                        .get("progression")
+                        .and_then(|p| p.get("anchorPosition"))
+                        .and_then(|v| v.as_i64())
+                        .map(|p| p.max(0) as i32);
+
+                    if let Some(ap) = anchor_pos {
+                        sg.position = ap;
+                    } else if let Some(vp) = view_pos {
+                        sg.position = vp.min(max_pos);
+                    }
+
+                    if let Some(vp) = view_pos {
+                        sg.view_position = vp.min(max_pos);
+                    } else {
+                        sg.view_position = sg.position.min(max_pos);
                     }
                 }
 
                 if let Some(shapes) = view.get("shapes").and_then(|v| v.as_array()) {
-                    let shape_idx = sg.position.saturating_sub(1).max(0) as usize;
+                    let shape_idx = sg.view_position.saturating_sub(1).max(0) as usize;
 
                     if let Some(sh) = shapes.get(shape_idx).or_else(|| shapes.first()) {
                         if let Some(frets) = sh.get("frets").and_then(|v| v.as_array()) {
@@ -6687,18 +6711,30 @@ impl ProtocolClient {
             "frets": 24,
         });
 
-        if let Some(uid) = sg.progression.strip_prefix("u:") {
+        let has_progression = if let Some(uid) = sg.progression.strip_prefix("u:") {
             if let Some((_, uname, uchords)) = sg.user_progressions.iter().find(|(id, _, _)| id == uid) {
                 if !uchords.is_empty() {
                     req["progressionChords"] = json!(uchords);
                     req["progressionName"] = json!(uname);
                     let clamped_step = (sg.progression_step as usize).min(uchords.len().saturating_sub(1));
                     req["step"] = json!(clamped_step);
+                    true
+                } else {
+                    false
                 }
+            } else {
+                false
             }
         } else if !sg.progression.is_empty() {
             let built_in = sg.progression.strip_prefix("b:").unwrap_or(&sg.progression);
             req["progression"] = json!(built_in);
+            true
+        } else {
+            false
+        };
+
+        if has_progression && sg.mode == "arpeggio" {
+            req["anchorStep"] = json!(sg.progression_anchor_step.max(0));
         }
 
         req
@@ -8766,6 +8802,10 @@ fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut C
 
         if let Some(pos) = sgv.get("position").and_then(|v| v.as_i64()) {
             sg.position = pos.clamp(0, 99) as i32;
+
+            if sg.progression_run.is_none() {
+                sg.view_position = sg.position;
+            }
         }
 
         if let Some(vol) = sgv.get("playVolume").and_then(|v| v.as_f64()) {
@@ -9771,5 +9811,64 @@ mod phase1_wire_tests {
         assert_eq!(st.ext.scale_guide.heard_chord, "Em");
         assert!(st.ext.scale_guide.heard_chord_ringing);
         assert_eq!(st.ext.scale_guide.last_heard_note.as_ref().map(|x| x.0), Some(6));
+    }
+
+    #[test]
+    fn scale_guide_arpeggio_progression_preserves_anchor_and_tracks_view_position() {
+        let mut st = ClientState::default();
+        st.ext.scale_guide.mode = "arpeggio".to_string();
+        st.ext.scale_guide.progression = "b:I-V-vi-IV".to_string();
+        st.ext.scale_guide.progression_step = 1;
+        st.ext.scale_guide.progression_anchor_step = 0;
+        st.ext.scale_guide.position = 1;
+
+        assert!(apply_extended_message(
+            "scaleGuideView",
+            &json!({
+                "view": {
+                    "mode": "arpeggio",
+                    "position": 3,
+                    "arpeggio": {
+                        "runs": [
+                            { "name": "Run 1", "start": "R", "fretFrom": 3 },
+                            { "name": "Run 2", "start": "3", "fretFrom": 5 },
+                            { "name": "Run 3", "start": "5", "fretFrom": 7 }
+                        ]
+                    },
+                    "progression": {
+                        "step": 1,
+                        "anchorStep": 0,
+                        "anchorPosition": 1,
+                        "chords": [
+                            { "name": "C", "numeral": "I", "rootPitchClass": 0, "position": 1 },
+                            { "name": "G", "numeral": "V", "rootPitchClass": 7, "position": 3 }
+                        ]
+                    }
+                }
+            }),
+            &mut st,
+        ));
+
+        let sg = &st.ext.scale_guide;
+        assert_eq!(sg.progression_step, 1);
+        assert_eq!(sg.progression_anchor_step, 0);
+        assert_eq!(sg.position, 1);
+        assert_eq!(sg.view_position, 3);
+
+        let req = ProtocolClient::scale_guide_request(sg);
+        assert_eq!(req["step"], json!(1));
+        assert_eq!(req["anchorStep"], json!(0));
+        assert_eq!(req["position"], json!(1));
+
+        st.ext.scale_guide.play_last_chord = Some(1);
+        assert!(apply_extended_message(
+            "scaleGuidePlayback",
+            &json!({
+                "delayMs": 0.0,
+                "notes": [{ "string": 0, "fret": 3, "startMs": 0.0, "lengthMs": 200.0, "step": 0, "chord": 0 }]
+            }),
+            &mut st,
+        ));
+        assert_eq!(st.ext.scale_guide.play_last_chord, None);
     }
 }

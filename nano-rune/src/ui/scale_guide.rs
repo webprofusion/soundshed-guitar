@@ -288,7 +288,10 @@ pub fn build_heard_match_bar(s: &AppState, theme: &Theme) -> El {
                         g.set_key_pitch_class(root);
                         g.chord = hc_id.clone();
                         g.progression.clear();
+                        g.progression_step = 0;
+                        g.progression_anchor_step = 0;
                         g.position = 1;
+                        g.view_position = 1;
                         sg_commit(s);
                     }
                 })
@@ -327,7 +330,10 @@ pub fn build_heard_match_bar(s: &AppState, theme: &Theme) -> El {
                         g.set_key_pitch_class(r);
                         g.chord = id.clone();
                         g.progression.clear();
+                        g.progression_step = 0;
+                        g.progression_anchor_step = 0;
                         g.position = 1;
+                        g.view_position = 1;
                         sg_commit(s);
                     }
                 })
@@ -632,6 +638,7 @@ pub fn build_chord_boxes_section(s: &AppState, theme: &Theme) -> El {
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     s.client.ext.scale_guide.position = (idx + 1) as i32;
+                    s.client.ext.scale_guide.view_position = (idx + 1) as i32;
                     sg_commit(s);
                     s.proto
                         .scale_guide_play_chord_frets(&s.client.ext.scale_guide, &frets_play);
@@ -887,6 +894,7 @@ pub fn build_run_tab_card(s: &AppState, theme: &Theme) -> El {
                         .cursor(Cursor::Pointer)
                         .on_press(move |s: &mut AppState| {
                             s.client.ext.scale_guide.position = pos_num;
+                            s.client.ext.scale_guide.view_position = pos_num;
                             sg_commit(s);
                         })
                         .child(

@@ -1313,6 +1313,9 @@ pub struct ScaleGuideState {
     pub tuning: String,
     pub capo: i32,
     pub position: i32,
+    /// The position currently shown on the neck (`view.position`), which in an arpeggio progression
+    /// is the active chord's run in the walk while `position` holds the anchor chord's run.
+    pub view_position: i32,
     /// What each position the engine found is (scale positions, chord shapes or arpeggio runs),
     /// as the web UI's positionsView titles them; POS steps through All and these.
     pub position_titles: Vec<String>,
@@ -1341,6 +1344,8 @@ pub struct ScaleGuideState {
     pub progression_chords: Vec<String>,
     pub progression_chord_items: Vec<ScaleGuideProgChord>,
     pub progression_step: i32,
+    /// In Arpeggios: the progression chord whose run the player chose; the others follow from it.
+    pub progression_anchor_step: i32,
     pub current_chord_frets: Vec<i32>,
     pub shapes: Vec<ScaleGuideShape>,
     pub tones: Vec<ScaleGuideToneInfo>,
@@ -1383,12 +1388,51 @@ pub struct ScaleGuideState {
     /// When those timings arrived, and how long Play waits for the bar line first.
     pub play_notes_at: Option<std::time::Instant>,
     pub play_delay_ms: f64,
+    /// Last progression chord index followed during the current playback, so each chord change
+    /// requests the engine's view once.
+    pub play_last_chord: Option<i32>,
 }
+
+/// A progression's next chord is asked for this long before its first note, so the neck is drawn in
+/// time (matching WebView's `STEP_LEAD_MS` and Nano Q's `kPlaybackStepLeadMs`).
+pub const SCALE_GUIDE_PLAYBACK_STEP_LEAD_MS: f64 = 80.0;
 
 impl ScaleGuideState {
     /// Play is sounding, or was just asked for and has not been reported yet (600 ms grace).
     pub fn play_busy(&self) -> bool {
         self.playing || self.play_requested_at.is_some_and(|t| t.elapsed().as_millis() < 600)
+    }
+
+    /// The progression chord due at `elapsed_ms` (80 ms ahead of its first note), or `None` if no
+    /// chord-tagged note is due yet.
+    pub fn playback_chord_at(&self, elapsed_ms: f64) -> Option<i32> {
+        let mut chord: Option<i32> = None;
+        let mut chord_from = f64::NEG_INFINITY;
+
+        for n in &self.play_notes {
+            if n.chord < 0 {
+                continue;
+            }
+
+            let start = self.play_delay_ms + n.start_ms;
+
+            if elapsed_ms >= start - SCALE_GUIDE_PLAYBACK_STEP_LEAD_MS && start >= chord_from {
+                chord = Some(n.chord);
+                chord_from = start;
+            }
+        }
+
+        chord
+    }
+
+    /// The progression chord currently due during playback, if any.
+    pub fn playback_chord(&self) -> Option<i32> {
+        if !self.playing {
+            return None;
+        }
+
+        let at = self.play_notes_at?;
+        self.playback_chord_at(at.elapsed().as_secs_f64() * 1000.0)
     }
 
     /// Whether the note at (string, fret) is sounding now in Play's run.
@@ -1426,6 +1470,7 @@ impl ScaleGuideState {
         self.play_notes.clear();
         self.play_notes_at = None;
         self.play_delay_ms = 0.0;
+        self.play_last_chord = None;
     }
 }
 
@@ -1442,6 +1487,7 @@ impl Default for ScaleGuideState {
             tuning: "std".to_string(),
             capo: 0,
             position: 0,
+            view_position: 0,
             position_titles: Vec::new(),
             position_hints: Vec::new(),
             dots_mode: "notes".to_string(),
@@ -1458,6 +1504,7 @@ impl Default for ScaleGuideState {
             play_notes: Vec::new(),
             play_notes_at: None,
             play_delay_ms: 0.0,
+            play_last_chord: None,
             keys: vec!["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
                 .into_iter()
                 .map(String::from)
@@ -1508,6 +1555,7 @@ impl Default for ScaleGuideState {
             progression_chords: Vec::new(),
             progression_chord_items: Vec::new(),
             progression_step: 0,
+            progression_anchor_step: 0,
             current_chord_frets: Vec::new(),
             shapes: Vec::new(),
             tones: Vec::new(),
@@ -3340,6 +3388,50 @@ mod scale_guide_playback_tests {
         sg.clear_playback();
         assert!(!sg.note_sounding(0, 3));
         assert!(!sg.play_busy());
+    }
+
+    #[test]
+    fn playback_chord_advances_ahead_of_each_bar_and_ignores_untagged_notes() {
+        let mut sg = ScaleGuideState::default();
+        sg.playing = true;
+        sg.play_delay_ms = 200.0;
+        sg.play_notes = vec![
+            ScaleGuideTimedNote {
+                string: 0,
+                fret: 5,
+                start_ms: 0.0,
+                length_ms: 250.0,
+                step: 0,
+                chord: 0,
+            },
+            ScaleGuideTimedNote {
+                string: 1,
+                fret: 7,
+                start_ms: 500.0,
+                length_ms: 250.0,
+                step: 1,
+                chord: 1,
+            },
+            ScaleGuideTimedNote {
+                string: 2,
+                fret: 5,
+                start_ms: 1000.0,
+                length_ms: 250.0,
+                step: 2,
+                chord: 2,
+            },
+        ];
+
+        assert_eq!(sg.playback_chord_at(0.0), None);
+        assert_eq!(sg.playback_chord_at(119.0), None);
+        assert_eq!(sg.playback_chord_at(120.0), Some(0));
+        assert_eq!(sg.playback_chord_at(619.0), Some(0));
+        assert_eq!(sg.playback_chord_at(620.0), Some(1));
+        assert_eq!(sg.playback_chord_at(1120.0), Some(2));
+
+        sg.play_last_chord = Some(2);
+        sg.clear_playback();
+        assert_eq!(sg.play_last_chord, None);
     }
 
     #[test]

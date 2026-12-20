@@ -2004,6 +2004,8 @@ impl AppState {
                     .user_progressions
                     .retain(|(id, _, _)| id != &del_id);
                 self.client.ext.scale_guide.progression.clear();
+                self.client.ext.scale_guide.progression_step = 0;
+                self.client.ext.scale_guide.progression_anchor_step = 0;
                 self.proto.scale_guide_view(&self.client.ext.scale_guide);
                 self.proto.save_scale_guide_settings(&mut self.client);
             }
@@ -3595,8 +3597,30 @@ impl AppState {
             }
         }
 
-        // Scale Guide Play lights each note as it sounds, so keep drawing while it plays.
+        // Scale Guide Play lights each note as it sounds and advances a progression's active
+        // chord/arpeggio as each chord comes due, so keep drawing while it plays.
         if self.client.ext.scale_guide.playing && !self.client.ext.scale_guide.play_notes.is_empty() {
+            if sg_visible {
+                let chord = self.client.ext.scale_guide.playback_chord();
+
+                if chord != self.client.ext.scale_guide.play_last_chord {
+                    self.client.ext.scale_guide.play_last_chord = chord;
+
+                    if let Some(next) = chord {
+                        let count = self.client.ext.scale_guide.progression_chords.len() as i32;
+
+                        if count > 0 {
+                            let wrapped = next.rem_euclid(count);
+
+                            if wrapped != self.client.ext.scale_guide.progression_step {
+                                self.client.ext.scale_guide.progression_step = wrapped;
+                                self.proto.scale_guide_view(&self.client.ext.scale_guide);
+                            }
+                        }
+                    }
+                }
+            }
+
             should_repaint = true;
         }
 

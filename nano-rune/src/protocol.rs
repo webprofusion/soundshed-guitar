@@ -2346,11 +2346,10 @@ fn parse_global_chain(v: &Value, gc: &mut GlobalChainConfig) {
             for node in nodes {
                 let id = node.get("id").and_then(|x| x.as_str()).unwrap_or("");
                 let en = node
-                    .get("bypassed")
+                    .get("enabled")
                     .and_then(|x| x.as_bool())
-                    .map(|b| !b)
-                    .or_else(|| node.get("enabled").and_then(|x| x.as_bool()))
-                    .unwrap_or(false);
+                    .or_else(|| node.get("bypassed").and_then(|x| x.as_bool()).map(|b| !b))
+                    .unwrap_or(true);
                 let params = node.get("params").and_then(|x| x.as_object());
                 let pnum = |k: &str| params.and_then(|p| p.get(k)).and_then(|x| x.as_f64());
 
@@ -2526,5 +2525,57 @@ mod library_resource_tests {
                 "{metadata}"
             );
         }
+    }
+
+    #[test]
+    fn global_chain_nodes_default_to_enabled_when_field_is_omitted() {
+        // PresetTypesJson.h omits `"enabled"` whenever `node.enabled == true`.
+        let global_chain = json!({
+            "inputGain": 1.5,
+            "outputGain": -2.0,
+            "preChainGraph": {
+                "nodes": [
+                    { "id": "global_gate", "params": { "threshold": -48.0 } },
+                    { "id": "global_pickup", "params": { "mix": 0.5 } },
+                    { "id": "global_transpose", "params": { "semitones": -3.0 } }
+                ]
+            },
+            "postChainGraph": {
+                "nodes": [
+                    { "id": "global_eq", "params": { "lowGain": 2.0 } },
+                    { "id": "global_doubler", "params": { "time": 12.0 } }
+                ]
+            }
+        });
+
+        let mut gc = GlobalChainConfig::default();
+        parse_global_chain(&global_chain, &mut gc);
+        assert!(gc.gate_enabled);
+        assert!(gc.pickup_enabled);
+        assert_eq!(gc.transpose_semitones, -3.0);
+        assert!(gc.eq_enabled);
+        assert!(gc.doubler_enabled);
+
+        // Explicit `"enabled": false` and legacy `"bypassed": true` must still turn stages off.
+        let disabled_chain = json!({
+            "preChainGraph": {
+                "nodes": [
+                    { "id": "global_gate", "enabled": false, "params": { "threshold": -48.0 } },
+                    { "id": "global_transpose", "enabled": false, "params": { "semitones": -3.0 } }
+                ]
+            },
+            "postChainGraph": {
+                "nodes": [
+                    { "id": "global_eq", "bypassed": true },
+                    { "id": "global_doubler", "bypassed": false, "params": { "time": 15.0 } }
+                ]
+            }
+        });
+
+        parse_global_chain(&disabled_chain, &mut gc);
+        assert!(!gc.gate_enabled);
+        assert_eq!(gc.transpose_semitones, 0.0);
+        assert!(!gc.eq_enabled);
+        assert!(gc.doubler_enabled);
     }
 }
