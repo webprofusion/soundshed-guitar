@@ -2326,7 +2326,6 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                         10.5,
                         false,
                         move |s| {
-                            s.preset_chooser_open = false;
                             s.request_preset_action(PendingPresetAction::LoadComposite(cid1.clone()));
                         },
                     ))
@@ -2384,6 +2383,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
 
         for p in filtered.iter().skip(start_i).take(PC_PAGE_SIZE) {
             let active = p.id == s.client.active_preset_id;
+            let loading = !active && p.id == s.client.loading_preset_id;
             let fav = s.client.favorite_preset_ids.contains(&p.id);
             let rating = s.client.ext.preset_ratings.get(&p.id).copied().unwrap_or(0);
             let pid_load = p.id.clone();
@@ -2428,14 +2428,16 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .py(9.0)
                 .gap(6.0)
                 .radius(8.0)
-                .fill(if active {
+                .fill(if active || loading {
                     set_alpha(theme.modal_text(), 0.08)
                 } else {
                     theme.modal_bg_raised()
                 })
                 .border(
                     1.0,
-                    if active {
+                    if loading {
+                        theme.accent()
+                    } else if active {
                         theme.border_medium()
                     } else {
                         theme.modal_border()
@@ -2444,7 +2446,6 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .hover_fill(set_alpha(theme.modal_text(), 0.07))
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
-                    s.preset_chooser_open = false;
                     s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
                 })
                 .child(
@@ -2460,6 +2461,11 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                 .grow(1.0)
                                 .min_w(0.0),
                         )
+                        .children(loading.then(|| {
+                            text(tr("common.loading"))
+                                .font(theme.ui_font(10.0, 600.0))
+                                .color(theme.accent())
+                        }))
                         .child(
                             el().size(18.0, 18.0)
                                 .center()
@@ -2526,7 +2532,6 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                     }
 
                                     s.proto.add_active_preset_to_mixer(&pid_mix);
-                                    s.preset_chooser_open = false;
                                 },
                             )
                         } else {
@@ -2807,7 +2812,10 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         24.0,
         12.5,
         false,
-        |s| s.preset_chooser_open = false,
+        |s| {
+            s.preset_chooser_open = false;
+            s.client.loading_preset_id.clear();
+        },
     );
     let header = if narrow {
         col()
@@ -2899,7 +2907,10 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .fill(argb(0x55000000))
-        .on_press(|s: &mut AppState| s.preset_chooser_open = false)
+        .on_press(|s: &mut AppState| {
+            s.preset_chooser_open = false;
+            s.client.loading_preset_id.clear();
+        })
         .child(card.absolute(x, top))
 }
 

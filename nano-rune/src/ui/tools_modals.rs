@@ -10,7 +10,9 @@ use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::fit_row::{fit_row, keep_label, narrow_icon};
 use crate::ui::widgets::{ButtonLook, dropdown, h_slider, icon_el, rotary_knob, skinned_button, toggle_switch};
 use crate::ui_shared;
-use rune::{Color, Cursor, El, Key, LineCap, ScrollSpec, Shape, canvas, col, el, row, spacer, text, text_input};
+use rune::{
+    Color, Cursor, El, Key, LineCap, ScrollSpec, Shape, Spring, canvas, col, el, row, spacer, text, text_input,
+};
 use serde_json::json;
 
 const NOTE_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -108,6 +110,12 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         theme.accent()
     };
 
+    if s.tuner_puck_snapped.replace(true) {
+        s.tuner_puck_offset.set([puck_x, 0.0]);
+    } else {
+        s.tuner_puck_offset.snap([puck_x, 0.0]);
+    }
+
     let pitch_track = el()
         .w(track_w)
         .h(80.0)
@@ -120,9 +128,11 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .radius(puck_r)
                 .border(3.0, theme.modal_border()),
         )
-        // Sliding solid puck (60×60)
+        // Sliding solid puck (60×60), smoothed via live_offset between ~23 Hz engine readings
         .child(
-            el().absolute(puck_x, 10.0)
+            el().key("tuner/puck")
+                .absolute(0.0, 10.0)
+                .live_offset(s.tuner_puck_offset.smooth(Spring::new(0.12, 0.0)))
                 .size(puck_d, puck_d)
                 .radius(puck_r)
                 .fill(puck_fill)

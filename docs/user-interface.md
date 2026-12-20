@@ -705,8 +705,9 @@ sub-tabs (`activateSettingsSubTab` in `core/ui/ts/settings/tabs.ts`; markup in
 
 - **Interface**: Layout Density, Transition animations, Mouse wheel adjusts controls and Effect
   Panel Background. Transition animations (`ui.transitionAnimations`, off by default, in all three
-  UIs) says whether a change of view may be animated. So far only Rune's page changes follow it
-  (`AppState::transition_animations`); any transition added to a UI later should too. The
+  UIs) says whether view, panel, and overlay changes may be animated. So far only Rune follows it
+  (`AppState::transition_animations`, applying `El::instant_changes` to the root when off); any
+  transition added to a UI later should too. The
   choice between the standard and native UI is the theme flyout's App UI (below).
 - **Features**: the feature toggles (`settings-features.html`) and the Factory Preset Archives
   options. A saved view or link that names the old `features` section tab opens here

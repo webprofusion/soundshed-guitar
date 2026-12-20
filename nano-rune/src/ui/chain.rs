@@ -1189,11 +1189,16 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
             })
             .cursor(Cursor::Pointer)
             .help(title.as_str())
-            .on_press(move |s: &mut AppState| s.select_node(nid.clone()))
-            .child(match &equip_img {
-                Some(px) => el().size(36.0, 36.0).radius(6.0).pixels_fit(px, SurfaceFit::Fit),
-                None => icon_el(&s.assets, &icon_name, 19.0, accent),
-            });
+            .on_press(move |s: &mut AppState| s.select_node(nid.clone()));
+
+        if s.is_split() {
+            tile = tile.press_on_down();
+        }
+
+        tile = tile.child(match &equip_img {
+            Some(px) => el().size(36.0, 36.0).radius(6.0).pixels_fit(px, SurfaceFit::Fit),
+            None => icon_el(&s.assets, &icon_name, 19.0, accent),
+        });
 
         if !is_boundary {
             let ctx_nid = node_id.to_string();
@@ -1575,12 +1580,17 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
     let nid_click = node_id.to_string();
     let nid_dbl = node_id.to_string();
     let nid_ctx = node_id.to_string();
+    card = card.role("button").focusable(true).on_press(move |s: &mut AppState| {
+        s.select_node(nid_click.clone());
+    });
+
+    // In split Play view the chain stays visible, so select immediately on mouse down (matching
+    // WebView) without breaking touch scrolling or desktop drag-to-reorder.
+    if s.is_split() {
+        card = card.press_on_down();
+    }
+
     card = card
-        .role("button")
-        .focusable(true)
-        .on_press(move |s: &mut AppState| {
-            s.select_node(nid_click.clone());
-        })
         .on_double_press(move |s: &mut AppState| {
             let protected = s
                 .client

@@ -5331,7 +5331,7 @@ export const STRINGS = {
   "settings.trainInputLevel": "Train Input Level",
   "settings.trainingBypassActive": "Training bypass active",
   "settings.transitionAnimations": "Transition animations",
-  "settings.transitionAnimationsHint": "Fades each page in when you change page. When off, pages change at once. For now only the Rune UI has these animations.",
+  "settings.transitionAnimationsHint": "Fades views, effect panels, and dialogs in and out when they change. When off, changes appear at once. For now only the Rune UI has these animations.",
   "settings.turnOffToStopThe": "Turn off to stop the scroll wheel changing knobs and sliders as the pointer passes over them, so it only scrolls the page.",
   "settings.uiSettings": "UI settings",
   "settings.uiZoom": "UI Zoom",

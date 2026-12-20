@@ -5336,7 +5336,7 @@ extern const StringEntry kEnglishStrings[] = {
     {"settings.trainInputLevel", nullptr, "Train Input Level"},
     {"settings.trainingBypassActive", nullptr, "Training bypass active"},
     {"settings.transitionAnimations", nullptr, "Transition animations"},
-    {"settings.transitionAnimationsHint", nullptr, "Fades each page in when you change page. When off, pages change at once. For now only the Rune UI has these animations."},
+    {"settings.transitionAnimationsHint", nullptr, "Fades views, effect panels, and dialogs in and out when they change. When off, changes appear at once. For now only the Rune UI has these animations."},
     {"settings.turnOffToStopThe", nullptr, "Turn off to stop the scroll wheel changing knobs and sliders as the pointer passes over them, so it only scrolls the page."},
     {"settings.uiSettings", nullptr, "UI settings"},
     {"settings.uiZoom", nullptr, "UI Zoom"},

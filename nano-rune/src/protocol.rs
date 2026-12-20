@@ -20,6 +20,8 @@ pub struct ProtocolClient {
 pub struct DrainResult {
     pub state_changed: bool,
     pub telemetry_changed: bool,
+    /// A `tunerUpdate` reading arrived from the engine (~23 Hz).
+    pub tuner_changed: bool,
     /// Input, output and node levels, loudness or DSP load: shown by `AppState::live_levels`.
     pub levels_changed: bool,
     /// A message came that was neither levels nor another high-frequency tick, whether or not it
@@ -110,6 +112,10 @@ impl ProtocolClient {
                         res.levels_changed = true;
                     } else if is_telem {
                         res.telemetry_changed = true;
+
+                        if mt == "tunerUpdate" {
+                            res.tuner_changed = true;
+                        }
                     } else {
                         res.state_changed = true;
                     }
@@ -695,6 +701,10 @@ impl ProtocolClient {
                 state.active_preset_id = preset.id.clone();
             }
 
+            if !state.loading_preset_id.is_empty() && state.loading_preset_id == state.active_preset_id {
+                state.loading_preset_id.clear();
+            }
+
             if let Some(scene_id) = m.get("activeSceneId").and_then(|v| v.as_str()) {
                 state.active_scene_id = scene_id.to_string();
             } else if !preset.active_scene_id.is_empty() {
@@ -838,6 +848,10 @@ impl ProtocolClient {
 
             if !preset.id.is_empty() {
                 state.active_preset_id = preset.id.clone();
+            }
+
+            if !state.loading_preset_id.is_empty() && state.loading_preset_id == state.active_preset_id {
+                state.loading_preset_id.clear();
             }
 
             if !state.active_preset_id.is_empty() && state.active_preset_id != prev_id {

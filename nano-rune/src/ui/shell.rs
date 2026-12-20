@@ -126,14 +126,6 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .pb(safe_bottom)
         .pl(safe_left)
         .child(frame);
-    // Rune fades in what is new over 0.3 s. A page appears at once instead, as in the other UIs,
-    // unless transition animations are on.
-    let page_changed = s.page_changed();
-    let frame = if page_changed && !s.transition_animations() {
-        frame.instant_changes()
-    } else {
-        frame
-    };
 
     let mut root = el()
         .key("root")
@@ -244,6 +236,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
     if s.tuner_modal_open {
         root = root.child(tools_modals::build_tuner_modal_overlay(s, &theme));
+    } else {
+        s.tuner_puck_snapped.set(false);
     }
 
     if s.metronome_modal_open {
@@ -475,6 +469,12 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .justify_center()
                 .child(toast_box),
         );
+    }
+
+    // Rune fades mounted/removed elements in over 0.3 s and out over 0.24 s by default.
+    // Land all view, panel, and overlay changes at once unless transition animations are enabled.
+    if !s.transition_animations() {
+        root = root.instant_changes();
     }
 
     let _ = cx;

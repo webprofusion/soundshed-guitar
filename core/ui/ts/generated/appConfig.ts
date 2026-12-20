@@ -138,7 +138,7 @@ export const AppSetting = {
   uiSignalPathHeight: "ui.signalPathHeight",
   /** Nano Q only. */
   uiTouchControls: "ui.touchControls",
-  /** Whether a change of view may be animated. Only Rune's page changes follow it so far; a new one, in any UI, should too. */
+  /** Whether view, panel, and overlay changes may be animated. Only Rune follows it so far; a new transition in any UI should too. */
   uiTransitionAnimations: "ui.transitionAnimations",
   uiVisualizerBackgroundFade: "ui.visualizerBackground.fade",
   uiVisualizerBackgroundImage: "ui.visualizerBackground.image",

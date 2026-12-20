@@ -307,6 +307,10 @@ pub struct AppState {
     pub live_levels: crate::live_levels::LiveLevels,
     /// Which nodes pass signal, lighting the chain's cables; also without a view build.
     pub signal_flow: crate::signal_flow::SignalFlow,
+    /// Tuner puck position, smoothed between the engine's ~23 Hz readings without rebuilding the view.
+    pub tuner_puck_offset: rune::Live<[f32; 2]>,
+    /// Whether `tuner_puck_offset` has snapped to its initial position since the tuner opened.
+    pub tuner_puck_snapped: std::cell::Cell<bool>,
     /// Lays out the pages not opened yet while the app is still.
     pub rehearsal: crate::rehearsal::Rehearsal,
     /// When the preset list was opened, while it shows.
@@ -542,8 +546,6 @@ pub struct AppState {
     pub scale_guide_was_visible: bool,
     /// The view last saved to the host, so a change is sent once.
     last_view_saved: Option<SavedRuneView>,
-    /// The page and tabs the last view build showed.
-    page_shown: std::cell::Cell<Option<(Page, [usize; 4])>>,
 
     // Drag-to-reorder state on signal chain & scenes
     pub dragging_node_id: Option<String>,
@@ -790,10 +792,16 @@ impl AppState {
         Self::from_transport(asset_root, Some(EngineTransport::Embedded(link)), false)
     }
 
-    /// An engine-less state for unit tests (the built-in demo state, nothing sent anywhere).
+    /// An engine-less state for unit tests (empty client state, nothing sent anywhere).
     #[cfg(test)]
     pub(crate) fn for_tests() -> Self {
         Self::from_transport(PathBuf::new(), None, false)
+    }
+
+    /// An engine-less state seeded with the built-in demo rig and presets for headless UI tests.
+    #[cfg(test)]
+    pub(crate) fn for_ui_tests() -> Self {
+        Self::from_transport(PathBuf::new(), None, true)
     }
 
     fn from_transport(asset_root: PathBuf, bridge: Option<EngineTransport>, pump_sync: bool) -> Self {
@@ -859,6 +867,8 @@ impl AppState {
             assets,
             live_levels: Default::default(),
             signal_flow: Default::default(),
+            tuner_puck_offset: rune::Live::new([0.0, 0.0]),
+            tuner_puck_snapped: std::cell::Cell::new(false),
             rehearsal: Default::default(),
             preset_list_opened: None,
             preset_rows_ahead: false,
@@ -1053,7 +1063,6 @@ impl AppState {
             practice_loop_save_at: None,
             scale_guide_was_visible: false,
             last_view_saved: None,
-            page_shown: Default::default(),
             dragging_node_id: None,
             chain_drag_start: None,
             chain_drag_bypass_armed: false,
@@ -2063,6 +2072,7 @@ impl AppState {
         let was_riff_modal = self.jam_riff_capture_open;
         let was_il_modal = self.input_levelling_modal_open;
         self.preset_chooser_open = false;
+        self.client.loading_preset_id.clear();
         self.new_preset_menu_open = false;
         self.preset_extra_menu_open = false;
         self.save_preset_modal_open = false;
@@ -2278,7 +2288,10 @@ impl AppState {
         });
         close!(self.preset_extra_menu_open, self.preset_extra_menu_open = false);
         close!(self.new_preset_menu_open, self.new_preset_menu_open = false);
-        close!(self.preset_chooser_open, self.preset_chooser_open = false);
+        close!(self.preset_chooser_open, {
+            self.preset_chooser_open = false;
+            self.client.loading_preset_id.clear();
+        });
         false
     }
 
@@ -2553,13 +2566,19 @@ impl AppState {
 
         match action {
             PendingPresetAction::LoadPreset(id) => {
+                if id != self.client.active_preset_id {
+                    self.client.loading_preset_id = id.clone();
+                }
+
                 self.proto.load_preset(&id);
-                self.preset_chooser_open = false;
                 self.preset_details_id = None;
             }
             PendingPresetAction::LoadPresetWithScene(id, scene_id) => {
+                if id != self.client.active_preset_id {
+                    self.client.loading_preset_id = id.clone();
+                }
+
                 self.proto.load_preset_with_scene(&id, &scene_id);
-                self.preset_chooser_open = false;
                 self.preset_details_id = None;
             }
             PendingPresetAction::PreviewCommunityItem(item_id, title) => {
@@ -2589,7 +2608,6 @@ impl AppState {
             }
             PendingPresetAction::LoadComposite(id) => {
                 self.proto.send("loadCompositePreset", serde_json::json!({ "id": id }));
-                self.preset_chooser_open = false;
             }
             PendingPresetAction::SelectSetlistCursor(idx) => {
                 self.proto.set_setlist_cursor(idx);
@@ -2961,25 +2979,12 @@ impl AppState {
         }
     }
 
-    /// The "Transition animations" setting: whether a change of view may be animated.
+    /// The "Transition animations" setting: whether view, panel, and overlay changes may be animated.
     pub fn transition_animations(&self) -> bool {
         self.client.ext.setting_bool(
             app_config::UI_TRANSITION_ANIMATIONS,
             app_config::UI_TRANSITION_ANIMATIONS_DEFAULT,
         )
-    }
-
-    /// Whether the view being built shows another page, or another tab of one, than the last build
-    /// did. Call it once for each build.
-    pub fn page_changed(&self) -> bool {
-        let tabs = [
-            self.tones_tab,
-            self.jam_section,
-            self.jam_practice_tab,
-            self.settings_tab,
-        ];
-        let page = Some((self.page, tabs));
-        self.page_shown.replace(page) != page
     }
 
     /// The startup update check, as the web UI makes it: once, after the settings have arrived,
@@ -3637,6 +3642,12 @@ impl AppState {
         // Throttle high-frequency telemetry-only repaints (~24 Hz) and skip them behind heavy modals
         if drain.levels_changed {
             self.live_levels.update(&self.client.telemetry);
+        }
+
+        if self.tuner_modal_open && drain.tuner_changed {
+            // Tuner readings are already engine-paced (~23 Hz); repaint every one so level
+            // telemetry never beat-skips pitch updates.
+            should_repaint = true;
         }
 
         self.signal_flow.update(&self.client, Instant::now());
@@ -4672,16 +4683,20 @@ mod saved_rune_view_tests {
     }
 
     #[test]
-    fn a_page_change_is_seen_once() {
+    fn transition_animations_off_by_default_and_chooser_stays_open_on_load() {
         let mut s = AppState::for_tests();
-        s.page_changed();
-        assert!(!s.page_changed(), "the same page again");
-        s.page = Page::Jam;
-        assert!(s.page_changed());
-        assert!(!s.page_changed());
-        s.jam_section += 1;
-        assert!(s.page_changed(), "a tab of a page counts");
         assert!(!s.transition_animations(), "off unless switched on");
+        s.client.ext.app_settings.insert(
+            app_config::UI_TRANSITION_ANIMATIONS.to_string(),
+            serde_json::json!(true),
+        );
+        assert!(s.transition_animations());
+
+        s.preset_chooser_open = true;
+        s.client.active_preset_id = "preset-a".to_string();
+        s.request_preset_action(PendingPresetAction::LoadPreset("preset-b".to_string()));
+        assert!(s.preset_chooser_open, "chooser stays open while auditioning presets");
+        assert_eq!(s.client.loading_preset_id, "preset-b");
     }
 
     #[test]

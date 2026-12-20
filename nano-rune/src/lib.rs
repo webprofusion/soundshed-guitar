@@ -791,4 +791,119 @@ mod key_tests {
         assert!(!same_mapped_key("F2", "f2"));
         assert!(same_mapped_key("ArrowUp", "ArrowUp"));
     }
+
+    #[test]
+    fn play_actions_land_without_fade_and_chooser_stays_open() {
+        use rune::{Env, Runtime};
+
+        let element_by_key = |rt: &Runtime<AppState>, key: &str| {
+            rt.elements()
+                .into_iter()
+                .find(|e| e.key.as_deref() == Some(key))
+                .unwrap_or_else(|| panic!("expected element with key {key:?}"))
+        };
+        let assert_no_exiting = |rt: &Runtime<AppState>, ctx: &str| {
+            let exiting: Vec<_> = rt
+                .elements()
+                .into_iter()
+                .filter(|e| e.exiting)
+                .map(|e| e.path)
+                .collect();
+            assert!(exiting.is_empty(), "{ctx}: unexpected exiting elements: {exiting:?}");
+        };
+
+        let mut s = AppState::for_ui_tests();
+        s.viewport = [1280.0, 820.0];
+        let mut rt = Runtime::new(s, ui::shell::view, (1280.0, 820.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        // Second frame settles initial on_layout viewport sync.
+        rt.frame(1.0 / 60.0);
+
+        // 1. Selecting another effect node in split Play view activates on pointer_down with no fade.
+        let other_node = rt
+            .state
+            .client
+            .active_preset
+            .as_ref()
+            .unwrap()
+            .graph
+            .nodes
+            .iter()
+            .find(|n| {
+                n.id != crate::model::INPUT_NODE_ID
+                    && n.id != crate::model::OUTPUT_NODE_ID
+                    && n.id != rt.state.selected_node_id
+            })
+            .expect("demo preset has at least two effect nodes")
+            .id
+            .clone();
+        let node_key = format!("node/{other_node}");
+        let (nx, ny) = rt.find(&node_key).expect("chain node card laid out");
+        rt.pointer_down(nx, ny);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.selected_node_id, other_node, "selects on mouse down");
+        let shell = element_by_key(&rt, &format!("effect-shell/{other_node}"));
+        assert_eq!(shell.opacity, 1.0, "new effect panel mounts at full opacity");
+        assert_eq!(shell.rect, shell.target, "new effect panel lands at target rect");
+        assert_no_exiting(&rt, "after switching selected effect");
+        rt.pointer_up(nx, ny);
+        rt.frame(1.0 / 60.0);
+
+        // 2. Opening the preset chooser lands immediately, clicking a row keeps it open, and closing lands immediately.
+        rt.click("preset/pill");
+        assert!(rt.state.preset_chooser_open);
+        let card = element_by_key(&rt, "preset-chooser/card");
+        assert_eq!(card.opacity, 1.0, "preset chooser opens at full opacity");
+        assert_eq!(card.rect, card.target, "preset chooser opens at target rect");
+        assert_no_exiting(&rt, "after opening preset chooser");
+
+        let target_preset = rt
+            .state
+            .client
+            .preset_list
+            .iter()
+            .find(|p| p.id != rt.state.client.active_preset_id)
+            .expect("demo preset list has another preset")
+            .id
+            .clone();
+        rt.click(&format!("pc/row/{target_preset}"));
+        assert!(rt.state.preset_chooser_open, "chooser stays open while auditioning");
+        assert_eq!(rt.state.client.loading_preset_id, target_preset);
+        assert_no_exiting(&rt, "after selecting a preset row");
+
+        rt.click("pc/close");
+        assert!(!rt.state.preset_chooser_open);
+        assert!(rt.find("preset-chooser/card").is_none());
+        assert_no_exiting(&rt, "after closing preset chooser");
+
+        // 3. Opening and closing the tuner lands immediately; pitch updates move the live puck.
+        rt.click("ft/tuner");
+        assert!(rt.state.tuner_modal_open);
+        let puck = element_by_key(&rt, "tuner/puck");
+        assert_eq!(puck.opacity, 1.0, "tuner opens at full opacity");
+        assert_no_exiting(&rt, "after opening tuner");
+
+        rt.click("tuner/close");
+        assert!(!rt.state.tuner_modal_open);
+        assert!(rt.find("tuner/puck").is_none());
+        assert_no_exiting(&rt, "after closing tuner");
+
+        // 4. With ui.transitionAnimations turned on, overlays fade in and out again.
+        rt.state.client.ext.app_settings.insert(
+            crate::app_config::UI_TRANSITION_ANIMATIONS.to_string(),
+            serde_json::json!(true),
+        );
+        rt.click("preset/pill");
+        let fading_in = element_by_key(&rt, "preset-chooser/card");
+        assert!(
+            fading_in.opacity < 1.0,
+            "transition animations on: chooser fades in (opacity={})",
+            fading_in.opacity
+        );
+        rt.click("pc/close");
+        assert!(
+            rt.elements().iter().any(|e| e.exiting),
+            "transition animations on: closing chooser plays exit fade"
+        );
+    }
 }

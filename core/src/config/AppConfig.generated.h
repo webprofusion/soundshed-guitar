@@ -226,7 +226,7 @@ inline constexpr const char* kUiSignalPathHeight = "ui.signalPathHeight";
 /// Nano Q only.
 inline constexpr const char* kUiTouchControls = "ui.touchControls";
 inline constexpr const char* kUiTouchControlsDefault = "auto";
-/// Whether a change of view may be animated. Only Rune's page changes follow it so far; a new one, in any UI, should too.
+/// Whether view, panel, and overlay changes may be animated. Only Rune follows it so far; a new transition in any UI should too.
 inline constexpr const char* kUiTransitionAnimations = "ui.transitionAnimations";
 inline constexpr bool kUiTransitionAnimationsDefault = false;
 inline constexpr const char* kUiVisualizerBackgroundFade = "ui.visualizerBackground.fade";

@@ -101,7 +101,7 @@
     { "key": "ui.runeNativeEditor", "type": "bool", "default": false },
     { "key": "ui.signalPathHeight", "type": "number" },
     { "key": "ui.touchControls", "type": "string", "default": "auto", "note": "Nano Q only." },
-    { "key": "ui.transitionAnimations", "type": "bool", "default": false, "note": "Whether a change of view may be animated. Only Rune's page changes follow it so far; a new one, in any UI, should too." },
+    { "key": "ui.transitionAnimations", "type": "bool", "default": false, "note": "Whether view, panel, and overlay changes may be animated. Only Rune follows it so far; a new transition in any UI should too." },
     { "key": "ui.visualizerBackground.fade", "type": "int", "default": 30, "min": 0, "max": 90 },
     { "key": "ui.visualizerBackground.image", "type": "string" }
   ],
