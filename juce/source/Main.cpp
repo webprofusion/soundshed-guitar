@@ -262,6 +262,30 @@ class MainWindow : public juce::DocumentWindow
 
         if (auto* processor = mPluginHolder != nullptr ? mPluginHolder->processor.get() : nullptr)
         {
+#if !SOUNDSHED_MOBILE
+
+            // Give the editor the standalone window's saved size upfront so Rune and WebView
+            // create their surface/layout once at the final dimensions instead of starting at
+            // the default 1280x800 and resizing right after centreWithSize().
+            if (auto* adapter = getAdapter())
+            {
+                auto targetW = state.width;
+                auto targetH = state.height;
+
+                if (state.maximized || hasCommandLineFlag("--fullscreen"))
+                {
+                    if (auto* primary = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+                    {
+                        const auto userBounds = primary->userBounds.toNearestInt();
+                        targetW = userBounds.getWidth();
+                        targetH = userBounds.getHeight();
+                    }
+                }
+
+                adapter->setPreferredInitialEditorSize(targetW, targetH);
+            }
+
+#endif
             auto* editor =
                 processor->hasEditor()
                     ? processor->createEditorAndMakeActive()
@@ -583,8 +607,8 @@ class MainWindow : public juce::DocumentWindow
         int height = soundshed::product::defaultWindowHeight;
         bool maximized = false;
         // The editor shown when the window last closed: the launch's guess at the next one,
-        // made before the controller has read the setting (launchWarmsUpWebView).
-        bool nativeEditor = false;
+        // made before the controller has read the setting (launchWarmupKind).
+        PluginProcessorAdapter::EditorKind editorKind = PluginProcessorAdapter::EditorKind::WebView;
         std::optional<soundshed::WindowChromeColours> chrome;
     };
 
@@ -618,12 +642,21 @@ class MainWindow : public juce::DocumentWindow
         return juce::Rectangle<int>(state.width, state.height).withCentre(userBounds.getCentre());
     }
 
-    // Whether the curtain should boot the WebView's browser process: not for a native UI,
-    // which would leave six browser processes (~145 MB, measured) running through the launch
-    // for nothing. If the guess is wrong either way, the launch just takes a little longer.
-    static bool launchWarmsUpWebView()
+    // Which editor warmup the curtain should run in parallel with engine + audio device init:
+    // WebView2 browser process for WebView, or Rune DLL + GPU device prewarm for Rune.
+    // If the guess is wrong either way, the launch just takes a little longer.
+    static LaunchCurtain::Warmup launchWarmupKind()
     {
-        return !PluginProcessorAdapter::expectsNativeEditorAtLaunch(loadWindowState().nativeEditor);
+        switch (PluginProcessorAdapter::expectsEditorKindAtLaunch(loadWindowState().editorKind))
+        {
+        case PluginProcessorAdapter::EditorKind::Rune:
+            return LaunchCurtain::Warmup::Rune;
+        case PluginProcessorAdapter::EditorKind::NanoQ:
+            return LaunchCurtain::Warmup::None;
+        case PluginProcessorAdapter::EditorKind::WebView:
+        default:
+            return LaunchCurtain::Warmup::WebView;
+        }
     }
 #endif
 
@@ -757,7 +790,24 @@ class MainWindow : public juce::DocumentWindow
                     state.maximized = static_cast<bool>(obj->getProperty(maximizedId));
                 }
 
-                state.nativeEditor = static_cast<bool>(obj->getProperty("nativeEditor"));
+                const auto savedKind = obj->getProperty("editorKind").toString();
+
+                if (savedKind == "rune")
+                {
+                    state.editorKind = PluginProcessorAdapter::EditorKind::Rune;
+                }
+                else if (savedKind == "nanoq")
+                {
+                    state.editorKind = PluginProcessorAdapter::EditorKind::NanoQ;
+                }
+                else if (savedKind == "webview")
+                {
+                    state.editorKind = PluginProcessorAdapter::EditorKind::WebView;
+                }
+                else if (static_cast<bool>(obj->getProperty("nativeEditor")))
+                {
+                    state.editorKind = PluginProcessorAdapter::EditorKind::NanoQ;
+                }
 
                 state.chrome = soundshed::WindowChromeColours::fromVar(obj->getProperty("chrome"));
             }
@@ -795,6 +845,10 @@ class MainWindow : public juce::DocumentWindow
         state->setProperty("height", mLastNonMaximizedBounds.getHeight());
         state->setProperty("maximized", isFullScreen());
         state->setProperty("nativeEditor", mShownEditor != PluginProcessorAdapter::EditorKind::WebView);
+        state->setProperty("editorKind",
+                           mShownEditor == PluginProcessorAdapter::EditorKind::Rune
+                               ? "rune"
+                               : (mShownEditor == PluginProcessorAdapter::EditorKind::NanoQ ? "nanoq" : "webview"));
 
         if (mWindowChrome.has_value())
         {
@@ -926,10 +980,9 @@ class SoundshedGuitarApplication : public juce::JUCEApplication
 
 #if !SOUNDSHED_MOBILE
         // Before the plugin holder, whose constructor initialises the engine and opens the
-        // audio device on this thread: a window now, and (Windows) the WebView's browser
-        // process booting meanwhile, unless the window will show the native UI.
+        // audio device on this thread: a window now, and WebView2 / Rune GPU booting meanwhile.
         auto launchCurtain =
-            std::make_unique<LaunchCurtain>(MainWindow::launchCurtainBounds(), MainWindow::launchWarmsUpWebView());
+            std::make_unique<LaunchCurtain>(MainWindow::launchCurtainBounds(), MainWindow::launchWarmupKind());
         mMainWindow =
             std::make_unique<MainWindow>(getApplicationName(), createPluginHolder(), std::move(launchCurtain));
 #else

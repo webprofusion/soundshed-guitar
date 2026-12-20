@@ -560,6 +560,11 @@ void UiClient::RegisterPresetHandlers()
 
             Notify(Topic::Session);
 
+            if (!mDeferredStartupSent)
+            {
+                mDeferredStartupPending = true;
+            }
+
             mLastFullStateApplyMs =
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
         }

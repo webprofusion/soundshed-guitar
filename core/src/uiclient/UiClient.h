@@ -214,6 +214,9 @@ class UiClient
     void RegisterLooperHandlers();
     void RegisterLayoutHandlers();
     void RegisterPracticeToolHandlers();
+    void SendDeferredStartupOnce();
+    bool mDeferredStartupPending = false;
+    bool mDeferredStartupSent = false;
     bool mLooperEnabledSent = false;
     bool mLooperEnabledPending = false;
     /// A riff library from "state" or "riffLibraryState": the favourite clips and the library.

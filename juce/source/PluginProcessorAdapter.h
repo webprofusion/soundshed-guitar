@@ -109,6 +109,7 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     void RunOnMainThread(std::function<void()> fn) override;
     [[nodiscard]] bool IsMessageThread() const override;
     [[nodiscard]] bool RunsPostedTasks() const override;
+    [[nodiscard]] bool DeferStartupPresetBuild() const override;
     [[nodiscard]] std::filesystem::path GetUserDataPath() const override;
     [[nodiscard]] std::filesystem::path GetBundledAssetsPath() const override;
     [[nodiscard]] double GetSampleRate() const override;
@@ -170,12 +171,15 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     /// so it lasts. Call before the plugin holder exists. Not called on Linux, which builds
     /// only the native UI (NativeEditorOnly).
     static void setLaunchEditorChoice(std::optional<bool> nativeEditor);
-    /// For the standalone's launch, before any adapter has read the settings: whether the first
-    /// editor will most likely be the native UI, so the WebView's browser process need not be
-    /// booted ahead of it. A copy that may only use the native UI, then the command line's
-    /// choice, then lastShowedNativeEditor (what the window showed when it last closed). Only
-    /// a guess: the setting decides, and a wrong guess only costs launch time.
-    [[nodiscard]] static bool expectsNativeEditorAtLaunch(bool lastShowedNativeEditor);
+    /// Desired initial editor size supplied by the standalone MainWindow from its saved
+    /// window state, so editors open at the final window size without an immediate resize
+    /// (and GPU swapchain rebuild for Rune) right after construction.
+    void setPreferredInitialEditorSize(int width, int height);
+    [[nodiscard]] std::optional<juce::Point<int>> preferredInitialEditorSize() const;
+
+    /// Expected editor kind at launch before the controller has read settings (for
+    /// LaunchCurtain warmup: WebView2 process boot vs Rune DLL/GPU prewarm).
+    [[nodiscard]] static EditorKind expectsEditorKindAtLaunch(EditorKind lastShownEditor);
     /// Called after either UI changes guitarfx::kNativeEditorSettingKey. The standalone app's
     /// window installs this to swap its editor in place; in a plugin nothing is installed, and
     /// the host's next editor follows the setting. Message thread only; the handler must not
@@ -215,6 +219,7 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     EditorSwitchHandler mEditorSwitchHandler;
 
     std::filesystem::path mAssetRoot;
+    std::optional<juce::Point<int>> mPreferredInitialEditorSize;
     std::unique_ptr<juce::FileChooser> mFileChooser;
     bool mStandaloneProtocolRegistrationAttempted = false;
 

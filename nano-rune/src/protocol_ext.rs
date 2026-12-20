@@ -110,8 +110,10 @@ fn parse_folder_node(f: &Value, parent_id: &str) -> Option<PresetFolder> {
     })
 }
 
-/// Requests all extended engine datasets on startup (folders, ratings, recents, setlists,
-/// looper, riffs, input levelling, automation, app info, scale guide catalog, input mode).
+/// Requests Tier-2 extended engine datasets once the first chain state has arrived.
+/// Datasets already included in `BroadcastState(Full)` (`automation`, `riffLibrary`,
+/// `compositeLibrary`, `customEffectLibrary`, `theme`) and heavy panel-specific queries
+/// (`getLocalIndexStatus`, `requestLayoutImages`, `scaleGuide` catalog) are omitted here.
 pub fn start_extended(proto: &ProtocolClient) {
     proto.send("getPresetFolders", json!({}));
     proto.send("getPresetRatings", json!({}));
@@ -119,17 +121,10 @@ pub fn start_extended(proto: &ProtocolClient) {
     proto.send("getSetlists", json!({}));
     proto.send("getInputLevelling", json!({}));
     proto.send("setInputMode", json!({}));
-    proto.send("getAutomation", json!({}));
     proto.send("getAppInfo", json!({}));
     proto.send("getLooperState", json!({}));
     proto.send("getLooperProjects", json!({}));
-    proto.send("getRiffLibrary", json!({}));
     proto.send("getCompositePresetList", json!({}));
-    proto.send("getLocalIndexStatus", json!({}));
-    proto.send("requestCompositeLibrary", json!({}));
-    proto.send("requestCustomEffectLibrary", json!({}));
-    proto.send("requestLayoutImages", json!({}));
-    proto.send("scaleGuide", json!({ "action": "catalog" }));
     // The startup update check waits for the settings (AppState::maybe_check_for_updates).
 }
 

@@ -878,20 +878,69 @@ void PluginProcessorAdapter::setLaunchEditorChoice(std::optional<bool> nativeEdi
     launchEditorChoice() = nativeEditor;
 }
 
-bool PluginProcessorAdapter::expectsNativeEditorAtLaunch(bool lastShowedNativeEditor)
+PluginProcessorAdapter::EditorKind PluginProcessorAdapter::expectsEditorKindAtLaunch(EditorKind lastShownEditor)
 {
 #if SOUNDSHED_NANOQ_UI
 
     if (nativeEditorOnlyHere())
     {
-        return true;
+    #if SOUNDSHED_RUNE_UI
+        return lastShownEditor == EditorKind::Rune && RuneUiEditor::isLibraryAvailable() ? EditorKind::Rune
+                                                                                         : EditorKind::NanoQ;
+    #else
+        return EditorKind::NanoQ;
+    #endif
     }
 
-    return launchEditorChoice().value_or(lastShowedNativeEditor);
+    if (const auto& choice = launchEditorChoice(); choice.has_value())
+    {
+        if (!*choice)
+        {
+            return EditorKind::WebView;
+        }
+
+    #if SOUNDSHED_RUNE_UI
+        return lastShownEditor == EditorKind::Rune && RuneUiEditor::isLibraryAvailable() ? EditorKind::Rune
+                                                                                         : EditorKind::NanoQ;
+    #else
+        return EditorKind::NanoQ;
+    #endif
+    }
+
+    #if SOUNDSHED_RUNE_UI
+
+    if (lastShownEditor == EditorKind::Rune && !RuneUiEditor::isLibraryAvailable())
+    {
+        return EditorKind::NanoQ;
+    }
+
+    #else
+
+    if (lastShownEditor == EditorKind::Rune)
+    {
+        return EditorKind::NanoQ;
+    }
+
+    #endif
+
+    return lastShownEditor;
 #else
-    juce::ignoreUnused(lastShowedNativeEditor);
-    return false;
+    juce::ignoreUnused(lastShownEditor);
+    return EditorKind::WebView;
 #endif
+}
+
+void PluginProcessorAdapter::setPreferredInitialEditorSize(int width, int height)
+{
+    if (width > 0 && height > 0)
+    {
+        mPreferredInitialEditorSize = juce::Point<int>{width, height};
+    }
+}
+
+std::optional<juce::Point<int>> PluginProcessorAdapter::preferredInitialEditorSize() const
+{
+    return mPreferredInitialEditorSize;
 }
 
 bool PluginProcessorAdapter::firstEditorIsNative() const
@@ -1488,6 +1537,13 @@ bool PluginProcessorAdapter::RunsPostedTasks() const
     return juce::MessageManager::getInstanceWithoutCreating() != nullptr;
 }
 
+bool PluginProcessorAdapter::DeferStartupPresetBuild() const
+{
+    // Both DAW plugins and the standalone app have a live message loop, so Initialize() can
+    // populate the working copy immediately for Frame 1 and build NAM/IR DSP on the posted task.
+    return RunsPostedTasks();
+}
+
 std::filesystem::path PluginProcessorAdapter::GetUserDataPath() const
 {
     // The shared profile, whichever product this is (ProfileFolder.h).
@@ -1742,6 +1798,19 @@ void PluginProcessorAdapter::ensureStandaloneProtocolHandlerRegistration()
     }
 
     const juce::String command = "\"" + executablePath + "\" \"%1\"";
+
+    // Fast path: skip the four registry writes when soundshed:// already points at this binary.
+    {
+        wchar_t existing[2048]{};
+        DWORD existingBytes = sizeof(existing);
+        const auto queryRes = RegGetValueW(HKEY_CURRENT_USER, L"Software\\Classes\\soundshed\\shell\\open\\command",
+                                           nullptr, RRF_RT_REG_SZ, nullptr, existing, &existingBytes);
+
+        if (queryRes == ERROR_SUCCESS && juce::String(existing) == command)
+        {
+            return;
+        }
+    }
 
     const auto keyPaths = std::vector<std::tuple<const wchar_t*, const wchar_t*, juce::String>>{
         {protocolRoot, nullptr, "URL:Soundshed Protocol"},

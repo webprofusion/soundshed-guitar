@@ -196,6 +196,7 @@ void ModelsIrsPage::Start()
         }
     });
     s.mSession.Commands().GetLocalIndexStatus();
+    s.mSession.Client().Send("requestResourceLibrary");
 
     RestoreSource();
 

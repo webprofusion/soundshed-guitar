@@ -37,6 +37,154 @@ pub extern "C" fn rune_ui_abi_version() -> u32 {
     2
 }
 
+/// Warms Rune's shared GPU device and initial shader pipelines ahead of `rune_ui_create`,
+/// intended to run on a background thread while the host initializes its engine and audio
+/// device (parallel to `LaunchWebViewWarmup`). Safe to call once or multiple times; no-op on
+/// subsequent calls.
+#[unsafe(no_mangle)]
+pub extern "C" fn rune_ui_prewarm() {
+    static PREWARM_ONCE: std::sync::Once = std::sync::Once::new();
+    PREWARM_ONCE.call_once(|| {
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            #[cfg(windows)]
+            {
+                prewarm_windows_desktop_gpu();
+            }
+            #[cfg(not(windows))]
+            {
+                rune::prewarm_gpu();
+            }
+        }));
+    });
+}
+
+#[cfg(windows)]
+fn prewarm_windows_desktop_gpu() {
+    use std::ptr;
+
+    type Hwnd = *mut c_void;
+    type Hinstance = *mut c_void;
+    type WndProc = unsafe extern "system" fn(Hwnd, u32, usize, isize) -> isize;
+
+    #[repr(C)]
+    struct WndClassW {
+        style: u32,
+        lpfn_wnd_proc: WndProc,
+        cb_cls_extra: i32,
+        cb_wnd_extra: i32,
+        h_instance: Hinstance,
+        h_icon: *mut c_void,
+        h_cursor: *mut c_void,
+        hbr_background: *mut c_void,
+        lpsz_menu_name: *const u16,
+        lpsz_class_name: *const u16,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetModuleHandleW(lp_module_name: *const u16) -> Hinstance;
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn DefWindowProcW(hwnd: Hwnd, msg: u32, wparam: usize, lparam: isize) -> isize;
+        fn RegisterClassW(wc: *const WndClassW) -> u16;
+        fn CreateWindowExW(
+            ex_style: u32,
+            class_name: *const u16,
+            window_name: *const u16,
+            style: u32,
+            x: i32,
+            y: i32,
+            width: i32,
+            height: i32,
+            parent: Hwnd,
+            menu: *mut c_void,
+            instance: Hinstance,
+            param: *mut c_void,
+        ) -> Hwnd;
+        fn DestroyWindow(hwnd: Hwnd) -> i32;
+    }
+
+    // Populate `rune`'s process-wide `DESKTOP_SHARED_GPU` and warm the DX12 shader driver cache
+    // using a tiny hidden window owned and destroyed on this prewarm thread.
+    let class_name: Vec<u16> = "SoundshedRunePrewarmHost\0".encode_utf16().collect();
+    let title: [u16; 1] = [0];
+
+    unsafe {
+        let hinst = GetModuleHandleW(ptr::null());
+        let wc = WndClassW {
+            style: 0,
+            lpfn_wnd_proc: DefWindowProcW,
+            cb_cls_extra: 0,
+            cb_wnd_extra: 0,
+            h_instance: hinst,
+            h_icon: ptr::null_mut(),
+            h_cursor: ptr::null_mut(),
+            hbr_background: ptr::null_mut(),
+            lpsz_menu_name: ptr::null(),
+            lpsz_class_name: class_name.as_ptr(),
+        };
+        RegisterClassW(&wc);
+
+        // WS_POPUP (hidden — no WS_VISIBLE) off-screen 16x16 window.
+        let hwnd = CreateWindowExW(
+            0,
+            class_name.as_ptr(),
+            title.as_ptr(),
+            0x8000_0000,
+            0,
+            0,
+            16,
+            16,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            hinst,
+            ptr::null_mut(),
+        );
+
+        if hwnd.is_null() {
+            return;
+        }
+
+        let spec = AppSpec::<()> {
+            title: "Prewarm",
+            size: (16.0, 16.0),
+            min_size: None,
+            init: || (),
+            view: |_, _| rune::el(),
+            fonts: &[],
+            families: ("Inter", "ui-monospace"),
+            setup: None,
+            poll: None,
+            on_key: None,
+            scenes: &[],
+        };
+
+        if let Some(non_zero) = NonZeroIsize::new(hwnd as isize) {
+            let mut handle = Win32WindowHandle::new(non_zero);
+            handle.hinstance = NonZeroIsize::new(hinst as isize);
+            let wake: Waker = Arc::new(|| {});
+
+            if let Ok(mut host) = LayerHost::from_window_handle(
+                RawDisplayHandle::Windows(WindowsDisplayHandle::new()),
+                RawWindowHandle::Win32(handle),
+                &spec,
+                (),
+                (16.0, 16.0),
+                1.0,
+                true,
+                wake,
+            ) {
+                host.detach_surface();
+                drop(host);
+            }
+        }
+
+        DestroyWindow(hwnd);
+    }
+}
+
 /// The host's `user_data` for waking it, gone once this is dropped. Rune's worker threads can outlive
 /// the UI for a moment, and the host has freed what that points to by then.
 struct WakeGate(Arc<Mutex<Option<usize>>>);

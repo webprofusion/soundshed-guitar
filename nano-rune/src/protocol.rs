@@ -55,15 +55,24 @@ impl ProtocolClient {
         }
     }
 
-    /// Announces UI ready and requests initial state (identical to `UiClient::Start`).
+    /// Announces UI ready (Tier 1). The engine replies synchronously on `uiReady` with the
+    /// active preset's resource library, full `state` (including theme, automation, riff library,
+    /// custom effects, blends), `compositeLibrary`, `effectCatalog`, and `layoutLibraryLoaded`
+    /// so Frame 1 can render the complete signal chain without waiting behind preset lists or
+    /// local-index scans.
     pub fn start(&self) {
         self.send("uiReady", json!({}));
-        self.send("requestState", json!({}));
+        self.send("setSignalDiagnosticsEnabled", json!({ "enabled": true }));
+    }
+
+    /// Tier-2 startup requests sent once the first `state` has arrived (after Frame 1 paints
+    /// the signal chain). Heavy on-demand views (`getLocalIndexStatus`, `requestLayoutImages`,
+    /// `scaleGuide` catalog, full `requestResourceLibrary` usage/disk stats) stay lazy until
+    /// those panels open.
+    pub fn start_deferred(&self) {
         self.send("getPresetList", json!({}));
         self.send("getPresetFavorites", json!({}));
         self.send("getEffectPresets", json!({}));
-        self.send("getTheme", json!({}));
-        self.send("setSignalDiagnosticsEnabled", json!({ "enabled": true }));
         protocol_ext::start_extended(self);
     }
 

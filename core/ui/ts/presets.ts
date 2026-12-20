@@ -42,21 +42,11 @@ export async function initializePresets(): Promise<void> {
 
   if (REMOTE_BASE_URL) {
     await loadPresetIndex();
-  } else {
+  } else if (uiState.presets.length === 0) {
     const basePresets = getDefaultPresets();
     resetLibrary(basePresets);
     renderPresetUI(uiState.presetCache.get(uiState.activePresetId ?? "") ?? null);
   }
-
-  // Backend-backed user data
-  postMessage({ type: "getPresetList" });
-  postMessage({ type: "getPresetFolders" });
-  postMessage({ type: "getPresetFavorites" });
-  postMessage({ type: "getPresetRatings" });
-  // The engine keeps the recently-played list, and re-sends it whenever it changes.
-  postMessage({ type: "getPresetRecents" });
-  postMessage({ type: "getSetlists" });
-  postMessage({ type: "getEffectPresets" });
 
   ensurePresetFolders(false);  // Don't persist — backend response will arrive with saved data
   ensureSetlists();
@@ -66,5 +56,19 @@ export async function initializePresets(): Promise<void> {
   setFavoriteToggleState(uiState.activePresetId);
 
   populatePresetDropdown();
-  postMessage({ type: "requestState" });
+}
+
+/**
+ * Tier-2 startup requests: sent once after the initial `state` message renders
+ * the active signal chain so preset/library queries never block first paint.
+ */
+export function requestPresetLibraryStartupData(): void {
+  postMessage({ type: "getPresetList" });
+  postMessage({ type: "getPresetFolders" });
+  postMessage({ type: "getPresetFavorites" });
+  postMessage({ type: "getPresetRatings" });
+  // The engine keeps the recently-played list, and re-sends it whenever it changes.
+  postMessage({ type: "getPresetRecents" });
+  postMessage({ type: "getSetlists" });
+  postMessage({ type: "getEffectPresets" });
 }

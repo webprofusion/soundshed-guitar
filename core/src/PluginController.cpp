@@ -506,7 +506,6 @@ void PluginController::Initialize()
     LoadCustomEffectLibrary();
     LoadFactoryPresetArchives();
     LoadCompositeLibrary();
-    LoadLayoutLibrary();
 
     // Standalone-only: kick off a lightweight background incremental index of configured
     // Local Folder roots after libraries are loaded so move-tolerant resolution, duplicates,
@@ -516,9 +515,10 @@ void PluginController::Initialize()
         std::lock_guard<std::mutex> riffLock(mRiffLibraryMutex);
         mRiffLibraryIndex = LoadRiffLibraryIndex();
     }
-    // In a DAW the project's own state usually lands straight after this; the preset picked here
-    // is built only if nothing replaces it first (see mDeferredStartupPreset).
-    mDeferStartupBuild = !mHost.IsStandalone();
+    // Defer the expensive DSP graph build (NAM models, IRs, hosted plugins) when the host
+    // supports it: DAW projects usually replace it straight after, and the standalone app can
+    // paint the full signal chain before models finish loading (see mDeferredStartupPreset).
+    mDeferStartupBuild = mHost.DeferStartupPresetBuild();
     LoadLastSessionState();
 
     if (mDeferStartupBuild)
@@ -1095,10 +1095,15 @@ void PluginController::OnWebContentLoaded()
     // seen without loading it, and a notice sent while a reopened page loads has nobody to
     // hear it. The state this UI is about to be sent has to include all of them.
     CatchUpWithSharedStore();
-    mPendingStateBroadcast = true;
 
-    // The UI may not be ready when Initialize() loads/sends the layout library.
-    // Resend here so custom layouts are available immediately after startup.
+    // Push the initial state immediately on uiReady rather than waiting for the next 60 Hz
+    // OnIdle() tick (and behind any other startup requests queued right after uiReady).
+    mPendingStateBroadcast = false;
+    mPendingPresetStateBroadcast = false;
+    mHostStateRelay->MarkStale();
+    BroadcastState(StateScope::Full);
+
+    // Send custom layouts right after the chain state so effect panels can resolve custom skins.
     LoadLayoutLibrary();
 }
 

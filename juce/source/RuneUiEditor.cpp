@@ -11,9 +11,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -47,6 +49,7 @@ extern "C"
     };
 
     using FnAbiVersion = uint32_t (*)();
+    using FnPrewarm = void (*)();
     // Windows: an HWND and the module's HINSTANCE. macOS: a CAMetalLayer* and null. Linux: an X11
     // Window and its Display*.
     using FnCreate = void* (*)(void* window, void* display, float w, float h, float scale, const char* asset_root,
@@ -85,6 +88,7 @@ struct RuneApi
 {
     juce::DynamicLibrary lib;
     FnAbiVersion abiVersion = nullptr;
+    FnPrewarm prewarm = nullptr;
     FnCreate create = nullptr;
     FnDestroy destroy = nullptr;
     FnPushMessage pushMessage = nullptr;
@@ -112,6 +116,7 @@ struct RuneApi
 
         keepLoaded(dllFile);
         abiVersion = reinterpret_cast<FnAbiVersion>(lib.getFunction("rune_ui_abi_version"));
+        prewarm = reinterpret_cast<FnPrewarm>(lib.getFunction("rune_ui_prewarm"));
         create = reinterpret_cast<FnCreate>(lib.getFunction("rune_ui_create"));
         destroy = reinterpret_cast<FnDestroy>(lib.getFunction("rune_ui_destroy"));
         pushMessage = reinterpret_cast<FnPushMessage>(lib.getFunction("rune_ui_push_message"));
@@ -135,6 +140,63 @@ struct RuneApi
                takesKey != nullptr;
     }
 };
+
+/// Loads the Rune DLL once for the process (pinned via keepLoaded) so background prewarm and
+/// subsequent editor opens reuse the same loaded library handle without repeating LoadLibrary.
+struct SharedRuneApi
+{
+    std::mutex mutex;
+    bool attempted = false;
+    bool loaded = false;
+    RuneApi api;
+};
+
+SharedRuneApi& sharedRuneApi()
+{
+    static SharedRuneApi instance;
+    return instance;
+}
+
+juce::File findRuneUiDll();
+
+bool acquireSharedRuneApi(RuneApi& outApi)
+{
+    auto& shared = sharedRuneApi();
+    std::lock_guard<std::mutex> lock(shared.mutex);
+
+    if (!shared.attempted)
+    {
+        shared.attempted = true;
+        const auto dll = findRuneUiDll();
+        shared.loaded = dll.existsAsFile() && shared.api.load(dll);
+    }
+
+    if (!shared.loaded)
+    {
+        return false;
+    }
+
+    outApi.abiVersion = shared.api.abiVersion;
+    outApi.prewarm = shared.api.prewarm;
+    outApi.create = shared.api.create;
+    outApi.destroy = shared.api.destroy;
+    outApi.pushMessage = shared.api.pushMessage;
+    outApi.resize = shared.api.resize;
+    outApi.setOrigin = shared.api.setOrigin;
+    outApi.frame = shared.api.frame;
+    outApi.wakeAfter = shared.api.wakeAfter;
+    outApi.pointerMove = shared.api.pointerMove;
+    outApi.pointerButton = shared.api.pointerButton;
+    outApi.pointerLeave = shared.api.pointerLeave;
+    outApi.pointerCancel = shared.api.pointerCancel;
+    outApi.wheel = shared.api.wheel;
+    outApi.key = shared.api.key;
+    outApi.onChar = shared.api.onChar;
+    outApi.takesKey = shared.api.takesKey;
+    outApi.focus = shared.api.focus;
+    outApi.getCursor = shared.api.getCursor;
+    return true;
+}
 
 #if JUCE_WINDOWS
 constexpr const char* runeUiLibraryName = "soundshed_nano_rune_ui.dll";
@@ -370,6 +432,14 @@ struct RuneUiEditor::Impl
     void* runeInst = nullptr;
     std::mutex pendingMsgMutex;
     std::vector<std::string> pendingMessages;
+    /// True while rune_ui_create() is executing on the message thread: outbound Tier-1 startup
+    /// messages (uiReady, setSignalDiagnosticsEnabled, uiVisibility) are captured here and
+    /// delivered synchronously right before Frame 1 so Frame 1 renders the complete signal chain.
+    bool bufferingStartupToEngine = false;
+    std::vector<std::string> startupToEngineMessages;
+    int lastPlacedWidth = -1;
+    int lastPlacedHeight = -1;
+    float lastPlacedScale = 0.0f;
 #if JUCE_WINDOWS
     HWND childHwnd = nullptr;
     bool trackingMouse = false;
@@ -492,6 +562,12 @@ struct RuneUiEditor::Impl
 
 #endif
             // Elsewhere the UI opens the video in the browser instead of asking for the player.
+            return;
+        }
+
+        if (self->bufferingStartupToEngine)
+        {
+            self->startupToEngineMessages.emplace_back(jsonUtf8);
             return;
         }
 
@@ -1121,20 +1197,37 @@ bool RuneUiEditor::isLibraryAvailable()
     return !runeCannotStart.load(std::memory_order_relaxed) && findRuneUiDll().existsAsFile();
 }
 
-RuneUiEditor* RuneUiEditor::tryCreate(PluginProcessorAdapter& processor)
+void RuneUiEditor::prewarmAsync()
 {
-    const auto dll = findRuneUiDll();
-
-    if (!dll.existsAsFile())
+    if (runeCannotStart.load(std::memory_order_relaxed))
     {
-        return nullptr;
+        return;
     }
 
+    static std::once_flag prewarmOnce;
+    std::call_once(prewarmOnce, [] {
+        std::thread([] {
+            RuneApi api;
+
+            if (acquireSharedRuneApi(api) && api.prewarm != nullptr)
+            {
+                api.prewarm();
+            }
+        }).detach();
+    });
+}
+
+RuneUiEditor* RuneUiEditor::tryCreate(PluginProcessorAdapter& processor)
+{
     auto impl = std::make_unique<Impl>();
 
-    if (!impl->api.load(dll))
+    if (!acquireSharedRuneApi(impl->api))
     {
-        runeCannotStart.store(true, std::memory_order_relaxed);
+        if (findRuneUiDll().existsAsFile())
+        {
+            runeCannotStart.store(true, std::memory_order_relaxed);
+        }
+
         return nullptr;
     }
 
@@ -1350,8 +1443,11 @@ void RuneUiEditor::startRune(void* window, void* display, int pixelWidth, int pi
 
     const auto assetRoot = guitarfx::util::PathToUtf8(processorRef.GetBundledAssetsPath());
     const float scale = renderScale(*this, *mPeer);
+    mImpl->bufferingStartupToEngine = true;
+    mImpl->startupToEngineMessages.clear();
     mImpl->runeInst = mImpl->api.create(window, display, static_cast<float>(pixelWidth) / scale,
                                         static_cast<float>(pixelHeight) / scale, scale, assetRoot.c_str(), &cbs);
+    mImpl->bufferingStartupToEngine = false;
 
     std::vector<std::string> buffered;
     {
@@ -1361,6 +1457,7 @@ void RuneUiEditor::startRune(void* window, void* display, int pixelWidth, int pi
 
     if (mImpl->runeInst == nullptr)
     {
+        mImpl->startupToEngineMessages.clear();
         runeFailedToStart();
         return;
     }
@@ -1369,6 +1466,23 @@ void RuneUiEditor::startRune(void* window, void* display, int pixelWidth, int pi
     {
         mImpl->api.pushMessage(mImpl->runeInst, msg.c_str());
     }
+
+    // Deliver Tier-1 startup messages (uiReady, setSignalDiagnosticsEnabled, uiVisibility)
+    // synchronously on this message thread before drawing Frame 1. OnWebContentLoaded()
+    // immediately pushes the initial resourceLibrary, state, effectCatalog, and layoutLibrary
+    // back into runeInst via our callback, so Frame 1 renders the complete signal chain instead
+    // of an empty shell before LaunchCurtain dismisses.
+    std::vector<std::string> startupToEngine;
+    startupToEngine.swap(mImpl->startupToEngineMessages);
+
+    for (const auto& msg : startupToEngine)
+    {
+        processorRef.handleWebMessage(juce::String::fromUTF8(msg.c_str()));
+    }
+
+    mImpl->lastPlacedWidth = pixelWidth;
+    mImpl->lastPlacedHeight = pixelHeight;
+    mImpl->lastPlacedScale = scale;
 
     drawFrame();
     notifyReadyToShow();
@@ -1475,9 +1589,20 @@ void RuneUiEditor::placeChildWindow()
             mImpl->api.setOrigin(mImpl->runeInst, origin.x, origin.y);
         }
 
-        mImpl->api.resize(mImpl->runeInst, static_cast<float>(area.getWidth()) / scale,
-                          static_cast<float>(area.getHeight()) / scale, scale);
-        drawFrame();
+        const bool sizeChanged = mImpl->lastPlacedWidth != area.getWidth() ||
+                                 mImpl->lastPlacedHeight != area.getHeight() ||
+                                 std::abs(mImpl->lastPlacedScale - scale) > 1e-4f;
+
+        if (sizeChanged)
+        {
+            mImpl->lastPlacedWidth = area.getWidth();
+            mImpl->lastPlacedHeight = area.getHeight();
+            mImpl->lastPlacedScale = scale;
+            mImpl->api.resize(mImpl->runeInst, static_cast<float>(area.getWidth()) / scale,
+                              static_cast<float>(area.getHeight()) / scale, scale);
+            drawFrame();
+        }
+
 #if JUCE_WINDOWS
         // That frame covered the whole window, so it needs no WM_PAINT for the resize as well.
         ValidateRect(mImpl->childHwnd, nullptr);

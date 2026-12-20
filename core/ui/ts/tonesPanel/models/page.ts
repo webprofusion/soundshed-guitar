@@ -775,6 +775,7 @@ export function showModelsPage(legacySource: "library" | "folders" | null = null
   const first = !started;
   if (!start()) return;
   requestLocalIndexStatus();
+  postMessage({ type: "requestResourceLibrary" });
   if (legacySource) {
     const folder = getFolderRoots().find((root) => root.id === getActiveRootId()) ?? getFolderRoots()[0];
     setSource(legacySource === "library"
@@ -782,10 +783,7 @@ export function showModelsPage(legacySource: "library" | "folders" | null = null
       : folder ? { group: "folders", id: "root", rootId: folder.id } : { group: "folders", id: "all" });
     return;
   }
-  if (first) {
-    setSource(parseSourceKey(getAppSetting(AppSetting.resourcesModelsIrsSource)) ?? { group: "library", id: "all" });
-    return;
-  }
+  if (first) { setSource(parseSourceKey(getAppSetting(AppSetting.resourcesModelsIrsSource)) ?? { group: "library", id: "all" }); return; }
   // The feature flags, the saved folders or the saved filters may have changed while it was away.
   const resolved = resolveSource(state.source, {
     library: libraryOn(),

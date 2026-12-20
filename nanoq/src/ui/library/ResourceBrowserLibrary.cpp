@@ -272,6 +272,7 @@ void PickerLibraryPane::InitializeFromConfig()
     mIndexKnown = s.mState.localIndex.known;
     mScanning = s.mState.localIndex.running;
     s.mSession.Commands().GetLocalIndexStatus();
+    s.mSession.Client().Send("requestResourceLibrary");
 
     if (IsFolderSource())
     {

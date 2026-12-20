@@ -26,6 +26,10 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
     /// True if the Rune UI library can be located on disk and has not already failed to start.
     [[nodiscard]] static bool isLibraryAvailable();
 
+    /// Loads the Rune UI library and warms its shared GPU device / shaders on a background
+    /// thread while the engine and audio device initialise (parallel to LaunchWebViewWarmup).
+    static void prewarmAsync();
+
     /// Loads the Rune UI library and builds a RuneUiEditor, or returns nullptr if the
     /// library is missing or incompatible (allowing clean fallback to NanoQUiEditor).
     [[nodiscard]] static RuneUiEditor* tryCreate(PluginProcessorAdapter& processor);

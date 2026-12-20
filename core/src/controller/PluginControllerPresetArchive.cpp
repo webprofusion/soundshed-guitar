@@ -611,6 +611,8 @@ void PluginController::LoadFactoryPresetArchives()
         mBlendLibrary = nlohmann::json::array();
     }
 
+    bool factoryArchiveStateDirty = false;
+
     for (const auto& entry : std::filesystem::directory_iterator(factoryDir))
     {
         if (!entry.is_regular_file() || !IsFactoryArchiveExtension(entry.path()))
@@ -634,6 +636,80 @@ void PluginController::LoadFactoryPresetArchives()
                                     : std::string{};
         const bool sameFile = !fileStamp.is_null() && !storedHash.empty() &&
                               archiveState.value("fileStamp", nlohmann::json()) == fileStamp;
+
+        // Fast path: when the archive file is unchanged, all its mapped presets are already in
+        // the store, its blends/effect presets/resource manifest were cached on a prior launch,
+        // and every extracted resource file is still intact on disk, skip reading the multi-MB
+        // ZIP file and rewriting SQLite on startup.
+        if (sameFile && archiveState.contains("presetMappings") && archiveState["presetMappings"].is_object() &&
+            !archiveState["presetMappings"].empty() && archiveState.contains("cachedResources") &&
+            archiveState["cachedResources"].is_array() && archiveState.contains("cachedBlends") &&
+            archiveState["cachedBlends"].is_array() && archiveState.contains("cachedEffectPresets") &&
+            archiveState["cachedEffectPresets"].is_object())
+        {
+            bool allIntact = true;
+
+            for (const auto& mapping : archiveState["presetMappings"].items())
+            {
+                if (!mapping.value().is_string() || !occupiedPresetIds.contains(mapping.value().get<std::string>()))
+                {
+                    allIntact = false;
+                    break;
+                }
+            }
+
+            if (allIntact)
+            {
+                const auto archiveExtractDir = extractedRoot / archiveKey;
+
+                for (const auto& res : archiveState["cachedResources"])
+                {
+                    if (!res.is_object())
+                    {
+                        allIntact = false;
+                        break;
+                    }
+
+                    const std::string scopedId = res.value("id", std::string{});
+                    const std::string resType = res.value("type", std::string{});
+                    const std::string resolvedName = res.value("fileName", std::string{});
+                    const auto expectedSize = res.value("size", static_cast<std::uint64_t>(0));
+
+                    if (scopedId.empty() || resType.empty() || resolvedName.empty() ||
+                        !mResourceLibrary.HasResource(resType, scopedId))
+                    {
+                        allIntact = false;
+                        break;
+                    }
+
+                    const auto targetPath = archiveExtractDir / resolvedName;
+                    std::error_code sizeEc;
+                    const auto existingSize = std::filesystem::file_size(util::LongPathSafe(targetPath), sizeEc);
+
+                    if (sizeEc || existingSize != expectedSize)
+                    {
+                        allIntact = false;
+                        break;
+                    }
+                }
+            }
+
+            if (allIntact)
+            {
+                for (const auto& blend : archiveState["cachedBlends"])
+                {
+                    if (blend.is_object())
+                    {
+                        mFactoryArchiveBlends.push_back(blend);
+                    }
+                }
+
+                AppendEffectPresetsByType(mFactoryArchiveEffectPresets, archiveState["cachedEffectPresets"]);
+                continue;
+            }
+        }
+
+        factoryArchiveStateDirty = true;
         const auto zipBytes = util::ReadFileBytes(entry.path());
 
         if (zipBytes.empty())
@@ -684,6 +760,8 @@ void PluginController::LoadFactoryPresetArchives()
         const bool archiveChanged = archiveHash.empty() || archiveState.value("hash", "") != archiveHash;
         std::unordered_map<std::string, std::string> resourceIdMap;
         std::unordered_map<std::string, std::string> blendIdMap;
+        nlohmann::json cachedResources = nlohmann::json::array();
+        nlohmann::json cachedBlends = nlohmann::json::array();
 
         for (auto& resource : parsed.resources)
         {
@@ -798,6 +876,13 @@ void PluginController::LoadFactoryPresetArchives()
             {
                 mResourceLibrary.AddResource(libraryResource);
             }
+
+            cachedResources.push_back({
+                {"id", scopedResourceId},
+                {"type", resource.type},
+                {"fileName", resolvedName},
+                {"size", resource.size},
+            });
         }
 
         for (auto blend : parsed.blends)
@@ -850,13 +935,14 @@ void PluginController::LoadFactoryPresetArchives()
             }
 
             blend[kFactoryBlendFlag] = true;
+            cachedBlends.push_back(blend);
             mFactoryArchiveBlends.push_back(std::move(blend));
         }
 
         std::vector<std::string> skippedEffectPresets;
-        AppendEffectPresetsByType(mFactoryArchiveEffectPresets,
-                                  ScopeFactoryArchiveEffectPresets(parsed.effectPresets, archiveKey, resourceIdMap,
-                                                                   blendIdMap, skippedEffectPresets));
+        const auto scopedArchiveEffectPresets = ScopeFactoryArchiveEffectPresets(
+            parsed.effectPresets, archiveKey, resourceIdMap, blendIdMap, skippedEffectPresets);
+        AppendEffectPresetsByType(mFactoryArchiveEffectPresets, scopedArchiveEffectPresets);
 
         for (const auto& name : skippedEffectPresets)
         {
@@ -919,6 +1005,9 @@ void PluginController::LoadFactoryPresetArchives()
         archiveState["hash"] = archiveHash;
         archiveState["fileStamp"] = fileStamp;
         archiveState["fileName"] = util::PathToUtf8(entry.path().filename());
+        archiveState["cachedResources"] = std::move(cachedResources);
+        archiveState["cachedBlends"] = std::move(cachedBlends);
+        archiveState["cachedEffectPresets"] = scopedArchiveEffectPresets;
         factoryArchiveState["archives"][archiveKey] = archiveState;
 
         if (!parsed.remoteResources.empty())
@@ -929,8 +1018,12 @@ void PluginController::LoadFactoryPresetArchives()
         }
     }
 
-    Store().Put(storage::ItemType::kDocument, kFactoryArchiveStateDocumentId, factoryArchiveState);
+    if (factoryArchiveStateDirty)
+    {
+        Store().Put(storage::ItemType::kDocument, kFactoryArchiveStateDocumentId, factoryArchiveState);
+        InvalidateResourceUsageIndex();
+    }
+
     MergeTransientBlends();
-    InvalidateResourceUsageIndex();
 }
 } // namespace guitarfx

@@ -41,7 +41,14 @@ class LaunchWebViewWarmup;
 class LaunchCurtain : public juce::Component, private juce::Timer
 {
   public:
-    LaunchCurtain(juce::Rectangle<int> bounds, bool warmUpWebView);
+    enum class Warmup
+    {
+        None,
+        WebView,
+        Rune,
+    };
+
+    LaunchCurtain(juce::Rectangle<int> bounds, Warmup warmupKind);
     ~LaunchCurtain() override;
 
     void paint(juce::Graphics& g) override;

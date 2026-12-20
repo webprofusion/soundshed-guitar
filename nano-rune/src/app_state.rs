@@ -544,6 +544,14 @@ pub struct AppState {
     /// Whether the Scale Guide was on screen at the last poll, to ask the engine for its view
     /// each time it comes into view (by the Jam tab, the sidebar or a restored view alike).
     pub scale_guide_was_visible: bool,
+    /// Tier-2 startup requests (`start_deferred`) have been sent after the first `state` arrived.
+    pub deferred_startup_sent: bool,
+    /// Full `requestResourceLibrary` (usage index + disk stats) has been requested on demand.
+    pub resource_library_usage_requested: bool,
+    /// `getLocalIndexStatus` has been requested on demand when a library/picker view opened.
+    pub local_index_status_requested: bool,
+    /// `scaleGuide` catalog has been requested on demand when Scale Guide opened.
+    pub scale_guide_catalog_requested: bool,
     /// The view last saved to the host, so a change is sent once.
     last_view_saved: Option<SavedRuneView>,
 
@@ -809,6 +817,8 @@ impl AppState {
         let mut proto = ProtocolClient::new(bridge);
         let mut client = Box::<ClientState>::default();
 
+        let mut deferred_startup_sent = false;
+
         if has_bridge {
             proto.start();
 
@@ -821,6 +831,11 @@ impl AppState {
                     proto.drain(&mut client);
 
                     if client.have_state && client.active_preset.is_some() && !client.catalog.is_empty() {
+                        if !deferred_startup_sent {
+                            deferred_startup_sent = true;
+                            proto.start_deferred();
+                        }
+
                         std::thread::sleep(std::time::Duration::from_millis(40));
                         proto.drain(&mut client);
                         break;
@@ -1062,6 +1077,10 @@ impl AppState {
             update_check_done: false,
             practice_loop_save_at: None,
             scale_guide_was_visible: false,
+            deferred_startup_sent,
+            resource_library_usage_requested: false,
+            local_index_status_requested: false,
+            scale_guide_catalog_requested: false,
             last_view_saved: None,
             dragging_node_id: None,
             chain_drag_start: None,
@@ -3083,6 +3102,13 @@ impl AppState {
         let mut should_repaint = drain.state_changed;
         self.missing_check_due |= drain.other_messages;
 
+        // Fire Tier-2 startup requests once the first `state` has arrived so Frame 1 renders the
+        // complete signal chain ahead of preset lists, folders, setlists, and looper metadata.
+        if !self.deferred_startup_sent && self.client.have_state {
+            self.deferred_startup_sent = true;
+            self.proto.start_deferred();
+        }
+
         if drain.state_changed {
             let saved = self.client.ext.app_settings.get(app_config::RESOURCES_SAVED_FILTERS);
 
@@ -3463,7 +3489,10 @@ impl AppState {
             should_repaint = true;
         }
 
-        if !self.pt_last_project_restored && self.client.have_state {
+        // Auto-load the last Practice Tool project only when the user actually visits the
+        // Practice Tool tab (matching WebView's `maybeAutoLoadLastPracticeToolProject`), never
+        // on Play startup where it would overwrite the active preset and decode audio eagerly.
+        if !self.pt_last_project_restored && self.client.have_state && self.page == Page::Jam && self.jam_section == 4 {
             self.pt_last_project_restored = true;
 
             if self.client.ext.practice.file_path.is_empty() {
@@ -3545,10 +3574,33 @@ impl AppState {
         let sg_visible = self.page == Page::Jam && self.jam_section == 2;
 
         if sg_visible && !self.scale_guide_was_visible {
+            if !self.scale_guide_catalog_requested {
+                self.scale_guide_catalog_requested = true;
+                self.proto
+                    .send("scaleGuide", serde_json::json!({ "action": "catalog" }));
+            }
+
             self.proto.scale_guide_view_if_changed(&self.client.ext.scale_guide);
         }
 
         self.scale_guide_was_visible = sg_visible;
+
+        // Hydrate full resource usage/storage stats and local-folder index stats lazily once
+        // the user opens a panel that shows them.
+        let in_library_or_picker = (self.page == Page::Tones && self.tones_tab == 3) || self.resource_picker.is_some();
+        let in_settings_resources = self.page == Page::Settings && (self.settings_tab == 0 || self.settings_tab == 4);
+
+        if self.client.have_state && (in_library_or_picker || in_settings_resources) {
+            if !self.resource_library_usage_requested {
+                self.resource_library_usage_requested = true;
+                self.proto.send("requestResourceLibrary", serde_json::json!({}));
+            }
+
+            if in_library_or_picker && !self.local_index_status_requested {
+                self.local_index_status_requested = true;
+                self.proto.send("getLocalIndexStatus", serde_json::json!({}));
+            }
+        }
 
         // OS file drag-and-drop (`runeFilesDropped`)
         if !self.client.pending_dropped_files.is_empty() {

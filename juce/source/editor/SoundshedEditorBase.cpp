@@ -111,16 +111,23 @@ void SoundshedEditorBase::applyInitialEditorSize()
     // reopening the project; a brand-new instance falls back to the default. Clamped to
     // the resize limits, which setSize() itself does not enforce.
     const auto rememberedSize = processorRef.getController().GetEditorWindowSize();
+    const auto preferredSize = processorRef.preferredInitialEditorSize();
     const auto defaultSize = defaultEditorSize();
-    const auto initialWidth = rememberedSize.IsValid()
-                                  ? juce::jlimit(sizeLimits.minWidth, sizeLimits.maxWidth, rememberedSize.width)
-                                  : defaultSize.x;
-    const auto initialHeight = rememberedSize.IsValid()
-                                   ? juce::jlimit(sizeLimits.minHeight, sizeLimits.maxHeight, rememberedSize.height)
-                                   : defaultSize.y;
+    const auto initialWidth =
+        rememberedSize.IsValid()
+            ? juce::jlimit(sizeLimits.minWidth, sizeLimits.maxWidth, rememberedSize.width)
+            : (preferredSize.has_value() ? juce::jlimit(sizeLimits.minWidth, sizeLimits.maxWidth, preferredSize->x)
+                                         : defaultSize.x);
+    const auto initialHeight =
+        rememberedSize.IsValid()
+            ? juce::jlimit(sizeLimits.minHeight, sizeLimits.maxHeight, rememberedSize.height)
+            : (preferredSize.has_value() ? juce::jlimit(sizeLimits.minHeight, sizeLimits.maxHeight, preferredSize->y)
+                                         : defaultSize.y);
     setSize(initialWidth, initialHeight);
     writeStartupLog("[Editor] opening at " + juce::String(initialWidth) + "x" + juce::String(initialHeight) +
-                    (rememberedSize.IsValid() ? " (remembered)" : " (default for this display)"));
+                    (rememberedSize.IsValid()
+                         ? " (remembered)"
+                         : (preferredSize.has_value() ? " (saved window)" : " (default for this display)")));
 
     // This drives state broadcasts, DSP performance updates, tuner data, etc.
     startTimerHz(60);

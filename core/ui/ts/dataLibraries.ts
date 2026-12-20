@@ -144,25 +144,34 @@ async function loadDefaultPresets(): Promise<Preset[]> {
     if (!response.ok) {
       throw new Error(tr("app.failedToLoadDefaultPresets", { status: response.status }));
     }
-    const presets: Preset[] = await response.json();
-    return presets.map((preset) => ({
-      ...preset,
-      attachments: buildAttachmentsFromPreset(preset),
-    }));
+    return await response.json();
   } catch (error) {
     console.error(`Error loading default presets: ${(error as Error).message}`);
     return [];
   }
 }
 
-export async function initializeDataLibraries(): Promise<void> {
-  const [models, irs] = await Promise.all([loadAudioFxModelLibrary(), loadIrLibrary()]);
-  audioFxModelLibrary = models;
-  irLibrary = irs;
-  defaultPresets = await loadDefaultPresets();
-  console.log(
-    `Loaded ${audioFxModelLibrary.length} AudioFX models, ${irLibrary.length} IRs, ${defaultPresets.length} default presets`,
-  );
+let dataLibrariesPromise: Promise<void> | null = null;
+
+export function initializeDataLibraries(): Promise<void> {
+  if (dataLibrariesPromise) return dataLibrariesPromise;
+  dataLibrariesPromise = (async () => {
+    const [models, irs, rawPresets] = await Promise.all([
+      loadAudioFxModelLibrary(),
+      loadIrLibrary(),
+      loadDefaultPresets(),
+    ]);
+    audioFxModelLibrary = models;
+    irLibrary = irs;
+    defaultPresets = rawPresets.map((preset) => ({
+      ...preset,
+      attachments: buildAttachmentsFromPreset(preset),
+    }));
+    console.log(
+      `Loaded ${audioFxModelLibrary.length} AudioFX models, ${irLibrary.length} IRs, ${defaultPresets.length} default presets`,
+    );
+  })();
+  return dataLibrariesPromise;
 }
 
 export function getAudioFxLibrary(): AudioFxModelEntry[] {

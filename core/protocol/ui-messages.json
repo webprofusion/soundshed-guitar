@@ -101,7 +101,6 @@
     "getRiffLibrary",
     "getSetlists",
     "getSharedSyncState",
-    "getTheme",
     "hashResourceFile",
     "importEffectLayout",
     "importGeneratedCustomEffect",
@@ -455,6 +454,7 @@
   "engineOnlyRequests": {
     "getPerformanceStats": "A pull for tests and scripted debugging (MixerInstanceLockTests drives the telemetry read with it); the UI takes the pushed dspPerformance feed.",
     "getSignalDiagnostics": "A pull for tests and scripted debugging; the UI takes the pushed sld feed and asks for a roster with setSignalDiagnosticsEnabled.",
+    "getTheme": "Kept for older UIs and scripted use; every UI now reads appSettings.theme from the initial state broadcast and receives live cross-instance updates via theme.",
     "previewPreset": "Kept for a UI that has the preset in hand, and the preview's own tests (TonePreviewTests); both Tones panels now hand the engine the download itself (previewPresetArchive), which stages the files the same way.",
     "saveLibraryArchive": "Kept for older UIs and scripted use (saves library archive bytes a UI built itself); every UI now asks the engine to build and save the library archive with exportLibraryArchive.",
     "savePresetArchive": "Kept for older UIs and scripted use (saves archive bytes a UI built itself); every UI now asks the engine to build and save the archive with exportPresetArchive.",

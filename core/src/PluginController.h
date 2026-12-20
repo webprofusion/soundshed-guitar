@@ -1004,8 +1004,12 @@ class PluginController
     void SendGlobalChainStateToUI();
     void SendCompositeLibraryToUI();
     /// The `resourceLibrary` message. With `onlyIfChanged` it is skipped when this page already
-    /// has the library at its current revision, which is how every broadcast calls it.
-    void SendResourceLibraryToUI(bool onlyIfChanged);
+    /// has the library at its current revision, which is how every broadcast calls it. With
+    /// `includeUsageAndDiskStats` false (used on initial startup broadcast when the usage index
+    /// has not been built yet), the expensive cross-preset usage scan and per-file disk stats
+    /// are omitted so the chain can render immediately; `requestResourceLibrary` sends the full
+    /// stats when a library or picker opens.
+    void SendResourceLibraryToUI(bool onlyIfChanged, bool includeUsageAndDiskStats = true);
     void SendLocalIndexStatusToUI(int removedMissing = 0);
     void SendCustomEffectLibraryToUI();
     void SendEffectCatalogToUI();

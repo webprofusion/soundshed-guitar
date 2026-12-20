@@ -118,6 +118,10 @@ export function setFxSelectorCollapsed(collapsed: boolean, options?: { focusSear
   }
   fxSelectorPanel.classList.toggle("collapsed", collapsed);
   syncFxSelectorCollapsedState(options);
+  if (!collapsed) {
+    ensureEffectCatalogHydrated("expand");
+    browser?.render();
+  }
 }
 
 /** Opens the library to add effects; opened to replace a node, it stops replacing it. */
@@ -234,9 +238,6 @@ export function initFxSelector(): void {
       measureFxSelectorRoom();
     }
   });
-
-  ensureEffectCatalogHydrated("init");
-  browser.render();
 }
 
 /** Redraws the effects in the open tab. */

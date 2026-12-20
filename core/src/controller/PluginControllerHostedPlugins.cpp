@@ -768,7 +768,19 @@ void PluginController::RestoreStandaloneHostedPluginState(const std::string& jso
         AppendSessionLog("Standalone session restored hosted plugin state presetId=" + mActivePresetId + ", nodes=" +
                          std::to_string(grafted) + ", state=" + SummarizeHostedPluginState(*mActivePreset));
 
-        ApplyActivePresetInItsSlot();
+        // If the startup preset hasn't been built yet (deferred for fast UI boot), fold the
+        // grafted plugin chunks straight into it so the deferred build instantiates each hosted
+        // plugin once with its restored state rather than building twice.
+        if (mDeferredStartupPreset.has_value())
+        {
+            *mDeferredStartupPreset = *mActivePreset;
+            mActivePresetJson = PresetStorage::SerializeToJson(*mActivePreset);
+        }
+        else
+        {
+            ApplyActivePresetInItsSlot();
+        }
+
         mPendingStateBroadcast = true;
     }
     catch (const std::exception&)

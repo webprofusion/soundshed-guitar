@@ -405,6 +405,7 @@ export class PickerLibraryView {
 
     if (this.els) this.els.search.value = this.filter.query;
     requestLocalIndexStatus();
+    postMessage({ type: "requestResourceLibrary" });
     if (this.source.group === "folders") this.prepareFolderSourcePath();
     this.load(true);
   }

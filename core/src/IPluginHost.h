@@ -28,6 +28,7 @@ namespace net
 {
 class HttpTransport;
 }
+
 /// The app setting that picks the editor where the host can build either (SupportsNativeEditor):
 /// true for the native UI (Nano Q's, drawn with Elements), false or missing for the WebView. Both
 /// UIs write it with "setSetting"; the host reads it when it next builds an editor. Ignored where
@@ -103,6 +104,16 @@ class IPluginHost
     [[nodiscard]] virtual bool RunsPostedTasks() const
     {
         return true;
+    }
+
+    /// Whether Initialize() defers building the startup preset's DSP graph (NAM weights, IR
+    /// convolution, hosted plugins) until the posted message-thread task runs, while keeping
+    /// the working copy populated immediately so the UI can paint the full signal chain first.
+    /// Defaults to !IsStandalone() so headless standalone tests still build synchronously; the
+    /// JUCE standalone app opts in once it has a message loop.
+    [[nodiscard]] virtual bool DeferStartupPresetBuild() const
+    {
+        return !IsStandalone();
     }
 
     // ── Platform paths ─────────────────────────────────────────────

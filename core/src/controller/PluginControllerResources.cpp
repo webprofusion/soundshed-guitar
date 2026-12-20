@@ -1990,6 +1990,11 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
     {
         TouchSharedSyncState({"resourceLibrary"});
         SendResourceLibraryToUI(false);
+
+        if (mLocalIndex.IsOpen())
+        {
+            SendLocalIndexStatusToUI();
+        }
     }
     else if (indexTagUpdatedCount > 0)
     {

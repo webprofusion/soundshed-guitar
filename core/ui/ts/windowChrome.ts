@@ -87,9 +87,9 @@ export function onWindowChromeState(payload: IncomingPayload): void {
 }
 
 /**
- * Call before asking for the theme ("getTheme"): its answer is the first send. Sending the
- * page's starting colours now would flash the default theme over the colours the window
- * opened with, which are last run's.
+ * Call before sending `uiReady`: the first `state` applies `appSettings.theme` and fires
+ * `themeChanged`, which triggers the first send. Sending the page's starting colours before
+ * then would flash the default theme over the colours the window opened with (last run's).
  */
 export function initWindowChrome(): void {
   window.addEventListener("themeChanged", () => sendWindowChrome());

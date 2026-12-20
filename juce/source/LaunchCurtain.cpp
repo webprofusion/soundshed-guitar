@@ -7,6 +7,10 @@
     #include <juce_gui_extra/juce_gui_extra.h>
 #endif
 
+#if SOUNDSHED_RUNE_UI
+    #include "RuneUiEditor.h"
+#endif
+
 #if !SOUNDSHED_MOBILE
 
     #if SOUNDSHED_LAUNCH_WEBVIEW_WARMUP
@@ -82,7 +86,7 @@ class LaunchWebViewWarmup final : public juce::WebBrowserComponent
     #endif
 
 //==============================================================================
-LaunchCurtain::LaunchCurtain(juce::Rectangle<int> bounds, bool warmUpWebView)
+LaunchCurtain::LaunchCurtain(juce::Rectangle<int> bounds, Warmup warmupKind)
 {
     setOpaque(true);
     setVisible(true);
@@ -101,7 +105,7 @@ LaunchCurtain::LaunchCurtain(juce::Rectangle<int> bounds, bool warmUpWebView)
 
     #if SOUNDSHED_LAUNCH_WEBVIEW_WARMUP
 
-    if (warmUpWebView && juce::WebBrowserComponent::areOptionsSupported(LaunchWebViewWarmup::options()))
+    if (warmupKind == Warmup::WebView && juce::WebBrowserComponent::areOptionsSupported(LaunchWebViewWarmup::options()))
     {
         warmup = std::make_unique<LaunchWebViewWarmup>();
         warmup->onDone = [this] { runWhenIdle(); };
@@ -109,9 +113,18 @@ LaunchCurtain::LaunchCurtain(juce::Rectangle<int> bounds, bool warmUpWebView)
         warmup->start();
     }
 
-    #else
-    juce::ignoreUnused(warmUpWebView);
     #endif
+
+    #if SOUNDSHED_RUNE_UI
+
+    if (warmupKind == Warmup::Rune)
+    {
+        RuneUiEditor::prewarmAsync();
+    }
+
+    #endif
+
+    juce::ignoreUnused(warmupKind);
 }
 
 LaunchCurtain::~LaunchCurtain() = default;
