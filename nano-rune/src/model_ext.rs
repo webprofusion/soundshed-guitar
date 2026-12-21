@@ -1835,6 +1835,9 @@ pub struct FolderRoot {
     pub id: String,
     pub label: String,
     pub path: String,
+    /// Cached existence check populated when folder roots are loaded/added so `view()` never
+    /// performs synchronous disk I/O per frame.
+    pub exists: bool,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -482,7 +482,7 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         Some(idx.total_entries),
     ));
 
-    let folder_list: Vec<(String, String)> = if !s.client.ext.folder_roots.is_empty() {
+    let folder_list: Vec<(String, String, bool)> = if !s.client.ext.folder_roots.is_empty() {
         s.client
             .ext
             .folder_roots
@@ -497,7 +497,7 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         .unwrap_or(&r.path)
                         .to_string()
                 };
-                (r.path.clone(), lbl)
+                (r.path.clone(), lbl, r.exists)
             })
             .collect()
     } else {
@@ -511,12 +511,12 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     .and_then(|n| n.to_str())
                     .unwrap_or(wf.as_str())
                     .to_string();
-                (wf.clone(), short)
+                (wf.clone(), short, true)
             })
             .collect()
     };
 
-    for (wf_path, wf_lbl) in folder_list {
+    for (wf_path, wf_lbl, wf_exists) in folder_list {
         let wf_rm = wf_path.clone();
         let wf_lbl_rm = wf_lbl.clone();
         let wf_rev = wf_path.clone();
@@ -524,7 +524,6 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         let active = s.tones_lib_source == id;
         let id_c = id.clone();
         let wf_click = wf_path.clone();
-        let wf_exists = std::path::Path::new(&wf_path).exists();
         rail = rail.child(
             row()
                 .key(format!("tlib/src/{id}"))

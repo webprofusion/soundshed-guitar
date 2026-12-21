@@ -22,7 +22,7 @@
     "nano-rune/src/ui/tones_library.rs": 2750,
     "nano-rune/src/ui/widgets.rs": 2500,
     "nano-rune/src/ui/resource_rows.rs": 2250,
-    "nano-rune/src/ui/shell.rs": 2250,
+    "nano-rune/src/ui/shell.rs": 2000,
     "nano-rune/src/ui/preset_details.rs": 2000,
     "nano-rune/src/ui/plots.rs": 2000,
     "nano-rune/src/ui/layout_view.rs": 1750,

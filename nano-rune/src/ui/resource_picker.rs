@@ -430,20 +430,22 @@ fn build_library_picker_panel(
     let include_lib = src == "all" || src == "library" || src == "favorites";
     let include_idx = src == "all" || src == "all_folders" || src.starts_with("folder:");
 
+    let mut cats_seen: HashSet<String> = HashSet::new();
     let mut cats: Vec<String> = Vec::new();
+    let mut tags_seen: HashSet<String> = HashSet::new();
     let mut all_tags: Vec<String> = Vec::new();
 
     for r in all_lib {
         let c = r.category.trim();
 
-        if !c.is_empty() && !cats.iter().any(|x| x.eq_ignore_ascii_case(c)) {
+        if !c.is_empty() && cats_seen.insert(c.to_ascii_lowercase()) {
             cats.push(c.to_string());
         }
 
         for t in &r.tags {
             let tt = t.trim();
 
-            if !tt.is_empty() && !all_tags.iter().any(|x| x.eq_ignore_ascii_case(tt)) {
+            if !tt.is_empty() && tags_seen.insert(tt.to_ascii_lowercase()) {
                 all_tags.push(tt.to_string());
             }
         }
@@ -455,6 +457,7 @@ fn build_library_picker_panel(
     // Build combined filtered rows (library + deduplicated index entries)
     let mut lib_rows: Vec<ResourceRowData> = Vec::new();
     let mut seen_lib_ids: HashSet<String> = HashSet::new();
+    let arch_filter_lower = s.rp_arch_filter.to_lowercase();
 
     if include_lib {
         for r in all_lib {
@@ -481,7 +484,7 @@ fn build_library_picker_panel(
             if s.rp_arch_filter != "any"
                 && !s.rp_arch_filter.is_empty()
                 && !r.architecture_version.eq_ignore_ascii_case(&s.rp_arch_filter)
-                && !r.architecture.to_lowercase().contains(&s.rp_arch_filter.to_lowercase())
+                && !r.architecture.to_lowercase().contains(&arch_filter_lower)
             {
                 continue;
             }
@@ -523,6 +526,8 @@ fn build_library_picker_panel(
     let mut idx_rows: Vec<ResourceRowData> = Vec::new();
 
     if include_idx {
+        let lib_by_id: HashMap<&str, &crate::model::LibraryResource> =
+            all_lib.iter().map(|r| (r.id.as_str(), r)).collect();
         let lim = s.rp_index_limit.max(120);
 
         for item in idx.items.iter().take(lim) {
@@ -548,7 +553,7 @@ fn build_library_picker_panel(
             }
 
             let lib_match = if !item.library_id.is_empty() {
-                all_lib.iter().find(|r| r.id == item.library_id)
+                lib_by_id.get(item.library_id.as_str()).copied()
             } else {
                 None
             };
@@ -679,27 +684,28 @@ fn build_library_picker_panel(
     } else {
         Some(total_lib_count.max(idx.total_entries))
     };
-    let mut rail = col()
-        .w(if narrow_rail { s.fit_w(860.0) } else { 196.0 })
-        .h(if narrow_rail { 168.0 } else { f32::INFINITY })
-        .h_full()
-        .min_h(0.0)
-        .py(8.0)
-        .px(8.0)
-        .gap(2.0)
-        .scroll(ScrollSpec::default())
-        .child(src_btn("all".into(), tr("common.all").into(), all_count))
-        .child(rail_heading(tr("common.library")))
-        .child(src_btn(
-            "library".into(),
-            tr("common.allLibrary").into(),
-            Some(total_lib_count),
-        ))
-        .child(src_btn(
-            "favorites".into(),
-            tr("common.favourites").into(),
-            Some(fav_lib_count),
-        ));
+    let mut rail = if narrow_rail {
+        col().w(s.fit_w(860.0)).h(168.0)
+    } else {
+        col().w(196.0).h_full()
+    }
+    .min_h(0.0)
+    .py(8.0)
+    .px(8.0)
+    .gap(2.0)
+    .scroll(ScrollSpec::default())
+    .child(src_btn("all".into(), tr("common.all").into(), all_count))
+    .child(rail_heading(tr("common.library")))
+    .child(src_btn(
+        "library".into(),
+        tr("common.allLibrary").into(),
+        Some(total_lib_count),
+    ))
+    .child(src_btn(
+        "favorites".into(),
+        tr("common.favourites").into(),
+        Some(fav_lib_count),
+    ));
 
     // Saved filters under LIBRARY (matching view.ts:63-73)
     for SavedFilter { name, filter } in s.saved_library_filters() {
@@ -794,7 +800,7 @@ fn build_library_picker_panel(
         Some(idx.total_entries),
     ));
 
-    let folder_list: Vec<(String, String)> = if !s.client.ext.folder_roots.is_empty() {
+    let folder_list: Vec<(String, String, bool)> = if !s.client.ext.folder_roots.is_empty() {
         s.client
             .ext
             .folder_roots
@@ -809,7 +815,7 @@ fn build_library_picker_panel(
                         .unwrap_or(&r.path)
                         .to_string()
                 };
-                (r.path.clone(), lbl)
+                (r.path.clone(), lbl, r.exists)
             })
             .collect()
     } else {
@@ -823,17 +829,16 @@ fn build_library_picker_panel(
                     .and_then(|n| n.to_str())
                     .unwrap_or(wf.as_str())
                     .to_string();
-                (wf.clone(), short)
+                (wf.clone(), short, true)
             })
             .collect()
     };
 
-    for (wf_path, wf_lbl) in folder_list {
+    for (wf_path, wf_lbl, wf_exists) in folder_list {
         let id = format!("folder:{wf_path}");
         let active = s.rp_source == id;
         let id_c = id.clone();
         let wf_click = wf_path.clone();
-        let wf_exists = std::path::Path::new(&wf_path).exists();
         rail = rail.child(
             row()
                 .key(format!("rp/rail/{id}"))
@@ -1690,6 +1695,8 @@ fn build_library_picker_panel(
         ))
     };
 
+    let single_pack = pack_members.values().filter(|m| m.len() >= 2).count() == 1;
+
     for r in &combined {
         let members = group_packs_on
             .then(|| pack_members.get(r.pack_key.as_str()).filter(|m| m.len() >= 2))
@@ -1729,7 +1736,6 @@ fn build_library_picker_panel(
                 (!u.is_empty()).then_some(u)
             })
             .unwrap_or("");
-        let single_pack = pack_members.values().filter(|m| m.len() >= 2).count() == 1;
         let open = s
             .rp_pack_open
             .get(&r.pack_key)
@@ -2025,14 +2031,10 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
         .client
         .ext
         .setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "")
-        .is_empty();
-    let t3k_signed_in = !s
-        .client
-        .ext
-        .setting_str(app_config::TONE3000_API_KEY, "")
         .trim()
         .is_empty()
         && !s.client.ext.t3k_auth_expired;
+    let t3k_signed_in = signed_in;
     let mut list = col().w_full().gap(4.0);
 
     if s.rp_t3k_mode == 1 && !t3k_signed_in {

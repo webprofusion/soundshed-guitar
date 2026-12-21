@@ -300,11 +300,13 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     )
     .w_full()
     .min_h(42.0)
-    .on_layout(|s: &mut AppState, r| {
+    .on_layout_tx(|s: &mut AppState, r, tx| {
         let inset = s.viewport[0] - r[2];
 
         if (s.compact_strip_inset - inset).abs() > 0.5 {
             s.compact_strip_inset = inset;
+        } else {
+            tx.live_only();
         }
     })
 }
@@ -803,16 +805,18 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let col_gap = (s.viewport[0] * 0.03).round().clamp(24.0, 56.0);
     let cell_gap = (s.viewport[0] * 0.016).round().clamp(12.0, 24.0);
     let measured = |side: usize| {
-        move |s: &mut AppState, r: [f32; 4]| {
+        move |s: &mut AppState, r: [f32; 4], tx: &mut rune::Tx| {
             if (s.control_bar_sides[side] - r[2]).abs() > 0.5 {
                 s.control_bar_sides[side] = r[2];
+            } else {
+                tx.live_only();
             }
         }
     };
     let left_group = row()
         .items_start()
         .gap(cell_gap)
-        .on_layout(measured(0))
+        .on_layout_tx(measured(0))
         .child(in_meter)
         .child(in_knob)
         .child(gate_cell)
@@ -1412,7 +1416,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let right_group = row()
         .items_start()
         .gap(cell_gap)
-        .on_layout(measured(1))
+        .on_layout_tx(measured(1))
         .child(eq_cell)
         .child(doubler_cell)
         .child(out_pair);

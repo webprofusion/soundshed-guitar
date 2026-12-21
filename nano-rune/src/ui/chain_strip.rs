@@ -6,7 +6,7 @@
 //! Everything here is measured before it is placed: a piece carries the size it was built at, so
 //! a line breaks where its pieces really end and the cable back meets both its ends.
 
-use super::chain::{ChainNodeDrag, ReadOnlyChainOpts, build_node_card, build_readonly_node_card};
+use super::chain::{ChainNodeDrag, ChainStripCtx, ReadOnlyChainOpts, build_node_card, build_readonly_node_card};
 use crate::app_state::AppState;
 use crate::chain_layout::{ChainBranch, ChainItem, build_chain_layout};
 use crate::i18n::tr;
@@ -209,6 +209,7 @@ pub(super) fn build_strip(s: &AppState, theme: &Theme, icons: bool) -> Strip {
     };
     let m = Metrics::new(icons);
     let layout = build_chain_layout(&preset.graph);
+    let ctx = ChainStripCtx::from_layout(s, &layout);
 
     let mut segments = Vec::with_capacity(layout.items.len());
 
@@ -226,7 +227,7 @@ pub(super) fn build_strip(s: &AppState, theme: &Theme, icons: bool) -> Strip {
             segment.source = edge.from.clone();
         }
 
-        let piece = build_item(s, theme, item, &m);
+        let piece = build_item(s, theme, item, &m, &ctx);
         segment.w += piece.w;
         segment.h = piece.h;
         segment.parts.push(piece.el);
@@ -304,11 +305,13 @@ pub(super) fn build_strip(s: &AppState, theme: &Theme, icons: bool) -> Strip {
         .h_full()
         .min_w(0.0)
         .min_h(0.0)
-        .on_layout(|s: &mut AppState, r| {
+        .on_layout_tx(|s: &mut AppState, r, tx| {
             let inset = s.viewport[0] - r[2];
 
             if (s.chain_stage_inset - inset).abs() > 0.5 {
                 s.chain_stage_inset = inset;
+            } else {
+                tx.live_only();
             }
         });
     Strip {
@@ -317,15 +320,15 @@ pub(super) fn build_strip(s: &AppState, theme: &Theme, icons: bool) -> Strip {
     }
 }
 
-fn build_item(s: &AppState, theme: &Theme, item: &ChainItem, m: &Metrics) -> Piece {
+fn build_item(s: &AppState, theme: &Theme, item: &ChainItem, m: &Metrics, ctx: &ChainStripCtx<'_>) -> Piece {
     match item {
-        ChainItem::Node { node_id } => build_node_card(s, theme, node_id, m.icons),
+        ChainItem::Node { node_id } => build_node_card(s, theme, node_id, m.icons, ctx),
         ChainItem::Parallel {
             split_node_id,
             join_node_id,
             branches,
             ..
-        } => build_parallel_block(s, theme, split_node_id, join_node_id, branches, m),
+        } => build_parallel_block(s, theme, split_node_id, join_node_id, branches, m, ctx),
     }
 }
 
@@ -501,12 +504,13 @@ fn build_parallel_block(
     join_id: &str,
     branches: &[ChainBranch],
     m: &Metrics,
+    ctx: &ChainStripCtx<'_>,
 ) -> Piece {
     // Each branch's cards, and its height and width with the shortest cable on to the mixer.
     let lanes: Vec<(Vec<Piece>, f32, f32)> = branches
         .iter()
         .map(|branch| {
-            let pieces: Vec<Piece> = branch.items.iter().map(|it| build_item(s, theme, it, m)).collect();
+            let pieces: Vec<Piece> = branch.items.iter().map(|it| build_item(s, theme, it, m, ctx)).collect();
             let w = pieces.iter().map(|p| p.w).sum::<f32>() + branch.edges.len() as f32 * m.cable;
             let h = pieces.iter().map(|p| p.h).fold(m.card, f32::max);
             (pieces, w, h)
@@ -557,8 +561,8 @@ fn build_parallel_block(
         .border_dash(4.0, 3.0)
         .child(stack);
 
-    let split = build_node_card(s, theme, split_id, m.icons);
-    let join = build_node_card(s, theme, join_id, m.icons);
+    let split = build_node_card(s, theme, split_id, m.icons, ctx);
+    let join = build_node_card(s, theme, join_id, m.icons, ctx);
     let w = split.w + join.w + 2.0 * m.rail + box_w;
     let card_h = split.h.max(join.h);
     // The routes reach from behind the two cards to where each branch's own cables begin.
@@ -701,6 +705,12 @@ pub fn build_readonly_strip(
 ) -> El {
     let m = Metrics::new(false);
     let layout = build_chain_layout(graph);
+    let pref_rules = crate::layouts::parse_preference_rules(
+        s.client
+            .ext
+            .app_settings
+            .get(crate::app_config::UI_EFFECT_LAYOUT_PREFERENCES),
+    );
 
     let mut parts: Vec<El> = Vec::new();
     let mut total_w = 0.0_f32;
@@ -713,7 +723,7 @@ pub fn build_readonly_strip(
             total_w += cw;
         }
 
-        let piece = build_readonly_item(s, theme, graph, item, opts, &m);
+        let piece = build_readonly_item(s, theme, graph, item, opts, &m, &pref_rules);
         total_w += piece.w;
         total_h = total_h.max(piece.h);
         parts.push(piece.el);
@@ -752,11 +762,13 @@ pub fn build_readonly_strip(
         .scroll_x_wheel(true)
         .scroll_edge_fade(20.0)
         .cursor(if overflows { Cursor::Grab } else { Cursor::Default })
-        .on_layout(|s: &mut AppState, r| {
+        .on_layout_tx(|s: &mut AppState, r, tx| {
             let w = r[2];
 
             if (s.preset_details_chain_view_w - w).abs() > 1.0 {
                 s.preset_details_chain_view_w = w;
+            } else {
+                tx.live_only();
             }
         })
         .on_drag(move |s: &mut AppState, d: &mut Drag, tx| {
@@ -860,15 +872,26 @@ fn build_readonly_item(
     item: &ChainItem,
     opts: &ReadOnlyChainOpts<'_>,
     m: &Metrics,
+    pref_rules: &[crate::layouts::LayoutPreferenceRule],
 ) -> Piece {
     match item {
-        ChainItem::Node { node_id } => build_readonly_node_card(s, theme, graph, node_id, opts),
+        ChainItem::Node { node_id } => build_readonly_node_card(s, theme, graph, node_id, opts, pref_rules),
         ChainItem::Parallel {
             split_node_id,
             join_node_id,
             branches,
             ..
-        } => build_readonly_parallel_block(s, theme, graph, split_node_id, join_node_id, branches, opts, m),
+        } => build_readonly_parallel_block(
+            s,
+            theme,
+            graph,
+            split_node_id,
+            join_node_id,
+            branches,
+            opts,
+            m,
+            pref_rules,
+        ),
     }
 }
 
@@ -893,6 +916,7 @@ fn build_readonly_cable(theme: &Theme, branch: Option<Color>, w: f32, m: &Metric
     canvas(shape).size(w, h)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_readonly_parallel_block(
     s: &AppState,
     theme: &Theme,
@@ -902,6 +926,7 @@ fn build_readonly_parallel_block(
     branches: &[ChainBranch],
     opts: &ReadOnlyChainOpts<'_>,
     m: &Metrics,
+    pref_rules: &[crate::layouts::LayoutPreferenceRule],
 ) -> Piece {
     let cable_w = 24.0;
     let lanes: Vec<(Vec<Piece>, f32, f32)> = branches
@@ -910,7 +935,7 @@ fn build_readonly_parallel_block(
             let pieces: Vec<Piece> = branch
                 .items
                 .iter()
-                .map(|it| build_readonly_item(s, theme, graph, it, opts, m))
+                .map(|it| build_readonly_item(s, theme, graph, it, opts, m, pref_rules))
                 .collect();
             let edge_count = branch.edges.len().max(pieces.len() + 1);
             let w = pieces.iter().map(|p| p.w).sum::<f32>() + edge_count as f32 * cable_w;
@@ -986,8 +1011,8 @@ fn build_readonly_parallel_block(
         .border_dash(4.0, 3.0)
         .child(stack);
 
-    let split = build_readonly_node_card(s, theme, graph, split_id, opts);
-    let join = build_readonly_node_card(s, theme, graph, join_id, opts);
+    let split = build_readonly_node_card(s, theme, graph, split_id, opts, pref_rules);
+    let join = build_readonly_node_card(s, theme, graph, join_id, opts, pref_rules);
     let w = split.w + join.w + 2.0 * m.rail + box_w;
     let card_h = split.h.max(join.h);
     let inside = m.rail + 1.0 + m.box_pad[0] + LANE_PAD[0] + 1.5;

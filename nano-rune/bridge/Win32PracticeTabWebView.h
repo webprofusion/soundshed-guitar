@@ -82,7 +82,6 @@ class Win32PracticeTabWebView
 
         if (mAlphaTabDir.empty())
         {
-            mFailed = true;
             NotifyUnavailable();
             return;
         }
@@ -96,13 +95,12 @@ class Win32PracticeTabWebView
             nullptr, dataFolder.wstring().c_str(), opts.Get(),
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
                 [this, alive](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
-                    if (!alive->load(std::memory_order_acquire) || mParent == nullptr)
+                    if (!alive->load(std::memory_order_acquire) || mParent == nullptr || !IsWindow(mParent))
                     {
                         return S_OK;
                     }
                     if (FAILED(res) || env == nullptr)
                     {
-                        mFailed = true;
                         NotifyUnavailable();
                         return S_OK;
                     }
@@ -110,7 +108,7 @@ class Win32PracticeTabWebView
                         mParent,
                         Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                             [this, alive](HRESULT made, ICoreWebView2Controller* ctrl) -> HRESULT {
-                                if (!alive->load(std::memory_order_acquire))
+                                if (!alive->load(std::memory_order_acquire) || mParent == nullptr || !IsWindow(mParent))
                                 {
                                     if (ctrl != nullptr)
                                     {
@@ -120,7 +118,6 @@ class Win32PracticeTabWebView
                                 }
                                 if (FAILED(made) || ctrl == nullptr)
                                 {
-                                    mFailed = true;
                                     NotifyUnavailable();
                                     return S_OK;
                                 }
@@ -128,7 +125,6 @@ class Win32PracticeTabWebView
                                 mController->get_CoreWebView2(&mWebView);
                                 if (mWebView == nullptr)
                                 {
-                                    mFailed = true;
                                     NotifyUnavailable();
                                     return S_OK;
                                 }
@@ -156,26 +152,28 @@ class Win32PracticeTabWebView
                                         COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
                                 }
 
-                                EventRegistrationToken tok{};
-                                mWebView->add_WebMessageReceived(
-                                    Callback<ICoreWebView2WebMessageReceivedEventHandler>(
-                                        [this, alive](ICoreWebView2*,
-                                                      ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
-                                            if (!alive->load(std::memory_order_acquire))
-                                            {
+                                if (SUCCEEDED(mWebView->add_WebMessageReceived(
+                                        Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+                                            [this, alive](ICoreWebView2*,
+                                                          ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                                                if (!alive->load(std::memory_order_acquire))
+                                                {
+                                                    return S_OK;
+                                                }
+                                                LPWSTR raw = nullptr;
+                                                if (SUCCEEDED(args->TryGetWebMessageAsString(&raw)) && raw != nullptr)
+                                                {
+                                                    const std::string msg = WideToUtf8(raw);
+                                                    CoTaskMemFree(raw);
+                                                    HandleJsMessage(msg);
+                                                }
                                                 return S_OK;
-                                            }
-                                            LPWSTR raw = nullptr;
-                                            if (SUCCEEDED(args->TryGetWebMessageAsString(&raw)) && raw != nullptr)
-                                            {
-                                                const std::string msg = WideToUtf8(raw);
-                                                CoTaskMemFree(raw);
-                                                HandleJsMessage(msg);
-                                            }
-                                            return S_OK;
-                                        })
-                                        .Get(),
-                                    &tok);
+                                            })
+                                            .Get(),
+                                        &mWebMsgToken)))
+                                {
+                                    mHasWebMsgToken = true;
+                                }
 
                                 ApplyBounds();
                                 mWebView->NavigateToString(Utf8ToWide(BuildViewerHtml()).c_str());
@@ -187,7 +185,6 @@ class Win32PracticeTabWebView
                 .Get());
         if (FAILED(hr))
         {
-            mFailed = true;
             NotifyUnavailable();
         }
     }
@@ -195,6 +192,11 @@ class Win32PracticeTabWebView
     ~Win32PracticeTabWebView()
     {
         mAlive->store(false, std::memory_order_release);
+        if (mWebView != nullptr && mHasWebMsgToken)
+        {
+            mWebView->remove_WebMessageReceived(mWebMsgToken);
+            mHasWebMsgToken = false;
+        }
         if (mController != nullptr)
         {
             mController->Close();
@@ -382,7 +384,7 @@ class Win32PracticeTabWebView
 
     void ApplyBounds()
     {
-        if (mController == nullptr || mParent == nullptr)
+        if (mController == nullptr || mParent == nullptr || !IsWindow(mParent))
         {
             return;
         }
@@ -602,11 +604,12 @@ class Win32PracticeTabWebView
     std::filesystem::path mAlphaTabDir;
     MessageFn mOnMessage;
     bool mUninit = false;
-    bool mFailed = false;
     bool mPageReady = false;
     std::shared_ptr<std::atomic<bool>> mAlive = std::make_shared<std::atomic<bool>>(true);
     Microsoft::WRL::ComPtr<ICoreWebView2Controller> mController;
     Microsoft::WRL::ComPtr<ICoreWebView2> mWebView;
+    EventRegistrationToken mWebMsgToken{};
+    bool mHasWebMsgToken = false;
 
     float mX = 0.0f;
     float mY = 0.0f;

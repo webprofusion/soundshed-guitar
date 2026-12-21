@@ -2000,28 +2000,67 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         }
     };
 
-    let source_presets: Vec<&crate::model::PresetSummary> =
-        s.client.preset_list.iter().filter(|p| passes_source(p)).collect();
+    let source_presets: Vec<(usize, &crate::model::PresetSummary)> = s
+        .client
+        .preset_list
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| passes_source(p))
+        .collect();
+    let source_ids: std::collections::HashSet<&str> = source_presets.iter().map(|(_, p)| p.id.as_str()).collect();
+    let recents_rank: std::collections::HashMap<&str, usize> = s
+        .client
+        .ext
+        .preset_recents
+        .iter()
+        .enumerate()
+        .map(|(i, id)| (id.as_str(), i))
+        .collect();
+    let recents_count = source_presets
+        .iter()
+        .filter(|(_, p)| recents_rank.contains_key(p.id.as_str()))
+        .count();
+    let favorites_count = source_presets
+        .iter()
+        .filter(|(_, p)| s.client.favorite_preset_ids.contains(&p.id))
+        .count();
+
+    // Single-pass recursive folder count computation (replaces O(Folders * Presets) scans).
+    fn compute_folder_counts<'a>(
+        folders: &'a [crate::model_ext::PresetFolder],
+        source_ids: &std::collections::HashSet<&str>,
+        out: &mut std::collections::HashMap<&'a str, usize>,
+    ) -> std::collections::HashSet<&'a str> {
+        let mut combined = std::collections::HashSet::new();
+
+        for f in folders {
+            let mut sub = compute_folder_counts(&f.children, source_ids, out);
+
+            for pid in &f.preset_ids {
+                if source_ids.contains(pid.as_str()) {
+                    sub.insert(pid.as_str());
+                }
+            }
+
+            out.insert(f.id.as_str(), sub.len());
+            combined.extend(sub);
+        }
+
+        combined
+    }
+
+    let mut folder_counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    let _ = compute_folder_counts(&s.client.ext.preset_folders, &source_ids, &mut folder_counts);
 
     let count_in_folder = |fid: &str| -> usize {
         if fid == "__recents__" {
-            source_presets
-                .iter()
-                .filter(|p| s.client.ext.preset_recents.iter().any(|r| r == &p.id))
-                .count()
+            recents_count
         } else if fid == "__favorites__" {
-            source_presets
-                .iter()
-                .filter(|p| s.client.favorite_preset_ids.contains(&p.id))
-                .count()
+            favorites_count
         } else if fid.is_empty() {
             source_presets.len()
-        } else if let Some(f) = find_folder_recursive(&s.client.ext.preset_folders, fid) {
-            let mut set = std::collections::HashSet::new();
-            collect_folder_preset_ids(f, &mut set);
-            source_presets.iter().filter(|p| set.contains(p.id.as_str())).count()
         } else {
-            0
+            folder_counts.get(fid).copied().unwrap_or(0)
         }
     };
 
@@ -2039,17 +2078,17 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         None
     };
 
-    let in_folder: Vec<&crate::model::PresetSummary> = source_presets
+    let in_folder: Vec<(usize, &crate::model::PresetSummary)> = source_presets
         .iter()
         .copied()
-        .filter(|p| folder_set.as_ref().is_none_or(|set| set.contains(p.id.as_str())))
+        .filter(|(_, p)| folder_set.as_ref().is_none_or(|set| set.contains(p.id.as_str())))
         .collect();
     let in_folder_count = in_folder.len();
 
     // Collect tags present in the current folder (matching localPresets.ts::collectPresetTags)
     let mut folder_tags: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
 
-    for p in &in_folder {
+    for (_, p) in &in_folder {
         for tg in &p.tags {
             let trimmed = tg.trim();
 
@@ -2071,10 +2110,12 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     };
     let tag_filter_lower = effective_tag.to_lowercase();
 
-    let mut filtered: Vec<&crate::model::PresetSummary> = in_folder
+    let mut filtered: Vec<(usize, &crate::model::PresetSummary)> = in_folder
         .into_iter()
-        .filter(|p| tag_filter_lower.is_empty() || p.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag_filter_lower)))
-        .filter(|p| {
+        .filter(|(_, p)| {
+            tag_filter_lower.is_empty() || p.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag_filter_lower))
+        })
+        .filter(|(_, p)| {
             query.is_empty()
                 || p.name.to_lowercase().contains(&query)
                 || p.category.to_lowercase().contains(&query)
@@ -2084,22 +2125,15 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         .collect();
 
     if folder == "__recents__" {
-        filtered.sort_by_key(|p| {
-            s.client
-                .ext
-                .preset_recents
-                .iter()
-                .position(|id| id == &p.id)
-                .unwrap_or(usize::MAX)
-        });
+        filtered.sort_by_key(|(_, p)| recents_rank.get(p.id.as_str()).copied().unwrap_or(usize::MAX));
     } else if s.tones_local_sort_rating {
-        filtered.sort_by(|a, b| {
+        filtered.sort_by(|(_, a), (_, b)| {
             let ra = s.client.ext.preset_ratings.get(&a.id).copied().unwrap_or(0);
             let rb = s.client.ext.preset_ratings.get(&b.id).copied().unwrap_or(0);
             rb.cmp(&ra).then_with(|| compare_names(&a.name, &b.name))
         });
     } else {
-        filtered.sort_by(|a, b| compare_names(&a.name, &b.name));
+        filtered.sort_by(|(_, a), (_, b)| compare_names(&a.name, &b.name));
     }
 
     let make_fld = |id: String, name: String, count: usize, depth: usize, deletable: bool| {
@@ -2640,7 +2674,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         .iter()
         .skip(page_start)
         .take(PRESET_PAGE_SIZE)
-        .filter_map(|p| s.client.preset_list.iter().position(|q| std::ptr::eq(q, *p)))
+        .map(|(idx, _)| *idx)
         .collect();
     let mut grid = col().w_full().gap(10.0);
 

@@ -120,10 +120,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     let node_class = s.assets.presentation.node_class(&info.category);
     let accent = node_class_accent(node_class);
 
-    // Header bar (matching nq-ref-dark.png!)
-    let header = build_effect_header(s, node, info, &cat_label, accent, theme);
-
-    // Check if a custom effect layout is active for this node!
+    // Check once if a custom effect layout is active for this node (shared by header and body).
     let pref_rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
     let disp_name = s.client.node_display_name(node);
     let active_layout = resolve_layout_for_node(
@@ -135,138 +132,23 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         &s.client.active_preset_id,
     );
 
+    // Header bar (matching nq-ref-dark.png!)
+    let header = build_effect_header(s, node, info, &cat_label, accent, active_layout, theme);
+
     // Equipment artwork on left when stage is wide enough (prefer loaded capture imageUrl like WebView visualization.ts)
     let stage_w = if wide {
         s.viewport[0] - 28.0
     } else {
         s.viewport[0] - 84.0
     };
-    let capture_px = node
-        .resource_at(0)
-        .and_then(|r| s.client.find_library_resource(&r.resource_type, &r.resource_id))
-        .filter(|lib| !lib.image_url.is_empty())
-        .and_then(|lib| s.assets.remote_image(&lib.image_url, 320.0));
-    let equip_px = capture_px.or_else(|| {
-        s.assets
-            .presentation
-            .equipment_image(&node.node_type, &info.category)
-            .and_then(|rel| s.assets.image_sized(&rel, 280.0, 1.5))
-    });
     let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
     let is_blend_node = node.config.get("blendId").is_some_and(|b| !b.trim().is_empty());
-    let show_art = active_layout.is_none() && !is_ir_cab && !is_blend_node && equip_px.is_some() && stage_w >= 760.0;
-
-    // Right controls column
-    let mut controls_col = col().grow(1.0).min_w(0.0).gap(12.0);
-
-    // 1. Resource slot(s): Model (NAM), Reverb IR, or exposed composite slots
-    //    (IR Cab, NAM Blend, Hosted Plugin, and Custom WASM render their own dedicated selectors below)
     let has_custom_res_ui = is_ir_cab
         || is_blend_node
         || node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PLUGIN_HOST)
         || node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_WASM_HOST);
-
-    if !has_custom_res_ui {
-        if let Some(res_section) = build_resource_slots(s, node, info, theme) {
-            controls_col = controls_col.child(res_section);
-        }
-    }
-
-    // 2. WebView specialized custom effect panel (IR A/B, Graphic EQ vertical rack,
-    //    Gate Noise Floor Learn, Multiband crossover plot, Signal Analyzer, 3D Spatializer, Mixer inputs)
-    let (custom_panel, replace_params) = custom_effects::build_custom_effect_section(s, node, info, theme);
-    let viz_panel = plots::build_effect_visualisation(s, node, info, theme);
-    let is_simple_cab = node.node_type.eq_ignore_ascii_case(GUID_SIMPLE_CAB);
-    let is_gate_node = node
-        .node_type
-        .eq_ignore_ascii_case(crate::model_ext::GUID_DYNAMICS_GATE)
-        || node
-            .node_type
-            .eq_ignore_ascii_case(crate::model_ext::GUID_MULTIBAND_GATE);
     let has_main = info.parameters.iter().any(|p| !p.advanced);
     let has_advanced = info.parameters.iter().any(|p| p.advanced);
-
-    if is_ir_cab {
-        // WebView order for IR Cabinet: A/B cards first, MAIN/ADVANCED tabs below, parameter groups, then Alignment / IR Response.
-        if let Some(cp) = custom_panel {
-            controls_col = controls_col.child(cp);
-        }
-
-        if !replace_params && has_main && has_advanced {
-            controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
-        }
-
-        if !replace_params {
-            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
-        }
-
-        if let Some(post) = custom_effects::build_ir_cab_post_params(s, node, theme) {
-            controls_col = controls_col.child(post);
-        }
-    } else if is_simple_cab {
-        // WebView order for Simple Cabinet: response curve + Match/Export buttons above MAIN/ADVANCED tabs and knobs.
-        if let Some(viz) = viz_panel {
-            controls_col = controls_col.child(viz);
-        }
-
-        if let Some(cp) = custom_panel {
-            controls_col = controls_col.child(cp);
-        }
-
-        if !replace_params && has_main && has_advanced {
-            controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
-        }
-
-        if !replace_params {
-            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
-        }
-    } else if is_gate_node {
-        // WebView order for Noise Gate: NOISE FLOOR learn strip above MAIN/ADVANCED tabs and knobs.
-        if let Some(cp) = custom_panel {
-            controls_col = controls_col.child(cp);
-        }
-
-        if !replace_params && has_main && has_advanced {
-            controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
-        }
-
-        if let Some(viz) = viz_panel {
-            controls_col = controls_col.child(viz);
-        }
-
-        if !replace_params {
-            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
-        }
-    } else {
-        if !replace_params && has_main && has_advanced {
-            controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
-        }
-
-        if let Some(viz) = viz_panel {
-            controls_col = controls_col.child(viz);
-        }
-
-        if let Some(cp) = custom_panel {
-            controls_col = controls_col.child(cp);
-        }
-
-        if is_splitter_type(&node.node_type) {
-            controls_col = controls_col.child(build_splitter_controls(s, node, theme));
-        }
-
-        if !replace_params {
-            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
-        }
-    }
-
-    // Wrap controls column in a subtle inset card when paired with equipment art (matches WebView `.default-effect-section-controls`).
-    if show_art {
-        controls_col = controls_col
-            .padding(12.0)
-            .radius(theme.corner(8.0))
-            .fill(set_alpha(theme.text(), 0.025))
-            .border(1.0, set_alpha(theme.text(), 0.06));
-    }
 
     let body = if let Some(entry) = active_layout {
         let avail = (stage_w - 36.0).clamp(260.0, 912.0);
@@ -303,7 +185,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
                     }
                 }
 
-                if !replace_params && has_main && has_advanced {
+                if has_main && has_advanced {
                     layout_controls = layout_controls.child(build_main_advanced_tabs(s, theme));
                 }
 
@@ -315,29 +197,144 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
             None
         };
         layout_view::build_custom_layout_view(s, node, info, &entry.layout, avail, theme, default_el)
-    } else if show_art {
-        let px = equip_px.unwrap();
-        let art_w = if stage_w >= 1040.0 { 268.0 } else { 220.0 };
-        let art_r = if theme.skin.art.radius > 0.0 {
-            theme.skin.art.radius
-        } else {
-            theme.corner(8.0)
-        };
-        let mut art_frame = el()
-            .w(art_w)
-            .h(256.0)
-            .clip_rounded(art_r)
-            .child(el().w(art_w).h(256.0).pixels_fit(&px, SurfaceFit::Fill));
-        art_frame = apply_control_box(art_frame, &theme.skin.art, Some(art_r));
-
-        row()
-            .w_full()
-            .gap(16.0)
-            .items_start()
-            .child(art_frame)
-            .child(controls_col)
     } else {
-        controls_col.w_full()
+        let equip_px = if !is_ir_cab && !is_blend_node && stage_w >= 760.0 {
+            let capture_px = node
+                .resource_at(0)
+                .and_then(|r| s.client.find_library_resource(&r.resource_type, &r.resource_id))
+                .filter(|lib| !lib.image_url.is_empty())
+                .and_then(|lib| s.assets.remote_image(&lib.image_url, 320.0));
+            capture_px.or_else(|| {
+                s.assets
+                    .presentation
+                    .equipment_image(&node.node_type, &info.category)
+                    .and_then(|rel| s.assets.image_sized(&rel, 280.0, 1.5))
+            })
+        } else {
+            None
+        };
+        let show_art = equip_px.is_some();
+
+        // Right controls column
+        let mut controls_col = col().grow(1.0).min_w(0.0).gap(12.0);
+
+        if !has_custom_res_ui {
+            if let Some(res_section) = build_resource_slots(s, node, info, theme) {
+                controls_col = controls_col.child(res_section);
+            }
+        }
+
+        let (custom_panel, replace_params) = custom_effects::build_custom_effect_section(s, node, info, theme);
+        let viz_panel = plots::build_effect_visualisation(s, node, info, theme);
+        let is_simple_cab = node.node_type.eq_ignore_ascii_case(GUID_SIMPLE_CAB);
+        let is_gate_node = node
+            .node_type
+            .eq_ignore_ascii_case(crate::model_ext::GUID_DYNAMICS_GATE)
+            || node
+                .node_type
+                .eq_ignore_ascii_case(crate::model_ext::GUID_MULTIBAND_GATE);
+
+        if is_ir_cab {
+            if let Some(cp) = custom_panel {
+                controls_col = controls_col.child(cp);
+            }
+
+            if !replace_params && has_main && has_advanced {
+                controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
+            }
+
+            if !replace_params {
+                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
+            }
+
+            if let Some(post) = custom_effects::build_ir_cab_post_params(s, node, theme) {
+                controls_col = controls_col.child(post);
+            }
+        } else if is_simple_cab {
+            if let Some(viz) = viz_panel {
+                controls_col = controls_col.child(viz);
+            }
+
+            if let Some(cp) = custom_panel {
+                controls_col = controls_col.child(cp);
+            }
+
+            if !replace_params && has_main && has_advanced {
+                controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
+            }
+
+            if !replace_params {
+                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
+            }
+        } else if is_gate_node {
+            if let Some(cp) = custom_panel {
+                controls_col = controls_col.child(cp);
+            }
+
+            if !replace_params && has_main && has_advanced {
+                controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
+            }
+
+            if let Some(viz) = viz_panel {
+                controls_col = controls_col.child(viz);
+            }
+
+            if !replace_params {
+                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
+            }
+        } else {
+            if !replace_params && has_main && has_advanced {
+                controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
+            }
+
+            if let Some(viz) = viz_panel {
+                controls_col = controls_col.child(viz);
+            }
+
+            if let Some(cp) = custom_panel {
+                controls_col = controls_col.child(cp);
+            }
+
+            if is_splitter_type(&node.node_type) {
+                controls_col = controls_col.child(build_splitter_controls(s, node, theme));
+            }
+
+            if !replace_params {
+                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
+            }
+        }
+
+        if show_art {
+            controls_col = controls_col
+                .padding(12.0)
+                .radius(theme.corner(8.0))
+                .fill(set_alpha(theme.text(), 0.025))
+                .border(1.0, set_alpha(theme.text(), 0.06));
+        }
+
+        if let Some(px) = equip_px {
+            let art_w = if stage_w >= 1040.0 { 268.0 } else { 220.0 };
+            let art_r = if theme.skin.art.radius > 0.0 {
+                theme.skin.art.radius
+            } else {
+                theme.corner(8.0)
+            };
+            let mut art_frame = el()
+                .w(art_w)
+                .h(256.0)
+                .clip_rounded(art_r)
+                .child(el().w(art_w).h(256.0).pixels_fit(&px, SurfaceFit::Fill));
+            art_frame = apply_control_box(art_frame, &theme.skin.art, Some(art_r));
+
+            row()
+                .w_full()
+                .gap(16.0)
+                .items_start()
+                .child(art_frame)
+                .child(controls_col)
+        } else {
+            controls_col.w_full()
+        }
     };
 
     let has_cheeks = theme.skin.cheek_width > 0.5;
@@ -518,6 +515,7 @@ fn build_effect_header(
     info: &EffectTypeInfo,
     cat_alias: &str,
     accent: Color,
+    active_layout: Option<&crate::layouts::LayoutLibraryEntry>,
     theme: &Theme,
 ) -> El {
     let disp_name = s.client.node_display_name(node);
@@ -787,15 +785,6 @@ fn build_effect_header(
     let cur_ch = node.channel_mode.clone();
 
     let available_layouts = available_layouts_for_node(&s.client.ext.layout_library, node);
-    let pref_rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
-    let active_layout = resolve_layout_for_node(
-        &s.client.ext.layout_library,
-        &pref_rules,
-        node,
-        Some(info),
-        &disp_name,
-        &s.client.active_preset_id,
-    );
 
     let narrow_hdr = s.viewport[0] < 540.0;
     let phone_hdr = s.viewport[0] < 440.0;
@@ -1291,7 +1280,7 @@ fn build_parameter_groups(
             let val = node.param(&p.key, p.default_value);
             let short_label = name_in_group(&p.name, &gname);
 
-            let midi_target = format!("node.{}.{}|id:{}", node.node_type, p.key, node.id);
+            let midi_target = crate::ui::widgets::node_param_midi_target(s, &node.id, &p.key);
             let midi_label = format!("{}: {}", info.name, short_label);
             let cell = if is_switch_param(p) {
                 let on = val >= 0.5;
@@ -1455,7 +1444,7 @@ fn build_parameter_groups(
                                             Phase::Up => {}
                                         })
                                         .on_wheel(move |s: &mut AppState, w: rune::WheelEvent, _tx: &mut Tx| {
-                                            let wkey = format!("geq-w/{}/{}", nid_w, p_w.key);
+                                            let wkey = format!("blend-w/{}/{}", nid_w, p_w.key);
                                             let live_norm = s
                                                 .client
                                                 .active_preset

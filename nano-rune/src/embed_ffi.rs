@@ -5,9 +5,13 @@
 #![allow(unsafe_code)]
 #![allow(clippy::missing_safety_doc)]
 
+#[cfg(windows)]
+#[path = "embed_ffi_win.rs"]
+mod prewarm_win;
+
 use crate::app_state::AppState;
 use crate::assets::EMBEDDED_FONTS;
-use crate::bridge::{EmbeddedHostLink, RuneHostCallbacks};
+use crate::bridge::{EmbeddedHostLink, HostGate, RuneHostCallbacks};
 use crate::{on_key_app, poll_app, setup_app, takes_key, ui};
 use rune::embed::LayerHost;
 #[cfg(windows)]
@@ -15,6 +19,7 @@ use rune::raw_window_handle::{RawDisplayHandle, RawWindowHandle, Win32WindowHand
 #[cfg(target_os = "linux")]
 use rune::raw_window_handle::{RawDisplayHandle, RawWindowHandle, XlibDisplayHandle, XlibWindowHandle};
 use rune::{App, AppSpec, Cursor, Key, KeyEvent, Mods, PointerButton, Waker, WheelEvent};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::{CStr, c_char, c_void};
 #[cfg(windows)]
@@ -30,12 +35,18 @@ use std::sync::{Arc, Mutex};
 static GPU_INIT_LOCK: Mutex<()> = Mutex::new(());
 static GPU_INITIALIZED: AtomicBool = AtomicBool::new(false);
 
-pub struct RuneUiInstance {
+struct RuneUiInner {
     host: LayerHost<AppState>,
-    inbox: Arc<Mutex<VecDeque<String>>>,
     high_surrogate: Option<u16>,
     wake_after_secs: Option<f64>,
-    _wake_gate: WakeGate,
+}
+
+pub struct RuneUiInstance {
+    /// UI-thread-only Rune runtime & input state behind `RefCell` so `rune_ui_push_message` can
+    /// access `inbox` via `&RuneUiInstance` without risking `&T`/`&mut T` aliasing UB.
+    ui: RefCell<RuneUiInner>,
+    inbox: Arc<Mutex<VecDeque<String>>>,
+    _host_gate: HostGateGuard,
 }
 
 #[unsafe(no_mangle)]
@@ -59,152 +70,30 @@ pub extern "C" fn rune_ui_prewarm() {
             return;
         }
 
-        let _ = catch_unwind(AssertUnwindSafe(|| {
+        let ok = catch_unwind(AssertUnwindSafe(|| {
             #[cfg(windows)]
             {
-                prewarm_windows_desktop_gpu();
+                prewarm_win::prewarm_windows_desktop_gpu()
             }
             #[cfg(not(windows))]
             {
                 rune::prewarm_gpu();
+                true
             }
-        }));
-        GPU_INITIALIZED.store(true, Ordering::Release);
+        }))
+        .unwrap_or(false);
+
+        if ok {
+            GPU_INITIALIZED.store(true, Ordering::Release);
+        }
     });
 }
 
-#[cfg(windows)]
-fn prewarm_windows_desktop_gpu() {
-    use std::ptr;
+/// Clears the shared `HostGate` on drop so neither Rune's worker waker nor `EmbeddedHostLink`
+/// can invoke callbacks against a destroyed host after `rune_ui_destroy`.
+struct HostGateGuard(HostGate);
 
-    type Hwnd = *mut c_void;
-    type Hinstance = *mut c_void;
-    type WndProc = unsafe extern "system" fn(Hwnd, u32, usize, isize) -> isize;
-
-    #[repr(C)]
-    struct WndClassW {
-        style: u32,
-        lpfn_wnd_proc: WndProc,
-        cb_cls_extra: i32,
-        cb_wnd_extra: i32,
-        h_instance: Hinstance,
-        h_icon: *mut c_void,
-        h_cursor: *mut c_void,
-        hbr_background: *mut c_void,
-        lpsz_menu_name: *const u16,
-        lpsz_class_name: *const u16,
-    }
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetModuleHandleW(lp_module_name: *const u16) -> Hinstance;
-    }
-
-    #[link(name = "user32")]
-    unsafe extern "system" {
-        fn DefWindowProcW(hwnd: Hwnd, msg: u32, wparam: usize, lparam: isize) -> isize;
-        fn RegisterClassW(wc: *const WndClassW) -> u16;
-        fn CreateWindowExW(
-            ex_style: u32,
-            class_name: *const u16,
-            window_name: *const u16,
-            style: u32,
-            x: i32,
-            y: i32,
-            width: i32,
-            height: i32,
-            parent: Hwnd,
-            menu: *mut c_void,
-            instance: Hinstance,
-            param: *mut c_void,
-        ) -> Hwnd;
-        fn DestroyWindow(hwnd: Hwnd) -> i32;
-    }
-
-    // Populate `rune`'s process-wide `DESKTOP_SHARED_GPU` and warm the DX12 shader driver cache
-    // using a tiny hidden window owned and destroyed on this prewarm thread.
-    let class_name: Vec<u16> = "SoundshedRunePrewarmHost\0".encode_utf16().collect();
-    let title: [u16; 1] = [0];
-
-    unsafe {
-        let hinst = GetModuleHandleW(ptr::null());
-        let wc = WndClassW {
-            style: 0,
-            lpfn_wnd_proc: DefWindowProcW,
-            cb_cls_extra: 0,
-            cb_wnd_extra: 0,
-            h_instance: hinst,
-            h_icon: ptr::null_mut(),
-            h_cursor: ptr::null_mut(),
-            hbr_background: ptr::null_mut(),
-            lpsz_menu_name: ptr::null(),
-            lpsz_class_name: class_name.as_ptr(),
-        };
-        RegisterClassW(&wc);
-
-        // WS_POPUP (hidden — no WS_VISIBLE) off-screen 16x16 window.
-        let hwnd = CreateWindowExW(
-            0,
-            class_name.as_ptr(),
-            title.as_ptr(),
-            0x8000_0000,
-            0,
-            0,
-            16,
-            16,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            hinst,
-            ptr::null_mut(),
-        );
-
-        if hwnd.is_null() {
-            return;
-        }
-
-        let spec = AppSpec::<()> {
-            title: "Prewarm",
-            size: (16.0, 16.0),
-            min_size: None,
-            init: || (),
-            view: |_, _| rune::el(),
-            fonts: &[],
-            families: ("Inter", "ui-monospace"),
-            setup: None,
-            poll: None,
-            on_key: None,
-            scenes: &[],
-        };
-
-        if let Some(non_zero) = NonZeroIsize::new(hwnd as isize) {
-            let mut handle = Win32WindowHandle::new(non_zero);
-            handle.hinstance = NonZeroIsize::new(hinst as isize);
-            let wake: Waker = Arc::new(|| {});
-
-            if let Ok(mut host) = LayerHost::from_window_handle(
-                RawDisplayHandle::Windows(WindowsDisplayHandle::new()),
-                RawWindowHandle::Win32(handle),
-                &spec,
-                (),
-                (16.0, 16.0),
-                1.0,
-                true,
-                wake,
-            ) {
-                host.detach_surface();
-                drop(host);
-            }
-        }
-
-        DestroyWindow(hwnd);
-    }
-}
-
-/// The host's `user_data` for waking it, gone once this is dropped. Rune's worker threads can outlive
-/// the UI for a moment, and the host has freed what that points to by then.
-struct WakeGate(Arc<Mutex<Option<usize>>>);
-
-impl Drop for WakeGate {
+impl Drop for HostGateGuard {
     fn drop(&mut self) {
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
@@ -309,11 +198,12 @@ pub unsafe extern "C" fn rune_ui_create(
         };
 
         let inbox = Arc::new(Mutex::new(VecDeque::new()));
-        let link = EmbeddedHostLink::new(cb, Arc::clone(&inbox));
+        let host_gate: HostGate = Arc::new(Mutex::new(Some(cb.user_data as usize)));
+        let host_gate_guard = HostGateGuard(Arc::clone(&host_gate));
+        let link = EmbeddedHostLink::new(cb, Arc::clone(&inbox), Arc::clone(&host_gate));
 
-        let wake_gate = WakeGate(Arc::new(Mutex::new(Some(cb.user_data as usize))));
         let wake_cb = cb.wake_host;
-        let wake_ud = Arc::clone(&wake_gate.0);
+        let wake_ud = Arc::clone(&host_gate);
         let wake: Waker = Arc::new(move || {
             let ud = wake_ud.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -349,11 +239,13 @@ pub unsafe extern "C" fn rune_ui_create(
 
         host.runtime_mut().set_in_window_popup_menus(true);
         Some(Box::new(RuneUiInstance {
-            host,
+            ui: RefCell::new(RuneUiInner {
+                host,
+                high_surrogate: None,
+                wake_after_secs: None,
+            }),
             inbox,
-            high_surrogate: None,
-            wake_after_secs: None,
-            _wake_gate: wake_gate,
+            _host_gate: host_gate_guard,
         }))
     }));
 
@@ -370,8 +262,12 @@ pub unsafe extern "C" fn rune_ui_destroy(inst: *mut RuneUiInstance) {
     }
 
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let mut boxed = unsafe { Box::from_raw(inst) };
-        boxed.host.detach_surface();
+        let boxed = unsafe { Box::from_raw(inst) };
+
+        if let Ok(mut inner) = boxed.ui.try_borrow_mut() {
+            inner.host.detach_surface();
+        }
+
         drop(boxed);
     }));
 }
@@ -404,8 +300,10 @@ pub unsafe extern "C" fn rune_ui_resize(inst: *mut RuneUiInstance, logical_w: f3
     }
 
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { &mut *inst };
-        inst.host
+        let inst = unsafe { &*inst };
+        let mut inner = inst.ui.borrow_mut();
+        inner
+            .host
             .resize((logical_w.max(1.0), logical_h.max(1.0)), scale.max(1.0));
     }));
 }
@@ -417,8 +315,9 @@ pub unsafe extern "C" fn rune_ui_set_window_origin(inst: *mut RuneUiInstance, px
     }
 
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { &mut *inst };
-        inst.host.runtime_mut().set_window_pixels(Some((px_x, px_y)));
+        let inst = unsafe { &*inst };
+        let mut inner = inst.ui.borrow_mut();
+        inner.host.runtime_mut().set_window_pixels(Some((px_x, px_y)));
     }));
 }
 
@@ -434,9 +333,10 @@ pub unsafe extern "C" fn rune_ui_frame(inst: *mut RuneUiInstance) -> u32 {
     }
 
     catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { &mut *inst };
-        let f = inst.host.frame();
-        inst.wake_after_secs = f.wake_after_secs;
+        let inst = unsafe { &*inst };
+        let mut inner = inst.ui.borrow_mut();
+        let f = inner.host.frame();
+        inner.wake_after_secs = f.wake_after_secs;
         (if f.drew { 1 } else { 0 }) | (if f.animating { 2 } else { 0 })
     }))
     .unwrap_or(0)
@@ -449,12 +349,16 @@ pub unsafe extern "C" fn rune_ui_wake_after(inst: *const RuneUiInstance) -> f64 
         return -1.0;
     }
 
-    unsafe { &*inst }.wake_after_secs.unwrap_or(-1.0)
+    catch_unwind(AssertUnwindSafe(|| {
+        let inst = unsafe { &*inst };
+        inst.ui.borrow().wake_after_secs.unwrap_or(-1.0)
+    }))
+    .unwrap_or(-1.0)
 }
 
 #[inline]
-fn to_view_pt(inst: &RuneUiInstance, phys_x: f32, phys_y: f32) -> (f32, f32) {
-    let s = inst.host.runtime().input_scale().max(0.1);
+fn to_view_pt(inner: &RuneUiInner, phys_x: f32, phys_y: f32) -> (f32, f32) {
+    let s = inner.host.runtime().input_scale().max(0.1);
     (phys_x / s, phys_y / s)
 }
 
@@ -465,9 +369,10 @@ pub unsafe extern "C" fn rune_ui_pointer_move(inst: *mut RuneUiInstance, phys_x:
     }
 
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { &mut *inst };
-        let (x, y) = to_view_pt(inst, phys_x, phys_y);
-        inst.host.runtime_mut().pointer_move(x, y);
+        let inst = unsafe { &*inst };
+        let mut inner = inst.ui.borrow_mut();
+        let (x, y) = to_view_pt(&inner, phys_x, phys_y);
+        inner.host.runtime_mut().pointer_move(x, y);
     }));
 }
 
@@ -485,9 +390,10 @@ pub unsafe extern "C" fn rune_ui_pointer_button(
     }
 
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { &mut *inst };
-        let (x, y) = to_view_pt(inst, phys_x, phys_y);
-        let rt = inst.host.runtime_mut();
+        let inst = unsafe { &*inst };
+        let mut inner = inst.ui.borrow_mut();
+        let (x, y) = to_view_pt(&inner, phys_x, phys_y);
+        let rt = inner.host.runtime_mut();
 
         match (button, down != 0) {
             (0, true) => rt.pointer_down(x, y),
@@ -512,8 +418,8 @@ pub unsafe extern "C" fn rune_ui_pointer_leave(inst: *mut RuneUiInstance) {
     }
 
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { &mut *inst };
-        inst.host.runtime_mut().pointer_leave();
+        let inst = unsafe { &*inst };
+        inst.ui.borrow_mut().host.runtime_mut().pointer_leave();
     }));
 }
 
@@ -524,8 +430,8 @@ pub unsafe extern "C" fn rune_ui_pointer_cancel(inst: *mut RuneUiInstance) {
     }
 
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { &mut *inst };
-        inst.host.runtime_mut().cancel_pointer();
+        let inst = unsafe { &*inst };
+        inst.ui.borrow_mut().host.runtime_mut().cancel_pointer();
     }));
 }
 
@@ -562,8 +468,9 @@ pub unsafe extern "C" fn rune_ui_wheel(
     }
 
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { &mut *inst };
-        let (x, y) = to_view_pt(inst, phys_x, phys_y);
+        let inst = unsafe { &*inst };
+        let mut inner = inst.ui.borrow_mut();
+        let (x, y) = to_view_pt(&inner, phys_x, phys_y);
         let scale_pt = 48.0_f32;
         let is_smooth = (mods_bits & 0x10) != 0;
         let mods = decode_mods(mods_bits);
@@ -581,7 +488,7 @@ pub unsafe extern "C" fn rune_ui_wheel(
             .mods(mods)
             .notch(!is_smooth)
             .ticks(ticks);
-        inst.host.runtime_mut().wheel_event(ev);
+        inner.host.runtime_mut().wheel_event(ev);
     }));
 }
 
@@ -641,13 +548,14 @@ pub unsafe extern "C" fn rune_ui_key(inst: *mut RuneUiInstance, vk: u32, mods_bi
     }
 
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { &mut *inst };
+        let inst = unsafe { &*inst };
+        let mut inner = inst.ui.borrow_mut();
         let mods = decode_mods(mods_bits);
         let Some(key) = map_vk_to_key(vk, mods, down == 0) else {
             return;
         };
         let ev = KeyEvent { key, mods };
-        let rt = inst.host.runtime_mut();
+        let rt = inner.host.runtime_mut();
 
         if down != 0 {
             if repeat != 0 {
@@ -672,6 +580,7 @@ pub unsafe extern "C" fn rune_ui_takes_key(inst: *mut RuneUiInstance, vk: u32, m
 
     catch_unwind(AssertUnwindSafe(|| {
         let inst = unsafe { &*inst };
+        let inner = inst.ui.borrow();
         let mods = decode_mods(mods_bits);
         let key = map_vk_to_key(vk, mods, false).or_else(|| {
             char::from_u32(typed)
@@ -680,7 +589,7 @@ pub unsafe extern "C" fn rune_ui_takes_key(inst: *mut RuneUiInstance, vk: u32, m
         });
 
         match key {
-            Some(key) => u8::from(takes_key(&inst.host.runtime().state, &KeyEvent { key, mods })),
+            Some(key) => u8::from(takes_key(&inner.host.runtime().state, &KeyEvent { key, mods })),
             None => 0,
         }
     }))
@@ -694,27 +603,35 @@ pub unsafe extern "C" fn rune_ui_char(inst: *mut RuneUiInstance, utf16_unit: u32
     }
 
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { &mut *inst };
-        let unit = utf16_unit as u16;
+        let inst = unsafe { &*inst };
+        let mut inner = inst.ui.borrow_mut();
 
-        // Ignore control chars handled by WM_KEYDOWN
-        if unit < 0x20 || unit == 0x7F {
-            return;
-        }
-
-        let ch = if (0xD800..=0xDBFF).contains(&unit) {
-            inst.high_surrogate = Some(unit);
-            return;
-        } else if (0xDC00..=0xDFFF).contains(&unit) {
-            if let Some(hi) = inst.high_surrogate.take() {
-                let cp = 0x10000 + (((hi as u32 - 0xD800) << 10) | (unit as u32 - 0xDC00));
-                char::from_u32(cp)
-            } else {
-                None
-            }
+        let ch = if utf16_unit > 0xFFFF {
+            // Full Unicode scalar value (e.g. UTF-32 on macOS/Linux): decode directly without truncating.
+            inner.high_surrogate = None;
+            char::from_u32(utf16_unit)
         } else {
-            inst.high_surrogate = None;
-            char::from_u32(unit as u32)
+            let unit = utf16_unit as u16;
+
+            // Ignore control chars handled by WM_KEYDOWN
+            if unit < 0x20 || unit == 0x7F {
+                return;
+            }
+
+            if (0xD800..=0xDBFF).contains(&unit) {
+                inner.high_surrogate = Some(unit);
+                return;
+            } else if (0xDC00..=0xDFFF).contains(&unit) {
+                if let Some(hi) = inner.high_surrogate.take() {
+                    let cp = 0x10000 + (((hi as u32 - 0xD800) << 10) | (unit as u32 - 0xDC00));
+                    char::from_u32(cp)
+                } else {
+                    None
+                }
+            } else {
+                inner.high_surrogate = None;
+                char::from_u32(unit as u32)
+            }
         };
 
         if let Some(c) = ch {
@@ -733,7 +650,7 @@ pub unsafe extern "C" fn rune_ui_char(inst: *mut RuneUiInstance, utf16_unit: u32
                 key: Key::Text(c.to_string()),
                 mods,
             };
-            inst.host.runtime_mut().key(ev);
+            inner.host.runtime_mut().key(ev);
         }
     }));
 }
@@ -745,8 +662,8 @@ pub unsafe extern "C" fn rune_ui_focus(inst: *mut RuneUiInstance, focused: u8) {
     }
 
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { &mut *inst };
-        inst.host.runtime_mut().window_focus(focused != 0);
+        let inst = unsafe { &*inst };
+        inst.ui.borrow_mut().host.runtime_mut().window_focus(focused != 0);
     }));
 }
 
@@ -760,8 +677,9 @@ pub unsafe extern "C" fn rune_ui_get_cursor(inst: *mut RuneUiInstance) -> u32 {
 
     catch_unwind(AssertUnwindSafe(|| {
         let inst = unsafe { &*inst };
+        let inner = inst.ui.borrow();
 
-        match inst.host.runtime().cursor() {
+        match inner.host.runtime().cursor() {
             Cursor::Pointer => 1,
             Cursor::Text => 2,
             Cursor::ResizeEw | Cursor::ResizeColumn => 3,

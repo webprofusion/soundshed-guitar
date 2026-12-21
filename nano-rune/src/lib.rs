@@ -286,17 +286,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
     match &ev.key {
         Key::Escape => {
-            // An open dropdown list or the Scale Guide setup closes first, leaving the modal under it.
-            if s.dropdown.is_some() {
-                s.dropdown = None;
-                return true;
-            }
-
-            if s.sg_setup_open {
-                s.sg_setup_open = false;
-                return true;
-            }
-
+            // Inline value / name editors cancel first, leaving any underlying modal open.
             if s.editing_knob.is_some() {
                 s.editing_knob = None;
                 return true;
@@ -327,53 +317,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
 
-            if s.confirm_modal.is_some() {
-                s.confirm_modal = None;
-                return true;
-            }
-
-            if s.midi_add_target_open {
-                s.midi_add_target_open = false;
-                return true;
-            }
-
-            if s.save_preset_folder_open {
-                s.save_preset_folder_open = false;
-                return true;
-            }
-
-            if s.input_levelling_modal_open {
-                s.input_levelling_modal_open = false;
-                s.proto.send("stopInputLevellingTraining", serde_json::json!({}));
-                return true;
-            }
-
-            if s.looper_projects_open {
-                s.looper_projects_open = false;
-                return true;
-            }
-
-            if s.looper_options_open {
-                s.looper_options_open = false;
-                return true;
-            }
-
-            if s.command_palette_open {
-                s.command_palette_open = false;
-                return true;
-            }
-
-            if s.pending_preset_action.is_some() {
-                s.pending_preset_action = None;
-                return true;
-            }
-
-            if s.client.ext.other_input_hint.suggested_mode.is_some() {
-                s.dismiss_other_input_hint();
-                return true;
-            }
-
-            // One layer at a time: a menu opened from a modal closes, leaving the modal.
+            // One layer at a time: sub-popovers and menus close before their parent modal.
             if s.close_top_layer() {
                 return true;
             }

@@ -132,12 +132,14 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .w_full()
         .h_full()
         .fill(theme.bg())
-        .on_layout(|s: &mut AppState, r| {
+        .on_layout_tx(|s: &mut AppState, r, tx| {
             // on_layout reports [x, y, width, height].
             let (w, h) = (r[2], r[3]);
 
             if (s.viewport[0] - w).abs() > 1.0 || (s.viewport[1] - h).abs() > 1.0 {
                 s.viewport = [w, h];
+            } else {
+                tx.live_only();
             }
         })
         .accepts_payload(|_s: &AppState, payload| payload.is::<chain::ChainNodeDrag>())
@@ -557,16 +559,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
         )
         .hover_fill(set_alpha(theme.text(), 0.06))
         .cursor(Cursor::Pointer)
-        .on_press(|s: &mut AppState| {
-            s.close_all_popovers();
-
-            if s.page == Page::Settings {
-                s.page = s.page_before_settings;
-            } else {
-                s.page_before_settings = s.page;
-                s.page = Page::Settings;
-            }
-        })
+        .on_press(|s: &mut AppState| s.toggle_settings())
         .child(icon_el(
             &s.assets,
             "ui-gear",
@@ -810,18 +803,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
             .items_center()
             .gap(gap)
             .child(tool_btn("rail/tuner", "ui-tuner", s.tuner_modal_open, |s| {
-                let open = !s.tuner_modal_open;
-                s.close_all_popovers();
-                s.tuner_modal_open = open;
-
-                if open {
-                    s.proto.tuner_action(
-                        "start",
-                        json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }),
-                    );
-                    s.proto
-                        .tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
-                }
+                s.toggle_tuner();
             }));
 
     if s.looper_available() {
@@ -841,14 +823,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
     }
 
     bottom_items = bottom_items.child(tool_btn("rail/settings", "ui-gear", s.page == Page::Settings, |s| {
-        s.close_all_popovers();
-
-        if s.page == Page::Settings {
-            s.page = s.page_before_settings;
-        } else {
-            s.page_before_settings = s.page;
-            s.page = Page::Settings;
-        }
+        s.toggle_settings();
     }));
 
     let inner = col()
@@ -971,20 +946,7 @@ fn build_portrait_nav_bar(s: &AppState, theme: &Theme) -> El {
             28.0,
             13.0,
             false,
-            |s| {
-                let open = !s.tuner_modal_open;
-                s.close_all_popovers();
-                s.tuner_modal_open = open;
-
-                if open {
-                    s.proto.tuner_action(
-                        "start",
-                        json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }),
-                    );
-                    s.proto
-                        .tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
-                }
-            },
+            |s| s.toggle_tuner(),
         ))
         .child(skinned_button(
             "pnav/settings",
@@ -1001,16 +963,7 @@ fn build_portrait_nav_bar(s: &AppState, theme: &Theme) -> El {
             28.0,
             13.0,
             false,
-            |s| {
-                s.close_all_popovers();
-
-                if s.page == Page::Settings {
-                    s.page = s.page_before_settings;
-                } else {
-                    s.page_before_settings = s.page;
-                    s.page = Page::Settings;
-                }
-            },
+            |s| s.toggle_settings(),
         ));
     dressed(theme, &s.assets, theme.bar(), &theme.skin.backdrops.header, 0.0, bar)
         .w_full()

@@ -189,7 +189,7 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 .children((!above).then(|| col().h_full().pt(26.0).child(col().w(220.0).gap(4.0).children(tabs))))
                 .child(
                     col()
-                        .key(format!("set/scroll/{}", s.settings_tab))
+                        .key(format!("set/scroll/{eff_tab}"))
                         .grow(1.0)
                         .min_w(0.0)
                         .h_full()
@@ -1308,8 +1308,10 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                     text(tr_args(
                         "settings.sampleRateHzBlockSize",
                         &[
-                            ("max", &format!("{:.0}", s.levels().sample_rate.max(48000.0))),
-                            ("max2", &s.dsp_perf().block_size.max(512)),
+                            // Read static audio format fields directly without subscribing this view
+                            // to continuous live-meter telemetry ticks.
+                            ("max", &format!("{:.0}", s.client.telemetry.sample_rate.max(48000.0))),
+                            ("max2", &s.client.ext.dsp_perf.block_size.max(512)),
                             ("effectiveMode", &s.client.ext.input_mode.effective_mode),
                         ],
                     ))
@@ -1411,7 +1413,14 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
 // ── Tab 2: DSP Performance (Diagnostics / Processing / Levels & Switching) ─────
 
 fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
-    let dp = s.dsp_perf();
+    // Only subscribe to live DSP telemetry ticks while on the Diagnostics subtab; the static
+    // Processing and Levels subtabs still display the latest snapshot in the summary tiles above
+    // without rebuilding on every meter tick.
+    let dp = if s.settings_perf_subtab == 0 {
+        s.dsp_perf()
+    } else {
+        &s.client.ext.dsp_perf
+    };
     let lat_ms = if dp.sample_rate > 0.0 {
         (dp.total_latency_samples as f64 / dp.sample_rate) * 1000.0
     } else {
@@ -2084,11 +2093,13 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                                     .h(10.0)
                                     .radius(5.0)
                                     .fill(theme.input())
-                                    .on_layout(|s: &mut AppState, r| {
+                                    .on_layout_tx(|s: &mut AppState, r, tx| {
                                         if (s.dynamic_widths.get("set_dsp_budget").copied().unwrap_or(0.0) - r[2]).abs()
                                             > 1.0
                                         {
                                             s.dynamic_widths.insert("set_dsp_budget".to_string(), r[2]);
+                                        } else {
+                                            tx.live_only();
                                         }
                                     })
                                     .child(el().w(budget_w * budget_frac).h(10.0).radius(5.0).fill(budget_col)),
@@ -2100,9 +2111,11 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                             .h(ph)
                             .radius(6.0)
                             .fill(theme.input())
-                            .on_layout(|s: &mut AppState, r| {
+                            .on_layout_tx(|s: &mut AppState, r, tx| {
                                 if (s.dynamic_widths.get("set_dsp_plot").copied().unwrap_or(0.0) - r[2]).abs() > 1.0 {
                                     s.dynamic_widths.insert("set_dsp_plot".to_string(), r[2]);
+                                } else {
+                                    tx.live_only();
                                 }
                             })
                             .child(canvas(sh).w_full().h(ph))

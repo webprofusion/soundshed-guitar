@@ -876,11 +876,13 @@ pub fn build_ir_cab_post_params(s: &AppState, node: &GraphNode, theme: &Theme) -
             .fill(theme.input())
             .cursor(Cursor::ResizeEw)
             .help(tr("customEffects.dragHorizontallyToSlideIr"))
-            .on_layout(|s: &mut AppState, r| {
+            .on_layout_tx(|s: &mut AppState, r, tx| {
                 let mw = r[2].max(260.0);
 
                 if (s.dynamic_widths.get("ir_align").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                     s.dynamic_widths.insert("ir_align".to_string(), mw);
+                } else {
+                    tx.live_only();
                 }
             })
             .on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| match d.phase {
@@ -1443,11 +1445,13 @@ pub fn build_ir_cab_post_params(s: &AppState, node: &GraphNode, theme: &Theme) -
                     .radius(10.0)
                     .fill(theme.surface())
                     .border(1.0, theme.border())
-                    .on_layout(|s: &mut AppState, r| {
+                    .on_layout_tx(|s: &mut AppState, r, tx| {
                         let mw = r[2].max(260.0);
 
                         if (s.dynamic_widths.get("ir_align").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                             s.dynamic_widths.insert("ir_align".to_string(), mw);
+                        } else {
+                            tx.live_only();
                         }
                     })
                     .child(
@@ -2027,11 +2031,13 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
         .key(format!("geq/card/{}", node.id))
         .w_full()
         .clip_rounded(8.0)
-        .on_layout(|s: &mut AppState, r| {
+        .on_layout_tx(|s: &mut AppState, r, tx| {
             let mw = r[2].max(260.0);
 
             if (s.dynamic_widths.get("geq_card").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                 s.dynamic_widths.insert("geq_card".to_string(), mw);
+            } else {
+                tx.live_only();
             }
         })
         .child(
@@ -2186,11 +2192,13 @@ fn build_gate_learn_panel(s: &AppState, node: &GraphNode, theme: &Theme, is_mult
         let labels = ["< 150 Hz", "150–400", "400–1k", "1k–2.5k", "2.5k–6k", "> 6 kHz"];
         let offset = node.param("offset", 0.0);
         let meter_w = (bar_total_w - 72.0).max(120.0);
-        let mut rows_col = col().w_full().gap(4.0).on_layout(|s: &mut AppState, r| {
+        let mut rows_col = col().w_full().gap(4.0).on_layout_tx(|s: &mut AppState, r, tx| {
             let mw = r[2].max(200.0);
 
             if (s.dynamic_widths.get("gate_learn").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                 s.dynamic_widths.insert("gate_learn".to_string(), mw);
+            } else {
+                tx.live_only();
             }
         });
 
@@ -2278,11 +2286,13 @@ fn build_gate_learn_panel(s: &AppState, node: &GraphNode, theme: &Theme, is_mult
             .fill(set_alpha(Color::BLACK, 0.28))
             .border(1.0, theme.border())
             .clip_rounded(6.0)
-            .on_layout(|s: &mut AppState, r| {
+            .on_layout_tx(|s: &mut AppState, r, tx| {
                 let mw = r[2].max(200.0);
 
                 if (s.dynamic_widths.get("gate_learn").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                     s.dynamic_widths.insert("gate_learn".to_string(), mw);
+                } else {
+                    tx.live_only();
                 }
             });
 
@@ -2537,11 +2547,13 @@ fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: 
         .h(h)
         .radius(6.0)
         .fill(theme.input())
-        .on_layout(|s: &mut AppState, r| {
+        .on_layout_tx(|s: &mut AppState, r, tx| {
             let mw = r[2].max(280.0);
 
             if (s.dynamic_widths.get("multiband_plot").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                 s.dynamic_widths.insert("multiband_plot".to_string(), mw);
+            } else {
+                tx.live_only();
             }
         })
         .child(canvas(sh).w_full().h(h));
@@ -2896,11 +2908,13 @@ fn build_signal_analyzer_panel(s: &AppState, node: &GraphNode, theme: &Theme) ->
                 .h(sh_h)
                 .radius(6.0)
                 .fill(theme.input())
-                .on_layout(|s: &mut AppState, r| {
+                .on_layout_tx(|s: &mut AppState, r, tx| {
                     let mw = r[2].max(260.0);
 
                     if (s.dynamic_widths.get("analyzer_plot").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                         s.dynamic_widths.insert("analyzer_plot".to_string(), mw);
+                    } else {
+                        tx.live_only();
                     }
                 })
                 .child(canvas(wsh).w_full().h(sh_h)),

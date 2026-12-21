@@ -373,18 +373,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         )
         .child(crate::ui::widgets::with_midi_learn(
             ft_icon_btn("ft/tuner", s, theme, "ui-tuner", s.tuner_modal_open, false, None, |s| {
-                let open = !s.tuner_modal_open;
-                s.close_all_popovers();
-                s.tuner_modal_open = open;
-
-                if open {
-                    let rf = s.client.ext.tuner.reference_hz;
-                    let lm = s.client.ext.tuner.live_mode;
-                    s.proto.tuner_action("start", json!({ "referenceFrequency": rf }));
-                    s.proto.tuner_action("setLiveMode", json!({ "liveMode": lm }));
-                } else {
-                    s.proto.tuner_action("stop", json!({}));
-                }
+                s.toggle_tuner();
             })
             .help(tr("common.tuner")),
             "global.tuner".to_string(),

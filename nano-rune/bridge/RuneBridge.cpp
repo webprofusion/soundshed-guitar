@@ -35,6 +35,9 @@
 #include "Win32YouTubeWebView.h"
 #endif
 #else
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -249,7 +252,7 @@ std::string EscapeAppleScript(const std::string& raw)
     return out;
 }
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !TARGET_OS_IPHONE
 std::string RunPosixCapture(const std::vector<std::string>& args)
 {
     if (args.empty())
@@ -345,18 +348,62 @@ void OpenExternalUrl(const std::string& url)
     {
         return;
     }
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    (void)url;
+#else
+    // Double-fork and reap the immediate child so the launched helper never leaves a zombie process.
     const pid_t pid = fork();
     if (pid == 0)
     {
+        const pid_t grand = fork();
+        if (grand == 0)
+        {
 #if defined(__APPLE__)
-        execl("/usr/bin/open", "open", url.c_str(), static_cast<char*>(nullptr));
+            execl("/usr/bin/open", "open", url.c_str(), static_cast<char*>(nullptr));
 #else
-        execlp("xdg-open", "xdg-open", url.c_str(), static_cast<char*>(nullptr));
+            execlp("xdg-open", "xdg-open", url.c_str(), static_cast<char*>(nullptr));
 #endif
-        _exit(127);
+            _exit(127);
+        }
+        _exit(0);
     }
+    if (pid > 0)
+    {
+        int status = 0;
+        waitpid(pid, &status, 0);
+    }
+#endif
 }
 #endif
+struct TaskQueue
+{
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::deque<std::function<void()>> tasks;
+    std::atomic<bool> stopping{false};
+
+    void Post(std::function<void()> fn)
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (stopping.load(std::memory_order_acquire))
+            {
+                return;
+            }
+            tasks.push_back(std::move(fn));
+        }
+        wake.notify_one();
+    }
+
+    void Stop()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            stopping.store(true, std::memory_order_release);
+        }
+        wake.notify_all();
+    }
+};
 } // namespace
 
 struct SsgRuneBridge final : public guitarfx::IPluginHost
@@ -397,19 +444,21 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
 
     ~SsgRuneBridge() override
     {
-        mStopping.store(true, std::memory_order_release);
+        mAudioStopping.store(true, std::memory_order_release);
         mAlive->store(false, std::memory_order_release);
 #if defined(_WIN32) && defined(SOUNDSHED_RUNE_WEBVIEW2)
         mPracticeTab.reset();
         mYouTubePlayer.reset();
 #endif
         mHttpWorkers.reset();
-        mWake.notify_all();
 
+        // Join the audio pump before signalling the engine thread to destroy mController.
         if (mAudioThread.joinable())
         {
             mAudioThread.join();
         }
+
+        mQueue->Stop();
 
         if (mEngineThread.joinable())
         {
@@ -426,15 +475,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
 
     void Post(std::function<void()> fn)
     {
-        {
-            std::lock_guard<std::mutex> lock(mTaskMutex);
-            if (mStopping.load(std::memory_order_acquire))
-            {
-                return;
-            }
-            mTasks.push_back(std::move(fn));
-        }
-        mWake.notify_one();
+        mQueue->Post(std::move(fn));
     }
 
     void Send(std::string json)
@@ -476,7 +517,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
     void HttpRequestAsync(std::string requestId, std::string method, std::string url, std::string headersJson,
                           std::string body, bool asBinary)
     {
-        if (!mHttpWorkers || mStopping.load(std::memory_order_acquire))
+        if (!mHttpWorkers || mQueue->stopping.load(std::memory_order_acquire))
         {
             return;
         }
@@ -509,7 +550,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             }
 
             const auto res = mHttpWorkers->Perform(req);
-            if (mStopping.load(std::memory_order_acquire))
+            if (mQueue->stopping.load(std::memory_order_acquire))
             {
                 return;
             }
@@ -567,6 +608,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             }
             return {};
         }
+        std::lock_guard<std::mutex> lock(mControllerMutex);
         if (!mController)
         {
             return {};
@@ -587,16 +629,12 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             mOutbox.push_back(jsonMessage);
         }
 
-        SsgWakeCallback cb = nullptr;
-        void* ud = nullptr;
+        // Hold mWakeCbMutex across the callback invocation so SetWakeCallback(nullptr, nullptr)
+        // guarantees no in-flight call can dereference a freed waker.
+        std::lock_guard<std::mutex> lock(mWakeCbMutex);
+        if (mWakeCb != nullptr)
         {
-            std::lock_guard<std::mutex> lock(mWakeCbMutex);
-            cb = mWakeCb;
-            ud = mWakeUserData;
-        }
-        if (cb != nullptr)
-        {
-            cb(ud);
+            mWakeCb(mWakeUserData);
         }
     }
 
@@ -608,22 +646,16 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             return;
         }
 #ifdef _WIN32
-        auto alive = mAlive;
-        std::thread([this, alive, type, title, cb = std::move(callback)]() mutable {
+        auto queue = mQueue;
+        std::thread([queue, type, title, cb = std::move(callback)]() mutable {
             const auto res = RunWin32OpenDialog(type, title);
-            if (alive->load(std::memory_order_acquire) && !mStopping.load(std::memory_order_acquire))
-            {
-                Post([cb = std::move(cb), res]() { cb(res); });
-            }
+            queue->Post([cb = std::move(cb), res]() { cb(res); });
         }).detach();
-#elif defined(__APPLE__)
-        auto alive = mAlive;
-        std::thread([this, alive, type, title, cb = std::move(callback)]() mutable {
+#elif defined(__APPLE__) && !TARGET_OS_IPHONE
+        auto queue = mQueue;
+        std::thread([queue, type, title, cb = std::move(callback)]() mutable {
             const auto res = RunMacOpenDialog(type, title);
-            if (alive->load(std::memory_order_acquire) && !mStopping.load(std::memory_order_acquire))
-            {
-                Post([cb = std::move(cb), res]() { cb(res); });
-            }
+            queue->Post([cb = std::move(cb), res]() { cb(res); });
         }).detach();
 #else
         Post([cb = std::move(callback)] { cb({}); });
@@ -638,22 +670,16 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             return;
         }
 #ifdef _WIN32
-        auto alive = mAlive;
-        std::thread([this, alive, type, title, defaultName, cb = std::move(callback)]() mutable {
+        auto queue = mQueue;
+        std::thread([queue, type, title, defaultName, cb = std::move(callback)]() mutable {
             const auto res = RunWin32SaveDialog(type, title, defaultName);
-            if (alive->load(std::memory_order_acquire) && !mStopping.load(std::memory_order_acquire))
-            {
-                Post([cb = std::move(cb), res]() { cb(res); });
-            }
+            queue->Post([cb = std::move(cb), res]() { cb(res); });
         }).detach();
-#elif defined(__APPLE__)
-        auto alive = mAlive;
-        std::thread([this, alive, type, title, defaultName, cb = std::move(callback)]() mutable {
+#elif defined(__APPLE__) && !TARGET_OS_IPHONE
+        auto queue = mQueue;
+        std::thread([queue, type, title, defaultName, cb = std::move(callback)]() mutable {
             const auto res = RunMacSaveDialog(type, title, defaultName);
-            if (alive->load(std::memory_order_acquire) && !mStopping.load(std::memory_order_acquire))
-            {
-                Post([cb = std::move(cb), res]() { cb(res); });
-            }
+            queue->Post([cb = std::move(cb), res]() { cb(res); });
         }).detach();
 #else
         Post([cb = std::move(callback)] { cb({}); });
@@ -729,22 +755,23 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
         mReady.store(true, std::memory_order_release);
         ready.set_value();
 
-        std::unique_lock<std::mutex> lock(mTaskMutex);
-        while (!mStopping.load(std::memory_order_acquire))
+        std::unique_lock<std::mutex> lock(mQueue->mutex);
+        while (!mQueue->stopping.load(std::memory_order_acquire))
         {
-            mWake.wait_for(lock, kEngineTick,
-                           [this] { return mStopping.load(std::memory_order_acquire) || !mTasks.empty(); });
+            mQueue->wake.wait_for(lock, kEngineTick, [this] {
+                return mQueue->stopping.load(std::memory_order_acquire) || !mQueue->tasks.empty();
+            });
 
-            while (!mTasks.empty())
+            while (!mQueue->tasks.empty())
             {
-                auto task = std::move(mTasks.front());
-                mTasks.pop_front();
+                auto task = std::move(mQueue->tasks.front());
+                mQueue->tasks.pop_front();
                 lock.unlock();
                 task();
                 lock.lock();
             }
 
-            if (mStopping.load(std::memory_order_acquire))
+            if (mQueue->stopping.load(std::memory_order_acquire))
             {
                 break;
             }
@@ -754,10 +781,13 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             lock.lock();
         }
 
+        mQueue->tasks.clear();
         lock.unlock();
         mReady.store(false, std::memory_order_release);
-        mTasks.clear();
-        mController.reset();
+        {
+            std::lock_guard<std::mutex> ctrlLock(mControllerMutex);
+            mController.reset();
+        }
     }
 
     void RunAudioPump()
@@ -812,10 +842,10 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
 
         if (hWaveOut != nullptr)
         {
-            while (!mStopping.load(std::memory_order_acquire))
+            while (!mAudioStopping.load(std::memory_order_acquire))
             {
                 bool submittedAny = false;
-                for (int i = 0; i < kNumBufs && !mStopping.load(std::memory_order_acquire); ++i)
+                for (int i = 0; i < kNumBufs && !mAudioStopping.load(std::memory_order_acquire); ++i)
                 {
                     if ((hdrs[i].dwFlags & WHDR_DONE) == 0)
                     {
@@ -861,7 +891,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             static_cast<int64_t>((static_cast<double>(kBlockSize) / kSampleRate) * 1'000'000.0));
         auto nextTick = std::chrono::steady_clock::now();
 
-        while (!mStopping.load(std::memory_order_acquire))
+        while (!mAudioStopping.load(std::memory_order_acquire))
         {
             if (mReady.load(std::memory_order_acquire) && mController)
             {
@@ -883,18 +913,16 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
 
     std::string mAssetRoot;
     std::unique_ptr<guitarfx::net::HttpWorkers> mHttpWorkers;
+    std::mutex mControllerMutex;
     std::unique_ptr<guitarfx::PluginController> mController;
 
     std::thread mEngineThread;
     std::thread mAudioThread;
     std::thread::id mEngineThreadId;
     std::atomic<bool> mReady{false};
-    std::atomic<bool> mStopping{false};
+    std::atomic<bool> mAudioStopping{false};
     std::shared_ptr<std::atomic<bool>> mAlive = std::make_shared<std::atomic<bool>>(true);
-
-    std::mutex mTaskMutex;
-    std::condition_variable mWake;
-    std::deque<std::function<void()>> mTasks;
+    std::shared_ptr<TaskQueue> mQueue = std::make_shared<TaskQueue>();
 
 public:
     void OpenUrl(const char* url)
@@ -920,7 +948,8 @@ public:
                 return;
             }
             mYouTubePlayer = std::make_unique<soundshed::Win32YouTubeWebView>(
-                host, GetUserDataPath() / "RuneWebView2", [](const std::string& u) { OpenExternalUrl(u); }, true);
+                host, GetUserDataPath() / "RuneWebView2" / "youtube", [](const std::string& u) { OpenExternalUrl(u); },
+                true);
         }
         mYouTubePlayer->Update(url, x, y, w, h, visible);
 #else
@@ -951,7 +980,7 @@ public:
             const auto alphaTabDir =
                 soundshed::Win32PracticeTabWebView::FindAlphaTabDir(guitarfx::util::PathFromUtf8(mAssetRoot));
             mPracticeTab = std::make_unique<soundshed::Win32PracticeTabWebView>(
-                host, GetUserDataPath() / "RuneWebView2", alphaTabDir,
+                host, GetUserDataPath() / "RuneWebView2" / "practicetab", alphaTabDir,
                 [this](const std::string& msg) { SendMessageToUI(msg); }, true);
         }
         mPracticeTab->HandleCommand(cmd);
@@ -1008,94 +1037,161 @@ extern "C"
 {
     SsgRuneBridge* ssg_bridge_create(const char* profile_dir, const char* asset_root)
     {
-        return new SsgRuneBridge(profile_dir ? std::string(profile_dir) : std::string(),
-                                 asset_root ? std::string(asset_root) : std::string());
+        try
+        {
+            return new SsgRuneBridge(profile_dir ? std::string(profile_dir) : std::string(),
+                                     asset_root ? std::string(asset_root) : std::string());
+        }
+        catch (...)
+        {
+            return nullptr;
+        }
     }
 
     void ssg_bridge_destroy(SsgRuneBridge* bridge)
     {
-        delete bridge;
+        try
+        {
+            delete bridge;
+        }
+        catch (...)
+        {
+        }
     }
 
     void ssg_bridge_set_wake_callback(SsgRuneBridge* bridge, SsgWakeCallback cb, void* user_data)
     {
-        if (bridge != nullptr)
+        try
         {
-            bridge->SetWakeCallback(cb, user_data);
+            if (bridge != nullptr)
+            {
+                bridge->SetWakeCallback(cb, user_data);
+            }
+        }
+        catch (...)
+        {
         }
     }
 
     void ssg_bridge_send(SsgRuneBridge* bridge, const char* json_utf8)
     {
-        if (bridge != nullptr && json_utf8 != nullptr)
+        try
         {
-            bridge->Send(json_utf8);
+            if (bridge != nullptr && json_utf8 != nullptr)
+            {
+                bridge->Send(json_utf8);
+            }
+        }
+        catch (...)
+        {
         }
     }
 
     int32_t ssg_bridge_poll(SsgRuneBridge* bridge, char** out_json_utf8)
     {
-        if (bridge == nullptr || out_json_utf8 == nullptr)
+        try
         {
+            if (bridge == nullptr || out_json_utf8 == nullptr)
+            {
+                return 0;
+            }
+            std::string msg;
+            if (!bridge->Poll(msg))
+            {
+                *out_json_utf8 = nullptr;
+                return 0;
+            }
+            *out_json_utf8 = DupString(msg);
+            return 1;
+        }
+        catch (...)
+        {
+            if (out_json_utf8 != nullptr)
+            {
+                *out_json_utf8 = nullptr;
+            }
             return 0;
         }
-        std::string msg;
-        if (!bridge->Poll(msg))
-        {
-            *out_json_utf8 = nullptr;
-            return 0;
-        }
-        *out_json_utf8 = DupString(msg);
-        return 1;
     }
 
     void ssg_bridge_free_str(char* ptr)
     {
-        delete[] ptr;
+        try
+        {
+            delete[] ptr;
+        }
+        catch (...)
+        {
+        }
     }
 
     char* ssg_bridge_resolve_layout_image(SsgRuneBridge* bridge, const char* image_id)
     {
-        if (bridge == nullptr || image_id == nullptr)
+        try
+        {
+            if (bridge == nullptr || image_id == nullptr)
+            {
+                return nullptr;
+            }
+            const auto resolved = bridge->ResolveLayoutImage(image_id);
+            return resolved.empty() ? nullptr : DupString(resolved);
+        }
+        catch (...)
         {
             return nullptr;
         }
-        const auto resolved = bridge->ResolveLayoutImage(image_id);
-        return resolved.empty() ? nullptr : DupString(resolved);
     }
 
     void ssg_bridge_http_request(SsgRuneBridge* bridge, const char* request_id, const char* method, const char* url,
                                  const char* headers_json, const char* body, int32_t body_len, int32_t as_binary)
     {
-        if (bridge == nullptr || request_id == nullptr || url == nullptr)
+        try
         {
-            return;
+            if (bridge == nullptr || request_id == nullptr || url == nullptr)
+            {
+                return;
+            }
+            std::string bodyStr;
+            if (body != nullptr && body_len > 0)
+            {
+                bodyStr.assign(body, static_cast<size_t>(body_len));
+            }
+            bridge->HttpRequestAsync(request_id, method ? std::string(method) : "GET", url,
+                                     headers_json ? std::string(headers_json) : std::string(), std::move(bodyStr),
+                                     as_binary != 0);
         }
-        std::string bodyStr;
-        if (body != nullptr && body_len > 0)
+        catch (...)
         {
-            bodyStr.assign(body, static_cast<size_t>(body_len));
         }
-        bridge->HttpRequestAsync(request_id, method ? std::string(method) : "GET", url,
-                                 headers_json ? std::string(headers_json) : std::string(), std::move(bodyStr),
-                                 as_binary != 0);
     }
 
     void ssg_bridge_open_url(const char* url_utf8)
     {
-        if (url_utf8 != nullptr)
+        try
         {
-            OpenExternalUrl(url_utf8);
+            if (url_utf8 != nullptr)
+            {
+                OpenExternalUrl(url_utf8);
+            }
+        }
+        catch (...)
+        {
         }
     }
 
     void ssg_bridge_youtube_player(SsgRuneBridge* bridge, const char* url_utf8, float x, float y, float w, float h,
                                    int32_t visible)
     {
-        if (bridge == nullptr)
+        try
         {
-            return;
+            if (bridge == nullptr)
+            {
+                return;
+            }
+            bridge->UpdateYouTubePlayer(url_utf8 ? std::string(url_utf8) : std::string(), x, y, w, h, visible != 0);
         }
-        bridge->UpdateYouTubePlayer(url_utf8 ? std::string(url_utf8) : std::string(), x, y, w, h, visible != 0);
+        catch (...)
+        {
+        }
     }
 }

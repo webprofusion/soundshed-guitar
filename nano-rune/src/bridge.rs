@@ -5,6 +5,7 @@ use libloading::Library;
 use rune::Waker;
 use std::collections::VecDeque;
 use std::ffi::{CStr, CString, c_char, c_void};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::{Arc, Mutex};
@@ -38,20 +39,36 @@ pub struct RuneHostCallbacks {
 unsafe impl Send for RuneHostCallbacks {}
 unsafe impl Sync for RuneHostCallbacks {}
 
+/// Shared liveness gate for embedded host callbacks (`user_data` becomes `None` on destroy).
+/// Rune worker threads can outlive the host UI for a brief window; gating every host callback
+/// prevents invoking freed host pointers after `rune_ui_destroy`.
+pub type HostGate = Arc<Mutex<Option<usize>>>;
+
 /// Transport used when Rune is embedded inside JUCE (`soundshed_nano_rune_ui.dll`).
 pub struct EmbeddedHostLink {
     pub callbacks: RuneHostCallbacks,
     pub inbox: Arc<Mutex<VecDeque<String>>>,
+    pub host_gate: HostGate,
 }
 
 impl EmbeddedHostLink {
-    pub fn new(callbacks: RuneHostCallbacks, inbox: Arc<Mutex<VecDeque<String>>>) -> Self {
-        Self { callbacks, inbox }
+    pub fn new(callbacks: RuneHostCallbacks, inbox: Arc<Mutex<VecDeque<String>>>, host_gate: HostGate) -> Self {
+        Self {
+            callbacks,
+            inbox,
+            host_gate,
+        }
+    }
+
+    fn with_user_data<R>(&self, f: impl FnOnce(*mut c_void) -> R) -> Option<R> {
+        let guard = self.host_gate.lock().unwrap_or_else(|e| e.into_inner());
+        let ud = (*guard)? as *mut c_void;
+        Some(f(ud))
     }
 
     pub fn send(&self, json: &str) {
         if let (Some(f), Ok(c)) = (self.callbacks.send_to_engine, CString::new(json)) {
-            f(self.callbacks.user_data, c.as_ptr());
+            let _ = self.with_user_data(|ud| f(ud, c.as_ptr()));
         }
     }
 
@@ -64,15 +81,22 @@ impl EmbeddedHostLink {
         let f = self.callbacks.resolve_layout_image?;
         let c = CString::new(image_id).ok()?;
         let mut buf = vec![0u8; 1024];
-        let n = f(
-            self.callbacks.user_data,
-            c.as_ptr(),
-            buf.as_mut_ptr() as *mut c_char,
-            buf.len() as i32,
-        );
+        let n = self.with_user_data(|ud| f(ud, c.as_ptr(), buf.as_mut_ptr() as *mut c_char, buf.len() as i32))?;
 
         if n <= 0 {
             return None;
+        }
+
+        // If the host returned the required byte length >= buffer capacity, resize and retry once
+        // so long paths are never silently truncated.
+        if (n as usize) >= buf.len() {
+            let needed = (n as usize).saturating_add(1).min(64 * 1024);
+            buf.resize(needed, 0);
+            let n2 = self.with_user_data(|ud| f(ud, c.as_ptr(), buf.as_mut_ptr() as *mut c_char, buf.len() as i32))?;
+
+            if n2 <= 0 {
+                return None;
+            }
         }
 
         let s = CStr::from_bytes_until_nul(&buf).ok()?.to_string_lossy().into_owned();
@@ -90,6 +114,9 @@ impl EmbeddedHostLink {
         as_binary: bool,
     ) {
         let Some(f) = self.callbacks.http_request else { return };
+        let Ok(body_len) = i32::try_from(body.len()) else {
+            return;
+        };
         let (Ok(c_id), Ok(c_method), Ok(c_url), Ok(c_hdr)) = (
             CString::new(request_id),
             CString::new(method),
@@ -99,21 +126,23 @@ impl EmbeddedHostLink {
             return;
         };
         let b_ptr = if body.is_empty() { ptr::null() } else { body.as_ptr() };
-        f(
-            self.callbacks.user_data,
-            c_id.as_ptr(),
-            c_method.as_ptr(),
-            c_url.as_ptr(),
-            c_hdr.as_ptr(),
-            b_ptr,
-            body.len() as i32,
-            if as_binary { 1 } else { 0 },
-        );
+        let _ = self.with_user_data(|ud| {
+            f(
+                ud,
+                c_id.as_ptr(),
+                c_method.as_ptr(),
+                c_url.as_ptr(),
+                c_hdr.as_ptr(),
+                b_ptr,
+                body_len,
+                if as_binary { 1 } else { 0 },
+            );
+        });
     }
 
     pub fn open_url(&self, url: &str) {
         if let (Some(f), Ok(c)) = (self.callbacks.open_url, CString::new(url)) {
-            f(self.callbacks.user_data, c.as_ptr());
+            let _ = self.with_user_data(|ud| f(ud, c.as_ptr()));
         }
     }
 }
@@ -215,10 +244,14 @@ type OpenUrlFn = unsafe extern "C" fn(*const c_char);
 type YouTubePlayerFn = unsafe extern "C" fn(*mut c_void, *const c_char, f32, f32, f32, f32, i32);
 
 extern "C" fn wake_trampoline(user_data: *mut c_void) {
-    if !user_data.is_null() {
+    if user_data.is_null() {
+        return;
+    }
+
+    let _ = catch_unwind(AssertUnwindSafe(|| {
         let waker = unsafe { &*(user_data as *const Waker) };
         waker();
-    }
+    }));
 }
 
 pub struct EngineBridge {
@@ -233,7 +266,9 @@ pub struct EngineBridge {
     http_req_fn: Option<HttpReqFn>,
     open_url_fn: Option<OpenUrlFn>,
     youtube_player_fn: Option<YouTubePlayerFn>,
-    wake_box: Option<Box<Waker>>,
+    /// Owned raw pointer from `Box::into_raw`, so the address & provenance remain stable across
+    /// calls until cleared in C++ and reclaimed with `Box::from_raw`.
+    wake_ptr: *mut Waker,
 }
 
 impl EngineBridge {
@@ -288,18 +323,25 @@ impl EngineBridge {
                 http_req_fn,
                 open_url_fn,
                 youtube_player_fn,
-                wake_box: None,
+                wake_ptr: ptr::null_mut(),
             })
         }
     }
 
     pub fn set_waker(&mut self, waker: Waker) {
-        let boxed = Box::new(waker);
-        let ptr = (&*boxed as *const Waker) as *mut c_void;
+        let new_ptr = Box::into_raw(Box::new(waker));
         unsafe {
-            (self.set_wake_fn)(self.handle, Some(wake_trampoline), ptr);
+            (self.set_wake_fn)(self.handle, Some(wake_trampoline), new_ptr as *mut c_void);
         }
-        self.wake_box = Some(boxed);
+        let old = std::mem::replace(&mut self.wake_ptr, new_ptr);
+
+        if !old.is_null() {
+            // C++ holds `mWakeCbMutex` across callback invocation, so `set_wake_fn` has already
+            // serialized past any in-flight call using `old`.
+            unsafe {
+                drop(Box::from_raw(old));
+            }
+        }
     }
 
     pub fn send(&self, json: &str) {
@@ -352,6 +394,9 @@ impl EngineBridge {
         as_binary: bool,
     ) {
         let Some(f) = self.http_req_fn else { return };
+        let Ok(body_len) = i32::try_from(body.len()) else {
+            return;
+        };
         let (Ok(c_id), Ok(c_method), Ok(c_url), Ok(c_hdr)) = (
             CString::new(request_id),
             CString::new(method),
@@ -373,7 +418,7 @@ impl EngineBridge {
                 c_url.as_ptr(),
                 c_hdr.as_ptr(),
                 b_ptr,
-                body.len() as i32,
+                body_len,
                 if as_binary { 1 } else { 0 },
             );
         }
@@ -401,6 +446,11 @@ impl Drop for EngineBridge {
         unsafe {
             (self.set_wake_fn)(self.handle, None, ptr::null_mut());
             (self.destroy_fn)(self.handle);
+
+            if !self.wake_ptr.is_null() {
+                drop(Box::from_raw(self.wake_ptr));
+                self.wake_ptr = ptr::null_mut();
+            }
         }
     }
 }

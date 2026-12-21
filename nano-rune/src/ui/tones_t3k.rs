@@ -129,50 +129,54 @@ fn creator_avatar(s: &AppState, theme: &Theme, avatar_url: &str, name: &str, siz
     }
 }
 
-/// Returns `"none"`, `"partial"`, or `"imported"` based on library entries from TONE3000.
-fn tone_import_status(s: &AppState, tone: &Tone3000Tone) -> &'static str {
-    let target_pack = format!("tone:{}", tone.id);
-    let mut owned = 0usize;
-
-    for list in s.client.resources.values() {
-        for r in list {
-            if !r.file_missing && r.provider.eq_ignore_ascii_case("tone3000") && r.pack_key == target_pack {
-                owned += 1;
-            }
-        }
-    }
-
-    if owned == 0 {
-        return "none";
-    }
-
-    let expected = if is_ir_tone(tone) {
-        tone.irs_count.max(tone.models.len()).max(1)
-    } else {
-        tone.models_count.max(tone.models.len()).max(1)
-    };
-
-    if owned >= expected { "imported" } else { "partial" }
+/// Precomputed index of owned TONE3000 packs and model keys built once per view rebuild,
+/// avoiding O(Cards * FullLibrary) scans.
+struct T3kOwnedIndex {
+    pack_counts: std::collections::HashMap<String, usize>,
+    provider_keys: std::collections::HashSet<String>,
 }
 
-fn owned_model_ids(s: &AppState, tone: &Tone3000Tone) -> std::collections::HashSet<String> {
-    let target_pack = format!("tone:{}", tone.id);
-    let mut out = std::collections::HashSet::new();
+impl T3kOwnedIndex {
+    fn from_state(s: &AppState) -> Self {
+        let mut pack_counts = std::collections::HashMap::new();
+        let mut provider_keys = std::collections::HashSet::new();
 
-    for list in s.client.resources.values() {
-        for r in list {
-            if !r.file_missing
-                && r.provider.eq_ignore_ascii_case("tone3000")
-                && (r.pack_key == target_pack || !r.provider_key.is_empty())
-            {
-                if !r.provider_key.is_empty() {
-                    out.insert(r.provider_key.clone());
+        for list in s.client.resources.values() {
+            for r in list {
+                if !r.file_missing && r.provider.eq_ignore_ascii_case("tone3000") {
+                    if !r.pack_key.is_empty() {
+                        *pack_counts.entry(r.pack_key.clone()).or_insert(0) += 1;
+                    }
+
+                    if !r.provider_key.is_empty() {
+                        provider_keys.insert(r.provider_key.clone());
+                    }
                 }
             }
         }
+
+        Self {
+            pack_counts,
+            provider_keys,
+        }
     }
 
-    out
+    fn import_status(&self, tone: &Tone3000Tone) -> &'static str {
+        let target_pack = format!("tone:{}", tone.id);
+        let owned = self.pack_counts.get(&target_pack).copied().unwrap_or(0);
+
+        if owned == 0 {
+            return "none";
+        }
+
+        let expected = if is_ir_tone(tone) {
+            tone.irs_count.max(tone.models.len()).max(1)
+        } else {
+            tone.models_count.max(tone.models.len()).max(1)
+        };
+
+        if owned >= expected { "imported" } else { "partial" }
+    }
 }
 
 fn open_tone_detail(s: &mut AppState, tone: Tone3000Tone, push_current: bool) {
@@ -900,7 +904,8 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    let hero_lib_status = tone_import_status(s, hero_tone);
+    let owned_index = T3kOwnedIndex::from_state(s);
+    let hero_lib_status = owned_index.import_status(hero_tone);
     let hero_fav = s.client.ext.t3k_favorites_ids.contains(&hero_tone.id);
     let hero_open = hero_tone.clone();
     let hero_imp = hero_tone.clone();
@@ -1567,10 +1572,11 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
             tones_sorted.sort_by(|a, b| compare_names(&a.title, &b.title));
         }
 
-        let mut cards: Vec<El> = Vec::new();
+        let owned_index = T3kOwnedIndex::from_state(s);
+        let mut cards: Vec<El> = Vec::with_capacity(tones_sorted.len());
 
         for tone in tones_sorted {
-            cards.push(build_result_card(s, theme, tone, false, "s", false));
+            cards.push(build_result_card(s, theme, tone, &owned_index, false, "s", false));
         }
 
         let mut iter = cards.into_iter();
@@ -1706,6 +1712,7 @@ fn build_result_card(
     s: &AppState,
     theme: &Theme,
     tone: &Tone3000Tone,
+    owned_index: &T3kOwnedIndex,
     push_detail: bool,
     key_prefix: &str,
     compact_tile: bool,
@@ -1714,7 +1721,7 @@ fn build_result_card(
     let tone_det = tone.clone();
     let tone_imp = tone.clone();
     let is_ir = is_ir_tone(tone);
-    let lib_status = tone_import_status(s, tone);
+    let lib_status = owned_index.import_status(tone);
     let owned = lib_status != "none";
     let signed_in = !s
         .client
@@ -2496,8 +2503,9 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
 fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> El {
     let is_ir = is_ir_tone(tone);
     let rtype = if is_ir { "ir" } else { "nam" };
-    let owned_ids = owned_model_ids(s, tone);
-    let lib_status = tone_import_status(s, tone);
+    let owned_index = T3kOwnedIndex::from_state(s);
+    let owned_ids = &owned_index.provider_keys;
+    let lib_status = owned_index.import_status(tone);
     let signed_in = !s
         .client
         .ext
@@ -3307,7 +3315,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         let mut strip = row().w_full().gap(10.0).scroll_x();
 
         for t in s.client.ext.t3k_creator_more_tones.iter().take(12) {
-            strip = strip.child(build_result_card(s, theme, t, true, "more", true));
+            strip = strip.child(build_result_card(s, theme, t, &owned_index, true, "more", true));
         }
 
         related_rows = related_rows.child(
@@ -3348,7 +3356,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
         let mut strip = row().w_full().gap(10.0).scroll_x();
 
         for t in s.client.ext.t3k_similar_tones.iter().take(12) {
-            strip = strip.child(build_result_card(s, theme, t, true, "sim", true));
+            strip = strip.child(build_result_card(s, theme, t, &owned_index, true, "sim", true));
         }
 
         related_rows = related_rows.child(

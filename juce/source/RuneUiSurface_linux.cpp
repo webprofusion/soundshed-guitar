@@ -151,7 +151,6 @@ void RuneUiSurface::place(int x, int y, int width, int height, bool visible, flo
         return;
     }
 
-    const ErrorTrap trap(mImpl->display);
     XMoveResizeWindow(mImpl->display, mImpl->window, x, y, static_cast<unsigned int>(std::max(1, width)),
                       static_cast<unsigned int>(std::max(1, height)));
 
@@ -168,6 +167,8 @@ void RuneUiSurface::place(int x, int y, int width, int height, bool visible, flo
             XUnmapWindow(mImpl->display, mImpl->window);
         }
     }
+
+    XFlush(mImpl->display);
 }
 
 float RuneUiSurface::backingScale(void* /*parent*/)

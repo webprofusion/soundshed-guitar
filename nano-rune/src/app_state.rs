@@ -1452,8 +1452,6 @@ impl AppState {
             || self.looper_layer_rename_id.is_some()
             || self.tones_local_renaming_folder.is_some()
             || self.tones_lib_editing_id.is_some()
-            || self.ts_pack_modal_open
-            || self.ts_profile_modal_open
             || self.tones_lib_saved_filter_name.focused
             || self.t3k_audio_file_path.focused
             || self.pt_editing_loop_idx.is_some()
@@ -2119,6 +2117,32 @@ impl AppState {
         }
     }
 
+    pub fn toggle_tuner(&mut self) {
+        let open = !self.tuner_modal_open;
+        self.close_all_popovers();
+        self.tuner_modal_open = open;
+
+        if open {
+            let rf = self.client.ext.tuner.reference_hz;
+            let lm = self.client.ext.tuner.live_mode;
+            self.proto
+                .tuner_action("start", serde_json::json!({ "referenceFrequency": rf }));
+            self.proto
+                .tuner_action("setLiveMode", serde_json::json!({ "liveMode": lm }));
+        }
+    }
+
+    pub fn toggle_settings(&mut self) {
+        self.close_all_popovers();
+
+        if self.page == Page::Settings {
+            self.page = self.page_before_settings;
+        } else {
+            self.page_before_settings = self.page;
+            self.page = Page::Settings;
+        }
+    }
+
     pub fn close_all_popovers(&mut self) {
         let was_midi = self.midi_modal_open;
         let was_tuner = self.tuner_modal_open;
@@ -2141,6 +2165,9 @@ impl AppState {
         self.audio_dropdown_open = None;
         self.dropdown = None;
         self.sg_setup_open = false;
+        self.sg_custom_prog_open = false;
+        self.settings_col_namz_open = false;
+        self.layout_designer_img_picker_open = false;
         self.tuner_ref_editing = false;
         self.metronome_bpm_editing = false;
         self.preset_details_id = None;
@@ -2256,8 +2283,23 @@ impl AppState {
         close!(self.audio_dropdown_open.is_some(), self.audio_dropdown_open = None);
         close!(self.dropdown.is_some(), self.dropdown = None);
         close!(self.sg_setup_open, self.sg_setup_open = false);
+        close!(self.sg_custom_prog_open, self.sg_custom_prog_open = false);
+        close!(self.settings_col_namz_open, self.settings_col_namz_open = false);
         close!(self.confirm_modal.is_some(), self.confirm_modal = None);
+        close!(self.midi_add_target_open, self.midi_add_target_open = false);
+        close!(self.save_preset_folder_open, self.save_preset_folder_open = false);
+        close!(
+            self.layout_designer_img_picker_open,
+            self.layout_designer_img_picker_open = false
+        );
+        close!(self.looper_projects_open, self.looper_projects_open = false);
+        close!(self.looper_options_open, self.looper_options_open = false);
         close!(self.command_palette_open, self.command_palette_open = false);
+        close!(self.pending_preset_action.is_some(), self.pending_preset_action = None);
+        close!(
+            self.client.ext.other_input_hint.suggested_mode.is_some(),
+            self.dismiss_other_input_hint()
+        );
         close!(self.wasm_designer_open, self.wasm_designer_open = false);
         close!(
             self.layout_designer_open,
@@ -2285,7 +2327,6 @@ impl AppState {
         close!(self.ts_publish_modal_open, self.ts_publish_modal_open = false);
         close!(self.ts_auth_modal_open, self.ts_auth_modal_open = false);
         close!(self.update_modal_open, self.update_modal_open = false);
-        close!(self.pending_preset_action.is_some(), self.pending_preset_action = None);
         close!(self.layout_picker_open, self.layout_picker_open = false);
         close!(self.midi_learn_menu.is_some(), self.midi_learn_menu = None);
         close!(self.context_menu.is_some(), self.context_menu = None);
@@ -4130,13 +4171,10 @@ impl AppState {
     fn is_webview_overlay_occluded(&self) -> bool {
         self.is_heavy_modal_open()
             || self.dropdown.is_some()
-            || self.preset_chooser_open
-            || self.theme_flyout_open
             || self.gate_settings_flyout_open
             || self.output_status_flyout_open
             || self.input_mode_flyout_open
             || self.input_levelling_flyout_open
-            || self.global_eq_open
             || self.bpm_popover_open
             || self.sg_setup_open
             || self.context_menu.is_some()
@@ -4894,31 +4932,66 @@ impl SavedRuneView {
 }
 
 /// Fast header-only WAV duration probe so picking an audio file for Tone3000 Tone2Vec
-/// auto-clamps the snippet end to the file's real length.
+/// auto-clamps the snippet end to the file's real length without reading audio payloads into RAM.
 fn probe_wav_duration_secs(path: &str) -> Option<f64> {
-    let raw = std::fs::read(path).ok()?;
+    use std::io::{Read, Seek, SeekFrom};
 
-    if raw.len() < 44 || &raw[0..4] != b"RIFF" || &raw[8..12] != b"WAVE" {
+    let mut file = std::fs::File::open(path).ok()?;
+    let file_len = file.metadata().ok()?.len();
+
+    if file_len < 44 {
         return None;
     }
 
-    let mut pos = 12usize;
+    let mut riff = [0u8; 12];
+    file.read_exact(&mut riff).ok()?;
+
+    if &riff[0..4] != b"RIFF" || &riff[8..12] != b"WAVE" {
+        return None;
+    }
+
     let mut byte_rate = 0u32;
     let mut data_size = 0u32;
+    let mut pos = 12u64;
+    let mut hdr = [0u8; 8];
 
-    while pos + 8 <= raw.len() {
-        let id = &raw[pos..pos + 4];
-        let size = u32::from_le_bytes([raw[pos + 4], raw[pos + 5], raw[pos + 6], raw[pos + 7]]);
-        pos += 8;
-        let end = pos.saturating_add(size as usize).min(raw.len());
-
-        if id == b"fmt " && end >= pos + 12 {
-            byte_rate = u32::from_le_bytes([raw[pos + 8], raw[pos + 9], raw[pos + 10], raw[pos + 11]]);
-        } else if id == b"data" {
-            data_size = size;
+    while pos.checked_add(8).is_some_and(|end| end <= file_len) {
+        if file.read_exact(&mut hdr).is_err() {
+            break;
         }
 
-        pos = end + ((size as usize) & 1);
+        let size = u64::from(u32::from_le_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]));
+        pos += 8;
+        let padded = size.saturating_add(size & 1);
+
+        if &hdr[0..4] == b"fmt " && size >= 12 {
+            let mut fmt_head = [0u8; 12];
+
+            if file.read_exact(&mut fmt_head).is_err() {
+                break;
+            }
+
+            byte_rate = u32::from_le_bytes([fmt_head[8], fmt_head[9], fmt_head[10], fmt_head[11]]);
+            let skip = padded.saturating_sub(12);
+
+            if skip > 0 && file.seek(SeekFrom::Current(skip as i64)).is_err() {
+                break;
+            }
+        } else {
+            if &hdr[0..4] == b"data" {
+                data_size = size.min(u64::from(u32::MAX)) as u32;
+            }
+
+            if padded > 0 && file.seek(SeekFrom::Current(padded as i64)).is_err() {
+                break;
+            }
+        }
+
+        pos = pos.saturating_add(padded);
+
+        if byte_rate > 0 && data_size > 0 {
+            break;
+        }
     }
 
     if byte_rate > 0 && data_size > 0 {

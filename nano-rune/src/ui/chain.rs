@@ -2,7 +2,7 @@
 
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu};
-use crate::chain_layout::{ChainItem, build_chain_layout};
+use crate::chain_layout::{ChainItem, ChainLayout, build_chain_layout};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
 use crate::layouts::{parse_preference_rules, resolve_layout_for_node};
 use crate::model::*;
@@ -94,6 +94,52 @@ fn node_visual_order(preset: &Preset) -> Vec<String> {
     let mut out = Vec::new();
     collect(&layout.items, &mut out);
     out
+}
+
+/// Precomputed per-strip data shared across every node card so building a strip stays O(N)
+/// instead of re-running DAG layout and JSON layout-preference parsing per card.
+pub(super) struct ChainStripCtx<'a> {
+    pub visual_order: std::collections::HashMap<&'a str, usize>,
+    pub pref_rules: Vec<crate::layouts::LayoutPreferenceRule>,
+}
+
+impl<'a> ChainStripCtx<'a> {
+    pub fn from_layout(s: &AppState, layout: &'a ChainLayout) -> Self {
+        fn collect<'a>(items: &'a [ChainItem], out: &mut std::collections::HashMap<&'a str, usize>) {
+            for it in items {
+                match it {
+                    ChainItem::Node { node_id } => {
+                        let idx = out.len();
+                        out.insert(node_id.as_str(), idx);
+                    }
+                    ChainItem::Parallel {
+                        split_node_id,
+                        join_node_id,
+                        branches,
+                        ..
+                    } => {
+                        let sidx = out.len();
+                        out.insert(split_node_id.as_str(), sidx);
+
+                        for b in branches {
+                            collect(&b.items, out);
+                        }
+
+                        let jidx = out.len();
+                        out.insert(join_node_id.as_str(), jidx);
+                    }
+                }
+            }
+        }
+        let mut visual_order = std::collections::HashMap::new();
+        collect(&layout.items, &mut visual_order);
+        let pref_rules =
+            parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
+        Self {
+            visual_order,
+            pref_rules,
+        }
+    }
 }
 
 pub(super) const PLAIN_CARD_H: f32 = 72.0;
@@ -761,6 +807,7 @@ pub(super) fn build_readonly_node_card(
     graph: &SignalGraph,
     node_id: &str,
     opts: &ReadOnlyChainOpts<'_>,
+    pref_rules: &[crate::layouts::LayoutPreferenceRule],
 ) -> Piece {
     let node = graph.find_node(node_id);
     let is_input = node_id == INPUT_NODE_ID || node.is_some_and(|n| n.node_type == "input");
@@ -886,11 +933,10 @@ pub(super) fn build_readonly_node_card(
 
     let equip_img = if !is_boundary {
         node.and_then(|n| {
-            let rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
             let disp = s.client.node_display_name(n);
             let resolved_thumb = resolve_layout_for_node(
                 &s.client.ext.layout_library,
-                &rules,
+                pref_rules,
                 n,
                 effect_info,
                 &disp,
@@ -1067,7 +1113,13 @@ pub(super) fn build_readonly_node_card(
 }
 
 /// Skinned signal chain node card (`NodeCard.h` + `NodeSkin` from `ThemeControls.generated.h`).
-pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool) -> Piece {
+pub(super) fn build_node_card(
+    s: &AppState,
+    theme: &Theme,
+    node_id: &str,
+    icons_mode: bool,
+    ctx: &ChainStripCtx<'_>,
+) -> Piece {
     let is_input = node_id == INPUT_NODE_ID;
     let is_output = node_id == OUTPUT_NODE_ID;
     let is_boundary = is_input || is_output;
@@ -1132,11 +1184,10 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
     // Equipment artwork thumbnail: prefer active custom layout thumbnailDataUrl over stock equipment art
     let equip_img = if !is_boundary {
         node.and_then(|n| {
-            let rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
             let disp = s.client.node_display_name(n);
             let resolved_thumb = resolve_layout_for_node(
                 &s.client.ext.layout_library,
-                &rules,
+                &ctx.pref_rules,
                 n,
                 effect_info,
                 &disp,
@@ -1160,12 +1211,7 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
 
     let is_protected =
         is_boundary || node.is_some_and(|n| is_splitter_type(&n.node_type) || is_mixer_type(&n.node_type));
-    let visual_index = s
-        .client
-        .active_preset
-        .as_ref()
-        .and_then(|p| node_visual_order(p).iter().position(|id| id == node_id))
-        .unwrap_or(0);
+    let visual_index = ctx.visual_order.get(node_id).copied().unwrap_or(0);
     let is_being_dragged = s.dragging_node_id.as_deref() == Some(node_id);
     let node_drop_key = format!("node-drop/{node_id}");
     let is_drop_hover = s.drag_hover_target.as_deref() == Some(node_drop_key.as_str());

@@ -451,6 +451,25 @@ struct RuneUiEditor::Impl
     #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
     std::unique_ptr<soundshed::Win32YouTubeWebView> ytPlayer;
 
+    std::filesystem::path webViewDataDir(const char* subfolder) const
+    {
+        if (processor != nullptr)
+        {
+            const auto userData = processor->GetUserDataPath();
+
+            if (!userData.empty())
+            {
+                return userData / "RuneWebView2" / subfolder;
+            }
+        }
+
+        const auto fallback = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                                  .getChildFile("Soundshed Guitar")
+                                  .getChildFile("RuneWebView2")
+                                  .getChildFile(subfolder);
+        return guitarfx::util::PathFromUtf8(fallback.getFullPathName().toStdString());
+    }
+
     void updateYouTubePlayer(const std::string& url, float x, float y, float w, float h, bool visible)
     {
         if (!ytPlayer)
@@ -460,11 +479,8 @@ struct RuneUiEditor::Impl
                 return;
             }
 
-            const auto dataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-                                     .getChildFile("Soundshed Guitar")
-                                     .getChildFile("RuneWebView2");
             ytPlayer = std::make_unique<soundshed::Win32YouTubeWebView>(
-                childHwnd, guitarfx::util::PathFromUtf8(dataDir.getFullPathName().toStdString()),
+                childHwnd, webViewDataDir("youtube"),
                 [](const std::string& u) {
                     if (u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0)
                     {
@@ -490,9 +506,6 @@ struct RuneUiEditor::Impl
                 return;
             }
 
-            const auto dataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-                                     .getChildFile("Soundshed Guitar")
-                                     .getChildFile("RuneWebView2");
             auto alphaTabDir = soundshed::Win32PracticeTabWebView::FindAlphaTabDir(
                 processor != nullptr ? processor->GetBundledAssetsPath() : std::filesystem::path{});
 
@@ -507,7 +520,7 @@ struct RuneUiEditor::Impl
 
             auto aliveFlag = alive;
             practiceTab = std::make_unique<soundshed::Win32PracticeTabWebView>(
-                childHwnd, guitarfx::util::PathFromUtf8(dataDir.getFullPathName().toStdString()), alphaTabDir,
+                childHwnd, webViewDataDir("practicetab"), alphaTabDir,
                 [this, aliveFlag](const std::string& msg) {
                     if (aliveFlag->load(std::memory_order_acquire) && runeInst != nullptr && api.pushMessage != nullptr)
                     {
@@ -578,280 +591,311 @@ struct RuneUiEditor::Impl
 
     static void cbSendToEngine(void* ud, const char* jsonUtf8)
     {
-        auto* self = static_cast<Impl*>(ud);
-
-        if (self == nullptr || jsonUtf8 == nullptr || self->processor == nullptr)
+        try
         {
-            return;
-        }
+            auto* self = static_cast<Impl*>(ud);
 
-        // Intercept host-only Rune YouTube WebView overlay sync messages before forwarding to the engine.
-        if (std::strstr(jsonUtf8, "\"runeYouTubePlayer\"") != nullptr)
-        {
-#if JUCE_WINDOWS && defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
-
-            if (auto parsed = nlohmann::json::parse(jsonUtf8, nullptr, false);
-                parsed.is_object() && parsed.value("type", "") == "runeYouTubePlayer")
+            if (self == nullptr || jsonUtf8 == nullptr || self->processor == nullptr)
             {
-                const std::string url = parsed.value("url", "");
-                const float x = parsed.value("x", 0.0f);
-                const float y = parsed.value("y", 0.0f);
-                const float w = parsed.value("w", 360.0f);
-                const float h = parsed.value("h", 202.0f);
-                const bool visible = parsed.value("visible", false);
-                auto aliveFlag = self->alive;
-                juce::MessageManager::callAsync([self, aliveFlag, url, x, y, w, h, visible] {
-                    if (aliveFlag->load(std::memory_order_acquire))
-                    {
-                        self->updateYouTubePlayer(url, x, y, w, h, visible);
-                    }
-                });
+                return;
             }
 
-#endif
-            // Elsewhere the UI opens the video in the browser instead of asking for the player.
-            return;
-        }
-
-        // Intercept host-only Rune alphaTab WebView overlay commands before forwarding to the engine.
-        if (std::strstr(jsonUtf8, "\"runePracticeTab\"") != nullptr)
-        {
-            if (auto parsed = nlohmann::json::parse(jsonUtf8, nullptr, false);
-                parsed.is_object() && parsed.value("type", "") == "runePracticeTab")
+            // Intercept host-only Rune YouTube WebView overlay sync messages before forwarding to the engine.
+            if (std::strstr(jsonUtf8, "\"runeYouTubePlayer\"") != nullptr)
             {
-                auto aliveFlag = self->alive;
 #if JUCE_WINDOWS && defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
-                juce::MessageManager::callAsync([self, aliveFlag, cmd = std::move(parsed)] {
-                    if (aliveFlag->load(std::memory_order_acquire))
-                    {
-                        self->handlePracticeTab(cmd);
-                    }
-                });
-#else
 
-                if (parsed.value("action", "") == "load")
+                if (auto parsed = nlohmann::json::parse(jsonUtf8, nullptr, false);
+                    parsed.is_object() && parsed.value("type", "") == "runeYouTubePlayer")
                 {
-                    juce::MessageManager::callAsync([self, aliveFlag] {
-                        if (aliveFlag->load(std::memory_order_acquire) && self->runeInst != nullptr &&
-                            self->api.pushMessage != nullptr)
+                    const std::string url = parsed.value("url", "");
+                    const float x = parsed.value("x", 0.0f);
+                    const float y = parsed.value("y", 0.0f);
+                    const float w = parsed.value("w", 360.0f);
+                    const float h = parsed.value("h", 202.0f);
+                    const bool visible = parsed.value("visible", false);
+                    auto aliveFlag = self->alive;
+                    juce::MessageManager::callAsync([self, aliveFlag, url, x, y, w, h, visible] {
+                        if (aliveFlag->load(std::memory_order_acquire))
                         {
-                            self->api.pushMessage(self->runeInst,
-                                                  R"({"type":"runePracticeTabEvent","event":"unavailable"})");
-                            cbWakeHost(self);
+                            self->updateYouTubePlayer(url, x, y, w, h, visible);
                         }
                     });
                 }
 
 #endif
+                // Elsewhere the UI opens the video in the browser instead of asking for the player.
+                return;
             }
 
-            return;
-        }
-
-        if (self->bufferingStartupToEngine)
-        {
-            self->startupToEngineMessages.emplace_back(jsonUtf8);
-            return;
-        }
-
-        juce::String msg = juce::String::fromUTF8(jsonUtf8);
-        juce::MessageManager::callAsync(
-            [proc = juce::WeakReference<PluginProcessorAdapter>(self->processor), msg = std::move(msg)] {
-                if (auto* p = proc.get())
+            // Intercept host-only Rune alphaTab WebView overlay commands before forwarding to the engine.
+            if (std::strstr(jsonUtf8, "\"runePracticeTab\"") != nullptr)
+            {
+                if (auto parsed = nlohmann::json::parse(jsonUtf8, nullptr, false);
+                    parsed.is_object() && parsed.value("type", "") == "runePracticeTab")
                 {
-                    p->handleWebMessage(msg);
+                    auto aliveFlag = self->alive;
+#if JUCE_WINDOWS && defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
+                    juce::MessageManager::callAsync([self, aliveFlag, cmd = std::move(parsed)] {
+                        if (aliveFlag->load(std::memory_order_acquire))
+                        {
+                            self->handlePracticeTab(cmd);
+                        }
+                    });
+#else
+
+                    if (parsed.value("action", "") == "load")
+                    {
+                        juce::MessageManager::callAsync([self, aliveFlag] {
+                            if (aliveFlag->load(std::memory_order_acquire) && self->runeInst != nullptr &&
+                                self->api.pushMessage != nullptr)
+                            {
+                                self->api.pushMessage(self->runeInst,
+                                                      R"({"type":"runePracticeTabEvent","event":"unavailable"})");
+                                cbWakeHost(self);
+                            }
+                        });
+                    }
+
+#endif
                 }
-            });
+
+                return;
+            }
+
+            if (self->bufferingStartupToEngine)
+            {
+                self->startupToEngineMessages.emplace_back(jsonUtf8);
+                return;
+            }
+
+            juce::String msg = juce::String::fromUTF8(jsonUtf8);
+            juce::MessageManager::callAsync(
+                [proc = juce::WeakReference<PluginProcessorAdapter>(self->processor), msg = std::move(msg)] {
+                    if (auto* p = proc.get())
+                    {
+                        p->handleWebMessage(msg);
+                    }
+                });
+        }
+        catch (...)
+        {
+        }
     }
 
     static void cbHttpRequest(void* ud, const char* requestId, const char* method, const char* url,
                               const char* headersJson, const uint8_t* body, int32_t bodyLen, int32_t asBinary)
     {
-        auto* self = static_cast<Impl*>(ud);
-
-        if (self == nullptr || !self->httpWorkers || requestId == nullptr || url == nullptr)
+        try
         {
-            return;
-        }
+            auto* self = static_cast<Impl*>(ud);
 
-        guitarfx::net::HttpRequest req;
-        req.method = method != nullptr ? method : "GET";
-        req.url = url;
-
-        if (headersJson != nullptr && *headersJson != '\0')
-        {
-            if (auto parsed = nlohmann::json::parse(headersJson, nullptr, false); parsed.is_object())
-            {
-                for (const auto& [k, v] : parsed.items())
-                {
-                    if (v.is_string())
-                    {
-                        req.headers.emplace_back(k, v.get<std::string>());
-                    }
-                }
-            }
-        }
-
-        if (body != nullptr && bodyLen > 0)
-        {
-            req.body.assign(reinterpret_cast<const char*>(body), static_cast<size_t>(bodyLen));
-        }
-
-        if (req.method == "PUT")
-        {
-            req.timeoutMs = 60000;
-        }
-
-        const std::string rid = requestId;
-        const bool binary = asBinary != 0;
-        auto alive = self->alive;
-        auto* implPtr = self;
-
-        self->httpWorkers->Run([implPtr, alive, req = std::move(req), rid, binary] {
-            if (!alive->load(std::memory_order_acquire))
+            if (self == nullptr || !self->httpWorkers || requestId == nullptr || url == nullptr)
             {
                 return;
             }
 
-            const auto res = implPtr->httpWorkers->Perform(req);
+            guitarfx::net::HttpRequest req;
+            req.method = method != nullptr ? method : "GET";
+            req.url = url;
 
-            if (!alive->load(std::memory_order_acquire))
+            if (headersJson != nullptr && *headersJson != '\0')
             {
-                return;
-            }
-
-            nlohmann::json msg = {
-                {"type", "runeHttpResponse"},
-                {"requestId", rid},
-                {"status", res.status},
-                {"contentType", res.Header("content-type")},
-                {"sessionId", isToneSharingSessionRequest(rid) ? res.Header("x-session-id") : std::string{}},
-                {"contentDisposition", res.Header("content-disposition")},
-                {"error", res.error},
-                {"cancelled", res.cancelled},
-            };
-
-            if (binary)
-            {
-                std::vector<uint8_t> bytes(res.body.begin(), res.body.end());
-                msg["bodyBase64"] = guitarfx::util::EncodeBase64(bytes);
-            }
-            else
-            {
-                msg["bodyText"] = res.body;
-            }
-
-            std::string dumped = msg.dump();
-            juce::MessageManager::callAsync([implPtr, alive, dumped = std::move(dumped)] {
-                if (alive->load(std::memory_order_acquire) && implPtr->runeInst != nullptr)
+                if (auto parsed = nlohmann::json::parse(headersJson, nullptr, false); parsed.is_object())
                 {
-                    implPtr->api.pushMessage(implPtr->runeInst, dumped.c_str());
-
-                    if (implPtr->owner != nullptr)
+                    for (const auto& [k, v] : parsed.items())
                     {
-                        implPtr->owner->requestFrame();
+                        if (v.is_string())
+                        {
+                            req.headers.emplace_back(k, v.get<std::string>());
+                        }
                     }
                 }
+            }
+
+            if (body != nullptr && bodyLen > 0)
+            {
+                req.body.assign(reinterpret_cast<const char*>(body), static_cast<size_t>(bodyLen));
+            }
+
+            if (req.method == "PUT")
+            {
+                req.timeoutMs = 60000;
+            }
+
+            const std::string rid = requestId;
+            const bool binary = asBinary != 0;
+            auto alive = self->alive;
+            auto* implPtr = self;
+
+            self->httpWorkers->Run([implPtr, alive, req = std::move(req), rid, binary] {
+                if (!alive->load(std::memory_order_acquire))
+                {
+                    return;
+                }
+
+                const auto res = implPtr->httpWorkers->Perform(req);
+
+                if (!alive->load(std::memory_order_acquire))
+                {
+                    return;
+                }
+
+                nlohmann::json msg = {
+                    {"type", "runeHttpResponse"},
+                    {"requestId", rid},
+                    {"status", res.status},
+                    {"contentType", res.Header("content-type")},
+                    {"sessionId", isToneSharingSessionRequest(rid) ? res.Header("x-session-id") : std::string{}},
+                    {"contentDisposition", res.Header("content-disposition")},
+                    {"error", res.error},
+                    {"cancelled", res.cancelled},
+                };
+
+                if (binary)
+                {
+                    std::vector<uint8_t> bytes(res.body.begin(), res.body.end());
+                    msg["bodyBase64"] = guitarfx::util::EncodeBase64(bytes);
+                }
+                else
+                {
+                    msg["bodyText"] = res.body;
+                }
+
+                std::string dumped = msg.dump();
+                juce::MessageManager::callAsync([implPtr, alive, dumped = std::move(dumped)] {
+                    if (alive->load(std::memory_order_acquire) && implPtr->runeInst != nullptr)
+                    {
+                        implPtr->api.pushMessage(implPtr->runeInst, dumped.c_str());
+
+                        if (implPtr->owner != nullptr)
+                        {
+                            implPtr->owner->requestFrame();
+                        }
+                    }
+                });
             });
-        });
+        }
+        catch (...)
+        {
+        }
     }
 
     static void cbOpenUrl(void* /*ud*/, const char* urlUtf8)
     {
-        if (urlUtf8 == nullptr)
+        try
         {
-            return;
+            if (urlUtf8 == nullptr)
+            {
+                return;
+            }
+
+            const auto url = juce::String::fromUTF8(urlUtf8);
+
+            if (url.startsWith("https://") || url.startsWith("http://"))
+            {
+                juce::MessageManager::callAsync([url] { juce::URL(url).launchInDefaultBrowser(); });
+            }
         }
-
-        const auto url = juce::String::fromUTF8(urlUtf8);
-
-        if (url.startsWith("https://") || url.startsWith("http://"))
+        catch (...)
         {
-            juce::MessageManager::callAsync([url] { juce::URL(url).launchInDefaultBrowser(); });
         }
     }
 
     static int32_t cbResolveLayoutImage(void* ud, const char* imageId, char* outBuf, int32_t outCap)
     {
-        auto* self = static_cast<Impl*>(ud);
-
-        if (self == nullptr || self->processor == nullptr || imageId == nullptr || outBuf == nullptr || outCap <= 1)
+        try
         {
-            return 0;
-        }
+            auto* self = static_cast<Impl*>(ud);
 
-        std::optional<std::filesystem::path> resolved;
-        const std::string idStr(imageId);
-
-        if (idStr.rfind("ui-backgrounds/", 0) == 0)
-        {
-            const std::string fileName = idStr.substr(std::strlen("ui-backgrounds/"));
-
-            if (!fileName.empty() && fileName.find('/') == std::string::npos &&
-                fileName.find('\\') == std::string::npos && fileName.find("..") == std::string::npos)
+            if (self == nullptr || self->processor == nullptr || imageId == nullptr || outBuf == nullptr || outCap <= 1)
             {
-                const auto p = guitarfx::FileSystem{}.ResolveDataV1Directory() / "ui-backgrounds" / fileName;
-                std::error_code ec;
+                return 0;
+            }
 
-                if (std::filesystem::is_regular_file(p, ec))
+            std::optional<std::filesystem::path> resolved;
+            const std::string idStr(imageId);
+
+            if (idStr.rfind("ui-backgrounds/", 0) == 0)
+            {
+                const std::string fileName = idStr.substr(std::strlen("ui-backgrounds/"));
+
+                if (!fileName.empty() && fileName.find('/') == std::string::npos &&
+                    fileName.find('\\') == std::string::npos && fileName.find("..") == std::string::npos)
                 {
-                    resolved = p;
+                    const auto p = guitarfx::FileSystem{}.ResolveDataV1Directory() / "ui-backgrounds" / fileName;
+                    std::error_code ec;
+
+                    if (std::filesystem::is_regular_file(p, ec))
+                    {
+                        resolved = p;
+                    }
                 }
             }
-        }
-        else
-        {
-            resolved = self->processor->getController().ResolveLayoutImageFile(imageId);
-        }
+            else
+            {
+                resolved = self->processor->getController().ResolveLayoutImageFile(imageId);
+            }
 
-        if (!resolved)
+            if (!resolved)
+            {
+                return 0;
+            }
+
+            const auto utf8 = guitarfx::util::PathToUtf8(*resolved);
+            const auto copyLen = std::min<size_t>(utf8.size(), static_cast<size_t>(outCap - 1));
+            std::memcpy(outBuf, utf8.data(), copyLen);
+            outBuf[copyLen] = '\0';
+            return static_cast<int32_t>(utf8.size());
+        }
+        catch (...)
         {
             return 0;
         }
-
-        const auto utf8 = guitarfx::util::PathToUtf8(*resolved);
-        const auto n = static_cast<int32_t>(std::min<size_t>(utf8.size(), static_cast<size_t>(outCap - 1)));
-        std::memcpy(outBuf, utf8.data(), static_cast<size_t>(n));
-        outBuf[n] = '\0';
-        return n;
     }
 
     static void cbWakeHost(void* ud)
     {
-        auto* self = static_cast<Impl*>(ud);
-
-        if (self == nullptr || !self->alive->load(std::memory_order_acquire))
+        try
         {
-            return;
-        }
+            auto* self = static_cast<Impl*>(ud);
 
-        self->frameDue.store(true, std::memory_order_release);
-
-        if (self->wakePending.exchange(true, std::memory_order_acq_rel))
-        {
-            return;
-        }
-
-        auto alive = self->alive;
-        const bool posted = juce::MessageManager::callAsync([self, alive] {
-            if (!alive->load(std::memory_order_acquire))
+            if (self == nullptr || !self->alive->load(std::memory_order_acquire))
             {
                 return;
             }
 
-            self->wakePending.store(false, std::memory_order_release);
+            self->frameDue.store(true, std::memory_order_release);
 
-            // A click or key may have drawn it since.
-            if (self->owner != nullptr && self->frameDue.load(std::memory_order_acquire))
+            if (self->wakePending.exchange(true, std::memory_order_acq_rel))
             {
-                self->owner->requestFrame();
+                return;
             }
-        });
 
-        if (!posted)
+            auto alive = self->alive;
+            const bool posted = juce::MessageManager::callAsync([self, alive] {
+                if (!alive->load(std::memory_order_acquire))
+                {
+                    return;
+                }
+
+                self->wakePending.store(false, std::memory_order_release);
+
+                // A click or key may have drawn it since.
+                if (self->owner != nullptr && self->frameDue.load(std::memory_order_acquire))
+                {
+                    self->owner->requestFrame();
+                }
+            });
+
+            if (!posted)
+            {
+                // The next refresh draws it instead.
+                self->wakePending.store(false, std::memory_order_release);
+            }
+        }
+        catch (...)
         {
-            // The next refresh draws it instead.
-            self->wakePending.store(false, std::memory_order_release);
         }
     }
 

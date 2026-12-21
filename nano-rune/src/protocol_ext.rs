@@ -221,6 +221,7 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
                             id: format!("root-{idx}"),
                             label: lbl,
                             path: p.to_string(),
+                            exists: std::path::Path::new(p).exists(),
                         });
                         paths.push(p.to_string());
                     }
@@ -248,6 +249,7 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
                             id,
                             label: lbl,
                             path: p.to_string(),
+                            exists: std::path::Path::new(p).exists(),
                         });
                         paths.push(p.to_string());
                     }
@@ -3788,6 +3790,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                             },
                             label: lbl,
                             path: path.to_string(),
+                            exists: std::path::Path::new(path).exists(),
                         });
                         state.ext.local_index.last_query_sig.clear();
                         state.set_toast(tr_args("app.addedFolder", &[("path", &path)]));
@@ -9278,34 +9281,66 @@ pub fn read_namz_archive(bytes: &[u8]) -> Option<(Value, std::collections::HashM
         let lfh_offset =
             u32::from_le_bytes([bytes[pos + 42], bytes[pos + 43], bytes[pos + 44], bytes[pos + 45]]) as usize;
 
-        if pos + 46 + name_len > bytes.len() {
+        if pos
+            .checked_add(46)
+            .and_then(|v| v.checked_add(name_len))
+            .is_none_or(|end| end > bytes.len())
+        {
             break;
         }
 
         let name = String::from_utf8_lossy(&bytes[pos + 46..pos + 46 + name_len]).into_owned();
-        pos += 46 + name_len + extra_len + comment_len;
+        let Some(next_pos) = pos
+            .checked_add(46)
+            .and_then(|v| v.checked_add(name_len))
+            .and_then(|v| v.checked_add(extra_len))
+            .and_then(|v| v.checked_add(comment_len))
+        else {
+            break;
+        };
+        pos = next_pos;
 
-        if name.ends_with('/') || lfh_offset + 30 > bytes.len() || &bytes[lfh_offset..lfh_offset + 4] != b"PK\x03\x04" {
+        let Some(lfh_hdr_end) = lfh_offset.checked_add(30) else {
+            continue;
+        };
+
+        if name.ends_with('/') || lfh_hdr_end > bytes.len() || &bytes[lfh_offset..lfh_offset + 4] != b"PK\x03\x04" {
             continue;
         }
 
         let lfh_name_len = u16::from_le_bytes([bytes[lfh_offset + 26], bytes[lfh_offset + 27]]) as usize;
         let lfh_extra_len = u16::from_le_bytes([bytes[lfh_offset + 28], bytes[lfh_offset + 29]]) as usize;
-        let data_start = lfh_offset + 30 + lfh_name_len + lfh_extra_len;
+        let Some(data_start) = lfh_hdr_end
+            .checked_add(lfh_name_len)
+            .and_then(|v| v.checked_add(lfh_extra_len))
+        else {
+            continue;
+        };
+        let Some(data_end) = data_start.checked_add(comp_size) else {
+            continue;
+        };
 
-        if data_start + comp_size > bytes.len() {
+        if data_end > bytes.len() {
             continue;
         }
 
-        let raw = &bytes[data_start..data_start + comp_size];
+        const MAX_NAMZ_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+        let raw = &bytes[data_start..data_end];
 
         let decoded = match method {
-            0 => raw.to_vec(),
+            0 => {
+                if raw.len() as u64 > MAX_NAMZ_ENTRY_BYTES {
+                    continue;
+                }
+
+                raw.to_vec()
+            }
             8 => {
-                let mut dec = flate2::read::DeflateDecoder::new(raw);
+                let dec = flate2::read::DeflateDecoder::new(raw);
+                let mut limited = dec.take(MAX_NAMZ_ENTRY_BYTES + 1);
                 let mut out = Vec::new();
 
-                if dec.read_to_end(&mut out).is_err() {
+                if limited.read_to_end(&mut out).is_err() || (out.len() as u64) > MAX_NAMZ_ENTRY_BYTES {
                     continue;
                 }
 

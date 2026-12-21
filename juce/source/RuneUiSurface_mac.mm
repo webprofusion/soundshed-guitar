@@ -21,6 +21,10 @@ Class surfaceViewClass()
         NSString* name = [@"SoundshedRuneSurface_"
             stringByAppendingString:[NSUUID.UUID.UUIDString stringByReplacingOccurrencesOfString:@"-" withString:@""]];
         const Class made = objc_allocateClassPair([NSView class], name.UTF8String, 0);
+        if (made == Nil)
+        {
+            return [NSView class];
+        }
         const SEL hitTest = @selector(hitTest:);
         class_addMethod(made, hitTest, imp_implementationWithBlock(^NSView*(id, NSPoint) { return nil; }),
                         method_getTypeEncoding(class_getInstanceMethod([NSView class], hitTest)));

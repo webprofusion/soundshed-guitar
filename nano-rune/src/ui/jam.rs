@@ -1795,9 +1795,11 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         .scroll_x()
         .scroll_x_wheel(true)
         .scroll_edge_fade(16.0)
-        .on_layout(|s: &mut AppState, r| {
+        .on_layout_tx(|s: &mut AppState, r, tx| {
             if (s.dynamic_widths.get("sg_neck").copied().unwrap_or(0.0) - r[2]).abs() > 1.0 {
                 s.dynamic_widths.insert("sg_neck".to_string(), r[2]);
+            } else {
+                tx.live_only();
             }
         })
         .child(fretboard);
@@ -4340,11 +4342,13 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     .child(canvas(wsh).w_full().h(stem_wave_h));
 
                 if idx == 0 {
-                    wave_box = wave_box.on_layout(|s: &mut AppState, r| {
+                    wave_box = wave_box.on_layout_tx(|s: &mut AppState, r, tx| {
                         let mw = r[2].max(200.0);
 
                         if (s.dynamic_widths.get("pt_stem_wave").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                             s.dynamic_widths.insert("pt_stem_wave".to_string(), mw);
+                        } else {
+                            tx.live_only();
                         }
                     });
                 }
@@ -4845,11 +4849,13 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 .h(6.0)
                                 .radius(3.0)
                                 .fill(theme.input())
-                                .on_layout(|s: &mut AppState, r| {
+                                .on_layout_tx(|s: &mut AppState, r, tx| {
                                     let mw = r[2].max(80.0);
 
                                     if (s.dynamic_widths.get("pt_stems_bar").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                                         s.dynamic_widths.insert("pt_stems_bar".to_string(), mw);
+                                    } else {
+                                        tx.live_only();
                                     }
                                 })
                                 .child(
@@ -5111,11 +5117,13 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         .border(1.0, theme.border())
                         .cursor(if dur > 0.01 { Cursor::Pointer } else { Cursor::Default })
                         .help(tr("jam.clickToSeekDragAcross"))
-                        .on_layout(|s: &mut AppState, r| {
+                        .on_layout_tx(|s: &mut AppState, r, tx| {
                             let mw = r[2].max(320.0);
 
                             if (s.dynamic_widths.get("pt_wave").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                                 s.dynamic_widths.insert("pt_wave".to_string(), mw);
+                            } else {
+                                tx.live_only();
                             }
                         })
                         .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| {

@@ -14,6 +14,9 @@ pub struct ProtocolClient {
     pub roster_keys: Vec<(String, String)>, // (owner::nodeId, nodeId)
     /// The Scale Guide view last asked for.
     pub(crate) scale_guide_asked: std::cell::RefCell<Value>,
+    /// Memoized `resolve_layout_image(image_id) -> Option<path>` so custom layouts do not cross
+    /// the C ABI on every frame. Cleared when `layoutLibraryLoaded` or `layoutImagesLoaded` arrives.
+    layout_image_cache: std::cell::RefCell<std::collections::HashMap<String, Option<String>>>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -36,11 +39,28 @@ impl ProtocolClient {
             roster_seq: -1,
             roster_keys: Vec::new(),
             scale_guide_asked: Default::default(),
+            layout_image_cache: Default::default(),
         }
     }
 
     pub fn resolve_layout_image(&self, image_id: &str) -> Option<String> {
-        self.bridge.as_ref()?.resolve_layout_image(image_id)
+        if image_id.is_empty() {
+            return None;
+        }
+
+        if let Some(cached) = self.layout_image_cache.borrow().get(image_id) {
+            return cached.clone();
+        }
+
+        let resolved = self.bridge.as_ref()?.resolve_layout_image(image_id);
+        self.layout_image_cache
+            .borrow_mut()
+            .insert(image_id.to_string(), resolved.clone());
+        resolved
+    }
+
+    pub fn clear_layout_image_cache(&self) {
+        self.layout_image_cache.borrow_mut().clear();
     }
 
     pub fn send(&self, msg_type: &str, mut payload: Value) {
@@ -377,35 +397,50 @@ impl ProtocolClient {
                 if seq == self.roster_seq {
                     if let Some(frame) = m.get("d").and_then(|v| v.as_array()) {
                         if frame.len() == self.roster_keys.len() * 5 {
-                            state.telemetry.nodes.clear();
-
                             for (idx, (key, node_id)) in self.roster_keys.iter().enumerate() {
                                 let r = parse_level_tuple(frame, idx * 5, true);
 
                                 if r.clipped {
-                                    *state.ext.dsp_perf.clip_counts.entry(key.clone()).or_insert(0) += 1;
+                                    if let Some(cnt) = state.ext.dsp_perf.clip_counts.get_mut(key) {
+                                        *cnt += 1;
+                                    } else {
+                                        state.ext.dsp_perf.clip_counts.insert(key.clone(), 1);
+                                    }
                                 }
 
-                                let next_pk = match state.ext.dsp_perf.node_peak_10s.get(key).copied() {
-                                    Some((prev, started)) if now.duration_since(started).as_secs_f64() < 10.0 => {
-                                        if r.peak_db > prev {
-                                            (r.peak_db, now)
-                                        } else {
-                                            (prev, started)
+                                if let Some(entry) = state.ext.dsp_perf.node_peak_10s.get_mut(key) {
+                                    if now.duration_since(entry.1).as_secs_f64() < 10.0 {
+                                        if r.peak_db > entry.0 {
+                                            *entry = (r.peak_db, now);
                                         }
+                                    } else {
+                                        *entry = (r.peak_db, now);
                                     }
-                                    _ => (r.peak_db, now),
-                                };
+                                } else {
+                                    state.ext.dsp_perf.node_peak_10s.insert(key.clone(), (r.peak_db, now));
+                                }
 
-                                state.ext.dsp_perf.node_peak_10s.insert(key.clone(), next_pk);
-                                state.telemetry.nodes.insert(key.clone(), r);
-                                state.telemetry.nodes.insert(node_id.clone(), r);
+                                if let Some(slot) = state.telemetry.nodes.get_mut(key) {
+                                    *slot = r;
+                                } else {
+                                    state.telemetry.nodes.insert(key.clone(), r);
+                                }
+
+                                if let Some(slot) = state.telemetry.nodes.get_mut(node_id) {
+                                    *slot = r;
+                                } else {
+                                    state.telemetry.nodes.insert(node_id.clone(), r);
+                                }
                             }
                         }
                     }
                 }
 
                 true
+            }
+            "layoutLibraryLoaded" | "layoutImagesLoaded" => {
+                self.clear_layout_image_cache();
+                protocol_ext::apply_extended_message(msg_type, m, state)
             }
             "dspPerformance" => protocol_ext::apply_extended_message(msg_type, m, state),
             "effectResponse" => {
@@ -467,6 +502,7 @@ impl ProtocolClient {
             "spectrum" | "nodeSpectrum" => {
                 if let Some(bins) = m.get("d").or_else(|| m.get("bins")).and_then(|v| v.as_array()) {
                     state.spectrum_bins = bins.iter().filter_map(|x| x.as_f64()).collect();
+                    state.spectrum_updated_at = Some(std::time::Instant::now());
 
                     if let Some(freqs) = m.get("f").and_then(|v| v.as_array()) {
                         state.spectrum_freqs = freqs.iter().filter_map(|x| x.as_f64()).collect();
