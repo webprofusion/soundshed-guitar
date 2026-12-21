@@ -468,6 +468,12 @@ pub struct AppState {
     pub tones_tab: usize,               // 0=Community, 1=Your Presets, 2=TONE3000, 3=Library
     pub tones_community_section: usize, // 0=Presets, 1=Packs, 2=Installed, 3=My Content
     pub tones_community_search: TextEdit,
+    pub tones_community_search_executed: String,
+    pub tones_community_search_last_seen: String,
+    pub tones_community_search_changed_at: Option<Instant>,
+    /// One-shot focus target applied on next layout so inline renames and prompt dialogs
+    /// immediately accept typing and Enter without requiring a click first.
+    pub pending_focus_key: Option<String>,
     pub tones_community_list_view: bool,
     pub tones_local_folder: String,
     pub tones_local_search: TextEdit,
@@ -1018,6 +1024,10 @@ impl AppState {
             tones_tab: 1, // Default to Your Presets (always populated locally)
             tones_community_section: 0,
             tones_community_search: TextEdit::new(""),
+            tones_community_search_executed: String::new(),
+            tones_community_search_last_seen: String::new(),
+            tones_community_search_changed_at: None,
+            pending_focus_key: None,
             tones_community_list_view: false,
             tones_local_folder: String::new(),
             tones_local_search: TextEdit::new(""),
@@ -1741,6 +1751,7 @@ impl AppState {
             alert_only: false,
             prompt: Some((placeholder.into(), TextEdit::new(initial))),
         });
+        self.pending_focus_key = Some("confirm/prompt-input".to_string());
     }
 
     /// "Remove unused…": confirms, then asks the engine to remove the models and IRs the app
@@ -3650,6 +3661,32 @@ impl AppState {
             if let Some(act) = self.after_save_action.take() {
                 self.execute_preset_action(act);
                 should_repaint = true;
+            }
+        }
+
+        // Debounced live Community search (300 ms after typing stops, matching WebView).
+        if self.page == Page::Tones
+            && self.tones_tab == 0
+            && self.tones_community_section == 0
+            && self.client.ext.community_deep_link_filter.is_empty()
+        {
+            if self.tones_community_search.text != self.tones_community_search_last_seen {
+                self.tones_community_search_last_seen = self.tones_community_search.text.clone();
+                self.tones_community_search_changed_at = Some(Instant::now());
+            }
+
+            if let Some(ts) = self.tones_community_search_changed_at {
+                if ts.elapsed() >= std::time::Duration::from_millis(300) {
+                    self.tones_community_search_changed_at = None;
+                    let q = self.tones_community_search.text.clone();
+
+                    if q.trim() != self.tones_community_search_executed.trim() {
+                        self.tones_community_search_executed = q.clone();
+                        self.client.ext.community_page = 1;
+                        self.proto.fetch_community(&mut self.client, "items", &q);
+                        should_repaint = true;
+                    }
+                }
             }
         }
 

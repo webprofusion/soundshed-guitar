@@ -3781,6 +3781,62 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                     let et_del = et.clone();
                     let nm = entry.layout.name.clone();
                     let is_fac = entry.is_factory;
+                    let is_def =
+                        entry.is_default || s.client.ext.layout_library.defaults.get(lk).is_some_and(|d| d == &lid);
+                    let effect_label = if let Some(blend_id) = lk.strip_prefix("blend:") {
+                        s.client
+                            .ext
+                            .blends
+                            .iter()
+                            .find(|b| b.id == blend_id)
+                            .map(|b| b.name.as_str())
+                            .unwrap_or(blend_id)
+                            .to_string()
+                    } else if !bid.is_empty() {
+                        s.client
+                            .ext
+                            .blends
+                            .iter()
+                            .find(|b| b.id == bid)
+                            .map(|b| b.name.as_str())
+                            .unwrap_or(bid.as_str())
+                            .to_string()
+                    } else {
+                        s.client
+                            .find_effect_type(lk)
+                            .or_else(|| s.client.find_effect_type(&et))
+                            .map(|e| e.name.clone())
+                            .unwrap_or_else(|| lk.clone())
+                    };
+                    let ctrl_cnt = entry.layout.controls.len();
+                    let thumb_px = entry
+                        .layout
+                        .backgrounds
+                        .iter()
+                        .find(|b| b.bg_type == "image" && !b.value.is_empty())
+                        .and_then(|b| s.proto.resolve_layout_image(&b.value))
+                        .and_then(|abs| s.assets.image_abs_sized(&abs, 96.0));
+                    let thumb = if let Some(px) = thumb_px {
+                        el().size(44.0, 28.0)
+                            .min_w(44.0)
+                            .radius(4.0)
+                            .clip_rounded(4.0)
+                            .border(1.0, theme.border())
+                            .pixels_fit(&px, rune::SurfaceFit::Fill)
+                    } else {
+                        el().size(44.0, 28.0)
+                            .min_w(44.0)
+                            .radius(4.0)
+                            .center()
+                            .fill(theme.elevated())
+                            .border(1.0, theme.border())
+                            .child(crate::ui::widgets::icon_el(
+                                &s.assets,
+                                "ui-effect",
+                                14.0,
+                                theme.text_muted(),
+                            ))
+                    };
                     let usage_badge = s.client.ext.collection_usage.get(&format!("layout:{lid}"));
                     let in_use = usage_badge.is_some_and(|(u, _, _)| *u);
                     let in_use_cnt = usage_badge.map(|(_, c, _)| *c).unwrap_or(0);
@@ -3795,20 +3851,37 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                             .radius(8.0)
                             .fill(theme.surface())
                             .border(1.0, theme.border())
+                            .child(thumb)
                             .child(
                                 col()
                                     .grow(1.0)
                                     .min_w(0.0)
                                     .child(
-                                        text(nm.as_str())
-                                            .font(theme.ui_font(12.0, 600.0))
-                                            .color(theme.text())
-                                            .truncate(),
+                                        row()
+                                            .center_y()
+                                            .gap(6.0)
+                                            .child(
+                                                text(nm.as_str())
+                                                    .font(theme.ui_font(12.0, 600.0))
+                                                    .color(theme.text())
+                                                    .truncate(),
+                                            )
+                                            .child(if is_def {
+                                                el().px(5.0).py(1.0).radius(3.0).fill(theme.accent_tint()).child(
+                                                    text(tr("common.default"))
+                                                        .font(theme.ui_font(8.5, 700.0))
+                                                        .color(theme.accent()),
+                                                )
+                                            } else {
+                                                el()
+                                            }),
                                     )
                                     .child(
                                         text(format!(
-                                            "{} · {:.0}×{:.0} · {}",
-                                            lk,
+                                            "{} · {} {} · {:.0}×{:.0} · {}",
+                                            effect_label,
+                                            ctrl_cnt,
+                                            tr("common.controls").to_lowercase(),
                                             entry.layout.width,
                                             entry.layout.height,
                                             if is_fac {

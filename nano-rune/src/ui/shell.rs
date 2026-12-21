@@ -379,46 +379,55 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         } else {
             tr_args("app.pressAKeyToMap", &[("label", &label)])
         };
-        let pill_w = s.fit_w(340.0);
+        let bottom_offset = if s.looper_strip_shown() {
+            if s.looper_layers_open { 240.0 } else { 118.0 }
+        } else {
+            72.0
+        } + safe_bottom
+            + if s.client.toast.is_some() { 48.0 } else { 0.0 };
+        let max_pill_w = (s.viewport[0] - safe_left - safe_right - 32.0).clamp(240.0, 560.0);
+        let hud_pill = row()
+            .key("learn-hud")
+            .max_w(max_pill_w)
+            .px(14.0)
+            .py(8.0)
+            .gap(10.0)
+            .center_y()
+            .radius(20.0)
+            .fill(theme.modal_bg_raised())
+            .border(1.5, theme.accent())
+            .shadow(6.0, 18.0, argb(0x77000000))
+            .child(el().size(8.0, 8.0).min_w(8.0).radius(4.0).fill(theme.accent()))
+            .child(
+                text(banner_msg)
+                    .font(theme.ui_font(11.5, 600.0))
+                    .color(theme.modal_text())
+                    .wrap(),
+            )
+            .child(skinned_button(
+                "learn-hud/cancel",
+                &theme,
+                &s.assets,
+                ButtonLook::Edged,
+                None,
+                Some(tr("common.cancel")),
+                None,
+                22.0,
+                10.0,
+                false,
+                |s| {
+                    s.proto.send("cancelMidiLearn", json!({}));
+                    s.proto.send("armKeyLearn", json!({ "slotId": "" }));
+                    s.client.ext.automation.midi_learn_slot_id.clear();
+                    s.client.ext.automation.key_learn_slot_id.clear();
+                },
+            ));
         root = root.child(
             row()
-                .key("learn-hud")
-                .absolute(((s.viewport[0] - pill_w) * 0.5).max(12.0), 46.0)
-                .w(pill_w)
-                .px(14.0)
-                .py(8.0)
-                .gap(10.0)
-                .center_y()
-                .radius(20.0)
-                .fill(theme.modal_bg_raised())
-                .border(1.5, theme.accent())
-                .shadow(6.0, 18.0, argb(0x77000000))
-                .child(el().size(8.0, 8.0).radius(4.0).fill(theme.accent()))
-                .child(
-                    text(banner_msg)
-                        .font(theme.ui_font(11.5, 600.0))
-                        .color(theme.modal_text())
-                        .truncate()
-                        .grow(1.0),
-                )
-                .child(skinned_button(
-                    "learn-hud/cancel",
-                    &theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("common.cancel")),
-                    None,
-                    22.0,
-                    10.0,
-                    false,
-                    |s| {
-                        s.proto.send("cancelMidiLearn", json!({}));
-                        s.proto.send("armKeyLearn", json!({ "slotId": "" }));
-                        s.client.ext.automation.midi_learn_slot_id.clear();
-                        s.client.ext.automation.key_learn_slot_id.clear();
-                    },
-                )),
+                .absolute(safe_left, (s.viewport[1] - bottom_offset - 40.0).max(12.0))
+                .w((s.viewport[0] - safe_left - safe_right).max(0.0))
+                .justify_center()
+                .child(hud_pill),
         );
     }
 
@@ -1235,11 +1244,21 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, theme.accent())
                 .child(
                     rune::text_input(edit, theme.ui_font(12.5, 400.0))
+                        .key("confirm/prompt-input")
                         .single_line()
                         .placeholder(ph.as_str(), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .w_full()
                         .autofocus()
+                        .select_all_on_focus(true)
+                        .on_layout_tx(|s: &mut AppState, _r, tx: &mut rune::Tx| {
+                            if s.pending_focus_key.as_deref() == Some("confirm/prompt-input") {
+                                s.pending_focus_key = None;
+                                tx.focus("confirm/prompt-input", true);
+                            } else {
+                                tx.live_only();
+                            }
+                        })
                         .on_edit(|s: &mut AppState| {
                             if let Some(m) = &mut s.confirm_modal {
                                 if let Some((_, ed)) = &mut m.prompt {

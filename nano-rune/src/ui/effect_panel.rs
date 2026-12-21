@@ -544,6 +544,8 @@ fn build_effect_header(
     let nid_ren_save = node.id.clone();
     let nid_ren_sub = node.id.clone();
     let nid_ren_blur = node.id.clone();
+    let ren_input_key = format!("eff/ren-input/{}", node.id);
+    let ren_input_key_l = ren_input_key.clone();
     let disp_for_edit = disp_name.clone();
 
     let title_row = if is_renaming {
@@ -562,7 +564,7 @@ fn build_effect_header(
                     .border(1.0, theme.accent())
                     .child(
                         text_input(&s.effect_rename_edit, theme.ui_font(12.5, 600.0))
-                            .key(format!("eff/ren-input/{}", node.id))
+                            .key(ren_input_key)
                             .single_line()
                             .label(tr("common.effectName"))
                             .placeholder(&info.name, theme.text_muted())
@@ -570,6 +572,15 @@ fn build_effect_header(
                             .grow(1.0)
                             .min_w(0.0)
                             .autofocus()
+                            .select_all_on_focus(true)
+                            .on_layout_tx(move |s: &mut AppState, _r, tx: &mut Tx| {
+                                if s.pending_focus_key.as_deref() == Some(ren_input_key_l.as_str()) {
+                                    s.pending_focus_key = None;
+                                    tx.focus(ren_input_key_l.clone(), true);
+                                } else {
+                                    tx.live_only();
+                                }
+                            })
                             .on_edit(|s: &mut AppState| &mut s.effect_rename_edit)
                             .on_submit(move |s: &mut AppState, _tx| {
                                 let t = s.effect_rename_edit.text.trim().to_string();
@@ -648,6 +659,7 @@ fn build_effect_header(
                     .on_press(move |s: &mut AppState| {
                         s.effect_rename_node_id = Some(nid_ren_open.clone());
                         s.effect_rename_edit = crate::text_field::TextEdit::new(&disp_for_edit);
+                        s.pending_focus_key = Some(format!("eff/ren-input/{nid_ren_open}"));
                     })
                     .child(icon_el(&s.assets, "ui-pencil", 12.0, theme.text_muted())),
             )

@@ -1065,12 +1065,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         .child(key_dd);
 
     if scale_mode {
-        let scales: Vec<(String, String)> = sg
-            .scales
-            .iter()
-            .filter(|(_, n)| !n.to_lowercase().contains("arpeggio"))
-            .cloned()
-            .collect();
+        let scales: Vec<(String, String)> = sg.scales.clone();
         let cur_lbl = scales
             .iter()
             .find(|(id, _)| id == &sg.scale)
@@ -1080,7 +1075,9 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         let scale_group = |name: &str| -> usize {
             let l = name.to_lowercase();
 
-            if l.contains("pentatonic") || l.contains("blues") {
+            if l.contains("arpeggio") {
+                5
+            } else if l.contains("pentatonic") || l.contains("blues") {
                 1
             } else if l.contains("ionian")
                 || l.contains("dorian")
@@ -1105,6 +1102,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             tr("jam.modes"),
             tr("jam.harmonicMelodic"),
             tr("jam.otherScales"),
+            tr("common.arpeggios"),
         ];
         let mut items: Vec<DropdownItem> = Vec::new();
         let mut idx_to_id: Vec<Option<String>> = Vec::new();
@@ -2381,6 +2379,18 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                                     new_id = format!("p{n}");
                                 }
 
+                                // Persist the view selection first so the engine's scaleGuide.view
+                                // already names `u:{new_id}` before scaleGuideProgressionAction
+                                // writes scaleGuide.progressions and broadcasts appSettings.
+                                s.client.ext.scale_guide.user_progressions.push((
+                                    new_id.clone(),
+                                    name.clone(),
+                                    chords.clone(),
+                                ));
+                                s.client.ext.scale_guide.progression = format!("u:{new_id}");
+                                s.client.ext.scale_guide.progression_step = 0;
+                                s.client.ext.scale_guide.progression_anchor_step = 0;
+                                sg_commit(s);
                                 s.proto.scale_guide_progression_action(json!({
                                     "action": "save",
                                     "progression": {
@@ -2389,15 +2399,6 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                                         "chords": chords,
                                     }
                                 }));
-                                s.client
-                                    .ext
-                                    .scale_guide
-                                    .user_progressions
-                                    .push((new_id.clone(), name, chords));
-                                s.client.ext.scale_guide.progression = format!("u:{new_id}");
-                                s.client.ext.scale_guide.progression_step = 0;
-                                s.client.ext.scale_guide.progression_anchor_step = 0;
-                                sg_commit(s);
                             }
 
                             s.sg_custom_prog_name = crate::text_field::TextEdit::new("");

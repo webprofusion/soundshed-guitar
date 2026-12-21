@@ -378,6 +378,19 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
 
+            if s.page == model::Page::Jam && s.jam_section == 4 {
+                let has_loop = s.client.ext.practice.looping || s.client.ext.practice.active_loop_idx.is_some();
+
+                if has_loop {
+                    s.client.ext.practice.active_loop_idx = None;
+                    s.client.ext.practice.looping = false;
+                    s.proto.practice_cmd("setPracticeToolLoopRegion", serde_json::json!({}));
+                    s.proto
+                        .practice_cmd("setPracticeToolLooping", serde_json::json!({ "enabled": false }));
+                    return true;
+                }
+            }
+
             if s.page == model::Page::Tones && s.tones_tab == 2 && s.client.ext.t3k_selected_tone.is_some() {
                 s.client.ext.t3k_selected_tone = None;
                 return true;
@@ -480,6 +493,54 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
 
             true
+        }
+        // Practice Tool shortcuts (matching practiceTool/workspace.ts):
+        // Space = play/pause (standalone), R = jump back, [ / ] = speed ±5%.
+        Key::Text(t)
+            if !in_text
+                && !ev.mods.ctrl
+                && !ev.mods.alt
+                && !ev.mods.cmd
+                && s.page == model::Page::Jam
+                && s.jam_section == 4
+                && !s.is_heavy_modal_open() =>
+        {
+            let has_track = !s.client.ext.practice.file_path.is_empty();
+
+            match t.as_str() {
+                " " if s.client.ext.environment.standalone && has_track => {
+                    let action = if s.client.ext.practice.transport == "playing" {
+                        "pause"
+                    } else {
+                        "play"
+                    };
+                    s.proto
+                        .practice_cmd("setPracticeToolTransport", serde_json::json!({ "action": action }));
+                    true
+                }
+                "r" | "R" if has_track => {
+                    let pt = &s.client.ext.practice;
+                    let target = if pt.looping && pt.loop_end_sec > pt.loop_start_sec {
+                        pt.loop_start_sec
+                    } else {
+                        (pt.position_sec - 5.0).max(0.0)
+                    };
+                    s.client.ext.practice.position_sec = target;
+                    s.proto
+                        .practice_cmd("seekPracticeToolFile", serde_json::json!({ "seconds": target }));
+                    true
+                }
+                "[" | "]" if has_track => {
+                    let delta = if t == "[" { -0.05 } else { 0.05 };
+                    let next = ((s.client.ext.practice.speed + delta) * 100.0).round() / 100.0;
+                    let clamped = next.clamp(ui_shared::PRACTICE_SPEED.min, ui_shared::PRACTICE_SPEED.max);
+                    s.client.ext.practice.speed = clamped;
+                    s.proto
+                        .practice_cmd("setPracticeToolSpeed", serde_json::json!({ "ratio": clamped }));
+                    true
+                }
+                _ => false,
+            }
         }
         // Play-page ergonomic shortcuts: Space = bypass selected node, Delete = remove node / collapse split, F2 = rename.
         // In a plugin Space is the DAW's transport (`takes_key`).
@@ -597,8 +658,10 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                         .or_else(|| p.scenes.first())
                         .map(|sc| (sc.id.clone(), sc.title.clone()))
                 }) {
-                    s.scene_rename_id = Some(sid);
+                    s.scene_rename_id = Some(sid.clone());
                     s.scene_rename_edit = crate::text_field::TextEdit::new(&title);
+                    s.pending_focus_key = Some(format!("sc/ren-input/{sid}"));
+                    tx.focus(format!("sc/ren-input/{sid}"), true);
                     return true;
                 }
             }
@@ -613,8 +676,10 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     .and_then(|p| p.graph.find_node(&nid))
                     .map(|n| s.client.node_display_name(n))
                     .unwrap_or_default();
-                s.effect_rename_node_id = Some(nid);
+                s.effect_rename_node_id = Some(nid.clone());
                 s.effect_rename_edit = crate::text_field::TextEdit::new(&cur);
+                s.pending_focus_key = Some(format!("eff/ren-input/{nid}"));
+                tx.focus(format!("eff/ren-input/{nid}"), true);
                 return true;
             }
 
@@ -905,5 +970,39 @@ mod key_tests {
             rt.elements().iter().any(|e| e.exiting),
             "transition animations on: closing chooser plays exit fade"
         );
+    }
+
+    #[test]
+    fn practice_tool_keyboard_shortcuts_control_speed_seek_and_loop() {
+        let mut s = AppState::for_ui_tests();
+        s.page = model::Page::Jam;
+        s.jam_section = 4;
+        s.client.ext.practice.file_path = "track.wav".to_string();
+        s.client.ext.practice.duration_sec = 60.0;
+        s.client.ext.practice.position_sec = 12.0;
+        s.client.ext.practice.speed = 1.0;
+        s.client.ext.practice.looping = true;
+        s.client.ext.practice.loop_start_sec = 4.0;
+        s.client.ext.practice.loop_end_sec = 16.0;
+        s.client.ext.practice.active_loop_idx = Some(0);
+
+        let mut tx = Tx::default();
+        assert!(on_key_app(&mut s, &ev(Key::Text("[".into()), false), &mut tx));
+        assert!((s.client.ext.practice.speed - 0.95).abs() < 1e-6);
+
+        assert!(on_key_app(&mut s, &ev(Key::Text("]".into()), false), &mut tx));
+        assert!((s.client.ext.practice.speed - 1.0).abs() < 1e-6);
+
+        assert!(on_key_app(&mut s, &ev(Key::Text("r".into()), false), &mut tx));
+        assert!((s.client.ext.practice.position_sec - 4.0).abs() < 1e-6);
+
+        assert!(on_key_app(&mut s, &ev(Key::Escape, false), &mut tx));
+        assert!(!s.client.ext.practice.looping);
+        assert!(s.client.ext.practice.active_loop_idx.is_none());
+
+        // Without an active loop, R jumps back 5 seconds (clamped to 0).
+        s.client.ext.practice.position_sec = 12.0;
+        assert!(on_key_app(&mut s, &ev(Key::Text("R".into()), false), &mut tx));
+        assert!((s.client.ext.practice.position_sec - 7.0).abs() < 1e-6);
     }
 }

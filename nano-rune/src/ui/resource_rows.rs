@@ -836,23 +836,32 @@ pub fn build_resource_row(
 
     // Checkbox (Library page mode only)
     if let Some(on_chk) = cb.on_toggle_check {
-        main_row = main_row.child(skinned_button(
-            &format!("{key_prefix}/chk/{}", r.key),
-            theme,
-            &s.assets,
-            if is_checked {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Tool
-            },
-            None,
-            Some(if is_checked { "✓" } else { "" }),
-            Some(18.0),
-            18.0,
-            9.5,
-            false,
-            move |s| on_chk(s),
-        ));
+        main_row = main_row.child(
+            el().key(format!("{key_prefix}/chk/{}", r.key))
+                .role("checkbox")
+                .focusable(true)
+                .size(18.0, 18.0)
+                .min_w(18.0)
+                .center()
+                .radius(4.0)
+                .fill(if is_checked { theme.accent() } else { theme.input() })
+                .border(
+                    1.5,
+                    if is_checked {
+                        theme.accent()
+                    } else {
+                        theme.border_medium()
+                    },
+                )
+                .hover_border(theme.accent())
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| on_chk(s))
+                .child(if is_checked {
+                    text("✓").font(theme.ui_font(11.0, 800.0)).color(theme.on_accent())
+                } else {
+                    el()
+                }),
+        );
     }
 
     // Thumbnail (omitted for pack members, matching WebView resourceRow.ts:556)

@@ -389,6 +389,7 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
                 .on_double_press(move |s: &mut AppState| {
                     s.scene_rename_id = Some(sid_rename.clone());
                     s.scene_rename_edit = crate::text_field::TextEdit::new(&title_init);
+                    s.pending_focus_key = Some(format!("sc/ren-input/{sid_rename}"));
                 });
 
             if !is_renaming && can_remove {
@@ -426,14 +427,26 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
             }
 
             if is_renaming {
+                let sc_key = format!("sc/ren-input/{}", sc.id);
+                let sc_key_l = sc_key.clone();
                 chip = chip
                     .child(
                         text_input(&s.scene_rename_edit, theme.ui_font(11.0, 600.0))
+                            .key(sc_key)
                             .single_line()
                             .label(tr("effects.sceneName"))
                             .color(theme.text())
                             .w(88.0)
                             .autofocus()
+                            .select_all_on_focus(true)
+                            .on_layout_tx(move |s: &mut AppState, _r, tx: &mut rune::Tx| {
+                                if s.pending_focus_key.as_deref() == Some(sc_key_l.as_str()) {
+                                    s.pending_focus_key = None;
+                                    tx.focus(sc_key_l.clone(), true);
+                                } else {
+                                    tx.live_only();
+                                }
+                            })
                             .on_edit(|s: &mut AppState| &mut s.scene_rename_edit)
                             .on_submit({
                                 let sid_sub = sid_commit_sub.clone();

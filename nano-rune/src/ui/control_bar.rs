@@ -74,7 +74,8 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
         pill_beside(if controls_icon { 28.0 } else { controls_w })
     };
     let preset_pill = build_preset_pill(s, theme, 30.0, pill_w >= COMPACT_BADGE_ROOM);
-    let can_modify = s.client.active_preset.is_some();
+    let is_previewing = !s.client.ext.previewing_community_title.is_empty();
+    let can_modify = s.client.active_preset.is_some() && !is_previewing;
     let is_factory = s
         .client
         .find_preset_summary(&s.client.active_preset_id)
@@ -838,7 +839,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .is_some_and(|p| p.source == "factory")
         && !s.client.ext.feature_enabled("factoryPresetArchives");
 
-    let save_disabled = s.client.active_preset.is_none() || is_factory;
+    let is_previewing = !s.client.ext.previewing_community_title.is_empty();
+    let save_disabled = s.client.active_preset.is_none() || is_factory || is_previewing;
     let group1 = row()
         .center_y()
         .gap(keys.key_gap)
@@ -1405,9 +1407,12 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .child(doubler_cell)
         .child(out_pair);
 
+    let has_centre_banner =
+        !s.client.ext.previewing_community_title.is_empty() || s.client.ext.preset_archive_session.active;
+    let bar_h = if has_centre_banner { 164.0 } else { 134.0 };
     let bar_body = col()
         .w_full()
-        .h(134.0)
+        .h(bar_h)
         .child(row().w_full().h(13.0).child(fold_btn))
         .child(
             row()
@@ -1433,7 +1438,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         bar_body,
     )
     .w_full()
-    .h(134.0)
+    .h(bar_h)
 }
 
 /// Skinned preset selector pill (using `presetDisplay` DisplaySkin — e.g., LCD screen in Studio 2003, warm amber glow in Studio 1973, sleek dark pill in Dark).
@@ -2491,6 +2496,7 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
     }
 
     s.save_preset_modal_open = true;
+    s.pending_focus_key = Some("sp/name-input".to_string());
 }
 
 /// `New ▾` dropdown menu (`Empty Preset`, `Basic Signal Chain`).
@@ -3285,6 +3291,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .child(field(
                 tr_upper("common.presetName"),
                 text_input(&s.save_preset_name, theme.ui_font(12.0, 500.0))
+                    .key("sp/name-input")
                     .single_line()
                     .label(tr("common.presetName"))
                     .placeholder(tr("app.enterPresetName"), theme.modal_text_muted())
@@ -3292,6 +3299,15 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .grow(1.0)
                     .min_w(0.0)
                     .autofocus()
+                    .select_all_on_focus(true)
+                    .on_layout_tx(|s: &mut AppState, _r, tx: &mut rune::Tx| {
+                        if s.pending_focus_key.as_deref() == Some("sp/name-input") {
+                            s.pending_focus_key = None;
+                            tx.focus("sp/name-input", true);
+                        } else {
+                            tx.live_only();
+                        }
+                    })
                     .on_edit(|s: &mut AppState| &mut s.save_preset_name)
                     .on_submit(|s: &mut AppState, _tx| commit_save_preset_modal(s)),
             ))

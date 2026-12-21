@@ -563,6 +563,9 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         };
 
         let q = s.tones_community_search.text.clone();
+        s.tones_community_search_executed = q.clone();
+        s.tones_community_search_last_seen = q.clone();
+        s.tones_community_search_changed_at = None;
         s.proto.fetch_community(&mut s.client, sec, &q);
     };
     let mut tags_sorted: Vec<String> = ui_shared::STANDARD_PRESET_TAGS.iter().map(|t| t.to_string()).collect();
@@ -598,7 +601,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         },
     );
     let show_search_toolbar = s.tones_community_section == 0 && s.client.ext.community_deep_link_filter.is_empty();
-    let is_searching = !s.tones_community_search.text.trim().is_empty() || !cur_tag.is_empty();
+    let is_searching = !s.tones_community_search_executed.trim().is_empty() || !cur_tag.is_empty();
     let toolbar = if show_search_toolbar {
         row()
             .w_full()
@@ -861,7 +864,8 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 ),
         );
     } else if s.client.ext.community_items.is_empty() {
-        let is_unfiltered_browse = s.tones_community_section <= 1 && s.tones_community_search.text.trim().is_empty();
+        let is_unfiltered_browse =
+            s.tones_community_section <= 1 && s.tones_community_search_executed.trim().is_empty();
         let empty_msg = if s.tones_community_section == 2 {
             tr("toneSharing.noInstalledPacksYetImport")
         } else if is_unfiltered_browse {
