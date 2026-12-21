@@ -197,7 +197,7 @@ const SOURCES = [
   { files: git('core/ui/ts').filter((f) => f.endsWith('.ts') && !/\/generated\/|\.d\.ts$|\/themes\.ts$|\/effectGuids\.ts$/.test(f)), find: findTsText },
   { files: git('nanoq/src', 'core/src/uiclient').filter((f) => /\.(cpp|h|mm)$/.test(f) && !/generated|\/debug\/|DevDriver|nanoq_entry/.test(f)), find: (_, source) => findCppText(source) },
   { files: git('core/src').filter((f) => /\.(cpp|h)$/.test(f) && !/\/(uiclient|dsp|storage|i18n|compat)\/|generated/.test(f)), find: findEngineText },
-  { files: git('nano-rune/src').filter((f) => f.endsWith('.rs') && !/(ui_shared|app_config|i18n|strings_en|rehearsal|embed_ffi|src\/lib)\.rs$/.test(f)), find: (_, source) => findRustText(source) },
+  { files: git('nano-rune/src').filter((f) => f.endsWith('.rs') && !/(ui_shared|app_config|i18n|strings_en|rehearsal|embed_ffi|embed_ffi_win|src\/lib|\/tests)\.rs$|\.generated\.rs$/.test(f)), find: (_, source) => findRustText(source) },
 ];
 
 function checkUses() {

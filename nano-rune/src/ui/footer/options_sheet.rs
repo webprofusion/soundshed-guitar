@@ -1,0 +1,373 @@
+use super::*;
+
+/// Compact Options sheet.
+pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
+    let card_w = s.fit_w(360.0);
+    let card = col()
+        .key("options/card")
+        .w(card_w)
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
+        .padding(16.0)
+        .gap(12.0)
+        .radius(12.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(10.0, 28.0, argb(0x88000000))
+        .on_press(|_: &mut AppState| {})
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(
+                    text(tr("common.options"))
+                        .font(theme.title_font(14.0))
+                        .color(theme.modal_text()),
+                )
+                .child(spacer())
+                .child(skinned_button(
+                    "options/close",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    Some("ui-close"),
+                    None,
+                    Some(26.0),
+                    26.0,
+                    13.0,
+                    false,
+                    |s| s.options_sheet_open = false,
+                )),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(skinned_button(
+                    "opt/undo",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    Some("ui-undo"),
+                    Some(tr("common.undo")),
+                    None,
+                    28.0,
+                    11.0,
+                    s.client.chain_history.undo_stack.is_empty(),
+                    |s| s.undo_chain(),
+                ))
+                .child(skinned_button(
+                    "opt/redo",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    Some("ui-redo"),
+                    Some(tr("common.redo")),
+                    None,
+                    28.0,
+                    11.0,
+                    s.client.chain_history.redo_stack.is_empty(),
+                    |s| s.redo_chain(),
+                ))
+                .child(skinned_button(
+                    "opt/ab",
+                    theme,
+                    &s.assets,
+                    if s.client.chain_history.active_slot_b {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    None,
+                    Some(if s.client.chain_history.active_slot_b {
+                        tr("app.slotB")
+                    } else {
+                        tr("app.slotA")
+                    }),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| s.toggle_ab(),
+                )),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(skinned_button(
+                    "opt/tuner",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    Some("ui-tuner"),
+                    Some(tr("common.tuner")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.options_sheet_open = false;
+                        s.tuner_modal_open = true;
+                        s.proto.tuner_action(
+                            "start",
+                            json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }),
+                        );
+                        s.proto
+                            .tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
+                    },
+                ))
+                .child(skinned_button(
+                    "opt/midi",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("app.midi")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.options_sheet_open = false;
+                        s.midi_modal_open = true;
+                        s.proto.get_automation();
+
+                        if s.midi_modal_tab == crate::app_state::MidiModalTab::MidiLog {
+                            s.client.ext.automation.midi_log_enabled = true;
+                            s.proto.set_midi_log_enabled(true);
+                        }
+                    },
+                ))
+                // Gated as the full footer's Loop button: the feature on and the host able to loop.
+                .child(if s.looper_available() {
+                    skinned_button(
+                        "opt/looper",
+                        theme,
+                        &s.assets,
+                        if s.looper_strip_open {
+                            ButtonLook::Active
+                        } else {
+                            ButtonLook::Edged
+                        },
+                        Some("ui-loop"),
+                        Some(tr("app.looper")),
+                        None,
+                        28.0,
+                        11.0,
+                        false,
+                        |s| {
+                            s.options_sheet_open = false;
+                            s.toggle_looper_strip();
+                        },
+                    )
+                } else {
+                    el()
+                }),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(skinned_button(
+                    "opt/metro",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    Some("ui-metronome"),
+                    Some(tr("common.metronome")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.options_sheet_open = false;
+                        s.metronome_modal_open = true;
+                    },
+                ))
+                .child(skinned_button(
+                    "opt/render",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("app.renderWav")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.options_sheet_open = false;
+                        s.proto.render_demo_audio(&s.client);
+                    },
+                )),
+        )
+        // On the bar where there is room for them.
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(skinned_button(
+                    "opt/repeat",
+                    theme,
+                    &s.assets,
+                    if s.client.demo_repeat {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    Some("ui-repeat"),
+                    Some(tr("common.repeatDemoAudio")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.client.demo_repeat = !s.client.demo_repeat;
+                    },
+                ))
+                .children(s.client.ext.feature_enabled("riffLibrary").then(|| {
+                    skinned_button(
+                        "opt/rec",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        Some("ui-dot"),
+                        Some(tr("app.recordRiff")),
+                        None,
+                        28.0,
+                        11.0,
+                        false,
+                        |s| {
+                            s.close_all_popovers();
+                            s.jam_riff_capture_open = true;
+                        },
+                    )
+                })),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(skinned_button(
+                    "opt/theme",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-theme"),
+                    Some(&tr_args("app.theme", &[("label", &theme.label())])),
+                    None,
+                    30.0,
+                    11.5,
+                    false,
+                    |s| {
+                        s.options_sheet_open = false;
+                        s.theme_flyout_open = true;
+                    },
+                ))
+                .child(skinned_button(
+                    "opt/wrap",
+                    theme,
+                    &s.assets,
+                    if s.chain_wrap {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    Some("ui-wrap"),
+                    Some(tr("app.wrap")),
+                    None,
+                    30.0,
+                    11.5,
+                    false,
+                    |s| s.chain_wrap = !s.chain_wrap,
+                )),
+        )
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(6.0)
+                .child(
+                    text(tr_upper("common.layout"))
+                        .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                        .color(theme.modal_text_muted()),
+                )
+                .child(spacer())
+                .child(skinned_button(
+                    "opt/d-auto",
+                    theme,
+                    &s.assets,
+                    if s.client.density == DensityMode::Auto {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    None,
+                    Some(tr("common.auto")),
+                    None,
+                    26.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.client.density = DensityMode::Auto;
+                        s.proto
+                            .set_app_setting(&mut s.client, app_config::UI_DENSITY, json!("auto"));
+                    },
+                ))
+                .child(skinned_button(
+                    "opt/d-full",
+                    theme,
+                    &s.assets,
+                    if s.client.density == DensityMode::Full {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    None,
+                    Some(tr("common.full")),
+                    None,
+                    26.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.client.density = DensityMode::Full;
+                        s.proto
+                            .set_app_setting(&mut s.client, app_config::UI_DENSITY, json!("full"));
+                    },
+                ))
+                .child(skinned_button(
+                    "opt/d-cmp",
+                    theme,
+                    &s.assets,
+                    if s.client.density == DensityMode::Compact {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    None,
+                    Some(tr("common.compact")),
+                    None,
+                    26.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.client.density = DensityMode::Compact;
+                        s.proto
+                            .set_app_setting(&mut s.client, app_config::UI_DENSITY, json!("compact"));
+                    },
+                )),
+        );
+
+    let x = (s.viewport[0] - 376.0).max(8.0);
+    let y = (s.viewport[1] - 310.0).max(40.0);
+
+    let (ox, oy) = anchored_popover_pos(s, "anchor/options", card_w, 330.0, true, x, y);
+    el().key("options/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(argb(0x44000000))
+        .on_press(|s: &mut AppState| s.options_sheet_open = false)
+        .child(card.absolute(ox, oy))
+}

@@ -61,6 +61,7 @@ const TARGETS = [
   path.join(ROOT, 'core', 'tests'),
   path.join(ROOT, 'juce', 'source'),
   path.join(ROOT, 'juce', 'tests'),
+  path.join(ROOT, 'nano-rune', 'bridge'),
 ];
 
 const EXCLUDED_DIRS = new Set(['build', 'builds', 'compat', 'node_modules', '_deps']);

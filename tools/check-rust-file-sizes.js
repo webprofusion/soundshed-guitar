@@ -29,7 +29,7 @@ const PIN_STEP = 250;
 
 const ceilingFor = (lines) => Math.ceil(Math.ceil(lines * HEADROOM) / PIN_STEP) * PIN_STEP;
 
-const TARGETS = [path.join(ROOT, 'nano-rune', 'src')];
+const TARGETS = [path.join(ROOT, 'nano-rune', 'src'), path.join(ROOT, 'nano-rune', 'build.rs')];
 const EXCLUDED_DIRS = new Set(['target', 'node_modules']);
 const EXCLUDED_FILES = new Set(['strings_en.rs']);
 
@@ -37,6 +37,10 @@ const toPosix = (p) => p.split(path.sep).join('/');
 
 function listFiles(dir, acc = []) {
   if (!fs.existsSync(dir)) return acc;
+  if (fs.statSync(dir).isFile()) {
+    acc.push(dir);
+    return acc;
+  }
   const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
   for (const entry of entries) {
     const full = path.join(dir, entry.name);

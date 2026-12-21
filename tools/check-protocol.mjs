@@ -82,6 +82,7 @@ function engineRoutes() {
     path.join(ROOT, 'core/src/PluginController.cpp'),
     path.join(ROOT, 'juce/source/PluginProcessorAdapter.cpp'),
     path.join(ROOT, 'juce/source/RuneUiEditor.cpp'),
+    path.join(ROOT, 'juce/source/rune/RuneUiCallbacks.cpp'),
   ], [
     /value\("type", std::string\{\}\) == "([^"]+)"/g,
     /value\("type", ""\) == "([^"]+)"/g,
@@ -168,7 +169,7 @@ function runeSends() {
 function runeHandles(engineSent) {
   const found = new Map();
   // The message routers only: the views match layout element kinds and the like.
-  for (const file of runeFiles().filter((f) => /[\\/]protocol(_ext)?\.rs$/.test(f))) {
+  for (const file of runeFiles().filter((f) => /[\\/]protocol(?:_ext)?(?:\.rs|[\\/].*\.rs)$/.test(f))) {
     const text = stripComments(fs.readFileSync(file, 'utf8'));
     for (const arm of text.matchAll(/^[ \t]*("[A-Za-z0-9_]+"(?:\s*\|\s*"[A-Za-z0-9_]+")*)\s*(?:if\b[^\n]*?)?=>/gm)) {
       for (const name of arm[1].matchAll(/"([A-Za-z0-9_]+)"/g)) {

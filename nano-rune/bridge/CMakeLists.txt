@@ -15,6 +15,8 @@ set(CORE_BUILD_DIR "${REPO_ROOT}/core/build" CACHE PATH "Prebuilt core/build dir
 add_library(soundshed_rune_bridge SHARED
     RuneBridge.cpp
     RuneBridge.h
+    RuneBridgePlatform.cpp
+    RuneBridgePlatform.h
     Win32WebView2Base.h
     Win32YouTubeWebView.h
     Win32PracticeTabWebView.h

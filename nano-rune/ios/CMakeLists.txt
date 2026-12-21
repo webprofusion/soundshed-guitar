@@ -35,6 +35,8 @@ add_subdirectory("${REPO_ROOT}/core" "${CMAKE_BINARY_DIR}/core")
 add_library(soundshed_rune_bridge SHARED
     "${REPO_ROOT}/nano-rune/bridge/RuneBridge.cpp"
     "${REPO_ROOT}/nano-rune/bridge/RuneBridge.h"
+    "${REPO_ROOT}/nano-rune/bridge/RuneBridgePlatform.cpp"
+    "${REPO_ROOT}/nano-rune/bridge/RuneBridgePlatform.h"
 )
 target_link_libraries(soundshed_rune_bridge PRIVATE SoundshedGuitarCore)
 set_target_properties(soundshed_rune_bridge PROPERTIES

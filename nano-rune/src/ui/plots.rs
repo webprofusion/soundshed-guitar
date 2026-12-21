@@ -896,7 +896,7 @@ pub fn build_four_band_eq_plot(s: &AppState, theme: &Theme, target: crate::ui::e
     }
 
     let mut plot_box = el()
-        .key(format!("{px}-plot/box"))
+        .key(format!("{px}/plot-box"))
         .w_full()
         .h(plot_h)
         .clip_rounded(theme.skin.plot.radius)

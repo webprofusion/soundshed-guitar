@@ -657,6 +657,13 @@ if(SOUNDSHED_RUNE_UI)
     target_sources(SharedCode INTERFACE
         "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiEditor.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiEditor.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/RuneUiLibrary.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/RuneUiLibrary.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/RuneUiImpl.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/RuneUiCallbacks.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/RuneUiInput.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/RuneUiInput.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/RuneUiWin32Host.cpp"
     )
     if(APPLE)
         set(_rune_surface "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiSurface_mac.mm")

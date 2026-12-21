@@ -2,7 +2,7 @@
   "core/src/uiclient/UiCommands.cpp": 2,
   "core/ui/ts/presets/folderArchive.ts": 4,
   "core/ui/ts/signalPath/graphRender.ts": 1,
-  "nano-rune/src/model_ext.rs": 6,
+  "nano-rune/src/model_ext/tools.rs": 6,
   "nanoq/src/Paths.cpp": 1,
   "nanoq/src/ui/effects/EqPlot.cpp": 2,
   "nanoq/src/ui/performance/RiffEditHelpers.h": 6,
