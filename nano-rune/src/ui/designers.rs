@@ -27,19 +27,19 @@ pub fn open_blend_editor(s: &mut AppState, draft: BlendDefinition) {
         cols.push("gain".to_string());
     }
 
-    s.blend_editor_name = TextEdit::new(&draft.name);
-    s.blend_editor_draft = draft;
-    s.blend_editor_columns = cols;
-    s.blend_editor_try_active = false;
-    s.blend_editor_try_values.clear();
-    s.blend_editor_search = TextEdit::new("");
+    s.blend_editor.name = TextEdit::new(&draft.name);
+    s.blend_editor.draft = draft;
+    s.blend_editor.columns = cols;
+    s.blend_editor.try_active = false;
+    s.blend_editor.try_values.clear();
+    s.blend_editor.search = TextEdit::new("");
     s.client.ext.blend_tool_result = None;
-    s.blend_editor_open = true;
+    s.blend_editor.open = true;
 }
 
 pub fn request_close_blend_editor(s: &mut AppState) {
-    let dirty = !s.blend_editor_draft.model_mappings.is_empty()
-        || s.blend_editor_name.text.trim() != s.blend_editor_draft.name.trim();
+    let dirty = !s.blend_editor.draft.model_mappings.is_empty()
+        || s.blend_editor.name.text.trim() != s.blend_editor.draft.name.trim();
 
     if dirty {
         s.ask_confirm(
@@ -49,14 +49,14 @@ pub fn request_close_blend_editor(s: &mut AppState) {
             crate::app_state::ConfirmAction::DiscardBlendEditor,
         );
     } else {
-        s.blend_editor_open = false;
+        s.blend_editor.open = false;
     }
 }
 
 pub fn request_close_composite_editor(s: &mut AppState) {
-    let dirty = !s.composite_editor_name.text.trim().is_empty()
-        || !s.composite_editor_params.is_empty()
-        || !s.composite_editor_resources.is_empty();
+    let dirty = !s.composite_editor.name.text.trim().is_empty()
+        || !s.composite_editor.params.is_empty()
+        || !s.composite_editor.resources.is_empty();
 
     if dirty {
         s.ask_confirm(
@@ -66,16 +66,16 @@ pub fn request_close_composite_editor(s: &mut AppState) {
             crate::app_state::ConfirmAction::DiscardCompositeEditor,
         );
     } else {
-        s.composite_editor_open = false;
+        s.composite_editor.open = false;
     }
 }
 
 pub fn request_close_layout_designer(s: &mut AppState) {
-    if s.layout_designer_saving {
+    if s.layout_designer.saving {
         return;
     }
 
-    if !s.layout_designer_undo.is_empty() {
+    if !s.layout_designer.undo.is_empty() {
         s.ask_confirm(
             tr("common.unsavedChanges"),
             tr("layouts.closeTheLayoutDesignerAnd"),
@@ -83,7 +83,7 @@ pub fn request_close_layout_designer(s: &mut AppState) {
             crate::app_state::ConfirmAction::DiscardLayoutDesigner,
         );
     } else {
-        s.layout_designer_open = false;
+        s.layout_designer.open = false;
     }
 }
 
@@ -91,9 +91,9 @@ pub fn request_close_layout_designer(s: &mut AppState) {
 /// and pushing the previous arrangement onto the undo stack.
 pub fn reset_layout_designer_in_place(s: &mut AppState) {
     push_ld_undo(s);
-    s.layout_designer_controls.clear();
-    s.layout_designer_selected_idx = None;
-    let et = s.layout_designer_effect_type.clone();
+    s.layout_designer.controls.clear();
+    s.layout_designer.selected_idx = None;
+    let et = s.layout_designer.effect_type.clone();
 
     if let Some(info) = s.client.find_effect_type(&et) {
         let mut next = Vec::new();
@@ -116,7 +116,7 @@ pub fn reset_layout_designer_in_place(s: &mut AppState) {
             ));
         }
 
-        s.layout_designer_controls = next;
+        s.layout_designer.controls = next;
     }
 }
 
@@ -128,17 +128,17 @@ pub fn open_layout_designer_for(
     layout_id: &str,
     default_name: &str,
 ) {
-    s.layout_designer_effect_type = effect_type.to_string();
-    s.layout_designer_blend_id = blend_id.to_string();
-    s.layout_designer_selected_idx = None;
+    s.layout_designer.effect_type = effect_type.to_string();
+    s.layout_designer.blend_id = blend_id.to_string();
+    s.layout_designer.selected_idx = None;
 
     let lk = if blend_id.is_empty() {
         effect_type.to_lowercase()
     } else {
         format!("{}::{}", effect_type.to_lowercase(), blend_id.to_lowercase())
     };
-    s.layout_designer_undo.clear();
-    s.layout_designer_redo.clear();
+    s.layout_designer.undo.clear();
+    s.layout_designer.redo.clear();
 
     if !layout_id.is_empty()
         && let Some(entry) = s
@@ -159,20 +159,20 @@ pub fn open_layout_designer_for(
             .and_then(|v| v.iter().find(|e| e.layout.layout_id == layout_id))
     {
         let l = &entry.layout;
-        s.layout_designer_id = if entry.is_factory {
+        s.layout_designer.id = if entry.is_factory {
             format!("{}-copy", l.layout_id)
         } else {
             l.layout_id.clone()
         };
-        s.layout_designer_name = TextEdit::new(&if entry.is_factory {
+        s.layout_designer.name = TextEdit::new(&if entry.is_factory {
             tr_args("common.copy", &[("forkedFrom", &l.name)])
         } else {
             l.name.clone()
         });
-        s.layout_designer_w = l.width.clamp(280.0, 900.0);
-        s.layout_designer_h = l.height.clamp(180.0, 520.0);
-        s.layout_designer_use_default = l.use_default_controls;
-        s.layout_designer_bg_image_id = l
+        s.layout_designer.w = l.width.clamp(280.0, 900.0);
+        s.layout_designer.h = l.height.clamp(180.0, 520.0);
+        s.layout_designer.use_default = l.use_default_controls;
+        s.layout_designer.bg_image_id = l
             .backgrounds
             .iter()
             .find_map(|b| {
@@ -183,7 +183,7 @@ pub fn open_layout_designer_for(
                 }
             })
             .unwrap_or_default();
-        s.layout_designer_bg_hex = TextEdit::new(
+        s.layout_designer.bg_hex = TextEdit::new(
             l.backgrounds
                 .iter()
                 .find_map(|b| {
@@ -195,7 +195,7 @@ pub fn open_layout_designer_for(
                 })
                 .unwrap_or("#181B22"),
         );
-        s.layout_designer_bg_grad = TextEdit::new(
+        s.layout_designer.bg_grad = TextEdit::new(
             l.backgrounds
                 .iter()
                 .find_map(|b| {
@@ -207,58 +207,58 @@ pub fn open_layout_designer_for(
                 })
                 .unwrap_or(""),
         );
-        s.layout_designer_controls = l
+        s.layout_designer.controls = l
             .controls
             .iter()
             .map(|c| (c.param_key.clone(), c.x, c.y, c.control_type.clone()))
             .collect();
-        s.layout_designer_overlays = l.overlays.clone();
-        s.layout_designer_text_labels = l.text_labels.clone();
-        s.layout_designer_shadow_enabled = l.control_shadow.as_ref().is_some_and(|sh| sh.enabled);
-        s.layout_designer_scaling_mode = l.scaling.mode.clone();
-        s.layout_designer_preview = false;
-        s.layout_designer_zoom = 1.0;
-        s.layout_designer_selected_kind = "control".to_string();
-        s.layout_designer_img_picker_open = false;
-        s.layout_designer_saving = false;
-        s.layout_designer_save_error.clear();
-        s.layout_designer_base_json = if l.raw_json.is_object() {
+        s.layout_designer.overlays = l.overlays.clone();
+        s.layout_designer.text_labels = l.text_labels.clone();
+        s.layout_designer.shadow_enabled = l.control_shadow.as_ref().is_some_and(|sh| sh.enabled);
+        s.layout_designer.scaling_mode = l.scaling.mode.clone();
+        s.layout_designer.preview = false;
+        s.layout_designer.zoom = 1.0;
+        s.layout_designer.selected_kind = "control".to_string();
+        s.layout_designer.img_picker_open = false;
+        s.layout_designer.saving = false;
+        s.layout_designer.save_error.clear();
+        s.layout_designer.base_json = if l.raw_json.is_object() {
             Some(l.raw_json.clone())
         } else {
             None
         };
-        s.layout_designer_open = true;
-        s.proto.send("requestLayoutImages", json!({}));
+        s.layout_designer.open = true;
+        s.proto.request_layout_images();
         return;
     }
 
-    s.layout_designer_base_json = None;
+    s.layout_designer.base_json = None;
 
-    s.layout_designer_id = format!(
+    s.layout_designer.id = format!(
         "layout-{}",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(1)
     );
-    s.layout_designer_name = TextEdit::new(default_name);
-    s.layout_designer_w = 560.0;
-    s.layout_designer_h = 300.0;
-    s.layout_designer_bg_hex = TextEdit::new("#181B22");
-    s.layout_designer_bg_grad = TextEdit::new("");
-    s.layout_designer_bg_image_id.clear();
-    s.layout_designer_use_default = false;
-    s.layout_designer_preview = false;
-    s.layout_designer_zoom = 1.0;
-    s.layout_designer_shadow_enabled = false;
-    s.layout_designer_scaling_mode = "fit-width".to_string();
-    s.layout_designer_controls.clear();
-    s.layout_designer_overlays.clear();
-    s.layout_designer_text_labels.clear();
-    s.layout_designer_selected_kind = "control".to_string();
-    s.layout_designer_img_picker_open = false;
-    s.layout_designer_saving = false;
-    s.layout_designer_save_error.clear();
+    s.layout_designer.name = TextEdit::new(default_name);
+    s.layout_designer.w = 560.0;
+    s.layout_designer.h = 300.0;
+    s.layout_designer.bg_hex = TextEdit::new("#181B22");
+    s.layout_designer.bg_grad = TextEdit::new("");
+    s.layout_designer.bg_image_id.clear();
+    s.layout_designer.use_default = false;
+    s.layout_designer.preview = false;
+    s.layout_designer.zoom = 1.0;
+    s.layout_designer.shadow_enabled = false;
+    s.layout_designer.scaling_mode = "fit-width".to_string();
+    s.layout_designer.controls.clear();
+    s.layout_designer.overlays.clear();
+    s.layout_designer.text_labels.clear();
+    s.layout_designer.selected_kind = "control".to_string();
+    s.layout_designer.img_picker_open = false;
+    s.layout_designer.saving = false;
+    s.layout_designer.save_error.clear();
 
     if let Some(info) = s.client.find_effect_type(effect_type) {
         for (i, p) in info.parameters.iter().filter(|p| !p.advanced).take(10).enumerate() {
@@ -271,7 +271,7 @@ pub fn open_layout_designer_for(
             } else {
                 "knob"
             };
-            s.layout_designer_controls.push((
+            s.layout_designer.controls.push((
                 p.key.clone(),
                 48.0 + col_i * 102.0,
                 54.0 + row_i * 114.0,
@@ -280,22 +280,22 @@ pub fn open_layout_designer_for(
         }
     }
 
-    s.layout_designer_open = true;
-    s.proto.send("requestLayoutImages", json!({}));
+    s.layout_designer.open = true;
+    s.proto.request_layout_images();
 }
 
 /// Opens the Composite Effect Editor modal seeded from the active preset's nodes & parameters.
 pub fn open_composite_editor_for_active(s: &mut AppState, existing_id: &str) {
-    s.composite_editor_id = existing_id.to_string();
+    s.composite_editor.id = existing_id.to_string();
 
     if let Some(comp) = s.client.ext.composites.iter().find(|c| c.id == existing_id).cloned() {
-        s.composite_editor_name = TextEdit::new(&comp.name);
-        s.composite_editor_category = comp.category;
-        s.composite_editor_desc = TextEdit::new(&comp.description);
-        s.composite_editor_author = TextEdit::new(&comp.author);
-        s.composite_editor_tags = TextEdit::new(comp.tags.join(", "));
-        s.composite_editor_params = comp.exposed_params;
-        s.composite_editor_resources = comp.exposed_resources;
+        s.composite_editor.name = TextEdit::new(&comp.name);
+        s.composite_editor.category = comp.category;
+        s.composite_editor.desc = TextEdit::new(&comp.description);
+        s.composite_editor.author = TextEdit::new(&comp.author);
+        s.composite_editor.tags = TextEdit::new(comp.tags.join(", "));
+        s.composite_editor.params = comp.exposed_params;
+        s.composite_editor.resources = comp.exposed_resources;
     } else if let Some(p) = s.client.active_preset.as_ref().filter(|p| {
         p.raw
             .as_ref()
@@ -314,12 +314,12 @@ pub fn open_composite_editor_for_active(s: &mut AppState, existing_id: &str) {
             .and_then(|r| r.get("author"))
             .and_then(|v| v.as_str())
             .unwrap_or("");
-        s.composite_editor_name = TextEdit::new(&p.name);
-        s.composite_editor_category = cat.to_string();
-        s.composite_editor_desc = TextEdit::new(&p.description);
-        s.composite_editor_author = TextEdit::new(author);
-        s.composite_editor_tags = TextEdit::new(p.tags.join(", "));
-        s.composite_editor_params = comp_obj
+        s.composite_editor.name = TextEdit::new(&p.name);
+        s.composite_editor.category = cat.to_string();
+        s.composite_editor.desc = TextEdit::new(&p.description);
+        s.composite_editor.author = TextEdit::new(author);
+        s.composite_editor.tags = TextEdit::new(p.tags.join(", "));
+        s.composite_editor.params = comp_obj
             .and_then(|c| c.get("exposedParams"))
             .and_then(|v| v.as_array())
             .map(|arr| {
@@ -346,7 +346,7 @@ pub fn open_composite_editor_for_active(s: &mut AppState, existing_id: &str) {
                     .collect()
             })
             .unwrap_or_default();
-        s.composite_editor_resources = comp_obj
+        s.composite_editor.resources = comp_obj
             .and_then(|c| c.get("exposedResources"))
             .and_then(|v| v.as_array())
             .map(|arr| {
@@ -375,18 +375,18 @@ pub fn open_composite_editor_for_active(s: &mut AppState, existing_id: &str) {
             .unwrap_or_default();
     } else {
         let title = s.client.preset_title();
-        s.composite_editor_name = TextEdit::new(tr_args("common.composite", &[("name", &title)]));
-        s.composite_editor_category = "channel".to_string();
-        s.composite_editor_desc = TextEdit::new("");
-        s.composite_editor_author = TextEdit::new("");
-        s.composite_editor_tags = TextEdit::new("");
-        s.composite_editor_params.clear();
-        s.composite_editor_resources.clear();
+        s.composite_editor.name = TextEdit::new(tr_args("common.composite", &[("name", &title)]));
+        s.composite_editor.category = "channel".to_string();
+        s.composite_editor.desc = TextEdit::new("");
+        s.composite_editor.author = TextEdit::new("");
+        s.composite_editor.tags = TextEdit::new("");
+        s.composite_editor.params.clear();
+        s.composite_editor.resources.clear();
     }
 
-    s.composite_editor_selected_param = None;
-    s.composite_editor_selected_res = None;
-    s.composite_editor_open = true;
+    s.composite_editor.selected_param = None;
+    s.composite_editor.selected_res = None;
+    s.composite_editor.open = true;
 }
 
 // ── 1. NAM Blend Editor Modal ──────────────────────────────────────────────────
@@ -442,8 +442,8 @@ fn detect_voicing_groups(mappings: &[BlendModelMapping]) -> std::collections::BT
 }
 
 fn export_blend_as_namz(s: &mut AppState) {
-    let mut b = s.blend_editor_draft.clone();
-    b.name = s.blend_editor_name.text.trim().to_string();
+    let mut b = s.blend_editor.draft.clone();
+    b.name = s.blend_editor.name.text.trim().to_string();
 
     if b.name.is_empty() {
         b.name = "blend".to_string();
@@ -524,18 +524,18 @@ fn export_blend_as_namz(s: &mut AppState) {
 }
 
 pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    if !s.blend_editor_open {
+    if !s.blend_editor.open {
         return el();
     }
 
-    let draft = &s.blend_editor_draft;
+    let draft = &s.blend_editor.draft;
     let is_sweep = draft.axis.eq_ignore_ascii_case("sweep");
 
     // Columns active in the multi-column matrix table
     let mut cols: Vec<String> = if is_sweep {
         vec!["blend".to_string()]
     } else {
-        let mut c = s.blend_editor_columns.clone();
+        let mut c = s.blend_editor.columns.clone();
 
         for m in &draft.model_mappings {
             for k in m.parameters.keys() {
@@ -589,18 +589,18 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 move |s| {
                     if on {
                         if cols_snap.len() > 1 {
-                            s.blend_editor_columns = cols_snap.iter().filter(|x| *x != &ax).cloned().collect();
+                            s.blend_editor.columns = cols_snap.iter().filter(|x| *x != &ax).cloned().collect();
 
-                            for mm in &mut s.blend_editor_draft.model_mappings {
+                            for mm in &mut s.blend_editor.draft.model_mappings {
                                 mm.parameters.remove(&ax);
                             }
                         }
                     } else {
-                        if !s.blend_editor_columns.contains(&ax) {
-                            s.blend_editor_columns.push(ax.clone());
+                        if !s.blend_editor.columns.contains(&ax) {
+                            s.blend_editor.columns.push(ax.clone());
                         }
 
-                        for mm in &mut s.blend_editor_draft.model_mappings {
+                        for mm in &mut s.blend_editor.draft.model_mappings {
                             mm.parameters.entry(ax.clone()).or_insert(0.5);
                         }
                     }
@@ -703,8 +703,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 9.0,
                 idx == 0,
                 move |s| {
-                    if idx > 0 && idx < s.blend_editor_draft.model_mappings.len() {
-                        s.blend_editor_draft.model_mappings.swap(idx, idx - 1);
+                    if idx > 0 && idx < s.blend_editor.draft.model_mappings.len() {
+                        s.blend_editor.draft.model_mappings.swap(idx, idx - 1);
                     }
                 },
             ))
@@ -720,8 +720,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 9.0,
                 idx + 1 >= mapping_len,
                 move |s| {
-                    if idx + 1 < s.blend_editor_draft.model_mappings.len() {
-                        s.blend_editor_draft.model_mappings.swap(idx, idx + 1);
+                    if idx + 1 < s.blend_editor.draft.model_mappings.len() {
+                        s.blend_editor.draft.model_mappings.swap(idx, idx + 1);
                     }
                 },
             ))
@@ -769,7 +769,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
+                            if let Some(mm) = s.blend_editor.draft.model_mappings.get_mut(idx) {
                                 let cur = mm.parameters.get(&ck_d).copied().unwrap_or(mm.parameter_value);
                                 let nv = ((cur - 0.05).clamp(0.0, 1.0) * 100.0).round() / 100.0;
 
@@ -799,7 +799,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
+                            if let Some(mm) = s.blend_editor.draft.model_mappings.get_mut(idx) {
                                 let cur = mm.parameters.get(&ck_u).copied().unwrap_or(mm.parameter_value);
                                 let nv = ((cur + 0.05).clamp(0.0, 1.0) * 100.0).round() / 100.0;
 
@@ -832,7 +832,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
+                            if let Some(mm) = s.blend_editor.draft.model_mappings.get_mut(idx) {
                                 mm.level_trim_db = (mm.level_trim_db - 0.5).clamp(-24.0, 24.0);
                             }
                         },
@@ -855,7 +855,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(mm) = s.blend_editor_draft.model_mappings.get_mut(idx) {
+                            if let Some(mm) = s.blend_editor.draft.model_mappings.get_mut(idx) {
                                 mm.level_trim_db = (mm.level_trim_db + 0.5).clamp(-24.0, 24.0);
                             }
                         },
@@ -873,8 +873,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 10.0,
                 false,
                 move |s| {
-                    if idx < s.blend_editor_draft.model_mappings.len() {
-                        s.blend_editor_draft.model_mappings.remove(idx);
+                    if idx < s.blend_editor.draft.model_mappings.len() {
+                        s.blend_editor.draft.model_mappings.remove(idx);
                     }
                 },
             ));
@@ -904,11 +904,11 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     // Live Try Audition Strip (preview blend weights & send live node params if active node uses this blend)
-    let try_strip = if s.blend_editor_try_active && !draft.model_mappings.is_empty() {
+    let try_strip = if s.blend_editor.try_active && !draft.model_mappings.is_empty() {
         let mut sliders = row().w_full().gap(10.0).flex_wrap().center_y();
 
         for c_key in &cols {
-            let tv = s.blend_editor_try_values.get(c_key).copied().unwrap_or(0.5);
+            let tv = s.blend_editor.try_values.get(c_key).copied().unwrap_or(0.5);
             let ck = c_key.clone();
             sliders = sliders.child(
                 row()
@@ -926,7 +926,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         tv.clamp(0.0, 1.0) as f32,
                         0.5,
                         move |s, n| {
-                            s.blend_editor_try_values.insert(ck.clone(), n as f64);
+                            s.blend_editor.try_values.insert(ck.clone(), n as f64);
 
                             if let Some(p) = &s.client.active_preset
                                 && let Some(node) =
@@ -947,11 +947,11 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
         if !is_sweep {
             for c in &cols {
-                target_map.insert(c.clone(), s.blend_editor_try_values.get(c).copied().unwrap_or(0.5));
+                target_map.insert(c.clone(), s.blend_editor.try_values.get(c).copied().unwrap_or(0.5));
             }
         }
 
-        let blend_pos = s.blend_editor_try_values.get("blend").copied().unwrap_or(0.5);
+        let blend_pos = s.blend_editor.try_values.get("blend").copied().unwrap_or(0.5);
         let picked =
             crate::blend_mix::select_blend_mix(&draft.model_mappings, &target_map, blend_pos, draft.mode == "snap");
         let top_mix: String = picked
@@ -984,8 +984,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     // Pack filter options + searchable NAM library list
-    let q = s.blend_editor_search.text.trim().to_lowercase();
-    let pack_filter = s.blend_editor_pack_filter.clone();
+    let q = s.blend_editor.search.text.trim().to_lowercase();
+    let pack_filter = s.blend_editor.pack_filter.clone();
     let mut packs: Vec<String> = Vec::new();
     let mut filtered_nams: Vec<(String, String)> = Vec::new();
     let mut nam_list = col().w_full().gap(3.0);
@@ -1063,15 +1063,15 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         move |s| {
                             let parsed = auto_parse_param_tokens(&rname);
                             let mut params = std::collections::BTreeMap::new();
-                            let mut pval = (s.blend_editor_draft.model_mappings.len() as f64 * 0.25).clamp(0.0, 1.0);
+                            let mut pval = (s.blend_editor.draft.model_mappings.len() as f64 * 0.25).clamp(0.0, 1.0);
 
                             for (k, v) in parsed {
                                 if k == "gain" {
                                     pval = v;
                                 }
 
-                                if !s.blend_editor_columns.contains(&k) {
-                                    s.blend_editor_columns.push(k.clone());
+                                if !s.blend_editor.columns.contains(&k) {
+                                    s.blend_editor.columns.push(k.clone());
                                 }
 
                                 params.insert(k, v);
@@ -1081,7 +1081,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                 params.insert(ax_add.clone(), pval);
                             }
 
-                            s.blend_editor_draft.model_mappings.push(BlendModelMapping {
+                            s.blend_editor.draft.model_mappings.push(BlendModelMapping {
                                 resource_id: rid.clone(),
                                 name: rname.clone(),
                                 parameter_id: ax_add.clone(),
@@ -1115,7 +1115,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
             9.0,
             false,
             |s| {
-                s.blend_editor_pack_filter.clear();
+                s.blend_editor.pack_filter.clear();
             },
         ));
 
@@ -1134,7 +1134,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 9.0,
                 false,
                 move |s| {
-                    s.blend_editor_pack_filter = p_c.clone();
+                    s.blend_editor.pack_filter = p_c.clone();
                 },
             ));
         }
@@ -1174,7 +1174,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     "be/try-tog",
                     theme,
                     &s.assets,
-                    if s.blend_editor_try_active {
+                    if s.blend_editor.try_active {
                         ButtonLook::Active
                     } else {
                         ButtonLook::Edged
@@ -1186,7 +1186,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     10.0,
                     draft.model_mappings.is_empty(),
                     |s| {
-                        s.blend_editor_try_active = !s.blend_editor_try_active;
+                        s.blend_editor.try_active = !s.blend_editor.try_active;
                     },
                 ))
                 .child(skinned_button(
@@ -1235,13 +1235,13 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
                         .child(
-                            text_input(&s.blend_editor_name, theme.ui_font(12.0, 600.0))
+                            text_input(&s.blend_editor.name, theme.ui_font(12.0, 600.0))
                                 .single_line()
                                 .label(tr("common.blendName"))
                                 .color(theme.modal_text())
                                 .grow(1.0)
                                 .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.blend_editor_name),
+                                .on_edit(|s: &mut AppState| &mut s.blend_editor.name),
                         ),
                 )
                 .child(skinned_button(
@@ -1259,7 +1259,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     26.0,
                     10.0,
                     false,
-                    |s| s.blend_editor_draft.axis = "params".to_string(),
+                    |s| s.blend_editor.draft.axis = "params".to_string(),
                 ))
                 .child(skinned_button(
                     "be/axis-s",
@@ -1276,7 +1276,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     26.0,
                     10.0,
                     false,
-                    |s| s.blend_editor_draft.axis = "sweep".to_string(),
+                    |s| s.blend_editor.draft.axis = "sweep".to_string(),
                 ))
                 .child(skinned_button(
                     "be/mode-i",
@@ -1293,7 +1293,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     26.0,
                     10.0,
                     false,
-                    |s| s.blend_editor_draft.mode = "interpolate".to_string(),
+                    |s| s.blend_editor.draft.mode = "interpolate".to_string(),
                 ))
                 .child(skinned_button(
                     "be/mode-s",
@@ -1310,7 +1310,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     26.0,
                     10.0,
                     false,
-                    |s| s.blend_editor_draft.mode = "snap".to_string(),
+                    |s| s.blend_editor.draft.mode = "snap".to_string(),
                 ))
                 .child(skinned_button(
                     "be/match-lvl",
@@ -1325,7 +1325,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     draft.model_mappings.len() < 2,
                     |s| {
                         let models: Vec<serde_json::Value> = s
-                            .blend_editor_draft
+                            .blend_editor
+                            .draft
                             .model_mappings
                             .iter()
                             .map(|m| json!({ "modelId": m.resource_id }))
@@ -1347,7 +1348,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     false,
                     |s| {
                         let mappings: Vec<serde_json::Value> = s
-                            .blend_editor_draft
+                            .blend_editor
+                            .draft
                             .model_mappings
                             .iter()
                             .map(|m| json!({ "modelId": m.resource_id, "modelName": m.name, "values": m.parameters }))
@@ -1368,9 +1370,9 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     10.0,
                     false,
                     |s| {
-                        let n = s.blend_editor_draft.model_mappings.len().max(1);
+                        let n = s.blend_editor.draft.model_mappings.len().max(1);
 
-                        for (i, m) in s.blend_editor_draft.model_mappings.iter_mut().enumerate() {
+                        for (i, m) in s.blend_editor.draft.model_mappings.iter_mut().enumerate() {
                             let parsed = auto_parse_param_tokens(&m.name);
 
                             if !parsed.is_empty() {
@@ -1379,8 +1381,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                         m.parameter_value = v;
                                     }
 
-                                    if !s.blend_editor_columns.contains(&k) {
-                                        s.blend_editor_columns.push(k.clone());
+                                    if !s.blend_editor.columns.contains(&k) {
+                                        s.blend_editor.columns.push(k.clone());
                                     }
 
                                     m.parameters.insert(k, v);
@@ -1428,7 +1430,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
             if can_split_voicing {
                 let groups_c = voicing_groups.clone();
-                let base_name = s.blend_editor_name.text.trim().to_string();
+                let base_name = s.blend_editor.name.text.trim().to_string();
                 let mode_c = draft.mode.clone();
                 let axis_c = draft.axis.clone();
                 wrow = wrow.child(skinned_button(
@@ -1518,7 +1520,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         matched == 0,
                         move |s| {
                             if let Some(obj) = trims.as_object() {
-                                for m in &mut s.blend_editor_draft.model_mappings {
+                                for m in &mut s.blend_editor.draft.model_mappings {
                                     if let Some(t) = obj.get(&m.resource_id).and_then(|v| v.as_f64()) {
                                         m.level_trim_db = t;
                                     }
@@ -1597,14 +1599,14 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .border(1.0, theme.modal_border())
                         .child(icon_el(&s.assets, "ui-search", 12.0, theme.modal_text_muted()))
                         .child(
-                            text_input(&s.blend_editor_search, theme.ui_font(11.5, 400.0))
+                            text_input(&s.blend_editor.search, theme.ui_font(11.5, 400.0))
                                 .single_line()
                                 .label(tr("app.searchNamModelsToAdd"))
                                 .placeholder(tr("app.searchNamLibraryToAdd"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .grow(1.0)
                                 .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.blend_editor_search),
+                                .on_edit(|s: &mut AppState| &mut s.blend_editor.search),
                         ),
                 )
                 .child({
@@ -1622,10 +1624,11 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.5,
                         to_add.is_empty(),
                         move |s| {
-                            let base_n = s.blend_editor_draft.model_mappings.len();
+                            let base_n = s.blend_editor.draft.model_mappings.len();
 
                             for (i, (rid, rname)) in to_add.iter().enumerate() {
-                                if s.blend_editor_draft
+                                if s.blend_editor
+                                    .draft
                                     .model_mappings
                                     .iter()
                                     .any(|m| &m.resource_id == rid)
@@ -1642,8 +1645,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                         pval = v;
                                     }
 
-                                    if !s.blend_editor_columns.contains(&k) {
-                                        s.blend_editor_columns.push(k.clone());
+                                    if !s.blend_editor.columns.contains(&k) {
+                                        s.blend_editor.columns.push(k.clone());
                                     }
 
                                     params.insert(k, v);
@@ -1653,7 +1656,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                     params.insert(ax_all.clone(), pval);
                                 }
 
-                                s.blend_editor_draft.model_mappings.push(BlendModelMapping {
+                                s.blend_editor.draft.model_mappings.push(BlendModelMapping {
                                     resource_id: rid.clone(),
                                     name: rname.clone(),
                                     parameter_id: ax_all.clone(),
@@ -1678,9 +1681,9 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.5,
                         false,
                         |s| {
-                            s.blend_editor_open = false;
+                            s.blend_editor.open = false;
                             s.page = Page::Tones;
-                            s.tones_tab = 2;
+                            s.tones_tab = crate::app_state::TonesTab::Tone3000;
                         },
                     )
                 } else {
@@ -1713,7 +1716,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         10.5,
                         false,
                         move |s| {
-                            s.blend_editor_open = false;
+                            s.blend_editor.open = false;
                             s.ask_confirm(
                                 tr("app.deleteNamBlend"),
                                 tr_args("app.deleteFromYourNamBlends", &[("delName", &del_name)]),
@@ -1751,10 +1754,10 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.0,
-                    s.blend_editor_name.text.trim().is_empty() || draft.model_mappings.is_empty(),
+                    s.blend_editor.name.text.trim().is_empty() || draft.model_mappings.is_empty(),
                     |s| {
-                        let mut b = s.blend_editor_draft.clone();
-                        b.name = s.blend_editor_name.text.trim().to_string();
+                        let mut b = s.blend_editor.draft.clone();
+                        b.name = s.blend_editor.name.text.trim().to_string();
 
                         if b.id.is_empty() {
                             b.id = format!(
@@ -1767,7 +1770,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         }
 
                         s.proto.save_blend_definition(&b);
-                        s.blend_editor_open = false;
+                        s.blend_editor.open = false;
                         s.client.set_toast(tr_args("app.savedNamBlend", &[("name", &b.name)]));
                     },
                 )),
@@ -1786,7 +1789,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
 // ── 2. Composite Effect Editor Modal ───────────────────────────────────────────
 
 pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    if !s.composite_editor_open {
+    if !s.composite_editor.open {
         return el();
     }
 
@@ -1804,7 +1807,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let mut cat_row = row().w_full().gap(4.0).flex_wrap();
 
     for c in cats {
-        let active = s.composite_editor_category == c;
+        let active = s.composite_editor.category == c;
         cat_row = cat_row.child(skinned_button(
             &format!("ce/cat/{c}"),
             theme,
@@ -1817,7 +1820,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
             9.5,
             false,
             move |s| {
-                s.composite_editor_category = c.to_string();
+                s.composite_editor.category = c.to_string();
             },
         ));
     }
@@ -1826,7 +1829,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let mut dup_err: Option<String> = None;
     let mut seen_pids = std::collections::HashSet::new();
 
-    for ep in &s.composite_editor_params {
+    for ep in &s.composite_editor.params {
         let id = ep.param_id.trim().to_lowercase();
 
         if id.is_empty() || !seen_pids.insert(id.clone()) {
@@ -1841,7 +1844,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     if dup_err.is_none() {
         let mut seen_rids = std::collections::HashSet::new();
 
-        for er in &s.composite_editor_resources {
+        for er in &s.composite_editor.resources {
             let id = er.resource_id.trim().to_lowercase();
 
             if id.is_empty() || !seen_rids.insert(id.clone()) {
@@ -1872,12 +1875,13 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
             if let Some(info) = s.client.find_effect_type(&node.node_type) {
                 for pr in &info.parameters {
-                    if pr.advanced && !s.composite_editor_show_advanced {
+                    if pr.advanced && !s.composite_editor.show_advanced {
                         continue;
                     }
 
                     let exposed = s
-                        .composite_editor_params
+                        .composite_editor
+                        .params
                         .iter()
                         .any(|ep| ep.node_id == node.id && ep.node_param_key == pr.key);
                     let nid = node.id.clone();
@@ -1923,17 +1927,18 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                 false,
                                 move |s| {
                                     if let Some(pos) = s
-                                        .composite_editor_params
+                                        .composite_editor
+                                        .params
                                         .iter()
                                         .position(|ep| ep.node_id == nid && ep.node_param_key == pk)
                                     {
-                                        s.composite_editor_params.remove(pos);
+                                        s.composite_editor.params.remove(pos);
 
-                                        if s.composite_editor_selected_param == Some(pos) {
-                                            s.composite_editor_selected_param = None;
+                                        if s.composite_editor.selected_param == Some(pos) {
+                                            s.composite_editor.selected_param = None;
                                         }
                                     } else {
-                                        s.composite_editor_params.push(CompositeExposedParam {
+                                        s.composite_editor.params.push(CompositeExposedParam {
                                             param_id: format!("{}_{}", nid, pk),
                                             display_name: label.clone(),
                                             node_id: nid.clone(),
@@ -1944,7 +1949,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                             unit: unit.clone(),
                                             curve: curve.clone(),
                                         });
-                                        s.composite_editor_selected_param = Some(s.composite_editor_params.len() - 1);
+                                        s.composite_editor.selected_param = Some(s.composite_editor.params.len() - 1);
                                     }
                                 },
                             )),
@@ -1965,7 +1970,8 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
                     for slot_i in 0..slot_count {
                         let exposed = s
-                            .composite_editor_resources
+                            .composite_editor
+                            .resources
                             .iter()
                             .any(|er| er.node_id == node.id && er.resource_index == slot_i);
                         let nid = node.id.clone();
@@ -2013,17 +2019,18 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                     false,
                                     move |s| {
                                         if let Some(pos) = s
-                                            .composite_editor_resources
+                                            .composite_editor
+                                            .resources
                                             .iter()
                                             .position(|er| er.node_id == nid && er.resource_index == slot_i)
                                         {
-                                            s.composite_editor_resources.remove(pos);
+                                            s.composite_editor.resources.remove(pos);
 
-                                            if s.composite_editor_selected_res == Some(pos) {
-                                                s.composite_editor_selected_res = None;
+                                            if s.composite_editor.selected_res == Some(pos) {
+                                                s.composite_editor.selected_res = None;
                                             }
                                         } else {
-                                            s.composite_editor_resources.push(CompositeExposedResource {
+                                            s.composite_editor.resources.push(CompositeExposedResource {
                                                 resource_id: if slot_i == 0 {
                                                     format!("res_{nid}")
                                                 } else {
@@ -2035,8 +2042,8 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                                 resource_index: slot_i,
                                                 allow_browse_file: true,
                                             });
-                                            s.composite_editor_selected_res =
-                                                Some(s.composite_editor_resources.len() - 1);
+                                            s.composite_editor.selected_res =
+                                                Some(s.composite_editor.resources.len() - 1);
                                         }
                                     },
                                 )),
@@ -2048,10 +2055,10 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     // Exposed parameters editor (reorder, taper curve, range, allowBrowseFile)
-    let ep_len = s.composite_editor_params.len();
+    let ep_len = s.composite_editor.params.len();
     let mut exposed_editor = col().w_full().gap(4.0);
 
-    for (ei, ep) in s.composite_editor_params.iter().enumerate() {
+    for (ei, ep) in s.composite_editor.params.iter().enumerate() {
         let min_v = ep.min_value.unwrap_or(0.0);
         let max_v = ep.max_value.unwrap_or(1.0);
         let def_v = ep.default_value.unwrap_or((min_v + max_v) * 0.5);
@@ -2079,8 +2086,8 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     9.0,
                     ei == 0,
                     move |s| {
-                        if ei > 0 && ei < s.composite_editor_params.len() {
-                            s.composite_editor_params.swap(ei, ei - 1);
+                        if ei > 0 && ei < s.composite_editor.params.len() {
+                            s.composite_editor.params.swap(ei, ei - 1);
                         }
                     },
                 ))
@@ -2096,8 +2103,8 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     9.0,
                     ei + 1 >= ep_len,
                     move |s| {
-                        if ei + 1 < s.composite_editor_params.len() {
-                            s.composite_editor_params.swap(ei, ei + 1);
+                        if ei + 1 < s.composite_editor.params.len() {
+                            s.composite_editor.params.swap(ei, ei + 1);
                         }
                     },
                 ))
@@ -2145,7 +2152,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     9.0,
                     false,
                     move |s| {
-                        if let Some(p) = s.composite_editor_params.get_mut(ei) {
+                        if let Some(p) = s.composite_editor.params.get_mut(ei) {
                             p.curve = match p.curve.as_str() {
                                 "linear" => "log".to_string(),
                                 "log" => "exp".to_string(),
@@ -2166,15 +2173,15 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     9.0,
                     false,
                     move |s| {
-                        if ei < s.composite_editor_params.len() {
-                            s.composite_editor_params.remove(ei);
+                        if ei < s.composite_editor.params.len() {
+                            s.composite_editor.params.remove(ei);
                         }
                     },
                 )),
         );
     }
 
-    for (ri, er) in s.composite_editor_resources.iter().enumerate() {
+    for (ri, er) in s.composite_editor.resources.iter().enumerate() {
         let browse = er.allow_browse_file;
         exposed_editor = exposed_editor.child(
             row()
@@ -2217,7 +2224,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     9.0,
                     false,
                     move |s| {
-                        if let Some(r) = s.composite_editor_resources.get_mut(ri) {
+                        if let Some(r) = s.composite_editor.resources.get_mut(ri) {
                             r.allow_browse_file = !r.allow_browse_file;
                         }
                     },
@@ -2234,8 +2241,8 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     9.0,
                     false,
                     move |s| {
-                        if ri < s.composite_editor_resources.len() {
-                            s.composite_editor_resources.remove(ri);
+                        if ri < s.composite_editor.resources.len() {
+                            s.composite_editor.resources.remove(ri);
                         }
                     },
                 )),
@@ -2273,9 +2280,9 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(spacer())
                 .child(
-                    if !s.composite_editor_id.is_empty() && s.client.ext.feature_enabled("effectLayouts") {
-                        let cid = format!("composite:{}", s.composite_editor_id);
-                        let cname = tr_args("common.layout2", &[("name", &s.composite_editor_name.text.trim())]);
+                    if !s.composite_editor.id.is_empty() && s.client.ext.feature_enabled("effectLayouts") {
+                        let cid = format!("composite:{}", s.composite_editor.id);
+                        let cname = tr_args("common.layout2", &[("name", &s.composite_editor.name.text.trim())]);
                         skinned_button(
                             "ce/design-layout",
                             theme,
@@ -2288,7 +2295,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             10.0,
                             false,
                             move |s| {
-                                s.composite_editor_open = false;
+                                s.composite_editor.open = false;
                                 open_layout_designer_for(s, &cid, "", "", &cname);
                             },
                         )
@@ -2327,13 +2334,13 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
                         .child(
-                            text_input(&s.composite_editor_name, theme.ui_font(12.0, 600.0))
+                            text_input(&s.composite_editor.name, theme.ui_font(12.0, 600.0))
                                 .single_line()
                                 .label(tr("app.compositeEffectName"))
                                 .color(theme.modal_text())
                                 .grow(1.0)
                                 .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.composite_editor_name),
+                                .on_edit(|s: &mut AppState| &mut s.composite_editor.name),
                         ),
                 )
                 .child(
@@ -2347,14 +2354,14 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
                         .child(
-                            text_input(&s.composite_editor_author, theme.ui_font(11.0, 400.0))
+                            text_input(&s.composite_editor.author, theme.ui_font(11.0, 400.0))
                                 .single_line()
                                 .label(tr("common.author"))
                                 .placeholder(tr("app.author"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .grow(1.0)
                                 .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.composite_editor_author),
+                                .on_edit(|s: &mut AppState| &mut s.composite_editor.author),
                         ),
                 ),
         )
@@ -2374,14 +2381,14 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
                         .child(
-                            text_input(&s.composite_editor_desc, theme.ui_font(11.5, 400.0))
+                            text_input(&s.composite_editor.desc, theme.ui_font(11.5, 400.0))
                                 .single_line()
                                 .label(tr("common.description"))
                                 .placeholder(tr("app.describeThisCompositeEffect"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .grow(1.0)
                                 .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.composite_editor_desc),
+                                .on_edit(|s: &mut AppState| &mut s.composite_editor.desc),
                         ),
                 )
                 .child(
@@ -2395,14 +2402,14 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
                         .child(
-                            text_input(&s.composite_editor_tags, theme.ui_font(11.0, 400.0))
+                            text_input(&s.composite_editor.tags, theme.ui_font(11.0, 400.0))
                                 .single_line()
                                 .label(tr("common.commaSeparatedTags"))
                                 .placeholder(tr("common.commaSeparatedTags"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .grow(1.0)
                                 .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.composite_editor_tags),
+                                .on_edit(|s: &mut AppState| &mut s.composite_editor.tags),
                         ),
                 ),
         )
@@ -2424,8 +2431,8 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     text(tr_args(
                         "app.exposedParamsResources",
                         &[
-                            ("count", &s.composite_editor_params.len()),
-                            ("total", &s.composite_editor_resources.len()),
+                            ("count", &s.composite_editor.params.len()),
+                            ("total", &s.composite_editor.resources.len()),
                         ],
                     ))
                     .font(theme.ui_font(9.5, 700.0).tracking(0.8))
@@ -2436,7 +2443,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     "ce/adv-tog",
                     theme,
                     &s.assets,
-                    if s.composite_editor_show_advanced {
+                    if s.composite_editor.show_advanced {
                         ButtonLook::Active
                     } else {
                         ButtonLook::Tool
@@ -2448,7 +2455,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     9.0,
                     false,
                     |s| {
-                        s.composite_editor_show_advanced = !s.composite_editor_show_advanced;
+                        s.composite_editor.show_advanced = !s.composite_editor.show_advanced;
                     },
                 ))
         }))
@@ -2493,12 +2500,12 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.0,
-                    s.composite_editor_name.text.trim().is_empty() || dup_err.is_some(),
+                    s.composite_editor.name.text.trim().is_empty() || dup_err.is_some(),
                     move |s| {
-                        let name = s.composite_editor_name.text.trim().to_string();
-                        let cat = s.composite_editor_category.clone();
-                        let desc = s.composite_editor_desc.text.trim().to_string();
-                        let tags = parse_tags(&s.composite_editor_tags.text);
+                        let name = s.composite_editor.name.text.trim().to_string();
+                        let cat = s.composite_editor.category.clone();
+                        let desc = s.composite_editor.desc.text.trim().to_string();
+                        let tags = parse_tags(&s.composite_editor.tags.text);
                         s.proto.save_active_as_composite(
                             true,
                             "",
@@ -2506,10 +2513,10 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             &cat,
                             &desc,
                             &tags,
-                            &s.composite_editor_params,
-                            &s.composite_editor_resources,
+                            &s.composite_editor.params,
+                            &s.composite_editor.resources,
                         );
-                        s.composite_editor_open = false;
+                        s.composite_editor.open = false;
                     },
                 ))
                 .child(skinned_button(
@@ -2522,13 +2529,13 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.0,
-                    s.composite_editor_name.text.trim().is_empty() || dup_err.is_some(),
+                    s.composite_editor.name.text.trim().is_empty() || dup_err.is_some(),
                     move |s| {
-                        let id = s.composite_editor_id.clone();
-                        let name = s.composite_editor_name.text.trim().to_string();
-                        let cat = s.composite_editor_category.clone();
-                        let desc = s.composite_editor_desc.text.trim().to_string();
-                        let tags = parse_tags(&s.composite_editor_tags.text);
+                        let id = s.composite_editor.id.clone();
+                        let name = s.composite_editor.name.text.trim().to_string();
+                        let cat = s.composite_editor.category.clone();
+                        let desc = s.composite_editor.desc.text.trim().to_string();
+                        let tags = parse_tags(&s.composite_editor.tags.text);
                         s.proto.save_active_as_composite(
                             id.is_empty(),
                             &id,
@@ -2536,10 +2543,10 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             &cat,
                             &desc,
                             &tags,
-                            &s.composite_editor_params,
-                            &s.composite_editor_resources,
+                            &s.composite_editor.params,
+                            &s.composite_editor.resources,
                         );
-                        s.composite_editor_open = false;
+                        s.composite_editor.open = false;
                     },
                 ))
         }));
@@ -2657,7 +2664,7 @@ pub fn load_imported_layout_into_designer(s: &mut AppState, effect_type: &str, l
         s.proto.save_effect_layout(&et, &bid, &lid, to_save);
     }
 
-    if s.layout_designer_open {
+    if s.layout_designer.open {
         let parsed_layout = crate::layouts::parse_layout_library(&json!({
             "byEffectType": { "_": [{ "layoutId": lid, "layout": lv }] }
         }))
@@ -2665,15 +2672,15 @@ pub fn load_imported_layout_into_designer(s: &mut AppState, effect_type: &str, l
         .remove("_")
         .and_then(|mut v| v.pop())
         .map(|e| e.layout);
-        s.layout_designer_effect_type = et;
-        s.layout_designer_blend_id = bid;
-        s.layout_designer_id = lid;
-        s.layout_designer_name = TextEdit::new(&name);
-        s.layout_designer_w = w.clamp(200.0, 4096.0);
-        s.layout_designer_h = h.clamp(150.0, 4096.0);
-        s.layout_designer_use_default = use_def;
-        s.layout_designer_bg_hex = TextEdit::new(&bg_hex);
-        s.layout_designer_bg_grad = TextEdit::new(
+        s.layout_designer.effect_type = et;
+        s.layout_designer.blend_id = bid;
+        s.layout_designer.id = lid;
+        s.layout_designer.name = TextEdit::new(&name);
+        s.layout_designer.w = w.clamp(200.0, 4096.0);
+        s.layout_designer.h = h.clamp(150.0, 4096.0);
+        s.layout_designer.use_default = use_def;
+        s.layout_designer.bg_hex = TextEdit::new(&bg_hex);
+        s.layout_designer.bg_grad = TextEdit::new(
             parsed_layout
                 .as_ref()
                 .and_then(|l| {
@@ -2684,17 +2691,17 @@ pub fn load_imported_layout_into_designer(s: &mut AppState, effect_type: &str, l
                 })
                 .unwrap_or(""),
         );
-        s.layout_designer_bg_image_id = bg_img;
-        s.layout_designer_controls = controls;
-        s.layout_designer_overlays = parsed_layout.as_ref().map(|l| l.overlays.clone()).unwrap_or_default();
-        s.layout_designer_text_labels = parsed_layout
+        s.layout_designer.bg_image_id = bg_img;
+        s.layout_designer.controls = controls;
+        s.layout_designer.overlays = parsed_layout.as_ref().map(|l| l.overlays.clone()).unwrap_or_default();
+        s.layout_designer.text_labels = parsed_layout
             .as_ref()
             .map(|l| l.text_labels.clone())
             .unwrap_or_default();
-        s.layout_designer_undo.clear();
-        s.layout_designer_redo.clear();
-        s.layout_designer_base_json = Some(lv);
-        s.layout_designer_selected_idx = None;
+        s.layout_designer.undo.clear();
+        s.layout_designer.redo.clear();
+        s.layout_designer.base_json = Some(lv);
+        s.layout_designer.selected_idx = None;
     }
 }
 
@@ -2702,7 +2709,8 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
     // Patch onto original layout JSON when editing so overlays, textLabels, per-control styles,
     // knob/switch/slider images, shadows, scaling, and containerTheme are preserved losslessly.
     let mut root = s
-        .layout_designer_base_json
+        .layout_designer
+        .base_json
         .clone()
         .filter(|v| v.is_object())
         .unwrap_or_else(|| {
@@ -2720,7 +2728,7 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
         .and_then(|v| v.as_array())
         .cloned()
         .unwrap_or_default();
-    let hex_val = s.layout_designer_bg_hex.text.trim();
+    let hex_val = s.layout_designer.bg_hex.text.trim();
 
     if let Some(bg_c) = bgs
         .iter_mut()
@@ -2734,7 +2742,7 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
         );
     }
 
-    let grad_val = s.layout_designer_bg_grad.text.trim();
+    let grad_val = s.layout_designer.bg_grad.text.trim();
 
     if !grad_val.is_empty() {
         if let Some(bg_g) = bgs
@@ -2749,17 +2757,17 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
         bgs.retain(|b| b.get("type").and_then(|x| x.as_str()) != Some("gradient"));
     }
 
-    if !s.layout_designer_bg_image_id.is_empty() {
+    if !s.layout_designer.bg_image_id.is_empty() {
         if let Some(bg_i) = bgs
             .iter_mut()
             .find(|b| b.get("type").and_then(|x| x.as_str()) == Some("image"))
         {
-            bg_i["value"] = json!(s.layout_designer_bg_image_id);
+            bg_i["value"] = json!(s.layout_designer.bg_image_id);
         } else {
             bgs.push(json!({
                 "layerIndex": bgs.len(),
                 "type": "image",
-                "value": s.layout_designer_bg_image_id,
+                "value": s.layout_designer.bg_image_id,
                 "size": "cover",
                 "opacity": 1.0,
             }));
@@ -2775,7 +2783,8 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
         .unwrap_or_default();
     let mut used_existing = vec![false; existing_controls.len()];
     let mut controls: Vec<serde_json::Value> =
-        s.layout_designer_controls
+        s.layout_designer
+            .controls
             .iter()
             .map(|(pk, x, y, kind)| {
                 if let Some((idx, orig)) = existing_controls.iter().enumerate().find(|(i, c)| {
@@ -2818,7 +2827,8 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
     }
 
     let overlays_json: Vec<serde_json::Value> = s
-        .layout_designer_overlays
+        .layout_designer
+        .overlays
         .iter()
         .map(|ov| {
             json!({
@@ -2841,7 +2851,8 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
         .collect();
 
     let labels_json: Vec<serde_json::Value> = s
-        .layout_designer_text_labels
+        .layout_designer
+        .text_labels
         .iter()
         .map(|tl| {
             json!({
@@ -2857,15 +2868,15 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
         .collect();
 
     if let Some(obj) = root.as_object_mut() {
-        obj.insert("effectType".into(), json!(s.layout_designer_effect_type));
-        obj.insert("blendId".into(), json!(s.layout_designer_blend_id));
-        obj.insert("layoutId".into(), json!(s.layout_designer_id));
-        obj.insert("name".into(), json!(s.layout_designer_name.text.trim()));
+        obj.insert("effectType".into(), json!(s.layout_designer.effect_type));
+        obj.insert("blendId".into(), json!(s.layout_designer.blend_id));
+        obj.insert("layoutId".into(), json!(s.layout_designer.id));
+        obj.insert("name".into(), json!(s.layout_designer.name.text.trim()));
         obj.insert(
             "dimensions".into(),
-            json!({ "width": s.layout_designer_w, "height": s.layout_designer_h }),
+            json!({ "width": s.layout_designer.w, "height": s.layout_designer.h }),
         );
-        obj.insert("useDefaultControls".into(), json!(s.layout_designer_use_default));
+        obj.insert("useDefaultControls".into(), json!(s.layout_designer.use_default));
         obj.insert("backgrounds".into(), json!(bgs));
         obj.insert("controls".into(), json!(controls));
         obj.insert("overlays".into(), json!(overlays_json));
@@ -2882,7 +2893,7 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
                 m.insert("opacity".into(), json!(0.45));
                 m
             });
-        shadow_obj.insert("enabled".into(), json!(s.layout_designer_shadow_enabled));
+        shadow_obj.insert("enabled".into(), json!(s.layout_designer.shadow_enabled));
         obj.insert("controlShadow".into(), serde_json::Value::Object(shadow_obj));
 
         let mut scaling_obj = obj
@@ -2896,7 +2907,7 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
                 m.insert("align".into(), json!("center"));
                 m
             });
-        scaling_obj.insert("mode".into(), json!(s.layout_designer_scaling_mode));
+        scaling_obj.insert("mode".into(), json!(s.layout_designer.scaling_mode));
         obj.insert("scaling".into(), serde_json::Value::Object(scaling_obj));
     }
 
@@ -2904,36 +2915,36 @@ fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
 }
 
 fn push_ld_undo(s: &mut AppState) {
-    s.layout_designer_undo.push(s.layout_designer_controls.clone());
+    s.layout_designer.undo.push(s.layout_designer.controls.clone());
 
-    if s.layout_designer_undo.len() > 40 {
-        s.layout_designer_undo.remove(0);
+    if s.layout_designer.undo.len() > 40 {
+        s.layout_designer.undo.remove(0);
     }
 
-    s.layout_designer_redo.clear();
+    s.layout_designer.redo.clear();
 }
 
 pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    if !s.layout_designer_open {
+    if !s.layout_designer.open {
         return el();
     }
 
-    let bg_col = crate::ui::layout_view::parse_css_color(s.layout_designer_bg_hex.text.trim())
+    let bg_col = crate::ui::layout_view::parse_css_color(s.layout_designer.bg_hex.text.trim())
         .unwrap_or_else(|| theme.surface());
-    let zoom = s.layout_designer_zoom.clamp(0.5, 1.5);
-    let raw_w = s.layout_designer_w.clamp(280.0, 900.0);
-    let raw_h = s.layout_designer_h.clamp(180.0, 520.0);
+    let zoom = s.layout_designer.zoom.clamp(0.5, 1.5);
+    let raw_w = s.layout_designer.w.clamp(280.0, 900.0);
+    let raw_h = s.layout_designer.h.clamp(180.0, 520.0);
     let cw = (raw_w * zoom).clamp(200.0, 680.0);
     let ch = (raw_h * zoom).clamp(130.0, 340.0);
     let eff_scale = (cw / raw_w).min(ch / raw_h);
-    let snap_grid = s.layout_designer_snap_grid;
+    let snap_grid = s.layout_designer.snap_grid;
 
-    let stage_box = if s.layout_designer_preview {
+    let stage_box = if s.layout_designer.preview {
         // Live Control Preview: render real interactive layout view using the current draft JSON
         let draft_json = build_designer_layout_json(s);
         let parsed = crate::layouts::parse_layout_library(&json!({
             "byEffectType": {
-                "preview": [{ "layoutId": s.layout_designer_id, "layout": draft_json }]
+                "preview": [{ "layoutId": s.layout_designer.id, "layout": draft_json }]
             }
         }));
         let preview_layout = parsed
@@ -2944,19 +2955,19 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         let target_node = s.client.active_preset.as_ref().and_then(|p| {
             p.graph
                 .find_node(&s.selected_node_id)
-                .filter(|n| n.node_type.eq_ignore_ascii_case(&s.layout_designer_effect_type))
+                .filter(|n| n.node_type.eq_ignore_ascii_case(&s.layout_designer.effect_type))
                 .or_else(|| {
                     p.graph
                         .nodes
                         .iter()
-                        .find(|n| n.node_type.eq_ignore_ascii_case(&s.layout_designer_effect_type))
+                        .find(|n| n.node_type.eq_ignore_ascii_case(&s.layout_designer.effect_type))
                 })
         });
 
         if let (Some(lay), Some(node), Some(info)) = (
             preview_layout,
             target_node,
-            s.client.find_effect_type(&s.layout_designer_effect_type),
+            s.client.find_effect_type(&s.layout_designer.effect_type),
         ) {
             crate::ui::layout_view::build_custom_layout_view(s, node, info, &lay, cw, theme, None)
         } else {
@@ -2981,7 +2992,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .border(1.5, theme.modal_border());
 
         // Optional gradient layer preview
-        let grad_raw = s.layout_designer_bg_grad.text.trim();
+        let grad_raw = s.layout_designer.bg_grad.text.trim();
 
         if !grad_raw.is_empty() {
             let mut found = Vec::new();
@@ -3001,16 +3012,16 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             }
         }
 
-        if !s.layout_designer_bg_image_id.is_empty()
-            && let Some(path) = s.proto.resolve_layout_image(&s.layout_designer_bg_image_id)
+        if !s.layout_designer.bg_image_id.is_empty()
+            && let Some(path) = s.proto.resolve_layout_image(&s.layout_designer.bg_image_id)
             && let Some(px) = s.assets.image_abs_sized(&path, cw.max(ch))
         {
             stage = stage.child(el().absolute(0.0, 0.0).size(cw, ch).pixels_fit(&px, SurfaceFit::Fill));
         }
 
         // Overlays (draggable)
-        for (oi, ov) in s.layout_designer_overlays.iter().enumerate() {
-            let sel = s.layout_designer_selected_kind == "overlay" && s.layout_designer_selected_idx == Some(oi);
+        for (oi, ov) in s.layout_designer.overlays.iter().enumerate() {
+            let sel = s.layout_designer.selected_kind == "overlay" && s.layout_designer.selected_idx == Some(oi);
             let orig_x = ov.x;
             let orig_y = ov.y;
             let ow = (ov.width * eff_scale).max(16.0);
@@ -3038,14 +3049,14 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .cursor(Cursor::Grab)
                 .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
                     Phase::Down => {
-                        s.layout_designer_selected_kind = "overlay".to_string();
-                        s.layout_designer_selected_idx = Some(oi);
+                        s.layout_designer.selected_kind = "overlay".to_string();
+                        s.layout_designer.selected_idx = Some(oi);
                         d.set_data_xy([orig_x, orig_y]);
                     }
                     Phase::Move => {
                         let [sx, sy] = d.data_xy();
 
-                        if let Some(o) = s.layout_designer_overlays.get_mut(oi) {
+                        if let Some(o) = s.layout_designer.overlays.get_mut(oi) {
                             let rx = sx + d.dx / eff_scale.max(0.1);
                             let ry = sy + d.dy / eff_scale.max(0.1);
                             o.x = if snap_grid {
@@ -3076,7 +3087,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             stage = stage.child(ov_el);
         }
 
-        if s.layout_designer_use_default {
+        if s.layout_designer.use_default {
             stage = stage.child(
                 el().absolute(0.0, 0.0).size(cw, ch).center().child(
                     el().px(14.0).py(8.0).radius(6.0).fill(argb(0xBB10131A)).child(
@@ -3087,8 +3098,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
             );
         } else {
-            for (idx, (pk, x, y, kind)) in s.layout_designer_controls.iter().enumerate() {
-                let sel = s.layout_designer_selected_kind == "control" && s.layout_designer_selected_idx == Some(idx);
+            for (idx, (pk, x, y, kind)) in s.layout_designer.controls.iter().enumerate() {
+                let sel = s.layout_designer.selected_kind == "control" && s.layout_designer.selected_idx == Some(idx);
                 let orig_x = *x;
                 let orig_y = *y;
                 let max_x = (raw_w - 64.0).max(8.0);
@@ -3119,15 +3130,15 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .cursor(Cursor::Grab)
                     .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
                         Phase::Down => {
-                            s.layout_designer_selected_kind = "control".to_string();
-                            s.layout_designer_selected_idx = Some(idx);
+                            s.layout_designer.selected_kind = "control".to_string();
+                            s.layout_designer.selected_idx = Some(idx);
                             d.set_data_xy([orig_x, orig_y]);
                             push_ld_undo(s);
                         }
                         Phase::Move => {
                             let [sx, sy] = d.data_xy();
 
-                            if let Some(c) = s.layout_designer_controls.get_mut(idx) {
+                            if let Some(c) = s.layout_designer.controls.get_mut(idx) {
                                 let raw_x = sx + d.dx / eff_scale.max(0.1);
                                 let raw_y = sy + d.dy / eff_scale.max(0.1);
                                 let nx = if snap_grid {
@@ -3162,8 +3173,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         }
 
         // Text Labels (draggable)
-        for (li, tl) in s.layout_designer_text_labels.iter().enumerate() {
-            let sel = s.layout_designer_selected_kind == "label" && s.layout_designer_selected_idx == Some(li);
+        for (li, tl) in s.layout_designer.text_labels.iter().enumerate() {
+            let sel = s.layout_designer.selected_kind == "label" && s.layout_designer.selected_idx == Some(li);
             let orig_x = tl.x;
             let orig_y = tl.y;
             let ink = crate::ui::layout_view::parse_css_color(&tl.color).unwrap_or(Color::WHITE);
@@ -3181,15 +3192,15 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .cursor(Cursor::Grab)
                     .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
                         Phase::Down => {
-                            s.layout_designer_selected_kind = "label".to_string();
-                            s.layout_designer_selected_idx = Some(li);
-                            s.layout_designer_label_text_edit = TextEdit::new(&t_copy);
+                            s.layout_designer.selected_kind = "label".to_string();
+                            s.layout_designer.selected_idx = Some(li);
+                            s.layout_designer.label_text_edit = TextEdit::new(&t_copy);
                             d.set_data_xy([orig_x, orig_y]);
                         }
                         Phase::Move => {
                             let [sx, sy] = d.data_xy();
 
-                            if let Some(l) = s.layout_designer_text_labels.get_mut(li) {
+                            if let Some(l) = s.layout_designer.text_labels.get_mut(li) {
                                 let rx = sx + d.dx / eff_scale.max(0.1);
                                 let ry = sy + d.dy / eff_scale.max(0.1);
                                 l.x = if snap_grid {
@@ -3223,7 +3234,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     // Alignment toolbar (Left / Center / Right / Top / Middle / Bottom) for selected element
-    let align_bar = if s.layout_designer_selected_idx.is_some() {
+    let align_bar = if s.layout_designer.selected_idx.is_some() {
         let align_btn = |key: &str, lbl: &str, op: &'static str| {
             skinned_button(
                 key,
@@ -3237,15 +3248,15 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 9.0,
                 false,
                 move |s| {
-                    let Some(idx) = s.layout_designer_selected_idx else {
+                    let Some(idx) = s.layout_designer.selected_idx else {
                         return;
                     };
-                    let w = s.layout_designer_w;
-                    let h = s.layout_designer_h;
+                    let w = s.layout_designer.w;
+                    let h = s.layout_designer.h;
 
-                    match s.layout_designer_selected_kind.as_str() {
+                    match s.layout_designer.selected_kind.as_str() {
                         "overlay" => {
-                            if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
+                            if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
                                 match op {
                                     "l" => o.x = 12.0,
                                     "c" => o.x = ((w - o.width) * 0.5).max(0.0),
@@ -3257,7 +3268,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             }
                         }
                         "label" => {
-                            if let Some(l) = s.layout_designer_text_labels.get_mut(idx) {
+                            if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
                                 match op {
                                     "l" => l.x = 16.0,
                                     "c" => l.x = w * 0.5,
@@ -3269,10 +3280,10 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             }
                         }
                         _ => {
-                            if idx < s.layout_designer_controls.len() {
+                            if idx < s.layout_designer.controls.len() {
                                 push_ld_undo(s);
 
-                                if let Some(c) = s.layout_designer_controls.get_mut(idx) {
+                                if let Some(c) = s.layout_designer.controls.get_mut(idx) {
                                     match op {
                                         "l" => c.1 = 16.0,
                                         "c" => c.1 = ((w - 64.0) * 0.5).max(4.0),
@@ -3307,10 +3318,10 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     // Context Inspector for selected element (control | overlay | label)
-    let inspector = match (s.layout_designer_selected_kind.as_str(), s.layout_designer_selected_idx) {
-        ("overlay", Some(idx)) if idx < s.layout_designer_overlays.len() => {
-            let ov = s.layout_designer_overlays[idx].clone();
-            let o_len = s.layout_designer_overlays.len();
+    let inspector = match (s.layout_designer.selected_kind.as_str(), s.layout_designer.selected_idx) {
+        ("overlay", Some(idx)) if idx < s.layout_designer.overlays.len() => {
+            let ov = s.layout_designer.overlays[idx].clone();
+            let o_len = s.layout_designer.overlays.len();
             fit_row(s, "ld/overlay", || {
                 row()
                     .gap(5.0)
@@ -3340,7 +3351,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
+                            if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
                                 o.visibility_mode = match o.visibility_mode.as_str() {
                                     "always" => "enabled".to_string(),
                                     "enabled" => "bypassed".to_string(),
@@ -3365,7 +3376,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
+                            if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
                                 o.toggle_bypass_on_click = !o.toggle_bypass_on_click;
                             }
                         },
@@ -3382,7 +3393,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
+                            if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
                                 o.width = (o.width + 16.0).min(600.0);
                             }
                         },
@@ -3399,7 +3410,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
+                            if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
                                 o.width = (o.width - 16.0).max(16.0);
                             }
                         },
@@ -3416,7 +3427,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
+                            if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
                                 o.height = (o.height + 16.0).min(400.0);
                             }
                         },
@@ -3433,7 +3444,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(o) = s.layout_designer_overlays.get_mut(idx) {
+                            if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
                                 o.height = (o.height - 16.0).max(16.0);
                             }
                         },
@@ -3450,9 +3461,9 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         idx + 1 >= o_len,
                         move |s| {
-                            if idx + 1 < s.layout_designer_overlays.len() {
-                                s.layout_designer_overlays.swap(idx, idx + 1);
-                                s.layout_designer_selected_idx = Some(idx + 1);
+                            if idx + 1 < s.layout_designer.overlays.len() {
+                                s.layout_designer.overlays.swap(idx, idx + 1);
+                                s.layout_designer.selected_idx = Some(idx + 1);
                             }
                         },
                     ))
@@ -3469,8 +3480,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         idx == 0,
                         move |s| {
                             if idx > 0 {
-                                s.layout_designer_overlays.swap(idx, idx - 1);
-                                s.layout_designer_selected_idx = Some(idx - 1);
+                                s.layout_designer.overlays.swap(idx, idx - 1);
+                                s.layout_designer.selected_idx = Some(idx - 1);
                             }
                         },
                     ))
@@ -3488,17 +3499,17 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if idx < s.layout_designer_overlays.len() {
-                                s.layout_designer_overlays.remove(idx);
+                            if idx < s.layout_designer.overlays.len() {
+                                s.layout_designer.overlays.remove(idx);
                             }
 
-                            s.layout_designer_selected_idx = None;
+                            s.layout_designer.selected_idx = None;
                         },
                     ))
             })
         }
-        ("label", Some(idx)) if idx < s.layout_designer_text_labels.len() => {
-            let tl = s.layout_designer_text_labels[idx].clone();
+        ("label", Some(idx)) if idx < s.layout_designer.text_labels.len() => {
+            let tl = s.layout_designer.text_labels[idx].clone();
             fit_row(s, "ld/label", || {
                 row()
                     .gap(5.0)
@@ -3518,21 +3529,21 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .fill(theme.input())
                             .border(1.0, theme.modal_border())
                             .child(
-                                text_input(&s.layout_designer_label_text_edit, theme.ui_font(10.5, 500.0))
+                                text_input(&s.layout_designer.label_text_edit, theme.ui_font(10.5, 500.0))
                                     .single_line()
                                     .label(tr("app.labelText"))
                                     .color(theme.modal_text())
                                     .grow(1.0)
                                     .min_w(0.0)
-                                    .on_edit(|s: &mut AppState| &mut s.layout_designer_label_text_edit)
+                                    .on_edit(|s: &mut AppState| &mut s.layout_designer.label_text_edit)
                                     .on_submit(move |s: &mut AppState, _| {
-                                        if let Some(l) = s.layout_designer_text_labels.get_mut(idx) {
-                                            l.text = s.layout_designer_label_text_edit.text.clone();
+                                        if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
+                                            l.text = s.layout_designer.label_text_edit.text.clone();
                                         }
                                     })
                                     .on_focus_lost(move |s: &mut AppState, _| {
-                                        if let Some(l) = s.layout_designer_text_labels.get_mut(idx) {
-                                            l.text = s.layout_designer_label_text_edit.text.clone();
+                                        if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
+                                            l.text = s.layout_designer.label_text_edit.text.clone();
                                         }
                                     }),
                             ),
@@ -3549,7 +3560,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(l) = s.layout_designer_text_labels.get_mut(idx) {
+                            if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
                                 l.font_size = (l.font_size - 2.0).max(8.0);
                             }
                         },
@@ -3571,7 +3582,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(l) = s.layout_designer_text_labels.get_mut(idx) {
+                            if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
                                 l.font_size = (l.font_size + 2.0).min(48.0);
                             }
                         },
@@ -3588,7 +3599,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.5,
                         false,
                         move |s| {
-                            if let Some(l) = s.layout_designer_text_labels.get_mut(idx) {
+                            if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
                                 l.bold = !l.bold;
                             }
                         },
@@ -3605,7 +3616,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if let Some(l) = s.layout_designer_text_labels.get_mut(idx) {
+                            if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
                                 l.align = match l.align.as_str() {
                                     "left" => "center".to_string(),
                                     "center" => "right".to_string(),
@@ -3628,18 +3639,18 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         9.0,
                         false,
                         move |s| {
-                            if idx < s.layout_designer_text_labels.len() {
-                                s.layout_designer_text_labels.remove(idx);
+                            if idx < s.layout_designer.text_labels.len() {
+                                s.layout_designer.text_labels.remove(idx);
                             }
 
-                            s.layout_designer_selected_idx = None;
+                            s.layout_designer.selected_idx = None;
                         },
                     ))
             })
         }
-        (_, Some(idx)) if idx < s.layout_designer_controls.len() => {
-            let (pk, x, y, kind) = s.layout_designer_controls[idx].clone();
-            let c_len = s.layout_designer_controls.len();
+        (_, Some(idx)) if idx < s.layout_designer.controls.len() => {
+            let (pk, x, y, kind) = s.layout_designer.controls[idx].clone();
+            let c_len = s.layout_designer.controls.len();
             fit_row(s, "ld/control", || {
                 row()
                     .gap(5.0)
@@ -3667,7 +3678,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         move |s| {
                             push_ld_undo(s);
 
-                            if let Some(c) = s.layout_designer_controls.get_mut(idx) {
+                            if let Some(c) = s.layout_designer.controls.get_mut(idx) {
                                 c.3 = "knob".into();
                             }
                         },
@@ -3690,7 +3701,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         move |s| {
                             push_ld_undo(s);
 
-                            if let Some(c) = s.layout_designer_controls.get_mut(idx) {
+                            if let Some(c) = s.layout_designer.controls.get_mut(idx) {
                                 c.3 = "slider".into();
                             }
                         },
@@ -3713,7 +3724,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         move |s| {
                             push_ld_undo(s);
 
-                            if let Some(c) = s.layout_designer_controls.get_mut(idx) {
+                            if let Some(c) = s.layout_designer.controls.get_mut(idx) {
                                 c.3 = "toggle".into();
                             }
                         },
@@ -3736,7 +3747,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         move |s| {
                             push_ld_undo(s);
 
-                            if let Some(c) = s.layout_designer_controls.get_mut(idx) {
+                            if let Some(c) = s.layout_designer.controls.get_mut(idx) {
                                 c.3 = "dropdown".into();
                             }
                         },
@@ -3755,9 +3766,9 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         move |s| {
                             push_ld_undo(s);
 
-                            if idx + 1 < s.layout_designer_controls.len() {
-                                s.layout_designer_controls.swap(idx, idx + 1);
-                                s.layout_designer_selected_idx = Some(idx + 1);
+                            if idx + 1 < s.layout_designer.controls.len() {
+                                s.layout_designer.controls.swap(idx, idx + 1);
+                                s.layout_designer.selected_idx = Some(idx + 1);
                             }
                         },
                     ))
@@ -3776,8 +3787,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             push_ld_undo(s);
 
                             if idx > 0 {
-                                s.layout_designer_controls.swap(idx, idx - 1);
-                                s.layout_designer_selected_idx = Some(idx - 1);
+                                s.layout_designer.controls.swap(idx, idx - 1);
+                                s.layout_designer.selected_idx = Some(idx - 1);
                             }
                         },
                     ))
@@ -3797,11 +3808,11 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         move |s| {
                             push_ld_undo(s);
 
-                            if idx < s.layout_designer_controls.len() {
-                                s.layout_designer_controls.remove(idx);
+                            if idx < s.layout_designer.controls.len() {
+                                s.layout_designer.controls.remove(idx);
                             }
 
-                            s.layout_designer_selected_idx = None;
+                            s.layout_designer.selected_idx = None;
                         },
                     ))
             })
@@ -3835,8 +3846,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             9.0,
             false,
             |s| {
-                let n = s.layout_designer_text_labels.len();
-                s.layout_designer_text_labels.push(LayoutTextLabel {
+                let n = s.layout_designer.text_labels.len();
+                s.layout_designer.text_labels.push(LayoutTextLabel {
                     id: format!("lbl-{n}"),
                     text: tr("common.title").to_string(),
                     x: 24.0,
@@ -3846,9 +3857,9 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     color: "#ffffff".to_string(),
                     align: "left".to_string(),
                 });
-                s.layout_designer_selected_kind = "label".to_string();
-                s.layout_designer_selected_idx = Some(n);
-                s.layout_designer_label_text_edit = TextEdit::new(tr("common.title"));
+                s.layout_designer.selected_kind = "label".to_string();
+                s.layout_designer.selected_idx = Some(n);
+                s.layout_designer.label_text_edit = TextEdit::new(tr("common.title"));
             },
         ))
         .child(skinned_button(
@@ -3863,8 +3874,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             9.0,
             false,
             |s| {
-                let n = s.layout_designer_overlays.len();
-                s.layout_designer_overlays.push(LayoutOverlay {
+                let n = s.layout_designer.overlays.len();
+                s.layout_designer.overlays.push(LayoutOverlay {
                     id: format!("ov-{n}"),
                     x: 24.0,
                     y: 24.0,
@@ -3880,8 +3891,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     image_id: String::new(),
                     image_fit: "contain".to_string(),
                 });
-                s.layout_designer_selected_kind = "overlay".to_string();
-                s.layout_designer_selected_idx = Some(n);
+                s.layout_designer.selected_kind = "overlay".to_string();
+                s.layout_designer.selected_idx = Some(n);
             },
         ))
         .child(skinned_button(
@@ -3896,11 +3907,11 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             9.0,
             false,
             |s| {
-                let n = s.layout_designer_overlays.len();
-                s.layout_designer_overlays.push(LayoutOverlay {
+                let n = s.layout_designer.overlays.len();
+                s.layout_designer.overlays.push(LayoutOverlay {
                     id: format!("bypass-{n}"),
-                    x: (s.layout_designer_w * 0.5 - 32.0).max(8.0),
-                    y: (s.layout_designer_h - 72.0).max(8.0),
+                    x: (s.layout_designer.w * 0.5 - 32.0).max(8.0),
+                    y: (s.layout_designer.h - 72.0).max(8.0),
                     width: 64.0,
                     height: 64.0,
                     visibility_mode: "always".to_string(),
@@ -3913,12 +3924,12 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     image_id: String::new(),
                     image_fit: "contain".to_string(),
                 });
-                s.layout_designer_selected_kind = "overlay".to_string();
-                s.layout_designer_selected_idx = Some(n);
+                s.layout_designer.selected_kind = "overlay".to_string();
+                s.layout_designer.selected_idx = Some(n);
             },
         ));
 
-    if let Some(info) = s.client.find_effect_type(&s.layout_designer_effect_type) {
+    if let Some(info) = s.client.find_effect_type(&s.layout_designer.effect_type) {
         if info.requires_resource || !info.resource_type.is_empty() {
             let rkey = format!(
                 "__resource__:{}",
@@ -3929,7 +3940,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 }
             );
 
-            if !s.layout_designer_controls.iter().any(|c| c.0 == rkey) {
+            if !s.layout_designer.controls.iter().any(|c| c.0 == rkey) {
                 add_bar = add_bar.child(skinned_button(
                     "ld/add-res",
                     theme,
@@ -3943,7 +3954,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     false,
                     move |s| {
                         push_ld_undo(s);
-                        s.layout_designer_controls
+                        s.layout_designer
+                            .controls
                             .push((rkey.clone(), 24.0, 16.0, "resource".to_string()));
                     },
                 ));
@@ -3951,7 +3963,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         }
 
         for p in &info.parameters {
-            if !s.layout_designer_controls.iter().any(|c| c.0 == p.key) {
+            if !s.layout_designer.controls.iter().any(|c| c.0 == p.key) {
                 let pk = p.key.clone();
                 add_bar = add_bar.child(skinned_button(
                     &format!("ld/add/{pk}"),
@@ -3966,8 +3978,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     false,
                     move |s| {
                         push_ld_undo(s);
-                        let n = s.layout_designer_controls.len() as f32;
-                        s.layout_designer_controls.push((
+                        let n = s.layout_designer.controls.len() as f32;
+                        s.layout_designer.controls.push((
                             pk.clone(),
                             40.0 + (n % 5.0) * 96.0,
                             48.0 + (n / 5.0).floor() * 96.0,
@@ -3980,7 +3992,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     // Image Library Picker drawer (when toggled open)
-    let img_picker = if s.layout_designer_img_picker_open {
+    let img_picker = if s.layout_designer.img_picker_open {
         let cats = ["all", "backgrounds", "knobs", "switches", "overlays", "general"];
         let mut cat_bar = row().w_full().gap(4.0).center_y().flex_wrap().child(
             text(tr("app.imageLibrary"))
@@ -3989,7 +4001,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         );
 
         for c in cats {
-            let active = s.layout_designer_img_cat == c;
+            let active = s.layout_designer.img_cat == c;
             cat_bar = cat_bar.child(skinned_button(
                 &format!("ld/ic/{c}"),
                 theme,
@@ -4002,7 +4014,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 8.5,
                 false,
                 move |s| {
-                    s.layout_designer_img_cat = c.to_string();
+                    s.layout_designer.img_cat = c.to_string();
                 },
             ));
         }
@@ -4021,8 +4033,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 9.0,
                 false,
                 |s| {
-                    let lid = s.layout_designer_id.clone();
-                    let tgt = s.layout_designer_img_target.clone();
+                    let lid = s.layout_designer.id.clone();
+                    let tgt = s.layout_designer.img_target.clone();
                     s.proto.browse_layout_image(&lid, &tgt);
                 },
             ))
@@ -4036,9 +4048,9 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 None,
                 20.0,
                 9.0,
-                s.layout_designer_bg_image_id.is_empty(),
+                s.layout_designer.bg_image_id.is_empty(),
                 |s| {
-                    s.layout_designer_bg_image_id.clear();
+                    s.layout_designer.bg_image_id.clear();
                 },
             ));
         let mut thumbs = row().w_full().gap(6.0).flex_wrap();
@@ -4049,13 +4061,13 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .layout_images
             .iter()
             .filter(|im| {
-                s.layout_designer_img_cat == "all" || im.category.eq_ignore_ascii_case(&s.layout_designer_img_cat)
+                s.layout_designer.img_cat == "all" || im.category.eq_ignore_ascii_case(&s.layout_designer.img_cat)
             })
             .take(24)
         {
             let iid = img.id.clone();
             let iid_cat = img.id.clone();
-            let active = s.layout_designer_bg_image_id == img.id;
+            let active = s.layout_designer.bg_image_id == img.id;
             let px_opt = s
                 .proto
                 .resolve_layout_image(&img.id)
@@ -4075,14 +4087,14 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, if active { theme.accent() } else { theme.modal_border() })
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
-                    if s.layout_designer_img_target == "overlay" && s.layout_designer_selected_kind == "overlay" {
-                        if let Some(oi) = s.layout_designer_selected_idx
-                            && let Some(ov) = s.layout_designer_overlays.get_mut(oi)
+                    if s.layout_designer.img_target == "overlay" && s.layout_designer.selected_kind == "overlay" {
+                        if let Some(oi) = s.layout_designer.selected_idx
+                            && let Some(ov) = s.layout_designer.overlays.get_mut(oi)
                         {
                             ov.image_id = iid.clone();
                         }
                     } else {
-                        s.layout_designer_bg_image_id = iid.clone();
+                        s.layout_designer.bg_image_id = iid.clone();
                     }
                 });
 
@@ -4164,13 +4176,13 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             "ld/mode-prev",
             theme,
             &s.assets,
-            if s.layout_designer_preview {
+            if s.layout_designer.preview {
                 ButtonLook::Active
             } else {
                 ButtonLook::Edged
             },
             Some("ui-play"),
-            Some(if s.layout_designer_preview {
+            Some(if s.layout_designer.preview {
                 tr("app.livePreview")
             } else {
                 tr("common.preview")
@@ -4180,7 +4192,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             9.5,
             false,
             |s| {
-                s.layout_designer_preview = !s.layout_designer_preview;
+                s.layout_designer.preview = !s.layout_designer.preview;
             },
         ))
         .child(skinned_button(
@@ -4194,7 +4206,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             22.0,
             9.5,
             zoom <= 0.5,
-            |s| s.layout_designer_zoom = (s.layout_designer_zoom - 0.25).max(0.5),
+            |s| s.layout_designer.zoom = (s.layout_designer.zoom - 0.25).max(0.5),
         ))
         .child(
             text(format!("{:.0}%", zoom * 100.0))
@@ -4212,7 +4224,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             22.0,
             9.5,
             zoom >= 1.5,
-            |s| s.layout_designer_zoom = (s.layout_designer_zoom + 0.25).min(1.5),
+            |s| s.layout_designer.zoom = (s.layout_designer.zoom + 0.25).min(1.5),
         ))
         .child(skinned_button(
             "ld/h-undo",
@@ -4224,11 +4236,11 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             Some(24.0),
             24.0,
             11.0,
-            s.layout_designer_undo.is_empty(),
+            s.layout_designer.undo.is_empty(),
             |s| {
-                if let Some(prev) = s.layout_designer_undo.pop() {
-                    s.layout_designer_redo.push(s.layout_designer_controls.clone());
-                    s.layout_designer_controls = prev;
+                if let Some(prev) = s.layout_designer.undo.pop() {
+                    s.layout_designer.redo.push(s.layout_designer.controls.clone());
+                    s.layout_designer.controls = prev;
                 }
             },
         ))
@@ -4242,11 +4254,11 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             Some(24.0),
             24.0,
             11.0,
-            s.layout_designer_redo.is_empty(),
+            s.layout_designer.redo.is_empty(),
             |s| {
-                if let Some(next) = s.layout_designer_redo.pop() {
-                    s.layout_designer_undo.push(s.layout_designer_controls.clone());
-                    s.layout_designer_controls = next;
+                if let Some(next) = s.layout_designer.redo.pop() {
+                    s.layout_designer.undo.push(s.layout_designer.controls.clone());
+                    s.layout_designer.controls = next;
                 }
             },
         ))
@@ -4267,10 +4279,10 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_secs())
                     .unwrap_or(1);
-                s.layout_designer_id = format!("layout-{ts}");
-                s.layout_designer_name = TextEdit::new(tr_args(
+                s.layout_designer.id = format!("layout-{ts}");
+                s.layout_designer.name = TextEdit::new(tr_args(
                     "common.copy",
-                    &[("forkedFrom", &s.layout_designer_name.text.trim())],
+                    &[("forkedFrom", &s.layout_designer.name.text.trim())],
                 ));
                 s.client.set_toast(tr("app.duplicatedDraftAsNewLayout").to_string());
             },
@@ -4346,13 +4358,13 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
                         .child(
-                            text_input(&s.layout_designer_name, theme.ui_font(11.0, 600.0))
+                            text_input(&s.layout_designer.name, theme.ui_font(11.0, 600.0))
                                 .single_line()
                                 .label(tr("common.layoutName"))
                                 .color(theme.modal_text())
                                 .grow(1.0)
                                 .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.layout_designer_name),
+                                .on_edit(|s: &mut AppState| &mut s.layout_designer.name),
                         ),
                 )
                 .child(
@@ -4365,13 +4377,13 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
                         .child(
-                            text_input(&s.layout_designer_bg_hex, theme.ui_font(10.5, 500.0))
+                            text_input(&s.layout_designer.bg_hex, theme.ui_font(10.5, 500.0))
                                 .single_line()
                                 .label(tr("app.bgHex"))
                                 .color(theme.modal_text())
                                 .grow(1.0)
                                 .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.layout_designer_bg_hex),
+                                .on_edit(|s: &mut AppState| &mut s.layout_designer.bg_hex),
                         ),
                 )
                 .child(
@@ -4384,21 +4396,21 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .border(1.0, theme.modal_border())
                         .child(
-                            text_input(&s.layout_designer_bg_grad, theme.ui_font(10.0, 400.0))
+                            text_input(&s.layout_designer.bg_grad, theme.ui_font(10.0, 400.0))
                                 .single_line()
                                 .label(tr("common.gradient"))
                                 .placeholder(tr("app.gradient111333"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .grow(1.0)
                                 .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.layout_designer_bg_grad),
+                                .on_edit(|s: &mut AppState| &mut s.layout_designer.bg_grad),
                         ),
                 )
                 .child(skinned_button(
                     "ld/img-lib",
                     theme,
                     &s.assets,
-                    if s.layout_designer_img_picker_open {
+                    if s.layout_designer.img_picker_open {
                         ButtonLook::Active
                     } else {
                         ButtonLook::Edged
@@ -4410,15 +4422,15 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     9.5,
                     false,
                     |s| {
-                        s.layout_designer_img_picker_open = !s.layout_designer_img_picker_open;
-                        s.proto.send("requestLayoutImages", json!({}));
+                        s.layout_designer.img_picker_open = !s.layout_designer.img_picker_open;
+                        s.proto.request_layout_images();
                     },
                 ))
                 .child(skinned_button(
                     "ld/shadow",
                     theme,
                     &s.assets,
-                    if s.layout_designer_shadow_enabled {
+                    if s.layout_designer.shadow_enabled {
                         ButtonLook::Active
                     } else {
                         ButtonLook::Edged
@@ -4430,7 +4442,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     9.5,
                     false,
                     |s| {
-                        s.layout_designer_shadow_enabled = !s.layout_designer_shadow_enabled;
+                        s.layout_designer.shadow_enabled = !s.layout_designer.shadow_enabled;
                     },
                 ))
                 .child(skinned_button(
@@ -4439,13 +4451,13 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     &s.assets,
                     ButtonLook::Edged,
                     None,
-                    Some(&s.layout_designer_scaling_mode),
+                    Some(&s.layout_designer.scaling_mode),
                     None,
                     24.0,
                     9.0,
                     false,
                     |s| {
-                        s.layout_designer_scaling_mode = match s.layout_designer_scaling_mode.as_str() {
+                        s.layout_designer.scaling_mode = match s.layout_designer.scaling_mode.as_str() {
                             "fit-width" => "fit".to_string(),
                             "fit" => "fixed".to_string(),
                             _ => "fit-width".to_string(),
@@ -4459,10 +4471,10 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .child(toggle_switch(
                             "ld/def-ctrl",
                             theme,
-                            s.layout_designer_use_default,
+                            s.layout_designer.use_default,
                             false,
                             |s| {
-                                s.layout_designer_use_default = !s.layout_designer_use_default;
+                                s.layout_designer.use_default = !s.layout_designer.use_default;
                             },
                         ))
                         .child(
@@ -4487,11 +4499,11 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     9.0,
                     false,
                     |s| {
-                        s.layout_designer_snap_grid = !s.layout_designer_snap_grid;
+                        s.layout_designer.snap_grid = !s.layout_designer.snap_grid;
                     },
                 ))
                 .child(
-                    text(format!("{:.0}×{:.0}", s.layout_designer_w, s.layout_designer_h))
+                    text(format!("{:.0}×{:.0}", s.layout_designer.w, s.layout_designer.h))
                         .font(theme.ui_font(9.5, 600.0))
                         .color(theme.modal_text_muted()),
                 )
@@ -4505,8 +4517,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     20.0,
                     8.5,
-                    s.layout_designer_w <= 280.0,
-                    |s| s.layout_designer_w = (s.layout_designer_w - 40.0).max(280.0),
+                    s.layout_designer.w <= 280.0,
+                    |s| s.layout_designer.w = (s.layout_designer.w - 40.0).max(280.0),
                 ))
                 .child(skinned_button(
                     "ld/w+",
@@ -4518,8 +4530,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     20.0,
                     8.5,
-                    s.layout_designer_w >= 880.0,
-                    |s| s.layout_designer_w = (s.layout_designer_w + 40.0).min(880.0),
+                    s.layout_designer.w >= 880.0,
+                    |s| s.layout_designer.w = (s.layout_designer.w + 40.0).min(880.0),
                 ))
                 .child(skinned_button(
                     "ld/h-",
@@ -4531,8 +4543,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     20.0,
                     8.5,
-                    s.layout_designer_h <= 180.0,
-                    |s| s.layout_designer_h = (s.layout_designer_h - 20.0).max(180.0),
+                    s.layout_designer.h <= 180.0,
+                    |s| s.layout_designer.h = (s.layout_designer.h - 20.0).max(180.0),
                 ))
                 .child(skinned_button(
                     "ld/h+",
@@ -4544,8 +4556,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     20.0,
                     8.5,
-                    s.layout_designer_h >= 520.0,
-                    |s| s.layout_designer_h = (s.layout_designer_h + 20.0).min(520.0),
+                    s.layout_designer.h >= 520.0,
+                    |s| s.layout_designer.h = (s.layout_designer.h + 20.0).min(520.0),
                 ))
         }))
         .child(img_picker)
@@ -4562,7 +4574,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         })
         .child(inspector)
         .child(add_bar)
-        .child(if !s.layout_designer_save_error.is_empty() {
+        .child(if !s.layout_designer.save_error.is_empty() {
             el().w_full()
                 .px(8.0)
                 .py(5.0)
@@ -4572,7 +4584,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(
                     text(tr_args(
                         "common.saveFailed",
-                        &[("message", &s.layout_designer_save_error)],
+                        &[("message", &s.layout_designer.save_error)],
                     ))
                     .font(theme.ui_font(10.5, 600.0))
                     .color(theme.error()),
@@ -4597,7 +4609,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     |s| {
                         let lj = build_designer_layout_json(s);
                         let safe: String = s
-                            .layout_designer_name
+                            .layout_designer
+                            .name
                             .text
                             .trim()
                             .chars()
@@ -4626,15 +4639,15 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     10.5,
                     false,
                     |s| {
-                        let lid = s.layout_designer_id.clone();
+                        let lid = s.layout_designer.id.clone();
                         s.proto.import_effect_layout(&lid);
                     },
                 ))
                 .child({
-                    let del_et = s.layout_designer_effect_type.clone();
-                    let del_lid = s.layout_designer_id.clone();
-                    let del_bid = s.layout_designer_blend_id.clone();
-                    let del_nm = s.layout_designer_name.text.clone();
+                    let del_et = s.layout_designer.effect_type.clone();
+                    let del_lid = s.layout_designer.id.clone();
+                    let del_bid = s.layout_designer.blend_id.clone();
+                    let del_nm = s.layout_designer.name.text.clone();
                     let exists_saved = !del_lid.is_empty()
                         && s.client
                             .ext
@@ -4654,7 +4667,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         10.5,
                         !exists_saved,
                         move |s| {
-                            s.layout_designer_open = false;
+                            s.layout_designer.open = false;
                             s.ask_confirm(
                                 tr("app.deleteCustomLayout"),
                                 tr_args("common.deleteLayout2", &[("name", &del_nm)]),
@@ -4690,7 +4703,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     &s.assets,
                     ButtonLook::Primary,
                     Some("ui-save"),
-                    Some(if s.layout_designer_saving {
+                    Some(if s.layout_designer.saving {
                         tr("common.saving")
                     } else {
                         tr("common.saveLayout")
@@ -4698,19 +4711,19 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.0,
-                    s.layout_designer_saving || s.layout_designer_name.text.trim().is_empty(),
+                    s.layout_designer.saving || s.layout_designer.name.text.trim().is_empty(),
                     |s| {
                         let lj = build_designer_layout_json(s);
-                        let bid_opt = if s.layout_designer_blend_id.is_empty() {
+                        let bid_opt = if s.layout_designer.blend_id.is_empty() {
                             None
                         } else {
-                            Some(s.layout_designer_blend_id.as_str())
+                            Some(s.layout_designer.blend_id.as_str())
                         };
-                        s.layout_designer_save_error.clear();
-                        s.layout_designer_saving = true;
+                        s.layout_designer.save_error.clear();
+                        s.layout_designer.saving = true;
                         s.client.ext.layout_save_status = None;
                         s.proto
-                            .patch_effect_layout(&s.layout_designer_effect_type, &s.layout_designer_id, bid_opt, lj);
+                            .patch_effect_layout(&s.layout_designer.effect_type, &s.layout_designer.id, bid_opt, lj);
                     },
                 ))
         }));
@@ -4730,7 +4743,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
 // ── 4. Custom WASM Effect Save / Designer Modal ────────────────────────────────
 
 pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    if !s.wasm_designer_open {
+    if !s.wasm_designer.open {
         return el();
     }
 
@@ -4747,7 +4760,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let mut cat_row = row().w_full().gap(4.0).flex_wrap();
 
     for c in cats {
-        let active = s.wasm_designer_category == c;
+        let active = s.wasm_designer.category == c;
         cat_row = cat_row.child(skinned_button(
             &format!("wd/cat/{c}"),
             theme,
@@ -4760,7 +4773,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             9.5,
             false,
             move |s| {
-                s.wasm_designer_category = c.to_string();
+                s.wasm_designer.category = c.to_string();
             },
         ));
     }
@@ -4798,7 +4811,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     24.0,
                     12.0,
                     false,
-                    |s| s.wasm_designer_open = false,
+                    |s| s.wasm_designer.open = false,
                 )),
         )
         .child(
@@ -4811,13 +4824,13 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.wasm_designer_name, theme.ui_font(12.0, 600.0))
+                    text_input(&s.wasm_designer.name, theme.ui_font(12.0, 600.0))
                         .single_line()
                         .label(tr("app.customEffectName"))
                         .color(theme.modal_text())
                         .grow(1.0)
                         .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.wasm_designer_name),
+                        .on_edit(|s: &mut AppState| &mut s.wasm_designer.name),
                 ),
         )
         .child(cat_row)
@@ -4831,14 +4844,14 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.wasm_designer_desc, theme.ui_font(11.5, 400.0))
+                    text_input(&s.wasm_designer.desc, theme.ui_font(11.5, 400.0))
                         .single_line()
                         .label(tr("common.description"))
                         .placeholder(tr("app.describeYourWasmEffect"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)
                         .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.wasm_designer_desc),
+                        .on_edit(|s: &mut AppState| &mut s.wasm_designer.desc),
                 ),
         )
         .child(
@@ -4851,14 +4864,14 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .child(
-                    text_input(&s.wasm_designer_tags, theme.ui_font(11.0, 400.0))
+                    text_input(&s.wasm_designer.tags, theme.ui_font(11.0, 400.0))
                         .single_line()
                         .label(tr("common.commaSeparatedTags"))
                         .placeholder(tr("app.tagsEGFuzzVintage"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)
                         .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.wasm_designer_tags),
+                        .on_edit(|s: &mut AppState| &mut s.wasm_designer.tags),
                 ),
         )
         .child(
@@ -4879,7 +4892,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     10.0,
                     false,
                     |s| {
-                        let nid = s.wasm_designer_node_id.clone();
+                        let nid = s.wasm_designer.node_id.clone();
                         s.proto.import_generated_custom_effect(&nid);
                     },
                 ))
@@ -4888,7 +4901,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .client
                         .active_preset
                         .as_ref()
-                        .and_then(|p| p.graph.find_node(&s.wasm_designer_node_id))
+                        .and_then(|p| p.graph.find_node(&s.wasm_designer.node_id))
                         .and_then(|n| n.resource_at(0))
                         .and_then(|r| {
                             if !r.file_path.is_empty() {
@@ -4911,16 +4924,17 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         None,
                         26.0,
                         10.0,
-                        s.wasm_designer_name.text.trim().is_empty() || !has_wasm,
+                        s.wasm_designer.name.text.trim().is_empty() || !has_wasm,
                         move |s| {
                             let Some(ref wp) = wasm_path else { return };
                             let Ok(wasm_bytes) = std::fs::read(wp) else {
                                 s.client.set_toast(tr("library.fileNotFound").to_string());
                                 return;
                             };
-                            let name = s.wasm_designer_name.text.trim().to_string();
+                            let name = s.wasm_designer.name.text.trim().to_string();
                             let tags: Vec<String> = s
-                                .wasm_designer_tags
+                                .wasm_designer
+                                .tags
                                 .text
                                 .split(',')
                                 .map(|t| t.trim().to_string())
@@ -4929,8 +4943,8 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             let manifest = json!({
                                 "formatVersion": 1,
                                 "name": name,
-                                "category": s.wasm_designer_category,
-                                "description": s.wasm_designer_desc.text.trim(),
+                                "category": s.wasm_designer.category,
+                                "description": s.wasm_designer.desc.text.trim(),
                                 "tags": tags,
                                 "wasmFile": "effect.wasm",
                             });
@@ -4967,7 +4981,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     28.0,
                     11.0,
                     false,
-                    |s| s.wasm_designer_open = false,
+                    |s| s.wasm_designer.open = false,
                 ))
                 .child(skinned_button(
                     "wd/save",
@@ -4979,21 +4993,22 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.0,
-                    s.wasm_designer_name.text.trim().is_empty(),
+                    s.wasm_designer.name.text.trim().is_empty(),
                     |s| {
-                        let nid = s.wasm_designer_node_id.clone();
-                        let name = s.wasm_designer_name.text.trim().to_string();
-                        let cat = s.wasm_designer_category.clone();
-                        let desc = s.wasm_designer_desc.text.trim().to_string();
+                        let nid = s.wasm_designer.node_id.clone();
+                        let name = s.wasm_designer.name.text.trim().to_string();
+                        let cat = s.wasm_designer.category.clone();
+                        let desc = s.wasm_designer.desc.text.trim().to_string();
                         let tags: Vec<String> = s
-                            .wasm_designer_tags
+                            .wasm_designer
+                            .tags
                             .text
                             .split(',')
                             .map(|t| t.trim().to_string())
                             .filter(|t| !t.is_empty())
                             .collect();
                         s.proto.save_current_custom_effect(&nid, &name, &cat, &desc, &tags);
-                        s.wasm_designer_open = false;
+                        s.wasm_designer.open = false;
                     },
                 )),
         );
@@ -5004,6 +5019,6 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| s.wasm_designer_open = false)
+        .on_press(|s: &mut AppState| s.wasm_designer.open = false)
         .child(card)
 }

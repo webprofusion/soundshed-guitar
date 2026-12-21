@@ -1617,11 +1617,12 @@ fn midi_mode_label(mode: i32) -> &'static str {
 }
 
 pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
+    use crate::app_state::MidiModalTab;
     let auto = &s.client.ext.automation;
-    let tab_btn = |idx: usize, label: &'static str| {
-        let active = s.midi_modal_tab == idx;
+    let tab_btn = |tab: MidiModalTab, label: &'static str| {
+        let active = s.midi_modal_tab == tab;
         col()
-            .key(format!("midi/tab/{idx}"))
+            .key(format!("midi/tab/{}", tab.as_usize()))
             .role("tab")
             .focusable(true)
             .px(12.0)
@@ -1630,7 +1631,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .gap(6.0)
             .items_center()
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| s.midi_modal_tab = idx)
+            .on_press(move |s: &mut AppState| s.midi_modal_tab = tab)
             .child(
                 text(label)
                     .font(theme.ui_font(12.0, if active { 700.0 } else { 500.0 }))
@@ -1649,7 +1650,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     let body = match s.midi_modal_tab {
-        0 => {
+        MidiModalTab::Mappings => {
             let sysex_disp = s.client.ext.setting_bool("midi.controllerDisplay.presetName", true);
             let send_pc = s.client.ext.setting_bool("midi.setlistOut.enabled", false);
             let pc_ch = (s.client.ext.setting_f64("midi.setlistOut.channel", 1.0).round() as i64).clamp(1, 16);
@@ -1896,7 +1897,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                     move |s| {
                                         if s.client.ext.automation.midi_learn_slot_id == sid1 {
                                             s.client.ext.automation.midi_learn_slot_id.clear();
-                                            s.proto.send("cancelMidiLearn", json!({}));
+                                            s.proto.cancel_midi_learn();
                                         } else {
                                             s.client.ext.automation.midi_learn_slot_id = sid1.clone();
                                             s.proto
@@ -2337,7 +2338,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             s.midi_add_target_search = crate::text_field::TextEdit::new("");
 
                             if s.client.ext.automation.registry.is_empty() {
-                                s.proto.send("getAutomation", json!({}));
+                                s.proto.get_automation();
                             }
                         }
                     },
@@ -2672,7 +2673,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 out_col.grow(1.0).min_h(0.0).child(scroller("midi/map-scroll", list))
             }
         }
-        1 => {
+        MidiModalTab::Keyboard => {
             let mut list = col().w_full().gap(4.0).child(
                 text(tr("midi.mapComputerKeyboardKeysTo"))
                     .font(theme.ui_font(11.5, 400.0))
@@ -2743,10 +2744,10 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         move |s| {
                             if s.client.ext.automation.key_learn_slot_id == sid {
                                 s.client.ext.automation.key_learn_slot_id.clear();
-                                s.proto.send("armKeyLearn", json!({ "slotId": "" }));
+                                s.proto.arm_key_learn("");
                             } else {
                                 s.client.ext.automation.key_learn_slot_id = sid.clone();
-                                s.proto.send("armKeyLearn", json!({ "slotId": sid }));
+                                s.proto.arm_key_learn(&sid);
                             }
                         },
                     ));
@@ -2805,7 +2806,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .scroll(ScrollSpec::default())
                 .child(list)
         }
-        _ => {
+        MidiModalTab::MidiLog => {
             let log_en = auto.midi_log_enabled;
             let mut rows = col().w_full().gap(3.0);
 
@@ -2874,7 +2875,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .child(toggle_switch("midi/log-en", theme, log_en, false, move |s| {
                             let en = !s.client.ext.automation.midi_log_enabled;
                             s.client.ext.automation.midi_log_enabled = en;
-                            s.proto.send("setMidiLogEnabled", json!({ "enabled": en }));
+                            s.proto.set_midi_log_enabled(en);
                         }))
                         .child(
                             text(tr("midi.enableMidiLogging"))
@@ -2975,9 +2976,9 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             row()
                                 .w_full()
                                 .gap(8.0)
-                                .child(tab_btn(0, tr("midi.mappings")))
-                                .child(tab_btn(1, tr("midi.keyboard")))
-                                .child(tab_btn(2, tr("midi.midiLog"))),
+                                .child(tab_btn(MidiModalTab::Mappings, tr("midi.mappings")))
+                                .child(tab_btn(MidiModalTab::Keyboard, tr("midi.keyboard")))
+                                .child(tab_btn(MidiModalTab::MidiLog, tr("midi.midiLog"))),
                         )
                         .child(el().w_full().h(1.0).fill(theme.modal_border())),
                 )
@@ -4790,7 +4791,7 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
             false,
             Box::new(|s| {
                 s.midi_modal_open = true;
-                s.midi_modal_tab = 0;
+                s.midi_modal_tab = crate::app_state::MidiModalTab::Mappings;
             }),
         ));
 
@@ -4800,7 +4801,7 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
             tr("midi.cancelMidiLearn"),
             true,
             Box::new(|s| {
-                s.proto.send("cancelMidiLearn", json!({}));
+                s.proto.cancel_midi_learn();
                 s.client.ext.automation.midi_learn_slot_id.clear();
                 s.client.set_toast(tr("app.cancelledMidiLearn").to_string());
             }),

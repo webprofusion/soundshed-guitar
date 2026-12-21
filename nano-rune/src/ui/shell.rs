@@ -324,19 +324,19 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(jam::build_practice_eq_modal_overlay(s, &theme));
     }
 
-    if s.blend_editor_open {
+    if s.blend_editor.open {
         root = root.child(designers::build_blend_editor_modal_overlay(s, &theme));
     }
 
-    if s.composite_editor_open {
+    if s.composite_editor.open {
         root = root.child(designers::build_composite_editor_modal_overlay(s, &theme));
     }
 
-    if s.layout_designer_open {
+    if s.layout_designer.open {
         root = root.child(designers::build_layout_designer_modal_overlay(s, &theme));
     }
 
-    if s.wasm_designer_open {
+    if s.wasm_designer.open {
         root = root.child(designers::build_wasm_designer_modal_overlay(s, &theme));
     }
 
@@ -416,8 +416,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 10.0,
                 false,
                 |s| {
-                    s.proto.send("cancelMidiLearn", json!({}));
-                    s.proto.send("armKeyLearn", json!({ "slotId": "" }));
+                    s.proto.cancel_midi_learn();
+                    s.proto.arm_key_learn("");
                     s.client.ext.automation.midi_learn_slot_id.clear();
                     s.client.ext.automation.key_learn_slot_id.clear();
                 },
@@ -1332,7 +1332,7 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
             tr("app.mappingsKeyboard"),
             |s| {
                 s.midi_modal_open = true;
-                s.proto.send("getAutomation", json!({}));
+                s.proto.get_automation();
             },
         ),
         (

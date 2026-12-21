@@ -151,10 +151,11 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let show_t3k_tab = s.client.ext.feature_enabled("tone3000")
         && (rp.resource_type == "nam" || rp.resource_type == "ir")
         && !s.resource_picker_for_cab_match;
-    let active_tab = if s.resource_picker_tab == 1 && show_t3k_tab {
-        1
+    use crate::app_state::ResourcePickerTab;
+    let active_tab = if s.resource_picker_tab == ResourcePickerTab::Tone3000 && show_t3k_tab {
+        ResourcePickerTab::Tone3000
     } else {
-        0
+        ResourcePickerTab::Library
     };
 
     let (cur_slot_id, cur_slot_fp) = current_slot_ref(s, &rp);
@@ -248,18 +249,18 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             .child(u_tab(
                 "rp/tab-lib",
                 tr("common.library"),
-                active_tab == 0,
+                active_tab == ResourcePickerTab::Library,
                 Box::new(|s| {
-                    s.resource_picker_tab = 0;
+                    s.resource_picker_tab = ResourcePickerTab::Library;
                     s.resource_picker_index_sig.clear();
                 }),
             ))
             .child(u_tab(
                 "rp/tab-t3k",
                 tr("common.tone3000"),
-                active_tab == 1,
+                active_tab == ResourcePickerTab::Tone3000,
                 Box::new(move |s| {
-                    s.resource_picker_tab = 1;
+                    s.resource_picker_tab = ResourcePickerTab::Tone3000;
                     s.rp_t3k_category = if rp_type_for_t3k == "ir" {
                         "ir".to_string()
                     } else {
@@ -276,7 +277,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             ))
             .child(spacer());
 
-        if active_tab == 1 {
+        if active_tab == ResourcePickerTab::Tone3000 {
             let logo = match s.assets.image_sized("images/icons/tone3000-logo.svg", 92.0, 2.0) {
                 Some(px) => el().w(84.0).h(14.0).pixels_fit(&px, SurfaceFit::Fit),
                 None => text(tr("common.tone3000Caps"))
@@ -313,7 +314,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     // 3. Active tab body
-    let body = if active_tab == 1 {
+    let body = if active_tab == ResourcePickerTab::Tone3000 {
         build_t3k_picker_panel(s, theme, &rp)
     } else {
         build_library_picker_panel(s, theme, &rp, &cur_slot_id, &cur_slot_fp)
@@ -383,7 +384,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .child(tab_bar)
         .child(body);
 
-    if active_tab == 0 {
+    if active_tab == ResourcePickerTab::Library {
         card = card
             .child(el().w_full().h(1.0).fill(theme.modal_border()))
             .child(footer);
@@ -1258,9 +1259,9 @@ fn build_library_picker_panel(
         ],
         |s, i| match i {
             0 => {
-                s.proto.send("requestResourceLibrary", json!({}));
-                s.proto.send("reindexLocalFolders", json!({}));
-                s.proto.send("getLocalIndexStatus", json!({}));
+                s.proto.request_resource_library();
+                s.proto.reindex_local_folders();
+                s.proto.get_local_index_status();
                 s.resource_picker_index_sig.clear();
             }
             _ => s.proto.send("browseResourceFolder", json!({})),
@@ -1894,9 +1895,14 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
     let rp_type_sub = rp.resource_type.clone();
     let rp_type_go = rp.resource_type.clone();
     let rp_type_ref = rp.resource_type.clone();
+    use crate::app_state::{RpT3kDetailTab, RpT3kMode};
     let trigger_search = move |s: &mut AppState, rt: &str| {
         s.client.ext.t3k_page = 1;
-        let mode = if s.rp_t3k_mode == 1 { "favorites" } else { "search" };
+        let mode = if s.rp_t3k_mode == RpT3kMode::Favorites {
+            "favorites"
+        } else {
+            "search"
+        };
         let q = s.resource_search.text.trim().to_string();
         let cat = if s.rp_t3k_category.is_empty() {
             if rt == "ir" { "ir" } else { "amp" }.to_string()
@@ -1916,10 +1922,10 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
                 "rp-t3k/mode",
                 theme,
                 &[tr("common.browse").to_string(), tr("common.favourites").to_string()],
-                Some(if s.rp_t3k_mode == 1 { 1 } else { 0 }),
+                Some(s.rp_t3k_mode.as_usize()),
                 30.0,
                 |s, idx| {
-                    s.rp_t3k_mode = idx;
+                    s.rp_t3k_mode = RpT3kMode::from_usize_clamped(idx);
                     s.client.ext.t3k_page = 1;
                     s.rp_t3k_sig.clear();
                 },
@@ -2035,7 +2041,7 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
     let t3k_signed_in = signed_in;
     let mut list = col().w_full().gap(4.0);
 
-    if s.rp_t3k_mode == 1 && !t3k_signed_in {
+    if s.rp_t3k_mode == RpT3kMode::Favorites && !t3k_signed_in {
         list = list.child(
             col()
                 .w_full()
@@ -2061,7 +2067,7 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
                     11.5,
                     false,
                     |s| {
-                        s.proto.send("startTone3000OAuth", json!({}));
+                        s.proto.start_tone3000_oauth();
                         s.client.set_toast(tr("tone3000.completeSignInInYour"));
                     },
                 )),
@@ -2137,7 +2143,7 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
                         s.rp_t3k_expanded_tone_id = None;
                     } else {
                         s.rp_t3k_expanded_tone_id = Some(tid_toggle.clone());
-                        s.rp_t3k_detail_tab = 0;
+                        s.rp_t3k_detail_tab = RpT3kDetailTab::Models;
 
                         if need_models {
                             s.proto.fetch_tone3000_models(&tid_toggle);
@@ -2239,9 +2245,9 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
                         &format!("rp-t3k/dtabs/{}", tone.id),
                         theme,
                         &[tr("common.models").to_string(), tr("common.details").to_string()],
-                        Some(s.rp_t3k_detail_tab.min(1)),
+                        Some(s.rp_t3k_detail_tab.as_usize()),
                         24.0,
-                        |s, idx| s.rp_t3k_detail_tab = idx,
+                        |s, idx| s.rp_t3k_detail_tab = RpT3kDetailTab::from_usize_clamped(idx),
                     ))
                     .child(spacer())
                     .children((!tone.models.is_empty()).then(|| {
@@ -2289,7 +2295,7 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
                     .child(el().w_full().h(1.0).fill(theme.modal_border()))
                     .child(inner_tabs);
 
-                if s.rp_t3k_detail_tab == 1 {
+                if s.rp_t3k_detail_tab == RpT3kDetailTab::Details {
                     let mut det = col().w_full().px(12.0).pb(10.0).gap(6.0);
 
                     if !tone.description.trim().is_empty() {

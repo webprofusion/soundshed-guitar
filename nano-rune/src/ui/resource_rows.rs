@@ -799,7 +799,7 @@ pub fn build_resource_row(
                         }
                     }
                     Some("reveal") => {
-                        s.proto.send("revealFileInFolder", json!({ "path": fpath_m }));
+                        s.proto.reveal_file_in_folder(&fpath_m);
                     }
                     Some("copyPath") => {
                         if copy_text_to_clipboard(&fpath_m) {
@@ -1110,7 +1110,7 @@ pub fn build_resource_row(
                         9.5,
                         !available,
                         move |s| {
-                            s.proto.send("revealFileInFolder", json!({ "path": fp_rev }));
+                            s.proto.reveal_file_in_folder(&fp_rev);
                         },
                     )),
             );

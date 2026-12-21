@@ -706,20 +706,21 @@ fn build_composite_edit_banner(s: &AppState, theme: &Theme) -> El {
                     let existing = s.client.ext.composites.iter().find(|c| c.id == cid).cloned();
                     let (cat, desc, tags, params, resources) = if let Some(c) = existing {
                         (c.category, c.description, c.tags, c.exposed_params, c.exposed_resources)
-                    } else if s.composite_editor_id == cid {
+                    } else if s.composite_editor.id == cid {
                         let tags: Vec<String> = s
-                            .composite_editor_tags
+                            .composite_editor
+                            .tags
                             .text
                             .split(',')
                             .map(|t| t.trim().to_string())
                             .filter(|t| !t.is_empty())
                             .collect();
                         (
-                            s.composite_editor_category.clone(),
-                            s.composite_editor_desc.text.trim().to_string(),
+                            s.composite_editor.category.clone(),
+                            s.composite_editor.desc.text.trim().to_string(),
                             tags,
-                            s.composite_editor_params.clone(),
-                            s.composite_editor_resources.clone(),
+                            s.composite_editor.params.clone(),
+                            s.composite_editor.resources.clone(),
                         )
                     } else {
                         let cat = s
@@ -3151,14 +3152,14 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             move |s, norm| {
                                 let v = (norm as f64).clamp(0.0, 1.0);
                                 s.client.ext.mixer.slots.entry(pid1.clone()).or_default().mix = v;
-                                s.proto.send("setPresetMix", json!({ "presetId": pid1, "value": v }));
+                                s.proto.set_preset_mix(&pid1, v);
                             },
                             {
                                 let pid1b = pid.clone();
                                 move |s, v| {
                                     let m = (v / 100.0).clamp(0.0, 1.0);
                                     s.client.ext.mixer.slots.entry(pid1b.clone()).or_default().mix = m;
-                                    s.proto.send("setPresetMix", json!({ "presetId": pid1b, "value": m }));
+                                    s.proto.set_preset_mix(&pid1b, m);
                                 }
                             },
                         ))
@@ -3176,14 +3177,14 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             move |s, norm| {
                                 let v = ((norm as f64) * 2.0 - 1.0).clamp(-1.0, 1.0);
                                 s.client.ext.mixer.slots.entry(pid2.clone()).or_default().pan = v;
-                                s.proto.send("setPresetPan", json!({ "presetId": pid2, "value": v }));
+                                s.proto.set_preset_pan(&pid2, v);
                             },
                             {
                                 let pid2b = pid.clone();
                                 move |s, v| {
                                     let p = (v / 100.0).clamp(-1.0, 1.0);
                                     s.client.ext.mixer.slots.entry(pid2b.clone()).or_default().pan = p;
-                                    s.proto.send("setPresetPan", json!({ "presetId": pid2b, "value": p }));
+                                    s.proto.set_preset_pan(&pid2b, p);
                                 }
                             },
                         )),
@@ -3205,7 +3206,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             move |s| {
                                 let next = !muted;
                                 s.client.ext.mixer.slots.entry(pid3.clone()).or_default().muted = next;
-                                s.proto.send("setPresetMute", json!({ "presetId": pid3, "mute": next }));
+                                s.proto.set_preset_mute(&pid3, next);
                             },
                         ))
                         .child(skinned_button(
@@ -3222,7 +3223,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             move |s| {
                                 let next = !solo;
                                 s.client.ext.mixer.slots.entry(pid4.clone()).or_default().solo = next;
-                                s.proto.send("setPresetSolo", json!({ "presetId": pid4, "solo": next }));
+                                s.proto.set_preset_solo(&pid4, next);
                             },
                         ))
                         .child({
@@ -3289,12 +3290,12 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                 |s, norm| {
                     let db = (norm as f64) * 36.0 - 24.0;
                     s.client.ext.mixer.mix_gain_db = db;
-                    s.proto.send("setMixGain", json!({ "gainDb": db }));
+                    s.proto.set_mix_gain(db);
                 },
                 |s, v| {
                     let db = v.clamp(-24.0, 12.0);
                     s.client.ext.mixer.mix_gain_db = db;
-                    s.proto.send("setMixGain", json!({ "gainDb": db }));
+                    s.proto.set_mix_gain(db);
                 },
             ))
             .child(skinned_button(
@@ -3326,7 +3327,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                     }
 
                     s.preset_chooser_open = true;
-                    s.preset_chooser_tab = 1;
+                    s.preset_chooser_tab = crate::app_state::PresetChooserTab::MultiRig;
                 },
             ))
             .child(if !s.client.ext.mixer.active_composite_preset_id.is_empty() {

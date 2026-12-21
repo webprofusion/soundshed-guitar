@@ -182,7 +182,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .collect(),
                 move |s, i| {
                     if let Some(id) = bank_ids.get(i) {
-                        s.proto.send("selectSetlist", json!({ "setlistId": id }));
+                        s.proto.select_setlist(id);
                     }
                 },
             )
@@ -701,7 +701,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             .cursor(if enabled { Cursor::Pointer } else { Cursor::Default })
             .on_press(move |s: &mut AppState| {
                 if let Some(id) = &target {
-                    s.proto.send("selectSetlist", json!({ "setlistId": id }));
+                    s.proto.select_setlist(id);
                 }
             })
             .child(canvas(Shape::new().view_box(tw, th).fill(tri, col_tri)).size(tw, th))

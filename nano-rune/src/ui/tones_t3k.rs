@@ -206,7 +206,7 @@ fn open_tone_detail(s: &mut AppState, tone: Tone3000Tone, push_current: bool) {
 fn browse_creator(s: &mut AppState, username: String, label: String) {
     s.client.ext.t3k_selected_tone = None;
     s.client.ext.t3k_tone_stack.clear();
-    s.tones_t3k_mode = 1;
+    s.tones_t3k_mode = crate::app_state::T3kMode::Search;
     s.t3k_creator_filter = Some((username.clone(), label));
     s.tones_t3k_search = crate::text_field::TextEdit::new("");
     s.tones_t3k_sort = "downloads-all-time".to_string();
@@ -218,7 +218,7 @@ fn browse_creator(s: &mut AppState, username: String, label: String) {
 fn search_for(s: &mut AppState, query: String, gear: String) {
     s.client.ext.t3k_selected_tone = None;
     s.client.ext.t3k_tone_stack.clear();
-    s.tones_t3k_mode = 1;
+    s.tones_t3k_mode = crate::app_state::T3kMode::Search;
     s.t3k_creator_filter = None;
     s.tones_t3k_search = crate::text_field::TextEdit::new(&query);
 
@@ -310,10 +310,11 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
         }));
 
     // 2. Persistent Mode Tabs + inline Search Controls (tones-tone3000.html:12-31)
-    let mode_btn = |idx: usize, lbl: &'static str| {
-        let active = !in_detail && s.tones_t3k_mode == idx;
+    use crate::app_state::T3kMode;
+    let mode_btn = |mode: T3kMode, lbl: &'static str| {
+        let active = !in_detail && s.tones_t3k_mode == mode;
         row()
-            .key(format!("t3k/mode/{idx}"))
+            .key(format!("t3k/mode/{}", mode.as_usize()))
             .role("button")
             .focusable(true)
             .h(30.0)
@@ -338,13 +339,13 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
             .on_press(move |s: &mut AppState| {
                 s.client.ext.t3k_selected_tone = None;
                 s.client.ext.t3k_tone_stack.clear();
-                s.tones_t3k_mode = idx;
+                s.tones_t3k_mode = mode;
 
-                match idx {
-                    0 => {
+                match mode {
+                    T3kMode::Discover => {
                         s.proto.fetch_tone3000_discover(&mut s.client, false);
                     }
-                    1 => {
+                    T3kMode::Search => {
                         let showing_search = s.client.ext.t3k_request.starts_with("t3k:search:");
 
                         if (s.client.ext.t3k_tones.is_empty() || !showing_search)
@@ -362,8 +363,8 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                                 .fetch_tone3000_with_creator(&mut s.client, "search", &q, &sort, &cat, &cr);
                         }
                     }
-                    2 => {}
-                    3 => {
+                    T3kMode::Audio => {}
+                    T3kMode::Favorites => {
                         s.client.ext.t3k_page = 1;
                         let token_ok = !s
                             .client
@@ -382,7 +383,6 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                             s.client.ext.t3k_tones.clear();
                         }
                     }
-                    _ => {}
                 }
             })
             .child(
@@ -395,7 +395,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
     let run_t3k_search = |s: &mut AppState| {
         s.client.ext.t3k_selected_tone = None;
         s.client.ext.t3k_tone_stack.clear();
-        s.tones_t3k_mode = 1;
+        s.tones_t3k_mode = T3kMode::Search;
         s.client.ext.t3k_page = 1;
         let q = s.tones_t3k_search.text.clone();
         let sort = s.tones_t3k_sort.clone();
@@ -442,7 +442,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
             s.tones_t3k_sort = val.to_string();
             s.client.ext.t3k_selected_tone = None;
             s.client.ext.t3k_tone_stack.clear();
-            s.tones_t3k_mode = 1;
+            s.tones_t3k_mode = T3kMode::Search;
             s.client.ext.t3k_page = 1;
 
             if val != "name-az" {
@@ -488,7 +488,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
         },
     );
 
-    let show_search_controls = in_detail || s.tones_t3k_mode == 0 || s.tones_t3k_mode == 1;
+    let show_search_controls = in_detail || matches!(s.tones_t3k_mode, T3kMode::Discover | T3kMode::Search);
     let search_controls = if show_search_controls {
         row()
             .grow(1.0)
@@ -550,10 +550,10 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
             row()
                 .gap(5.0)
                 .center_y()
-                .child(mode_btn(0, tr("tone3000.discover")))
-                .child(mode_btn(1, tr("common.search")))
-                .child(mode_btn(2, tr("common.byAudio")))
-                .child(mode_btn(3, tr("common.favourites"))),
+                .child(mode_btn(T3kMode::Discover, tr("tone3000.discover")))
+                .child(mode_btn(T3kMode::Search, tr("common.search")))
+                .child(mode_btn(T3kMode::Audio, tr("common.byAudio")))
+                .child(mode_btn(T3kMode::Favorites, tr("common.favourites"))),
         )
         .child(search_controls)
         .child(
@@ -576,18 +576,18 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                     }
 
                     match s.tones_t3k_mode {
-                        0 => s.proto.fetch_tone3000_discover(&mut s.client, true),
-                        3 => {
+                        T3kMode::Discover => s.proto.fetch_tone3000_discover(&mut s.client, true),
+                        T3kMode::Favorites => {
                             s.client.ext.t3k_query_cache.clear();
                             s.proto
                                 .fetch_tone3000_with_creator(&mut s.client, "favorites", "", "popular", "all", "");
                         }
-                        2 => {
+                        T3kMode::Audio => {
                             if let Some((t, m)) = s.client.ext.t3k_audio_seed_model.clone() {
                                 s.proto.fetch_tone3000_similar_model(&mut s.client, &t, &m);
                             }
                         }
-                        _ => {
+                        T3kMode::Search => {
                             s.client.ext.t3k_query_cache.clear();
                             let q = s.tones_t3k_search.text.clone();
                             let sort = s.tones_t3k_sort.clone();
@@ -610,9 +610,10 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
         build_tone_detail_page(s, theme, tone)
     } else {
         match s.tones_t3k_mode {
-            0 => build_discover_view(s, theme),
-            2 => build_audio_search_view(s, theme),
-            _ => build_search_view(s, theme, s.tones_t3k_mode == 3),
+            T3kMode::Discover => build_discover_view(s, theme),
+            T3kMode::Audio => build_audio_search_view(s, theme),
+            T3kMode::Search => build_search_view(s, theme, false),
+            T3kMode::Favorites => build_search_view(s, theme, true),
         }
     };
 
@@ -843,7 +844,7 @@ fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                     .hover_fill(set_alpha(theme.accent(), 0.12))
                     .cursor(Cursor::Pointer)
                     .on_press(|s: &mut AppState| {
-                        s.tones_t3k_mode = 1;
+                        s.tones_t3k_mode = crate::app_state::T3kMode::Search;
                         s.t3k_creator_filter = None;
                         s.tones_t3k_sort = "downloads-weekly".to_string();
                         s.tones_t3k_category = "all".to_string();
@@ -1458,7 +1459,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                     11.5,
                     false,
                     |s| {
-                        s.proto.send("startTone3000OAuth", json!({}));
+                        s.proto.start_tone3000_oauth();
                         s.client.set_toast(tr("tone3000.completeSignInInYour"));
                     },
                 )),
@@ -1506,7 +1507,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
                         11.0,
                         false,
                         |s| {
-                            s.proto.send("startTone3000OAuth", json!({}));
+                            s.proto.start_tone3000_oauth();
                             s.client.set_toast(tr("tone3000.completeSignInInYour"));
                         },
                     )
@@ -2520,14 +2521,13 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
 
     let back_label = if let Some(prev) = s.client.ext.t3k_tone_stack.last() {
         tr_args("common.backTo", &[("cleanCurrent", &prev.title)])
-    } else if s.tones_t3k_mode == 0 {
-        tr("tone3000.backToDiscover").to_string()
-    } else if s.tones_t3k_mode == 2 {
-        tr("tone3000.backToByAudio").to_string()
-    } else if s.tones_t3k_mode == 3 {
-        tr("tone3000.backToFavourites").to_string()
     } else {
-        tr("tone3000.backToResults").to_string()
+        match s.tones_t3k_mode {
+            crate::app_state::T3kMode::Discover => tr("tone3000.backToDiscover").to_string(),
+            crate::app_state::T3kMode::Audio => tr("tone3000.backToByAudio").to_string(),
+            crate::app_state::T3kMode::Favorites => tr("tone3000.backToFavourites").to_string(),
+            crate::app_state::T3kMode::Search => tr("tone3000.backToResults").to_string(),
+        }
     };
 
     let sel_count = tone
@@ -3204,7 +3204,7 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
                             move |s| {
                                 s.client.ext.t3k_selected_tone = None;
                                 s.client.ext.t3k_tone_stack.clear();
-                                s.tones_t3k_mode = 2;
+                                s.tones_t3k_mode = crate::app_state::T3kMode::Audio;
                                 s.proto
                                     .fetch_tone3000_similar_model(&mut s.client, &tone_sim, &model_sim);
                             },

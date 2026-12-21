@@ -11,7 +11,6 @@ use crate::model_ext::{ScaleGuideShape, parse_pitch_class};
 use crate::theme::{Theme, set_alpha};
 use crate::ui::widgets::{ButtonLook, fill_circle, icon_el, skinned_button};
 use rune::{Align, Cursor, El, LineCap, Shape, canvas, col, el, row, spacer, text};
-use serde_json::json;
 
 const CHROMATIC_SHARP: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
@@ -1084,7 +1083,7 @@ pub fn build_run_tab_card(s: &AppState, theme: &Theme) -> El {
                     |s| {
                         if s.client.ext.scale_guide.play_busy() {
                             s.client.ext.scale_guide.play_requested_at = None;
-                            s.proto.send("scaleGuide", json!({ "action": "stop" }));
+                            s.proto.stop_scale_guide();
                         } else {
                             s.client.ext.scale_guide.play_requested_at = Some(std::time::Instant::now());
                             s.proto.scale_guide_play(&s.client.ext.scale_guide);
@@ -1318,7 +1317,7 @@ pub fn build_progression_tab_card(s: &AppState, theme: &Theme) -> El {
                     |s| {
                         if s.client.ext.scale_guide.play_busy() {
                             s.client.ext.scale_guide.play_requested_at = None;
-                            s.proto.send("scaleGuide", json!({ "action": "stop" }));
+                            s.proto.stop_scale_guide();
                         } else {
                             s.client.ext.scale_guide.play_requested_at = Some(std::time::Instant::now());
                             s.proto.scale_guide_play(&s.client.ext.scale_guide);

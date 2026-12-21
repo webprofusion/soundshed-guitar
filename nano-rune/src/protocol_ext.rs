@@ -2,7 +2,7 @@ use crate::app_config;
 use crate::i18n::{tr, tr_args, tr_text};
 use crate::model::*;
 use crate::model_ext::*;
-use crate::protocol::ProtocolClient;
+use crate::protocol::{JsonExt, ProtocolClient};
 use serde_json::{Value, json};
 
 pub const TONE_SHARING_API: &str = app_config::LINK_SOUNDSHED_API;
@@ -3966,8 +3966,8 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 .map(|a| a.iter().filter_map(|x| x.as_f64()).fold(0.0_f64, f64::max))
                 .unwrap_or(0.0);
             let out_db = if out_rms > 0.0 { 20.0 * out_rms.log10() } else { -120.0 };
-            state.ext.signal_test_passed = passed;
-            state.ext.signal_test_result = if passed {
+            state.ext.dsp_perf.signal_test_passed = passed;
+            state.ext.dsp_perf.signal_test_result = if passed {
                 tr_args(
                     "app.signalPathTestPassedOutput",
                     &[
@@ -3978,7 +3978,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             } else {
                 tr_args("app.signalPathTestFailedNo", &[("outDb", &format!("{:.1}", out_db))])
             };
-            let msg = state.ext.signal_test_result.clone();
+            let msg = state.ext.dsp_perf.signal_test_result.clone();
             state.set_toast(msg);
             true
         }
@@ -4272,7 +4272,6 @@ fn apply_metronome_obj(metro: &serde_json::Map<String, Value>, state: &mut Clien
 
     if let Some(en) = metro.get("enabled").and_then(|v| v.as_bool()) {
         mt.enabled = en;
-        state.metronome_enabled = en;
     }
 
     if let Some(v) = metro.get("volumeDb").and_then(|v| v.as_f64()) {
@@ -4871,6 +4870,151 @@ fn parse_tone3000_tone(it: &Value) -> Option<Tone3000Tone> {
     })
 }
 
+fn t3k_gear_param(cat: &str) -> &str {
+    match cat {
+        "full-rig" => "amp-cab",
+        "preamp" => "outboard",
+        "cab-ir" | "ir" => "cab",
+        "room-ir" => "space",
+        other => other,
+    }
+}
+
+fn extract_api_error(body_text: &str, transport_err: &str, status: i64) -> String {
+    serde_json::from_str::<Value>(body_text)
+        .ok()
+        .and_then(|v| v.get("error").and_then(|e| e.str_opt("message")).map(String::from))
+        .unwrap_or_else(|| {
+            if !transport_err.is_empty() {
+                transport_err.to_string()
+            } else {
+                tr_args("common.http", &[("status", &status)])
+            }
+        })
+}
+
+fn parse_tone_sharing_user(u: &serde_json::Map<String, Value>) -> ToneSharingUser {
+    let dn = u
+        .get("displayName")
+        .or_else(|| u.get("handle"))
+        .or_else(|| u.get("email"))
+        .and_then(|x| x.as_str())
+        .unwrap_or(tr("common.creator"))
+        .to_string();
+    ToneSharingUser {
+        id: u.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        email: u.get("email").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        display_name: dn,
+        handle: u.get("handle").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        bio: u.get("bio").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+    }
+}
+
+fn parse_community_item(it: &Value, default_kind: &str) -> Option<CommunityItem> {
+    let id = it.str_opt("id")?.to_string();
+    let kind = if default_kind == "pack" || it.get("itemCount").is_some() {
+        "pack"
+    } else {
+        "preset"
+    };
+    let item_type = it.str_or("type", kind).to_string();
+    let raw_avatar = it
+        .str_opt("creatorAvatarUrl")
+        .or_else(|| it.str_opt("avatarUrl"))
+        .unwrap_or("");
+    let raw_thumb = it
+        .str_opt("thumbnailUrl")
+        .map(resolve_tone_sharing_url)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            if kind == "pack" && it.str_opt("thumbnailAssetId").is_some_and(|s| !s.is_empty()) {
+                format!("{TONE_SHARING_API}/packs/{id}/thumbnail")
+            } else {
+                String::new()
+            }
+        });
+    Some(CommunityItem {
+        id,
+        kind: kind.to_string(),
+        item_type,
+        title: it
+            .str_opt("title")
+            .or_else(|| it.str_opt("name"))
+            .unwrap_or(tr("common.untitled"))
+            .to_string(),
+        description: it.str_or("description", "").to_string(),
+        creator_name: it
+            .str_opt("creatorDisplayName")
+            .or_else(|| it.str_opt("creatorName"))
+            .or_else(|| it.str_opt("author"))
+            .unwrap_or(tr("app.community"))
+            .to_string(),
+        creator_handle: it
+            .str_opt("creatorProfileHandle")
+            .or_else(|| it.str_opt("creatorHandle"))
+            .or_else(|| it.str_opt("profileHandle"))
+            .unwrap_or("")
+            .to_string(),
+        creator_avatar_url: resolve_tone_sharing_url(raw_avatar),
+        creator_bio: it.str_or("creatorBio", "").trim().to_string(),
+        downloads: it
+            .get("downloadCount")
+            .or_else(|| it.get("downloadsCount"))
+            .or_else(|| it.get("downloads"))
+            .and_then(|x| x.as_i64())
+            .unwrap_or(0),
+        favorites: it
+            .get("favoriteCount")
+            .or_else(|| it.get("favoritesCount"))
+            .and_then(|x| x.as_i64())
+            .unwrap_or(0),
+        rating: it
+            .get("averageRating")
+            .or_else(|| it.get("rating"))
+            .and_then(|x| x.as_f64())
+            .unwrap_or(0.0),
+        rating_count: it.i64_or("ratingCount", 0),
+        tags: it.str_vec("tags"),
+        thumbnail_url: raw_thumb,
+        archive_url: it.str_or("archiveUrl", "").to_string(),
+        // A feed entry is not an install record; whether it is installed is
+        // worked out as the card is drawn (InstalledToneSharing).
+        installed: false,
+        preset_count: it
+            .get("itemCount")
+            .or_else(|| it.get("presetCount"))
+            .and_then(|x| x.as_u64())
+            .map(|n| n as usize)
+            .or_else(|| it.get("items").and_then(|x| x.as_array()).map(|a| a.len()))
+            .unwrap_or(0),
+        moderation_status: it.str_or("moderationStatus", "").to_string(),
+        moderation_note: it
+            .get("moderationNote")
+            .and_then(|n| n.str_opt("notes"))
+            .unwrap_or("")
+            .trim()
+            .to_string(),
+        featured: it.bool_or("featured", false),
+    })
+}
+
+fn parse_t3k_row_tones(body_text: &str, exclude_tid: &str) -> Option<Vec<Tone3000Tone>> {
+    let val = serde_json::from_str::<Value>(body_text).ok()?;
+    let arr = val
+        .get("data")
+        .or_else(|| val.get("tones"))
+        .or_else(|| val.get("results"))
+        .and_then(|v| v.as_array())
+        .or_else(|| val.as_array())?;
+    Some(
+        arr.iter()
+            .filter_map(parse_tone3000_tone)
+            .filter(|t| t.id != exclude_tid)
+            .take(12)
+            .collect(),
+    )
+}
+
 fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     let req_id = m.get("requestId").and_then(|v| v.as_str()).unwrap_or("");
     let status = m.get("status").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -4924,119 +5068,10 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 .or_else(|| val.as_array());
 
             if let Some(items) = arr {
+                let default_kind = if req_id.contains("packs") { "pack" } else { "preset" };
                 state.ext.community_items = items
                     .iter()
-                    .filter_map(|it| {
-                        let id = it.get("id").and_then(|x| x.as_str())?.to_string();
-                        let kind = if req_id.contains("packs") || it.get("itemCount").is_some() {
-                            "pack"
-                        } else {
-                            "preset"
-                        };
-                        let item_type = it.get("type").and_then(|x| x.as_str()).unwrap_or(kind).to_string();
-                        let raw_avatar = it
-                            .get("creatorAvatarUrl")
-                            .or_else(|| it.get("avatarUrl"))
-                            .and_then(|x| x.as_str())
-                            .unwrap_or("");
-                        let raw_thumb = it
-                            .get("thumbnailUrl")
-                            .and_then(|x| x.as_str())
-                            .map(resolve_tone_sharing_url)
-                            .filter(|s| !s.is_empty())
-                            .unwrap_or_else(|| {
-                                if kind == "pack"
-                                    && it
-                                        .get("thumbnailAssetId")
-                                        .and_then(|x| x.as_str())
-                                        .is_some_and(|s| !s.is_empty())
-                                {
-                                    format!("{TONE_SHARING_API}/packs/{id}/thumbnail")
-                                } else {
-                                    String::new()
-                                }
-                            });
-                        Some(CommunityItem {
-                            id: id.clone(),
-                            kind: kind.to_string(),
-                            item_type,
-                            title: it
-                                .get("title")
-                                .or_else(|| it.get("name"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or(tr("common.untitled"))
-                                .to_string(),
-                            description: it.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            creator_name: it
-                                .get("creatorDisplayName")
-                                .or_else(|| it.get("creatorName"))
-                                .or_else(|| it.get("author"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or(tr("app.community"))
-                                .to_string(),
-                            creator_handle: it
-                                .get("creatorProfileHandle")
-                                .or_else(|| it.get("creatorHandle"))
-                                .or_else(|| it.get("profileHandle"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("")
-                                .to_string(),
-                            creator_avatar_url: resolve_tone_sharing_url(raw_avatar),
-                            creator_bio: it
-                                .get("creatorBio")
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("")
-                                .trim()
-                                .to_string(),
-                            downloads: it
-                                .get("downloadCount")
-                                .or_else(|| it.get("downloadsCount"))
-                                .or_else(|| it.get("downloads"))
-                                .and_then(|x| x.as_i64())
-                                .unwrap_or(0),
-                            favorites: it
-                                .get("favoriteCount")
-                                .or_else(|| it.get("favoritesCount"))
-                                .and_then(|x| x.as_i64())
-                                .unwrap_or(0),
-                            rating: it
-                                .get("averageRating")
-                                .or_else(|| it.get("rating"))
-                                .and_then(|x| x.as_f64())
-                                .unwrap_or(0.0),
-                            rating_count: it.get("ratingCount").and_then(|x| x.as_i64()).unwrap_or(0),
-                            tags: it
-                                .get("tags")
-                                .and_then(|x| x.as_array())
-                                .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
-                                .unwrap_or_default(),
-                            thumbnail_url: raw_thumb,
-                            archive_url: it.get("archiveUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            // A feed entry is not an install record; whether it is installed is
-                            // worked out as the card is drawn (InstalledToneSharing).
-                            installed: false,
-                            preset_count: it
-                                .get("itemCount")
-                                .or_else(|| it.get("presetCount"))
-                                .and_then(|x| x.as_u64())
-                                .map(|n| n as usize)
-                                .or_else(|| it.get("items").and_then(|x| x.as_array()).map(|a| a.len()))
-                                .unwrap_or(0),
-                            moderation_status: it
-                                .get("moderationStatus")
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("")
-                                .to_string(),
-                            moderation_note: it
-                                .get("moderationNote")
-                                .and_then(|n| n.get("notes"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("")
-                                .trim()
-                                .to_string(),
-                            featured: it.get("featured").and_then(|x| x.as_bool()).unwrap_or(false),
-                        })
-                    })
+                    .filter_map(|it| parse_community_item(it, default_kind))
                     .collect();
                 state.ext.community_has_more = state.ext.community_items.len() >= 24;
             }
@@ -5060,90 +5095,8 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 .or_else(|| data.as_array());
 
             if let Some(packs) = arr {
-                state.ext.community_latest_packs = packs
-                    .iter()
-                    .filter_map(|it| {
-                        let id = it.get("id").and_then(|x| x.as_str())?.to_string();
-                        let raw_thumb = it
-                            .get("thumbnailUrl")
-                            .and_then(|x| x.as_str())
-                            .map(resolve_tone_sharing_url)
-                            .filter(|s| !s.is_empty())
-                            .unwrap_or_else(|| {
-                                if it
-                                    .get("thumbnailAssetId")
-                                    .and_then(|x| x.as_str())
-                                    .is_some_and(|s| !s.is_empty())
-                                {
-                                    format!("{TONE_SHARING_API}/packs/{id}/thumbnail")
-                                } else {
-                                    String::new()
-                                }
-                            });
-                        let raw_avatar = it
-                            .get("creatorAvatarUrl")
-                            .or_else(|| it.get("avatarUrl"))
-                            .and_then(|x| x.as_str())
-                            .unwrap_or("");
-                        Some(CommunityItem {
-                            id,
-                            kind: "pack".to_string(),
-                            item_type: "pack".to_string(),
-                            title: it
-                                .get("title")
-                                .or_else(|| it.get("name"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or(tr("common.untitled"))
-                                .to_string(),
-                            description: it.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            creator_name: it
-                                .get("creatorDisplayName")
-                                .or_else(|| it.get("creatorName"))
-                                .or_else(|| it.get("author"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or(tr("app.community"))
-                                .to_string(),
-                            creator_handle: it
-                                .get("creatorProfileHandle")
-                                .or_else(|| it.get("creatorHandle"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("")
-                                .to_string(),
-                            creator_avatar_url: resolve_tone_sharing_url(raw_avatar),
-                            creator_bio: String::new(),
-                            downloads: it
-                                .get("downloadCount")
-                                .or_else(|| it.get("downloads"))
-                                .and_then(|x| x.as_i64())
-                                .unwrap_or(0),
-                            favorites: it.get("favoriteCount").and_then(|x| x.as_i64()).unwrap_or(0),
-                            rating: it.get("averageRating").and_then(|x| x.as_f64()).unwrap_or(0.0),
-                            rating_count: it.get("ratingCount").and_then(|x| x.as_i64()).unwrap_or(0),
-                            tags: it
-                                .get("tags")
-                                .and_then(|x| x.as_array())
-                                .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
-                                .unwrap_or_default(),
-                            thumbnail_url: raw_thumb,
-                            archive_url: it.get("archiveUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            installed: false,
-                            preset_count: it
-                                .get("itemCount")
-                                .or_else(|| it.get("presetCount"))
-                                .and_then(|x| x.as_u64())
-                                .map(|n| n as usize)
-                                .or_else(|| it.get("items").and_then(|x| x.as_array()).map(|a| a.len()))
-                                .unwrap_or(0),
-                            moderation_status: it
-                                .get("moderationStatus")
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("")
-                                .to_string(),
-                            moderation_note: String::new(),
-                            featured: it.get("featured").and_then(|x| x.as_bool()).unwrap_or(false),
-                        })
-                    })
-                    .collect();
+                state.ext.community_latest_packs =
+                    packs.iter().filter_map(|it| parse_community_item(it, "pack")).collect();
             }
         }
 
@@ -5283,23 +5236,9 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     if let Some(tid) = req_id.strip_prefix("t3k-row:creator:") {
         if (200..300).contains(&status)
             && state.ext.t3k_creator_more_for == tid
-            && let Ok(val) = serde_json::from_str::<Value>(body_text)
+            && let Some(tones) = parse_t3k_row_tones(body_text, tid)
         {
-            let arr = val
-                .get("data")
-                .or_else(|| val.get("tones"))
-                .or_else(|| val.get("results"))
-                .and_then(|v| v.as_array())
-                .or_else(|| val.as_array());
-
-            if let Some(items) = arr {
-                state.ext.t3k_creator_more_tones = items
-                    .iter()
-                    .filter_map(parse_tone3000_tone)
-                    .filter(|t| t.id != tid)
-                    .take(12)
-                    .collect();
-            }
+            state.ext.t3k_creator_more_tones = tones;
         }
 
         return true;
@@ -5308,23 +5247,9 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     if let Some(tid) = req_id.strip_prefix("t3k-row:similar:") {
         if (200..300).contains(&status)
             && state.ext.t3k_similar_for == tid
-            && let Ok(val) = serde_json::from_str::<Value>(body_text)
+            && let Some(tones) = parse_t3k_row_tones(body_text, tid)
         {
-            let arr = val
-                .get("data")
-                .or_else(|| val.get("tones"))
-                .or_else(|| val.get("results"))
-                .and_then(|v| v.as_array())
-                .or_else(|| val.as_array());
-
-            if let Some(items) = arr {
-                state.ext.t3k_similar_tones = items
-                    .iter()
-                    .filter_map(parse_tone3000_tone)
-                    .filter(|t| t.id != tid)
-                    .take(12)
-                    .collect();
-            }
+            state.ext.t3k_similar_tones = tones;
         }
 
         return true;
@@ -5731,21 +5656,9 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 let user_v = val.get("data").and_then(|d| d.get("user")).or_else(|| val.get("user"));
 
                 if let Some(u) = user_v.and_then(|v| v.as_object()) {
-                    let dn = u
-                        .get("displayName")
-                        .or_else(|| u.get("handle"))
-                        .or_else(|| u.get("email"))
-                        .and_then(|x| x.as_str())
-                        .unwrap_or(tr("common.creator"))
-                        .to_string();
-                    state.ext.community_account_name = dn.clone();
-                    state.ext.community_user = Some(ToneSharingUser {
-                        id: u.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        email: u.get("email").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        display_name: dn,
-                        handle: u.get("handle").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        bio: u.get("bio").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    });
+                    let user = parse_tone_sharing_user(u);
+                    state.ext.community_account_name = user.display_name.clone();
+                    state.ext.community_user = Some(user);
                 } else {
                     state.ext.community_user = None;
                     state.ext.community_account_name.clear();
@@ -5770,22 +5683,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
             state.ext.community_auth_error.clear();
             state.set_toast(tr("app.verificationCodeSentToYour").to_string());
         } else {
-            let api_err = serde_json::from_str::<Value>(body_text)
-                .ok()
-                .and_then(|v| {
-                    v.get("error")
-                        .and_then(|e| e.get("message"))
-                        .and_then(|s| s.as_str())
-                        .map(String::from)
-                })
-                .unwrap_or_else(|| {
-                    if !err.is_empty() {
-                        err.to_string()
-                    } else {
-                        tr_args("common.http", &[("status", &status)])
-                    }
-                });
-            state.ext.community_auth_error = api_err;
+            state.ext.community_auth_error = extract_api_error(body_text, err, status);
         }
 
         return true;
@@ -5799,21 +5697,9 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 let d = val.get("data").unwrap_or(&val);
 
                 if let Some(u) = d.get("user").and_then(|v| v.as_object()) {
-                    let dn = u
-                        .get("displayName")
-                        .or_else(|| u.get("handle"))
-                        .or_else(|| u.get("email"))
-                        .and_then(|x| x.as_str())
-                        .unwrap_or(tr("common.creator"))
-                        .to_string();
-                    state.ext.community_account_name = dn.clone();
-                    state.ext.community_user = Some(ToneSharingUser {
-                        id: u.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        email: u.get("email").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        display_name: dn,
-                        handle: u.get("handle").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        bio: u.get("bio").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    });
+                    let user = parse_tone_sharing_user(u);
+                    state.ext.community_account_name = user.display_name.clone();
+                    state.ext.community_user = Some(user);
                 }
             }
 
@@ -5822,22 +5708,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
             state.ext.community_auth_just_verified = true;
             state.set_toast(tr("app.signedInToToneSharing").to_string());
         } else {
-            let api_err = serde_json::from_str::<Value>(body_text)
-                .ok()
-                .and_then(|v| {
-                    v.get("error")
-                        .and_then(|e| e.get("message"))
-                        .and_then(|s| s.as_str())
-                        .map(String::from)
-                })
-                .unwrap_or_else(|| {
-                    if !err.is_empty() {
-                        err.to_string()
-                    } else {
-                        tr_args("common.http", &[("status", &status)])
-                    }
-                });
-            state.ext.community_auth_error = api_err;
+            state.ext.community_auth_error = extract_api_error(body_text, err, status);
         }
 
         return true;
@@ -7292,13 +7163,7 @@ impl ProtocolClient {
             let gear = state.ext.t3k_audio_gear.as_str();
 
             if gear != "all" && !gear.is_empty() {
-                let api_g = match gear {
-                    "full-rig" => "amp-cab",
-                    "preamp" => "outboard",
-                    g => g,
-                };
-
-                payload["gear"] = json!([api_g]);
+                payload["gear"] = json!([t3k_gear_param(gear)]);
             }
 
             if state.ext.t3k_audio_verified_only {
@@ -8265,13 +8130,7 @@ impl ProtocolClient {
             return;
         }
 
-        let api_gear = match category {
-            "full-rig" => "amp-cab",
-            "cab-ir" => "cab",
-            "room-ir" => "space",
-            "ir" => "cab",
-            c => c,
-        };
+        let api_gear = t3k_gear_param(category);
 
         let url = if mode == "discover"
             && query.trim().is_empty()
@@ -8388,13 +8247,7 @@ impl ProtocolClient {
         let gear = state.ext.t3k_audio_gear.as_str();
 
         if gear != "all" && !gear.is_empty() {
-            let api_g = match gear {
-                "full-rig" => "amp-cab",
-                "preamp" => "outboard",
-                g => g,
-            };
-
-            payload["gear"] = json!([api_g]);
+            payload["gear"] = json!([t3k_gear_param(gear)]);
         }
 
         if state.ext.t3k_audio_verified_only {

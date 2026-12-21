@@ -176,7 +176,7 @@ fn select_demo_clip(s: &mut AppState, id: String) {
         .set_app_setting(&mut s.client, app_config::DEMO_AUDIO_SELECTED_ID, json!(id));
 
     if s.client.demo_playing {
-        s.proto.send("stopDemoAudio", json!({}));
+        s.proto.stop_demo_audio();
         s.proto.play_demo_source(&mut s.client);
     }
 }
@@ -402,10 +402,10 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 s.midi_modal_open = open;
 
                 if open {
-                    s.proto.send("getAutomation", json!({}));
+                    s.proto.get_automation();
 
                     if s.client.ext.automation.midi_log_enabled {
-                        s.proto.send("setMidiLogEnabled", json!({ "enabled": true }));
+                        s.proto.set_midi_log_enabled(true);
                     }
                 }
             })
@@ -561,17 +561,17 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 "ft/metro-click",
                 s,
                 theme,
-                if s.client.metronome_enabled {
+                if s.client.ext.metronome.enabled {
                     "ui-stop"
                 } else {
                     "ui-play"
                 },
-                s.client.metronome_enabled,
+                s.client.ext.metronome.enabled,
                 !metro_editable,
                 None,
                 |s| s.proto.toggle_metronome(&mut s.client),
             )
-            .help(if s.client.metronome_enabled {
+            .help(if s.client.ext.metronome.enabled {
                 tr("common.stopMetronome")
             } else {
                 tr("common.startMetronome")
@@ -847,7 +847,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 "cft/metronome",
                 theme,
                 &s.assets,
-                if s.client.metronome_enabled {
+                if s.client.ext.metronome.enabled {
                     ButtonLook::Active
                 } else {
                     ButtonLook::Tool
@@ -1532,11 +1532,11 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     |s| {
                         s.options_sheet_open = false;
                         s.midi_modal_open = true;
-                        s.proto.send("getAutomation", json!({}));
+                        s.proto.get_automation();
 
-                        if s.midi_modal_tab == 2 {
+                        if s.midi_modal_tab == crate::app_state::MidiModalTab::MidiLog {
                             s.client.ext.automation.midi_log_enabled = true;
-                            s.proto.send("setMidiLogEnabled", json!({ "enabled": true }));
+                            s.proto.set_midi_log_enabled(true);
                         }
                     },
                 ))
@@ -2179,7 +2179,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             },
         ));
 
-    let body = if s.preset_chooser_tab == 1 {
+    let body = if s.preset_chooser_tab == crate::app_state::PresetChooserTab::MultiRig {
         // Multi-Rig Composite Presets tab
         let mut mr_list = col().w_full().gap(6.0);
 
@@ -2784,34 +2784,35 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             "pc/tab-p",
             theme,
             tr("common.presets"),
-            s.preset_chooser_tab == 0,
-            |s| s.preset_chooser_tab = 0,
+            s.preset_chooser_tab == crate::app_state::PresetChooserTab::Presets,
+            |s| s.preset_chooser_tab = crate::app_state::PresetChooserTab::Presets,
         ))
         .child(if s.client.ext.feature_enabled("multiRig") {
             pc_pill(
                 "pc/tab-mr",
                 theme,
                 tr("common.multiRig"),
-                s.preset_chooser_tab == 1,
-                |s| s.preset_chooser_tab = 1,
+                s.preset_chooser_tab == crate::app_state::PresetChooserTab::MultiRig,
+                |s| s.preset_chooser_tab = crate::app_state::PresetChooserTab::MultiRig,
             )
         } else {
             el()
         })
     };
     let finds = |head: El| {
+        let on_presets = s.preset_chooser_tab == crate::app_state::PresetChooserTab::Presets;
         head.child(search_box.w(0.0).grow(1.0).min_w(0.0))
-            .child(if s.preset_chooser_tab == 0 {
+            .child(if on_presets {
                 chip(tr("common.all"), PresetFilter::All)
             } else {
                 el()
             })
-            .child(if s.preset_chooser_tab == 0 {
+            .child(if on_presets {
                 chip(tr("common.user"), PresetFilter::User)
             } else {
                 el()
             })
-            .child(if s.preset_chooser_tab == 0 && factory_on {
+            .child(if on_presets && factory_on {
                 chip(tr("common.factory"), PresetFilter::Factory)
             } else {
                 el()
@@ -2854,7 +2855,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(12.0, 32.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
         .child(header)
-        .child(if s.preset_chooser_tab == 0 {
+        .child(if s.preset_chooser_tab == crate::app_state::PresetChooserTab::Presets {
             let mut tags = row().w_full().gap(4.0).center_y().flex_wrap();
 
             for tg in ui_shared::STANDARD_PRESET_TAGS {

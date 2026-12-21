@@ -6,6 +6,40 @@ use crate::protocol_ext;
 use crate::saved_filters::resource_origin;
 use serde_json::{Value, json};
 
+/// Ergonomic typed JSON field accessors shared across protocol decoders.
+pub(crate) trait JsonExt {
+    fn str_opt(&self, key: &str) -> Option<&str>;
+    fn str_or<'a>(&'a self, key: &str, default: &'a str) -> &'a str;
+    fn i64_or(&self, key: &str, default: i64) -> i64;
+    fn bool_or(&self, key: &str, default: bool) -> bool;
+    fn str_vec(&self, key: &str) -> Vec<String>;
+}
+
+impl JsonExt for Value {
+    fn str_opt(&self, key: &str) -> Option<&str> {
+        self.get(key).and_then(|v| v.as_str())
+    }
+
+    fn str_or<'a>(&'a self, key: &str, default: &'a str) -> &'a str {
+        self.str_opt(key).unwrap_or(default)
+    }
+
+    fn i64_or(&self, key: &str, default: i64) -> i64 {
+        self.get(key).and_then(|v| v.as_i64()).unwrap_or(default)
+    }
+
+    fn bool_or(&self, key: &str, default: bool) -> bool {
+        self.get(key).and_then(|v| v.as_bool()).unwrap_or(default)
+    }
+
+    fn str_vec(&self, key: &str) -> Vec<String> {
+        self.get(key)
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+            .unwrap_or_default()
+    }
+}
+
 pub struct ProtocolClient {
     pub bridge: Option<EngineTransport>,
     pub roster_seq: i64,
@@ -71,6 +105,103 @@ impl ProtocolClient {
         if let Some(b) = &self.bridge {
             b.send(&payload.to_string());
         }
+    }
+
+    // ── Common typed UI→engine protocol wrappers ───────────────────────────
+    pub fn stop_demo_audio(&self) {
+        self.send("stopDemoAudio", json!({}));
+    }
+
+    pub fn get_automation(&self) {
+        self.send("getAutomation", json!({}));
+    }
+
+    pub fn set_midi_log_enabled(&self, enabled: bool) {
+        self.send("setMidiLogEnabled", json!({ "enabled": enabled }));
+    }
+
+    pub fn cancel_midi_learn(&self) {
+        self.send("cancelMidiLearn", json!({}));
+    }
+
+    pub fn arm_key_learn(&self, slot_id: &str) {
+        self.send("armKeyLearn", json!({ "slotId": slot_id }));
+    }
+
+    pub fn request_layout_images(&self) {
+        self.send("requestLayoutImages", json!({}));
+    }
+
+    pub fn get_riff_library(&self) {
+        self.send("getRiffLibrary", json!({}));
+    }
+
+    pub fn stop_scale_guide(&self) {
+        self.send("scaleGuide", json!({ "action": "stop" }));
+    }
+
+    pub fn reveal_file_in_folder(&self, path: &str) {
+        self.send("revealFileInFolder", json!({ "path": path }));
+    }
+
+    pub fn reindex_local_folders(&self) {
+        self.send("reindexLocalFolders", json!({}));
+    }
+
+    pub fn request_resource_library(&self) {
+        self.send("requestResourceLibrary", json!({}));
+    }
+
+    pub fn get_local_index_status(&self) {
+        self.send("getLocalIndexStatus", json!({}));
+    }
+
+    pub fn check_for_updates(&self, force: bool) {
+        self.send("checkForUpdates", json!({ "force": force }));
+    }
+
+    pub fn start_tone3000_oauth(&self) {
+        self.send("startTone3000OAuth", json!({}));
+    }
+
+    pub fn cancel_tone3000_oauth(&self) {
+        self.send("cancelTone3000OAuth", json!({}));
+    }
+
+    pub fn disconnect_tone3000_oauth(&self) {
+        self.send("disconnectTone3000OAuth", json!({}));
+    }
+
+    pub fn select_setlist(&self, setlist_id: &str) {
+        self.send("selectSetlist", json!({ "setlistId": setlist_id }));
+    }
+
+    pub fn set_preset_mix(&self, preset_id: &str, value: f64) {
+        self.send("setPresetMix", json!({ "presetId": preset_id, "value": value }));
+    }
+
+    pub fn set_preset_pan(&self, preset_id: &str, value: f64) {
+        self.send("setPresetPan", json!({ "presetId": preset_id, "value": value }));
+    }
+
+    pub fn set_preset_mute(&self, preset_id: &str, mute: bool) {
+        self.send("setPresetMute", json!({ "presetId": preset_id, "mute": mute }));
+    }
+
+    pub fn set_preset_solo(&self, preset_id: &str, solo: bool) {
+        self.send("setPresetSolo", json!({ "presetId": preset_id, "solo": solo }));
+    }
+
+    pub fn set_mix_gain(&self, gain_db: f64) {
+        self.send("setMixGain", json!({ "gainDb": gain_db }));
+    }
+
+    pub fn select_input_levelling_profile(&self, id: &str) {
+        self.send("selectInputLevellingProfile", json!({ "id": id }));
+    }
+
+    pub fn stop_input_levelling_training(&self) {
+        self.send("stopInputLevellingTraining", json!({}));
     }
 
     /// Announces UI ready (Tier 1). The engine replies synchronously on `uiReady` with the
@@ -849,12 +980,6 @@ impl ProtocolClient {
                     state.active_demo_clip_id = state.demo_clips[0].id.clone();
                 }
             }
-        }
-
-        if let Some(met) = m.get("metronome").and_then(|v| v.as_object())
-            && let Some(en) = met.get("enabled").and_then(|v| v.as_bool())
-        {
-            state.metronome_enabled = en;
         }
 
         protocol_ext::apply_extended_state(m, state);
@@ -1664,8 +1789,7 @@ impl ProtocolClient {
     }
 
     pub fn toggle_metronome(&self, state: &mut ClientState) {
-        state.metronome_enabled = !state.metronome_enabled;
-        state.ext.metronome.enabled = state.metronome_enabled;
+        state.ext.metronome.enabled = !state.ext.metronome.enabled;
         self.send_metronome(&state.ext.metronome);
     }
 

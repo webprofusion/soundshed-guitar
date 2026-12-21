@@ -12,6 +12,148 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+macro_rules! define_tab_enum {
+    ($name:ident { $($variant:ident = $idx:expr),+ $(,)? }) => {
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+        #[repr(usize)]
+        pub enum $name {
+            #[default]
+            $($variant = $idx,)+
+        }
+
+        impl $name {
+            pub const fn as_usize(self) -> usize {
+                self as usize
+            }
+
+            pub fn from_usize_clamped(v: usize) -> Self {
+                const ALL: &[$name] = &[$($name::$variant),+];
+                ALL[v.min(ALL.len() - 1)]
+            }
+
+            pub fn from_u64_clamped(v: u64) -> Self {
+                Self::from_usize_clamped(usize::try_from(v).unwrap_or(usize::MAX))
+            }
+        }
+    };
+}
+
+define_tab_enum!(PresetChooserTab {
+    Presets = 0,
+    MultiRig = 1,
+});
+
+define_tab_enum!(SavePresetTab {
+    Details = 0,
+    Advanced = 1,
+});
+
+define_tab_enum!(InputLevellingTab {
+    Levelling = 0,
+    PickupMatch = 1,
+});
+
+define_tab_enum!(MidiModalTab {
+    Mappings = 0,
+    Keyboard = 1,
+    MidiLog = 2,
+});
+
+define_tab_enum!(TonesTab {
+    Community = 0,
+    YourPresets = 1,
+    Tone3000 = 2,
+    Library = 3,
+});
+
+define_tab_enum!(CommunitySection {
+    Presets = 0,
+    Packs = 1,
+    Installed = 2,
+    MyContent = 3,
+});
+
+impl CommunitySection {
+    pub const fn wire_key(self) -> &'static str {
+        match self {
+            Self::Presets => "items",
+            Self::Packs => "packs",
+            Self::Installed => "installed",
+            Self::MyContent => "mine",
+        }
+    }
+}
+
+define_tab_enum!(T3kMode {
+    Discover = 0,
+    Search = 1,
+    Audio = 2,
+    Favorites = 3,
+});
+
+define_tab_enum!(ResourcePickerTab {
+    Library = 0,
+    Tone3000 = 1,
+});
+
+define_tab_enum!(RpT3kMode {
+    Browse = 0,
+    Favorites = 1,
+});
+
+define_tab_enum!(RpT3kDetailTab {
+    Models = 0,
+    Details = 1,
+});
+
+define_tab_enum!(JamSection {
+    BackingSearch = 0,
+    BackingFavs = 1,
+    ScaleGuide = 2,
+    RiffLibrary = 3,
+    PracticeTool = 4,
+});
+
+define_tab_enum!(PracticeTab {
+    Loops = 0,
+    Tablature = 1,
+    StemsAndBeat = 2,
+    Links = 3,
+});
+
+define_tab_enum!(RiffFilter {
+    All = 0,
+    Favorites = 1,
+    Unused = 2,
+});
+
+define_tab_enum!(SettingsTab {
+    General = 0,
+    AudioMidi = 1,
+    DspPerf = 2,
+    Ui = 3,
+    Collections = 4,
+    Help = 5,
+});
+
+define_tab_enum!(PerfSubTab {
+    Diagnostics = 0,
+    Processing = 1,
+    LevelsSwitching = 2,
+});
+
+define_tab_enum!(UiSubTab {
+    Interface = 0,
+    Features = 1,
+});
+
+define_tab_enum!(CollectionsSubTab {
+    Composites = 0,
+    Blends = 1,
+    Layouts = 2,
+    CustomEffects = 3,
+});
+
 #[derive(Clone, Debug)]
 pub enum PendingPresetAction {
     LoadPreset(String),
@@ -302,6 +444,158 @@ pub struct PracticeTabSync {
     pub last_playing: bool,
 }
 
+pub struct BlendEditorState {
+    pub open: bool,
+    pub draft: crate::model_ext::BlendDefinition,
+    pub name: TextEdit,
+    pub search: TextEdit,
+    pub columns: Vec<String>,
+    pub pack_filter: String,
+    pub try_active: bool,
+    pub try_values: std::collections::BTreeMap<String, f64>,
+}
+
+impl Default for BlendEditorState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            draft: crate::model_ext::BlendDefinition::default(),
+            name: TextEdit::new(tr("app.myNamBlend")),
+            search: TextEdit::new(""),
+            columns: vec!["gain".to_string()],
+            pack_filter: String::new(),
+            try_active: false,
+            try_values: std::collections::BTreeMap::new(),
+        }
+    }
+}
+
+pub struct CompositeEditorState {
+    pub open: bool,
+    pub id: String,
+    pub name: TextEdit,
+    pub category: String,
+    pub desc: TextEdit,
+    pub author: TextEdit,
+    pub tags: TextEdit,
+    pub show_advanced: bool,
+    pub selected_param: Option<usize>,
+    pub selected_res: Option<usize>,
+    pub params: Vec<crate::model_ext::CompositeExposedParam>,
+    pub resources: Vec<crate::model_ext::CompositeExposedResource>,
+}
+
+impl Default for CompositeEditorState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            id: String::new(),
+            name: TextEdit::new(tr("app.myCompositeEffect")),
+            category: "channel".to_string(),
+            desc: TextEdit::new(""),
+            author: TextEdit::new(""),
+            tags: TextEdit::new(""),
+            show_advanced: false,
+            selected_param: None,
+            selected_res: None,
+            params: Vec::new(),
+            resources: Vec::new(),
+        }
+    }
+}
+
+pub struct LayoutDesignerState {
+    pub open: bool,
+    pub effect_type: String,
+    pub blend_id: String,
+    pub id: String,
+    pub name: TextEdit,
+    pub w: f32,
+    pub h: f32,
+    pub bg_hex: TextEdit,
+    pub bg_grad: TextEdit,
+    pub bg_image_id: String,
+    pub use_default: bool,
+    pub preview: bool,
+    pub zoom: f32,
+    pub shadow_enabled: bool,
+    pub scaling_mode: String,
+    pub controls: Vec<(String, f32, f32, String)>, // (paramKey, x, y, type)
+    pub overlays: Vec<crate::layouts::LayoutOverlay>,
+    pub text_labels: Vec<crate::layouts::LayoutTextLabel>,
+    pub selected_kind: String, // "control" | "overlay" | "label"
+    pub selected_idx: Option<usize>,
+    pub img_picker_open: bool,
+    pub img_target: String, // "background" | "knob" | "overlay"
+    pub img_cat: String,
+    pub saving: bool,
+    pub save_error: String,
+    pub label_text_edit: TextEdit,
+    pub undo: Vec<Vec<(String, f32, f32, String)>>,
+    pub redo: Vec<Vec<(String, f32, f32, String)>>,
+    pub snap_grid: bool,
+    pub base_json: Option<serde_json::Value>,
+}
+
+impl Default for LayoutDesignerState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            effect_type: String::new(),
+            blend_id: String::new(),
+            id: String::new(),
+            name: TextEdit::new(tr("common.customLayout")),
+            w: 560.0,
+            h: 320.0,
+            bg_hex: TextEdit::new("#181B22"),
+            bg_grad: TextEdit::new(""),
+            bg_image_id: String::new(),
+            use_default: false,
+            preview: false,
+            zoom: 1.0,
+            shadow_enabled: false,
+            scaling_mode: "fit-width".to_string(),
+            controls: Vec::new(),
+            overlays: Vec::new(),
+            text_labels: Vec::new(),
+            selected_kind: "control".to_string(),
+            selected_idx: None,
+            img_picker_open: false,
+            img_target: "background".to_string(),
+            img_cat: "all".to_string(),
+            saving: false,
+            save_error: String::new(),
+            label_text_edit: TextEdit::new(""),
+            undo: Vec::new(),
+            redo: Vec::new(),
+            snap_grid: true,
+            base_json: None,
+        }
+    }
+}
+
+pub struct WasmDesignerState {
+    pub open: bool,
+    pub node_id: String,
+    pub name: TextEdit,
+    pub category: String,
+    pub desc: TextEdit,
+    pub tags: TextEdit,
+}
+
+impl Default for WasmDesignerState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            node_id: String::new(),
+            name: TextEdit::new(tr("app.customWasmEffect")),
+            category: "utility".to_string(),
+            desc: TextEdit::new(""),
+            tags: TextEdit::new(""),
+        }
+    }
+}
+
 pub struct AppState {
     /// On the heap for the reason in `text_field`: it is 13 KB.
     pub client: Box<ClientState>,
@@ -355,7 +649,7 @@ pub struct AppState {
 
     // Popovers, sheets & modals
     pub preset_chooser_open: bool,
-    pub preset_chooser_tab: usize,     // 0=Presets, 1=Multi-Rig
+    pub preset_chooser_tab: PresetChooserTab,
     pub preset_chooser_folder: String, // ""=All, "__recents__", "__favorites__", or folder id
     pub preset_search: TextEdit,
     pub preset_filter: PresetFilter,
@@ -371,7 +665,7 @@ pub struct AppState {
     pub save_preset_selected_tags: HashSet<String>,
     pub save_preset_folder_id: String,
     pub save_preset_folder_open: bool,
-    pub save_preset_tab: usize, // 0=Details, 1=Advanced
+    pub save_preset_tab: SavePresetTab,
     pub save_preset_designed_peak: Option<f64>,
     pub pending_preset_action: Option<PendingPresetAction>,
     pub after_save_action: Option<PendingPresetAction>,
@@ -385,7 +679,7 @@ pub struct AppState {
     pub options_sheet_open: bool,
     pub global_eq_open: bool,
     pub input_levelling_flyout_open: bool,
-    pub input_levelling_tab: usize, // 0=Levelling, 1=Pickup Match
+    pub input_levelling_tab: InputLevellingTab,
     pub input_levelling_modal_open: bool,
     pub input_levelling_name: TextEdit,
     pub input_levelling_desc: TextEdit,
@@ -406,7 +700,7 @@ pub struct AppState {
     pub tuner_modal_open: bool,
     pub metronome_modal_open: bool,
     pub midi_modal_open: bool,
-    pub midi_modal_tab: usize, // 0=Mappings, 1=Keyboard, 2=MIDI Log
+    pub midi_modal_tab: MidiModalTab,
     pub looper_strip_open: bool,
     pub looper_layers_open: bool,
     pub looper_projects_open: bool,
@@ -456,8 +750,8 @@ pub struct AppState {
     pub chain_mixer_view: bool,
 
     // Tones panel state
-    pub tones_tab: usize,               // 0=Community, 1=Your Presets, 2=TONE3000, 3=Library
-    pub tones_community_section: usize, // 0=Presets, 1=Packs, 2=Installed, 3=My Content
+    pub tones_tab: TonesTab,
+    pub tones_community_section: CommunitySection,
     pub tones_community_search: TextEdit,
     pub tones_community_search_executed: String,
     pub tones_community_search_last_seen: String,
@@ -473,7 +767,7 @@ pub struct AppState {
     /// The list of places to look in Models & IRs, opened from its toolbar in the compact layout.
     pub tones_lib_places_open: bool,
     pub tones_local_setlist_open: bool,
-    pub tones_t3k_mode: usize, // 0=Discover, 1=Search, 2=Favourites
+    pub tones_t3k_mode: T3kMode,
     pub tones_t3k_search: TextEdit,
     pub tones_t3k_category: String,
     pub tones_t3k_sort: String,
@@ -493,7 +787,7 @@ pub struct AppState {
     pub preset_chooser_page: usize,
     /// The chooser's multi-select tag chip filters (empty = any tag; AND semantics).
     pub preset_chooser_tags: std::collections::HashSet<String>,
-    pub resource_picker_tab: usize, // 0=Library (consolidated with Folders rail), 1=TONE3000
+    pub resource_picker_tab: ResourcePickerTab,
     pub resource_picker_index_sig: String,
     pub ir_drawer_search: TextEdit,
     pub rp_source: String, // "all"|"library"|"favorites"|"all_folders"|"folder:<path>"
@@ -513,22 +807,22 @@ pub struct AppState {
     pub rp_edit_name: TextEdit,
     pub rp_edit_tags: TextEdit,
     pub rp_edit_category: TextEdit,
-    pub rp_t3k_mode: usize, // 0=Browse, 1=Favourites
+    pub rp_t3k_mode: RpT3kMode,
     pub rp_t3k_category: String,
     pub rp_t3k_sort: String,
     pub rp_t3k_expanded_tone_id: Option<String>,
-    pub rp_t3k_detail_tab: usize, // 0=Models, 1=Details
+    pub rp_t3k_detail_tab: RpT3kDetailTab,
     pub rp_t3k_sig: String,
 
     // Jam panel state
-    pub jam_section: usize, // 0=Backing Search, 1=Backing Favs, 2=Scale Guide, 3=Riff Library, 4=Practice Tool
+    pub jam_section: JamSection,
     pub jam_backing_search: TextEdit,
-    pub jam_practice_tab: usize, // 0=Loops, 1=Tablature, 2=Stems & Beat, 3=Links
+    pub jam_practice_tab: PracticeTab,
     pub pt_mix_open: bool,
     pub jam_practice_link_title: TextEdit,
     pub jam_practice_link_url: TextEdit,
     pub jam_riff_search: TextEdit,
-    pub jam_riff_filter: usize, // 0=All, 1=Favourites, 2=Unused
+    pub jam_riff_filter: RiffFilter,
     pub jam_riff_capture_open: bool,
     pub jam_riff_save_title: TextEdit,
 
@@ -539,10 +833,10 @@ pub struct AppState {
     pub setlist_bank_name_edit: TextEdit,
 
     // Settings panel state
-    pub settings_tab: usize, // 0=General, 1=Audio&MIDI, 2=DSP Perf, 3=UI, 4=Collections, 5=Help
-    pub settings_perf_subtab: usize, // 0=Diagnostics, 1=Processing, 2=Levels & Switching
-    pub settings_ui_subtab: usize, // 0=Interface, 1=Features
-    pub settings_col_subtab: usize, // 0=Composites, 1=Blends, 2=Layouts
+    pub settings_tab: SettingsTab,
+    pub settings_perf_subtab: PerfSubTab,
+    pub settings_ui_subtab: UiSubTab,
+    pub settings_col_subtab: CollectionsSubTab,
     pub page_before_settings: Page,
     /// Whether the host's saved view has been put back (once, at the first `state` carrying it).
     pub view_restored: bool,
@@ -620,58 +914,10 @@ pub struct AppState {
     pub riff_save_tags: TextEdit,
     pub riff_save_tag_list: Vec<String>,
     pub riff_save_notes: TextEdit,
-    pub blend_editor_open: bool,
-    pub blend_editor_draft: crate::model_ext::BlendDefinition,
-    pub blend_editor_name: TextEdit,
-    pub blend_editor_search: TextEdit,
-    pub blend_editor_columns: Vec<String>,
-    pub blend_editor_pack_filter: String,
-    pub blend_editor_try_active: bool,
-    pub blend_editor_try_values: std::collections::BTreeMap<String, f64>,
-    pub composite_editor_open: bool,
-    pub composite_editor_id: String,
-    pub composite_editor_name: TextEdit,
-    pub composite_editor_category: String,
-    pub composite_editor_desc: TextEdit,
-    pub composite_editor_author: TextEdit,
-    pub composite_editor_tags: TextEdit,
-    pub composite_editor_show_advanced: bool,
-    pub composite_editor_selected_param: Option<usize>,
-    pub composite_editor_selected_res: Option<usize>,
-    pub composite_editor_params: Vec<crate::model_ext::CompositeExposedParam>,
-    pub composite_editor_resources: Vec<crate::model_ext::CompositeExposedResource>,
-    pub layout_designer_open: bool,
-    pub layout_designer_effect_type: String,
-    pub layout_designer_blend_id: String,
-    pub layout_designer_id: String,
-    pub layout_designer_name: TextEdit,
-    pub layout_designer_w: f32,
-    pub layout_designer_h: f32,
-    pub layout_designer_bg_hex: TextEdit,
-    pub layout_designer_bg_grad: TextEdit,
-    pub layout_designer_bg_image_id: String,
-    pub layout_designer_use_default: bool,
-    pub layout_designer_preview: bool,
-    pub layout_designer_zoom: f32,
-    pub layout_designer_shadow_enabled: bool,
-    pub layout_designer_scaling_mode: String,
-    pub layout_designer_controls: Vec<(String, f32, f32, String)>, // (paramKey, x, y, type)
-    pub layout_designer_overlays: Vec<crate::layouts::LayoutOverlay>,
-    pub layout_designer_text_labels: Vec<crate::layouts::LayoutTextLabel>,
-    pub layout_designer_selected_kind: String, // "control" | "overlay" | "label"
-    pub layout_designer_selected_idx: Option<usize>,
-    pub layout_designer_img_picker_open: bool,
-    pub layout_designer_img_target: String, // "background" | "knob" | "overlay"
-    pub layout_designer_img_cat: String,
-    pub layout_designer_saving: bool,
-    pub layout_designer_save_error: String,
-    pub layout_designer_label_text_edit: TextEdit,
-    pub wasm_designer_open: bool,
-    pub wasm_designer_node_id: String,
-    pub wasm_designer_name: TextEdit,
-    pub wasm_designer_category: String,
-    pub wasm_designer_desc: TextEdit,
-    pub wasm_designer_tags: TextEdit,
+    pub blend_editor: Box<BlendEditorState>,
+    pub composite_editor: Box<CompositeEditorState>,
+    pub layout_designer: Box<LayoutDesignerState>,
+    pub wasm_designer: Box<WasmDesignerState>,
     pub midi_add_target_open: bool,
     pub midi_add_target_scope: String, // "global" | "preset"
     pub midi_add_target_search: TextEdit,
@@ -767,10 +1013,6 @@ pub struct AppState {
     pub gate_learn_preset_id: String,
     pub last_spectrum_watch_key: String,
     pub multi_rig_save_name: TextEdit,
-    pub layout_designer_undo: Vec<Vec<(String, f32, f32, String)>>,
-    pub layout_designer_redo: Vec<Vec<(String, f32, f32, String)>>,
-    pub layout_designer_snap_grid: bool,
-    pub layout_designer_base_json: Option<serde_json::Value>,
     pub pending_composite_edit_id: Option<String>,
 }
 
@@ -915,7 +1157,7 @@ impl AppState {
             chain_shown: std::cell::Cell::new((false, 150.0)),
             chain_stage_inset: 0.0,
             preset_chooser_open: false,
-            preset_chooser_tab: 0,
+            preset_chooser_tab: PresetChooserTab::Presets,
             preset_chooser_folder: String::new(),
             preset_search: TextEdit::new(""),
             preset_filter: PresetFilter::All,
@@ -931,7 +1173,7 @@ impl AppState {
             save_preset_selected_tags: HashSet::new(),
             save_preset_folder_id: String::new(),
             save_preset_folder_open: false,
-            save_preset_tab: 0,
+            save_preset_tab: SavePresetTab::Details,
             save_preset_designed_peak: None,
             pending_preset_action: None,
             after_save_action: None,
@@ -945,7 +1187,7 @@ impl AppState {
             options_sheet_open: false,
             global_eq_open: false,
             input_levelling_flyout_open: false,
-            input_levelling_tab: 0,
+            input_levelling_tab: InputLevellingTab::Levelling,
             input_levelling_modal_open: false,
             input_levelling_name: TextEdit::new(""),
             input_levelling_desc: TextEdit::new(""),
@@ -966,7 +1208,7 @@ impl AppState {
             tuner_modal_open: false,
             metronome_modal_open: false,
             midi_modal_open: false,
-            midi_modal_tab: 0,
+            midi_modal_tab: MidiModalTab::Mappings,
             looper_strip_open: false,
             looper_layers_open: false,
             looper_projects_open: false,
@@ -1010,8 +1252,8 @@ impl AppState {
             practice_tab_sync: Box::new(PracticeTabSync::default()),
             midi_learn_menu: None,
             chain_mixer_view: false,
-            tones_tab: 1, // Default to Your Presets (always populated locally)
-            tones_community_section: 0,
+            tones_tab: TonesTab::YourPresets, // Default to Your Presets (always populated locally)
+            tones_community_section: CommunitySection::Presets,
             tones_community_search: TextEdit::new(""),
             tones_community_search_executed: String::new(),
             tones_community_search_last_seen: String::new(),
@@ -1024,7 +1266,7 @@ impl AppState {
             tones_local_sort_rating: false,
             tones_lib_places_open: false,
             tones_local_setlist_open: false,
-            tones_t3k_mode: 0,
+            tones_t3k_mode: T3kMode::Discover,
             tones_t3k_search: TextEdit::new(""),
             tones_t3k_category: "all".to_string(),
             tones_t3k_sort: "popular".to_string(),
@@ -1042,7 +1284,7 @@ impl AppState {
             tones_presets_page: 0,
             preset_chooser_page: 0,
             preset_chooser_tags: std::collections::HashSet::new(),
-            resource_picker_tab: 0,
+            resource_picker_tab: ResourcePickerTab::Library,
             resource_picker_index_sig: String::new(),
             ir_drawer_search: TextEdit::new(""),
             rp_source: "all".to_string(),
@@ -1062,28 +1304,28 @@ impl AppState {
             rp_edit_name: TextEdit::new(""),
             rp_edit_tags: TextEdit::new(""),
             rp_edit_category: TextEdit::new(""),
-            rp_t3k_mode: 0,
+            rp_t3k_mode: RpT3kMode::Browse,
             rp_t3k_category: "all".to_string(),
             rp_t3k_sort: "popular".to_string(),
             rp_t3k_expanded_tone_id: None,
-            rp_t3k_detail_tab: 0,
+            rp_t3k_detail_tab: RpT3kDetailTab::Models,
             rp_t3k_sig: String::new(),
-            jam_section: 2, // Default to Scale Guide (interactive fretboard ready immediately)
+            jam_section: JamSection::ScaleGuide, // Default to Scale Guide (interactive fretboard ready immediately)
             jam_backing_search: TextEdit::new("backing track"),
-            jam_practice_tab: 0,
+            jam_practice_tab: PracticeTab::Loops,
             pt_mix_open: false,
             jam_practice_link_title: TextEdit::new(""),
             jam_practice_link_url: TextEdit::new(""),
             jam_riff_search: TextEdit::new(""),
-            jam_riff_filter: 0,
+            jam_riff_filter: RiffFilter::All,
             jam_riff_capture_open: false,
             jam_riff_save_title: TextEdit::new(tr("common.newRiff")),
             setlist_editing_bank: None,
             setlist_bank_name_edit: TextEdit::new(""),
-            settings_tab: 0,
-            settings_perf_subtab: 0,
-            settings_ui_subtab: 0,
-            settings_col_subtab: 0,
+            settings_tab: SettingsTab::General,
+            settings_perf_subtab: PerfSubTab::Diagnostics,
+            settings_ui_subtab: UiSubTab::Interface,
+            settings_col_subtab: CollectionsSubTab::Composites,
             page_before_settings: Page::Chain,
             view_restored: false,
             update_check_done: false,
@@ -1138,58 +1380,10 @@ impl AppState {
             riff_save_tags: TextEdit::new(""),
             riff_save_tag_list: Vec::new(),
             riff_save_notes: TextEdit::new(""),
-            blend_editor_open: false,
-            blend_editor_draft: crate::model_ext::BlendDefinition::default(),
-            blend_editor_name: TextEdit::new(tr("app.myNamBlend")),
-            blend_editor_search: TextEdit::new(""),
-            blend_editor_columns: vec!["gain".to_string()],
-            blend_editor_pack_filter: String::new(),
-            blend_editor_try_active: false,
-            blend_editor_try_values: std::collections::BTreeMap::new(),
-            composite_editor_open: false,
-            composite_editor_id: String::new(),
-            composite_editor_name: TextEdit::new(tr("app.myCompositeEffect")),
-            composite_editor_category: "channel".to_string(),
-            composite_editor_desc: TextEdit::new(""),
-            composite_editor_author: TextEdit::new(""),
-            composite_editor_tags: TextEdit::new(""),
-            composite_editor_show_advanced: false,
-            composite_editor_selected_param: None,
-            composite_editor_selected_res: None,
-            composite_editor_params: Vec::new(),
-            composite_editor_resources: Vec::new(),
-            layout_designer_open: false,
-            layout_designer_effect_type: String::new(),
-            layout_designer_blend_id: String::new(),
-            layout_designer_id: String::new(),
-            layout_designer_name: TextEdit::new(tr("common.customLayout")),
-            layout_designer_w: 560.0,
-            layout_designer_h: 320.0,
-            layout_designer_bg_hex: TextEdit::new("#181B22"),
-            layout_designer_bg_grad: TextEdit::new(""),
-            layout_designer_bg_image_id: String::new(),
-            layout_designer_use_default: false,
-            layout_designer_preview: false,
-            layout_designer_zoom: 1.0,
-            layout_designer_shadow_enabled: false,
-            layout_designer_scaling_mode: "fit-width".to_string(),
-            layout_designer_controls: Vec::new(),
-            layout_designer_overlays: Vec::new(),
-            layout_designer_text_labels: Vec::new(),
-            layout_designer_selected_kind: "control".to_string(),
-            layout_designer_selected_idx: None,
-            layout_designer_img_picker_open: false,
-            layout_designer_img_target: "background".to_string(),
-            layout_designer_img_cat: "all".to_string(),
-            layout_designer_saving: false,
-            layout_designer_save_error: String::new(),
-            layout_designer_label_text_edit: TextEdit::new(""),
-            wasm_designer_open: false,
-            wasm_designer_node_id: String::new(),
-            wasm_designer_name: TextEdit::new(tr("app.customWasmEffect")),
-            wasm_designer_category: "utility".to_string(),
-            wasm_designer_desc: TextEdit::new(""),
-            wasm_designer_tags: TextEdit::new(""),
+            blend_editor: Box::default(),
+            composite_editor: Box::default(),
+            layout_designer: Box::default(),
+            wasm_designer: Box::default(),
             midi_add_target_open: false,
             midi_add_target_scope: "global".to_string(),
             midi_add_target_search: TextEdit::new(""),
@@ -1274,10 +1468,6 @@ impl AppState {
             gate_learn_preset_id: String::new(),
             last_spectrum_watch_key: String::new(),
             multi_rig_save_name: TextEdit::new(tr("app.multiRigMix")),
-            layout_designer_undo: Vec::new(),
-            layout_designer_redo: Vec::new(),
-            layout_designer_snap_grid: true,
-            layout_designer_base_json: None,
             pending_composite_edit_id: None,
         };
         // Back where the user was, from the state the startup pump brought; done here, before a
@@ -1304,7 +1494,7 @@ impl AppState {
     /// the rows just past them are built too, so a fling doesn't outrun them. Returns whether
     /// that moment is now.
     fn update_preset_rows_ahead(&mut self, now: Instant) -> bool {
-        if self.page != Page::Tones || self.tones_tab != 1 {
+        if self.page != Page::Tones || self.tones_tab != TonesTab::YourPresets {
             self.preset_list_opened = None;
             self.preset_rows_ahead = false;
             return false;
@@ -1420,10 +1610,10 @@ impl AppState {
             || self.ts_pack_modal_open
             || self.ts_profile_modal_open
             || self.jam_riff_capture_open
-            || self.blend_editor_open
-            || self.composite_editor_open
-            || self.layout_designer_open
-            || self.wasm_designer_open
+            || self.blend_editor.open
+            || self.composite_editor.open
+            || self.layout_designer.open
+            || self.wasm_designer.open
             || self.input_levelling_modal_open
             || self.setlist_bank_editor_open()
             || self.looper_layer_rename_id.is_some()
@@ -1465,11 +1655,11 @@ impl AppState {
             || self.riff_library_path_edit.focused
             || self.settings_col_search.focused
             || self.settings_col_namz_path.focused
-            || self.composite_editor_author.focused
-            || self.composite_editor_tags.focused
-            || self.layout_designer_bg_grad.focused
-            || self.layout_designer_label_text_edit.focused
-            || self.wasm_designer_tags.focused
+            || self.composite_editor.author.focused
+            || self.composite_editor.tags.focused
+            || self.layout_designer.bg_grad.focused
+            || self.layout_designer.label_text_edit.focused
+            || self.wasm_designer.tags.focused
             || self.effect_preset_save_name.focused
             || self.layout_picker_keyword.focused
             || self.multi_rig_save_name.focused
@@ -1883,7 +2073,7 @@ impl AppState {
                 }
 
                 self.proto.persist_folder_roots(&mut self.client);
-                self.proto.send("reindexLocalFolders", serde_json::json!({}));
+                self.proto.reindex_local_folders();
                 self.client.ext.local_index.last_query_sig.clear();
             }
             ConfirmAction::DeleteSavedFilter(name) => {
@@ -2041,14 +2231,14 @@ impl AppState {
                 self.proto.remove_looper_layer(&layer_id);
             }
             ConfirmAction::DiscardBlendEditor => {
-                self.blend_editor_open = false;
+                self.blend_editor.open = false;
             }
             ConfirmAction::DiscardCompositeEditor => {
-                self.composite_editor_open = false;
+                self.composite_editor.open = false;
             }
             ConfirmAction::DiscardLayoutDesigner => {
-                self.layout_designer_saving = false;
-                self.layout_designer_open = false;
+                self.layout_designer.saving = false;
+                self.layout_designer.open = false;
             }
             ConfirmAction::ResetLayoutDesigner => {
                 crate::ui::designers::reset_layout_designer_in_place(self);
@@ -2059,7 +2249,7 @@ impl AppState {
                         .send("stopRiffCapture", serde_json::json!({ "canceled": true }));
                 }
 
-                self.proto.send("stopDemoAudio", serde_json::json!({}));
+                self.proto.stop_demo_audio();
                 self.jam_riff_capture_open = false;
                 self.jam_riff_edit_id = None;
             }
@@ -2130,7 +2320,7 @@ impl AppState {
         self.sg_setup_open = false;
         self.sg_custom_prog_open = false;
         self.settings_col_namz_open = false;
-        self.layout_designer_img_picker_open = false;
+        self.layout_designer.img_picker_open = false;
         self.tuner_ref_editing = false;
         self.metronome_bpm_editing = false;
         self.preset_details_id = None;
@@ -2186,10 +2376,10 @@ impl AppState {
         self.ts_pack_modal_open = false;
         self.ts_profile_modal_open = false;
         self.practice_eq_modal_open = false;
-        self.blend_editor_open = false;
-        self.composite_editor_open = false;
-        self.layout_designer_open = false;
-        self.wasm_designer_open = false;
+        self.blend_editor.open = false;
+        self.composite_editor.open = false;
+        self.layout_designer.open = false;
+        self.wasm_designer.open = false;
         self.midi_add_target_open = false;
         self.client.ext.community_pack_detail = None;
         self.client.ext.community_item_detail = None;
@@ -2197,7 +2387,7 @@ impl AppState {
     }
 
     fn after_input_levelling_modal_closed(&mut self) {
-        self.proto.send("stopInputLevellingTraining", serde_json::json!({}));
+        self.proto.stop_input_levelling_training();
     }
 
     fn after_output_status_closed(&mut self) {
@@ -2207,8 +2397,8 @@ impl AppState {
     fn after_midi_modal_closed(&mut self) {
         self.proto
             .send("setMidiLogEnabled", serde_json::json!({ "enabled": false }));
-        self.proto.send("cancelMidiLearn", serde_json::json!({}));
-        self.proto.send("armKeyLearn", serde_json::json!({ "slotId": "" }));
+        self.proto.cancel_midi_learn();
+        self.proto.arm_key_learn("");
         self.client.ext.automation.midi_learn_slot_id.clear();
         self.client.ext.automation.key_learn_slot_id.clear();
     }
@@ -2225,7 +2415,7 @@ impl AppState {
         }
 
         if !self.client.ext.riffs.playing_take_id.is_empty() || self.client.demo_playing {
-            self.proto.send("stopDemoAudio", serde_json::json!({}));
+            self.proto.stop_demo_audio();
             self.client.ext.riffs.playing_take_id.clear();
         }
 
@@ -2252,8 +2442,8 @@ impl AppState {
         close!(self.midi_add_target_open, self.midi_add_target_open = false);
         close!(self.save_preset_folder_open, self.save_preset_folder_open = false);
         close!(
-            self.layout_designer_img_picker_open,
-            self.layout_designer_img_picker_open = false
+            self.layout_designer.img_picker_open,
+            self.layout_designer.img_picker_open = false
         );
         close!(self.looper_projects_open, self.looper_projects_open = false);
         close!(self.looper_options_open, self.looper_options_open = false);
@@ -2263,17 +2453,17 @@ impl AppState {
             self.client.ext.other_input_hint.suggested_mode.is_some(),
             self.dismiss_other_input_hint()
         );
-        close!(self.wasm_designer_open, self.wasm_designer_open = false);
+        close!(self.wasm_designer.open, self.wasm_designer.open = false);
         close!(
-            self.layout_designer_open,
+            self.layout_designer.open,
             crate::ui::designers::request_close_layout_designer(self)
         );
         close!(
-            self.composite_editor_open,
+            self.composite_editor.open,
             crate::ui::designers::request_close_composite_editor(self)
         );
         close!(
-            self.blend_editor_open,
+            self.blend_editor.open,
             crate::ui::designers::request_close_blend_editor(self)
         );
         close!(self.practice_eq_modal_open, self.practice_eq_modal_open = false);
@@ -2388,7 +2578,7 @@ impl AppState {
     pub fn stop_community_preview(&mut self) {
         if self.client.demo_playing {
             self.client.demo_playing = false;
-            self.proto.send("stopDemoAudio", serde_json::json!({}));
+            self.proto.stop_demo_audio();
         }
 
         let ext = &mut self.client.ext;
@@ -2577,10 +2767,10 @@ impl AppState {
             || self.input_levelling_modal_open
             || self.controls_sheet_open
             || self.options_sheet_open
-            || self.blend_editor_open
-            || self.composite_editor_open
-            || self.layout_designer_open
-            || self.wasm_designer_open
+            || self.blend_editor.open
+            || self.composite_editor.open
+            || self.layout_designer.open
+            || self.wasm_designer.open
             || self.practice_eq_modal_open
             || self.client.ext.community_pack_detail.is_some()
             || self.client.ext.community_item_detail.is_some()
@@ -2708,8 +2898,8 @@ impl AppState {
             match std::fs::read(path) {
                 Ok(bytes) if bytes.len() <= 16 * 1024 * 1024 => {
                     self.page = Page::Jam;
-                    self.jam_section = 4;
-                    self.jam_practice_tab = 1;
+                    self.jam_section = JamSection::PracticeTool;
+                    self.jam_practice_tab = PracticeTab::Tablature;
                     self.proto.send(
                         "importPracticeToolTabData",
                         serde_json::json!({
@@ -2786,11 +2976,11 @@ impl AppState {
             || lower.ends_with(".ogg")
             || lower.ends_with(".m4a")
         {
-            if self.page == Page::Jam && self.jam_section == 4 {
+            if self.page == Page::Jam && self.jam_section == JamSection::PracticeTool {
                 self.proto
                     .send("loadPracticeToolFile", serde_json::json!({ "path": path }));
                 self.client.set_toast(tr("app.loadingAudioIntoPracticeTool"));
-            } else if self.page == Page::Jam && self.jam_section == 3 {
+            } else if self.page == Page::Jam && self.jam_section == JamSection::RiffLibrary {
                 self.import_dropped_riff_audio(path, &file_name);
             } else if lower.ends_with(".wav")
                 || lower.ends_with(".aif")
@@ -2819,7 +3009,7 @@ impl AppState {
                     self.proto
                         .set_node_resource_with_path(&mut self.client, &nid, "ir", "", path, 0);
                     self.client.set_toast(tr("app.loadedDroppedIr"));
-                } else if self.page == Page::Tones && self.tones_tab == 3 {
+                } else if self.page == Page::Tones && self.tones_tab == TonesTab::Library {
                     self.proto.save_local_library_resource(path, "ir", "", false);
                     self.client.set_toast(tr("app.importedIrIntoLibrary"));
                 } else {
@@ -3128,8 +3318,8 @@ impl AppState {
         let sg = &self.client.ext.scale_guide;
         let pt_tab_playing = self.client.ext.practice.transport == "playing"
             && self.page == Page::Jam
-            && self.jam_section == 4
-            && self.jam_practice_tab == 1
+            && self.jam_section == JamSection::PracticeTool
+            && self.jam_practice_tab == PracticeTab::Tablature
             && !self.client.ext.practice.tab_data_base64.is_empty();
         // The Scale Guide lights notes as they sound; the Practice Tab cursor tracks playback.
         let ms = if (sg.playing && !sg.play_notes.is_empty()) || pt_tab_playing {
@@ -3226,12 +3416,11 @@ impl AppState {
             self.ts_pack_modal_open = false;
             self.proto.ts_fetch_my_packs(&self.client);
 
-            if self.tones_community_section == 1 || self.tones_community_section == 3 {
-                let sec = if self.tones_community_section == 1 {
-                    "packs"
-                } else {
-                    "mine"
-                };
+            if matches!(
+                self.tones_community_section,
+                CommunitySection::Packs | CommunitySection::MyContent
+            ) {
+                let sec = self.tones_community_section.wire_key();
                 let q = self.tones_community_search.text.clone();
                 self.proto.fetch_community(&mut self.client, sec, &q);
             }
@@ -3251,7 +3440,7 @@ impl AppState {
                 .tone_sharing_action(serde_json::json!({ "action": "getConsent" }));
             self.proto.ts_fetch_my_packs(&self.client);
 
-            if self.tones_community_section == 3 {
+            if self.tones_community_section == CommunitySection::MyContent {
                 let q = self.tones_community_search.text.clone();
                 self.proto.fetch_community(&mut self.client, "mine", &q);
             }
@@ -3292,7 +3481,7 @@ impl AppState {
         if let Some(deep_link) = self.client.ext.pending_deep_link.take() {
             self.close_all_popovers();
             self.page = Page::Tones;
-            self.tones_tab = 0;
+            self.tones_tab = TonesTab::Community;
             self.client.ext.community_deep_link_filter = deep_link.clone();
             self.tones_community_search = TextEdit::new(&deep_link);
             self.client
@@ -3449,18 +3638,18 @@ impl AppState {
                 .set_app_setting(&mut self.client, app_config::JAM_SEARCH_CACHE, cache_val);
         }
 
-        if self.layout_designer_saving
+        if self.layout_designer.saving
             && let Some(res) = self.client.ext.layout_save_status.take()
         {
-            self.layout_designer_saving = false;
+            self.layout_designer.saving = false;
 
             match res {
                 Ok(_) => {
-                    self.layout_designer_save_error.clear();
-                    self.layout_designer_open = false;
+                    self.layout_designer.save_error.clear();
+                    self.layout_designer.open = false;
                 }
                 Err(err) => {
-                    self.layout_designer_save_error = err;
+                    self.layout_designer.save_error = err;
                 }
             }
         }
@@ -3496,13 +3685,14 @@ impl AppState {
 
             if self.input_levelling_modal_open {
                 self.input_levelling_modal_open = false;
-                self.proto.send("stopInputLevellingTraining", serde_json::json!({}));
+                self.proto.stop_input_levelling_training();
                 should_repaint = true;
             }
         }
 
-        let want_audio_levels =
-            self.page == Page::Settings && self.settings_tab == 1 && self.client.ext.environment.audio_device_settings;
+        let want_audio_levels = self.page == Page::Settings
+            && self.settings_tab == SettingsTab::AudioMidi
+            && self.client.ext.environment.audio_device_settings;
 
         if !want_audio_levels && self.watching_audio_levels {
             self.watching_audio_levels = false;
@@ -3537,7 +3727,11 @@ impl AppState {
         // Auto-load the last Practice Tool project only when the user actually visits the
         // Practice Tool tab (matching WebView's `maybeAutoLoadLastPracticeToolProject`), never
         // on Play startup where it would overwrite the active preset and decode audio eagerly.
-        if !self.pt_last_project_restored && self.client.have_state && self.page == Page::Jam && self.jam_section == 4 {
+        if !self.pt_last_project_restored
+            && self.client.have_state
+            && self.page == Page::Jam
+            && self.jam_section == JamSection::PracticeTool
+        {
             self.pt_last_project_restored = true;
 
             if self.client.ext.practice.file_path.is_empty() {
@@ -3617,7 +3811,7 @@ impl AppState {
 
         self.sync_active_practice_loop();
         self.apply_pending_practice_project();
-        let sg_visible = self.page == Page::Jam && self.jam_section == 2;
+        let sg_visible = self.page == Page::Jam && self.jam_section == JamSection::ScaleGuide;
 
         if sg_visible && !self.scale_guide_was_visible {
             if !self.scale_guide_catalog_requested {
@@ -3633,18 +3827,20 @@ impl AppState {
 
         // Hydrate full resource usage/storage stats and local-folder index stats lazily once
         // the user opens a panel that shows them.
-        let in_library_or_picker = (self.page == Page::Tones && self.tones_tab == 3) || self.resource_picker.is_some();
-        let in_settings_resources = self.page == Page::Settings && (self.settings_tab == 0 || self.settings_tab == 4);
+        let in_library_or_picker =
+            (self.page == Page::Tones && self.tones_tab == TonesTab::Library) || self.resource_picker.is_some();
+        let in_settings_resources =
+            self.page == Page::Settings && matches!(self.settings_tab, SettingsTab::General | SettingsTab::Collections);
 
         if self.client.have_state && (in_library_or_picker || in_settings_resources) {
             if !self.resource_library_usage_requested {
                 self.resource_library_usage_requested = true;
-                self.proto.send("requestResourceLibrary", serde_json::json!({}));
+                self.proto.request_resource_library();
             }
 
             if in_library_or_picker && !self.local_index_status_requested {
                 self.local_index_status_requested = true;
-                self.proto.send("getLocalIndexStatus", serde_json::json!({}));
+                self.proto.get_local_index_status();
             }
         }
 
@@ -3671,8 +3867,8 @@ impl AppState {
 
         // Debounced live Community search (300 ms after typing stops, matching WebView).
         if self.page == Page::Tones
-            && self.tones_tab == 0
-            && self.tones_community_section == 0
+            && self.tones_tab == TonesTab::Community
+            && self.tones_community_section == CommunitySection::Presets
             && self.client.ext.community_deep_link_filter.is_empty()
         {
             if self.tones_community_search.text != self.tones_community_search_last_seen {
@@ -3910,7 +4106,7 @@ impl AppState {
             }
 
             if self.page == Page::Settings
-                && self.settings_tab == 1
+                && self.settings_tab == SettingsTab::AudioMidi
                 && self.client.ext.environment.audio_device_settings
             {
                 self.watching_audio_levels = true;
@@ -3924,7 +4120,7 @@ impl AppState {
 
     pub fn sync_local_index_query_if_needed(&mut self) {
         // 1. Tones -> Library tab
-        if self.page == Page::Tones && self.tones_tab == 3 {
+        if self.page == Page::Tones && self.tones_tab == TonesTab::Library {
             let needs_index = self.tones_lib_source == "all"
                 || self.tones_lib_source == "all_folders"
                 || self.tones_lib_source.starts_with("folder:");
@@ -3992,9 +4188,9 @@ impl AppState {
             }
         }
 
-        // 2. Resource Picker modal (0 = consolidated Library + Folders rail, 1 = TONE3000)
+        // 2. Resource Picker modal (Library + Folders rail, or TONE3000)
         if let Some(rp) = self.resource_picker.clone() {
-            if self.resource_picker_tab == 0 {
+            if self.resource_picker_tab == ResourcePickerTab::Library {
                 let needs_index =
                     self.rp_source == "all" || self.rp_source == "all_folders" || self.rp_source.starts_with("folder:");
 
@@ -4053,8 +4249,12 @@ impl AppState {
                         );
                     }
                 }
-            } else if self.resource_picker_tab == 1 {
-                let mode = if self.rp_t3k_mode == 1 { "favorites" } else { "search" };
+            } else if self.resource_picker_tab == ResourcePickerTab::Tone3000 {
+                let mode = if self.rp_t3k_mode == RpT3kMode::Favorites {
+                    "favorites"
+                } else {
+                    "search"
+                };
                 let q = self.resource_search.text.trim().to_string();
                 let cat = if self.rp_t3k_category.is_empty() {
                     if rp.resource_type == "ir" {
@@ -4082,7 +4282,7 @@ impl AppState {
     /// mode, as the WebView's syncListening; leaving the page stops the engine listening.
     /// Opening Tones > Community loads its feed once, as the WebView does; Refresh loads again.
     fn autoload_community_feed(&mut self) {
-        if self.community_autoloaded || self.page != Page::Tones || self.tones_tab != 0 {
+        if self.community_autoloaded || self.page != Page::Tones || self.tones_tab != TonesTab::Community {
             return;
         }
 
@@ -4095,13 +4295,13 @@ impl AppState {
     }
 
     fn autoload_tone3000_discover(&mut self) {
-        if self.t3k_autoloaded || self.page != Page::Tones || self.tones_tab != 2 {
+        if self.t3k_autoloaded || self.page != Page::Tones || self.tones_tab != TonesTab::Tone3000 {
             return;
         }
 
         self.t3k_autoloaded = true;
 
-        if self.tones_t3k_mode == 0
+        if self.tones_t3k_mode == T3kMode::Discover
             && self.client.ext.t3k_discover_tones.is_empty()
             && !self.client.ext.t3k_discover_loading
         {
@@ -4110,7 +4310,7 @@ impl AppState {
     }
 
     fn autoload_backing_tracks(&mut self) {
-        if self.backing_autoloaded || self.page != Page::Jam || self.jam_section != 0 {
+        if self.backing_autoloaded || self.page != Page::Jam || self.jam_section != JamSection::BackingSearch {
             return;
         }
 
@@ -4204,8 +4404,8 @@ impl AppState {
         let pt = &self.client.ext.practice;
         let has_tab = !pt.tab_data_base64.is_empty() && !pt.tab_webview_unavailable;
         let wanted = self.page == Page::Jam
-            && self.jam_section == 4
-            && self.jam_practice_tab == 1
+            && self.jam_section == JamSection::PracticeTool
+            && self.jam_practice_tab == PracticeTab::Tablature
             && has_tab
             && !self.is_webview_overlay_occluded();
 
@@ -4334,8 +4534,8 @@ impl AppState {
         self.sync_practice_tab_bounds();
 
         let visible_tab = self.page == Page::Jam
-            && self.jam_section == 4
-            && self.jam_practice_tab == 1
+            && self.jam_section == JamSection::PracticeTool
+            && self.jam_practice_tab == PracticeTab::Tablature
             && !self.client.ext.practice.tab_webview_unavailable
             && !self.is_webview_overlay_occluded();
 
@@ -4386,7 +4586,7 @@ impl AppState {
 
     pub fn sync_scale_guide_listen(&mut self) {
         let sg = &self.client.ext.scale_guide;
-        let enabled = sg.listen_enabled && self.page == Page::Jam && self.jam_section == 2;
+        let enabled = sg.listen_enabled && self.page == Page::Jam && self.jam_section == JamSection::ScaleGuide;
         let chroma = enabled && sg.mode == "chord";
         let want = (enabled, chroma);
 
@@ -4862,33 +5062,44 @@ fn seed_fallback_state(client: &mut ClientState) {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct SavedRuneView {
     page: Option<Page>,
-    tones_tab: Option<usize>,
-    jam_section: Option<usize>,
-    jam_practice_tab: Option<usize>,
-    settings_tab: Option<usize>,
+    tones_tab: Option<TonesTab>,
+    jam_section: Option<JamSection>,
+    jam_practice_tab: Option<PracticeTab>,
+    settings_tab: Option<SettingsTab>,
 }
 
 impl SavedRuneView {
     fn to_json(self) -> serde_json::Value {
         serde_json::json!({
             "page": self.page.map(page_key),
-            "tonesTab": self.tones_tab,
-            "jamSection": self.jam_section,
-            "jamPracticeTab": self.jam_practice_tab,
-            "settingsTab": self.settings_tab,
+            "tonesTab": self.tones_tab.map(TonesTab::as_usize),
+            "jamSection": self.jam_section.map(JamSection::as_usize),
+            "jamPracticeTab": self.jam_practice_tab.map(PracticeTab::as_usize),
+            "settingsTab": self.settings_tab.map(SettingsTab::as_usize),
         })
     }
 
     /// The `rune` entry of a whole view state, if it has one.
     fn from_view_state(view: &serde_json::Value) -> Option<Self> {
         let rune = view.get("rune").filter(|v| v.is_object())?;
-        let tab = |k: &str, max: usize| rune.get(k).and_then(|v| v.as_u64()).map(|v| (v as usize).min(max));
         Some(Self {
             page: rune.get("page").and_then(|v| v.as_str()).and_then(page_from_key),
-            tones_tab: tab("tonesTab", 3),
-            jam_section: tab("jamSection", 4),
-            jam_practice_tab: tab("jamPracticeTab", 3),
-            settings_tab: tab("settingsTab", 5),
+            tones_tab: rune
+                .get("tonesTab")
+                .and_then(|v| v.as_u64())
+                .map(TonesTab::from_u64_clamped),
+            jam_section: rune
+                .get("jamSection")
+                .and_then(|v| v.as_u64())
+                .map(JamSection::from_u64_clamped),
+            jam_practice_tab: rune
+                .get("jamPracticeTab")
+                .and_then(|v| v.as_u64())
+                .map(PracticeTab::from_u64_clamped),
+            settings_tab: rune
+                .get("settingsTab")
+                .and_then(|v| v.as_u64())
+                .map(SettingsTab::from_u64_clamped),
         })
     }
 }
@@ -4984,10 +5195,10 @@ mod saved_rune_view_tests {
     fn round_trips_through_the_view_state() {
         let view = SavedRuneView {
             page: Some(Page::Jam),
-            tones_tab: Some(2),
-            jam_section: Some(2),
-            jam_practice_tab: Some(1),
-            settings_tab: Some(4),
+            tones_tab: Some(TonesTab::Tone3000),
+            jam_section: Some(JamSection::ScaleGuide),
+            jam_practice_tab: Some(PracticeTab::Tablature),
+            settings_tab: Some(SettingsTab::Collections),
         };
         // As the engine stores it: the web UI's own keys beside the Rune entry.
         let state = serde_json::json!({ "mainPanel": "play", "rune": view.to_json() });
@@ -4999,7 +5210,11 @@ mod saved_rune_view_tests {
         let state = serde_json::json!({ "rune": { "page": "nowhere", "tonesTab": 99, "jamSection": "x" } });
         let saved = SavedRuneView::from_view_state(&state).unwrap();
         assert_eq!(saved.page, None, "an unknown page is ignored");
-        assert_eq!(saved.tones_tab, Some(3), "a tab past the last is clamped");
+        assert_eq!(
+            saved.tones_tab,
+            Some(TonesTab::Library),
+            "a tab past the last is clamped"
+        );
         assert_eq!(saved.jam_section, None);
         assert_eq!(
             SavedRuneView::from_view_state(&serde_json::json!({ "native": {} })),

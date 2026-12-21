@@ -774,6 +774,87 @@ pub fn branch_colour(branch: usize) -> Color {
     argb(COLOURS[branch % 4])
 }
 
+/// Parses `#RGB`, `#RRGGBB`, `#RRGGBBAA`, `rgb(...)`, or `rgba(...)` CSS color strings.
+pub fn parse_css_color(raw: &str) -> Option<Color> {
+    let s = raw.trim();
+
+    if s.is_empty() || s.eq_ignore_ascii_case("transparent") {
+        return None;
+    }
+
+    if let Some(hex) = s.strip_prefix('#') {
+        if !hex.is_ascii() {
+            return None;
+        }
+
+        if hex.len() == 3 {
+            let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
+            let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
+            let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
+            return Some(argb(0xFF00_0000 | ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)));
+        }
+
+        if hex.len() == 6 {
+            let rgb = u32::from_str_radix(hex, 16).ok()?;
+            return Some(argb(0xFF00_0000 | rgb));
+        }
+
+        if hex.len() == 8 {
+            let rgba = u32::from_str_radix(hex, 16).ok()?;
+            let a = rgba & 0xFF;
+            let rgb = rgba >> 8;
+            return Some(argb((a << 24) | rgb));
+        }
+    }
+
+    if let Some(inner) = s
+        .strip_prefix("rgba(")
+        .or_else(|| s.strip_prefix("rgb("))
+        .and_then(|x| x.strip_suffix(')'))
+    {
+        let parts: Vec<&str> = inner.split(',').map(|p| p.trim()).collect();
+
+        if parts.len() >= 3 {
+            let r = parts[0].parse::<f32>().ok()?.clamp(0.0, 255.0) as u32;
+            let g = parts[1].parse::<f32>().ok()?.clamp(0.0, 255.0) as u32;
+            let b = parts[2].parse::<f32>().ok()?.clamp(0.0, 255.0) as u32;
+            let a = if parts.len() >= 4 {
+                parts[3].parse::<f32>().ok()?.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            return Some(set_alpha(argb(0xFF00_0000 | (r << 16) | (g << 8) | b), a));
+        }
+    }
+
+    None
+}
+
+/// Converts HSL (`h` in 0..360, `s`/`l` in 0..1) into an opaque `Color`.
+pub fn hsl_to_color(hue_deg: f32, s: f32, l: f32) -> Color {
+    let hue = hue_deg.rem_euclid(360.0);
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let x = c * (1.0 - ((hue / 60.0) % 2.0 - 1.0).abs());
+    let m = l - c * 0.5;
+    let (r1, g1, b1) = if hue < 60.0 {
+        (c, x, 0.0)
+    } else if hue < 120.0 {
+        (x, c, 0.0)
+    } else if hue < 180.0 {
+        (0.0, c, x)
+    } else if hue < 240.0 {
+        (0.0, x, c)
+    } else if hue < 300.0 {
+        (x, 0.0, c)
+    } else {
+        (c, 0.0, x)
+    };
+    let r = ((r1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
+    let g = ((g1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
+    let b = ((b1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
+    argb(0xFF00_0000 | (r << 16) | (g << 8) | b)
+}
+
 #[cfg(test)]
 mod phase2_theme_tests {
     use super::*;

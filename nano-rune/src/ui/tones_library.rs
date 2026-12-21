@@ -597,10 +597,10 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     ],
                     move |s, i| match i {
                         0 => {
-                            s.proto.send("reindexLocalFolders", json!({}));
+                            s.proto.reindex_local_folders();
                             s.client.ext.local_index.last_query_sig.clear();
                         }
-                        1 => s.proto.send("revealFileInFolder", json!({ "path": wf_rev })),
+                        1 => s.proto.reveal_file_in_folder(&wf_rev),
                         _ => s.ask_confirm(
                             tr("library.removeFromList2"),
                             tr_args("library.removeFromTheListIts", &[("label", &wf_lbl_rm)]),
@@ -949,9 +949,9 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             Some("importNam") => s.proto.send("browseModel", json!({})),
             Some("importIr") => s.proto.send("browseIR", json!({})),
             Some("rescan") => {
-                s.proto.send("requestResourceLibrary", json!({}));
-                s.proto.send("reindexLocalFolders", json!({}));
-                s.proto.send("getLocalIndexStatus", json!({}));
+                s.proto.request_resource_library();
+                s.proto.reindex_local_folders();
+                s.proto.get_local_index_status();
                 s.client.ext.local_index.last_query_sig.clear();
             }
             Some("removeMissing") => {
@@ -2090,9 +2090,9 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                                     tone_group_title: String::new(),
                                     model_mappings: mappings,
                                 };
-                                s.blend_editor_name = crate::text_field::TextEdit::new(&draft.name);
-                                s.blend_editor_draft = draft;
-                                s.blend_editor_open = true;
+                                s.blend_editor.name = crate::text_field::TextEdit::new(&draft.name);
+                                s.blend_editor.draft = draft;
+                                s.blend_editor.open = true;
                             },
                         )
                     } else {

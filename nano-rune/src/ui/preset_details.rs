@@ -367,7 +367,7 @@ fn build_demo_audio_controls(
                     .set_app_setting(&mut s.client, app_config::DEMO_AUDIO_SELECTED_ID, json!(id));
 
                 if s.client.demo_playing {
-                    s.proto.send("stopDemoAudio", json!({}));
+                    s.proto.stop_demo_audio();
                     on_audition_pick(s);
                 }
             }
@@ -400,7 +400,7 @@ fn build_demo_audio_controls(
                 move |s| {
                     if s.client.demo_playing {
                         s.client.demo_playing = false;
-                        s.proto.send("stopDemoAudio", json!({}));
+                        s.proto.stop_demo_audio();
                     } else {
                         on_audition(s);
                     }

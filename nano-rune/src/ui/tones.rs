@@ -1,5 +1,7 @@
 use crate::app_config;
-use crate::app_state::{AppState, ConfirmAction, DropdownItem, PendingPresetAction, PresetFilter};
+use crate::app_state::{
+    AppState, CommunitySection, ConfirmAction, DropdownItem, PendingPresetAction, PresetFilter, T3kMode, TonesTab,
+};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model_ext::InstalledToneSharing;
 use crate::name_order::compare_names;
@@ -23,80 +25,61 @@ pub fn id_accent_color(id: &str) -> Color {
         hash = hash.wrapping_mul(33) ^ (ch as u32);
     }
 
-    let hue = (hash % 360) as f32;
-    let s = 0.62_f32;
-    let l = 0.55_f32;
-    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
-    let x = c * (1.0 - ((hue / 60.0) % 2.0 - 1.0).abs());
-    let m = l - c * 0.5;
-    let (r1, g1, b1) = if hue < 60.0 {
-        (c, x, 0.0)
-    } else if hue < 120.0 {
-        (x, c, 0.0)
-    } else if hue < 180.0 {
-        (0.0, c, x)
-    } else if hue < 240.0 {
-        (0.0, x, c)
-    } else if hue < 300.0 {
-        (x, 0.0, c)
-    } else {
-        (c, 0.0, x)
-    };
-    let r = ((r1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
-    let g = ((g1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
-    let b = ((b1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
-    argb(0xFF00_0000 | (r << 16) | (g << 8) | b)
+    crate::theme::hsl_to_color((hash % 360) as f32, 0.62, 0.55)
 }
 
-/// Full 4-tab WebView Tones Panel (`sharing-panel.html` + `tones-local-presets.html` + `tones-tone3000.html` + `tones-models.html`):
-/// 0 = Community Presets, 1 = Your Presets (+ Setlist Builder), 2 = TONE3000, 3 = Library (Models & IRs).
+/// Full 4-tab WebView Tones Panel (`sharing-panel.html` + `tones-local-presets.html` + `tones-tone3000.html` + `tones-models.html`).
 pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
-    let on_tab = |idx: usize| {
+    let on_tab = |tab: TonesTab| {
         move |s: &mut AppState| {
-            s.tones_tab = idx;
+            s.tones_tab = tab;
 
-            if idx == 0 && s.client.ext.community_items.is_empty() && !s.client.ext.community_loading {
-                let sec = match s.tones_community_section {
-                    1 => "packs",
-                    2 => "installed",
-                    3 => "mine",
-                    _ => "items",
-                };
-
-                let q = s.tones_community_search.text.clone();
-                s.proto.fetch_community(&mut s.client, sec, &q);
-            } else if idx == 1 && s.client.preset_list.is_empty() {
-                s.proto.send("getPresetList", json!({}));
-                s.proto.send("getPresetFolders", json!({}));
-            } else if idx == 2 {
-                if s.tones_t3k_mode == 0 {
-                    s.proto.fetch_tone3000_discover(&mut s.client, false);
-                } else if s.client.ext.t3k_tones.is_empty() && !s.client.ext.t3k_loading {
-                    let q = s.tones_t3k_search.text.clone();
-                    let sort = s.tones_t3k_sort.clone();
-                    let cat = s.tones_t3k_category.clone();
-                    let cr = s
-                        .t3k_creator_filter
-                        .as_ref()
-                        .map(|(u, _)| u.clone())
-                        .unwrap_or_default();
-                    let mode = if s.tones_t3k_mode == 3 { "favorites" } else { "search" };
-                    s.proto
-                        .fetch_tone3000_with_creator(&mut s.client, mode, &q, &sort, &cat, &cr);
+            match tab {
+                TonesTab::Community if s.client.ext.community_items.is_empty() && !s.client.ext.community_loading => {
+                    let sec = s.tones_community_section.wire_key();
+                    let q = s.tones_community_search.text.clone();
+                    s.proto.fetch_community(&mut s.client, sec, &q);
                 }
-            } else if idx == 3 {
-                s.proto.send("getLocalIndexStatus", json!({}));
-                s.client.ext.local_index.last_query_sig.clear();
+                TonesTab::YourPresets if s.client.preset_list.is_empty() => {
+                    s.proto.send("getPresetList", json!({}));
+                    s.proto.send("getPresetFolders", json!({}));
+                }
+                TonesTab::Tone3000 => {
+                    if s.tones_t3k_mode == T3kMode::Discover {
+                        s.proto.fetch_tone3000_discover(&mut s.client, false);
+                    } else if s.client.ext.t3k_tones.is_empty() && !s.client.ext.t3k_loading {
+                        let q = s.tones_t3k_search.text.clone();
+                        let sort = s.tones_t3k_sort.clone();
+                        let cat = s.tones_t3k_category.clone();
+                        let cr = s
+                            .t3k_creator_filter
+                            .as_ref()
+                            .map(|(u, _)| u.clone())
+                            .unwrap_or_default();
+                        let mode = if s.tones_t3k_mode == T3kMode::Favorites {
+                            "favorites"
+                        } else {
+                            "search"
+                        };
+                        s.proto
+                            .fetch_tone3000_with_creator(&mut s.client, mode, &q, &sort, &cat, &cr);
+                    }
+                }
+                TonesTab::Library => {
+                    s.proto.get_local_index_status();
+                    s.client.ext.local_index.last_query_sig.clear();
+                }
+                _ => {}
             }
         }
     };
-    let tab_btn = |idx: usize, label: &'static str| {
+    let tab_btn = |tab: TonesTab, label: &'static str| {
         pill_tab(
-            &format!("tones/tab/{idx}"),
+            &format!("tones/tab/{}", tab.as_usize()),
             theme,
             label,
-            s.tones_tab == idx,
-            on_tab(idx),
+            s.tones_tab == tab,
+            on_tab(tab),
         )
     };
     // The TONE3000 tab shows the TONE3000 wordmark, as in the WebView.
@@ -108,7 +91,13 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
                 .color(theme.text_secondary()),
         };
 
-        pill_tab_with("tones/tab/2", theme, logo, s.tones_tab == 2, on_tab(2))
+        pill_tab_with(
+            "tones/tab/2",
+            theme,
+            logo,
+            s.tones_tab == TonesTab::Tone3000,
+            on_tab(TonesTab::Tone3000),
+        )
     };
 
     let show_community = s.client.ext.feature_enabled("toneSharing");
@@ -117,17 +106,17 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
     let mut tabs = Vec::new();
 
     if show_community {
-        tabs.push(tab_btn(0, tr("common.communityPresets")));
+        tabs.push(tab_btn(TonesTab::Community, tr("common.communityPresets")));
     }
 
-    tabs.push(tab_btn(1, tr("common.yourPresets")));
+    tabs.push(tab_btn(TonesTab::YourPresets, tr("common.yourPresets")));
 
     if show_t3k {
         tabs.push(t3k_tab());
     }
 
     // Always keep Library (Models & IRs) accessible (matching WebView Tones panel)
-    tabs.push(tab_btn(3, tr("common.library")));
+    tabs.push(tab_btn(TonesTab::Library, tr("common.library")));
     let playing = if !s.client.ext.previewing_community_title.is_empty() {
         row()
             .px(10.0)
@@ -207,16 +196,16 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
     };
 
     let effective_tab = match s.tones_tab {
-        0 if show_community => 0,
-        2 if show_t3k => 2,
-        3 => 3,
-        _ => 1,
+        TonesTab::Community if show_community => TonesTab::Community,
+        TonesTab::Tone3000 if show_t3k => TonesTab::Tone3000,
+        TonesTab::Library => TonesTab::Library,
+        _ => TonesTab::YourPresets,
     };
 
     let narrow = s.is_narrow();
     let side = if narrow { 10.0 } else { 24.0 };
     let tab_bar = if narrow {
-        let strip = tab_strip("tones/tabs", format!("tones/tab/{effective_tab}"), tabs);
+        let strip = tab_strip("tones/tabs", format!("tones/tab/{}", effective_tab.as_usize()), tabs);
         col().w_full().px(side).pt(6.0).gap(4.0).child(strip).child(playing)
     } else {
         row()
@@ -232,10 +221,10 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
     };
 
     let body = match effective_tab {
-        0 => build_community_tab(s, theme),
-        1 => build_your_presets_tab(s, theme),
-        2 => build_tone3000_tab(s, theme),
-        _ => build_models_library_tab(s, theme),
+        TonesTab::Community => build_community_tab(s, theme),
+        TonesTab::YourPresets => build_your_presets_tab(s, theme),
+        TonesTab::Tone3000 => build_tone3000_tab(s, theme),
+        TonesTab::Library => build_models_library_tab(s, theme),
     };
 
     col()
@@ -257,10 +246,10 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
 
 fn build_community_tab(s: &AppState, theme: &Theme) -> El {
     let above = !s.is_wide();
-    let nav_item = |idx: usize, label: &'static str, sec: &'static str| {
-        let active = s.tones_community_section == idx;
+    let nav_item = |sec: CommunitySection, label: &'static str| {
+        let active = s.tones_community_section == sec;
         let tab = row()
-            .key(format!("com/nav/{idx}"))
+            .key(format!("com/nav/{}", sec.as_usize()))
             .h(34.0)
             .px(12.0)
             .center_y()
@@ -281,10 +270,10 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
             .hover_fill(set_alpha(theme.text(), 0.06))
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
-                s.tones_community_section = idx;
+                s.tones_community_section = sec;
                 s.client.ext.community_page = 1;
                 let q = s.tones_community_search.text.clone();
-                s.proto.fetch_community(&mut s.client, sec, &q);
+                s.proto.fetch_community(&mut s.client, sec.wire_key(), &q);
             })
             .child(
                 text(label)
@@ -484,13 +473,17 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         .child(layout_btn("com/view-cards", "ui-grid", tr("common.cards"), false))
         .child(layout_btn("com/view-list", "ui-list", tr("common.list"), true));
     let tabs = vec![
-        nav_item(0, tr("common.presets"), "items"),
-        nav_item(1, tr("common.packs"), "packs"),
-        nav_item(2, tr("common.installed"), "installed"),
-        nav_item(3, tr("common.myContent"), "mine"),
+        nav_item(CommunitySection::Presets, tr("common.presets")),
+        nav_item(CommunitySection::Packs, tr("common.packs")),
+        nav_item(CommunitySection::Installed, tr("common.installed")),
+        nav_item(CommunitySection::MyContent, tr("common.myContent")),
     ];
     let sidebar = if above {
-        let strip = tab_strip("com/tabs", format!("com/nav/{}", s.tones_community_section), tabs);
+        let strip = tab_strip(
+            "com/tabs",
+            format!("com/nav/{}", s.tones_community_section.as_usize()),
+            tabs,
+        );
         let menu = col().w_full().px(10.0).py(6.0).gap(6.0);
 
         if s.is_narrow() {
@@ -552,14 +545,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
 
     let refetch = |s: &mut AppState| {
         s.client.ext.community_page = 1;
-
-        let sec = match s.tones_community_section {
-            1 => "packs",
-            2 => "installed",
-            3 => "mine",
-            _ => "items",
-        };
-
+        let sec = s.tones_community_section.wire_key();
         let q = s.tones_community_search.text.clone();
         s.tones_community_search_executed = q.clone();
         s.tones_community_search_last_seen = q.clone();
@@ -598,7 +584,8 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
             refetch(s);
         },
     );
-    let show_search_toolbar = s.tones_community_section == 0 && s.client.ext.community_deep_link_filter.is_empty();
+    let show_search_toolbar =
+        s.tones_community_section == CommunitySection::Presets && s.client.ext.community_deep_link_filter.is_empty();
     let is_searching = !s.tones_community_search_executed.trim().is_empty() || !cur_tag.is_empty();
     let toolbar = if show_search_toolbar {
         row()
@@ -719,7 +706,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
     }
 
     // Latest Packs horizontal carousel on Presets feed when not actively searching/filtering (feed.ts)
-    if s.tones_community_section == 0 && !is_searching {
+    if s.tones_community_section == CommunitySection::Presets && !is_searching {
         let latest_packs: Vec<&crate::model_ext::CommunityItem> = if !s.client.ext.community_latest_packs.is_empty() {
             s.client.ext.community_latest_packs.iter().take(10).collect()
         } else {
@@ -862,9 +849,11 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 ),
         );
     } else if s.client.ext.community_items.is_empty() {
-        let is_unfiltered_browse =
-            s.tones_community_section <= 1 && s.tones_community_search_executed.trim().is_empty();
-        let empty_msg = if s.tones_community_section == 2 {
+        let is_unfiltered_browse = matches!(
+            s.tones_community_section,
+            CommunitySection::Presets | CommunitySection::Packs
+        ) && s.tones_community_search_executed.trim().is_empty();
+        let empty_msg = if s.tones_community_section == CommunitySection::Installed {
             tr("toneSharing.noInstalledPacksYetImport")
         } else if is_unfiltered_browse {
             tr("tones.browseCommunityGuitarPresetsPacks")
@@ -1159,7 +1148,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     }),
                 );
 
-                if s.tones_community_section == 3 && is_pack {
+                if s.tones_community_section == CommunitySection::MyContent && is_pack {
                     let id_ed = item.id.clone();
                     let title_ed = title.clone();
                     let desc_ed = item.description.clone();
@@ -1186,7 +1175,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     );
                 }
 
-                if s.tones_community_section == 3 {
+                if s.tones_community_section == CommunitySection::MyContent {
                     let id_del = item.id.clone();
                     let title_del = title.clone();
                     action_btns = action_btns.child(
@@ -1374,14 +1363,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             .on_press(move |s: &mut AppState| {
                                 s.client.ext.community_tag_filter = tg_c.clone();
                                 s.client.ext.community_page = 1;
-
-                                let sec = match s.tones_community_section {
-                                    1 => "packs",
-                                    2 => "installed",
-                                    3 => "mine",
-                                    _ => "items",
-                                };
-
+                                let sec = s.tones_community_section.wire_key();
                                 let q = s.tones_community_search.text.clone();
                                 s.proto.fetch_community(&mut s.client, sec, &q);
                             })
@@ -1585,7 +1567,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
             hdr
         };
 
-        if s.tones_community_section == 3 {
+        if s.tones_community_section == CommunitySection::MyContent {
             // My Content: split Presets vs Packs into distinct sections like WebView
             let my_presets: Vec<&crate::model_ext::CommunityItem> = s
                 .client
@@ -1616,8 +1598,8 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
             }
         } else {
             let heading = match s.tones_community_section {
-                1 => tr_upper("common.latestPacks"),
-                2 => tr_upper("common.installedPacks"),
+                CommunitySection::Packs => tr_upper("common.latestPacks"),
+                CommunitySection::Installed => tr_upper("common.installedPacks"),
                 _ if is_searching => tr_upper("common.searchResults"),
                 _ => tr_upper("common.communityPresets"),
             };
@@ -1653,14 +1635,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             false,
                             |s| {
                                 s.client.ext.community_page = (s.client.ext.community_page - 1).max(1);
-
-                                let sec = match s.tones_community_section {
-                                    1 => "packs",
-                                    2 => "installed",
-                                    3 => "mine",
-                                    _ => "items",
-                                };
-
+                                let sec = s.tones_community_section.wire_key();
                                 let q = s.tones_community_search.text.clone();
                                 s.proto.fetch_community(&mut s.client, sec, &q);
                             },
@@ -1689,14 +1664,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             false,
                             |s| {
                                 s.client.ext.community_page += 1;
-
-                                let sec = match s.tones_community_section {
-                                    1 => "packs",
-                                    2 => "installed",
-                                    3 => "mine",
-                                    _ => "items",
-                                };
-
+                                let sec = s.tones_community_section.wire_key();
                                 let q = s.tones_community_search.text.clone();
                                 s.proto.fetch_community(&mut s.client, sec, &q);
                             },
@@ -2795,7 +2763,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                             11.0,
                             false,
                             |s| {
-                                s.tones_tab = 0;
+                                s.tones_tab = TonesTab::Community;
 
                                 if s.client.ext.community_items.is_empty() {
                                     s.proto.fetch_community(&mut s.client, "items", "");

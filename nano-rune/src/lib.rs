@@ -152,7 +152,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     // Key Learn capture when armed in MIDI & Automation modal
     if !s.client.ext.automation.key_learn_slot_id.is_empty() {
         if ev.key == Key::Escape {
-            s.proto.send("armKeyLearn", serde_json::json!({ "slotId": "" }));
+            s.proto.arm_key_learn("");
             s.client.ext.automation.key_learn_slot_id.clear();
             return true;
         }
@@ -321,7 +321,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
 
-            if s.page == model::Page::Jam && s.jam_section == 4 {
+            if s.page == model::Page::Jam && s.jam_section == app_state::JamSection::PracticeTool {
                 let has_loop = s.client.ext.practice.looping || s.client.ext.practice.active_loop_idx.is_some();
 
                 if has_loop {
@@ -334,7 +334,10 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 }
             }
 
-            if s.page == model::Page::Tones && s.tones_tab == 2 && s.client.ext.t3k_selected_tone.is_some() {
+            if s.page == model::Page::Tones
+                && s.tones_tab == app_state::TonesTab::Tone3000
+                && s.client.ext.t3k_selected_tone.is_some()
+            {
                 s.client.ext.t3k_selected_tone = None;
                 return true;
             }
@@ -445,7 +448,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 && !ev.mods.alt
                 && !ev.mods.cmd
                 && s.page == model::Page::Jam
-                && s.jam_section == 4
+                && s.jam_section == app_state::JamSection::PracticeTool
                 && !s.is_heavy_modal_open() =>
         {
             let has_track = !s.client.ext.practice.file_path.is_empty();
@@ -920,7 +923,7 @@ mod key_tests {
     fn practice_tool_keyboard_shortcuts_control_speed_seek_and_loop() {
         let mut s = AppState::for_ui_tests();
         s.page = model::Page::Jam;
-        s.jam_section = 4;
+        s.jam_section = app_state::JamSection::PracticeTool;
         s.client.ext.practice.file_path = "track.wav".to_string();
         s.client.ext.practice.duration_sec = 60.0;
         s.client.ext.practice.position_sec = 12.0;

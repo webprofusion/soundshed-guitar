@@ -17,6 +17,92 @@ pub const GUID_GRAPHIC_EQ: &str = app_config::effect_guids::EQ_GRAPHIC;
 pub const GUID_SPLITTER: &str = app_config::effect_guids::SPLITTER;
 pub const GUID_MIXER: &str = app_config::effect_guids::MIXER;
 
+/// Canonical classification of well-known built-in effect types so views can match on an enum
+/// instead of repeating ad-hoc case-insensitive GUID chains.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EffectKind {
+    NamAmp,
+    NamPedal,
+    NamBlend,
+    IrCab,
+    SimpleCab,
+    ParametricEq,
+    GraphicEq,
+    PitchTrackingEq,
+    DynamicsGate,
+    MultibandGate,
+    MultibandComp,
+    MultibandDist,
+    InputAnalyzer,
+    Spatial3d,
+    PitchShift,
+    Harmonizer,
+    TransposeStft,
+    TransposeHybrid,
+    PickupMatch,
+    PluginHost,
+    WasmHost,
+    Splitter,
+    Mixer,
+    Generic,
+}
+
+impl EffectKind {
+    pub fn from_type_id(node_type: &str) -> Self {
+        use crate::model_ext::*;
+
+        if node_type.eq_ignore_ascii_case(GUID_NAM_AMP) {
+            Self::NamAmp
+        } else if node_type.eq_ignore_ascii_case(GUID_NAM_PEDAL) {
+            Self::NamPedal
+        } else if node_type.eq_ignore_ascii_case(GUID_AMP_NAM_BLEND) {
+            Self::NamBlend
+        } else if node_type.eq_ignore_ascii_case(GUID_IR_CAB) {
+            Self::IrCab
+        } else if node_type.eq_ignore_ascii_case(GUID_SIMPLE_CAB) {
+            Self::SimpleCab
+        } else if node_type.eq_ignore_ascii_case(GUID_PARAMETRIC_EQ) {
+            Self::ParametricEq
+        } else if node_type.eq_ignore_ascii_case(GUID_GRAPHIC_EQ) {
+            Self::GraphicEq
+        } else if node_type.eq_ignore_ascii_case(GUID_EQ_PITCH_TRACKING) {
+            Self::PitchTrackingEq
+        } else if node_type.eq_ignore_ascii_case(GUID_DYNAMICS_GATE) {
+            Self::DynamicsGate
+        } else if node_type.eq_ignore_ascii_case(GUID_MULTIBAND_GATE) {
+            Self::MultibandGate
+        } else if node_type.eq_ignore_ascii_case(GUID_MULTIBAND_COMP) {
+            Self::MultibandComp
+        } else if node_type.eq_ignore_ascii_case(GUID_MULTIBAND_DIST) {
+            Self::MultibandDist
+        } else if node_type.eq_ignore_ascii_case(GUID_INPUT_ANALYZER) {
+            Self::InputAnalyzer
+        } else if node_type.eq_ignore_ascii_case(GUID_SPATIAL_3D) {
+            Self::Spatial3d
+        } else if node_type.eq_ignore_ascii_case(GUID_PITCH_SHIFT) {
+            Self::PitchShift
+        } else if node_type.eq_ignore_ascii_case(GUID_HARMONIZER) {
+            Self::Harmonizer
+        } else if node_type.eq_ignore_ascii_case(GUID_TRANSPOSE_STFT) {
+            Self::TransposeStft
+        } else if node_type.eq_ignore_ascii_case(GUID_TRANSPOSE_HYBRID) {
+            Self::TransposeHybrid
+        } else if node_type.eq_ignore_ascii_case(GUID_PICKUP_MATCH) {
+            Self::PickupMatch
+        } else if node_type.eq_ignore_ascii_case(GUID_PLUGIN_HOST) {
+            Self::PluginHost
+        } else if node_type.eq_ignore_ascii_case(GUID_WASM_HOST) {
+            Self::WasmHost
+        } else if node_type.eq_ignore_ascii_case(GUID_SPLITTER) {
+            Self::Splitter
+        } else if node_type.eq_ignore_ascii_case(GUID_MIXER) {
+            Self::Mixer
+        } else {
+            Self::Generic
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ResourceRef {
     pub resource_type: String,
@@ -46,6 +132,10 @@ pub struct GraphNode {
 }
 
 impl GraphNode {
+    pub fn effect_kind(&self) -> EffectKind {
+        EffectKind::from_type_id(&self.node_type)
+    }
+
     pub fn param(&self, key: &str, default: f64) -> f64 {
         self.params.get(key).copied().unwrap_or(default)
     }
@@ -761,7 +851,6 @@ pub struct ClientState {
     pub demo_playing: bool,
     pub demo_repeat: bool,
     pub demo_render_sample_rate: i32,
-    pub metronome_enabled: bool,
     pub response_curve: Option<ResponseCurve>,
     pub response_bands_db: Vec<Vec<f64>>,
     pub response_summary: BTreeMap<String, f64>,
@@ -815,7 +904,6 @@ impl Default for ClientState {
             demo_playing: false,
             demo_repeat: false,
             demo_render_sample_rate: 0,
-            metronome_enabled: false,
             response_curve: None,
             response_bands_db: Vec::new(),
             response_summary: BTreeMap::new(),

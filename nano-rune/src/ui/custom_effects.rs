@@ -22,81 +22,28 @@ pub fn build_custom_effect_section(
     info: &EffectTypeInfo,
     theme: &Theme,
 ) -> (Option<El>, bool) {
-    let nt = node.node_type.as_str();
-
-    // 1. IR Cabinet: Side-by-side IR A / IR B cards + Dual-IR Alignment Panel
-    if nt.eq_ignore_ascii_case(GUID_IR_CAB) {
-        return (Some(build_ir_cab_panel(s, node, info, theme)), false);
+    match node.effect_kind() {
+        EffectKind::IrCab => (Some(build_ir_cab_panel(s, node, info, theme)), false),
+        EffectKind::GraphicEq => (Some(build_graphic_eq_rack(s, node, info, theme)), true),
+        EffectKind::SimpleCab => (Some(build_simple_cab_actions(s, node, theme)), false),
+        EffectKind::DynamicsGate => (Some(build_gate_learn_panel(s, node, theme, false)), false),
+        EffectKind::MultibandGate => (Some(build_gate_learn_panel(s, node, theme, true)), false),
+        EffectKind::MultibandComp => (Some(build_multiband_plot(s, node, theme, false)), false),
+        EffectKind::MultibandDist => (Some(build_multiband_plot(s, node, theme, true)), false),
+        EffectKind::InputAnalyzer => (Some(build_signal_analyzer_panel(s, node, theme)), false),
+        EffectKind::Spatial3d => (Some(build_spatial_3d_panel(s, node, theme)), false),
+        EffectKind::Mixer => (Some(build_mixer_inputs_panel(s, node, theme)), false),
+        EffectKind::PluginHost => (Some(build_hosted_plugin_panel(s, node, theme)), false),
+        EffectKind::NamBlend => (Some(build_nam_blend_panel(s, node, theme)), false),
+        EffectKind::PickupMatch => (Some(build_pickup_match_panel(s, node, info, theme)), false),
+        EffectKind::PitchShift => (Some(build_pitch_shift_range_panel(s, node, theme)), false),
+        EffectKind::WasmHost => (Some(build_wasm_effect_panel(s, node, theme)), false),
+        _ if info.name.to_lowercase().contains("graphic eq") => {
+            (Some(build_graphic_eq_rack(s, node, info, theme)), true)
+        }
+        _ if node.node_type.starts_with("composite:") => (Some(build_composite_effect_banner(s, node, theme)), false),
+        _ => (None, false),
     }
-
-    // 2. Graphic EQ: Vertical slider rack + Reset button
-    if nt.eq_ignore_ascii_case(GUID_GRAPHIC_EQ) || info.name.to_lowercase().contains("graphic eq") {
-        return (Some(build_graphic_eq_rack(s, node, info, theme)), true);
-    }
-
-    // 3. Simple Cabinet: Match an IR & Export as IR action strip
-    if nt.eq_ignore_ascii_case(GUID_SIMPLE_CAB) {
-        return (Some(build_simple_cab_actions(s, node, theme)), false);
-    }
-
-    // 4. Noise Gate & Multi-band Gate: Noise Floor Learn panel
-    if nt.eq_ignore_ascii_case(GUID_DYNAMICS_GATE) || nt.eq_ignore_ascii_case(GUID_MULTIBAND_GATE) {
-        let is_mb = nt.eq_ignore_ascii_case(GUID_MULTIBAND_GATE);
-        return (Some(build_gate_learn_panel(s, node, theme, is_mb)), false);
-    }
-
-    // 5. Multi-band Compressor & Multi-band Distortion: 4-band crossover plot
-    if nt.eq_ignore_ascii_case(GUID_MULTIBAND_COMP) || nt.eq_ignore_ascii_case(GUID_MULTIBAND_DIST) {
-        let is_dist = nt.eq_ignore_ascii_case(GUID_MULTIBAND_DIST);
-        return (Some(build_multiband_plot(s, node, theme, is_dist)), false);
-    }
-
-    // 6. Signal Analyzer: 11 live metric cards + Spectrogram + Bark Perception
-    if nt.eq_ignore_ascii_case(GUID_INPUT_ANALYZER) {
-        return (Some(build_signal_analyzer_panel(s, node, theme)), false);
-    }
-
-    // 7. 3D Spatializer: Interactive 2D top-down azimuth/distance radar + elevation arc
-    if nt.eq_ignore_ascii_case(GUID_SPATIAL_3D) {
-        return (Some(build_spatial_3d_panel(s, node, theme)), false);
-    }
-
-    // 8. Mixer: Dynamic per-input channel strips
-    if nt.eq_ignore_ascii_case(GUID_MIXER) {
-        return (Some(build_mixer_inputs_panel(s, node, theme)), false);
-    }
-
-    // 9. Hosted Plugin (VST3/AU): Plugin browser + Open Native Editor button
-    if nt.eq_ignore_ascii_case(GUID_PLUGIN_HOST) {
-        return (Some(build_hosted_plugin_panel(s, node, theme)), false);
-    }
-
-    // 10. NAM Blend: Blend header, live mix readout, mode override, Edit Blend & mapped knobs
-    if nt.eq_ignore_ascii_case(GUID_AMP_NAM_BLEND) {
-        return (Some(build_nam_blend_panel(s, node, theme)), false);
-    }
-
-    // 11. Pickup Match: Source/Target grouped pickers + conditional Custom Pickup Design + physical summary
-    if nt.eq_ignore_ascii_case(GUID_PICKUP_MATCH) {
-        return (Some(build_pickup_match_panel(s, node, info, theme)), false);
-    }
-
-    // 12. Pitch Shift: Dynamic [minSemitones, maxSemitones] range & snap-to-semitone reconciliation
-    if nt.eq_ignore_ascii_case(GUID_PITCH_SHIFT) {
-        return (Some(build_pitch_shift_range_panel(s, node, theme)), false);
-    }
-
-    // 13. Custom WASM Effect: Module loader + Save to Custom Effects Library
-    if nt.eq_ignore_ascii_case(GUID_WASM_HOST) {
-        return (Some(build_wasm_effect_panel(s, node, theme)), false);
-    }
-
-    // 14. Composite Effect: Composite badge + Edit Composite / Design Layout actions
-    if nt.starts_with("composite:") {
-        return (Some(build_composite_effect_banner(s, node, theme)), false);
-    }
-
-    (None, false)
 }
 
 // ── 1. IR Cabinet A/B + Dual-IR Alignment (`irAbPanel.ts`, `irAlignmentPanel.ts`) ──
@@ -2081,7 +2028,7 @@ fn build_simple_cab_actions(s: &AppState, node: &GraphNode, theme: &Theme) -> El
                 s.close_all_popovers();
                 s.client.simple_cab_match_node_id = nid.clone();
                 s.resource_picker_for_cab_match = true;
-                s.resource_picker_tab = 0;
+                s.resource_picker_tab = crate::app_state::ResourcePickerTab::Library;
                 s.resource_search = crate::text_field::TextEdit::new("");
                 s.resource_picker = Some(ResourcePickerState {
                     node_id: nid.clone(),
@@ -4557,9 +4504,9 @@ fn build_wasm_effect_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
                 10.0,
                 wasm_ref.is_none(),
                 move |s| {
-                    s.wasm_designer_node_id = nid_save.clone();
-                    s.wasm_designer_name = crate::text_field::TextEdit::new(&disp);
-                    s.wasm_designer_open = true;
+                    s.wasm_designer.node_id = nid_save.clone();
+                    s.wasm_designer.name = crate::text_field::TextEdit::new(&disp);
+                    s.wasm_designer.open = true;
                 },
             )),
     );

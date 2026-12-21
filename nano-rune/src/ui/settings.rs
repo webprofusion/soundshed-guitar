@@ -15,13 +15,14 @@ use serde_json::json;
 /// Complete 6-tab WebView Settings Panel (`settings-panel.html`):
 /// 0 = General, 1 = Audio & MIDI, 2 = DSP Performance, 3 = User Interface, 4 = Collections, 5 = Help.
 pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
+    use crate::app_state::SettingsTab;
     // The WebView's left rail (`.equipment-tab-btn`): full-width rows, the open one ringed.
     let above = !s.is_wide();
     let narrow = s.is_narrow();
-    let tab = |idx: usize, label: &'static str| {
-        let active = s.settings_tab == idx;
+    let tab = |t: SettingsTab, label: &'static str| {
+        let active = s.settings_tab == t;
         let tab = row()
-            .key(format!("set/tab/{idx}"))
+            .key(format!("set/tab/{}", t.as_usize()))
             .role("tab")
             .focusable(true)
             .h(36.0)
@@ -38,16 +39,19 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
             .child(text(label).font(theme.ui_font(12.5, 600.0)).color(theme.text()))
             .on_press(move |s: &mut AppState| {
                 let prev = s.settings_tab;
-                s.settings_tab = idx;
+                s.settings_tab = t;
 
-                if idx == 1 && s.client.ext.environment.audio_device_settings {
+                if t == SettingsTab::AudioMidi && s.client.ext.environment.audio_device_settings {
                     s.proto.audio_device_action("getState", json!({}));
                     s.proto.audio_device_action("watchLevels", json!({ "enabled": true }));
-                } else if prev == 1 && idx != 1 && s.client.ext.environment.audio_device_settings {
+                } else if prev == SettingsTab::AudioMidi
+                    && t != SettingsTab::AudioMidi
+                    && s.client.ext.environment.audio_device_settings
+                {
                     s.proto.audio_device_action("watchLevels", json!({ "enabled": false }));
                 }
 
-                if idx == 4 {
+                if t == SettingsTab::Collections {
                     s.proto.get_collection_usage();
                 }
             });
@@ -56,33 +60,33 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
     };
 
     let show_col_tab = s.client.ext.are_advanced_library_features_enabled();
-    let eff_tab = if s.settings_tab == 4 && !show_col_tab {
-        0
+    let eff_tab = if s.settings_tab == SettingsTab::Collections && !show_col_tab {
+        SettingsTab::General
     } else {
         s.settings_tab
     };
 
     let body = match eff_tab {
-        0 => build_general_tab(s, theme),
-        1 => build_audio_midi_tab(s, theme),
-        2 => build_dsp_performance_tab(s, theme),
-        3 => build_ui_tab(s, theme),
-        4 => build_collections_tab(s, theme),
-        _ => build_help_tab(s, theme),
+        SettingsTab::General => build_general_tab(s, theme),
+        SettingsTab::AudioMidi => build_audio_midi_tab(s, theme),
+        SettingsTab::DspPerf => build_dsp_performance_tab(s, theme),
+        SettingsTab::Ui => build_ui_tab(s, theme),
+        SettingsTab::Collections => build_collections_tab(s, theme),
+        SettingsTab::Help => build_help_tab(s, theme),
     };
 
     let mut tabs = vec![
-        tab(0, tr("common.general")),
-        tab(1, tr("settings.audioMidi")),
-        tab(2, tr("settings.dspPerformance")),
-        tab(3, tr("settings.userInterface")),
+        tab(SettingsTab::General, tr("common.general")),
+        tab(SettingsTab::AudioMidi, tr("settings.audioMidi")),
+        tab(SettingsTab::DspPerf, tr("settings.dspPerformance")),
+        tab(SettingsTab::Ui, tr("settings.userInterface")),
     ];
 
     if show_col_tab {
-        tabs.push(tab(4, tr("settings.collections")));
+        tabs.push(tab(SettingsTab::Collections, tr("settings.collections")));
     }
 
-    tabs.push(tab(5, tr("settings.help")));
+    tabs.push(tab(SettingsTab::Help, tr("settings.help")));
 
     let update_banner = if !s.client.ext.app_info.update_available_version.is_empty() {
         let ver = s.client.ext.app_info.update_available_version.clone();
@@ -168,7 +172,7 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                     11.5,
                     false,
                     |s| {
-                        if s.settings_tab == 1 && s.client.ext.environment.audio_device_settings {
+                        if s.settings_tab == SettingsTab::AudioMidi && s.client.ext.environment.audio_device_settings {
                             s.proto.audio_device_action("watchLevels", json!({ "enabled": false }));
                         }
 
@@ -177,7 +181,13 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 )),
         )
         .child(update_banner)
-        .children(above.then(|| tab_strip("set/tabs", format!("set/tab/{eff_tab}"), std::mem::take(&mut tabs))))
+        .children(above.then(|| {
+            tab_strip(
+                "set/tabs",
+                format!("set/tab/{}", eff_tab.as_usize()),
+                std::mem::take(&mut tabs),
+            )
+        }))
         .child(
             row()
                 .w_full()
@@ -187,7 +197,7 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 .children((!above).then(|| col().h_full().pt(26.0).child(col().w(220.0).gap(4.0).children(tabs))))
                 .child(
                     col()
-                        .key(format!("set/scroll/{eff_tab}"))
+                        .key(format!("set/scroll/{}", eff_tab.as_usize()))
                         .grow(1.0)
                         .min_w(0.0)
                         .h_full()
@@ -303,7 +313,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                             info.update_checking,
                             |s| {
                                 s.client.ext.app_info.update_checking = true;
-                                s.proto.send("checkForUpdates", json!({ "force": true }));
+                                s.proto.check_for_updates(true);
                                 s.client.set_toast(tr("settings.checkingForUpdates").to_string());
                             },
                         )),
@@ -322,7 +332,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                         // if the engine throttles or skips a background check).
                         if !auto_upd && !s.client.ext.app_info.update_checking && !s.client.ext.app_info.update_checked
                         {
-                            s.proto.send("checkForUpdates", json!({ "force": false }));
+                            s.proto.check_for_updates(false);
                         }
                     },
                 )),
@@ -403,7 +413,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                         11.0,
                                         false,
                                         |s| {
-                                            s.proto.send("disconnectTone3000OAuth", json!({}));
+                                            s.proto.disconnect_tone3000_oauth();
                                         },
                                     ))
                             } else if oauth.status == "pending" {
@@ -419,7 +429,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                     11.0,
                                     false,
                                     |s| {
-                                        s.proto.send("cancelTone3000OAuth", json!({}));
+                                        s.proto.cancel_tone3000_oauth();
                                     },
                                 )
                             } else {
@@ -435,7 +445,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                     11.0,
                                     false,
                                     |s| {
-                                        s.proto.send("startTone3000OAuth", json!({}));
+                                        s.proto.start_tone3000_oauth();
                                     },
                                 )
                             }),
@@ -640,7 +650,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                     10.5,
                                     false,
                                     |s| {
-                                        s.proto.send("getRiffLibrary", json!({}));
+                                        s.proto.get_riff_library();
                                     },
                                 )),
                         ),
@@ -1354,9 +1364,9 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                         },
                     ))
                     .child(
-                        text(s.client.ext.signal_test_result.as_str())
+                        text(s.client.ext.dsp_perf.signal_test_result.as_str())
                             .font(theme.ui_font(11.0, 600.0))
-                            .color(if s.client.ext.signal_test_passed {
+                            .color(if s.client.ext.dsp_perf.signal_test_passed {
                                 theme.success()
                             } else {
                                 theme.error()
@@ -1411,10 +1421,11 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
 // ── Tab 2: DSP Performance (Diagnostics / Processing / Levels & Switching) ─────
 
 fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
+    use crate::app_state::PerfSubTab;
     // Only subscribe to live DSP telemetry ticks while on the Diagnostics subtab; the static
     // Processing and Levels subtabs still display the latest snapshot in the summary tiles above
     // without rebuilding on every meter tick.
-    let dp = if s.settings_perf_subtab == 0 {
+    let dp = if s.settings_perf_subtab == PerfSubTab::Diagnostics {
         s.dsp_perf()
     } else {
         &s.client.ext.dsp_perf
@@ -1425,13 +1436,13 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
         0.0
     };
 
-    let sub_btn = |idx: usize, lbl: &'static str| {
+    let sub_btn = |tab: PerfSubTab, lbl: &'static str| {
         pill_tab(
-            &format!("set/perf/{idx}"),
+            &format!("set/perf/{}", tab.as_usize()),
             theme,
             lbl,
-            s.settings_perf_subtab == idx,
-            move |s: &mut AppState| s.settings_perf_subtab = idx,
+            s.settings_perf_subtab == tab,
+            move |s: &mut AppState| s.settings_perf_subtab = tab,
         )
     };
 
@@ -1459,7 +1470,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
     };
 
     let sub_body = match s.settings_perf_subtab {
-        0 => {
+        PerfSubTab::Diagnostics => {
             let pw = s
                 .dynamic_widths
                 .get("set_dsp_plot")
@@ -2144,7 +2155,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                     }),
             )
         }
-        1 => {
+        PerfSubTab::Processing => {
             let mc_key = if s.client.ext.environment.standalone {
                 app_config::AUDIO_PROCESSING_MULTI_CORE_STANDALONE
             } else {
@@ -2349,7 +2360,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                     ),
             )
         }
-        _ => {
+        PerfSubTab::LevelsSwitching => {
             let limiter = s.client.ext.setting_bool(
                 app_config::AUDIO_DSP_OUTPUT_LIMITER_ENABLED,
                 app_config::AUDIO_DSP_OUTPUT_LIMITER_ENABLED_DEFAULT,
@@ -2720,9 +2731,9 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(6.0)
                 .flex_wrap()
-                .child(sub_btn(0, tr("common.diagnostics")))
-                .child(sub_btn(1, tr("settings.processing")))
-                .child(sub_btn(2, tr("settings.levelsSwitching"))),
+                .child(sub_btn(PerfSubTab::Diagnostics, tr("common.diagnostics")))
+                .child(sub_btn(PerfSubTab::Processing, tr("settings.processing")))
+                .child(sub_btn(PerfSubTab::LevelsSwitching, tr("settings.levelsSwitching"))),
         )
         .child(sub_body)
 }
@@ -2730,17 +2741,18 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
 // ── Tab 3: User Interface (Interface / 21 Canonical Feature Flags) ─────────────
 
 fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
-    let sub_btn = |idx: usize, lbl: &'static str| {
+    use crate::app_state::UiSubTab;
+    let sub_btn = |tab: UiSubTab, lbl: &'static str| {
         pill_tab(
-            &format!("set/ui/{idx}"),
+            &format!("set/ui/{}", tab.as_usize()),
             theme,
             lbl,
-            s.settings_ui_subtab == idx,
-            move |s: &mut AppState| s.settings_ui_subtab = idx,
+            s.settings_ui_subtab == tab,
+            move |s: &mut AppState| s.settings_ui_subtab = tab,
         )
     };
 
-    let body = if s.settings_ui_subtab == 0 {
+    let body = if s.settings_ui_subtab == UiSubTab::Interface {
         let wheel_adj = s.client.ext.setting_bool(
             app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS,
             app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT,
@@ -3207,8 +3219,8 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
         .child(
             row()
                 .gap(6.0)
-                .child(sub_btn(0, tr("settings.interface")))
-                .child(sub_btn(1, tr("settings.features"))),
+                .child(sub_btn(UiSubTab::Interface, tr("settings.interface")))
+                .child(sub_btn(UiSubTab::Features, tr("settings.features"))),
         )
         .child(body)
 }
@@ -3216,35 +3228,36 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
 // ── Tab 4: Collections (Composites, Blends, Effect Layouts, Custom WASM) ───────
 
 fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
+    use crate::app_state::{CollectionsSubTab, TonesTab};
     let show_comp = s.client.ext.feature_enabled("compositeEffects");
     let show_blends = s.client.ext.feature_enabled("blendTools");
     let show_layouts = s.client.ext.feature_enabled("effectLayouts");
     let show_wasm = s.client.ext.feature_enabled("customEffects");
 
     let eff_sub = match s.settings_col_subtab {
-        0 if show_comp => 0,
-        1 if show_blends => 1,
-        2 if show_layouts => 2,
-        3 if show_wasm => 3,
+        CollectionsSubTab::Composites if show_comp => CollectionsSubTab::Composites,
+        CollectionsSubTab::Blends if show_blends => CollectionsSubTab::Blends,
+        CollectionsSubTab::Layouts if show_layouts => CollectionsSubTab::Layouts,
+        CollectionsSubTab::CustomEffects if show_wasm => CollectionsSubTab::CustomEffects,
         _ => {
             if show_comp {
-                0
+                CollectionsSubTab::Composites
             } else if show_blends {
-                1
+                CollectionsSubTab::Blends
             } else if show_layouts {
-                2
+                CollectionsSubTab::Layouts
             } else {
-                3
+                CollectionsSubTab::CustomEffects
             }
         }
     };
 
-    let sub_btn = |idx: usize, lbl: &'static str, count: usize| {
+    let sub_btn = |sub: CollectionsSubTab, lbl: &'static str, count: usize| {
         skinned_button(
-            &format!("set/col-sub/{idx}"),
+            &format!("set/col-sub/{}", sub.as_usize()),
             theme,
             &s.assets,
-            if eff_sub == idx {
+            if eff_sub == sub {
                 ButtonLook::Active
             } else {
                 ButtonLook::Edged
@@ -3256,14 +3269,13 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
             10.5,
             false,
             move |s| {
-                s.settings_col_subtab = idx;
+                s.settings_col_subtab = sub;
 
-                if idx == 0 {
-                    s.proto.send("requestCompositeLibrary", json!({}));
-                } else if idx == 2 {
-                    s.proto.send("requestLayoutImages", json!({}));
-                } else if idx == 3 {
-                    s.proto.send("requestCustomEffectLibrary", json!({}));
+                match sub {
+                    CollectionsSubTab::Composites => s.proto.send("requestCompositeLibrary", json!({})),
+                    CollectionsSubTab::Layouts => s.proto.request_layout_images(),
+                    CollectionsSubTab::CustomEffects => s.proto.send("requestCustomEffectLibrary", json!({})),
+                    CollectionsSubTab::Blends => {}
                 }
             },
         )
@@ -3314,27 +3326,39 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
             false,
             |s| {
                 s.page = Page::Tones;
-                s.tones_tab = 3;
+                s.tones_tab = TonesTab::Library;
             },
         ));
 
     let mut sub_tabs = row().w_full().gap(6.0).center_y().flex_wrap();
 
     if show_comp {
-        sub_tabs = sub_tabs.child(sub_btn(0, tr("common.compositeEffects"), s.client.ext.composites.len()));
+        sub_tabs = sub_tabs.child(sub_btn(
+            CollectionsSubTab::Composites,
+            tr("common.compositeEffects"),
+            s.client.ext.composites.len(),
+        ));
     }
 
     if show_blends {
-        sub_tabs = sub_tabs.child(sub_btn(1, tr("settings.namBlends"), s.client.ext.blends.len()));
+        sub_tabs = sub_tabs.child(sub_btn(
+            CollectionsSubTab::Blends,
+            tr("settings.namBlends"),
+            s.client.ext.blends.len(),
+        ));
     }
 
     if show_layouts {
-        sub_tabs = sub_tabs.child(sub_btn(2, tr("common.effectLayouts"), layout_count));
+        sub_tabs = sub_tabs.child(sub_btn(
+            CollectionsSubTab::Layouts,
+            tr("common.effectLayouts"),
+            layout_count,
+        ));
     }
 
     if show_wasm {
         sub_tabs = sub_tabs.child(sub_btn(
-            3,
+            CollectionsSubTab::CustomEffects,
             tr("settings.customWasmEffects"),
             s.client.ext.custom_effects.len(),
         ));
@@ -3423,7 +3447,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
     });
 
     let body = match eff_sub {
-        0 => {
+        CollectionsSubTab::Composites => {
             let mut list = col().w_full().gap(6.0);
             let mut shown_comps = 0usize;
 
@@ -3611,7 +3635,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                     .child(list),
             )
         }
-        1 => {
+        CollectionsSubTab::Blends => {
             let mut list = col().w_full().gap(6.0);
             let mut shown_blends = 0usize;
 
@@ -3774,7 +3798,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                     .child(list),
             )
         }
-        2 => {
+        CollectionsSubTab::Layouts => {
             let mut list = col().w_full().gap(6.0);
 
             for (lk, entries) in &s.client.ext.layout_library.by_effect_type {
@@ -4041,7 +4065,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                     .child(list),
             )
         }
-        _ => {
+        CollectionsSubTab::CustomEffects => {
             let mut list = col().w_full().gap(6.0);
             let mut shown_wasm = 0usize;
 

@@ -1946,6 +1946,8 @@ pub struct DspPerfState {
     pub sld_roster: Vec<(String, String, String)>,
     /// 10-second rolling peak hold per scoped node key (`owner::node_id`).
     pub node_peak_10s: HashMap<String, (f64, std::time::Instant)>,
+    pub signal_test_result: String,
+    pub signal_test_passed: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -2573,8 +2575,6 @@ pub struct ExtendedState {
     pub backing_error: String,
     pub active_backing_track: Option<BackingTrackVideo>,
     pub backing_search_cache_pending: Option<serde_json::Value>,
-    pub signal_test_result: String,
-    pub signal_test_passed: bool,
     pub audio_device_error: String,
     pub preset_level: PresetLevelMeasurement,
     pub preset_archive_session: PresetArchiveSessionState,
@@ -2756,8 +2756,6 @@ impl Default for ExtendedState {
             backing_error: String::new(),
             active_backing_track: None,
             backing_search_cache_pending: None,
-            signal_test_result: String::new(),
-            signal_test_passed: false,
             audio_device_error: String::new(),
             preset_level: PresetLevelMeasurement::default(),
             preset_archive_session: PresetArchiveSessionState::default(),

@@ -1,6 +1,9 @@
 use rune::AppSpec;
 use soundshed_nano_rune_ui::app_config;
-use soundshed_nano_rune_ui::app_state::{AppState, ConfirmAction, PendingPresetAction};
+use soundshed_nano_rune_ui::app_state::{
+    AppState, ConfirmAction, JamSection, PendingPresetAction, PracticeTab, ResourcePickerTab, SettingsTab, T3kMode,
+    TonesTab,
+};
 use soundshed_nano_rune_ui::assets::EMBEDDED_FONTS;
 use soundshed_nano_rune_ui::i18n::tr;
 use soundshed_nano_rune_ui::model::{self, DensityMode};
@@ -193,26 +196,26 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
-                s.tones_tab = 1;
+                s.tones_tab = TonesTab::YourPresets;
             }),
             ("tones-library", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
-                s.tones_tab = 3;
+                s.tones_tab = TonesTab::Library;
             }),
             ("jam-scales", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = 2;
+                s.jam_section = JamSection::ScaleGuide;
             }),
             ("jam-scales-playing", |s| {
                 // Play's note following: every dot on frets 0-24 lit, as if the run were sounding.
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = 2;
+                s.jam_section = JamSection::ScaleGuide;
                 let sg = &mut s.client.ext.scale_guide;
                 sg.playing = true;
                 sg.play_notes = (0..8)
@@ -234,7 +237,7 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
-                s.tones_tab = 3;
+                s.tones_tab = TonesTab::Library;
                 let ids: Vec<String> = s
                     .client
                     .resources
@@ -250,8 +253,8 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = 4;
-                s.jam_practice_tab = 2;
+                s.jam_section = JamSection::PracticeTool;
+                s.jam_practice_tab = PracticeTab::StemsAndBeat;
             }),
             ("setlist", |s| {
                 s.client.theme = "dark".to_string();
@@ -262,7 +265,7 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Settings;
-                s.settings_tab = 2;
+                s.settings_tab = SettingsTab::DspPerf;
             }),
             ("tuner", |s| {
                 s.client.theme = "dark".to_string();
@@ -328,7 +331,7 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Settings;
-                s.settings_tab = 4;
+                s.settings_tab = SettingsTab::Collections;
             }),
             ("setlist-effects", |s| {
                 s.client.theme = "dark".to_string();
@@ -344,27 +347,27 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = 3;
+                s.jam_section = JamSection::RiffLibrary;
             }),
             ("tones-community", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
-                s.tones_tab = 0;
+                s.tones_tab = TonesTab::Community;
             }),
             ("tones-t3k", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
-                s.tones_tab = 2;
-                s.tones_t3k_mode = 0;
+                s.tones_tab = TonesTab::Tone3000;
+                s.tones_t3k_mode = T3kMode::Discover;
             }),
             ("tones-t3k-search", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
-                s.tones_tab = 2;
-                s.tones_t3k_mode = 1;
+                s.tones_tab = TonesTab::Tone3000;
+                s.tones_t3k_mode = T3kMode::Search;
                 s.proto
                     .fetch_tone3000(&mut s.client, "search", "", "downloads-all-time", "all");
             }),
@@ -372,8 +375,8 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Tones;
-                s.tones_tab = 2;
-                s.tones_t3k_mode = 0;
+                s.tones_tab = TonesTab::Tone3000;
+                s.tones_t3k_mode = T3kMode::Discover;
                 s.proto.fetch_tone3000_discover(&mut s.client, true);
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
 
@@ -396,13 +399,13 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = 0;
+                s.jam_section = JamSection::BackingSearch;
             }),
             ("jam-backing-player", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = 0;
+                s.jam_section = JamSection::BackingSearch;
                 let api_key = s.client.ext.setting_str(app_config::JAM_YOUTUBE_API_KEY, "");
 
                 if !api_key.trim().is_empty() {
@@ -427,7 +430,7 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = 3;
+                s.jam_section = JamSection::RiffLibrary;
                 s.client.ext.riffs.riffs = vec![
                     soundshed_nano_rune_ui::model_ext::RiffItem {
                         id: "riff-1".into(),
@@ -485,8 +488,8 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = 4;
-                s.jam_practice_tab = 2;
+                s.jam_section = JamSection::PracticeTool;
+                s.jam_practice_tab = PracticeTab::StemsAndBeat;
                 let pt = &mut s.client.ext.practice;
                 pt.file_path = "C:\\Tracks\\BluesJamInAm.wav".into();
                 pt.title = "BluesJamInAm.wav".into();
@@ -588,7 +591,7 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 let nid = s.selected_node_id.clone();
-                s.resource_picker_tab = 1;
+                s.resource_picker_tab = ResourcePickerTab::Tone3000;
                 s.rp_t3k_category = "amp".to_string();
                 s.resource_picker = Some(model::ResourcePickerState {
                     node_id: nid,
@@ -614,19 +617,19 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Settings;
-                s.settings_tab = 0;
+                s.settings_tab = SettingsTab::General;
             }),
             ("settings-ui", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Settings;
-                s.settings_tab = 3;
+                s.settings_tab = SettingsTab::Ui;
             }),
             ("settings-help", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Settings;
-                s.settings_tab = 5;
+                s.settings_tab = SettingsTab::Help;
             }),
             ("dialog-save-preset", |s| {
                 dialog_scene(s);
@@ -656,7 +659,7 @@ fn main() {
             }),
             ("dialog-blend-editor", |s| {
                 dialog_scene(s);
-                s.blend_editor_open = true;
+                s.blend_editor.open = true;
             }),
             ("dialog-composite-editor", |s| {
                 dialog_scene(s);
@@ -674,7 +677,7 @@ fn main() {
             }),
             ("dialog-effect-designer", |s| {
                 dialog_scene(s);
-                s.wasm_designer_open = true;
+                s.wasm_designer.open = true;
             }),
             ("dialog-layout-picker", |s| {
                 dialog_scene(s);

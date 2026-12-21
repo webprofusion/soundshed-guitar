@@ -582,7 +582,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             s.close_all_popovers();
 
             if open && s.client.ext.feature_enabled("pickupMatch") && s.client.global_chain.pickup_enabled {
-                s.input_levelling_tab = 1;
+                s.input_levelling_tab = crate::app_state::InputLevellingTab::PickupMatch;
             }
 
             s.input_levelling_flyout_open = open;
@@ -921,8 +921,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                         let name = s.client.ext.composite_edit.name.trim().to_string();
 
                         if !cid.is_empty() && !name.is_empty() {
-                            let cat = s.composite_editor_category.clone();
-                            let desc = s.composite_editor_desc.text.trim().to_string();
+                            let cat = s.composite_editor.category.clone();
+                            let desc = s.composite_editor.desc.text.trim().to_string();
                             s.proto.save_active_as_composite(
                                 false,
                                 &cid,
@@ -930,8 +930,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                                 &cat,
                                 &desc,
                                 &[],
-                                &s.composite_editor_params,
-                                &s.composite_editor_resources,
+                                &s.composite_editor.params,
+                                &s.composite_editor.resources,
                             );
                         } else {
                             crate::ui::designers::open_composite_editor_for_active(s, &cid);
@@ -2489,7 +2489,7 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
     s.close_all_popovers();
     s.after_save_action = pending_after;
     s.save_preset_as_mode = save_as;
-    s.save_preset_tab = 0;
+    s.save_preset_tab = crate::app_state::SavePresetTab::Details;
     s.save_preset_folder_open = false;
     s.save_preset_designed_peak = s.client.active_preset.as_ref().and_then(|p| p.designed_peak_input_dbfs);
 
@@ -3284,7 +3284,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             "sp/tab-details",
             theme,
             &s.assets,
-            if s.save_preset_tab == 0 {
+            if s.save_preset_tab == crate::app_state::SavePresetTab::Details {
                 ButtonLook::Active
             } else {
                 ButtonLook::Edged
@@ -3295,13 +3295,13 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             24.0,
             10.5,
             false,
-            |s| s.save_preset_tab = 0,
+            |s| s.save_preset_tab = crate::app_state::SavePresetTab::Details,
         ))
         .child(skinned_button(
             "sp/tab-adv",
             theme,
             &s.assets,
-            if s.save_preset_tab == 1 {
+            if s.save_preset_tab == crate::app_state::SavePresetTab::Advanced {
                 ButtonLook::Active
             } else {
                 ButtonLook::Edged
@@ -3313,12 +3313,12 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             10.5,
             false,
             |s| {
-                s.save_preset_tab = 1;
+                s.save_preset_tab = crate::app_state::SavePresetTab::Advanced;
                 s.proto.validate_preset(None);
             },
         ));
 
-    let tab_body = if s.save_preset_tab == 0 {
+    let tab_body = if s.save_preset_tab == crate::app_state::SavePresetTab::Details {
         col()
             .w_full()
             .gap(10.0)
@@ -4413,7 +4413,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             .cursor(Cursor::Pointer)
             .on_press(|s: &mut AppState| {
                 s.client.ext.input_levelling.active_id.clear();
-                s.proto.send("selectInputLevellingProfile", json!({ "id": "" }));
+                s.proto.select_input_levelling_profile("");
                 s.input_levelling_flyout_open = false;
             })
             .child(
@@ -4483,7 +4483,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     s.client.ext.input_levelling.active_id = pid1.clone();
-                    s.proto.send("selectInputLevellingProfile", json!({ "id": pid1 }));
+                    s.proto.select_input_levelling_profile(&pid1);
                     s.input_levelling_flyout_open = false;
                 })
                 .child(
@@ -4535,7 +4535,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let pickup_enabled = s.client.ext.feature_enabled("pickupMatch");
-    let show_pickup_tab = s.input_levelling_tab == 1;
+    let show_pickup_tab = s.input_levelling_tab == crate::app_state::InputLevellingTab::PickupMatch;
     let gc = &s.client.global_chain;
 
     let mut card = col()
@@ -4592,7 +4592,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     10.5,
                     false,
                     |s| {
-                        s.input_levelling_tab = 0;
+                        s.input_levelling_tab = crate::app_state::InputLevellingTab::Levelling;
                     },
                 ))
                 .child(skinned_button(
@@ -4611,7 +4611,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     10.5,
                     false,
                     |s| {
-                        s.input_levelling_tab = 1;
+                        s.input_levelling_tab = crate::app_state::InputLevellingTab::PickupMatch;
                     },
                 )),
         );
@@ -4646,8 +4646,8 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     |s| {
                         s.input_levelling_flyout_open = false;
                         s.page = crate::model::Page::Settings;
-                        s.settings_tab = 3;
-                        s.settings_ui_subtab = 1;
+                        s.settings_tab = crate::app_state::SettingsTab::Ui;
+                        s.settings_ui_subtab = crate::app_state::UiSubTab::Features;
                     },
                 )),
         );
@@ -5323,7 +5323,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     false,
                     |s| {
                         s.input_levelling_modal_open = false;
-                        s.proto.send("stopInputLevellingTraining", json!({}));
+                        s.proto.stop_input_levelling_training();
                     },
                 )),
         )
@@ -5479,7 +5479,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     false,
                     |s| {
                         s.input_levelling_modal_open = false;
-                        s.proto.send("stopInputLevellingTraining", json!({}));
+                        s.proto.stop_input_levelling_training();
                     },
                 ))
                 .child(skinned_button(
@@ -5513,7 +5513,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
             s.input_levelling_modal_open = false;
-            s.proto.send("stopInputLevellingTraining", json!({}));
+            s.proto.stop_input_levelling_training();
         })
         .child(card)
 }

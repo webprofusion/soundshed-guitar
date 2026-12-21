@@ -32,60 +32,7 @@ fn strip_frame_uv(strip: &LayoutImageStrip, frame_idx: usize) -> [f32; 4] {
     [col as f32 * fw, row as f32 * fh, fw, fh]
 }
 
-pub fn parse_css_color(raw: &str) -> Option<Color> {
-    let s = raw.trim();
-
-    if s.is_empty() || s.eq_ignore_ascii_case("transparent") {
-        return None;
-    }
-
-    if let Some(hex) = s.strip_prefix('#') {
-        if !hex.is_ascii() {
-            return None;
-        }
-
-        if hex.len() == 3 {
-            let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
-            let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
-            let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
-            return Some(argb(0xFF00_0000 | ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)));
-        }
-
-        if hex.len() == 6 {
-            let rgb = u32::from_str_radix(hex, 16).ok()?;
-            return Some(argb(0xFF00_0000 | rgb));
-        }
-
-        if hex.len() == 8 {
-            let rgba = u32::from_str_radix(hex, 16).ok()?;
-            let a = rgba & 0xFF;
-            let rgb = rgba >> 8;
-            return Some(argb((a << 24) | rgb));
-        }
-    }
-
-    if let Some(inner) = s
-        .strip_prefix("rgba(")
-        .or_else(|| s.strip_prefix("rgb("))
-        .and_then(|x| x.strip_suffix(')'))
-    {
-        let parts: Vec<&str> = inner.split(',').map(|p| p.trim()).collect();
-
-        if parts.len() >= 3 {
-            let r = parts[0].parse::<f32>().ok()?.clamp(0.0, 255.0) as u32;
-            let g = parts[1].parse::<f32>().ok()?.clamp(0.0, 255.0) as u32;
-            let b = parts[2].parse::<f32>().ok()?.clamp(0.0, 255.0) as u32;
-            let a = if parts.len() >= 4 {
-                parts[3].parse::<f32>().ok()?.clamp(0.0, 1.0)
-            } else {
-                1.0
-            };
-            return Some(set_alpha(argb(0xFF00_0000 | (r << 16) | (g << 8) | b), a));
-        }
-    }
-
-    None
-}
+pub use crate::theme::parse_css_color;
 
 /// Renders a resolved `EffectLayout` for `node`. When `layout.use_default_controls` is true,
 /// `default_controls_el` is placed at `defaultControlsOffset` inside `defaultControlsArea`.

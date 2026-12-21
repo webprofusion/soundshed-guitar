@@ -24,17 +24,18 @@ fn fmt_mm_ss(sec: f64) -> String {
 const CHROMATIC: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 /// Full 5-section WebView Jam Panel (`jam-panel.html`):
-/// 0 = Backing Tracks Search, 1 = Backing Favourites, 2 = Scale Guide, 3 = Riff Library, 4 = Practice Tool.
+/// Backing Tracks Search, Backing Favourites, Scale Guide, Riff Library, Practice Tool.
 pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
+    use crate::app_state::JamSection;
     // The WebView's Jam rail (`.jam-section-btn`): a flat list, the open entry ringed, then a hint.
     let above = !s.is_wide();
-    let nav = |idx: usize, label: &'static str| {
-        let active = s.jam_section == idx;
+    let nav = |sec: JamSection, label: &'static str| {
+        let active = s.jam_section == sec;
         let tab = text(label)
             .font(theme.ui_font(12.5, 500.0))
             .color(theme.text())
             .align_y(Align::Center)
-            .key(format!("jam/nav/{idx}"))
+            .key(format!("jam/nav/{}", sec.as_usize()))
             .role("tab")
             .focusable(true)
             .h(34.0)
@@ -56,12 +57,12 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
             .hover_fill(set_alpha(theme.text(), 0.06))
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
-                s.jam_section = idx;
+                s.jam_section = sec;
 
-                if idx == 2 {
+                if sec == JamSection::ScaleGuide {
                     s.proto.scale_guide_view_if_changed(&s.client.ext.scale_guide);
-                } else if idx == 3 {
-                    s.proto.send("getRiffLibrary", json!({}));
+                } else if sec == JamSection::RiffLibrary {
+                    s.proto.get_riff_library();
                 }
             });
 
@@ -75,34 +76,36 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     let mut tabs = Vec::new();
 
     if show_bt {
-        tabs.extend([nav(0, tr("common.search")), nav(1, tr("common.favourites"))]);
+        tabs.extend([
+            nav(JamSection::BackingSearch, tr("common.search")),
+            nav(JamSection::BackingFavs, tr("common.favourites")),
+        ]);
     }
 
-    tabs.push(nav(2, tr("common.scales")));
+    tabs.push(nav(JamSection::ScaleGuide, tr("common.scales")));
 
     if show_riffs {
-        tabs.push(nav(3, tr("jam.riffLibrary")));
+        tabs.push(nav(JamSection::RiffLibrary, tr("jam.riffLibrary")));
     }
 
     if show_pt {
-        tabs.push(nav(4, tr("common.practiceTool")));
+        tabs.push(nav(JamSection::PracticeTool, tr("common.practiceTool")));
     }
 
     let eff_sec = match s.jam_section {
-        0 if show_bt => 0,
-        1 if show_bt => 1,
-        3 if show_riffs => 3,
-        4 if show_pt => 4,
-        _ => 2,
+        JamSection::BackingSearch if show_bt => JamSection::BackingSearch,
+        JamSection::BackingFavs if show_bt => JamSection::BackingFavs,
+        JamSection::RiffLibrary if show_riffs => JamSection::RiffLibrary,
+        JamSection::PracticeTool if show_pt => JamSection::PracticeTool,
+        _ => JamSection::ScaleGuide,
     };
 
     let mut sidebar = if above {
-        col()
-            .w_full()
-            .px(10.0)
-            .py(6.0)
-            .gap(6.0)
-            .child(tab_strip("jam/tabs", format!("jam/nav/{eff_sec}"), tabs))
+        col().w_full().px(10.0).py(6.0).gap(6.0).child(tab_strip(
+            "jam/tabs",
+            format!("jam/nav/{}", eff_sec.as_usize()),
+            tabs,
+        ))
     } else {
         col()
             .w(244.0)
@@ -172,11 +175,11 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     }
 
     let main_view = match eff_sec {
-        0 => build_backing_tracks_section(s, theme, false),
-        1 => build_backing_tracks_section(s, theme, true),
-        2 => build_scale_guide_section(s, theme),
-        3 => build_riff_library_section(s, theme),
-        _ => build_practice_tool_section(s, theme),
+        JamSection::BackingSearch => build_backing_tracks_section(s, theme, false),
+        JamSection::BackingFavs => build_backing_tracks_section(s, theme, true),
+        JamSection::ScaleGuide => build_scale_guide_section(s, theme),
+        JamSection::RiffLibrary => build_riff_library_section(s, theme),
+        JamSection::PracticeTool => build_practice_tool_section(s, theme),
     };
 
     col()
@@ -1480,7 +1483,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 |s| {
                     if s.client.ext.scale_guide.play_busy() {
                         s.client.ext.scale_guide.play_requested_at = None;
-                        s.proto.send("scaleGuide", json!({ "action": "stop" }));
+                        s.proto.stop_scale_guide();
                     } else {
                         s.client.ext.scale_guide.play_requested_at = Some(std::time::Instant::now());
                         s.proto.scale_guide_play(&s.client.ext.scale_guide);
@@ -2075,7 +2078,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                     let g = &s.client.ext.scale_guide;
 
                     if g.play_busy() {
-                        s.proto.send("scaleGuide", json!({ "action": "stop" }));
+                        s.proto.stop_scale_guide();
                     } else {
                         s.proto.scale_guide_play(g);
                     }
@@ -2730,6 +2733,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
         }
     }
 
+    use crate::app_state::RiffFilter;
     let filtered: Vec<_> = s
         .client
         .ext
@@ -2737,9 +2741,9 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
         .riffs
         .iter()
         .filter(|r| match s.jam_riff_filter {
-            1 => r.favorite,
-            2 => !r.used,
-            _ => true,
+            RiffFilter::Favorites => r.favorite,
+            RiffFilter::Unused => !r.used,
+            RiffFilter::All => true,
         })
         .filter(|r| tag_f.is_empty() || r.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag_f)))
         .filter(|r| {
@@ -2750,12 +2754,12 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
         })
         .collect();
 
-    let fbtn = |idx: usize, lbl: &'static str| {
+    let fbtn = |filter: RiffFilter, lbl: &'static str| {
         skinned_button(
-            &format!("riff/f/{idx}"),
+            &format!("riff/f/{}", filter.as_usize()),
             theme,
             &s.assets,
-            if s.jam_riff_filter == idx {
+            if s.jam_riff_filter == filter {
                 ButtonLook::Active
             } else {
                 ButtonLook::Edged
@@ -2766,7 +2770,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
             26.0,
             10.5,
             false,
-            move |s| s.jam_riff_filter = idx,
+            move |s| s.jam_riff_filter = filter,
         )
     };
 
@@ -2948,7 +2952,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         .child(skinned_button(&format!("riff/play/{}", r.id), theme, &s.assets, if playing { ButtonLook::Active } else { ButtonLook::Primary }, Some(if playing { "ui-stop" } else { "ui-play" }), None, Some(30.0), 30.0, 12.0, false, move |s| {
                             if s.client.ext.riffs.playing_take_id == tid_play {
                                 s.client.ext.riffs.playing_take_id.clear();
-                                s.proto.send("stopDemoAudio", json!({}));
+                                s.proto.stop_demo_audio();
                             } else {
                                 s.client.ext.riffs.playing_take_id = tid_play.clone();
                                 s.proto.send("previewRiffTake", json!({ "takeId": tid_play, "useRiffPreset": s.client.ext.riffs.use_preset_on_playback }));
@@ -3129,7 +3133,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         12.0,
                         false,
                         |s| {
-                            s.proto.send("getRiffLibrary", json!({}));
+                            s.proto.get_riff_library();
                         },
                     )
                     .help(tr("common.refresh")),
@@ -3196,9 +3200,9 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         ),
                 )
                 .child(tags_dd)
-                .child(fbtn(0, tr("common.all")))
-                .child(fbtn(1, tr("common.favourites")))
-                .child(fbtn(2, tr("common.unused")))
+                .child(fbtn(RiffFilter::All, tr("common.all")))
+                .child(fbtn(RiffFilter::Favorites, tr("common.favourites")))
+                .child(fbtn(RiffFilter::Unused, tr("common.unused")))
                 .child(
                     row()
                         .key("riff/use-p")
@@ -3570,10 +3574,11 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
         )
     };
 
-    let sub_tab = |idx: usize, icon: &'static str, lbl: &'static str| {
-        let active = s.jam_practice_tab == idx;
+    use crate::app_state::PracticeTab;
+    let sub_tab = |tab: PracticeTab, icon: &'static str, lbl: &'static str| {
+        let active = s.jam_practice_tab == tab;
         row()
-            .key(format!("pt/sub/{idx}"))
+            .key(format!("pt/sub/{}", tab.as_usize()))
             .role("tab")
             .focusable(true)
             .h(28.0)
@@ -3586,7 +3591,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
             .hover_border(theme.accent())
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
-                s.jam_practice_tab = idx;
+                s.jam_practice_tab = tab;
                 s.sync_practice_tab_bounds();
             })
             .child(icon_el(
@@ -3603,7 +3608,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
     };
 
     let sub_body = match s.jam_practice_tab {
-        0 => {
+        PracticeTab::Loops => {
             // Loop A/B creation, activation, editing, and persistence
             let has_file = !pt.file_path.is_empty() && pt.duration_sec > 0.25;
             let a_sec = pt.loop_start_sec;
@@ -4017,7 +4022,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
 
             lcol
         }
-        1 => {
+        PracticeTab::Tablature => {
             let staves = pt.tab_staves.as_str();
             let has_tab = !pt.tab_data_base64.is_empty();
             let mut toolbar = row().w_full().center_y().gap(8.0).flex_wrap().child(skinned_button(
@@ -4187,7 +4192,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
 
             tab_col
         }
-        2 => {
+        PracticeTab::StemsAndBeat => {
             // Stems & Beat (Smart Metronome + Quick Mix Macros + 6 Horizontal Stem Rows with Waveforms)
             let sm = &pt.smart_metro;
             let any_solo = pt.stems.iter().any(|x| x.solo);
@@ -4869,7 +4874,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
 
             stems_col.child(stems_rows)
         }
-        _ => {
+        PracticeTab::Links => {
             // Per-project Practice Links stored inside `practiceTool.projects[].links` (synced with WebView/Nano Q)
             let proj_links = crate::practice_projects::selected_project_links(s);
             let has_proj = !s.pt_project_sel.is_empty();
@@ -5626,14 +5631,15 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                 .child({
                     let mut sub_row = row()
                         .gap(6.0)
-                        .child(sub_tab(0, "ui-loop", tr("common.loops")))
-                        .child(sub_tab(1, "ui-waveform", tr("common.tablature")));
+                        .child(sub_tab(PracticeTab::Loops, "ui-loop", tr("common.loops")))
+                        .child(sub_tab(PracticeTab::Tablature, "ui-waveform", tr("common.tablature")));
 
                     if s.client.ext.feature_enabled("practiceStems") {
-                        sub_row = sub_row.child(sub_tab(2, "ui-sliders", tr("common.stemsBeat")));
+                        sub_row =
+                            sub_row.child(sub_tab(PracticeTab::StemsAndBeat, "ui-sliders", tr("common.stemsBeat")));
                     }
 
-                    sub_row.child(sub_tab(3, "ui-external", tr("common.links")))
+                    sub_row.child(sub_tab(PracticeTab::Links, "ui-external", tr("common.links")))
                 })
                 .child(el().w_full().h(1.0).fill(theme.border()))
                 .child(sub_body),
@@ -6081,7 +6087,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             s.proto.send("stopRiffCapture", json!({ "canceled": true }));
                         }
 
-                        s.proto.send("stopDemoAudio", json!({}));
+                        s.proto.stop_demo_audio();
                         s.close_all_popovers();
                     },
                 )),
@@ -6789,7 +6795,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             s.proto.send("stopRiffCapture", json!({ "canceled": true }));
                         }
 
-                        s.proto.send("stopDemoAudio", json!({}));
+                        s.proto.stop_demo_audio();
                         s.close_all_popovers();
                     },
                 ))
@@ -6925,7 +6931,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     s.proto.send("stopRiffCapture", json!({ "canceled": true }));
                 }
 
-                s.proto.send("stopDemoAudio", json!({}));
+                s.proto.stop_demo_audio();
                 s.close_all_popovers();
             }
         })
