@@ -130,7 +130,7 @@ function syncTimingFromMetronome(): void {
   const clickInput = document.getElementById("riff-save-click") as HTMLInputElement | null;
 
   if (tempoInput && typeof metro.bpm === "number" && metro.bpm > 0) {
-    tempoInput.value = String(Math.round(metro.bpm * 10) / 10);
+    tempoInput.value = String(Math.round(metro.bpm));
   }
   if (numInput && typeof metro.timeSigNum === "number" && metro.timeSigNum > 0) {
     numInput.value = String(metro.timeSigNum);

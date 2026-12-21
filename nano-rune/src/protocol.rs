@@ -1665,7 +1665,7 @@ impl ProtocolClient {
     }
 
     pub fn set_metronome_bpm(&self, state: &mut ClientState, bpm: f64) {
-        let clamped = bpm.clamp(30.0, 300.0);
+        let clamped = bpm.round().clamp(30.0, 300.0);
         state.metronome_bpm = clamped;
         state.ext.metronome.bpm = clamped;
         self.send_metronome(&state.ext.metronome);

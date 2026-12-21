@@ -354,7 +354,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
             presetClearBtn->Enabled(!draft->presetId.empty());
 
             char buf[64];
-            std::snprintf(buf, sizeof(buf), "%.1f BPM", draft->tempoBpm);
+            std::snprintf(buf, sizeof(buf), "%.0f BPM", std::round(draft->tempoBpm));
             tempoText->Set(buf);
             std::snprintf(buf, sizeof(buf), "%d", draft->timeSigNum);
             sigText->Set(buf);

@@ -12,7 +12,6 @@ import { wheelRadius } from "./chordWheel.js";
 import { heardChange, parseHeard, resetHeardForTests, showHeard, shownHeard } from "./heardView.js";
 import { ChordEar, matchChord, NoteFollower, readingMidi, StrumGate } from "./listen.js";
 import { noteReadout, setReadout, showMatch, showNotes } from "./listenView.js";
-import { isScaleGuidePlaying, isScaleGuideSounding } from "./playback.js";
 import type { ScaleGuideSettings, ScaleGuideView } from "./types.js";
 import { tr, trHtml } from "../i18n.js";
 
@@ -121,8 +120,9 @@ export function renderListen(host: ListenHost): void {
   bindHeard(host, root);
   showHeard(root, listening ? shownHeard() : null, view.mode);
   const state = host.settings();
-  // The guide's own Play lights the notes it sounds: hearing them too would mark each one all over the neck.
-  const heard = listening && !chordMode && (state.listenEverywhere || !isScaleGuidePlaying()) ? [follower.current, ...follower.trail] : [];
+  // Synthetic Scale Guide playback is excluded from the tuner on the engine side, so LISTEN only
+  // hears the player's own guitar input even while a scale or arpeggio is playing.
+  const heard = listening && !chordMode ? [follower.current, ...follower.trail] : [];
   showNotes(neck, view, { labels: state.labels, leftHanded: state.leftHanded, width: neck.clientWidth }, heard, state.listenEverywhere);
   showMatch(root, view, null, ear.rule, state.labels);
 
@@ -183,12 +183,6 @@ export function onListenReading(host: ListenHost, payload: IncomingPayload): boo
   const level = typeof payload.levelDb === "number" ? payload.levelDb : -120;
 
   if (!chroma) {
-    return true;
-  }
-
-  // The guide strumming a chord box or playing a progression would otherwise match its own chord and step on.
-  if (isScaleGuideSounding()) {
-    strums.disarm(level);
     return true;
   }
 

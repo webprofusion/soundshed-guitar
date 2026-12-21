@@ -470,51 +470,30 @@ describe("scale guide panel", () => {
     expect(document.getElementById("sg-live")?.textContent).toContain("Clean");
   });
 
-  it("does not step on for the guide's own strum, only for one played after it", () => {
+  it("steps on for a user guitar strum even while the guide plays (synthetic audio is excluded in the engine)", () => {
     settingsStore.set(SCALE_GUIDE_SETTING, { ...DEFAULT_SETTINGS, mode: "chord", progression: "b:pop", position: 1 });
     renderScaleGuidePanel();
     onScaleGuideView({ type: "scaleGuideView", requestId: lastViewRequest().requestId, view: progressionView(0) });
     const clean = { type: "tunerUpdate", detected: false, levelDb: -18, chroma: [0.4, 0, 0, 0, 0.3, 0, 0, 0.28, 0, 0, 0, 0.02] };
-    let now = 1000;
-    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
 
-    try {
-      // Its box clicked: the request goes out and its strum is heard before and while it is reported playing.
-      (document.querySelector('#sg-boxes [data-sg-goto="0"]') as HTMLElement).click();
-      const steps = (): unknown[] => postMessage.mock.calls.map(([m]) => m as Record<string, unknown>).filter((m) => m.action === "view" && (m.request as { step?: number }).step === 1);
+    (document.querySelector('#sg-boxes [data-sg-goto="0"]') as HTMLElement).click();
+    onScaleGuidePlaybackStarted();
+    const steps = (): unknown[] => postMessage.mock.calls.map(([m]) => m as Record<string, unknown>).filter((m) => m.action === "view" && (m.request as { step?: number }).step === 1);
 
-      for (let i = 0; i < 3; i += 1) {
-        onScaleGuideReading({ ...clean, levelDb: i === 0 ? -18 : -19 });
-      }
-
-      onScaleGuidePlaybackStarted();
-
-      for (let i = 0; i < 5; i += 1) {
-        onScaleGuideReading({ ...clean, levelDb: -19 });
-      }
-
-      onScaleGuidePlaybackEnded();
-      now += 200;
-      onScaleGuideReading({ ...clean, levelDb: -24 });
-      expect(steps()).toHaveLength(0);
-
-      // Its ring fades on past the tail without counting; the player's own strum then does.
-      now += 1000;
-
-      for (let i = 0; i < 3; i += 1) {
-        onScaleGuideReading({ ...clean, levelDb: -26 });
-      }
-
-      expect(steps()).toHaveLength(0);
-
-      for (let i = 0; i < 4; i += 1) {
-        onScaleGuideReading({ ...clean, levelDb: -18 });
-      }
-
-      expect(steps()).toHaveLength(1);
-    } finally {
-      clock.mockRestore();
+    // Silence on the guitar input while synthetic playback runs does not step on.
+    for (let i = 0; i < 4; i += 1) {
+      onScaleGuideReading({ type: "tunerUpdate", detected: false, levelDb: -90, chroma: new Array(12).fill(0) });
     }
+
+    expect(steps()).toHaveLength(0);
+
+    // A clean user guitar strum during playback is still heard and steps on.
+    for (let i = 0; i < 3; i += 1) {
+      onScaleGuideReading({ ...clean, levelDb: -18 });
+    }
+
+    expect(steps()).toHaveLength(1);
+    onScaleGuidePlaybackEnded();
   });
 
   it("shows the chord picked from the boxes as tab beside them, in Chords only", () => {

@@ -1286,7 +1286,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .on_edit(|s: &mut AppState| &mut s.metronome_bpm_edit)
                     .on_submit(|s: &mut AppState, _tx| {
                         if let Some(v) = crate::ui::widgets::parse_typed_number(&s.metronome_bpm_edit.text) {
-                            s.proto.set_metronome_bpm(&mut s.client, v.clamp(30.0, 300.0));
+                            s.proto.set_metronome_bpm(&mut s.client, v.round().clamp(30.0, 300.0));
                         }
 
                         s.metronome_bpm_editing = false;
@@ -1312,12 +1312,12 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .help(tr("jam.clickToTypeExactBpm"))
             .on_press(move |s: &mut AppState| {
                 if editable {
-                    s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{cur_bpm:.1}"));
+                    s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{:.0}", cur_bpm.round()));
                     s.metronome_bpm_editing = true;
                 }
             })
             .child(
-                text(format!("{:.1}", mt.bpm))
+                text(format!("{:.0}", mt.bpm.round()))
                     .font(theme.ui_font(48.0, 600.0))
                     .color(theme.modal_text()),
             )

@@ -30,12 +30,6 @@ namespace
 {
 /// The engine's id for a position being played, which sets it apart from a demo clip.
 constexpr const char* kPlayedPosition = "scale-guide";
-/// How long LISTEN takes what it hears for the guide's own sound (as ts/scaleGuide/playback.ts):
-/// from a play's request until its start is reported, a little after it ends while the analyser's
-/// window still holds it, and a clicked note's ring, which is never reported.
-constexpr double kPlayRequestGraceSec = 0.6;
-constexpr double kPlayTailSec = 0.7;
-constexpr double kNoteRingSec = 2.0;
 
 const nlohmann::json& Catalog()
 {
@@ -151,11 +145,6 @@ std::string Shell::ScaleGuideSignature() const
 bool Shell::ScaleGuidePlaying() const
 {
     return mState.demo.playing && mState.demo.previewId == kPlayedPosition;
-}
-
-void Shell::ExpectScaleGuideSound(double seconds)
-{
-    mScaleGuideSoundingUntil = std::max(mScaleGuideSoundingUntil, UiSession::Now() + seconds);
 }
 
 void Shell::ChangeScaleGuide(const std::function<void(sg::Settings&)>& edit)
@@ -856,12 +845,10 @@ Ptr Shell::BuildScaleGuide(float width)
         }
         else if (scaleExample)
         {
-            ExpectScaleGuideSound(kPlayRequestGraceSec);
             mSession.Commands().PlayScaleExample(nlohmann::json::parse(mScaleGuideViewKey), volume());
         }
         else
         {
-            ExpectScaleGuideSound(kPlayRequestGraceSec);
             mSession.Commands().PlayScaleGuide(nlohmann::json::parse(mScaleGuideViewKey), volume());
         }
     };
@@ -888,7 +875,6 @@ Ptr Shell::BuildScaleGuide(float width)
     };
     // A chord box strums its shape: the request only says which strings there are.
     const auto strum = [this, volume](const std::vector<int>& frets) {
-        ExpectScaleGuideSound(kPlayRequestGraceSec);
         mSession.Commands().PlayScaleGuideChord(nlohmann::json::parse(mScaleGuideViewKey), frets, volume());
     };
     auto play = playButton();
@@ -1135,11 +1121,7 @@ Ptr Shell::BuildScaleGuide(float width)
     // ── The neck ──
     auto neck = std::make_shared<ScaleNeck>(mTheme, model, settings.labels, settings.leftHanded);
     mScaleNeck = neck;
-    neck->onNote = [this, volume](int midi) {
-        // A clicked note is not followed, so its ring is guessed.
-        ExpectScaleGuideSound(kNoteRingSec);
-        mSession.Commands().PlayScaleGuideNote(midi, volume());
-    };
+    neck->onNote = [this, volume](int midi) { mSession.Commands().PlayScaleGuideNote(midi, volume()); };
     // LISTEN follows notes in Scales and Arpeggios; a chord is matched, not followed.
     neck->SetHeard(chordMode ? std::vector<int>{} : ScaleGuideHeard(), settings.listenEverywhere);
     neck->SetPlaying(mScaleGuideMoment.places);
@@ -1342,7 +1324,6 @@ Ptr Shell::BuildScaleGuide(float width)
                 const auto request = sg::ViewRequest(
                     sg::LoadSettings(mState.appSettings), sg::LoadProgressions(mState.appSettings), mScaleGuideStep, {},
                     mScaleGuideAnchor, mScaleGuideDraft ? &*mScaleGuideDraft : nullptr);
-                ExpectScaleGuideSound(kPlayRequestGraceSec);
                 mSession.Commands().PlayScaleGuide(request, volume(), mScaleGuideStep);
             };
             tabCard = face(
@@ -1653,13 +1634,6 @@ std::vector<int> Shell::ScaleGuideHeard() const
 {
     std::vector<int> notes;
 
-    // The guide's own Play is not marked as heard, unless the whole neck is asked for: it would
-    // light every place each note is.
-    if (ScaleGuidePlaying() && !sg::LoadSettings(mState.appSettings).listenEverywhere)
-    {
-        return notes;
-    }
-
     if (const auto current = mScaleGuideFollower.Current())
     {
         notes.push_back(*current);
@@ -1879,19 +1853,6 @@ void Shell::SyncScaleGuideListen()
 
     if (!tuner.hasChroma)
     {
-        return;
-    }
-
-    // The guide strumming a chord box or playing a progression would otherwise match its own chord
-    // and step on: from a play's request until a little after it ends, nothing heard counts.
-    if (ScaleGuidePlaying())
-    {
-        ExpectScaleGuideSound(kPlayTailSec);
-    }
-
-    if (UiSession::Now() < mScaleGuideSoundingUntil)
-    {
-        mScaleGuideStrums.Disarm(tuner.levelDb);
         return;
     }
 

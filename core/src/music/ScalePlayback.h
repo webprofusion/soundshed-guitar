@@ -35,10 +35,11 @@ struct PlayedNote
     double vibrato = 0.0;
 };
 
-/// What the view's chosen position plays: a run's steps as eighth notes at `bpm`, or a chord shape
-/// strummed once. Empty with no position chosen. A progression's arpeggios play whole, whatever the
-/// position: with `barSec` (one bar of the metronome's, 0 for none) each chord starts on a bar line,
-/// its last note held until the next. `onlyBar` plays just that chord's bar of a progression.
+/// What the view's chosen position plays: a run's steps as one note per beat at `bpm`, or a chord
+/// shape strummed once. Empty with no position chosen. A progression's arpeggios play whole,
+/// whatever the position: with `barSec` (one bar of the metronome's, 0 for none) each chord starts
+/// on a bar line, its last note held until the next. `onlyBar` plays just that chord's bar of a
+/// progression.
 [[nodiscard]] std::vector<PlayedNote> ScaleGuidePlaybackNotes(const nlohmann::json& view, double bpm,
                                                               double barSec = 0.0, int onlyBar = -1);
 

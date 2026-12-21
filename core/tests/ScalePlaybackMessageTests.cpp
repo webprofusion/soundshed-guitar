@@ -7,12 +7,16 @@
  */
 
 #include "MessageHandlerRegistry.h"
+#include "PluginController.h"
 #include "controller/ScaleGuideMessages.h"
+#include "helpers/MessageThreadTestHost.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <filesystem>
 #include <iostream>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -60,12 +64,12 @@ void TestMessages()
     int onBars = 0;
     float lastPeak = 0.0f;
     audio.barSeconds = [] { return 2.0; };
-    audio.play = [&](std::vector<float> samples, double rate, bool announce, bool onBar) {
+    audio.play = [&](std::vector<float> samples, double rate, bool announce, bool onBar, float gain) {
         ++(announce ? announced : unannounced);
         onBars += onBar ? 1 : 0;
         renderedAt = rate;
         lastLength = samples.size();
-        lastPeak = Peak(samples, 0, samples.size());
+        lastPeak = static_cast<float>(Peak(samples, 0, samples.size())) * gain;
         return onBar ? 0.5 : 0.0;
     };
     audio.stop = [&stops] { ++stops; };
@@ -125,11 +129,168 @@ void TestMessages()
     registry.Dispatch("scaleGuide", {{"type", "scaleGuide"}, {"action", "stop"}});
     Expect(stops == 1, "stop stops");
 }
+
+class ListenTestHost : public guitarfx::test::PumpedTestHost
+{
+  public:
+    using guitarfx::test::PumpedTestHost::PumpedTestHost;
+
+    [[nodiscard]] bool IsStandalone() const override
+    {
+        return true;
+    }
+
+    void SendMessageToUI(const std::string& message) override
+    {
+        const auto parsed = json::parse(message, nullptr, false);
+
+        if (!parsed.is_object() || parsed.value("type", std::string{}) != "tunerUpdate")
+        {
+            return;
+        }
+
+        const std::lock_guard<std::mutex> lock(mMutex);
+        mTunerUpdates.push_back(parsed);
+    }
+
+    std::vector<json> TakeTunerUpdates()
+    {
+        const std::lock_guard<std::mutex> lock(mMutex);
+        std::vector<json> out;
+        out.swap(mTunerUpdates);
+        return out;
+    }
+
+  private:
+    std::mutex mMutex;
+    std::vector<json> mTunerUpdates;
+};
+
+void TestListenIgnoresSyntheticPlayback()
+{
+    namespace fs = std::filesystem;
+    const auto tempRoot = fs::temp_directory_path() / "soundshed-scale-listen-test";
+    fs::remove_all(tempRoot);
+    guitarfx::test::SetSettingsEnvRoot(tempRoot);
+
+    constexpr double kSampleRate = 48000.0;
+    constexpr int kBlock = 128;
+    constexpr double kPi = 3.14159265358979323846;
+
+    {
+        ListenTestHost host(tempRoot, std::this_thread::get_id(), kSampleRate, kBlock);
+        PluginController controller(host);
+        controller.Initialize();
+        controller.Prepare(kSampleRate, kBlock);
+        host.Pump();
+
+        controller.HandleUIMessage(
+            json{{"type", "tuner"}, {"action", "listen"}, {"enabled", true}, {"chroma", false}}.dump());
+        controller.HandleUIMessage(
+            json{{"type", "scaleGuide"}, {"action", "playNote"}, {"midi", 69}, {"volume", 1.0}}.dump());
+
+        std::vector<float> inL(kBlock, 0.0f);
+        std::vector<float> inR(kBlock, 0.0f);
+        std::vector<float> outL(kBlock, 0.0f);
+        std::vector<float> outR(kBlock, 0.0f);
+        float* ins[2] = {inL.data(), inR.data()};
+        float* outs[2] = {outL.data(), outR.data()};
+
+        double outputPeak = 0.0;
+        const int blocks = static_cast<int>(std::ceil(0.6 * kSampleRate / kBlock));
+
+        for (int b = 0; b < blocks; ++b)
+        {
+            std::fill(inL.begin(), inL.end(), 0.0f);
+            std::fill(inR.begin(), inR.end(), 0.0f);
+            controller.ProcessAudio(ins, outs, kBlock);
+
+            for (int i = 0; i < kBlock; ++i)
+            {
+                outputPeak = std::max(outputPeak, std::abs(static_cast<double>(outL[static_cast<std::size_t>(i)])));
+            }
+
+            if (b % 4 == 3)
+            {
+                controller.OnIdle();
+                host.Pump();
+            }
+        }
+
+        const auto silentUpdates = host.TakeTunerUpdates();
+        bool detectedDuringSilence = false;
+
+        for (const auto& u : silentUpdates)
+        {
+            if (u.value("detected", false))
+            {
+                detectedDuringSilence = true;
+            }
+        }
+
+        Expect(outputPeak > 0.01, "synthetic Scale Guide playback is audible through the preset");
+        Expect(!detectedDuringSilence,
+               "LISTEN does not hear synthetic Scale Guide playback when guitar input is silent");
+
+        // Now play E4 (329.63 Hz) on the user's guitar input while A4 (MIDI 69, 440 Hz) plays synthetically.
+        controller.HandleUIMessage(
+            json{{"type", "scaleGuide"}, {"action", "playNote"}, {"midi", 69}, {"volume", 1.0}}.dump());
+        std::size_t phase = 0;
+
+        for (int b = 0; b < blocks; ++b)
+        {
+            for (int i = 0; i < kBlock; ++i, ++phase)
+            {
+                const float sample = static_cast<float>(
+                    0.25 * std::sin(2.0 * kPi * 329.6275569 * static_cast<double>(phase) / kSampleRate));
+                inL[static_cast<std::size_t>(i)] = sample;
+                inR[static_cast<std::size_t>(i)] = sample;
+            }
+
+            controller.ProcessAudio(ins, outs, kBlock);
+
+            if (b % 4 == 3)
+            {
+                controller.OnIdle();
+                host.Pump();
+            }
+        }
+
+        const auto guitarUpdates = host.TakeTunerUpdates();
+        bool sawUserE4 = false;
+        bool sawSyntheticA4 = false;
+
+        for (const auto& u : guitarUpdates)
+        {
+            if (u.value("detected", false))
+            {
+                const auto note = u.value("noteName", std::string{});
+                const int oct = u.value("octave", 0);
+
+                if (note == "E" && oct == 4)
+                {
+                    sawUserE4 = true;
+                }
+
+                if (note == "A" && oct == 4)
+                {
+                    sawSyntheticA4 = true;
+                }
+            }
+        }
+
+        Expect(sawUserE4, "LISTEN still hears the user's own guitar input (E4) while synthetic playback runs");
+        Expect(!sawSyntheticA4, "LISTEN does not confuse synthetic A4 playback with the user's guitar input");
+    }
+
+    fs::remove_all(tempRoot);
+}
 } // namespace
 
 int main()
 {
     TestMessages();
+    TestListenIgnoresSyntheticPlayback();
 
     if (gFailures > 0)
     {

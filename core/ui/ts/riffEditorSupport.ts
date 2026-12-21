@@ -184,7 +184,7 @@ export function resolveRiffPresetChoice(
 
 export function populateTimingFields(tempoBpm: number, timeSigNum: number, timeSigDen: number, click: boolean): void {
   const dom = getRiffEditorDom();
-  if (dom.tempoInput) dom.tempoInput.value = String(Math.round((tempoBpm || 120) * 10) / 10);
+  if (dom.tempoInput) dom.tempoInput.value = String(Math.round(tempoBpm || 120));
   if (dom.numInput) dom.numInput.value = String(timeSigNum || 4);
   if (dom.denInput) dom.denInput.value = String(timeSigDen || 4);
   if (dom.clickInput) dom.clickInput.checked = click;

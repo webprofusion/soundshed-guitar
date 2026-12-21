@@ -442,6 +442,33 @@ bool TestSettingsRoundTrip()
     return ok;
 }
 
+bool TestTempoRounding()
+{
+    std::cout << "Tempo rounding\n";
+    bool ok = true;
+
+    Fixture fixture;
+    fixture.svc->ApplyRequest({{"bpm", 154.3}});
+    ok &= Report("ApplyRequest rounds 154.3 down to 154", fixture.svc->EffectiveTempoBpm() == 154.0,
+                 std::to_string(fixture.svc->EffectiveTempoBpm()));
+
+    fixture.svc->ApplyRequest({{"bpm", 154.6}});
+    ok &= Report("ApplyRequest rounds 154.6 up to 155", fixture.svc->EffectiveTempoBpm() == 155.0,
+                 std::to_string(fixture.svc->EffectiveTempoBpm()));
+
+    fixture.svc->ApplySmartSyncTempo(128.4, 4, 4);
+    ok &= Report("ApplySmartSyncTempo rounds 128.4 to 128", fixture.svc->EffectiveTempoBpm() == 128.0,
+                 std::to_string(fixture.svc->EffectiveTempoBpm()));
+
+    fixture.appSettings[kMetronomeBpmSettingKey] = 97.7;
+    MetronomeService reloaded(fixture.host, fixture.appSettings, fixture.resourceRoot);
+    reloaded.ApplySettingsFromAppSettings();
+    ok &= Report("ApplySettingsFromAppSettings rounds 97.7 to 98", reloaded.EffectiveTempoBpm() == 98.0,
+                 std::to_string(reloaded.EffectiveTempoBpm()));
+
+    return ok;
+}
+
 bool TestLegacySettingsMigration()
 {
     std::cout << "Legacy settings migration\n";
@@ -475,9 +502,10 @@ int main()
 {
     bool allPassed = true;
 
-    for (const auto& test : {TestDefaultPatterns, TestGroupingValidation, TestPatternNormalisation, TestBarPlan,
-                             TestBeatPlacement, TestSubdivisionAndMeter, TestAccentGains, TestBeatPulses,
-                             TestMeterChangeReseedsPattern, TestSettingsRoundTrip, TestLegacySettingsMigration})
+    for (const auto& test :
+         {TestDefaultPatterns, TestGroupingValidation, TestPatternNormalisation, TestBarPlan, TestBeatPlacement,
+          TestSubdivisionAndMeter, TestAccentGains, TestBeatPulses, TestMeterChangeReseedsPattern,
+          TestSettingsRoundTrip, TestTempoRounding, TestLegacySettingsMigration})
     {
         if (!test())
         {

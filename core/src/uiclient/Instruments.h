@@ -65,6 +65,6 @@ class TapTempo
     std::deque<double> mTaps;
 };
 
-/// Rounds to 0.1 BPM and clamps to 30..300, as the metronome's controls do.
+/// Rounds to a whole BPM and clamps to 30..300, as the metronome's controls do.
 [[nodiscard]] double ClampBpm(double bpm);
 } // namespace guitarfx::uiclient

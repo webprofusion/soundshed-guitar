@@ -444,6 +444,7 @@ void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& de
         std::atomic_store_explicit(&mPreviewRegion, region, std::memory_order_release);
         std::atomic_store_explicit(&mDemoAudioBuffer, buffer, std::memory_order_release);
         mPresetMixer.SetStereoDemoOverride(buffer->channels >= 2);
+        mExcludeFromTuner.store(false, std::memory_order_release);
         mDemoAudioActive.store(true, std::memory_order_release);
     }
 
@@ -456,7 +457,7 @@ void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& de
 
 double DemoPreviewService::StartPreviewFromSamples(std::vector<float> samples, double sampleRate, const std::string& id,
                                                    const std::string& title, bool announce,
-                                                   const TransportClock* barClock, float gain)
+                                                   const TransportClock* barClock, float gain, bool excludeFromTuner)
 {
     if (samples.empty() || sampleRate <= 0.0)
     {
@@ -516,6 +517,7 @@ double DemoPreviewService::StartPreviewFromSamples(std::vector<float> samples, d
         std::atomic_store_explicit(&mPreviewRegion, std::shared_ptr<const PreviewRegion>{}, std::memory_order_release);
         std::atomic_store_explicit(&mDemoAudioBuffer, buffer, std::memory_order_release);
         mPresetMixer.SetStereoDemoOverride(false);
+        mExcludeFromTuner.store(excludeFromTuner, std::memory_order_release);
         mDemoAudioActive.store(true, std::memory_order_release);
     }
 
@@ -549,6 +551,7 @@ void DemoPreviewService::SetPlaybackGain(float gain)
 void DemoPreviewService::StopPreview()
 {
     mDemoAudioActive.store(false, std::memory_order_release);
+    mExcludeFromTuner.store(false, std::memory_order_release);
     std::atomic_store_explicit(&mPreviewRegion, std::shared_ptr<const PreviewRegion>{}, std::memory_order_release);
     auto stopped =
         std::atomic_exchange_explicit(&mDemoAudioBuffer, std::shared_ptr<DemoAudioBuffer>{}, std::memory_order_acq_rel);
@@ -598,5 +601,10 @@ void DemoPreviewService::OnIdle()
 bool DemoPreviewService::IsPreviewActive() const
 {
     return mDemoAudioActive.load(std::memory_order_acquire);
+}
+
+bool DemoPreviewService::IsExcludedFromTuner() const noexcept
+{
+    return mExcludeFromTuner.load(std::memory_order_acquire);
 }
 } // namespace guitarfx

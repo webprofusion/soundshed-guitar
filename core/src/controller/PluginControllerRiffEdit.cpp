@@ -146,8 +146,8 @@ void PluginController::HandleUpdateRiffRequest(const nlohmann::json& payload)
 
                     if (payload.contains("tempoBpm") && payload["tempoBpm"].is_number())
                     {
-                        (*targetTake)["tempoBpm"] =
-                            ClampValue(payload["tempoBpm"].get<double>(), kMetronomeMinBpm, kMetronomeMaxBpm);
+                        (*targetTake)["tempoBpm"] = std::round(
+                            ClampValue(payload["tempoBpm"].get<double>(), kMetronomeMinBpm, kMetronomeMaxBpm));
                         timingOrTrimChanged = true;
                     }
 
@@ -295,8 +295,8 @@ void PluginController::HandleUpdateRiffRequest(const nlohmann::json& payload)
                     if (timingOrTrimChanged)
                     {
                         const double durationSec = targetTake->value("durationSec", 0.0);
-                        const double bpm =
-                            ClampValue(targetTake->value("tempoBpm", 120.0), kMetronomeMinBpm, kMetronomeMaxBpm);
+                        const double bpm = std::round(
+                            ClampValue(targetTake->value("tempoBpm", 120.0), kMetronomeMinBpm, kMetronomeMaxBpm));
                         const int sigNum = std::max(1, targetTake->value("timeSigNum", 4));
                         const int sigDen = std::max(1, targetTake->value("timeSigDen", 4));
                         const double barSec =

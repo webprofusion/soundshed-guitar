@@ -450,7 +450,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
     let metro_editable = s.client.ext.metronome.editable;
     let bpm_text = tr_args(
         "common.bpm",
-        &[("tempo", &format!("{:.1}", s.client.ext.metronome.bpm))],
+        &[("tempo", &format!("{:.0}", s.client.ext.metronome.bpm.round()))],
     );
     let bpm_btn = if theme.skin.tempo.face.drawn {
         let disp = &theme.skin.tempo;
@@ -478,8 +478,8 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 s.close_all_popovers();
 
                 if open {
-                    let cur_bpm = s.client.ext.metronome.bpm.clamp(20.0, 300.0);
-                    s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{cur_bpm:.1}"));
+                    let cur_bpm = s.client.ext.metronome.bpm.round().clamp(30.0, 300.0);
+                    s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{cur_bpm:.0}"));
                 }
 
                 s.bpm_popover_open = open;
@@ -505,8 +505,8 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             s.close_all_popovers();
 
             if open {
-                let cur_bpm = s.client.ext.metronome.bpm.clamp(20.0, 300.0);
-                s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{cur_bpm:.1}"));
+                let cur_bpm = s.client.ext.metronome.bpm.round().clamp(30.0, 300.0);
+                s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{cur_bpm:.0}"));
             }
 
             s.bpm_popover_open = open;
@@ -913,7 +913,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(spacer())
                 .child(
-                    text(tr_args("common.bpm", &[("tempo", &format!("{:.1}", bpm))]))
+                    text(tr_args("common.bpm", &[("tempo", &format!("{:.0}", bpm.round()))]))
                         .font(theme.title_font(15.0))
                         .color(theme.accent()),
                 ),
@@ -1031,7 +1031,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                         .child(
                             text_input(&s.metronome_bpm_edit, theme.ui_font(11.5, 600.0))
                                 .single_line()
-                                .placeholder(&format!("{bpm:.1}"), theme.modal_text_muted())
+                                .placeholder(&format!("{:.0}", bpm.round()), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .w_full()
                                 .on_edit(|s: &mut AppState| &mut s.metronome_bpm_edit)
@@ -1039,7 +1039,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                                     if let Ok(v) = s.metronome_bpm_edit.text.trim().parse::<f64>()
                                         && v.is_finite()
                                     {
-                                        s.proto.set_metronome_bpm(&mut s.client, v.clamp(20.0, 300.0));
+                                        s.proto.set_metronome_bpm(&mut s.client, v.round().clamp(30.0, 300.0));
                                     }
                                 }),
                         ),
@@ -1059,7 +1059,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                         if let Ok(v) = s.metronome_bpm_edit.text.trim().parse::<f64>()
                             && v.is_finite()
                         {
-                            s.proto.set_metronome_bpm(&mut s.client, v.clamp(20.0, 300.0));
+                            s.proto.set_metronome_bpm(&mut s.client, v.round().clamp(30.0, 300.0));
                         }
                     },
                 )),

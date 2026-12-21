@@ -620,14 +620,14 @@ describe("arpeggios panel", () => {
       expect((document.getElementById("sg-listen-everywhere") as HTMLInputElement).checked).toBe(true);
     });
 
-    it("marks nothing it hears while the guide itself plays, unless the whole neck is asked for", () => {
+    it("keeps marking the player's own guitar notes while the guide plays (synthetic audio is excluded in the engine)", () => {
       hear(false);
       onScaleGuidePlaybackStarted();
       onScaleGuideReading({ ...reading, octave: 3 });
       onScaleGuideReading({ ...reading, octave: 3 });
       onScaleGuideReading(reading);
       onScaleGuideReading(reading);
-      expect([hit(3), hit(4)]).toEqual([false, false]);
+      expect([hit(3), hit(4)]).toEqual([true, false]);
       onScaleGuidePlaybackEnded();
     });
 

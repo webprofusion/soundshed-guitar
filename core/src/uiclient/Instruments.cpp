@@ -118,6 +118,6 @@ double ClampBpm(double bpm)
         return 120.0;
     }
 
-    return std::clamp(std::round(bpm * 10.0) / 10.0, 30.0, 300.0);
+    return std::clamp(std::round(bpm), 30.0, 300.0);
 }
 } // namespace guitarfx::uiclient

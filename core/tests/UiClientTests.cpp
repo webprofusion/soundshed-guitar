@@ -1375,7 +1375,8 @@ void TestInstruments()
     Expect(!tap.Tap(0.0) && !tap.Tap(0.5), "two taps are not a tempo");
     Expect(tap.Tap(1.0).value_or(0) == 120.0, "three taps half a second apart are 120 BPM");
     Expect(!tap.Tap(4.0), "a pause over 2.5 s starts again");
-    Expect(ClampBpm(12.345) == 30.0 && ClampBpm(99.96) == 100.0, "tempo clamps to 30..300 at 0.1 BPM");
+    Expect(ClampBpm(12.345) == 30.0 && ClampBpm(154.3) == 154.0 && ClampBpm(99.6) == 100.0,
+           "tempo rounds to whole numbers and clamps to 30..300 BPM");
 }
 
 void TestEffectPresentationTable()

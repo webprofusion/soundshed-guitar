@@ -599,7 +599,11 @@ class MultiPresetMixer
     void Reset();
 
     // Processing
-    void Process(float** inputs, float** outputs, int numSamples);
+    /// Feeds the tuner / Scale Guide LISTEN from raw input ahead of synthetic playback mixing.
+    /// Returns true when the tuner was fed for this block (pass that result to Process() as
+    /// `tunerAlreadyFed` so Process() does not feed the mixed signal into the tuner again).
+    bool FeedTuner(float** inputs, int numSamples);
+    void Process(float** inputs, float** outputs, int numSamples, bool tunerAlreadyFed = false);
 
     // Queries. A walk of the instance list races the audio thread erasing finished fade-outs
     // at the end of Process(), so the caller holds the DSP lock. The periodic telemetry reads
@@ -816,7 +820,8 @@ class MultiPresetMixer
     /// One block of at most mMaxBlockSize into a stereo pair (either output may be null).
     /// `outputGain` scales the final output stage with the master gain, ahead of the meters and
     /// the limiter: the mono fold's makeup (SetMonoOutputUnity), 1 otherwise.
-    void ProcessStereoBlock(float** inputs, float** outputs, int numSamples, float outputGain = 1.0f);
+    void ProcessStereoBlock(float** inputs, float** outputs, int numSamples, float outputGain = 1.0f,
+                            bool tunerAlreadyFed = false);
     /// How ProcessStereoBlock left a block: chains run, asleep on silence, or muted by the tuner.
     enum class BlockExit
     {

@@ -702,7 +702,7 @@ void Shell::OpenOptions(el::rect anchor)
         tempo, [this] { return mState.metronome.bpm; },
         [](Text& t, double value) {
             char bpm[32];
-            std::snprintf(bpm, sizeof(bpm), "%.1f BPM", value);
+            std::snprintf(bpm, sizeof(bpm), "%.0f BPM", std::round(value));
             t.Set(bpm);
         });
     auto tap = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);

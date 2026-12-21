@@ -736,8 +736,8 @@ impl MetronomeState {
             let avg = total / (self.tap_times.len() - 1) as f64;
 
             if avg > 0.15 {
-                let bpm = (60.0 / avg).clamp(30.0, 300.0);
-                self.bpm = (bpm * 10.0).round() / 10.0;
+                let bpm = (60.0 / avg).round().clamp(30.0, 300.0);
+                self.bpm = bpm;
                 return Some(self.bpm);
             }
         }

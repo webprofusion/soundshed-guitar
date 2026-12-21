@@ -741,7 +741,7 @@ Ptr Shell::BuildTempoControls(bool withTap)
 {
     auto& commands = mSession.Commands();
     char bpm[32];
-    std::snprintf(bpm, sizeof(bpm), "%.1f BPM", mState.metronome.bpm);
+    std::snprintf(bpm, sizeof(bpm), "%.0f BPM", std::round(mState.metronome.bpm));
     // A display where the theme draws one (Studio's LCD, Studio 1973's amber glass).
     auto tempo = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Tempo);
     tempo->Size(64, 26).Label(bpm, 11.0f);

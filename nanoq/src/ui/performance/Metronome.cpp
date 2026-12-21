@@ -179,11 +179,11 @@ void Shell::OpenMetronome()
 
     // ── The tempo, TAP, the rhythm and the transport ──
     auto readout = std::make_shared<TempoReadout>(mTheme);
-    readout->onWheel = [this, setBpm](int steps, bool fine) {
-        setBpm(mState.metronome.bpm + steps * (fine ? 0.1 : 1.0));
+    readout->onWheel = [this, setBpm](int steps, bool coarse) {
+        setBpm(mState.metronome.bpm + steps * (coarse ? 10.0 : 1.0));
     };
     // A tempo typed in where it shows, as the web UI's number field takes one.
-    readout->editText = [this] { return Fixed(mState.metronome.bpm, 1); };
+    readout->editText = [this] { return Fixed(ClampBpm(mState.metronome.bpm), 0); };
     readout->onTyped = [setBpm](const std::string& text) {
         try
         {
@@ -202,8 +202,8 @@ void Shell::OpenMetronome()
 
     auto up = std::make_shared<TempoArrow>(mTheme, true);
     auto down = std::make_shared<TempoArrow>(mTheme, false);
-    up->onStep = [this, setBpm](bool fine) { setBpm(mState.metronome.bpm + (fine ? 0.1 : 1.0)); };
-    down->onStep = [this, setBpm](bool fine) { setBpm(mState.metronome.bpm - (fine ? 0.1 : 1.0)); };
+    up->onStep = [this, setBpm](bool coarse) { setBpm(mState.metronome.bpm + (coarse ? 10.0 : 1.0)); };
+    down->onStep = [this, setBpm](bool coarse) { setBpm(mState.metronome.bpm - (coarse ? 10.0 : 1.0)); };
 
     auto tapTempo = std::make_shared<guitarfx::uiclient::TapTempo>();
     auto tap = std::make_shared<RoundButton>(mTheme, mIcons, 62.0f, Tr("common.tap"));
@@ -338,7 +338,7 @@ void Shell::OpenMetronome()
 
         sound->Set(soundLabel);
         sound->Enabled(editable && !s.clickTypes.empty());
-        readout->Set(Fixed(ClampBpm(s.bpm), 1), editable);
+        readout->Set(Fixed(ClampBpm(s.bpm), 0), editable);
         rhythm->Set(s.subdivision.empty() ? "1/4" : s.subdivision);
         rhythm->Enabled(editable);
         play->Icon(s.enabled ? "ui-stop" : "ui-play");

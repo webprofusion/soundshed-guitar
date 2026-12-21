@@ -41,14 +41,17 @@ class DemoPreviewService
     /// With `barClock`, and its metronome clicking, the signal waits for the next bar line so it is
     /// in time with the click; what was playing then stops at once. Returns the wait, in seconds.
     /// `gain` is the initial live playback gain (can be updated while playing via SetPlaybackGain).
+    /// When `excludeFromTuner` is true, the tuner / Scale Guide LISTEN reads the raw user input
+    /// ahead of this playback so synthetic tones are never heard as guitar input.
     double StartPreviewFromSamples(std::vector<float> samples, double sampleRate, const std::string& id,
                                    const std::string& title, bool announce, const TransportClock* barClock = nullptr,
-                                   float gain = 1.0f);
+                                   float gain = 1.0f, bool excludeFromTuner = false);
     /// Live playback gain applied on the audio thread (smoothly ramped to avoid zipper noise).
     void SetPlaybackGain(float gain);
     void StopPreview();
     void OnIdle();
     [[nodiscard]] bool IsPreviewActive() const;
+    [[nodiscard]] bool IsExcludedFromTuner() const noexcept;
 
     /// Retargets the region of the *currently playing* preview, so dragging a
     /// pair of trim markers retunes the loop without restarting the clip.
@@ -119,6 +122,7 @@ class DemoPreviewService
     std::shared_ptr<DemoAudioBuffer> mDemoAudioBuffer;
     std::atomic<size_t> mDemoAudioCursor{0};
     std::atomic<bool> mDemoAudioActive{false};
+    std::atomic<bool> mExcludeFromTuner{false};
 
     // Null unless the current preview is confined to a range. Read on the audio
     // thread via an atomic load of the shared_ptr, so a swap can never tear.

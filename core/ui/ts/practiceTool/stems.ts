@@ -91,8 +91,7 @@ function orderedStems(stems: readonly PracticeToolStemChannel[]): PracticeToolSt
 }
 
 function formatBpm(bpm: number): string {
-  const rounded = Math.round(bpm * 10) / 10;
-  return Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(1);
+  return String(Math.round(bpm));
 }
 
 export function applyPracticeToolStemsState(payload: Record<string, unknown>): void {

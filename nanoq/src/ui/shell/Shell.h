@@ -1296,9 +1296,6 @@ class Shell
     void SyncScaleGuidePlayback();
     [[nodiscard]] std::vector<int> ScaleGuideHeard() const;
     [[nodiscard]] bool ScaleGuidePlaying() const;
-    /// LISTEN takes what it hears for the guide's own sound for this long: a strum it reads must not count.
-    void ExpectScaleGuideSound(double seconds);
-    double mScaleGuideSoundingUntil = 0.0;
     nlohmann::json mScaleGuideView;
     std::string mScaleGuideViewKey;
     int mScaleGuideStep = 0;
@@ -1728,8 +1725,8 @@ class Shell
     bool mPlayStageShown = false;     // the full layout's page slot holds the chain and editor
     float mChainAreaHeight = 0.0f;    // the play stage's chain, as tall as its lines
     std::weak_ptr<el::port_base> mChainHScroll, mChainVScroll;
-    float mChainAreaLimit = 0.0f;     // how tall it may grow, once the bar under it is dragged
-    float mChainDragStart = -1.0f;    // the chain's room when that drag began
+    float mChainAreaLimit = 0.0f;  // how tall it may grow, once the bar under it is dragged
+    float mChainDragStart = -1.0f; // the chain's room when that drag began
     // Riff capture's settings, kept while the app runs (RiffDialogs.cpp).
     double mRiffTempo = 0.0; // 0 until the dialog first opens, then the metronome's tempo
     int mRiffCountIn = 1;

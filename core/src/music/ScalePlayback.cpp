@@ -11,8 +11,6 @@ namespace guitarfx::music
 namespace
 {
 constexpr double kPi = 3.14159265358979323846;
-constexpr double kSlowestBpm = 60.0;
-constexpr double kFastestBpm = 200.0;
 constexpr double kChordStrumSec = 0.016;
 constexpr double kChordRingSec = 4.5;
 constexpr double kLastNoteRingSec = 3.5;
@@ -310,24 +308,10 @@ void AddPluck(std::vector<double>& mix, const PlayedNote& note, double sampleRat
     }
 }
 
-/// How long one note of a run lasts: an eighth note at `bpm`. Past the fastest tempo a run is played
-/// at, the notes are twice as long, and below the slowest half as long, as often as it takes: so
-/// whatever the metronome is set to, the notes stay on its clicks.
+/// How long one note of a run lasts: one beat (quarter note) at the current app tempo `bpm`.
 double StepSeconds(double bpm)
 {
-    double step = 30.0 / std::clamp(bpm, 1.0, 1000.0);
-
-    while (step < 30.0 / kFastestBpm)
-    {
-        step *= 2.0;
-    }
-
-    while (step > 30.0 / kSlowestBpm)
-    {
-        step *= 0.5;
-    }
-
-    return step;
+    return 60.0 / std::clamp(bpm, 1.0, 1000.0);
 }
 
 /// The open strings' pitches, low string first.
@@ -355,7 +339,7 @@ struct RunStep
     bool slide = false;
 };
 
-/// A run's steps as eighth notes at `bpm`, the last one left ringing.
+/// A run's steps as one note per beat at `bpm`, the last one left ringing.
 std::vector<PlayedNote> TimedRun(const std::vector<int>& open, const nlohmann::json& notes,
                                  const std::vector<RunStep>& steps, double bpm)
 {

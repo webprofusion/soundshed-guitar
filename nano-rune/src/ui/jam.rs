@@ -4470,12 +4470,12 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     tr_args(
                         "common.bpmBpm",
                         &[
-                            ("bpm", &format!("{:.1}", sm.bpm)),
-                            ("effectiveBpm", &format!("{:.1}", sm.effective_bpm)),
+                            ("bpm", &format!("{:.0}", sm.bpm.round())),
+                            ("effectiveBpm", &format!("{:.0}", sm.effective_bpm.round())),
                         ],
                     )
                 } else {
-                    tr_args("common.bpm", &[("tempo", &format!("{:.1}", sm.bpm))])
+                    tr_args("common.bpm", &[("tempo", &format!("{:.0}", sm.bpm.round()))])
                 };
                 let src_tag = if sm.from_drums { tr("common.drumsStem") } else { "" };
                 format!("{bpm_part} · {}/{}{src_tag}", sm.time_sig_num, sm.time_sig_den)

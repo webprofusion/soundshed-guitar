@@ -1184,7 +1184,80 @@ void MultiPresetMixer::ObserveRawHardwareInput(float* const* inputs, int numSamp
     mOtherInput.Feed(inputs[0], inputs[1], numSamples, mWatchedMonoInputChannel);
 }
 
-void MultiPresetMixer::Process(float** inputs, float** outputs, int numSamples)
+bool MultiPresetMixer::FeedTuner(float** inputs, int numSamples)
+{
+    if (!mPrepared || mVoices.Instances().empty() || !mTuner || !mTuner->IsActive() || numSamples <= 0)
+    {
+        return false;
+    }
+
+    const int maxChunk = mMaxBlockSize > 0 ? mMaxBlockSize : numSamples;
+    const bool applyCalibration = std::abs(mUserInputCalibrationGainLinear - 1.0f) > 1.0e-4f;
+    int offset = 0;
+
+    while (offset < numSamples)
+    {
+        const int chunk = std::min(maxChunk, numSamples - offset);
+        const float* inL = (inputs && inputs[0]) ? inputs[0] + offset : nullptr;
+        const float* inR = (inputs && inputs[1]) ? inputs[1] + offset : nullptr;
+        const float* mono = nullptr;
+
+        if (mEffectiveInputMode == InputMode::Mono && (inL || inR))
+        {
+            const float* left = inL ? inL : inR;
+            const float* right = inR ? inR : inL;
+
+            if (mFoldChannel == kInputChannelSum)
+            {
+                for (int i = 0; i < chunk; ++i)
+                {
+                    mTempInL[static_cast<std::size_t>(i)] = 0.5f * (left[i] + right[i]);
+                }
+            }
+            else
+            {
+                std::copy_n(mFoldChannel == kInputChannelRight ? right : left, chunk, mTempInL.data());
+            }
+
+            if (applyCalibration)
+            {
+                for (int i = 0; i < chunk; ++i)
+                {
+                    mTempInL[static_cast<std::size_t>(i)] *= mUserInputCalibrationGainLinear;
+                }
+            }
+
+            mono = mTempInL.data();
+        }
+        else if (const float* source = inL ? inL : inR)
+        {
+            if (applyCalibration)
+            {
+                for (int i = 0; i < chunk; ++i)
+                {
+                    mTempInL[static_cast<std::size_t>(i)] = source[i] * mUserInputCalibrationGainLinear;
+                }
+
+                mono = mTempInL.data();
+            }
+            else
+            {
+                mono = source;
+            }
+        }
+
+        if (mono)
+        {
+            mTuner->Process(mono, chunk);
+        }
+
+        offset += chunk;
+    }
+
+    return true;
+}
+
+void MultiPresetMixer::Process(float** inputs, float** outputs, int numSamples, bool tunerAlreadyFed)
 {
     if (!outputs || numSamples <= 0)
     {
@@ -1209,7 +1282,7 @@ void MultiPresetMixer::Process(float** inputs, float** outputs, int numSamples)
                                  inputs && inputs[1] ? inputs[1] + offset : nullptr};
             float* chunkOut[2] = {outputs[0] ? outputs[0] + offset : nullptr,
                                   outputs[1] ? outputs[1] + offset : nullptr};
-            Process(chunkIn, chunkOut, chunk);
+            Process(chunkIn, chunkOut, chunk, tunerAlreadyFed);
             offset += chunk;
         }
 
@@ -1228,7 +1301,7 @@ void MultiPresetMixer::Process(float** inputs, float** outputs, int numSamples)
             constexpr float kSqrt2 = 1.41421356f;
             const float makeup = mMonoOutputUnity.load(std::memory_order_relaxed) ? kSqrt2 : 1.0f;
             float* foldOutputs[2] = {mFoldOutL.data(), mFoldOutR.data()};
-            ProcessStereoBlock(inputs, foldOutputs, numSamples, makeup);
+            ProcessStereoBlock(inputs, foldOutputs, numSamples, makeup, tunerAlreadyFed);
 
             for (int i = 0; i < numSamples; ++i)
             {
@@ -1246,10 +1319,11 @@ void MultiPresetMixer::Process(float** inputs, float** outputs, int numSamples)
         }
     }
 
-    ProcessStereoBlock(inputs, outputs, numSamples);
+    ProcessStereoBlock(inputs, outputs, numSamples, 1.0f, tunerAlreadyFed);
 }
 
-void MultiPresetMixer::ProcessStereoBlock(float** inputs, float** outputs, int numSamples, float outputGain)
+void MultiPresetMixer::ProcessStereoBlock(float** inputs, float** outputs, int numSamples, float outputGain,
+                                          bool tunerAlreadyFed)
 {
     const bool diagnosticsEnabled = mTelemetry.IsEnabled();
 
@@ -1361,8 +1435,11 @@ void MultiPresetMixer::ProcessStereoBlock(float** inputs, float** outputs, int n
     // Process tuner FIRST (before any processing, uses raw input for accurate pitch detection)
     if (mTuner->IsActive())
     {
-        // The folded input in Mono; input 1 otherwise.
-        mTuner->Process(processInL ? processInL : processInR, numSamples);
+        if (!tunerAlreadyFed)
+        {
+            // The folded input in Mono; input 1 otherwise.
+            mTuner->Process(processInL ? processInL : processInR, numSamples);
+        }
 
         // If the tuner (not only LISTEN) is on and not in live mode, mute the output. A loop
         // keeps time, silently.

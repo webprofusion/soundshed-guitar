@@ -14,6 +14,11 @@ namespace guitarfx
 {
 namespace
 {
+double RoundBpm(double bpm)
+{
+    return std::round(ClampValue(bpm, kMetronomeMinBpm, kMetronomeMaxBpm));
+}
+
 const char* BeatLevelName(BeatLevel level)
 {
     switch (level)
@@ -104,14 +109,14 @@ double MetronomeService::EffectiveTempoBpm() const
 {
     if (mHost.IsStandalone())
     {
-        return ClampValue(mBpm.load(std::memory_order_relaxed), kMetronomeMinBpm, kMetronomeMaxBpm);
+        return RoundBpm(mBpm.load(std::memory_order_relaxed));
     }
 
     const double hostTempo = mHost.GetHostTempo();
 
     if (hostTempo > 0.0)
     {
-        return ClampValue(hostTempo, kMetronomeMinBpm, kMetronomeMaxBpm);
+        return RoundBpm(hostTempo);
     }
 
     return kMetronomeDefaultBpm;
@@ -231,8 +236,8 @@ void MetronomeService::ApplySettingsFromAppSettings()
         return ClampValue(fallback, minVal, maxVal);
     };
 
-    const double bpm = readNumber(kMetronomeBpmSettingKey, kMetronomeLegacyBpmKey, kMetronomeDefaultBpm,
-                                  kMetronomeMinBpm, kMetronomeMaxBpm);
+    const double bpm = RoundBpm(readNumber(kMetronomeBpmSettingKey, kMetronomeLegacyBpmKey, kMetronomeDefaultBpm,
+                                           kMetronomeMinBpm, kMetronomeMaxBpm));
     mBpm.store(bpm, std::memory_order_release);
     mAppSettings[kMetronomeBpmSettingKey] = bpm;
 
@@ -362,7 +367,7 @@ MetronomeService::RequestOutcome MetronomeService::ApplyRequest(const nlohmann::
 
     if (payload.contains("bpm") && payload["bpm"].is_number())
     {
-        const double bpm = ClampValue(payload.value("bpm", kMetronomeDefaultBpm), kMetronomeMinBpm, kMetronomeMaxBpm);
+        const double bpm = RoundBpm(payload.value("bpm", kMetronomeDefaultBpm));
         mBpm.store(bpm, std::memory_order_release);
         mAppSettings[kMetronomeBpmSettingKey] = bpm;
         outcome.stateChanged = true;
@@ -518,7 +523,7 @@ bool MetronomeService::ApplySmartSyncTempo(double bpm, int timeSigNum, int timeS
         return false;
     }
 
-    const double clampedBpm = ClampValue(bpm, kMetronomeMinBpm, kMetronomeMaxBpm);
+    const double clampedBpm = RoundBpm(bpm);
     const int clampedNum = std::clamp(timeSigNum, 1, 16);
     const int clampedDen = (timeSigDen == 2 || timeSigDen == 4 || timeSigDen == 8 || timeSigDen == 16) ? timeSigDen : 4;
 
@@ -596,8 +601,7 @@ void MetronomeService::ActivateGuidance(const GuidanceConfig& config, bool enabl
     mGuidanceActive = true;
     mGuidanceForPreview = forPreview;
     mGuidancePreviewWasActive = false;
-    mGuidanceBpm =
-        ClampValue(config.tempoBpm > 0.0 ? config.tempoBpm : EffectiveTempoBpm(), kMetronomeMinBpm, kMetronomeMaxBpm);
+    mGuidanceBpm = RoundBpm(config.tempoBpm > 0.0 ? config.tempoBpm : EffectiveTempoBpm());
 
     // A take counts plain beats: the accents come from the capture's own
     // pattern, and subdivisions would only fight the player's timing.

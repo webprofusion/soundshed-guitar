@@ -50,7 +50,7 @@ function openRiffCaptureModal(): void {
   if (metronomeBpm && metronomeBpm > 0) {
     const tempoInput = document.getElementById("riff-capture-tempo") as HTMLInputElement | null;
     if (tempoInput) {
-      tempoInput.value = String(Math.round(metronomeBpm * 10) / 10);
+      tempoInput.value = String(Math.round(metronomeBpm));
     }
   }
   const accentInput = document.getElementById("riff-capture-accent") as HTMLInputElement | null;
@@ -738,7 +738,7 @@ function renderRiffCaptureStatus(): void {
 
   if (isArmed && !capture.active) {
     const countIn = capture.tempoBpm > 0
-      ? tr("riffs.bpmCountInActive", { tempoBpm: capture.tempoBpm.toFixed(1) })
+      ? tr("riffs.bpmCountInActive", { tempoBpm: String(Math.round(capture.tempoBpm)) })
       : "armed";
     status.textContent = tr("riffs.armedWaitingForSignal", { countIn });
     if (recordBtn) {
@@ -754,7 +754,7 @@ function renderRiffCaptureStatus(): void {
     const barText = capturedSec > 0 && capture.tempoBpm > 0
       ? tr("riffs.barS", { timeSigDen: computeBarsFromSamples(capture.capturedSamples, capture.sampleRate, capture.tempoBpm, capture.timeSigNum, capture.timeSigDen) })
       : tr("riffs.barS2", { bars: capture.bars });
-    status.textContent = tr("riffs.recordingBpm", { barText, tempoBpm: capture.tempoBpm.toFixed(1) });
+    status.textContent = tr("riffs.recordingBpm", { barText, tempoBpm: String(Math.round(capture.tempoBpm)) });
     if (recordBtn) {
       recordBtn.innerHTML = tr("riffs.stop", { stopSvg: getStopSvg() });
       recordBtn.classList.add("riff-record-btn", "recording");
@@ -866,9 +866,9 @@ function bindRiffLibraryActions(): void {
       }
       const tempoInput = document.getElementById("riff-capture-tempo") as HTMLInputElement | null;
       if (tempoInput) {
-        tempoInput.value = String(Math.round(bpm * 10) / 10);
+        tempoInput.value = String(Math.round(bpm));
       }
-      appendLog(`riff capture tempo synced from metronome → ${bpm.toFixed(1)} BPM`);
+      appendLog(`riff capture tempo synced from metronome → ${Math.round(bpm)} BPM`);
     });
   }
 

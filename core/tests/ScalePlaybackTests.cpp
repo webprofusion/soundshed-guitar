@@ -536,18 +536,17 @@ void TestNotesForEachView()
         ViewFor({{"mode", "scale"}, {"key", 9}, {"scale", "minpent"}, {"position", 1}}), 120.0);
     Expect(notes.size() >= 11, "a scale position goes up and comes back");
     Expect(notes.front().midi == notes.back().midi, "and ends where it began");
-    Expect(std::abs(notes[1].startSec - 0.25) < 1e-9, "as eighth notes at the tempo");
+    Expect(std::abs(notes[1].startSec - 0.5) < 1e-9, "one note per beat at the tempo");
 
-    // Whatever the metronome is set to, the notes stay on its clicks: twice as long past the
-    // fastest a run is played, half as long below the slowest.
+    // Playback follows the current app BPM directly across the full tempo range.
     const auto second = [](double bpm) {
         return music::ScaleGuidePlaybackNotes(
                    ViewFor({{"mode", "scale"}, {"key", 9}, {"scale", "minpent"}, {"position", 1}}), bpm)[1]
             .startSec;
     };
-    Expect(std::abs(second(240.0) - 0.25) < 1e-9, "quarter notes at 240");
-    Expect(std::abs(second(200.0) - 0.15) < 1e-9 && std::abs(second(60.0) - 0.5) < 1e-9, "eighths from 60 to 200");
-    Expect(std::abs(second(40.0) - 0.375) < 1e-9, "sixteenths at 40");
+    Expect(std::abs(second(240.0) - 0.25) < 1e-9, "one beat at 240 BPM");
+    Expect(std::abs(second(200.0) - 0.3) < 1e-9 && std::abs(second(60.0) - 1.0) < 1e-9, "one beat at 60 and 200 BPM");
+    Expect(std::abs(second(40.0) - 1.5) < 1e-9, "one beat at 40 BPM");
 
     for (std::size_t i = 1; i < notes.size() / 2 + 1; ++i)
     {
@@ -653,7 +652,7 @@ void TestProgressionTimingAndSlides()
     }
 
     const auto second = static_cast<std::size_t>(bars[1]["from"].get<int>());
-    Expect(std::abs(loose[second].startSec - 0.25 * static_cast<double>(second)) < 1e-9,
+    Expect(std::abs(loose[second].startSec - 0.5 * static_cast<double>(second)) < 1e-9,
            "without a bar length the chords follow straight on");
     Expect(barred[second].slide &&
                barred[second - 1].startSec + barred[second - 1].lengthSec >= barred[second].startSec,

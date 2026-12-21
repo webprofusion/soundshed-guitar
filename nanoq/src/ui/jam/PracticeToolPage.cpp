@@ -1850,17 +1850,7 @@ Ptr Shell::BuildPracticeTool(float width)
 
         auto fmtBpm = [](double bpm) {
             char buf[32];
-            const double rounded = std::round(bpm * 10.0) / 10.0;
-
-            if (std::abs(rounded - std::round(rounded)) < 0.05)
-            {
-                std::snprintf(buf, sizeof(buf), "%.0f", rounded);
-            }
-            else
-            {
-                std::snprintf(buf, sizeof(buf), "%.1f", rounded);
-            }
-
+            std::snprintf(buf, sizeof(buf), "%.0f", std::round(bpm));
             return std::string(buf);
         };
 

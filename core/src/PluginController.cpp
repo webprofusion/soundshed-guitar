@@ -57,12 +57,6 @@ using namespace guitarfx::controller_detail;
 
 namespace guitarfx
 {
-namespace
-{
-/// How long the Scale Guide's own sound rings through a preset after it ends (playback.ts TAIL_MS).
-constexpr double kScaleGuideSoundTail = 0.7;
-} // namespace
-
 // ════════════════════════════════════════════════════════════════════
 // Construction / Lifecycle
 // ════════════════════════════════════════════════════════════════════
@@ -136,13 +130,10 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
         {[this] { return mHost.GetSampleRate(); }, [this] { return GetEffectiveTempoBpm(); },
          [this] { return mMetronome->BarSeconds(); },
          [this](std::vector<float> samples, double sampleRate, bool announce, bool onBar, float gain) {
-             // What LISTEN hears until the guide's sound has died away is not the player's.
-             const double seconds = sampleRate > 0.0 ? static_cast<double>(samples.size()) / sampleRate : 0.0;
-             const double wait =
-                 mDemoPreview->StartPreviewFromSamples(std::move(samples), sampleRate, "scale-guide", "Scale Guide",
-                                                       announce, onBar ? &mMetronome->Clock() : nullptr, gain);
-             mTuner->HoldListen(wait + seconds + kScaleGuideSoundTail);
-             return wait;
+             // Exclude synthetic Scale Guide playback from the tuner / LISTEN so LISTEN only hears
+             // the user's own guitar input.
+             return mDemoPreview->StartPreviewFromSamples(std::move(samples), sampleRate, "scale-guide", "Scale Guide",
+                                                          announce, onBar ? &mMetronome->Clock() : nullptr, gain, true);
          },
          [this](float gain) {
              if (mDemoPreview)
@@ -150,10 +141,7 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
                  mDemoPreview->SetPlaybackGain(gain);
              }
          },
-         [this] {
-             HandleStopDemoRequest();
-             mTuner->HoldListen(kScaleGuideSoundTail);
-         }});
+         [this] { HandleStopDemoRequest(); }});
     mGateLearn = std::make_unique<GateLearnService>(sendToUI, mPresetMixer, mDSPMutex, [this]() {
         return mActivePresetId.empty() ? std::string("p1") : mActivePresetId;
     });
@@ -739,6 +727,15 @@ void PluginController::ProcessAudioLocked(float** inputs, float** outputs, int n
         }
     }
 
+    // Feed the tuner / Scale Guide LISTEN from raw guitar input ahead of synthetic Scale Guide
+    // playback so LISTEN only hears the user's own instrument.
+    bool tunerAlreadyFed = false;
+
+    if (mDemoPreview && mDemoPreview->IsPreviewActive() && mDemoPreview->IsExcludedFromTuner())
+    {
+        tunerAlreadyFed = mPresetMixer.FeedTuner(inputs, numSamples);
+    }
+
     // Mix in demo audio preview if active
     if (mDemoPreview)
     {
@@ -766,7 +763,7 @@ void PluginController::ProcessAudioLocked(float** inputs, float** outputs, int n
     mPresetMixer.SetTempo(GetEffectiveTempoBpm());
 
     // Main DSP processing
-    mPresetMixer.Process(inputs, outputs, numSamples);
+    mPresetMixer.Process(inputs, outputs, numSamples, tunerAlreadyFed);
     mLooper->AfterMixer(); // a looper count-in or Bars wrap restarts this block's click
 
     // When the looper isn't owning the click, let the Practice Tool's Smart Metronome

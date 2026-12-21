@@ -34,7 +34,7 @@ import { tr } from "./i18n.js";
 const BPM_MIN = 30;
 const BPM_MAX = 300;
 const BPM_STEP = 1;
-const BPM_FINE_STEP = 0.1;
+const BPM_SHIFT_STEP = 10;
 const TAP_RESET_MS = 2500;
 const TAP_HISTORY_MAX = 8;
 const DEFAULT_SUBDIVISION_ID = "1/4";
@@ -76,8 +76,8 @@ let beatGrid: MetronomeBeatGrid | null = null;
 let lastBeatGridKey = "";
 
 function clampBpm(value: number): number {
-  if (!isFinite(value)) return uiState.metronome?.bpm ?? DEFAULT_METRONOME.bpm;
-  return Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(value * 10) / 10));
+  if (!isFinite(value)) return Math.round(uiState.metronome?.bpm ?? DEFAULT_METRONOME.bpm);
+  return Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(value)));
 }
 
 function state(): MetronomeState {
@@ -237,9 +237,9 @@ function syncMetronomeControls(): void {
     if (!input) continue;
     input.min = String(BPM_MIN);
     input.max = String(BPM_MAX);
-    input.step = String(input === footerBpmSlider ? BPM_STEP : BPM_FINE_STEP);
+    input.step = String(BPM_STEP);
     if (document.activeElement !== input) {
-      input.value = bpm.toFixed(1);
+      input.value = String(bpm);
     }
     input.disabled = !editable;
   }
@@ -275,7 +275,7 @@ function syncMetronomeControls(): void {
   }
 
   if (footerBpmValue) {
-    footerBpmValue.textContent = bpm.toFixed(1);
+    footerBpmValue.textContent = String(bpm);
   }
 
   if (footerBpmButton) {
@@ -565,15 +565,15 @@ function initializeBeatGrid(): void {
 function initializeBpmControls(): void {
   const { bpmInput, bpmUpButton, bpmDownButton, tapButton } = getMetronomeElements();
 
-  const nudge = (direction: number, fine: boolean) => {
-    updateBpm((uiState.metronome?.bpm ?? DEFAULT_METRONOME.bpm) + direction * (fine ? BPM_FINE_STEP : BPM_STEP));
+  const nudge = (direction: number, coarse: boolean) => {
+    updateBpm((uiState.metronome?.bpm ?? DEFAULT_METRONOME.bpm) + direction * (coarse ? BPM_SHIFT_STEP : BPM_STEP));
   };
 
   if (bpmInput) {
     bpmInput.addEventListener("change", () => updateBpm(parseFloat(bpmInput.value)));
 
     // Wheel over the readout replaces the coarse slider the panel used to
-    // carry; Shift drops it to tenths, which is where tapped tempos land.
+    // carry; Shift jumps in steps of 10 BPM.
     bpmInput.addEventListener("wheel", (event) => {
       if (!isEditable() || !isWheelAdjustEnabled()) return;
       event.preventDefault();
