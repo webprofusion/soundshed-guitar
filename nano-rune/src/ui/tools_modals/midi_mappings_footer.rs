@@ -1,5 +1,6 @@
 use super::midi::*;
 use super::*;
+use crate::app_config;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_midi_mappings_footer(
@@ -105,7 +106,7 @@ pub(super) fn build_midi_mappings_footer(
                         |s, idx| {
                             s.proto.set_app_setting(
                                 &mut s.client,
-                                "midi.setlistOut.channel",
+                                app_config::MIDI_SETLIST_OUT_CHANNEL,
                                 json!((idx as i64 + 1).clamp(1, 16)),
                             );
                         },
@@ -153,8 +154,11 @@ pub(super) fn build_midi_mappings_footer(
                         bank_items,
                         move |s, idx| {
                             if let Some((val, _)) = bank_opts.get(idx) {
-                                s.proto
-                                    .set_app_setting(&mut s.client, "midi.setlistOut.bankSelect", json!(*val));
+                                s.proto.set_app_setting(
+                                    &mut s.client,
+                                    app_config::MIDI_SETLIST_OUT_BANK_SELECT,
+                                    json!(*val),
+                                );
                             }
                         },
                     )
@@ -259,8 +263,11 @@ pub(super) fn build_midi_mappings_footer(
             tr("midi.showThePresetNameOn"),
             tr("midi.sentAsSysexWheneverThe"),
             Box::new(move |s| {
-                s.proto
-                    .set_app_setting(&mut s.client, "midi.controllerDisplay.presetName", json!(!sysex_disp));
+                s.proto.set_app_setting(
+                    &mut s.client,
+                    app_config::MIDI_CONTROLLER_DISPLAY_PRESET_NAME,
+                    json!(!sysex_disp),
+                );
             }),
         ))
         .child(checkbox_row(
@@ -270,7 +277,7 @@ pub(super) fn build_midi_mappings_footer(
             tr("app.aSetlistSendsItsBank"),
             Box::new(move |s| {
                 s.proto
-                    .set_app_setting(&mut s.client, "midi.setlistOut.enabled", json!(!send_pc));
+                    .set_app_setting(&mut s.client, app_config::MIDI_SETLIST_OUT_ENABLED, json!(!send_pc));
             }),
         ))
         .child(pc_fields);

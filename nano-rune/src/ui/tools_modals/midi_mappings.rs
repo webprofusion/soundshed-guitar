@@ -1,12 +1,24 @@
 use super::midi::*;
 use super::*;
+use crate::app_config;
 
 pub(super) fn build_midi_mappings_tab(s: &AppState, theme: &Theme, auto: &crate::model_ext::AutomationState) -> El {
-    let sysex_disp = s.client.ext.setting_bool("midi.controllerDisplay.presetName", true);
-    let send_pc = s.client.ext.setting_bool("midi.setlistOut.enabled", false);
-    let pc_ch = (s.client.ext.setting_f64("midi.setlistOut.channel", 1.0).round() as i64).clamp(1, 16);
+    let sysex_disp = s
+        .client
+        .ext
+        .setting_bool(app_config::MIDI_CONTROLLER_DISPLAY_PRESET_NAME, true);
+    let send_pc = s.client.ext.setting_bool(app_config::MIDI_SETLIST_OUT_ENABLED, false);
+    let pc_ch = (s
+        .client
+        .ext
+        .setting_f64(app_config::MIDI_SETLIST_OUT_CHANNEL, 1.0)
+        .round() as i64)
+        .clamp(1, 16);
     // 4-way string enum matching WebView/C++ ("msbLsb" | "msb" | "lsb" | "none")
-    let bank_sel_mode = s.client.ext.setting_str("midi.setlistOut.bankSelect", "msbLsb");
+    let bank_sel_mode = s
+        .client
+        .ext
+        .setting_str(app_config::MIDI_SETLIST_OUT_BANK_SELECT, "msbLsb");
 
     let mut list = col().w_full().gap(4.0);
 

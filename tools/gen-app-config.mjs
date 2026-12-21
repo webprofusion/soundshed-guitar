@@ -308,7 +308,7 @@ function checkTypedIn() {
   const problems = [];
   const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'core/ui/ts', 'core/src', 'juce/source', 'nanoq/src', 'nano-rune/src'], { cwd: ROOT, encoding: 'utf8' })
     .split('\n')
-    .filter((file) => /\.(ts|cpp|h|mm|rs)$/.test(file) && !/generated|\.d\.ts$/.test(file) && !GENERATED.includes(file) && fs.existsSync(path.join(ROOT, file)));
+    .filter((file) => /\.(ts|cpp|h|mm|rs)$/.test(file) && !/generated|\.d\.ts$/.test(file) && !/(?:^|\/)tests\.rs$/.test(file) && !GENERATED.includes(file) && fs.existsSync(path.join(ROOT, file)));
   for (const file of files) {
     let text = fs.readFileSync(path.join(ROOT, file), 'utf8');
     if (file.endsWith('.rs')) text = text.split(/^#\[cfg\(test\)\]/m)[0];
