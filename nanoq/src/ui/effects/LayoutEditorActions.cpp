@@ -772,7 +772,7 @@ Ptr Shell::BuildLayoutEditorToolbar()
 
     if (narrowToolbar)
     {
-        auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-menu", IconButton::Look::Tool);
+        auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-more", IconButton::Look::Tool);
         more->Size(30, 30).IconSize(16);
         more->AccessName(Tr("common.options"));
         more->Tooltip(Tr("common.options"));

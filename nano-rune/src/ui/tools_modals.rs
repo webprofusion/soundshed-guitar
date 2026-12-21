@@ -1582,8 +1582,9 @@ fn find_or_create_slot_for_target(
     let custom_count = s.client.ext.automation.slots.iter().filter(|sl| !sl.is_default).count();
 
     if custom_count >= MAX_AUTOMATION_SLOTS {
-        s.client.set_toast(format!(
-            "Maximum of {MAX_AUTOMATION_SLOTS} custom automation slots reached."
+        s.client.set_toast(tr_args(
+            "midi.allCustomSlotsInUse",
+            &[("maxCustomSlots", &MAX_AUTOMATION_SLOTS)],
         ));
         return None;
     }
@@ -2301,13 +2302,16 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(
-                    text(format!("{custom_count} of {MAX_AUTOMATION_SLOTS}"))
-                        .font(theme.ui_font(10.0, 600.0))
-                        .color(if slots_full {
-                            theme.warning()
-                        } else {
-                            theme.modal_text_muted()
-                        }),
+                    text(tr_args(
+                        "midi.customSlots",
+                        &[("count", &custom_count), ("maxCustomSlots", &MAX_AUTOMATION_SLOTS)],
+                    ))
+                    .font(theme.ui_font(10.0, 600.0))
+                    .color(if slots_full {
+                        theme.warning()
+                    } else {
+                        theme.modal_text_muted()
+                    }),
                 )
                 .child(skinned_button(
                     "midi/add-slot",

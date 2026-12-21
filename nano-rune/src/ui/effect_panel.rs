@@ -669,10 +669,12 @@ fn build_effect_header(
 
     // Center flexing live peak meter rail (WebView `.default-effect-shell-rail`)
     let node_reading = s.levels().nodes.get(&node.id).copied().unwrap_or_default();
-    let rail_tip = format!(
-        "Node peak: {:.1} dBFS · Headroom: {:.1} dB",
-        node_reading.peak_db,
-        (-node_reading.peak_db).max(0.0)
+    let rail_tip = tr_args(
+        "effects.nodePeakDbfsHeadroomDb",
+        &[
+            ("peakDbfs", &format!("{:.1}", node_reading.peak_db)),
+            ("headroomDb", &format!("{:.1}", (-node_reading.peak_db).max(0.0))),
+        ],
     );
     let rail = {
         let (clip, hot, ok) = (theme.error(), theme.warning(), theme.success());

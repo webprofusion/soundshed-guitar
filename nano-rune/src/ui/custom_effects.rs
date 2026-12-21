@@ -808,20 +808,18 @@ pub fn build_ir_cab_post_params(s: &AppState, node: &GraphNode, theme: &Theme) -
         } else {
             theme.warning()
         };
+        let offset_ms_txt = format!("{offset_ms:+.2} ms");
         let dist_text = if offset_ms.abs() < 0.005 {
-            format!("{offset_ms:.2} ms · {}", tr("effects.bWhereItWasCaptured"))
+            let zero_ms = format!("{offset_ms:.2} ms");
+            format!("{zero_ms} · {}", tr("effects.bWhereItWasCaptured"))
         } else if dist_cm < 0.0 {
-            format!(
-                "{offset_ms:+.2} ms · B {:.1} cm {}",
-                dist_cm.abs(),
-                tr("effects.closer")
-            )
+            let cm = format!("{:.1}", dist_cm.abs());
+            let rel = tr_args("effects.bCm", &[("value", &cm), ("value2", &tr("effects.closer"))]);
+            format!("{offset_ms_txt} · {rel}")
         } else {
-            format!(
-                "{offset_ms:+.2} ms · B {:.1} cm {}",
-                dist_cm.abs(),
-                tr("effects.furtherAway")
-            )
+            let cm = format!("{:.1}", dist_cm.abs());
+            let rel = tr_args("effects.bCm", &[("value", &cm), ("value2", &tr("effects.furtherAway"))]);
+            format!("{offset_ms_txt} · {rel}")
         };
         let is_lined_up = (offset_ms - aligned_ms).abs() <= 0.03 && (inv_b == target_inv_b);
         let lines_up_hint = tr_args(
@@ -895,7 +893,7 @@ pub fn build_ir_cab_post_params(s: &AppState, node: &GraphNode, theme: &Theme) -
                     .center_y()
                     .gap(8.0)
                     .child(
-                        text(tr_upper("common.alignment"))
+                        text(tr_upper("effects.alignment"))
                             .font(theme.ui_font(9.5, 700.0).tracking(0.8))
                             .color(theme.text_secondary()),
                     )

@@ -220,7 +220,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                     crate::ui::tones::open_publish_modal(s);
                 },
             )
-            .help(tr("sharing.publishPresetToCommunity")),
+            .help(tr("presets.publishPresetToToneSharing")),
         );
     }
 
@@ -3180,26 +3180,44 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .color(theme.modal_text_muted()),
                 )
                 .child(
-                    text(format!(
-                        "Raw Input Peak (10s): {}",
-                        if live_peak <= -80.0 {
-                            "—".to_string()
-                        } else {
-                            format!("{live_peak:.1} dBFS")
-                        }
-                    ))
-                    .font(theme.ui_font(11.0, 500.0))
-                    .color(theme.modal_text()),
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(
+                            text(tr("presets.rawInputPeak10s"))
+                                .font(theme.ui_font(11.0, 500.0))
+                                .color(theme.modal_text()),
+                        )
+                        .child(spacer())
+                        .child(
+                            text(if live_peak <= -80.0 {
+                                "—".to_string()
+                            } else {
+                                format!("{live_peak:.1} dBFS")
+                            })
+                            .font(theme.ui_font(11.0, 600.0))
+                            .color(theme.modal_text()),
+                        ),
                 )
                 .child(
-                    text(format!(
-                        "Designed Input Peak: {}",
-                        s.save_preset_designed_peak
-                            .map(|p| format!("{p:.1} dBFS"))
-                            .unwrap_or_else(|| "—".to_string())
-                    ))
-                    .font(theme.ui_font(10.5, 500.0))
-                    .color(theme.modal_text_secondary()),
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(
+                            text(tr("presets.designedPeak"))
+                                .font(theme.ui_font(10.5, 500.0))
+                                .color(theme.modal_text_secondary()),
+                        )
+                        .child(spacer())
+                        .child(
+                            text(
+                                s.save_preset_designed_peak
+                                    .map(|p| format!("{p:.1} dBFS"))
+                                    .unwrap_or_else(|| "—".to_string()),
+                            )
+                            .font(theme.ui_font(10.5, 600.0))
+                            .color(theme.modal_text_secondary()),
+                        ),
                 ),
         )
         .child(skinned_button(
@@ -4500,8 +4518,10 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     .font(theme.ui_font(10.5, 600.0))
                     .color(theme.modal_text_secondary()),
                 ),
-        )
-        .child(
+        );
+
+    if pickup_enabled {
+        card = card.child(
             row()
                 .w_full()
                 .gap(6.0)
@@ -4544,6 +4564,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     },
                 )),
         );
+    }
 
     if show_pickup_tab && !pickup_enabled {
         card = card.child(
@@ -4558,12 +4579,6 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     text(tr("pickup.pickupMatchIsNotAvailable"))
                         .font(theme.ui_font(11.0, 500.0))
                         .color(theme.modal_text_secondary())
-                        .wrap(),
-                )
-                .child(
-                    text(tr("data.features.pickupMatch.description"))
-                        .font(theme.ui_font(10.0, 400.0))
-                        .color(theme.modal_text_muted())
                         .wrap(),
                 )
                 .child(skinned_button(
@@ -5220,7 +5235,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ],
         )
     } else {
-        "Waiting for signal — strum loudly to capture your raw peak level.".to_string()
+        tr("audio.playYourLoudestPickingOr").to_string()
     };
     let card = col()
         .key("il-mod/card")
@@ -5275,17 +5290,17 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(train_tile(
                     tr_upper("common.livePeak"),
                     live_str,
-                    "Current raw hardware input",
+                    tr("audio.rawInputBeforeAnyTrim"),
                 ))
                 .child(train_tile(
                     tr_upper("common.capturedPeak"),
                     cap_str,
-                    "Highest clean peak held",
+                    tr("audio.peakHoldSavedIntoThis"),
                 ))
                 .child(train_tile(
                     tr_upper("common.recommendedTrim"),
                     trim_str,
-                    "Global trim toward target",
+                    tr("audio.appliedGloballyBeforeTheChain"),
                 )),
         )
         .child(

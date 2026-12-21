@@ -1,0 +1,73 @@
+name: Rust checks
+
+# Runs nano-rune's unit tests (including shared logic-cases.json and headless Rune runtime
+# regression tests) and verifies the shipping embedded library builds without standalone features.
+
+on:
+  push:
+    paths:
+      - "nano-rune/**"
+      - "core/ui/data/**"
+      - "core/src/uiclient/ThemeTokens.generated.h"
+      - "core/src/uiclient/ThemeControls.generated.h"
+      - ".github/workflows/rust-checks.yml"
+  pull_request:
+    paths:
+      - "nano-rune/**"
+      - "core/ui/data/**"
+      - "core/src/uiclient/ThemeTokens.generated.h"
+      - "core/src/uiclient/ThemeControls.generated.h"
+      - ".github/workflows/rust-checks.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: rust-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-check:
+    name: cargo test & embedded lib check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux graphics/windowing libraries for Rune
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libx11-dev \
+            libxext-dev \
+            libxrandr-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libasound2-dev \
+            libfontconfig1-dev \
+            libgl1-mesa-dev \
+            libegl-dev
+
+      - name: Update Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Cache Rust dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ hashFiles('nano-rune/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Run unit tests
+        working-directory: nano-rune
+        run: cargo test --lib --locked
+
+      - name: Check shipping embedded library (no default features)
+        working-directory: nano-rune
+        run: cargo check --lib --no-default-features --locked

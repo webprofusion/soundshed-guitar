@@ -60,7 +60,6 @@ export type SharedIconName =
   | "ui-fretboard"
   | "ui-gauge"
   | "ui-gear"
-  | "ui-globe"
   | "ui-grid"
   | "ui-group"
   | "ui-heart"

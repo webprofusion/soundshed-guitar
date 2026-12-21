@@ -3277,13 +3277,17 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
         .fill(theme.card())
         .border(1.0, theme.border())
         .child(
-            text(format!("{} Tones → Library.", tr("library.modelsIrsTheirTagsAnd")))
-                .font(theme.ui_font(11.0, 500.0))
-                .color(theme.text_secondary())
-                .w(0.0)
-                .grow(1.0)
-                .min_w(0.0)
-                .wrap(),
+            text(format!(
+                "{} {}.",
+                tr("library.modelsIrsTheirTagsAnd"),
+                tr("library.tonesLibrary")
+            ))
+            .font(theme.ui_font(11.0, 500.0))
+            .color(theme.text_secondary())
+            .w(0.0)
+            .grow(1.0)
+            .min_w(0.0)
+            .wrap(),
         )
         .child(skinned_button(
             "set/col-lib",

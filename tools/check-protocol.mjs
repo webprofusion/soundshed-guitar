@@ -76,10 +76,17 @@ function engineRoutes() {
   const routes = collect(dispatch, [/\btype == "([^"]+)"/g]);
   // Services that answer their own messages.
   for (const [type, where] of collect(walk(path.join(ROOT, 'core/src'), /\.cpp$/), [/\bregistry\.Register\(\s*"([^"]+)"/g])) routes.set(type, where);
-  // Read before the dispatcher sees them: the controller's bootstrap-error intercept and
-  // the JUCE host's link opener.
-  const intercepts = collect([path.join(ROOT, 'core/src/PluginController.cpp'), path.join(ROOT, 'juce/source/PluginProcessorAdapter.cpp')],
-    [/value\("type", std::string\{\}\) == "([^"]+)"/g, /getProperty\s*\(typeId\)\.toString\(\) == "([^"]+)"/g]);
+  // Read before the dispatcher sees them: the controller's bootstrap-error intercept,
+  // the JUCE host's link opener, and Rune's host-only Win32 overlay messages.
+  const intercepts = collect([
+    path.join(ROOT, 'core/src/PluginController.cpp'),
+    path.join(ROOT, 'juce/source/PluginProcessorAdapter.cpp'),
+    path.join(ROOT, 'juce/source/RuneUiEditor.cpp'),
+  ], [
+    /value\("type", std::string\{\}\) == "([^"]+)"/g,
+    /value\("type", ""\) == "([^"]+)"/g,
+    /getProperty\s*\(typeId\)\.toString\(\) == "([^"]+)"/g,
+  ]);
   for (const [type, where] of intercepts) routes.set(type, where);
   return routes;
 }

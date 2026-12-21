@@ -4572,7 +4572,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             &s.assets,
                             ButtonLook::Tool,
                             None,
-                            Some("−1 Beat"),
+                            Some(tr("jam.1Beat")),
                             None,
                             22.0,
                             9.5,
@@ -4588,7 +4588,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             &s.assets,
                             ButtonLook::Tool,
                             None,
-                            Some("+1 Beat"),
+                            Some(tr("common.1Beat")),
                             None,
                             22.0,
                             9.5,
@@ -5001,7 +5001,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             move |s| {
                                 s.ask_confirm(
                                     tr("common.delete"),
-                                    format!("Remove link \"{t_rm}\"?"),
+                                    tr_args("practice.removeTheLinkFromThis", &[("link", &t_rm)]),
                                     tr("common.delete"),
                                     ConfirmAction::DeletePracticeLink(lid_rm.clone()),
                                 );

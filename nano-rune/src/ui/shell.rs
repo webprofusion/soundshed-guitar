@@ -631,7 +631,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             ButtonLook::Primary,
             Some("ui-download"),
-            Some(&format!("Update {ver}")),
+            Some(&tr_args("app.update", &[("version", &ver)])),
             None,
             24.0,
             10.5,
