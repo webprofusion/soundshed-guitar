@@ -21,7 +21,14 @@ use std::ffi::{CStr, c_char, c_void};
 use std::num::NonZeroIsize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+
+/// Serializes process-wide shared GPU initialization between background `rune_ui_prewarm` and
+/// main-thread `rune_ui_create` (`attach_layer_host`) so they cannot race on Rune's shared GPU
+/// singleton or DX12/Metal/Vulkan device bring-up.
+static GPU_INIT_LOCK: Mutex<()> = Mutex::new(());
+static GPU_INITIALIZED: AtomicBool = AtomicBool::new(false);
 
 pub struct RuneUiInstance {
     host: LayerHost<AppState>,
@@ -45,6 +52,13 @@ pub extern "C" fn rune_ui_abi_version() -> u32 {
 pub extern "C" fn rune_ui_prewarm() {
     static PREWARM_ONCE: std::sync::Once = std::sync::Once::new();
     PREWARM_ONCE.call_once(|| {
+        let _guard = GPU_INIT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        // If `rune_ui_create` already initialized the shared GPU, prewarm is a fast no-op.
+        if GPU_INITIALIZED.load(Ordering::Acquire) {
+            return;
+        }
+
         let _ = catch_unwind(AssertUnwindSafe(|| {
             #[cfg(windows)]
             {
@@ -55,6 +69,7 @@ pub extern "C" fn rune_ui_prewarm() {
                 rune::prewarm_gpu();
             }
         }));
+        GPU_INITIALIZED.store(true, Ordering::Release);
     });
 }
 
@@ -208,6 +223,9 @@ unsafe fn attach_layer_host(
     scale: f32,
     wake: Waker,
 ) -> Option<LayerHost<AppState>> {
+    // Wait for any in-flight `rune_ui_prewarm` to finish initializing the shared GPU before
+    // attaching a live host surface, and mark the GPU initialized so a late prewarm skips work.
+    let _gpu_guard = GPU_INIT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     #[cfg(windows)]
     let made = {
         let mut handle = Win32WindowHandle::new(NonZeroIsize::new(window as isize)?);
@@ -244,8 +262,15 @@ unsafe fn attach_layer_host(
     #[cfg(target_os = "macos")]
     let made = unsafe { LayerHost::from_core_animation_layer_app(window, app, size, scale, true, wake) };
 
-    made.map_err(|e| eprintln!("[nano-rune-embed] LayerHost creation failed: {e}"))
-        .ok()
+    let host = made
+        .map_err(|e| eprintln!("[nano-rune-embed] LayerHost creation failed: {e}"))
+        .ok();
+
+    if host.is_some() {
+        GPU_INITIALIZED.store(true, Ordering::Release);
+    }
+
+    host
 }
 
 /// `window` and `display`: an `HWND` and the module's `HINSTANCE` on Windows, a `CAMetalLayer *` and

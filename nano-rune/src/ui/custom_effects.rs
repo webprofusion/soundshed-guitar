@@ -721,33 +721,68 @@ pub fn build_ir_cab_post_params(s: &AppState, node: &GraphNode, theme: &Theme) -
         let mut sh = Shape::new().view_box(w, h);
         sh = sh.line([0.0, mid], [w, mid], 1.0, LineCap::Butt, theme.plot_grid());
 
-        // Compute true ms-per-pixel based on waveform window length & sample rate
+        // Zoom window anchored on both IR onsets, matching WebView `irAlignmentPanel.ts::waveViewFor`.
         let sr = if ia.sample_rate > 1000.0 {
             ia.sample_rate
         } else {
             48000.0
         };
-        let window_ms = if ia.waveform_a.len() >= 2 {
-            ((ia.waveform_a.len() as f64) / sr * 1000.0).clamp(4.0, 40.0)
-        } else {
-            16.0
-        };
-        let px_per_ms = w / (window_ms as f32);
+        let start_b = ia.onset_b_ms + offset_ms;
+        let start_ms = ia.onset_a_ms.min(start_b) - 0.5;
+        let span_ms = ((start_b - ia.onset_a_ms).abs() + 3.5).max(4.0);
+        let px_per_ms = w / (span_ms as f32);
 
-        let draw_wave = |mut shape: Shape, samples: &[f32], col: Color, shift_px: f32, invert: bool| -> Shape {
+        // 1 ms vertical gridlines across the zoomed window
+        let mut grid_ms = start_ms.ceil();
+
+        while grid_ms <= start_ms + span_ms {
+            let gx = (((grid_ms - start_ms) / span_ms) as f32) * w;
+            sh = sh.line([gx, 0.0], [gx, h], 1.0, LineCap::Butt, theme.plot_grid());
+            grid_ms += 1.0;
+        }
+
+        // Distinct WebView IR A (blue) and IR B (orange) trace colors (`irAlignmentPanel.ts`)
+        let col_ir_a = crate::theme::argb(0xF248A8E0);
+        let col_ir_b = crate::theme::argb(0xF2F0A040);
+
+        // Peak-normalized per-pixel linear interpolation across the zoomed onset window
+        let draw_wave = |mut shape: Shape, samples: &[f32], col: Color, shift_ms: f64, invert: bool| -> Shape {
             if samples.len() >= 2 {
-                let mut p = Path::new();
-                let n = samples.len();
+                let peak = samples.iter().fold(0.0_f32, |acc, &v| acc.max(v.abs()));
+
+                if peak <= 1e-9 {
+                    return shape;
+                }
+
                 let sign = if invert { -1.0_f32 } else { 1.0_f32 };
+                let scale = sign * (h * 0.44) / peak;
+                let ms_per_sample = 1000.0 / sr;
+                let steps = (w.round() as usize).clamp(120, 960);
+                let mut p = Path::new();
+                let mut pen_down = false;
 
-                for (i, &v) in samples.iter().enumerate() {
-                    let x = ((i as f32 / (n - 1) as f32) * w + shift_px).clamp(0.0, w);
-                    let y = mid - (v * sign).clamp(-1.0, 1.0) * (h * 0.44);
+                for px in 0..=steps {
+                    let frac = px as f64 / steps as f64;
+                    let ms = start_ms + frac * span_ms - shift_ms;
+                    let pos = ms / ms_per_sample;
+                    let idx = pos.floor() as isize;
 
-                    if i == 0 {
-                        p = p.move_to([x, y]);
-                    } else {
+                    if idx < 0 || (idx as usize) + 1 >= samples.len() {
+                        pen_down = false;
+                        continue;
+                    }
+
+                    let i = idx as usize;
+                    let t = (pos - idx as f64) as f32;
+                    let v = samples[i] + t * (samples[i + 1] - samples[i]);
+                    let x = (frac as f32) * w;
+                    let y = mid - v * scale;
+
+                    if pen_down {
                         p = p.line_to([x, y]);
+                    } else {
+                        p = p.move_to([x, y]);
+                        pen_down = true;
                     }
                 }
 
@@ -756,14 +791,8 @@ pub fn build_ir_cab_post_params(s: &AppState, node: &GraphNode, theme: &Theme) -
 
             shape
         };
-        sh = draw_wave(sh, &ia.waveform_a, theme.info_col(), 0.0, inv_a);
-        sh = draw_wave(
-            sh,
-            &ia.waveform_b,
-            theme.accent(),
-            (offset_ms as f32) * px_per_ms,
-            inv_b,
-        );
+        sh = draw_wave(sh, &ia.waveform_a, col_ir_a, 0.0, inv_a);
+        sh = draw_wave(sh, &ia.waveform_b, col_ir_b, offset_ms, inv_b);
 
         let nid_auto = node.id.clone();
         let nid_zero = node.id.clone();
@@ -880,23 +909,37 @@ pub fn build_ir_cab_post_params(s: &AppState, node: &GraphNode, theme: &Theme) -
             })
             .child(canvas(sh).w_full().h(h));
 
+        let legend_item = |swatch: Color, label: &str| {
+            row()
+                .center_y()
+                .gap(4.0)
+                .child(el().w(10.0).h(2.5).radius(1.5).fill(swatch))
+                .child(
+                    text(label)
+                        .font(theme.ui_font(9.5, 600.0))
+                        .color(theme.text_secondary()),
+                )
+        };
+
         let mut align_card = col()
             .w_full()
             .padding(12.0)
             .gap(8.0)
-            .radius(10.0)
+            .radius(theme.corner(10.0))
             .fill(theme.surface())
             .border(1.0, theme.border())
             .child(
                 row()
                     .w_full()
                     .center_y()
-                    .gap(8.0)
+                    .gap(10.0)
                     .child(
                         text(tr_upper("effects.alignment"))
                             .font(theme.ui_font(9.5, 700.0).tracking(0.8))
                             .color(theme.text_secondary()),
                     )
+                    .child(legend_item(col_ir_a, tr("common.irA")))
+                    .child(legend_item(col_ir_b, tr("common.irB")))
                     .child(spacer())
                     .child(if !failed && !ia.waveform_a.is_empty() {
                         text(lines_up_hint)
@@ -918,41 +961,80 @@ pub fn build_ir_cab_post_params(s: &AppState, node: &GraphNode, theme: &Theme) -
 
         align_card = align_card.child(wave_stage);
 
-        // Cross-Correlation Match Strip (`ia.match_by_offset`) — signed correlation across -10..+10 ms, interactive scrub
+        // Cross-Correlation Match Strip (`ia.match_by_offset`) — signed correlation across -10..+10 ms,
+        // filled envelope + 2 ms centerline ticks + aligned-peak & current-offset markers (`irAlignmentPanel.ts`).
         if ia.match_by_offset.len() >= 4 {
-            let mh = 28.0_f32;
+            let mh = 34.0_f32;
             let mid_y = mh * 0.5;
             let mut msh = Shape::new().view_box(w, mh);
             msh = msh.line([0.0, mid_y], [w, mid_y], 1.0, LineCap::Butt, theme.plot_grid());
-            let n = ia.match_by_offset.len();
-            let bw = (w / n as f32).max(1.0);
-            let pol_sign = if inv_a != inv_b { -1.0_f32 } else { 1.0_f32 };
 
-            for (i, &score) in ia.match_by_offset.iter().enumerate() {
-                let s_clamped = (score * pol_sign).clamp(-1.0, 1.0);
-                let c = if s_clamped >= 0.0 {
-                    theme.success()
-                } else {
-                    theme.error()
-                };
-                let x = i as f32 * bw + bw * 0.5;
-                let y_end = mid_y - s_clamped * (mid_y - 2.0);
-                msh = msh.line([x, mid_y], [x, y_end], bw.max(1.2), LineCap::Butt, set_alpha(c, 0.8));
+            for tick_ms in (-10..=10).step_by(2) {
+                let tx = ((tick_ms as f32 + 10.0) / 20.0) * w;
+                msh = msh.line(
+                    [tx, mid_y - 3.0],
+                    [tx, mid_y + 3.0],
+                    1.0,
+                    LineCap::Butt,
+                    theme.plot_grid(),
+                );
             }
+
+            let n = ia.match_by_offset.len();
+            let pol_sign = if inv_a != inv_b { -1.0_f32 } else { 1.0_f32 };
+            let steps = (w.round() as usize).clamp(120, 480);
+            let mut poly = Vec::with_capacity(steps + 3);
+            let mut outline = Path::new();
+            poly.push([0.0, mid_y]);
+
+            for px in 0..=steps {
+                let frac = px as f32 / steps as f32;
+                let pos = frac * (n - 1) as f32;
+                let lo = pos.floor() as usize;
+                let hi = (lo + 1).min(n - 1);
+                let t = pos - lo as f32;
+                let score = ia.match_by_offset[lo] + t * (ia.match_by_offset[hi] - ia.match_by_offset[lo]);
+                let s_clamped = (score * pol_sign).clamp(-1.0, 1.0);
+                let x = frac * w;
+                let y = mid_y - s_clamped * (mid_y - 2.0);
+                poly.push([x, y]);
+                outline = if px == 0 {
+                    outline.move_to([x, y])
+                } else {
+                    outline.line_to([x, y])
+                };
+            }
+
+            poly.push([w, mid_y]);
+            msh = msh.fill(poly, set_alpha(col_ir_a, 0.45));
+            msh = msh.stroke_path(&outline, 1.2, LineCap::Round, set_alpha(col_ir_a, 0.9));
 
             let aligned_t = ((aligned_ms + 10.0) / 20.0).clamp(0.0, 1.0) as f32;
             let ax = aligned_t * w;
-            msh = msh.line([ax, 0.0], [ax, mh], 1.5, LineCap::Butt, set_alpha(theme.accent(), 0.75));
+            let mut dash_y = 0.0_f32;
+
+            while dash_y < mh {
+                msh = msh.line(
+                    [ax, dash_y],
+                    [ax, (dash_y + 3.0).min(mh)],
+                    1.2,
+                    LineCap::Butt,
+                    theme.text_secondary(),
+                );
+                dash_y += 6.0;
+            }
+
             let cur_t = ((offset_ms + 10.0) / 20.0).clamp(0.0, 1.0) as f32;
             let cx = cur_t * w;
-            msh = msh.line([cx, 0.0], [cx, mh], 2.0, LineCap::Butt, Color::WHITE);
+            msh = msh.line([cx, 0.0], [cx, mh], 2.2, LineCap::Butt, col_ir_b);
             let nid_ms = node.id.clone();
             let strip = el()
                 .key("ira/match-strip")
                 .w_full()
                 .h(mh)
-                .radius(4.0)
+                .radius(theme.corner(4.0))
                 .fill(theme.input())
+                .border(1.0, set_alpha(theme.border(), 0.7))
                 .cursor(Cursor::ResizeEw)
                 .on_drag(move |s: &mut AppState, drag: &mut Drag, _tx: &mut Tx| {
                     let sw = s.dynamic_widths.get("ir_align").copied().unwrap_or(520.0).max(200.0);

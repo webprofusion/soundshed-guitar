@@ -958,9 +958,14 @@ pub(super) fn build_readonly_node_card(
         .opacity(if enabled { 1.0 } else { 0.5 })
         .help(tip);
 
-    card = apply_control_box(card, &card_box, Some(10.0));
+    let card_r = if card_box.radius > 0.0 {
+        card_box.radius
+    } else {
+        theme.corner(10.0)
+    };
+    card = apply_control_box(card, &card_box, Some(card_r));
 
-    for layer in backdrop_layers(node_bd, 10.0, |rel| s.assets.image(rel)) {
+    for layer in backdrop_layers(node_bd, card_r, |rel| s.assets.image(rel)) {
         card = card.child(layer);
     }
 
@@ -969,7 +974,7 @@ pub(super) fn build_readonly_node_card(
             el().absolute(0.0, card_h - 22.0)
                 .w(card_w)
                 .h(22.0)
-                .radius(10.0)
+                .radius(card_r)
                 .gradient(Color::TRANSPARENT, set_alpha(accent, 0.07)),
         );
     }
@@ -980,7 +985,7 @@ pub(super) fn build_readonly_node_card(
         card = card.child(
             el().size(tw, th)
                 .absolute((card_w - tw) * 0.5, -THUMB_OVERHANG)
-                .radius(5.0)
+                .radius(theme.corner(5.0))
                 .shadow(3.0, 8.0, argb(0x77000000))
                 .pixels_fit(&px, SurfaceFit::Fit),
         );
@@ -1429,13 +1434,18 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
         .hover_group()
         .cursor(Cursor::Pointer);
 
-    card = apply_control_box(card, &card_box, Some(10.0));
+    let card_r = if card_box.radius > 0.0 {
+        card_box.radius
+    } else {
+        theme.corner(10.0)
+    };
+    card = apply_control_box(card, &card_box, Some(card_r));
 
     if !selected && !is_drop_hover && !missing && !node_skin.fixed_border {
         card = card.hover_border(accent);
     }
 
-    for layer in backdrop_layers(node_bd, 10.0, |rel| s.assets.image(rel)) {
+    for layer in backdrop_layers(node_bd, card_r, |rel| s.assets.image(rel)) {
         card = card.child(layer);
     }
 
@@ -1445,7 +1455,7 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
             el().absolute(0.0, card_h - 22.0)
                 .w(card_w)
                 .h(22.0)
-                .radius(10.0)
+                .radius(card_r)
                 .gradient(
                     Color::TRANSPARENT,
                     set_alpha(accent, if selected { 0.14 } else { 0.07 }),
@@ -1460,7 +1470,7 @@ pub(super) fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_
         card = card.child(
             el().size(tw, th)
                 .absolute((card_w - tw) * 0.5, -THUMB_OVERHANG)
-                .radius(5.0)
+                .radius(theme.corner(5.0))
                 .shadow(3.0, 8.0, argb(0x77000000))
                 .pixels_fit(&px, SurfaceFit::Fit),
         );

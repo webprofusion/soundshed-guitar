@@ -155,6 +155,24 @@ impl Theme {
         !self.info.dark
     }
 
+    /// Theme-aware corner radius. Stage uses crisp near-square corners (2–4 px)
+    /// matching `stage.css` `--radius-*`, while other themes keep their rounded radii.
+    pub fn corner(&self, r: f32) -> f32 {
+        if self.id() == "stage" {
+            if r <= 0.0 {
+                0.0
+            } else if r <= 4.0 {
+                2.0
+            } else if r <= 9.0 {
+                3.0
+            } else {
+                4.0
+            }
+        } else {
+            r
+        }
+    }
+
     pub fn t(&self) -> &'static ThemeTokens {
         self.info.tokens
     }

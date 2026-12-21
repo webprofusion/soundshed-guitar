@@ -409,7 +409,17 @@ impl ProtocolClient {
             }
             "dspPerformance" => protocol_ext::apply_extended_message(msg_type, m, state),
             "effectResponse" => {
-                let node_id = m.get("nodeId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let node_id = m
+                    .get("nodeId")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| {
+                        m.get("requestId")
+                            .and_then(|v| v.as_str())
+                            .and_then(|rid| rid.strip_prefix("resp:"))
+                    })
+                    .unwrap_or("")
+                    .to_string();
                 let freqs: Vec<f64> = m
                     .get("frequencies")
                     .or_else(|| m.get("freqs"))
@@ -2823,5 +2833,23 @@ mod library_resource_tests {
                 .any(|p| p.id == "factory-tight" && p.source == "factory")
         );
         assert!(eff.presets.iter().any(|p| p.id == "user-gate-1" && p.name == "A2Gate"));
+    }
+
+    #[test]
+    fn effect_response_falls_back_to_request_id_prefix_for_node_id() {
+        let mut client = ClientState::default();
+        let mut proto = ProtocolClient::new(None);
+        let msg = json!({
+            "type": "effectResponse",
+            "requestId": "resp:cab-node-42",
+            "effectType": "116e750c-560e-4f0c-85a1-0cc6969ef364",
+            "frequencies": [20.0, 100.0, 1000.0, 10000.0],
+            "magnitudesDb": [-18.0, 2.5, -1.0, -24.0]
+        });
+        assert!(proto.apply_message(&msg, &mut client));
+        let curve = client.response_curve.expect("response_curve populated");
+        assert_eq!(curve.node_id, "cab-node-42");
+        assert_eq!(curve.freqs_hz.len(), 4);
+        assert_eq!(curve.mags_db.len(), 4);
     }
 }

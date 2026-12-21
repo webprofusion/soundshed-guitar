@@ -522,6 +522,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         36.0
     };
 
+    let is_1973 = theme.id() == "studio-1973";
     let stack_label = |label: &str| {
         let mut st = theme.control_text_style(&theme.skin.label);
         st.size = 9.0;
@@ -530,7 +531,14 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         } else {
             label.to_string()
         };
-        text(txt).font(st).color(argb(theme.skin.label.colour))
+        // Studio 1973 silk-screens cream legends (`--s73-cream`) onto its dark teak control bar
+        // (`studio-1973-skin.css`), whereas `theme.skin.label.colour` is the softer effect-panel label.
+        let col = if is_1973 {
+            theme.text()
+        } else {
+            argb(theme.skin.label.colour)
+        };
+        text(txt).font(st).color(col)
     };
 
     let pill_btn_base = |key: &str, w: f32, h: f32, active: bool, active_col: Color| {
@@ -617,6 +625,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let mode_label = im.shown().map_or(tr("audio.monoIn1"), |o| o.name.as_str());
     let mode_ink = if !im.fallback.is_empty() || im.shares_plugins() {
         theme.warning()
+    } else if is_1973 {
+        theme.text_secondary()
     } else {
         theme.text_tertiary()
     };
@@ -1129,7 +1139,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 .py(3.0)
                 .gap(8.0)
                 .center_y()
-                .radius(5.0)
+                .radius(theme.corner(5.0))
                 .fill(set_alpha(theme.warning(), 0.15))
                 .border(1.0, set_alpha(theme.warning(), 0.45))
                 .child(
@@ -1503,7 +1513,7 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
         }
     } else {
         pill = pill
-            .radius(10.0)
+            .radius(theme.corner(10.0))
             .fill(theme.input())
             .border(
                 1.0,
@@ -1761,7 +1771,11 @@ fn meter_readout(key: &str, theme: &Theme, s: &AppState, pick: fn(&TelemetryStat
         .h(10.0)
         .align(Align::Center)
         .font(theme.ui_font(9.0, 500.0))
-        .color(theme.text_muted())
+        .color(if theme.id() == "studio-1973" {
+            theme.text()
+        } else {
+            theme.text_muted()
+        })
         .live_text(&label)
 }
 

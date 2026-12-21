@@ -405,10 +405,12 @@ fn build_knob_shape(theme: &Theme, size: f32, norm: f32, accent_override: Option
     let cy = size * 0.5;
     let mut shape = Shape::new().view_box(size, size);
 
-    // 1. Value ring (when inset >= 0, or Studio 2003 whose milled outer channel carries the orange value arc)
+    // 1. Value ring (when inset >= 0, or PNG-knob themes like Studio / Studio 2003 / Studio 1973
+    //    whose rendered knob art sits inside the CSS conic value arc with negative inset)
     let start_deg = 135.0_f32; // 7:30 in screen coords (0° = 3 o'clock, y-down)
     let sweep_deg = 270.0_f32;
-    let draw_ring = ks.inset >= 0.0 || theme.id() == "studio-2003";
+    let has_png_outer_ring = ks.inset < 0.0 && !ks.image.is_empty();
+    let draw_ring = ks.inset >= 0.0 || has_png_outer_ring;
 
     if draw_ring {
         let ring_r = (size * 0.5 - 1.5 * scale).max(4.0);
@@ -446,7 +448,7 @@ fn build_knob_shape(theme: &Theme, size: f32, norm: f32, accent_override: Option
     let rad = angle_deg * PI / 180.0;
     let face_inset = if ks.inset >= 0.0 {
         ks.inset * scale
-    } else if theme.id() == "studio-2003" {
+    } else if has_png_outer_ring {
         5.0 * scale
     } else {
         0.0
@@ -885,9 +887,10 @@ fn rotary_knob_dial(
 ) -> El {
     let ks = &theme.skin.knob;
     let scale = size / ks.size.max(1.0);
+    let has_png_outer_ring = ks.inset < 0.0 && !ks.image.is_empty();
     let face_inset = if ks.inset >= 0.0 {
         ks.inset * scale
-    } else if theme.id() == "studio-2003" {
+    } else if has_png_outer_ring {
         5.0 * scale
     } else {
         0.0
@@ -1294,10 +1297,13 @@ pub fn level_meter(
     }
 
     // Standard vertical 8-segment non-linear dBFS LED ladder + 2-second peak-hold tick (vuMeter.ts):
-    // 14 px wide, 8 x 5 px segments with 2 px gap (54 px tall), no outer box.
+    // 14 px wide, 8 x 5 px segments with 2 px gap (54 px tall), or inside a dark smoked window
+    // on Studio and Studio 2003 (`studio-skin.css` / `studio-2003-skin.css`).
     let is_studio_2003 = theme.id() == "studio-2003";
-    let w = if is_studio_2003 { 12.0 } else { 14.0 };
-    let h = if is_studio_2003 {
+    let is_studio = theme.id() == "studio";
+    let has_smoked_housing = is_studio_2003 || is_studio;
+    let w = if has_smoked_housing { 12.0 } else { 14.0 };
+    let h = if has_smoked_housing {
         (height - 6.0).max(20.0)
     } else {
         height
@@ -1305,7 +1311,9 @@ pub fn level_meter(
     let green = theme.success();
     let yellow = theme.warning();
     let red = theme.error();
-    let off = if is_studio_2003 {
+    let off = if is_studio {
+        argb(0xFF3A3C40)
+    } else if is_studio_2003 {
         argb(0xFF34383F)
     } else {
         set_alpha(theme.text(), 0.14)
@@ -1356,7 +1364,15 @@ pub fn level_meter(
         sh
     });
 
-    if is_studio_2003 {
+    if is_studio {
+        el().key(key)
+            .size(w + 6.0, height)
+            .center()
+            .radius(4.0)
+            .gradient(argb(0xFF17181B), argb(0xFF26282C))
+            .border(1.0, argb(0x591C1C18))
+            .child(canvas_live(&ladder).size(w, h))
+    } else if is_studio_2003 {
         el().key(key)
             .size(w + 6.0, height)
             .center()

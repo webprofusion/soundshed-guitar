@@ -153,14 +153,16 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
             .and_then(|rel| s.assets.image_sized(&rel, 280.0, 1.5))
     });
     let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
-    let show_art = active_layout.is_none() && !is_ir_cab && equip_px.is_some() && stage_w >= 760.0;
+    let is_blend_node = node.config.get("blendId").is_some_and(|b| !b.trim().is_empty());
+    let show_art = active_layout.is_none() && !is_ir_cab && !is_blend_node && equip_px.is_some() && stage_w >= 760.0;
 
     // Right controls column
     let mut controls_col = col().grow(1.0).min_w(0.0).gap(12.0);
 
     // 1. Resource slot(s): Model (NAM), Reverb IR, or exposed composite slots
-    //    (IR Cab, Hosted Plugin, and Custom WASM render their own dedicated resource selectors below)
+    //    (IR Cab, NAM Blend, Hosted Plugin, and Custom WASM render their own dedicated selectors below)
     let has_custom_res_ui = is_ir_cab
+        || is_blend_node
         || node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PLUGIN_HOST)
         || node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_WASM_HOST);
 
@@ -261,7 +263,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     if show_art {
         controls_col = controls_col
             .padding(12.0)
-            .radius(8.0)
+            .radius(theme.corner(8.0))
             .fill(set_alpha(theme.text(), 0.025))
             .border(1.0, set_alpha(theme.text(), 0.06));
     }
@@ -295,8 +297,10 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
                 // Rebuild parameter groups constrained to the custom layout's defaultControlsArea width.
                 let mut layout_controls = col().w_full().gap(10.0);
 
-                if let Some(rs) = build_resource_slots(s, node, info, theme) {
-                    layout_controls = layout_controls.child(rs);
+                if !has_custom_res_ui {
+                    if let Some(rs) = build_resource_slots(s, node, info, theme) {
+                        layout_controls = layout_controls.child(rs);
+                    }
                 }
 
                 if !replace_params && has_main && has_advanced {
@@ -314,12 +318,17 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     } else if show_art {
         let px = equip_px.unwrap();
         let art_w = if stage_w >= 1040.0 { 268.0 } else { 220.0 };
+        let art_r = if theme.skin.art.radius > 0.0 {
+            theme.skin.art.radius
+        } else {
+            theme.corner(8.0)
+        };
         let mut art_frame = el()
             .w(art_w)
             .h(256.0)
-            .clip_rounded(theme.skin.art.radius.max(8.0))
+            .clip_rounded(art_r)
             .child(el().w(art_w).h(256.0).pixels_fit(&px, SurfaceFit::Fill));
-        art_frame = apply_control_box(art_frame, &theme.skin.art, Some(theme.skin.art.radius.max(8.0)));
+        art_frame = apply_control_box(art_frame, &theme.skin.art, Some(art_r));
 
         row()
             .w_full()
@@ -334,8 +343,10 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     let has_cheeks = theme.skin.cheek_width > 0.5;
     let shell_radius = if has_cheeks {
         0.0
+    } else if theme.skin.shell.radius > 0.0 {
+        theme.skin.shell.radius
     } else {
-        theme.skin.shell.radius.max(10.0)
+        theme.corner(10.0)
     };
 
     let narrow_shell = s.viewport[0] < 480.0;
