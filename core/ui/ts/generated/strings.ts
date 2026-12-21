@@ -5302,6 +5302,8 @@ export const STRINGS = {
   "settings.turnOffToStopThe": "Turn off to stop the scroll wheel changing knobs and sliders as the pointer passes over them, so it only scrolls the page.",
   "settings.uiSettings": "UI settings",
   "settings.updatedRiffLibraryFolder": "Updated Riff Library folder",
+  "settings.usageCheckedInUse": { one: "Usage checked: {count} item in use", other: "Usage checked: {count} items in use" },
+  "settings.usageCheckedNone": "Usage checked: no items currently in use",
   "settings.useMultipleCpuCores": "Use Multiple CPU Cores",
   "settings.useNativeNanoEditor": "Use Native (Nano) Editor",
   "settings.useOptimizedFusedWavenetLstm": "Use optimized fused WaveNet/LSTM SIMD kernels for lower CPU usage.",

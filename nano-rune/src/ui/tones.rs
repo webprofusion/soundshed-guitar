@@ -776,11 +776,13 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                                     ),
                             )
                             .child(spacer())
-                            .child(
+                            .child(if pk.preset_count > 0 {
                                 text(tr_args("mixer.presets", &[("count", &pk.preset_count)]))
                                     .font(theme.ui_font(9.5, 500.0))
-                                    .color(if is_hero { argb(0xDDD6D8E4) } else { theme.text_muted() }),
-                            ),
+                                    .color(if is_hero { argb(0xDDD6D8E4) } else { theme.text_muted() })
+                            } else {
+                                el()
+                            }),
                     )
                     .child(
                         text(pk.title.as_str())
@@ -1273,10 +1275,12 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         ))
                         .font(theme.ui_font(10.0, 500.0))
                         .color(theme.text_muted())
-                    } else {
+                    } else if item.preset_count > 0 {
                         text(tr_args("mixer.presets", &[("count", &item.preset_count)]))
                             .font(theme.ui_font(10.0, 500.0))
                             .color(theme.text_muted())
+                    } else {
+                        el()
                     })
                     .child(
                         row().w(130.0).gap(5.0).center_y().child(avatar_el).child(
@@ -1336,7 +1340,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                                 .color(theme.text_muted()),
                             ),
                     );
-                } else {
+                } else if item.preset_count > 0 {
                     meta_chips = meta_chips.child(
                         el().px(6.0)
                             .py(2.0)

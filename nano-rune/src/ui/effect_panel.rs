@@ -880,6 +880,10 @@ fn build_effect_header(
                     let open = !s.effect_presets_menu_open;
                     s.close_all_popovers();
                     s.effect_presets_menu_open = open;
+
+                    if open {
+                        s.proto.send("getEffectPresets", serde_json::json!({}));
+                    }
                 },
             )
             // The popover opens under this button, as the WebView's.

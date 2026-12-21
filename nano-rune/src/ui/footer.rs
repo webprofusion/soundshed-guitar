@@ -1288,11 +1288,15 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     ),
             )
             .child(
-                text(tr("settings.nativeNanoDrawsTheApp"))
-                    .font(theme.ui_font(11.0, 400.0))
-                    .color(theme.modal_text_secondary())
-                    .w_full()
-                    .wrap(),
+                text(if s.client.ext.environment.standalone {
+                    tr("settings.nativeNanoDrawsTheApp")
+                } else {
+                    tr("settings.nativeNanoDrawsThePlugin")
+                })
+                .font(theme.ui_font(11.0, 400.0))
+                .color(theme.modal_text_secondary())
+                .w_full()
+                .wrap(),
             );
     }
 
@@ -2639,7 +2643,16 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             );
         }
 
-        let export_folder_ids: Vec<String> = filtered.iter().map(|p| p.id.clone()).collect();
+        let export_folder_ids: Vec<String> = if let Some(set) = &folder_preset_set {
+            s.client
+                .preset_list
+                .iter()
+                .filter(|p| set.contains(p.id.as_str()))
+                .map(|p| p.id.clone())
+                .collect()
+        } else {
+            Vec::new()
+        };
         let export_folder_name = if !folder.is_empty() && !folder.starts_with("__") {
             find_folder_recursive(&s.client.ext.preset_folders, folder)
                 .map(|f| f.name.clone())

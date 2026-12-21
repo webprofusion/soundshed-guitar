@@ -5307,6 +5307,8 @@ extern const StringEntry kEnglishStrings[] = {
     {"settings.turnOffToStopThe", nullptr, "Turn off to stop the scroll wheel changing knobs and sliders as the pointer passes over them, so it only scrolls the page."},
     {"settings.uiSettings", nullptr, "UI settings"},
     {"settings.updatedRiffLibraryFolder", nullptr, "Updated Riff Library folder"},
+    {"settings.usageCheckedInUse", "Usage checked: {count} item in use", "Usage checked: {count} items in use"},
+    {"settings.usageCheckedNone", nullptr, "Usage checked: no items currently in use"},
     {"settings.useMultipleCpuCores", nullptr, "Use Multiple CPU Cores"},
     {"settings.useNativeNanoEditor", nullptr, "Use Native (Nano) Editor"},
     {"settings.useOptimizedFusedWavenetLstm", nullptr, "Use optimized fused WaveNet/LSTM SIMD kernels for lower CPU usage."},

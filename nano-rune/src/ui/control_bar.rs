@@ -2464,7 +2464,7 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
                 .unwrap_or_default()
         };
         s.save_preset_name = crate::text_field::TextEdit::new(&name);
-        let cat = if p.category.trim().is_empty() {
+        let cat = if p.category.trim().is_empty() || (save_as && p.category.trim().eq_ignore_ascii_case("factory")) {
             tr("common.user")
         } else {
             p.category.as_str()

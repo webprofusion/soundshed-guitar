@@ -42,6 +42,8 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
     void openSettings() override;
     void handleDeepLinkFromAnotherInstance(const juce::String& url) override;
 
+    bool keyPressed(const juce::KeyPress& key) override;
+    void focusGained(FocusChangeType cause) override;
 #if !JUCE_WINDOWS
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
@@ -49,9 +51,7 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
     void mouseUp(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
-    bool keyPressed(const juce::KeyPress& key) override;
     bool keyStateChanged(bool isKeyDown) override;
-    void focusGained(FocusChangeType cause) override;
     void focusLost(FocusChangeType cause) override;
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void filesDropped(const juce::StringArray& files, int x, int y) override;

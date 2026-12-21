@@ -1836,10 +1836,20 @@ impl AppState {
     pub fn execute_confirm_action(&mut self, action: ConfirmAction) {
         match action {
             ConfirmAction::DeletePreset(id) => {
+                let deleting_active = self.client.active_preset_id == id;
                 self.proto.delete_preset(&id);
+                self.client.preset_list.retain(|p| p.id != id);
 
                 if self.preset_details_id.as_deref() == Some(id.as_str()) {
                     self.preset_details_id = None;
+                }
+
+                // Engine keeps playing a deleted preset until another is loaded; switch to the
+                // next preset so the user is never left editing a deleted ghost preset.
+                if deleting_active {
+                    if let Some(next) = self.client.preset_list.first().map(|p| p.id.clone()) {
+                        self.proto.load_preset(&next);
+                    }
                 }
             }
             ConfirmAction::DeleteScene(id) => {

@@ -476,18 +476,18 @@ void PluginController::HandleSavePresetRequest(const nlohmann::json& payload)
         InvalidateResourceUsageIndex();
         ResetActivePresetBaseline();
 
+        // File into the requested folder before broadcasting presetSaved so any listener that
+        // immediately inspects presetFolders or reopens Edit sees the new preset in its folder.
+        if (payload.contains("folderId") && payload["folderId"].is_string())
+        {
+            HandleMovePresetToFolderRequest({{"presetId", newPreset.id}, {"folderId", payload["folderId"]}});
+        }
+
         nlohmann::json reply;
         reply["type"] = "presetSaved";
         reply["preset"] = SerializePresetForUi(newPreset);
         reply["sceneId"] = GetResolvedActiveSceneId();
         SendMessageToUI(reply.dump());
-
-        // A folder named with the save files the preset there ("" or __all__: in no folder), as
-        // the web UI's save dialog does; without one, the preset stays where it was.
-        if (payload.contains("folderId") && payload["folderId"].is_string())
-        {
-            HandleMovePresetToFolderRequest({{"presetId", newPreset.id}, {"folderId", payload["folderId"]}});
-        }
     }
     catch (const std::exception& e)
     {

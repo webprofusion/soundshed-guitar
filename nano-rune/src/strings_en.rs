@@ -5305,6 +5305,8 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "settings.turnOffToStopThe", one: "", other: "Turn off to stop the scroll wheel changing knobs and sliders as the pointer passes over them, so it only scrolls the page." },
     StringEntry { key: "settings.uiSettings", one: "", other: "UI settings" },
     StringEntry { key: "settings.updatedRiffLibraryFolder", one: "", other: "Updated Riff Library folder" },
+    StringEntry { key: "settings.usageCheckedInUse", one: "Usage checked: {count} item in use", other: "Usage checked: {count} items in use" },
+    StringEntry { key: "settings.usageCheckedNone", one: "", other: "Usage checked: no items currently in use" },
     StringEntry { key: "settings.useMultipleCpuCores", one: "", other: "Use Multiple CPU Cores" },
     StringEntry { key: "settings.useNativeNanoEditor", one: "", other: "Use Native (Nano) Editor" },
     StringEntry { key: "settings.useOptimizedFusedWavenetLstm", one: "", other: "Use optimized fused WaveNet/LSTM SIMD kernels for lower CPU usage." },

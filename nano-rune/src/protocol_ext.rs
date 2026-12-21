@@ -430,19 +430,12 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         "presetDirtyChanged" => {
             if let Some(d) = m.get("dirty").and_then(|v| v.as_bool()) {
                 state.active_preset_dirty = d;
+
+                if state.ext.composite_edit.active {
+                    state.ext.composite_edit.dirty = d;
+                }
             }
 
-            true
-        }
-        "presetSaved" | "presetImported" => {
-            state.active_preset_dirty = false;
-            state.active_preset_created = false;
-            state.preset_saved_seq = state.preset_saved_seq.wrapping_add(1);
-            state.set_toast(if msg_type == "presetImported" {
-                tr("common.presetImported")
-            } else {
-                tr("common.presetSaved")
-            });
             true
         }
         "outputMutedChanged" => {
@@ -3095,6 +3088,8 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         }
         "collectionUsage" => {
             state.ext.collection_usage.clear();
+            state.ext.collection_usage_checked = true;
+            let mut in_use_items: usize = 0;
 
             for (kind, key) in [("blend", "blends"), ("composite", "composites"), ("layout", "layouts")] {
                 if let Some(obj) = m.get(key).and_then(|v| v.as_object()) {
@@ -3106,12 +3101,23 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                             .and_then(|v| v.as_array())
                             .map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect())
                             .unwrap_or_default();
+
+                        if in_use {
+                            in_use_items += 1;
+                        }
+
                         state
                             .ext
                             .collection_usage
                             .insert(format!("{kind}:{id}"), (in_use, count, used_by));
                     }
                 }
+            }
+
+            if in_use_items > 0 {
+                state.set_toast(tr_args("settings.usageCheckedInUse", &[("count", &in_use_items)]));
+            } else {
+                state.set_toast(tr("settings.usageCheckedNone"));
             }
 
             true
@@ -5080,7 +5086,13 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                             // A feed entry is not an install record; whether it is installed is
                             // worked out as the card is drawn (InstalledToneSharing).
                             installed: false,
-                            preset_count: it.get("itemCount").and_then(|x| x.as_u64()).unwrap_or(1) as usize,
+                            preset_count: it
+                                .get("itemCount")
+                                .or_else(|| it.get("presetCount"))
+                                .and_then(|x| x.as_u64())
+                                .map(|n| n as usize)
+                                .or_else(|| it.get("items").and_then(|x| x.as_array()).map(|a| a.len()))
+                                .unwrap_or(0),
                             moderation_status: it
                                 .get("moderationStatus")
                                 .and_then(|x| x.as_str())
@@ -5185,7 +5197,13 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                                 thumbnail_url: raw_thumb,
                                 archive_url: it.get("archiveUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                                 installed: false,
-                                preset_count: it.get("itemCount").and_then(|x| x.as_u64()).unwrap_or(1) as usize,
+                                preset_count: it
+                                    .get("itemCount")
+                                    .or_else(|| it.get("presetCount"))
+                                    .and_then(|x| x.as_u64())
+                                    .map(|n| n as usize)
+                                    .or_else(|| it.get("items").and_then(|x| x.as_array()).map(|a| a.len()))
+                                    .unwrap_or(0),
                                 moderation_status: it
                                     .get("moderationStatus")
                                     .and_then(|x| x.as_str())

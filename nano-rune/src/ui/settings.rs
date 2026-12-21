@@ -3471,6 +3471,16 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                     .font(theme.ui_font(9.0, 700.0))
                                     .color(theme.accent()),
                             )
+                        } else if s.client.ext.collection_usage_checked {
+                            el().px(6.0)
+                                .py(2.0)
+                                .radius(4.0)
+                                .fill(set_alpha(theme.text(), 0.08))
+                                .child(
+                                    text(tr("common.unused"))
+                                        .font(theme.ui_font(9.0, 600.0))
+                                        .color(theme.text_muted()),
+                                )
                         } else {
                             el()
                         })
@@ -3645,6 +3655,16 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                     .font(theme.ui_font(9.0, 700.0))
                                     .color(theme.accent()),
                             )
+                        } else if s.client.ext.collection_usage_checked {
+                            el().px(6.0)
+                                .py(2.0)
+                                .radius(4.0)
+                                .fill(set_alpha(theme.text(), 0.08))
+                                .child(
+                                    text(tr("common.unused"))
+                                        .font(theme.ui_font(9.0, 600.0))
+                                        .color(theme.text_muted()),
+                                )
                         } else {
                             el()
                         })
@@ -3808,6 +3828,16 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                         .font(theme.ui_font(9.0, 700.0))
                                         .color(theme.accent()),
                                 )
+                            } else if s.client.ext.collection_usage_checked {
+                                el().px(6.0)
+                                    .py(2.0)
+                                    .radius(4.0)
+                                    .fill(set_alpha(theme.text(), 0.08))
+                                    .child(
+                                        text(tr("common.unused"))
+                                            .font(theme.ui_font(9.0, 600.0))
+                                            .color(theme.text_muted()),
+                                    )
                             } else {
                                 el()
                             })

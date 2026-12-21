@@ -290,6 +290,10 @@ void PluginController::BroadcastState(StateScope scope)
     if (mActivePreset)
     {
         SyncActivePresetSceneGraph();
+        // Refresh the dirty flag synchronously before broadcasting so edits that queue a
+        // preset-only broadcast (e.g. toggling bypass) never echo a stale throttled false.
+        mNextDirtyCheckSeconds = 0.0;
+        UpdateActivePresetDirty();
         state["preset"] = SerializePresetForUi(*mActivePreset);
         state["activePresetId"] = mActivePresetId;
         state["activeSceneId"] = GetResolvedActiveSceneId();

@@ -323,7 +323,8 @@ uint8_t currentWin32Mods()
 
     return m;
 }
-#else
+#endif
+
 /// JUCE's modifiers as the bits rune_ui_key takes.
 uint8_t runeMods(const juce::ModifierKeys& mods)
 {
@@ -331,9 +332,9 @@ uint8_t runeMods(const juce::ModifierKeys& mods)
     m |= mods.isShiftDown() ? 1 : 0;
     m |= mods.isCtrlDown() ? 2 : 0;
     m |= mods.isAltDown() ? 4 : 0;
-    #if JUCE_MAC
+#if JUCE_MAC
     m |= mods.isCommandDown() ? 8 : 0;
-    #endif
+#endif
     return m;
 }
 
@@ -400,6 +401,8 @@ uint32_t virtualKeyFor(int keyCode)
     const bool sameOnBoth = (keyCode >= 'A' && keyCode <= 'Z') || (keyCode >= '0' && keyCode <= '9');
     return sameOnBoth ? static_cast<uint32_t>(keyCode) : 0;
 }
+
+#if !JUCE_WINDOWS
 
 /// Which of rune_ui_pointer_button's buttons is down. A Control-click on a Mac is a right click.
 uint8_t runeButton(const juce::ModifierKeys& mods)
@@ -865,8 +868,9 @@ struct RuneUiEditor::Impl
         switch (msg)
         {
         case WM_GETDLGCODE:
-            // Keep Tab, Shift+Tab, Arrow keys, Enter, and Escape inside Rune for keyboard navigation.
-            return DLGC_WANTALLKEYS;
+            // Keep Tab, Shift+Tab, Arrow keys, Enter, and Escape inside Rune so DAW FX dialogs
+            // (such as REAPER's IsDialogMessage loop) do not turn Escape into IDCANCEL.
+            return DLGC_WANTALLKEYS | DLGC_WANTMESSAGE | DLGC_WANTARROWS | DLGC_WANTTAB | DLGC_WANTCHARS;
 
         case WM_ERASEBKGND:
             return 1;
@@ -1133,6 +1137,11 @@ struct RuneUiEditor::Impl
         }
 
         case WM_CHAR: {
+            if (wParam == VK_ESCAPE)
+            {
+                return 0;
+            }
+
             if (self->api.onChar)
             {
                 self->api.onChar(self->runeInst, static_cast<uint32_t>(wParam), currentWin32Mods());
@@ -1317,13 +1326,11 @@ RuneUiEditor* RuneUiEditor::tryCreate(PluginProcessorAdapter& processor)
 }
 
 RuneUiEditor::RuneUiEditor(PluginProcessorAdapter& processor, std::unique_ptr<Impl> impl)
-    : SoundshedEditorBase(processor, SizeLimits{640, 400, 8192, 8192, 1280, 800}), mImpl(std::move(impl))
+    : SoundshedEditorBase(processor, {}), mImpl(std::move(impl))
 {
     mImpl->owner = this;
     setOpaque(true);
-#if !JUCE_WINDOWS
     setWantsKeyboardFocus(true);
-#endif
     applyInitialEditorSize();
     mPlacement = std::make_unique<Placement>(*this);
     mRefresh = std::make_unique<juce::VBlankAttachment>(this, [this] { displayRefreshed(); });
@@ -1980,6 +1987,56 @@ void RuneUiEditor::showRuneCursor()
     }
 }
 
+#endif
+
+#if JUCE_WINDOWS
+bool RuneUiEditor::keyPressed(const juce::KeyPress& key)
+{
+    if (mImpl->runeInst == nullptr || mImpl->api.key == nullptr)
+    {
+        return false;
+    }
+
+    const int code = key.getKeyCode();
+    const auto mods = runeMods(key.getModifiers());
+    const auto vk = virtualKeyFor(code);
+
+    if (mImpl->api.takesKey != nullptr &&
+        mImpl->api.takesKey(mImpl->runeInst, vk, mods, static_cast<uint32_t>(key.getTextCharacter())) == 0)
+    {
+        return false;
+    }
+
+    if (vk != 0)
+    {
+        mImpl->api.key(mImpl->runeInst, vk, mods, 1, 0);
+        mImpl->api.key(mImpl->runeInst, vk, mods, 0, 0);
+    }
+
+    const auto typed = key.getTextCharacter();
+    const bool shortcut = key.getModifiers().isCtrlDown() || key.getModifiers().isAltDown();
+
+    if (!shortcut && typed >= 0x20 && typed != 0x7F && mImpl->api.onChar != nullptr)
+    {
+        const auto text = juce::String::charToString(typed);
+
+        for (const auto* unit = text.toUTF16().getAddress(); *unit != 0; ++unit)
+        {
+            mImpl->api.onChar(mImpl->runeInst, static_cast<uint16_t>(*unit), mods);
+        }
+    }
+
+    requestFrame();
+    return true;
+}
+
+void RuneUiEditor::focusGained(FocusChangeType)
+{
+    if (mImpl->childHwnd != nullptr && GetFocus() != mImpl->childHwnd)
+    {
+        SetFocus(mImpl->childHwnd);
+    }
+}
 #endif
 
 void RuneUiEditor::drawFrame()

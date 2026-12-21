@@ -784,6 +784,9 @@ pub struct ClientState {
     pub pending_ui_view_state: Option<serde_json::Value>,
     pub pending_dropped_files: Vec<String>,
     pub preset_saved_seq: u64,
+    /// Latest raw `effectPresets` payload from the engine so presets arriving before
+    /// `effectCatalog` (or across catalog refreshes) are re-applied cleanly.
+    pub cached_effect_presets: Option<serde_json::Value>,
     pub ext: ExtendedState,
 }
 
@@ -835,6 +838,7 @@ impl Default for ClientState {
             pending_ui_view_state: None,
             pending_dropped_files: Vec::new(),
             preset_saved_seq: 0,
+            cached_effect_presets: None,
             ext: ExtendedState::default(),
         }
     }

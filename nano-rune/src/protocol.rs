@@ -277,54 +277,10 @@ impl ProtocolClient {
                 false
             }
             "effectPresets" => {
-                // Rebuild user/factory-pack presets per effect type without wiping built-in
-                // registry factory presets (`source == "factory"` from `effectCatalog`).
-                let has_custom = m.get("byEffectType").is_some();
-                let has_factory_pack = m.get("factoryByEffectType").is_some();
-                let has_registry = m.get("presets").is_some();
-
-                for eff in &mut state.catalog {
-                    if has_custom {
-                        eff.presets.retain(|p| p.source != "custom" && p.source != "user");
-                    }
-
-                    if has_factory_pack {
-                        eff.presets.retain(|p| p.source != "factoryPack");
-                    }
-
-                    if has_registry {
-                        eff.presets.retain(|p| p.source != "factory");
-                    }
-                }
-
-                for (key, default_src) in [
-                    ("presets", "factory"),
-                    ("byEffectType", "custom"),
-                    ("factoryByEffectType", "factoryPack"),
-                ] {
-                    if let Some(obj) = m.get(key).and_then(|v| v.as_object()) {
-                        for (eff_type, arr_val) in obj {
-                            if let Some(arr) = arr_val.as_array() {
-                                if let Some(eff) = state
-                                    .catalog
-                                    .iter_mut()
-                                    .find(|e| e.effect_type.eq_ignore_ascii_case(eff_type))
-                                {
-                                    for epv in arr {
-                                        if let Some(ep) = parse_effect_preset(epv, default_src) {
-                                            if let Some(existing) = eff.presets.iter_mut().find(|x| x.id == ep.id) {
-                                                *existing = ep;
-                                            } else {
-                                                eff.presets.push(ep);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
+                // Cache the latest payload so presets arriving before `effectCatalog` (or
+                // overwritten by a subsequent catalog refresh) are always re-applied.
+                state.cached_effect_presets = Some(m.clone());
+                apply_effect_presets_to_catalog(state, m);
                 true
             }
             "sldRoster" => {
@@ -668,6 +624,21 @@ impl ProtocolClient {
                 }
 
                 changed
+            }
+            "presetSaved" => {
+                apply_preset_saved_message(state, m);
+                self.send("getPresetList", json!({}));
+                self.send("getPresetFolders", json!({}));
+                true
+            }
+            "presetImported" => {
+                state.active_preset_dirty = false;
+                state.active_preset_created = false;
+                state.preset_saved_seq = state.preset_saved_seq.wrapping_add(1);
+                state.set_toast(tr("common.presetImported"));
+                self.send("getPresetList", json!({}));
+                self.send("getPresetFolders", json!({}));
+                true
             }
             "installedPresetArchiveDeleted" => {
                 // The engine goes on playing a removed preset until another loads, so move on to
@@ -2013,6 +1984,97 @@ fn parse_preset_summary(v: &Value) -> Option<PresetSummary> {
     })
 }
 
+fn apply_preset_saved_message(state: &mut ClientState, m: &Value) {
+    if let Some(preset_val) = m.get("preset").filter(|v| v.is_object()) {
+        let preset = parse_preset(preset_val);
+        let saved_id = preset.id.clone();
+
+        if !saved_id.is_empty() {
+            state.active_preset_id = saved_id.clone();
+
+            let summary = PresetSummary {
+                id: saved_id.clone(),
+                name: preset.name.clone(),
+                category: preset.category.clone(),
+                source: "user".to_string(),
+                description: preset.description.clone(),
+                tags: preset.tags.clone(),
+                ..Default::default()
+            };
+
+            if let Some(existing) = state.preset_list.iter_mut().find(|p| p.id == saved_id) {
+                *existing = summary;
+            } else {
+                state.preset_list.push(summary);
+            }
+        }
+
+        if let Some(sid) = m.get("sceneId").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+            state.active_scene_id = sid.to_string();
+        } else if !preset.active_scene_id.is_empty() {
+            state.active_scene_id = preset.active_scene_id.clone();
+        }
+
+        state.active_preset = Some(preset);
+    }
+
+    state.active_preset_dirty = false;
+    state.active_preset_created = false;
+    state.preset_saved_seq = state.preset_saved_seq.wrapping_add(1);
+    sync_composite_edit_from_active_preset(state);
+    state.set_toast(tr("common.presetSaved"));
+}
+
+fn apply_effect_presets_to_catalog(state: &mut ClientState, m: &Value) {
+    // Rebuild user/factory-pack presets per effect type without wiping built-in
+    // registry factory presets (`source == "factory"` from `effectCatalog`).
+    let has_custom = m.get("byEffectType").is_some();
+    let has_factory_pack = m.get("factoryByEffectType").is_some();
+    let has_registry = m.get("presets").is_some();
+
+    for eff in &mut state.catalog {
+        if has_custom {
+            eff.presets.retain(|p| p.source != "custom" && p.source != "user");
+        }
+
+        if has_factory_pack {
+            eff.presets.retain(|p| p.source != "factoryPack");
+        }
+
+        if has_registry {
+            eff.presets.retain(|p| p.source != "factory");
+        }
+    }
+
+    for (key, default_src) in [
+        ("presets", "factory"),
+        ("byEffectType", "custom"),
+        ("factoryByEffectType", "factoryPack"),
+    ] {
+        if let Some(obj) = m.get(key).and_then(|v| v.as_object()) {
+            for (eff_type, arr_val) in obj {
+                let canon = canonical_effect_type(eff_type);
+
+                if let Some(arr) = arr_val.as_array() {
+                    if let Some(eff) = state.catalog.iter_mut().find(|e| {
+                        e.effect_type.eq_ignore_ascii_case(canon) || e.effect_type.eq_ignore_ascii_case(eff_type)
+                    }) {
+                        for epv in arr {
+                            if let Some(ep) = parse_effect_preset(epv, default_src) {
+                                if let Some(existing) = eff.presets.iter_mut().find(|x| x.id == ep.id) {
+                                    *existing = ep;
+                                } else {
+                                    eff.presets.push(ep);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn replace_catalog_preserving_presets(state: &mut ClientState, mut parsed: Vec<EffectTypeInfo>) {
     for eff in &mut parsed {
         if let Some(prev) = state
@@ -2029,6 +2091,10 @@ fn replace_catalog_preserving_presets(state: &mut ClientState, mut parsed: Vec<E
     }
 
     state.catalog = parsed;
+
+    if let Some(cached) = state.cached_effect_presets.clone() {
+        apply_effect_presets_to_catalog(state, &cached);
+    }
 }
 
 fn parse_effect_preset(v: &Value, default_source: &str) -> Option<EffectPresetInfo> {
@@ -2682,5 +2748,80 @@ mod library_resource_tests {
         state.active_preset = Some(parse_preset(&json!({ "id": "p1", "name": "Normal" })));
         sync_composite_edit_from_active_preset(&mut state);
         assert!(!state.ext.composite_edit.active);
+    }
+
+    #[test]
+    fn preset_saved_updates_active_preset_and_marks_summary_as_user() {
+        let mut state = ClientState::default();
+        state.active_preset_id = "factory-1".to_string();
+        state.preset_list.push(PresetSummary {
+            id: "factory-1".to_string(),
+            name: "Factory Crunch".to_string(),
+            category: "Factory".to_string(),
+            source: "factory".to_string(),
+            ..Default::default()
+        });
+
+        let msg = json!({
+            "type": "presetSaved",
+            "sceneId": "scene-1",
+            "preset": {
+                "id": "user-copy-1",
+                "name": "My Crunch Copy",
+                "category": "User",
+                "description": "Tweaked",
+                "tags": ["rhythm"],
+                "graph": { "nodes": [], "edges": [] }
+            }
+        });
+        apply_preset_saved_message(&mut state, &msg);
+
+        assert_eq!(state.active_preset_id, "user-copy-1");
+        let summary = state
+            .find_preset_summary("user-copy-1")
+            .expect("user copy in preset_list");
+        assert_eq!(summary.source, "user");
+        assert_eq!(summary.name, "My Crunch Copy");
+        assert!(!state.active_preset_dirty);
+        assert!(!state.active_preset_created);
+    }
+
+    #[test]
+    fn effect_presets_arriving_before_catalog_survive_catalog_load() {
+        let mut state = ClientState::default();
+        let presets_msg = json!({
+            "type": "effectPresets",
+            "byEffectType": {
+                "noise_gate": [
+                    { "id": "user-gate-1", "name": "A2Gate", "parameters": { "threshold": -45.0 } }
+                ]
+            }
+        });
+        state.cached_effect_presets = Some(presets_msg.clone());
+        apply_effect_presets_to_catalog(&mut state, &presets_msg);
+        assert!(state.catalog.is_empty());
+
+        // Catalog arrives later with canonical GUID for Noise Gate.
+        let gate_guid = canonical_effect_type("noise_gate").to_string();
+        let catalog = vec![EffectTypeInfo {
+            effect_type: gate_guid.clone(),
+            name: "Noise Gate".to_string(),
+            presets: vec![EffectPresetInfo {
+                id: "factory-tight".to_string(),
+                name: "Tight".to_string(),
+                source: "factory".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }];
+        replace_catalog_preserving_presets(&mut state, catalog);
+
+        let eff = state.find_effect_type(&gate_guid).expect("noise gate in catalog");
+        assert!(
+            eff.presets
+                .iter()
+                .any(|p| p.id == "factory-tight" && p.source == "factory")
+        );
+        assert!(eff.presets.iter().any(|p| p.id == "user-gate-1" && p.name == "A2Gate"));
     }
 }

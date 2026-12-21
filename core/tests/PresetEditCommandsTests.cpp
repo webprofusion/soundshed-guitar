@@ -1109,6 +1109,26 @@ void TestDeleteSendsTheNewList()
         Expect(!stillListed, "and the deleted preset is not in it");
     }
 }
+
+void TestBypassMarksStateDirtyImmediately()
+{
+    TestHost host(Sandbox("bypass-dirty-immediate"));
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+    Send(controller, "uiReady");
+
+    Store(controller, BuildTwoScenePreset("p-bypass-imm"));
+    Send(controller, "loadPreset", {{"presetId", "p-bypass-imm"}});
+    SettleDirty(controller);
+
+    // Without waiting for the throttled dirty-check interval, toggling bypass and ticking
+    // OnIdle once must report activePresetDirty=true in the preset-only state broadcast.
+    Send(controller, "updateSignalPathNodeBypass", {{"nodeId", "gain_1"}, {"bypassed", true}});
+    controller.OnIdle();
+    const auto afterBypass = Latest(host, "state");
+    Expect(afterBypass.has_value() && afterBypass->value("activePresetDirty", false),
+           "bypass toggle marks activePresetDirty immediately in the next state broadcast");
+}
 } // namespace
 
 int main()
@@ -1119,6 +1139,7 @@ int main()
     TestRenameNodeNamesItInEveryScene();
     TestLoadByIdMatchesLoadWithBody();
     TestDirtyFlagFollowsTheWorkingCopy();
+    TestBypassMarksStateDirtyImmediately();
     TestRestoredProjectOpensClean();
     TestAutomationIsNotAnEdit();
     TestFavoriteAndRatingPatches();
