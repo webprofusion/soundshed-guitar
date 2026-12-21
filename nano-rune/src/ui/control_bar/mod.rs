@@ -109,33 +109,39 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
 
     let line = || row().w_full().gap(5.0).center_y();
     let selector = line()
-        .child(skinned_button(
-            "top/prev",
-            theme,
-            &s.assets,
-            ButtonLook::Soft,
-            Some("ui-prev"),
-            None,
-            Some(28.0),
-            28.0,
-            16.0,
-            false,
-            |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
-        ))
+        .child(
+            skinned_button(
+                "top/prev",
+                theme,
+                &s.assets,
+                ButtonLook::Soft,
+                Some("ui-prev"),
+                None,
+                Some(28.0),
+                28.0,
+                16.0,
+                false,
+                |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
+            )
+            .help(tr("common.previousPreset")),
+        )
         .child(preset_pill.grow(1.0).min_w(0.0))
-        .child(skinned_button(
-            "top/next",
-            theme,
-            &s.assets,
-            ButtonLook::Soft,
-            Some("ui-next"),
-            None,
-            Some(28.0),
-            28.0,
-            16.0,
-            false,
-            |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
-        ));
+        .child(
+            skinned_button(
+                "top/next",
+                theme,
+                &s.assets,
+                ButtonLook::Soft,
+                Some("ui-next"),
+                None,
+                Some(28.0),
+                28.0,
+                16.0,
+                false,
+                |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
+            )
+            .help(tr("common.nextPreset")),
+        );
     let mut actions = row()
         .gap(5.0)
         .center_y()
@@ -182,53 +188,59 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             )
             .help(tr("presets.editPresetDetails")),
         )
-        .child(skinned_button(
-            "top/save",
-            theme,
-            &s.assets,
-            if s.client.active_preset_dirty {
-                ButtonLook::Unsaved
-            } else {
-                ButtonLook::Tool
-            },
-            Some("ui-save"),
-            None,
-            Some(28.0),
-            28.0,
-            13.0,
-            !can_modify,
-            |s| {
-                if s.client.ext.composite_edit.active {
-                    let cid = s.client.ext.composite_edit.composite_id.clone();
-                    crate::ui::designers::open_composite_editor_for_active(s, &cid);
-                    return;
-                }
-
-                let is_factory = s
-                    .client
-                    .find_preset_summary(&s.client.active_preset_id)
-                    .is_some_and(|p| p.source == "factory");
-
-                if is_factory || s.client.active_preset_created {
-                    open_save_modal(s, is_factory);
+        .child(
+            skinned_button(
+                "top/save",
+                theme,
+                &s.assets,
+                if s.client.active_preset_dirty {
+                    ButtonLook::Unsaved
                 } else {
-                    s.proto.save_preset(&s.client);
-                }
-            },
-        ))
-        .child(skinned_button(
-            "top/random",
-            theme,
-            &s.assets,
-            ButtonLook::Tool,
-            Some("ui-random"),
-            None,
-            Some(28.0),
-            28.0,
-            13.0,
-            false,
-            |s| s.request_preset_action(PendingPresetAction::RandomPreset),
-        ));
+                    ButtonLook::Tool
+                },
+                Some("ui-save"),
+                None,
+                Some(28.0),
+                28.0,
+                13.0,
+                !can_modify,
+                |s| {
+                    if s.client.ext.composite_edit.active {
+                        let cid = s.client.ext.composite_edit.composite_id.clone();
+                        crate::ui::designers::open_composite_editor_for_active(s, &cid);
+                        return;
+                    }
+
+                    let is_factory = s
+                        .client
+                        .find_preset_summary(&s.client.active_preset_id)
+                        .is_some_and(|p| p.source == "factory");
+
+                    if is_factory || s.client.active_preset_created {
+                        open_save_modal(s, is_factory);
+                    } else {
+                        s.proto.save_preset(&s.client);
+                    }
+                },
+            )
+            .help(tr("common.save")),
+        )
+        .child(
+            skinned_button(
+                "top/random",
+                theme,
+                &s.assets,
+                ButtonLook::Tool,
+                Some("ui-random"),
+                None,
+                Some(28.0),
+                28.0,
+                13.0,
+                false,
+                |s| s.request_preset_action(PendingPresetAction::RandomPreset),
+            )
+            .help(tr("app.randomPreset")),
+        );
 
     if show_publish {
         actions = actions.child(

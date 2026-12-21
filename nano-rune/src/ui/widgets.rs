@@ -1915,6 +1915,7 @@ fn tag_pill_input_core(
                 .child(
                     text_input(input_state, theme.ui_font(11.5, 400.0))
                         .single_line()
+                        .label(placeholder)
                         .placeholder(placeholder, theme.modal_text_muted())
                         .color(theme.modal_text())
                         .w_full()

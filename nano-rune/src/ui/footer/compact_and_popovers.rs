@@ -75,6 +75,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 false,
                 |s| s.client.demo_repeat = !s.client.demo_repeat,
             )
+            .help(tr("common.repeat"))
         }))
         .children(fit.has(CompactItem::Undo).then(|| {
             skinned_button(
@@ -90,6 +91,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 s.client.chain_history.undo_stack.is_empty(),
                 |s| s.undo_chain(),
             )
+            .help(tr("common.undo"))
         }))
         // Riff capture is part of the Riff Library, so it goes when that feature is off (as the full footer).
         .children(fit.has(CompactItem::Record).then(|| {
@@ -113,6 +115,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                     s.jam_riff_capture_open = true;
                 },
             )
+            .help(tr("app.recordRiff"))
         }))
         .child(spacer())
         .children(fit.has(CompactItem::Tempo).then(|| {
@@ -153,6 +156,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 !metro_editable,
                 |s| s.proto.toggle_metronome(&mut s.client),
             )
+            .help(tr("common.metronome"))
         }))
         .child(record_anchor(
             skinned_button(
@@ -329,6 +333,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                         .child(
                             text_input(&s.metronome_bpm_edit, theme.ui_font(11.5, 600.0))
                                 .single_line()
+                                .label(tr("common.tempo"))
                                 .placeholder(format!("{:.0}", bpm.round()), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .w_full()

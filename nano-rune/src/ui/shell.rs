@@ -917,59 +917,68 @@ fn build_portrait_nav_bar(s: &AppState, theme: &Theme) -> El {
     bar = bar.child(spacer());
 
     if !s.client.ext.app_info.update_available_version.is_empty() {
-        bar = bar.child(skinned_button(
-            "pnav/update",
-            theme,
-            &s.assets,
-            ButtonLook::Active,
-            Some("ui-download"),
-            None,
-            Some(28.0),
-            28.0,
-            12.0,
-            false,
-            |s| {
-                s.close_all_popovers();
-                s.update_modal_open = true;
-            },
-        ));
+        bar = bar.child(
+            skinned_button(
+                "pnav/update",
+                theme,
+                &s.assets,
+                ButtonLook::Active,
+                Some("ui-download"),
+                None,
+                Some(28.0),
+                28.0,
+                12.0,
+                false,
+                |s| {
+                    s.close_all_popovers();
+                    s.update_modal_open = true;
+                },
+            )
+            .help(tr("app.updateAvailable")),
+        );
     }
 
     bar = bar
-        .child(skinned_button(
-            "pnav/tuner",
-            theme,
-            &s.assets,
-            if s.tuner_modal_open {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Tool
-            },
-            Some("ui-tuner"),
-            None,
-            Some(28.0),
-            28.0,
-            13.0,
-            false,
-            |s| s.toggle_tuner(),
-        ))
-        .child(skinned_button(
-            "pnav/settings",
-            theme,
-            &s.assets,
-            if s.page == Page::Settings {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Tool
-            },
-            Some("ui-gear"),
-            None,
-            Some(28.0),
-            28.0,
-            13.0,
-            false,
-            |s| s.toggle_settings(),
-        ));
+        .child(
+            skinned_button(
+                "pnav/tuner",
+                theme,
+                &s.assets,
+                if s.tuner_modal_open {
+                    ButtonLook::Active
+                } else {
+                    ButtonLook::Tool
+                },
+                Some("ui-tuner"),
+                None,
+                Some(28.0),
+                28.0,
+                13.0,
+                false,
+                |s| s.toggle_tuner(),
+            )
+            .help(tr("common.tuner")),
+        )
+        .child(
+            skinned_button(
+                "pnav/settings",
+                theme,
+                &s.assets,
+                if s.page == Page::Settings {
+                    ButtonLook::Active
+                } else {
+                    ButtonLook::Tool
+                },
+                Some("ui-gear"),
+                None,
+                Some(28.0),
+                28.0,
+                13.0,
+                false,
+                |s| s.toggle_settings(),
+            )
+            .help(tr("common.settings")),
+        );
     dressed(theme, &s.assets, theme.bar(), &theme.skin.backdrops.header, 0.0, bar)
         .w_full()
         .h(38.0)
@@ -1162,19 +1171,22 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
-                .child(skinned_button(
-                    "confirm/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(24.0),
-                    24.0,
-                    12.0,
-                    false,
-                    |s| s.confirm_modal = None,
-                )),
+                .child(
+                    skinned_button(
+                        "confirm/close",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some("ui-close"),
+                        None,
+                        Some(24.0),
+                        24.0,
+                        12.0,
+                        false,
+                        |s| s.confirm_modal = None,
+                    )
+                    .help(tr("common.close")),
+                ),
         )
         .child(
             col()
@@ -1204,6 +1216,7 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     rune::text_input(edit, theme.ui_font(12.5, 400.0))
                         .key("confirm/prompt-input")
                         .single_line()
+                        .label(ph.as_str())
                         .placeholder(ph.as_str(), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .w_full()
@@ -1602,6 +1615,7 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(
                     text_input(&s.command_palette_query, theme.ui_font(13.0, 500.0))
                         .single_line()
+                        .label(tr("app.jumpToPresetAddEffect"))
                         .placeholder(tr("app.jumpToPresetAddEffect"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)

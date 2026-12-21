@@ -39,6 +39,7 @@ pub(super) fn build_preset_chooser_body(
                                     .child(
                                         text_input(&s.multi_rig_save_name, theme.ui_font(11.5, 500.0))
                                             .single_line()
+                                            .label(tr("app.multiRigMixName"))
                                             .placeholder(tr("app.multiRigMixName"), theme.modal_text_muted())
                                             .color(theme.modal_text())
                                             .grow(1.0)

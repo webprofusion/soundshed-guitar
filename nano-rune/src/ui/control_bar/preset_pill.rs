@@ -78,6 +78,10 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
     let pid_for_fav = pid.clone();
     let heart = el()
         .key("preset/fav")
+        .role("button")
+        .focusable(true)
+        .label(tr("presets.toggleFavorite"))
+        .help(tr("presets.toggleFavorite"))
         .size(32.0, (h - 4.0).max(20.0))
         .center()
         .cursor(Cursor::Pointer)

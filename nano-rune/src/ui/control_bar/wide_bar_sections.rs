@@ -280,7 +280,8 @@ pub(super) fn build_wide_centre(
                 20.0,
                 false,
                 |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
-            ),
+            )
+            .help(tr("common.previousPreset")),
             "preset.previous".to_string(),
             tr("common.previousPreset").to_string(),
         ))
@@ -302,7 +303,8 @@ pub(super) fn build_wide_centre(
                 20.0,
                 false,
                 |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
-            ),
+            )
+            .help(tr("common.nextPreset")),
             "preset.next".to_string(),
             tr("common.nextPreset").to_string(),
         ));
