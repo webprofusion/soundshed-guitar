@@ -4,6 +4,7 @@ pub(crate) mod control_bar;
 pub(crate) mod custom_effects;
 pub(crate) mod designers;
 pub(crate) mod effect_panel;
+pub(crate) mod eq_panel;
 pub(crate) mod fit_row;
 pub(crate) mod footer;
 pub(crate) mod jam;

@@ -1027,6 +1027,11 @@ private:
 
 extern "C"
 {
+    uint32_t ssg_bridge_abi_version(void)
+    {
+        return 1u;
+    }
+
     SsgRuneBridge* ssg_bridge_create(const char* profile_dir, const char* asset_root)
     {
         try

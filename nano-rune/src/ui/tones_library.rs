@@ -36,64 +36,7 @@ enum LibLine {
     Row(usize, Option<String>),
 }
 
-/// What a pack's model names start with in common, cut back to a whole word (`packTitleFromNames`).
-fn pack_title_from_names(names: &[&str]) -> String {
-    let Some(first) = names.first() else {
-        return String::new();
-    };
-    let sep = |c: char| c.is_whitespace() || "-_|:,([".contains(c);
-    let fc: Vec<char> = first.chars().collect();
-    let mut common = fc.len();
-
-    for n in names {
-        let nc: Vec<char> = n.chars().collect();
-        let mut i = 0;
-
-        while i < common && i < nc.len() && nc[i].to_lowercase().eq(fc[i].to_lowercase()) {
-            i += 1;
-        }
-
-        common = i;
-    }
-
-    let whole = names.iter().all(|n| {
-        let nc: Vec<char> = n.chars().collect();
-        nc.len() == common || nc.get(common).is_some_and(|c| sep(*c))
-    });
-
-    if !whole {
-        while common > 0 && !sep(fc[common - 1]) {
-            common -= 1;
-        }
-    }
-
-    while common > 0 && sep(fc[common - 1]) {
-        common -= 1;
-    }
-
-    if common >= 3 {
-        return fc[..common].iter().collect();
-    }
-
-    let head = first
-        .split(" - ")
-        .next()
-        .unwrap_or(first)
-        .split(" | ")
-        .next()
-        .unwrap_or(first)
-        .trim();
-
-    if head.chars().count() >= 3 && head.len() < first.len() {
-        return head.to_string();
-    }
-
-    if names.len() > 1 {
-        tr_args("common.more", &[("value", &first), ("count", &(names.len() - 1))])
-    } else {
-        first.to_string()
-    }
-}
+use crate::ui::resource_rows::pack_title_from_names;
 
 fn kind_matches(rtype: &str, category: &str, kind_filter: &str) -> bool {
     match kind_filter {

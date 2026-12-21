@@ -2,7 +2,8 @@
 
 #if defined(_WIN32)
 
-#include <windows.h>
+#include "Win32WebView2Base.h"
+
 #include <wrl.h>
 #include <WebView2.h>
 #include <WebView2EnvironmentOptions.h>
@@ -65,20 +66,11 @@ class Win32PracticeTabWebView
 
     Win32PracticeTabWebView(HWND parent, const std::filesystem::path& dataFolder,
                             const std::filesystem::path& alphaTabDir, MessageFn onMessage, bool initCom = false)
-        : mParent(parent), mAlphaTabDir(alphaTabDir), mOnMessage(std::move(onMessage))
+        : mParent(parent), mAlphaTabDir(alphaTabDir), mOnMessage(std::move(onMessage)), mCom(initCom)
     {
         using Microsoft::WRL::Callback;
 
-        if (mParent != nullptr)
-        {
-            SetWindowLongPtrW(mParent, GWL_STYLE, GetWindowLongPtrW(mParent, GWL_STYLE) | WS_CLIPCHILDREN);
-        }
-
-        if (initCom)
-        {
-            const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-            mUninit = (co == S_OK || co == S_FALSE);
-        }
+        win32_wv2::EnsureClipChildren(mParent);
 
         if (mAlphaTabDir.empty())
         {
@@ -163,7 +155,7 @@ class Win32PracticeTabWebView
                                                 LPWSTR raw = nullptr;
                                                 if (SUCCEEDED(args->TryGetWebMessageAsString(&raw)) && raw != nullptr)
                                                 {
-                                                    const std::string msg = WideToUtf8(raw);
+                                                    const std::string msg = win32_wv2::WideToUtf8(raw);
                                                     CoTaskMemFree(raw);
                                                     HandleJsMessage(msg);
                                                 }
@@ -176,7 +168,7 @@ class Win32PracticeTabWebView
                                 }
 
                                 ApplyBounds();
-                                mWebView->NavigateToString(Utf8ToWide(BuildViewerHtml()).c_str());
+                                mWebView->NavigateToString(win32_wv2::Utf8ToWide(BuildViewerHtml()).c_str());
                                 return S_OK;
                             })
                             .Get());
@@ -203,10 +195,6 @@ class Win32PracticeTabWebView
             mController.Reset();
         }
         mWebView.Reset();
-        if (mUninit)
-        {
-            CoUninitialize();
-        }
     }
 
     void HandleCommand(const nlohmann::json& cmd)
@@ -271,38 +259,6 @@ class Win32PracticeTabWebView
     }
 
   private:
-    static std::wstring Utf8ToWide(const std::string& s)
-    {
-        if (s.empty())
-        {
-            return {};
-        }
-        const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-        if (n <= 0)
-        {
-            return {};
-        }
-        std::wstring out(static_cast<size_t>(n), L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), n);
-        return out;
-    }
-
-    static std::string WideToUtf8(const std::wstring& w)
-    {
-        if (w.empty())
-        {
-            return {};
-        }
-        const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-        if (n <= 0)
-        {
-            return {};
-        }
-        std::string out(static_cast<size_t>(n), '\0');
-        WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), n, nullptr, nullptr);
-        return out;
-    }
-
     void NotifyUnavailable()
     {
         if (mOnMessage)
@@ -366,7 +322,7 @@ class Win32PracticeTabWebView
     {
         if (mWebView != nullptr && !script.empty())
         {
-            mWebView->ExecuteScript(Utf8ToWide(script).c_str(), nullptr);
+            mWebView->ExecuteScript(win32_wv2::Utf8ToWide(script).c_str(), nullptr);
         }
     }
 
@@ -388,13 +344,7 @@ class Win32PracticeTabWebView
         {
             return;
         }
-        const float dpi = static_cast<float>(GetDpiForWindow(mParent)) / 96.0f;
-        const float scale = dpi > 0.5f ? dpi : 1.0f;
-        RECT bounds{};
-        bounds.left = static_cast<LONG>(std::lround(mX * scale));
-        bounds.top = static_cast<LONG>(std::lround(mY * scale));
-        bounds.right = static_cast<LONG>(std::lround((mX + std::max(1.0f, mW)) * scale));
-        bounds.bottom = static_cast<LONG>(std::lround((mY + std::max(1.0f, mH)) * scale));
+        const RECT bounds = win32_wv2::LogicalToPhysicalBounds(mParent, mX, mY, mW, mH);
         mController->put_Bounds(bounds);
         mController->put_IsVisible(mVisible ? TRUE : FALSE);
     }
@@ -603,7 +553,7 @@ class Win32PracticeTabWebView
     HWND mParent = nullptr;
     std::filesystem::path mAlphaTabDir;
     MessageFn mOnMessage;
-    bool mUninit = false;
+    win32_wv2::ScopedComApt mCom;
     bool mPageReady = false;
     std::shared_ptr<std::atomic<bool>> mAlive = std::make_shared<std::atomic<bool>>(true);
     Microsoft::WRL::ComPtr<ICoreWebView2Controller> mController;

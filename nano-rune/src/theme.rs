@@ -2,7 +2,17 @@ use rune::tok::{Family, TextStyle};
 use rune::{Color, El, Pixels, Shadow, SurfaceFit, el};
 use std::f32::consts::PI;
 
-include!(concat!(env!("OUT_DIR"), "/theme_generated.rs"));
+#[path = "theme_types.rs"]
+mod theme_types;
+pub use theme_types::*;
+
+#[allow(dead_code)]
+mod generated_theme_data {
+    use super::theme_types::*;
+    include!("theme_tokens.generated.rs");
+    include!("theme_controls.generated.rs");
+}
+pub use generated_theme_data::{CONTROL_SKINS, THEMES};
 
 /// Decodes 8-bit sRGB channel (0..255) into Rune's linear sRGB float space.
 #[inline]

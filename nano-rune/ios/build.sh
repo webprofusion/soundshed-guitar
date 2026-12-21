@@ -282,11 +282,13 @@ else
     : "${SSG_IOS_SIGN_ID:?A device build needs SSG_IOS_SIGN_ID (a codesign identity)}"
     : "${SSG_IOS_PROFILE:?A device build needs SSG_IOS_PROFILE (a .mobileprovision for ${BUNDLE_ID})}"
     cp "$SSG_IOS_PROFILE" "${APP_PATH}/embedded.mobileprovision"
-    ENTITLEMENTS="${OUT_DIR}/entitlements.plist"
-    security cms -D -i "$SSG_IOS_PROFILE" > "${OUT_DIR}/profile.plist"
-    /usr/libexec/PlistBuddy -x -c "Print :Entitlements" "${OUT_DIR}/profile.plist" > "$ENTITLEMENTS"
+    ENTITLEMENTS="$(mktemp)"
+    PROFILE_PLIST="$(mktemp)"
+    security cms -D -i "$SSG_IOS_PROFILE" > "$PROFILE_PLIST"
+    /usr/libexec/PlistBuddy -x -c "Print :Entitlements" "$PROFILE_PLIST" > "$ENTITLEMENTS"
     codesign --force --sign "$SSG_IOS_SIGN_ID" --timestamp=none "${APP_PATH}/Frameworks/libsoundshed_rune_bridge.dylib"
     codesign --force --sign "$SSG_IOS_SIGN_ID" --timestamp=none --entitlements "$ENTITLEMENTS" "$APP_PATH"
+    rm -f "$ENTITLEMENTS" "$PROFILE_PLIST"
 fi
 echo "  ✓ ${APP_PATH#"$REPO_ROOT/"} ($(du -sh "$APP_PATH" | cut -f1))"
 

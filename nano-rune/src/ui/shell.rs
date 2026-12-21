@@ -231,7 +231,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
 
     if s.global_eq_open {
-        root = root.child(control_bar::build_global_eq_overlay(s, &theme));
+        root = root.child(crate::ui::eq_panel::build_eq4_modal_overlay(
+            s,
+            &theme,
+            crate::ui::eq_panel::Eq4Target::Global,
+        ));
     }
 
     if s.tuner_modal_open {
@@ -321,7 +325,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
 
     if s.practice_eq_modal_open {
-        root = root.child(jam::build_practice_eq_modal_overlay(s, &theme));
+        root = root.child(crate::ui::eq_panel::build_eq4_modal_overlay(
+            s,
+            &theme,
+            crate::ui::eq_panel::Eq4Target::Practice,
+        ));
     }
 
     if s.blend_editor.open {

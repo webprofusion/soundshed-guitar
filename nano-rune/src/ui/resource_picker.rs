@@ -23,45 +23,7 @@ use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 
-fn pack_title_from_names(names: &[&str]) -> String {
-    let Some(first) = names.first() else {
-        return String::new();
-    };
-    let sep = |c: char| c.is_whitespace() || "-_|:,([".contains(c);
-    let fc: Vec<char> = first.chars().collect();
-    let mut common = fc.len();
-
-    for n in names {
-        let nc: Vec<char> = n.chars().collect();
-        let mut i = 0;
-
-        while i < common && i < nc.len() && nc[i].to_lowercase().eq(fc[i].to_lowercase()) {
-            i += 1;
-        }
-
-        common = i;
-    }
-
-    let whole = names.iter().all(|n| {
-        let nc: Vec<char> = n.chars().collect();
-        common == nc.len() || sep(nc[common])
-    });
-
-    if !whole {
-        while common > 0 && !sep(fc[common - 1]) {
-            common -= 1;
-        }
-    }
-
-    let prefix: String = fc[..common].iter().collect();
-    let trimmed = prefix.trim_end_matches(|c: char| sep(c) || c == '–' || c == '—').trim();
-
-    if trimmed.len() >= 3 {
-        trimmed.to_string()
-    } else {
-        first.to_string()
-    }
-}
+use crate::ui::resource_rows::pack_title_from_names;
 
 fn owned_tone3000_model_ids(s: &AppState) -> HashSet<String> {
     let mut out = HashSet::new();

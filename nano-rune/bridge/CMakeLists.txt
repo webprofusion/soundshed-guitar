@@ -4,6 +4,8 @@ project(SoundshedRuneBridge LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
@@ -13,6 +15,9 @@ set(CORE_BUILD_DIR "${REPO_ROOT}/core/build" CACHE PATH "Prebuilt core/build dir
 add_library(soundshed_rune_bridge SHARED
     RuneBridge.cpp
     RuneBridge.h
+    Win32WebView2Base.h
+    Win32YouTubeWebView.h
+    Win32PracticeTabWebView.h
 )
 
 find_path(NLOHMANN_JSON_INCLUDE_DIR
@@ -58,6 +63,8 @@ target_include_directories(soundshed_rune_bridge PRIVATE
 
 # Link directly against the already-built core Release libraries so this builds in seconds.
 set(CORE_CFG "$<IF:$<CONFIG:Debug>,Debug,Release>")
+set(_lp "${CMAKE_STATIC_LIBRARY_PREFIX}")
+set(_ls "${CMAKE_STATIC_LIBRARY_SUFFIX}")
 
 find_file(WASMTIME_LIB
     NAMES wasmtime.lib libwasmtime.a
@@ -68,13 +75,13 @@ find_file(WASMTIME_LIB
 )
 
 target_link_libraries(soundshed_rune_bridge PRIVATE
-    "${CORE_BUILD_DIR}/${CORE_CFG}/SoundshedGuitarCore.lib"
-    "${CORE_BUILD_DIR}/NeuralAmpModelerCore/${CORE_CFG}/NeuralAmpModelerCore.lib"
-    "${CORE_BUILD_DIR}/FusedWaveNet/${CORE_CFG}/SoundshedGuitarFusedWaveNet.lib"
-    "${CORE_BUILD_DIR}/PolyNotes/${CORE_CFG}/SoundshedGuitarPolyNotes.lib"
-    "${CORE_BUILD_DIR}/Demucs/${CORE_CFG}/SoundshedGuitarDemucs.lib"
-    "${CORE_BUILD_DIR}/${CORE_CFG}/guitarfx_miniz.lib"
-    "${CORE_BUILD_DIR}/${CORE_CFG}/guitarfx_sqlite.lib"
+    "${CORE_BUILD_DIR}/${CORE_CFG}/${_lp}SoundshedGuitarCore${_ls}"
+    "${CORE_BUILD_DIR}/NeuralAmpModelerCore/${CORE_CFG}/${_lp}NeuralAmpModelerCore${_ls}"
+    "${CORE_BUILD_DIR}/FusedWaveNet/${CORE_CFG}/${_lp}SoundshedGuitarFusedWaveNet${_ls}"
+    "${CORE_BUILD_DIR}/PolyNotes/${CORE_CFG}/${_lp}SoundshedGuitarPolyNotes${_ls}"
+    "${CORE_BUILD_DIR}/Demucs/${CORE_CFG}/${_lp}SoundshedGuitarDemucs${_ls}"
+    "${CORE_BUILD_DIR}/${CORE_CFG}/${_lp}guitarfx_miniz${_ls}"
+    "${CORE_BUILD_DIR}/${CORE_CFG}/${_lp}guitarfx_sqlite${_ls}"
 )
 
 if(WASMTIME_LIB)
@@ -91,19 +98,24 @@ if(WIN32)
     if(CMAKE_GENERATOR_PLATFORM MATCHES "ARM64" OR CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|aarch64")
         set(_wv2_arch "arm64")
     endif()
+    file(GLOB _wv2_roots LIST_DIRECTORIES true
+        "${REPO_ROOT}/juce/Builds/_deps/microsoft.web.webview2/*"
+        "${REPO_ROOT}/nanoq/build/_deps/microsoft.web.webview2/*"
+        "${CORE_BUILD_DIR}/_deps/microsoft.web.webview2/*"
+    )
+    set(_wv2_inc_hints "")
+    set(_wv2_lib_hints "")
+    foreach(_root IN LISTS _wv2_roots)
+        list(APPEND _wv2_inc_hints "${_root}/build/native/include")
+        list(APPEND _wv2_lib_hints "${_root}/build/native/${_wv2_arch}")
+    endforeach()
     find_path(RUNE_WEBVIEW2_INCLUDE_DIR
         NAMES WebView2.h
-        HINTS
-            "${REPO_ROOT}/juce/Builds/_deps/microsoft.web.webview2/1.0.3856.49/build/native/include"
-            "${REPO_ROOT}/nanoq/build/_deps/microsoft.web.webview2/1.0.3856.49/build/native/include"
-            "${CORE_BUILD_DIR}/_deps/microsoft.web.webview2/1.0.3856.49/build/native/include"
+        HINTS ${_wv2_inc_hints}
     )
     find_file(RUNE_WEBVIEW2_LIB
         NAMES WebView2LoaderStatic.lib
-        HINTS
-            "${REPO_ROOT}/juce/Builds/_deps/microsoft.web.webview2/1.0.3856.49/build/native/${_wv2_arch}"
-            "${REPO_ROOT}/nanoq/build/_deps/microsoft.web.webview2/1.0.3856.49/build/native/${_wv2_arch}"
-            "${CORE_BUILD_DIR}/_deps/microsoft.web.webview2/1.0.3856.49/build/native/${_wv2_arch}"
+        HINTS ${_wv2_lib_hints}
     )
     if(RUNE_WEBVIEW2_INCLUDE_DIR AND RUNE_WEBVIEW2_LIB)
         target_include_directories(soundshed_rune_bridge PRIVATE "${RUNE_WEBVIEW2_INCLUDE_DIR}")

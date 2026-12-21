@@ -20,6 +20,9 @@ extern "C"
 typedef struct SsgRuneBridge SsgRuneBridge;
 typedef void (*SsgWakeCallback)(void* user_data);
 
+/// Returns the ABI version of the Rune bridge C API.
+SSG_BRIDGE_API uint32_t ssg_bridge_abi_version(void);
+
 /// Creates a headless PluginController engine thread.
 /// `profile_dir`: optional isolated profile root (null/empty uses the default Soundshed profile).
 /// `asset_root`: path to the `core/ui` (or packaged resources) directory.

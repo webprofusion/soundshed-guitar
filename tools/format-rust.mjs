@@ -43,7 +43,7 @@ const BLOCK_STATEMENT = /^(?:'[A-Za-z_]\w*:\s*)?(?:if|for|while|loop|match)\b(?!
 const LET_MATCH = /^let\b.*[^=!<>]=\s+match\b.*\{$/;
 
 function inScope(file) {
-  return SCOPE.some((dir) => file.startsWith(dir)) && file.endsWith('.rs') && !EXCLUDE.has(file);
+  return SCOPE.some((dir) => file.startsWith(dir)) && file.endsWith('.rs') && !EXCLUDE.has(file) && !file.includes('.generated.');
 }
 
 function git(...args) {

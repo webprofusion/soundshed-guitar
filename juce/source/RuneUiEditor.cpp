@@ -6,6 +6,7 @@
 #include "util/Base64.h"
 #include "util/FileSystem.h"
 #include "util/PathEncoding.h"
+#include "../../nano-rune/include/soundshed_rune_ui.h"
 
 #include <nlohmann/json.hpp>
 
@@ -36,43 +37,6 @@
 
 namespace
 {
-extern "C"
-{
-    struct RuneHostCallbacksC
-    {
-        void* user_data;
-        void (*send_to_engine)(void* user_data, const char* json_utf8);
-        void (*http_request)(void* user_data, const char* request_id, const char* method, const char* url,
-                             const char* headers_json, const uint8_t* body, int32_t body_len, int32_t as_binary);
-        void (*open_url)(void* user_data, const char* url_utf8);
-        int32_t (*resolve_layout_image)(void* user_data, const char* image_id, char* out_buf, int32_t out_cap);
-        void (*wake_host)(void* user_data);
-    };
-
-    using FnAbiVersion = uint32_t (*)();
-    using FnPrewarm = void (*)();
-    // Windows: an HWND and the module's HINSTANCE. macOS: a CAMetalLayer* and null. Linux: an X11
-    // Window and its Display*.
-    using FnCreate = void* (*)(void* window, void* display, float w, float h, float scale, const char* asset_root,
-                               const RuneHostCallbacksC* callbacks);
-    using FnDestroy = void (*)(void* inst);
-    using FnPushMessage = void (*)(void* inst, const char* json_utf8);
-    using FnResize = void (*)(void* inst, float w, float h, float scale);
-    using FnSetOrigin = void (*)(void* inst, int32_t x, int32_t y);
-    using FnFrame = uint32_t (*)(void* inst);
-    using FnWakeAfter = double (*)(const void* inst);
-    using FnPointerMove = void (*)(void* inst, float x, float y);
-    using FnPointerButton = void (*)(void* inst, float x, float y, uint8_t button, uint8_t down);
-    using FnPointerLeave = void (*)(void* inst);
-    using FnPointerCancel = void (*)(void* inst);
-    using FnWheel = void (*)(void* inst, float x, float y, float dx, float dy, uint8_t mods);
-    using FnKey = void (*)(void* inst, uint32_t vk, uint8_t mods, uint8_t down, uint8_t repeat);
-    using FnChar = void (*)(void* inst, uint32_t utf16, uint8_t mods);
-    using FnTakesKey = uint8_t (*)(void* inst, uint32_t vk, uint8_t mods, uint32_t typed);
-    using FnFocus = void (*)(void* inst, uint8_t focused);
-    using FnGetCursor = uint32_t (*)(void* inst);
-}
-
 /// Keeps a loaded library in memory until the process ends. Rune leaves threads of its own running
 /// for a moment after its window is gone, and unloading the code under them is a crash.
 void keepLoaded(const juce::File& library)
@@ -87,28 +51,27 @@ void keepLoaded(const juce::File& library)
 
 struct RuneApi
 {
-    juce::DynamicLibrary lib;
-    FnAbiVersion abiVersion = nullptr;
-    FnPrewarm prewarm = nullptr;
-    FnCreate create = nullptr;
-    FnDestroy destroy = nullptr;
-    FnPushMessage pushMessage = nullptr;
-    FnResize resize = nullptr;
-    FnSetOrigin setOrigin = nullptr;
-    FnFrame frame = nullptr;
-    FnWakeAfter wakeAfter = nullptr;
-    FnPointerMove pointerMove = nullptr;
-    FnPointerButton pointerButton = nullptr;
-    FnPointerLeave pointerLeave = nullptr;
-    FnPointerCancel pointerCancel = nullptr;
-    FnWheel wheel = nullptr;
-    FnKey key = nullptr;
-    FnChar onChar = nullptr;
-    FnTakesKey takesKey = nullptr;
-    FnFocus focus = nullptr;
-    FnGetCursor getCursor = nullptr;
+    RuneUiFnAbiVersion abiVersion = nullptr;
+    RuneUiFnPrewarm prewarm = nullptr;
+    RuneUiFnCreate create = nullptr;
+    RuneUiFnDestroy destroy = nullptr;
+    RuneUiFnPushMessage pushMessage = nullptr;
+    RuneUiFnResize resize = nullptr;
+    RuneUiFnSetOrigin setOrigin = nullptr;
+    RuneUiFnFrame frame = nullptr;
+    RuneUiFnWakeAfter wakeAfter = nullptr;
+    RuneUiFnPointerMove pointerMove = nullptr;
+    RuneUiFnPointerButton pointerButton = nullptr;
+    RuneUiFnPointerLeave pointerLeave = nullptr;
+    RuneUiFnPointerCancel pointerCancel = nullptr;
+    RuneUiFnWheel wheel = nullptr;
+    RuneUiFnKey key = nullptr;
+    RuneUiFnChar onChar = nullptr;
+    RuneUiFnTakesKey takesKey = nullptr;
+    RuneUiFnFocus focus = nullptr;
+    RuneUiFnGetCursor getCursor = nullptr;
 
-    bool load(const juce::File& dllFile)
+    bool loadFrom(juce::DynamicLibrary& lib, const juce::File& dllFile)
     {
         if (!dllFile.existsAsFile() || !lib.open(dllFile.getFullPathName()))
         {
@@ -116,29 +79,30 @@ struct RuneApi
         }
 
         keepLoaded(dllFile);
-        abiVersion = reinterpret_cast<FnAbiVersion>(lib.getFunction("rune_ui_abi_version"));
-        prewarm = reinterpret_cast<FnPrewarm>(lib.getFunction("rune_ui_prewarm"));
-        create = reinterpret_cast<FnCreate>(lib.getFunction("rune_ui_create"));
-        destroy = reinterpret_cast<FnDestroy>(lib.getFunction("rune_ui_destroy"));
-        pushMessage = reinterpret_cast<FnPushMessage>(lib.getFunction("rune_ui_push_message"));
-        resize = reinterpret_cast<FnResize>(lib.getFunction("rune_ui_resize"));
-        setOrigin = reinterpret_cast<FnSetOrigin>(lib.getFunction("rune_ui_set_window_origin"));
-        frame = reinterpret_cast<FnFrame>(lib.getFunction("rune_ui_frame"));
-        wakeAfter = reinterpret_cast<FnWakeAfter>(lib.getFunction("rune_ui_wake_after"));
-        pointerMove = reinterpret_cast<FnPointerMove>(lib.getFunction("rune_ui_pointer_move"));
-        pointerButton = reinterpret_cast<FnPointerButton>(lib.getFunction("rune_ui_pointer_button"));
-        pointerLeave = reinterpret_cast<FnPointerLeave>(lib.getFunction("rune_ui_pointer_leave"));
-        pointerCancel = reinterpret_cast<FnPointerCancel>(lib.getFunction("rune_ui_pointer_cancel"));
-        wheel = reinterpret_cast<FnWheel>(lib.getFunction("rune_ui_wheel"));
-        key = reinterpret_cast<FnKey>(lib.getFunction("rune_ui_key"));
-        onChar = reinterpret_cast<FnChar>(lib.getFunction("rune_ui_char"));
-        takesKey = reinterpret_cast<FnTakesKey>(lib.getFunction("rune_ui_takes_key"));
-        focus = reinterpret_cast<FnFocus>(lib.getFunction("rune_ui_focus"));
-        getCursor = reinterpret_cast<FnGetCursor>(lib.getFunction("rune_ui_get_cursor"));
-        // Version 2 added rune_ui_takes_key.
-        return abiVersion != nullptr && abiVersion() == 2 && create != nullptr && destroy != nullptr &&
-               pushMessage != nullptr && resize != nullptr && frame != nullptr && wakeAfter != nullptr &&
-               takesKey != nullptr;
+        abiVersion = reinterpret_cast<RuneUiFnAbiVersion>(lib.getFunction("rune_ui_abi_version"));
+        prewarm = reinterpret_cast<RuneUiFnPrewarm>(lib.getFunction("rune_ui_prewarm"));
+        create = reinterpret_cast<RuneUiFnCreate>(lib.getFunction("rune_ui_create"));
+        destroy = reinterpret_cast<RuneUiFnDestroy>(lib.getFunction("rune_ui_destroy"));
+        pushMessage = reinterpret_cast<RuneUiFnPushMessage>(lib.getFunction("rune_ui_push_message"));
+        resize = reinterpret_cast<RuneUiFnResize>(lib.getFunction("rune_ui_resize"));
+        setOrigin = reinterpret_cast<RuneUiFnSetOrigin>(lib.getFunction("rune_ui_set_window_origin"));
+        frame = reinterpret_cast<RuneUiFnFrame>(lib.getFunction("rune_ui_frame"));
+        wakeAfter = reinterpret_cast<RuneUiFnWakeAfter>(lib.getFunction("rune_ui_wake_after"));
+        pointerMove = reinterpret_cast<RuneUiFnPointerMove>(lib.getFunction("rune_ui_pointer_move"));
+        pointerButton = reinterpret_cast<RuneUiFnPointerButton>(lib.getFunction("rune_ui_pointer_button"));
+        pointerLeave = reinterpret_cast<RuneUiFnPointerLeave>(lib.getFunction("rune_ui_pointer_leave"));
+        pointerCancel = reinterpret_cast<RuneUiFnPointerCancel>(lib.getFunction("rune_ui_pointer_cancel"));
+        wheel = reinterpret_cast<RuneUiFnWheel>(lib.getFunction("rune_ui_wheel"));
+        key = reinterpret_cast<RuneUiFnKey>(lib.getFunction("rune_ui_key"));
+        onChar = reinterpret_cast<RuneUiFnChar>(lib.getFunction("rune_ui_char"));
+        takesKey = reinterpret_cast<RuneUiFnTakesKey>(lib.getFunction("rune_ui_takes_key"));
+        focus = reinterpret_cast<RuneUiFnFocus>(lib.getFunction("rune_ui_focus"));
+        getCursor = reinterpret_cast<RuneUiFnGetCursor>(lib.getFunction("rune_ui_get_cursor"));
+        return abiVersion != nullptr && abiVersion() == RUNE_UI_ABI_VERSION && create != nullptr &&
+               destroy != nullptr && pushMessage != nullptr && resize != nullptr && frame != nullptr &&
+               wakeAfter != nullptr && pointerMove != nullptr && pointerButton != nullptr && pointerLeave != nullptr &&
+               pointerCancel != nullptr && wheel != nullptr && key != nullptr && onChar != nullptr &&
+               takesKey != nullptr && focus != nullptr && getCursor != nullptr;
     }
 };
 
@@ -147,6 +111,7 @@ struct RuneApi
 struct SharedRuneApi
 {
     std::mutex mutex;
+    juce::DynamicLibrary lib;
     bool attempted = false;
     bool loaded = false;
     RuneApi api;
@@ -169,7 +134,7 @@ bool acquireSharedRuneApi(RuneApi& outApi)
     {
         shared.attempted = true;
         const auto dll = findRuneUiDll();
-        shared.loaded = dll.existsAsFile() && shared.api.load(dll);
+        shared.loaded = dll.existsAsFile() && shared.api.loadFrom(shared.lib, dll);
     }
 
     if (!shared.loaded)
@@ -177,25 +142,7 @@ bool acquireSharedRuneApi(RuneApi& outApi)
         return false;
     }
 
-    outApi.abiVersion = shared.api.abiVersion;
-    outApi.prewarm = shared.api.prewarm;
-    outApi.create = shared.api.create;
-    outApi.destroy = shared.api.destroy;
-    outApi.pushMessage = shared.api.pushMessage;
-    outApi.resize = shared.api.resize;
-    outApi.setOrigin = shared.api.setOrigin;
-    outApi.frame = shared.api.frame;
-    outApi.wakeAfter = shared.api.wakeAfter;
-    outApi.pointerMove = shared.api.pointerMove;
-    outApi.pointerButton = shared.api.pointerButton;
-    outApi.pointerLeave = shared.api.pointerLeave;
-    outApi.pointerCancel = shared.api.pointerCancel;
-    outApi.wheel = shared.api.wheel;
-    outApi.key = shared.api.key;
-    outApi.onChar = shared.api.onChar;
-    outApi.takesKey = shared.api.takesKey;
-    outApi.focus = shared.api.focus;
-    outApi.getCursor = shared.api.getCursor;
+    outApi = shared.api;
     return true;
 }
 
