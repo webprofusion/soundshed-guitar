@@ -3,8 +3,9 @@
 
 #if JUCE_WINDOWS
 
-    #include <windowsx.h>
+    #include <algorithm>
     #include <shellapi.h>
+    #include <windowsx.h>
 
 namespace
 {
@@ -34,6 +35,21 @@ uint8_t currentWin32Mods()
 
     return m;
 }
+
+uint32_t typedCharForVk(uint32_t vk)
+{
+    return (vk == VK_SPACE) ? static_cast<uint32_t>(' ') : (MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) & 0xFFFFu);
+}
+
+LRESULT forwardKeyToParent(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    if (HWND parent = GetParent(hwnd); parent != nullptr && parent != hwnd)
+    {
+        return SendMessageW(parent, msg, wParam, lParam);
+    }
+
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
 } // namespace
 
 LRESULT CALLBACK RuneUiEditor::Impl::wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -47,10 +63,37 @@ LRESULT CALLBACK RuneUiEditor::Impl::wndProc(HWND hwnd, UINT msg, WPARAM wParam,
 
     switch (msg)
     {
-    case WM_GETDLGCODE:
+    case WM_GETDLGCODE: {
         // Keep Tab, Shift+Tab, Arrow keys, Enter, and Escape inside Rune so DAW FX dialogs
-        // (such as REAPER's IsDialogMessage loop) do not turn Escape into IDCANCEL.
+        // (such as REAPER's IsDialogMessage loop) do not turn Escape into IDCANCEL, while
+        // letting keys declined by Rune (e.g., Space for DAW transport) reach the host.
+        if (lParam != 0 && self->api.takesKey != nullptr)
+        {
+            const auto* dlgMsg = reinterpret_cast<const MSG*>(lParam);
+
+            if (dlgMsg->message == WM_KEYDOWN || dlgMsg->message == WM_SYSKEYDOWN)
+            {
+                const auto vk = static_cast<uint32_t>(dlgMsg->wParam);
+                const uint8_t mods = currentWin32Mods();
+
+                if (self->api.takesKey(self->runeInst, vk, mods, typedCharForVk(vk)) == 0)
+                {
+                    return 0;
+                }
+            }
+            else if (dlgMsg->message == WM_CHAR && dlgMsg->wParam != VK_ESCAPE)
+            {
+                const uint8_t mods = currentWin32Mods();
+
+                if (self->api.takesKey(self->runeInst, 0, mods, static_cast<uint32_t>(dlgMsg->wParam)) == 0)
+                {
+                    return 0;
+                }
+            }
+        }
+
         return DLGC_WANTALLKEYS | DLGC_WANTMESSAGE | DLGC_WANTARROWS | DLGC_WANTTAB | DLGC_WANTCHARS;
+    }
 
     case WM_ERASEBKGND:
         return 1;
@@ -279,17 +322,18 @@ LRESULT CALLBACK RuneUiEditor::Impl::wndProc(HWND hwnd, UINT msg, WPARAM wParam,
         const uint32_t vk = static_cast<uint32_t>(wParam);
 
         // Ask Rune whether it wants this key so DAW transport Space and host shortcuts pass through.
-        if (self->api.takesKey != nullptr)
+        if (self->api.takesKey != nullptr && self->api.takesKey(self->runeInst, vk, mods, typedCharForVk(vk)) == 0)
         {
-            const uint32_t typed =
-                (vk == VK_SPACE) ? static_cast<uint32_t>(' ') : (MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) & 0xFFFFu);
-
-            if (self->api.takesKey(self->runeInst, vk, mods, typed) == 0)
+            if (std::find(self->declinedKeys.begin(), self->declinedKeys.end(), vk) == self->declinedKeys.end())
             {
-                return DefWindowProcW(hwnd, msg, wParam, lParam);
+                self->declinedKeys.push_back(vk);
             }
+
+            return forwardKeyToParent(hwnd, msg, wParam, lParam);
         }
 
+        self->declinedKeys.erase(std::remove(self->declinedKeys.begin(), self->declinedKeys.end(), vk),
+                                 self->declinedKeys.end());
         const uint8_t repeat = (lParam & (1 << 30)) != 0 ? 1 : 0;
 
         if (self->api.key)
@@ -307,9 +351,18 @@ LRESULT CALLBACK RuneUiEditor::Impl::wndProc(HWND hwnd, UINT msg, WPARAM wParam,
 
     case WM_KEYUP:
     case WM_SYSKEYUP: {
+        const uint32_t vk = static_cast<uint32_t>(wParam);
+
+        if (const auto it = std::find(self->declinedKeys.begin(), self->declinedKeys.end(), vk);
+            it != self->declinedKeys.end())
+        {
+            self->declinedKeys.erase(it);
+            return forwardKeyToParent(hwnd, msg, wParam, lParam);
+        }
+
         if (self->api.key)
         {
-            self->api.key(self->runeInst, static_cast<uint32_t>(wParam), currentWin32Mods(), 0, 0);
+            self->api.key(self->runeInst, vk, currentWin32Mods(), 0, 0);
             cbWakeHost(self);
         }
 
@@ -322,9 +375,20 @@ LRESULT CALLBACK RuneUiEditor::Impl::wndProc(HWND hwnd, UINT msg, WPARAM wParam,
             return 0;
         }
 
+        const uint8_t mods = currentWin32Mods();
+        const uint32_t ch = static_cast<uint32_t>(wParam);
+        const bool declinedSpace =
+            ch == static_cast<uint32_t>(' ') &&
+            std::find(self->declinedKeys.begin(), self->declinedKeys.end(), VK_SPACE) != self->declinedKeys.end();
+
+        if (declinedSpace || (self->api.takesKey != nullptr && self->api.takesKey(self->runeInst, 0, mods, ch) == 0))
+        {
+            return forwardKeyToParent(hwnd, msg, wParam, lParam);
+        }
+
         if (self->api.onChar)
         {
-            self->api.onChar(self->runeInst, static_cast<uint32_t>(wParam), currentWin32Mods());
+            self->api.onChar(self->runeInst, ch, mods);
         }
 
         if (self->owner)
@@ -346,6 +410,7 @@ LRESULT CALLBACK RuneUiEditor::Impl::wndProc(HWND hwnd, UINT msg, WPARAM wParam,
         return 0;
 
     case WM_KILLFOCUS:
+        self->declinedKeys.clear();
 
         if (self->api.focus)
         {

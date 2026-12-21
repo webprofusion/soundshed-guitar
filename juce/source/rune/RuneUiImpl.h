@@ -45,6 +45,9 @@ struct RuneUiEditor::Impl
     HWND childHwnd = nullptr;
     bool trackingMouse = false;
     bool releasingCapture = false;
+    /// Virtual keys declined by `takesKey` on WM_KEYDOWN so their matching WM_CHAR / WM_KEYUP
+    /// are forwarded to the host parent instead of dispatched to Rune.
+    std::vector<uint32_t> declinedKeys;
     #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
     std::unique_ptr<soundshed::Win32YouTubeWebView> ytPlayer;
     std::unique_ptr<soundshed::Win32PracticeTabWebView> practiceTab;
