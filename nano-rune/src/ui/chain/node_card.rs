@@ -131,14 +131,7 @@ pub(crate) fn build_node_card(
                 }
             })
     };
-    let led_col = enabled.then(|| {
-        led(
-            "led",
-            theme.error(),
-            theme.success(),
-            set_alpha(theme.text_muted(), 0.45),
-        )
-    });
+    let led_col = enabled.then(|| led("led", theme.error(), theme.success(), set_alpha(theme.success(), 0.78)));
     let led_glow = enabled.then(|| {
         let lit = |colour| set_alpha(colour, 0.7);
         led("led-glow", lit(theme.error()), lit(theme.success()), Color::TRANSPARENT)
@@ -453,7 +446,7 @@ pub(crate) fn build_node_card(
         );
     }
 
-    // Signal LED dot at bottom-right
+    // Status LED dot at bottom-right (green when enabled, red when clipping, grey when bypassed)
     if let (Some(led), Some(glow)) = (&led_col, &led_glow) {
         card = card.child(
             el().size(6.0, 6.0)
@@ -462,6 +455,13 @@ pub(crate) fn build_node_card(
                 .live_fill(led)
                 .shadow(0.0, 6.0, glow.get())
                 .live_shadow(glow)
+                .absolute(card_w - 12.0, card_h - 12.0),
+        );
+    } else if !enabled {
+        card = card.child(
+            el().size(6.0, 6.0)
+                .radius(3.0)
+                .fill(set_alpha(theme.text_muted(), 0.40))
                 .absolute(card_w - 12.0, card_h - 12.0),
         );
     }

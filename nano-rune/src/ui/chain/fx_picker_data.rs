@@ -71,6 +71,7 @@ pub(super) fn composite_depends_on(
 pub(super) fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
     let allow_custom_fx = s.client.ext.feature_enabled("customEffects");
     let allow_experimental = s.client.ext.feature_enabled("experimentalEffects");
+    let allow_pickup_match = s.client.ext.feature_enabled("pickupMatch");
     let allow_blends = s.client.ext.feature_enabled("blendTools");
     let editing_comp_id = if s.client.ext.composite_edit.active {
         s.client.ext.composite_edit.composite_id.as_str()
@@ -100,6 +101,14 @@ pub(super) fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
         }
 
         if eff.effect_type.eq_ignore_ascii_case(GUID_WASM_HOST) && !allow_custom_fx {
+            continue;
+        }
+
+        if eff
+            .effect_type
+            .eq_ignore_ascii_case(crate::app_config::effect_guids::PICKUP_MATCH)
+            && !allow_pickup_match
+        {
             continue;
         }
 

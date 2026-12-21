@@ -225,4 +225,36 @@ mod library_resource_tests {
         assert_eq!(curve.freqs_hz.len(), 4);
         assert_eq!(curve.mags_db.len(), 4);
     }
+
+    #[test]
+    fn step_preset_follows_alphabetical_chooser_order() {
+        let mut client = ClientState {
+            preset_list: vec![
+                PresetSummary {
+                    id: "u1".to_string(),
+                    name: "Zebra Lead".to_string(),
+                    source: "user".to_string(),
+                    ..Default::default()
+                },
+                PresetSummary {
+                    id: "f1".to_string(),
+                    name: "Black Album".to_string(),
+                    source: "factory".to_string(),
+                    ..Default::default()
+                },
+                PresetSummary {
+                    id: "f2".to_string(),
+                    name: "Big Metal".to_string(),
+                    source: "factory".to_string(),
+                    ..Default::default()
+                },
+            ],
+            active_preset_id: "f2".to_string(), // Big Metal
+            ..Default::default()
+        };
+        assert_eq!(ProtocolClient::next_preset_id(&client, 1).as_deref(), Some("f1")); // Black Album
+        assert_eq!(ProtocolClient::next_preset_id(&client, -1).as_deref(), Some("u1")); // wraps to Zebra Lead
+        client.active_preset_id = "f1".to_string(); // Black Album
+        assert_eq!(ProtocolClient::next_preset_id(&client, 1).as_deref(), Some("u1")); // Zebra Lead
+    }
 }

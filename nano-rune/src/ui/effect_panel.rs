@@ -644,21 +644,26 @@ fn build_effect_header(
             ))
     } else {
         row()
+            .w_full()
+            .min_w(0.0)
             .center_y()
             .gap(6.0)
             .child(
                 text(&disp_name)
                     .font(theme.title_font(13.5))
                     .color(argb(theme.t().effect_shell_title_ink))
+                    .min_w(0.0)
                     .truncate(),
             )
             .child(
                 el().key("eff/ren-btn")
                     .size(20.0, 20.0)
+                    .min_w(20.0)
                     .center()
                     .radius(4.0)
                     .hover_fill(set_alpha(theme.text(), 0.08))
                     .cursor(Cursor::Pointer)
+                    .help(tr("effects.renameEffect"))
                     .on_press(move |s: &mut AppState| {
                         s.effect_rename_node_id = Some(nid_ren_open.clone());
                         s.effect_rename_edit = crate::text_field::TextEdit::new(&disp_for_edit);
@@ -675,19 +680,23 @@ fn build_effect_header(
         .min_w(0.0)
         .child(
             el().size(9.0, 9.0)
+                .min_w(9.0)
                 .radius(4.5)
                 .fill(led_col)
                 .shadow(0.0, 7.0, led_glow_col),
         )
         .child(
-            col().min_w(0.0).gap(2.0).child(title_row).child(
+            col().grow(1.0).min_w(0.0).gap(2.0).child(title_row).child(
                 row()
+                    .w_full()
+                    .min_w(0.0)
                     .center_y()
                     .gap(6.0)
                     .child(
                         text(subtitle)
                             .font(theme.ui_font(9.5, 600.0).tracking(0.8))
                             .color(theme.text_muted())
+                            .min_w(0.0)
                             .truncate(),
                     )
                     .child(if !arch_badge.is_empty() {

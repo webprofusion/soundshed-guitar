@@ -188,13 +188,16 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
         .child(header)
-        .child(fit_row(s, "ld/bar", || {
+        .child(
             row()
+                .w_full()
+                .min_w(0.0)
+                .flex_wrap()
                 .gap(6.0)
                 .center_y()
                 .child(
                     row()
-                        .w(170.0)
+                        .w(150.0)
                         .h(26.0)
                         .px(8.0)
                         .center_y()
@@ -213,7 +216,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(
                     row()
-                        .w(84.0)
+                        .w(78.0)
                         .h(26.0)
                         .px(6.0)
                         .center_y()
@@ -232,7 +235,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(
                     row()
-                        .w(140.0)
+                        .w(120.0)
                         .h(26.0)
                         .px(6.0)
                         .center_y()
@@ -402,8 +405,8 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     8.5,
                     s.layout_designer.h >= 520.0,
                     |s| s.layout_designer.h = (s.layout_designer.h + 20.0).min(520.0),
-                ))
-        }))
+                )),
+        )
         .child(img_picker)
         .child(if cw > s.fit_w(820.0) - 32.0 {
             // Wider than the dialog: it scrolls sideways in place of being cut off.

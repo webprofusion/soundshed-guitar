@@ -19,23 +19,24 @@ impl ProtocolClient {
         }
     }
 
-    pub fn step_preset(&self, state: &ClientState, delta: isize) {
-        // Steps through the presets the source filter shows (and no factory preset while the
-        // packs feature is off), as the WebView's arrows step its filtered list.
-        let list: Vec<&PresetSummary> = state
+    pub fn next_preset_id(state: &ClientState, delta: isize) -> Option<String> {
+        // Steps through the presets in the same alphabetical name order shown in the chooser
+        // (respecting the active source filter and factory-packs switch).
+        let mut list: Vec<&PresetSummary> = state
             .preset_list
             .iter()
             .filter(|p| state.preset_passes_source(p))
             .collect();
-        let list = if list.is_empty() {
-            state.preset_list.iter().collect()
-        } else {
-            list
-        };
 
         if list.is_empty() {
-            return;
+            list = state.preset_list.iter().collect();
         }
+
+        if list.is_empty() {
+            return None;
+        }
+
+        list.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
 
         let len = list.len() as isize;
 
@@ -49,7 +50,13 @@ impl ProtocolClient {
                 }
             }
         } as usize;
-        self.load_preset(&list[next].id);
+        Some(list[next].id.clone())
+    }
+
+    pub fn step_preset(&self, state: &ClientState, delta: isize) {
+        if let Some(id) = Self::next_preset_id(state, delta) {
+            self.load_preset(&id);
+        }
     }
 
     pub fn set_preset_favorite(&self, state: &mut ClientState, preset_id: &str, fav: bool) {
