@@ -219,7 +219,9 @@ impl EffectPresentation {
     }
 
     pub fn icon_for(&self, effect_type: &str, category: &str) -> String {
-        if let Some(e) = self.effects_by_guid.get(&effect_type.to_lowercase()) {
+        let canon = crate::model::canonical_effect_type(effect_type);
+
+        if let Some(e) = self.effects_by_guid.get(&canon.to_lowercase()) {
             if !e.icon.is_empty() {
                 return e.icon.clone();
             }
@@ -237,7 +239,9 @@ impl EffectPresentation {
     }
 
     pub fn equipment_image(&self, effect_type: &str, category: &str) -> Option<String> {
-        if let Some(e) = self.effects_by_guid.get(&effect_type.to_lowercase()) {
+        let canon = crate::model::canonical_effect_type(effect_type);
+
+        if let Some(e) = self.effects_by_guid.get(&canon.to_lowercase()) {
             if !e.equipment_image.is_empty() {
                 return Some(e.equipment_image.clone());
             }

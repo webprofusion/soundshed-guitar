@@ -195,7 +195,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         }
 
         if !replace_params {
-            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
+            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
         }
 
         if let Some(post) = custom_effects::build_ir_cab_post_params(s, node, theme) {
@@ -216,7 +216,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         }
 
         if !replace_params {
-            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
+            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
         }
     } else if is_gate_node {
         // WebView order for Noise Gate: NOISE FLOOR learn strip above MAIN/ADVANCED tabs and knobs.
@@ -233,7 +233,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         }
 
         if !replace_params {
-            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
+            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
         }
     } else {
         if !replace_params && has_main && has_advanced {
@@ -253,7 +253,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         }
 
         if !replace_params {
-            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
+            controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
         }
     }
 
@@ -267,12 +267,45 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     }
 
     let body = if let Some(entry) = active_layout {
-        let avail = (stage_w - 56.0).clamp(360.0, 912.0);
+        let avail = (stage_w - 36.0).clamp(260.0, 912.0);
         let default_el = if entry.layout.use_default_controls {
+            let (scale, _) = crate::layouts::compute_layout_scale(
+                entry.layout.width,
+                entry.layout.height,
+                avail.max(260.0),
+                (s.viewport[1] - 240.0).max(260.0),
+                &entry.layout.scaling,
+            );
+            let canvas_w = (entry.layout.width * scale).round().max(160.0);
+            let (ox, _) = entry.layout.default_controls_offset;
+            let (sx, _) = entry.layout.default_controls_scale;
+            let area_w = entry
+                .layout
+                .default_controls_area
+                .map(|(w, _)| w)
+                .unwrap_or((entry.layout.width - ox).max(200.0));
+            let scaled_w = (area_w * scale * sx.clamp(0.5, 1.5))
+                .min(canvas_w - ox * scale)
+                .max(160.0);
+            let row_budget = (scaled_w - 8.0).max(160.0);
+
             if entry.layout.default_controls_main_only {
-                Some(build_parameter_groups(s, node, info, false, theme).w_full())
+                Some(build_parameter_groups(s, node, info, false, Some(row_budget), theme).w_full())
             } else {
-                Some(controls_col.w_full())
+                // Rebuild parameter groups constrained to the custom layout's defaultControlsArea width.
+                let mut layout_controls = col().w_full().gap(10.0);
+
+                if let Some(rs) = build_resource_slots(s, node, info, theme) {
+                    layout_controls = layout_controls.child(rs);
+                }
+
+                if !replace_params && has_main && has_advanced {
+                    layout_controls = layout_controls.child(build_main_advanced_tabs(s, theme));
+                }
+
+                layout_controls =
+                    layout_controls.child(build_parameter_groups(s, node, info, false, Some(row_budget), theme));
+                Some(layout_controls)
             }
         } else {
             None
@@ -305,13 +338,15 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         theme.skin.shell.radius.max(10.0)
     };
 
+    let narrow_shell = s.viewport[0] < 480.0;
     let mut panel = col()
         .key(format!("effect-shell/{}", node.id))
+        .w_full()
         .grow(1.0)
-        .min_w(448.0)
+        .min_w(0.0)
         .max_w(940.0)
-        .padding(14.0)
-        .gap(12.0);
+        .padding(if narrow_shell { 10.0 } else { 14.0 })
+        .gap(if narrow_shell { 10.0 } else { 12.0 });
 
     panel = apply_control_box(panel, &theme.skin.shell, Some(shell_radius));
 
@@ -620,7 +655,8 @@ fn build_effect_header(
 
     let left = row()
         .center_y()
-        .gap(10.0)
+        .gap(8.0)
+        .grow(1.0)
         .min_w(0.0)
         .child(
             el().size(9.0, 9.0)
@@ -738,7 +774,9 @@ fn build_effect_header(
         &s.client.active_preset_id,
     );
 
-    let mut right = row().center_y().gap(7.0).child(
+    let narrow_hdr = s.viewport[0] < 540.0;
+    let phone_hdr = s.viewport[0] < 440.0;
+    let mut right = row().center_y().gap(if phone_hdr { 4.0 } else { 7.0 }).child(
         skinned_button(
             "eff/dsp-drawer",
             theme,
@@ -832,11 +870,11 @@ fn build_effect_header(
                 } else {
                     ButtonLook::Edged
                 },
-                None,
-                Some(tr("effects.presets")),
-                None,
+                if phone_hdr { Some("ui-folder") } else { None },
+                if phone_hdr { None } else { Some(tr("effects.presets")) },
+                if phone_hdr { Some(26.0) } else { None },
                 26.0,
-                11.5,
+                if phone_hdr { 13.0 } else { 11.5 },
                 false,
                 |s| {
                     let open = !s.effect_presets_menu_open;
@@ -888,13 +926,17 @@ fn build_effect_header(
         tr_args("effects.bypass", &[("dispName", &disp_name)]),
     ));
 
-    row()
+    let mut hdr = row()
         .w_full()
         .center_y()
-        .gap(10.0)
-        .child(left)
-        .child(peak_rail)
-        .child(right)
+        .gap(if phone_hdr { 6.0 } else { 10.0 })
+        .child(left);
+
+    if !narrow_hdr {
+        hdr = hdr.child(peak_rail);
+    }
+
+    hdr.child(right)
 }
 
 fn build_resource_slots(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> Option<El> {
@@ -1081,7 +1123,14 @@ fn build_splitter_controls(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
 
 /// Groups parameters by `param.group` (preserving encounter order) into inset `ControlBox` group cards
 /// matching `nq-ref-dark.png` (e.g., `LEVEL` box + `TONE` box side-by-side!).
-fn build_parameter_groups(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, show_art: bool, theme: &Theme) -> El {
+fn build_parameter_groups(
+    s: &AppState,
+    node: &GraphNode,
+    info: &EffectTypeInfo,
+    show_art: bool,
+    max_row_w: Option<f32>,
+    theme: &Theme,
+) -> El {
     let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
     let is_mixer = node.node_type.eq_ignore_ascii_case(GUID_MIXER);
     let is_pickup_match = node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PICKUP_MATCH);
@@ -1194,15 +1243,22 @@ fn build_parameter_groups(s: &AppState, node: &GraphNode, info: &EffectTypeInfo,
         groups.entry(gname).or_default().push(p);
     }
 
-    let shell_inner_w = (s.viewport[0] - if s.is_wide() { 112.0 } else { 152.0 }).clamp(420.0, 900.0)
-        - if show_art { 290.0 } else { 0.0 };
-    let max_cells_per_row = ((shell_inner_w - 36.0) / 76.0).floor().max(2.0) as usize;
+    let shell_inner_w = max_row_w.unwrap_or_else(|| {
+        let base = if s.is_wide() {
+            (s.viewport[0] - 112.0).clamp(240.0, 900.0)
+        } else if s.is_portrait_stack() {
+            (s.viewport[0] - 32.0).clamp(240.0, 900.0)
+        } else {
+            (s.viewport[0] - 112.0).clamp(240.0, 900.0)
+        };
+        (base - if show_art { 290.0 } else { 0.0 }).max(180.0)
+    });
 
     let mut group_cards: Vec<(f32, El)> = Vec::new();
 
     for gname in group_order {
         let Some(params) = groups.get(&gname) else { continue };
-        let mut cell_els: Vec<El> = Vec::with_capacity(params.len());
+        let mut cell_els: Vec<(f32, El)> = Vec::with_capacity(params.len());
 
         for p in params {
             let val = node.param(&p.key, p.default_value);
@@ -1435,32 +1491,45 @@ fn build_parameter_groups(s: &AppState, node: &GraphNode, info: &EffectTypeInfo,
                 param_knob(s, &node.id, p, &short_label, val, theme)
             };
 
-            cell_els.push(cell);
+            let cell_w = if is_switch_param(p) {
+                76.0
+            } else if wants_picker(p) && !p.labels.is_empty() {
+                184.0
+            } else if p.unit.eq_ignore_ascii_case("blend") {
+                176.0
+            } else {
+                76.0
+            };
+            cell_els.push((cell_w, cell));
         }
 
-        let per_row = cell_els.len().min(max_cells_per_row).max(1);
-        let est_w = (per_row as f32) * 76.0 + 36.0;
-
+        let inner_row_budget = (shell_inner_w - 30.0).max(160.0);
         let mut cells_col = col().gap(10.0).items_center();
-        let mut iter = cell_els.into_iter();
+        let mut cur_cells = row().gap(12.0).items_center().justify_center();
+        let mut cur_cells_w = 0.0_f32;
+        let mut cur_cells_n = 0usize;
+        let mut widest_row_w = 0.0_f32;
 
-        loop {
-            let mut r = row().gap(12.0).items_center().justify_center();
-            let mut n = 0;
-
-            for _ in 0..max_cells_per_row {
-                if let Some(c) = iter.next() {
-                    r = r.child(c);
-                    n += 1;
-                }
+        for (cw, cell) in cell_els {
+            if cur_cells_n > 0 && cur_cells_w + 12.0 + cw > inner_row_budget {
+                widest_row_w = widest_row_w.max(cur_cells_w);
+                cells_col = cells_col.child(cur_cells);
+                cur_cells = row().gap(12.0).items_center().justify_center();
+                cur_cells_w = 0.0;
+                cur_cells_n = 0;
             }
 
-            if n == 0 {
-                break;
-            }
-
-            cells_col = cells_col.child(r);
+            cur_cells = cur_cells.child(cell);
+            cur_cells_w += if cur_cells_n > 0 { 12.0 } else { 0.0 } + cw;
+            cur_cells_n += 1;
         }
+
+        if cur_cells_n > 0 {
+            widest_row_w = widest_row_w.max(cur_cells_w);
+            cells_col = cells_col.child(cur_cells);
+        }
+
+        let est_w = widest_row_w + 30.0;
 
         let redundant_single_title =
             !gname.is_empty() && params.len() == 1 && params[0].name.trim().eq_ignore_ascii_case(gname.trim());

@@ -751,6 +751,8 @@ impl ProtocolClient {
             state.active_preset_dirty = dirty;
         }
 
+        sync_composite_edit_from_active_preset(state);
+
         if let Some(muted) = m.get("outputMuted").and_then(|v| v.as_bool()) {
             state.output_muted = muted;
         }
@@ -922,6 +924,8 @@ impl ProtocolClient {
         if let Some(dirty) = m.get("activePresetDirty").and_then(|v| v.as_bool()) {
             state.active_preset_dirty = dirty;
         }
+
+        sync_composite_edit_from_active_preset(state);
     }
 
     // ── High-level commands (mirroring UiCommands.cpp) ──────────────────────────
@@ -1808,7 +1812,8 @@ fn parse_graph(v: &Value) -> SignalGraph {
                 continue;
             }
 
-            let node_type = obj.get("type").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let raw_type = obj.get("type").and_then(|x| x.as_str()).unwrap_or("");
+            let node_type = canonical_effect_type(raw_type).to_string();
             let title = obj.get("title").and_then(|x| x.as_str()).unwrap_or("").to_string();
             let label = obj.get("label").and_then(|x| x.as_str()).unwrap_or("").to_string();
             let enabled = obj
@@ -1887,6 +1892,30 @@ fn parse_graph(v: &Value) -> SignalGraph {
     }
 
     g
+}
+
+/// Synchronises `state.ext.composite_edit` from the engine's `activePreset.composite` payload.
+/// The engine enters composite edit mode by loading a synthetic preset carrying a `"composite"`
+/// object (`PluginController::HandleOpenCompositeForEditRequest` / `HandleNewCompositeRequest`)
+/// rather than sending a separate `compositeEditState` message.
+pub(crate) fn sync_composite_edit_from_active_preset(state: &mut ClientState) {
+    let comp_obj = state
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.raw.as_ref())
+        .and_then(|r| r.get("composite"))
+        .and_then(|c| c.as_object());
+
+    if comp_obj.is_some() {
+        if let Some(p) = &state.active_preset {
+            state.ext.composite_edit.active = true;
+            state.ext.composite_edit.composite_id = p.id.clone();
+            state.ext.composite_edit.name = p.name.clone();
+            state.ext.composite_edit.dirty = state.active_preset_dirty;
+        }
+    } else if state.ext.composite_edit.active {
+        state.ext.composite_edit = crate::model_ext::CompositeEditState::default();
+    }
 }
 
 pub(crate) fn parse_preset(v: &Value) -> Preset {
@@ -2600,5 +2629,58 @@ mod library_resource_tests {
         assert_eq!(gc.transpose_semitones, 0.0);
         assert!(!gc.eq_enabled);
         assert!(gc.doubler_enabled);
+    }
+
+    #[test]
+    fn composite_preset_activates_edit_mode_and_resolves_legacy_effect_aliases() {
+        let mut state = ClientState::default();
+        let composite_preset = json!({
+            "id": "clean-jazz-channel",
+            "name": "Clean Jazz Channel",
+            "category": "channel",
+            "graph": {
+                "nodes": [
+                    { "id": "in", "type": "input" },
+                    { "id": "comp", "type": "compressor_opto" },
+                    { "id": "amp", "type": "amp_nam" },
+                    { "id": "cab", "type": "cab_ir" },
+                    { "id": "verb", "type": "reverb_room" },
+                    { "id": "out", "type": "output" }
+                ],
+                "edges": []
+            },
+            "composite": {
+                "effectCategory": "channel",
+                "exposedParams": [],
+                "exposedResources": []
+            }
+        });
+        let p = parse_preset(&composite_preset);
+        assert_eq!(
+            p.graph.find_node("comp").unwrap().node_type,
+            "9651c79e-6530-4c23-9150-aa4c0ff2f1d8"
+        );
+        assert_eq!(
+            p.graph.find_node("amp").unwrap().node_type,
+            "49ea214c-91e6-41f9-bd27-ad6eec0ae90a"
+        );
+        assert_eq!(p.graph.find_node("cab").unwrap().node_type, GUID_IR_CAB);
+        assert_eq!(
+            p.graph.find_node("verb").unwrap().node_type,
+            "7467cbf1-6c7f-4f07-b5dd-a303d25b475c"
+        );
+
+        state.active_preset = Some(p);
+        state.active_preset_dirty = true;
+        sync_composite_edit_from_active_preset(&mut state);
+        assert!(state.ext.composite_edit.active);
+        assert_eq!(state.ext.composite_edit.composite_id, "clean-jazz-channel");
+        assert_eq!(state.ext.composite_edit.name, "Clean Jazz Channel");
+        assert!(state.ext.composite_edit.dirty);
+
+        // Loading a normal preset exits composite edit mode cleanly.
+        state.active_preset = Some(parse_preset(&json!({ "id": "p1", "name": "Normal" })));
+        sync_composite_edit_from_active_preset(&mut state);
+        assert!(!state.ext.composite_edit.active);
     }
 }

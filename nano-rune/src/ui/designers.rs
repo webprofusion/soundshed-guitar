@@ -299,6 +299,83 @@ pub fn open_composite_editor_for_active(s: &mut AppState, existing_id: &str) {
         s.composite_editor_tags = TextEdit::new(&comp.tags.join(", "));
         s.composite_editor_params = comp.exposed_params;
         s.composite_editor_resources = comp.exposed_resources;
+    } else if let Some(p) = s.client.active_preset.as_ref().filter(|p| {
+        p.raw
+            .as_ref()
+            .and_then(|r| r.get("composite"))
+            .is_some_and(|c| c.is_object())
+    }) {
+        let comp_obj = p.raw.as_ref().and_then(|r| r.get("composite"));
+        let cat = comp_obj
+            .and_then(|c| c.get("effectCategory"))
+            .and_then(|v| v.as_str())
+            .filter(|v| !v.is_empty())
+            .unwrap_or(if p.category.is_empty() { "channel" } else { &p.category });
+        let author = p
+            .raw
+            .as_ref()
+            .and_then(|r| r.get("author"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        s.composite_editor_name = TextEdit::new(&p.name);
+        s.composite_editor_category = cat.to_string();
+        s.composite_editor_desc = TextEdit::new(&p.description);
+        s.composite_editor_author = TextEdit::new(author);
+        s.composite_editor_tags = TextEdit::new(&p.tags.join(", "));
+        s.composite_editor_params = comp_obj
+            .and_then(|c| c.get("exposedParams"))
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| {
+                        let o = v.as_object()?;
+                        Some(crate::model_ext::CompositeExposedParam {
+                            param_id: o.get("paramId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            display_name: o.get("displayName").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            node_id: o.get("nodeId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            node_param_key: o.get("nodeParamKey").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            min_value: o.get("minValue").and_then(|x| x.as_f64()),
+                            max_value: o.get("maxValue").and_then(|x| x.as_f64()),
+                            default_value: o.get("defaultValue").and_then(|x| x.as_f64()),
+                            unit: o.get("unit").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            curve: o
+                                .get("curve")
+                                .or_else(|| o.get("taper"))
+                                .and_then(|x| x.as_str())
+                                .unwrap_or("linear")
+                                .to_string(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        s.composite_editor_resources = comp_obj
+            .and_then(|c| c.get("exposedResources"))
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| {
+                        let o = v.as_object()?;
+                        Some(crate::model_ext::CompositeExposedResource {
+                            resource_id: o.get("resourceId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            display_name: o.get("displayName").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            node_id: o.get("nodeId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            resource_type: o
+                                .get("resourceType")
+                                .and_then(|x| x.as_str())
+                                .unwrap_or("nam")
+                                .to_string(),
+                            resource_index: o
+                                .get("resourceIndex")
+                                .or_else(|| o.get("slotIndex"))
+                                .and_then(|x| x.as_i64())
+                                .unwrap_or(0) as i32,
+                            allow_browse_file: o.get("allowBrowseFile").and_then(|x| x.as_bool()).unwrap_or(false),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
     } else {
         let title = s.client.preset_title();
         s.composite_editor_name = TextEdit::new(&tr_args("common.composite", &[("name", &title)]));

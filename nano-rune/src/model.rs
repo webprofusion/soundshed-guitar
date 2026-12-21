@@ -847,9 +847,52 @@ impl ClientState {
     }
 }
 
+/// Maps any legacy effect alias or retired GUID from `core/protocol/effect-aliases.json`
+/// to its canonical EffectGuids UUID. Unknown/composite/custom IDs are returned unchanged.
+pub fn canonical_effect_type(raw: &str) -> &str {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+
+    static ALIASES: OnceLock<HashMap<String, String>> = OnceLock::new();
+    let map = ALIASES.get_or_init(|| {
+        let mut out = HashMap::new();
+
+        if let Ok(doc) =
+            serde_json::from_str::<serde_json::Value>(include_str!("../../core/protocol/effect-aliases.json"))
+        {
+            if let Some(effects) = doc.get("effects").and_then(|v| v.as_object()) {
+                for entry in effects.values() {
+                    let Some(guid) = entry.get("guid").and_then(|v| v.as_str()) else {
+                        continue;
+                    };
+
+                    if let Some(arr) = entry.get("aliases").and_then(|v| v.as_array()) {
+                        for a in arr.iter().filter_map(|v| v.as_str()) {
+                            out.insert(a.to_ascii_lowercase(), guid.to_string());
+                        }
+                    }
+
+                    if let Some(ret) = entry.get("retiredTypes").and_then(|v| v.as_object()) {
+                        for v in ret.values().filter_map(|v| v.as_str()) {
+                            out.insert(v.to_ascii_lowercase(), guid.to_string());
+                        }
+                    }
+                }
+            }
+        }
+
+        out
+    });
+
+    map.get(&raw.to_ascii_lowercase()).map(String::as_str).unwrap_or(raw)
+}
+
 impl ClientState {
     pub fn find_effect_type(&self, t: &str) -> Option<&EffectTypeInfo> {
-        self.catalog.iter().find(|e| e.effect_type.eq_ignore_ascii_case(t))
+        let canon = canonical_effect_type(t);
+        self.catalog
+            .iter()
+            .find(|e| e.effect_type.eq_ignore_ascii_case(canon) || e.effect_type.eq_ignore_ascii_case(t))
     }
 
     pub fn find_preset_summary(&self, id: &str) -> Option<&PresetSummary> {

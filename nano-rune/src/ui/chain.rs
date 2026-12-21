@@ -610,9 +610,10 @@ fn build_composite_edit_banner(s: &AppState, theme: &Theme) -> El {
             ))
             .font(theme.ui_font(11.5, 700.0))
             .color(theme.text())
-            .truncate(),
+            .truncate()
+            .grow(1.0)
+            .min_w(0.0),
         )
-        .child(spacer())
         .child(skinned_button(
             "comp-edit/props",
             theme,
@@ -645,21 +646,66 @@ fn build_composite_edit_banner(s: &AppState, theme: &Theme) -> El {
                 let name = s.client.ext.composite_edit.name.trim().to_string();
 
                 if !cid.is_empty() && !name.is_empty() {
-                    let cat = s.composite_editor_category.clone();
-                    let desc = s.composite_editor_desc.text.trim().to_string();
-                    s.proto.save_active_as_composite(
-                        false,
-                        &cid,
-                        &name,
-                        &cat,
-                        &desc,
-                        &[],
-                        &s.composite_editor_params,
-                        &s.composite_editor_resources,
-                    );
+                    let existing = s.client.ext.composites.iter().find(|c| c.id == cid).cloned();
+                    let (cat, desc, tags, params, resources) = if let Some(c) = existing {
+                        (c.category, c.description, c.tags, c.exposed_params, c.exposed_resources)
+                    } else if s.composite_editor_id == cid {
+                        let tags: Vec<String> = s
+                            .composite_editor_tags
+                            .text
+                            .split(',')
+                            .map(|t| t.trim().to_string())
+                            .filter(|t| !t.is_empty())
+                            .collect();
+                        (
+                            s.composite_editor_category.clone(),
+                            s.composite_editor_desc.text.trim().to_string(),
+                            tags,
+                            s.composite_editor_params.clone(),
+                            s.composite_editor_resources.clone(),
+                        )
+                    } else {
+                        let cat = s
+                            .client
+                            .active_preset
+                            .as_ref()
+                            .map(|p| p.category.clone())
+                            .filter(|c| !c.is_empty())
+                            .unwrap_or_else(|| "channel".to_string());
+                        let desc = s
+                            .client
+                            .active_preset
+                            .as_ref()
+                            .map(|p| p.description.clone())
+                            .unwrap_or_default();
+                        let tags = s
+                            .client
+                            .active_preset
+                            .as_ref()
+                            .map(|p| p.tags.clone())
+                            .unwrap_or_default();
+                        (cat, desc, tags, Vec::new(), Vec::new())
+                    };
+                    s.proto
+                        .save_active_as_composite(false, &cid, &name, &cat, &desc, &tags, &params, &resources);
                 } else {
                     crate::ui::designers::open_composite_editor_for_active(s, &cid);
                 }
+            },
+        ))
+        .child(skinned_button(
+            "comp-edit/save-as",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            None,
+            Some(tr("common.saveAs")),
+            None,
+            24.0,
+            10.0,
+            false,
+            |s| {
+                crate::ui::designers::open_composite_editor_for_active(s, "");
             },
         ))
         .child(skinned_button(

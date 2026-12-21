@@ -402,7 +402,9 @@ pub fn build_custom_layout_view(
                 .key("cl-default-controls")
                 .absolute((ox * scale).max(0.0), (oy * scale).max(0.0))
                 .w(scaled_w)
-                .h(scaled_h);
+                .h(scaled_h)
+                .clip_rounded(0.0)
+                .scroll(rune::ScrollSpec::default());
 
             if layout.fit_default_controls {
                 wrap = wrap.justify_center();
