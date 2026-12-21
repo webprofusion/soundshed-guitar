@@ -10,6 +10,8 @@ on:
       - "core/ui/data/**"
       - "core/src/uiclient/ThemeTokens.generated.h"
       - "core/src/uiclient/ThemeControls.generated.h"
+      - "tools/check-rust-file-sizes.js"
+      - "tools/rust-file-size-allowlist.json"
       - ".github/workflows/rust-checks.yml"
   pull_request:
     paths:
@@ -17,6 +19,8 @@ on:
       - "core/ui/data/**"
       - "core/src/uiclient/ThemeTokens.generated.h"
       - "core/src/uiclient/ThemeControls.generated.h"
+      - "tools/check-rust-file-sizes.js"
+      - "tools/rust-file-size-allowlist.json"
       - ".github/workflows/rust-checks.yml"
   workflow_dispatch:
 
@@ -63,6 +67,9 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('nano-rune/Cargo.lock') }}
           restore-keys: |
             cargo-${{ runner.os }}-
+
+      - name: Check Rust file-size ratchet
+        run: node tools/check-rust-file-sizes.js
 
       - name: Run unit tests
         working-directory: nano-rune
