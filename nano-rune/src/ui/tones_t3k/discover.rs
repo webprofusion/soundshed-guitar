@@ -666,6 +666,44 @@ pub(super) fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             .child(hero_card)
     };
 
+    let stale_error_banner = (!s.client.ext.t3k_discover_error.is_empty()).then(|| {
+        row()
+            .w_full()
+            .px(12.0)
+            .py(10.0)
+            .gap(10.0)
+            .center_y()
+            .radius(8.0)
+            .fill(theme.card())
+            .border(1.0, theme.warning())
+            .child(
+                text(tr_args(
+                    "tone3000.couldNotLoadTone3000Discover",
+                    &[("error", &s.client.ext.t3k_discover_error)],
+                ))
+                .font(theme.ui_font(11.5, 500.0))
+                .color(theme.warning())
+                .grow(1.0)
+                .min_w(0.0)
+                .wrap(),
+            )
+            .child(skinned_button(
+                "t3k/disc-stale-retry",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                Some("ui-refresh"),
+                Some(tr("common.retry")),
+                None,
+                26.0,
+                10.5,
+                false,
+                |s| {
+                    s.proto.fetch_tone3000_discover(&mut s.client, true);
+                },
+            ))
+    });
+
     col()
         .w_full()
         .grow(1.0)
@@ -673,6 +711,7 @@ pub(super) fn build_discover_view(s: &AppState, theme: &Theme) -> El {
         .scroll(ScrollSpec::default())
         .padding(16.0)
         .gap(18.0)
+        .children(stale_error_banner)
         .child(top_stage)
         .child(creators_section)
 }

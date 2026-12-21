@@ -5926,6 +5926,7 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "toneSharing.sendingNote", one: "", other: "Sending note" },
     StringEntry { key: "toneSharing.serverReturnedNoItem", one: "", other: "Server returned no item" },
     StringEntry { key: "toneSharing.serverReturnedNoPackId", one: "", other: "Server returned no pack id" },
+    StringEntry { key: "toneSharing.sessionExpiredSignInAgain", one: "", other: "Tone Sharing session expired. Sign in again to publish or manage packs." },
     StringEntry { key: "toneSharing.shareFailed", one: "", other: "Share failed: {message}" },
     StringEntry { key: "toneSharing.shareLinkCopied", one: "", other: "Share link copied" },
     StringEntry { key: "toneSharing.shareLinkCopied2", one: "", other: " Share link copied." },

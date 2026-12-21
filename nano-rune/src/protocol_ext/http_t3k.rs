@@ -352,6 +352,8 @@ pub(super) fn handle_t3k_http_response(
                 } else {
                     state.ext.t3k_error = if !err.is_empty() {
                         err.to_string()
+                    } else if status == 0 {
+                        tr("tones.checkYourInternetConnectionOr").to_string()
                     } else {
                         tr_args("common.http", &[("status", &status)])
                     };

@@ -458,4 +458,38 @@ mod phase1_wire_tests {
         ));
         assert!(st.ext.practice.tab_webview_unavailable);
     }
+
+    #[test]
+    fn tone_sharing_session_expiry_toasts_and_offline_avoids_http_zero() {
+        let mut st = ClientState::default();
+        st.ext.community_request = "community:items:1".to_string();
+        assert!(apply_extended_message(
+            "runeHttpResponse",
+            &json!({
+                "requestId": "community:items:1",
+                "status": 0,
+                "error": "",
+                "bodyText": ""
+            }),
+            &mut st,
+        ));
+        assert!(!st.ext.community_error.is_empty());
+        assert!(!st.ext.community_error.contains("HTTP 0"));
+
+        st.ext
+            .app_settings
+            .insert(crate::app_config::TONE_SHARING_SESSION_ID.to_string(), json!("sid-123"));
+        assert!(apply_extended_message(
+            "runeHttpResponse",
+            &json!({
+                "requestId": "ts-auth:me",
+                "status": 401,
+                "error": "",
+                "bodyText": ""
+            }),
+            &mut st,
+        ));
+        assert!(st.ext.community_session_expired);
+        assert!(st.toast.as_deref().is_some_and(|t| t.contains("session expired")));
+    }
 }

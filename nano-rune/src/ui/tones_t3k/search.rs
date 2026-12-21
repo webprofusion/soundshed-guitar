@@ -165,6 +165,58 @@ pub(super) fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: boo
             ),
         );
     } else if !s.client.ext.t3k_error.is_empty() {
+        let err_lower = s.client.ext.t3k_error.to_ascii_lowercase();
+        let is_auth_err = favorites_mode
+            || err_lower.contains("401")
+            || err_lower.contains("403")
+            || err_lower.contains("unauthor")
+            || err_lower.contains("sign in");
+        let retry_btn = skinned_button(
+            "t3k/err-retry",
+            theme,
+            &s.assets,
+            ButtonLook::Primary,
+            Some("ui-refresh"),
+            Some(tr("common.retry")),
+            None,
+            30.0,
+            11.0,
+            false,
+            move |s| {
+                let q = s.tones_t3k_search.text.clone();
+                let sort = s.tones_t3k_sort.clone();
+                let cat = s.tones_t3k_category.clone();
+                let creator = s
+                    .t3k_creator_filter
+                    .as_ref()
+                    .map(|(u, _)| u.clone())
+                    .unwrap_or_default();
+                let mode = if favorites_mode { "favorites" } else { "search" };
+                s.proto
+                    .fetch_tone3000_with_creator(&mut s.client, mode, &q, &sort, &cat, &creator);
+            },
+        );
+        let mut actions = row().gap(8.0).pt(4.0).center_y().child(retry_btn);
+
+        if is_auth_err && !signed_in {
+            actions = actions.child(skinned_button(
+                "t3k/err-signin",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                Some("ui-external"),
+                Some(tr("common.signInWithTone3000")),
+                None,
+                30.0,
+                11.0,
+                false,
+                |s| {
+                    s.proto.start_tone3000_oauth();
+                    s.client.set_toast(tr("tone3000.completeSignInInYour"));
+                },
+            ));
+        }
+
         content = content.child(
             col()
                 .w_full()
@@ -179,31 +231,22 @@ pub(super) fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: boo
                         &[("error", &s.client.ext.t3k_error)],
                     ))
                     .font(theme.ui_font(12.0, 600.0))
-                    .color(theme.warning()),
+                    .color(theme.warning())
+                    .w_full()
+                    .wrap(),
                 )
                 .child(
-                    text(tr("tone3000.signInWithTone3000In"))
-                        .font(theme.ui_font(11.0, 400.0))
-                        .color(theme.text_muted()),
+                    text(if is_auth_err {
+                        tr("tone3000.signInWithTone3000In")
+                    } else {
+                        tr("tones.checkYourInternetConnectionOr")
+                    })
+                    .font(theme.ui_font(11.0, 400.0))
+                    .color(theme.text_muted())
+                    .w_full()
+                    .wrap(),
                 )
-                .children((!signed_in).then(|| {
-                    skinned_button(
-                        "t3k/err-signin",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Primary,
-                        Some("ui-external"),
-                        Some(tr("common.signInWithTone3000")),
-                        None,
-                        30.0,
-                        11.0,
-                        false,
-                        |s| {
-                            s.proto.start_tone3000_oauth();
-                            s.client.set_toast(tr("tone3000.completeSignInInYour"));
-                        },
-                    )
-                })),
+                .child(actions),
         );
     } else if s.client.ext.t3k_tones.is_empty() {
         content = content.child(

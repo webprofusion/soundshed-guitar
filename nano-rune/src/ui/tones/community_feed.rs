@@ -36,8 +36,23 @@ pub(super) fn append_community_feed(
                 .child(
                     text(tr("tones.checkYourInternetConnectionOr"))
                         .font(theme.ui_font(11.0, 400.0))
-                        .color(theme.text_muted()),
-                ),
+                        .color(theme.text_muted())
+                        .w_full()
+                        .wrap(),
+                )
+                .child(row().pt(4.0).child(skinned_button(
+                    "com/retry",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-refresh"),
+                    Some(tr("common.retry")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    community::refetch_community,
+                ))),
         );
     } else if s.client.ext.community_items.is_empty() {
         let is_unfiltered_browse = matches!(

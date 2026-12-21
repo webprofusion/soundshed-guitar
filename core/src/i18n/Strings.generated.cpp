@@ -5928,6 +5928,7 @@ extern const StringEntry kEnglishStrings[] = {
     {"toneSharing.sendingNote", nullptr, "Sending note"},
     {"toneSharing.serverReturnedNoItem", nullptr, "Server returned no item"},
     {"toneSharing.serverReturnedNoPackId", nullptr, "Server returned no pack id"},
+    {"toneSharing.sessionExpiredSignInAgain", nullptr, "Tone Sharing session expired. Sign in again to publish or manage packs."},
     {"toneSharing.shareFailed", nullptr, "Share failed: {message}"},
     {"toneSharing.shareLinkCopied", nullptr, "Share link copied"},
     {"toneSharing.shareLinkCopied2", nullptr, " Share link copied."},

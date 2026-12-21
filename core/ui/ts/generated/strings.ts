@@ -5923,6 +5923,7 @@ export const STRINGS = {
   "toneSharing.sendingNote": "Sending note",
   "toneSharing.serverReturnedNoItem": "Server returned no item",
   "toneSharing.serverReturnedNoPackId": "Server returned no pack id",
+  "toneSharing.sessionExpiredSignInAgain": "Tone Sharing session expired. Sign in again to publish or manage packs.",
   "toneSharing.shareFailed": "Share failed: {message}",
   "toneSharing.shareLinkCopied": "Share link copied",
   "toneSharing.shareLinkCopied2": " Share link copied.",

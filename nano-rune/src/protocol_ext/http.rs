@@ -33,6 +33,8 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         if !(200..300).contains(&status) {
             state.ext.community_error = if !err.is_empty() {
                 err.to_string()
+            } else if status == 0 {
+                tr("tones.checkYourInternetConnectionOr").to_string()
             } else {
                 tr_args("common.http", &[("status", &status)])
             };
@@ -225,11 +227,20 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 }
             }
         } else if status == 401 || status == 403 {
+            let had_session = state.ext.community_user.is_some()
+                || !state
+                    .ext
+                    .setting_str(crate::app_config::TONE_SHARING_SESSION_ID, "")
+                    .is_empty();
             state.ext.community_user = None;
             state.ext.community_account_name.clear();
             state.ext.community_consent_accepted = None;
             state.ext.community_my_packs.clear();
             state.ext.community_session_expired = true;
+
+            if had_session {
+                state.set_toast(tr("toneSharing.sessionExpiredSignInAgain").to_string());
+            }
         }
 
         return true;
