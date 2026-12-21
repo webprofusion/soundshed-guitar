@@ -3,8 +3,6 @@
 //! Used by both Tones → Library (`tones.rs`) and the Effect Resource Picker modal (`effect_panel.rs`),
 //! matching `core/ui/ts/resourceBrowser/resourceRow.ts` and `core/ui/ts/resourcePickerLabel.ts`.
 
-#![allow(dead_code)]
-
 use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::i18n::{tr, tr_args};
 use crate::model::{LibraryResource, ResourcePickerState};
@@ -270,6 +268,7 @@ pub fn build_resource_thumbnail(s: &AppState, theme: &Theme, resource_type: &str
 }
 
 /// Collapsible pack header row shared by Tones → Library and Effect Resource Picker.
+#[allow(clippy::too_many_arguments)]
 pub fn build_pack_header_row(
     s: &AppState,
     theme: &Theme,
@@ -365,18 +364,22 @@ pub enum ResourceRowHost {
     },
 }
 
+pub type RowActionCb = Box<dyn Fn(&mut AppState)>;
+pub type RowTagCb = Box<dyn Fn(&mut AppState, String)>;
+
 pub struct ResourceRowCallbacks {
-    pub on_listen: Box<dyn Fn(&mut AppState)>,
-    pub on_toggle_expand: Box<dyn Fn(&mut AppState)>,
-    pub on_start_edit: Box<dyn Fn(&mut AppState)>,
-    pub on_filter_creator: Option<Box<dyn Fn(&mut AppState)>>,
-    pub on_filter_tag: Option<Box<dyn Fn(&mut AppState, String)>>,
-    pub on_toggle_check: Option<Box<dyn Fn(&mut AppState)>>,
+    pub on_listen: RowActionCb,
+    pub on_toggle_expand: RowActionCb,
+    pub on_start_edit: RowActionCb,
+    pub on_filter_creator: Option<RowActionCb>,
+    pub on_filter_tag: Option<RowTagCb>,
+    pub on_toggle_check: Option<RowActionCb>,
 }
 
 /// Unified WebView-parity resource row (`resourceRow.ts`):
 /// `[checkbox (page only)] [36×36 thumb] [title + badges / dot-separated meta] [＋/In library] [▶] [★] [ℹ] [⋯]`
 /// followed by an expandable inline Details & Edit panel when `expanded` is true.
+#[allow(clippy::too_many_arguments)]
 pub fn build_resource_row(
     s: &AppState,
     theme: &Theme,
@@ -1134,22 +1137,22 @@ pub fn build_resource_row(
         if !r.tags.is_empty() || !r.creator.is_empty() {
             let mut pills = row().w_full().gap(5.0).center_y().flex_wrap();
 
-            if let Some(on_cr) = cb.on_filter_creator {
-                if !r.creator.is_empty() {
-                    pills = pills.child(
-                        el().px(7.0)
-                            .py(2.0)
-                            .radius(10.0)
-                            .fill(theme.accent_tint())
-                            .cursor(Cursor::Pointer)
-                            .on_press(move |s: &mut AppState| on_cr(s))
-                            .child(
-                                text(tr_args("common.by", &[("author", &r.creator)]))
-                                    .font(theme.ui_font(9.5, 600.0))
-                                    .color(theme.accent()),
-                            ),
-                    );
-                }
+            if let Some(on_cr) = cb.on_filter_creator
+                && !r.creator.is_empty()
+            {
+                pills = pills.child(
+                    el().px(7.0)
+                        .py(2.0)
+                        .radius(10.0)
+                        .fill(theme.accent_tint())
+                        .cursor(Cursor::Pointer)
+                        .on_press(move |s: &mut AppState| on_cr(s))
+                        .child(
+                            text(tr_args("common.by", &[("author", &r.creator)]))
+                                .font(theme.ui_font(9.5, 600.0))
+                                .color(theme.accent()),
+                        ),
+                );
             }
 
             let tag_cb_rc = cb.on_filter_tag.map(std::rc::Rc::new);
@@ -1370,6 +1373,7 @@ pub fn build_resource_row(
 /// - Empty required slot: dashed accent CTA box (`+ Choose a model / Choose an IR` + solid `Browse` pill)
 /// - Empty optional slot (e.g. IR B): quiet single-line dashed box (`+ Add a second IR`)
 /// - Loaded slot: `[Prev ◀] [Accent-tinted Label + Caret ▾] [Next ▶] [Clear ×]` + subtle path line for raw files
+#[allow(clippy::too_many_arguments)]
 pub fn build_inline_resource_slot(
     s: &AppState,
     theme: &Theme,

@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
 use crate::i18n::{tr, tr_args, tr_upper};
@@ -179,10 +177,8 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
                 // Rebuild parameter groups constrained to the custom layout's defaultControlsArea width.
                 let mut layout_controls = col().w_full().gap(10.0);
 
-                if !has_custom_res_ui {
-                    if let Some(rs) = build_resource_slots(s, node, info, theme) {
-                        layout_controls = layout_controls.child(rs);
-                    }
+                if !has_custom_res_ui && let Some(rs) = build_resource_slots(s, node, info, theme) {
+                    layout_controls = layout_controls.child(rs);
                 }
 
                 if has_main && has_advanced {
@@ -218,10 +214,8 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         // Right controls column
         let mut controls_col = col().grow(1.0).min_w(0.0).gap(12.0);
 
-        if !has_custom_res_ui {
-            if let Some(res_section) = build_resource_slots(s, node, info, theme) {
-                controls_col = controls_col.child(res_section);
-            }
+        if !has_custom_res_ui && let Some(res_section) = build_resource_slots(s, node, info, theme) {
+            controls_col = controls_col.child(res_section);
         }
 
         let (custom_panel, replace_params) = custom_effects::build_custom_effect_section(s, node, info, theme);
@@ -959,10 +953,7 @@ fn build_resource_slots(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, t
     // Collect slots to render: (label, resource_type, slot_index, optional exposedResourceId).
     let mut slots: Vec<(String, String, i32, Option<String>)> = Vec::new();
 
-    if node.node_type.eq_ignore_ascii_case(GUID_IR_CAB) {
-        slots.push((tr("common.irA").to_string(), "ir".to_string(), 0, None));
-        slots.push((tr("common.irB").to_string(), "ir".to_string(), 1, None));
-    } else if !info.exposed_resources.is_empty() {
+    if !info.exposed_resources.is_empty() {
         for (decl_idx, er) in info.exposed_resources.iter().enumerate() {
             slots.push((
                 er.display_name.to_uppercase(),
@@ -1017,7 +1008,7 @@ fn build_resource_slots(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, t
         };
         let prev_id = step(list.len().saturating_sub(1));
         let next_id = step(1);
-        let is_optional = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB) && idx == 1;
+        let is_optional = false;
 
         let slot_row = col()
             .w_full()
@@ -1668,10 +1659,11 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
                         .chain(params.keys().filter(|k| !order.contains(k)).cloned());
 
                     for k in ordered {
-                        if let Some(&v) = params.get(&k) {
-                            if v.is_finite() && known.contains(&k) {
-                                s.proto.set_node_param(&mut s.client, &nid, &k, v);
-                            }
+                        if let Some(&v) = params.get(&k)
+                            && v.is_finite()
+                            && known.contains(&k)
+                        {
+                            s.proto.set_node_param(&mut s.client, &nid, &k, v);
                         }
                     }
                 }

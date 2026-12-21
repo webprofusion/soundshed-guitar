@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_state::{AppState, EqDragState, EqHandleKind};
 use crate::i18n::{tr, tr_upper};
 use crate::model::*;
@@ -14,10 +12,6 @@ const EQ_PAD: f32 = 8.0;
 // Exact WebView band colors (core/ui/ts/eqCurve.ts:127-132)
 const EQ_BAND_COLORS: [u32; 4] = [0xFFE8A838, 0xFF7ECF4A, 0xFF4AC8CF, 0xFFCF6AE8];
 
-fn freq_to_x(freq: f64, w: f32) -> f32 {
-    freq_to_x_pad(freq, 0.0, w)
-}
-
 fn freq_to_x_pad(freq: f64, pad: f32, inner_w: f32) -> f32 {
     let f = freq.clamp(MIN_FREQ, MAX_FREQ);
     let t = (f.ln() - MIN_FREQ.ln()) / (MAX_FREQ.ln() - MIN_FREQ.ln());
@@ -27,14 +21,6 @@ fn freq_to_x_pad(freq: f64, pad: f32, inner_w: f32) -> f32 {
 fn x_to_freq_pad(x: f32, pad: f32, inner_w: f32) -> f64 {
     let t = ((x - pad) / inner_w.max(1.0)).clamp(0.0, 1.0) as f64;
     (MIN_FREQ.ln() + t * (MAX_FREQ.ln() - MIN_FREQ.ln())).exp()
-}
-
-fn x_to_freq(x: f32, w: f32) -> f64 {
-    x_to_freq_pad(x, 0.0, w)
-}
-
-fn db_to_y(db: f64, range_db: f64, h: f32) -> f32 {
-    db_to_y_pad(db, range_db, 0.0, h)
 }
 
 fn db_to_y_pad(db: f64, range_db: f64, pad: f32, inner_h: f32) -> f32 {
@@ -379,11 +365,11 @@ fn build_eq_response_card(
 
             if bands.is_empty() {
                 for p in &info.parameters {
-                    if p.unit == "dB" {
-                        if let Some(fc) = parse_hz_from_label(&p.name) {
-                            let g = node.param(&p.key, p.default_value);
-                            db += eval_band_db(f, fc, g, 1.8, BandKind::Peak);
-                        }
+                    if p.unit == "dB"
+                        && let Some(fc) = parse_hz_from_label(&p.name)
+                    {
+                        let g = node.param(&p.key, p.default_value);
+                        db += eval_band_db(f, fc, g, 1.8, BandKind::Peak);
                     }
                 }
             }
@@ -442,39 +428,37 @@ fn build_eq_response_card(
     }
 
     // Per-band shaded contribution overlays when engine provides bandsDb
-    if interactive_handles {
-        if let Some(rc) = engine_curve {
-            for (b_idx, band_mags) in s.client.response_bands_db.iter().enumerate() {
-                if band_mags.len() != rc.freqs_hz.len() {
-                    continue;
+    if interactive_handles && let Some(rc) = engine_curve {
+        for (b_idx, band_mags) in s.client.response_bands_db.iter().enumerate() {
+            if band_mags.len() != rc.freqs_hz.len() {
+                continue;
+            }
+
+            let gain = bands.get(b_idx).map(|b| node.param(b.gain_key, 0.0)).unwrap_or(0.0);
+
+            if gain.abs() < 0.05 {
+                continue;
+            }
+
+            let bcol = argb(EQ_BAND_COLORS[b_idx % EQ_BAND_COLORS.len()]);
+            let mut bpts = Vec::with_capacity(rc.freqs_hz.len());
+
+            for (&f, &db) in rc.freqs_hz.iter().zip(band_mags.iter()) {
+                if (MIN_FREQ..=MAX_FREQ).contains(&f) {
+                    bpts.push([
+                        freq_to_x_pad(f, EQ_PAD, inner_w),
+                        db_to_y_pad(db, range_db, EQ_PAD, inner_h),
+                    ]);
                 }
+            }
 
-                let gain = bands.get(b_idx).map(|b| node.param(b.gain_key, 0.0)).unwrap_or(0.0);
-
-                if gain.abs() < 0.05 {
-                    continue;
-                }
-
-                let bcol = argb(EQ_BAND_COLORS[b_idx % EQ_BAND_COLORS.len()]);
-                let mut bpts = Vec::with_capacity(rc.freqs_hz.len());
-
-                for (&f, &db) in rc.freqs_hz.iter().zip(band_mags.iter()) {
-                    if (MIN_FREQ..=MAX_FREQ).contains(&f) {
-                        bpts.push([
-                            freq_to_x_pad(f, EQ_PAD, inner_w),
-                            db_to_y_pad(db, range_db, EQ_PAD, inner_h),
-                        ]);
-                    }
-                }
-
-                if bpts.len() >= 2 {
-                    let mut poly = Vec::with_capacity(bpts.len() + 2);
-                    poly.push([bpts[0][0], zero_y]);
-                    poly.extend_from_slice(&bpts);
-                    poly.push([bpts.last().unwrap()[0], zero_y]);
-                    sh = sh.fill(poly, set_alpha(bcol, 0.08));
-                    sh = sh.stroke(bpts, 1.0, set_alpha(bcol, 0.25));
-                }
+            if bpts.len() >= 2 {
+                let mut poly = Vec::with_capacity(bpts.len() + 2);
+                poly.push([bpts[0][0], zero_y]);
+                poly.extend_from_slice(&bpts);
+                poly.push([bpts.last().unwrap()[0], zero_y]);
+                sh = sh.fill(poly, set_alpha(bcol, 0.08));
+                sh = sh.stroke(bpts, 1.0, set_alpha(bcol, 0.25));
             }
         }
     }
@@ -758,29 +742,29 @@ fn build_eq_response_card(
         }
 
         // Live drag tooltip pill
-        if let Some(st) = &s.eq_drag_state {
-            if let Some(b) = bands.get(st.band_idx) {
-                let fc = node.param(b.freq_key, b.default_freq);
-                let g = node.param(b.gain_key, 0.0);
-                let tx = freq_to_x_pad(fc, EQ_PAD, inner_w);
-                let ty = db_to_y_pad(g, range_db, EQ_PAD, inner_h);
-                let pill_w = (st.tooltip.len() as f32 * 6.2 + 14.0).max(60.0);
-                let px = (tx - pill_w * 0.5).clamp(4.0, (plot_w - pill_w - 4.0).max(4.0));
-                let py = if ty > 28.0 { ty - 26.0 } else { ty + 14.0 };
-                plot_box = plot_box.child(
-                    el().absolute(px, py)
-                        .px(7.0)
-                        .py(3.0)
-                        .radius(4.0)
-                        .fill(argb(0xDD10131A))
-                        .border(1.0, set_alpha(theme.text(), 0.25))
-                        .child(
-                            text(st.tooltip.as_str())
-                                .font(theme.ui_font(9.5, 600.0))
-                                .color(rune::Color::WHITE),
-                        ),
-                );
-            }
+        if let Some(st) = &s.eq_drag_state
+            && let Some(b) = bands.get(st.band_idx)
+        {
+            let fc = node.param(b.freq_key, b.default_freq);
+            let g = node.param(b.gain_key, 0.0);
+            let tx = freq_to_x_pad(fc, EQ_PAD, inner_w);
+            let ty = db_to_y_pad(g, range_db, EQ_PAD, inner_h);
+            let pill_w = (st.tooltip.len() as f32 * 6.2 + 14.0).max(60.0);
+            let px = (tx - pill_w * 0.5).clamp(4.0, (plot_w - pill_w - 4.0).max(4.0));
+            let py = if ty > 28.0 { ty - 26.0 } else { ty + 14.0 };
+            plot_box = plot_box.child(
+                el().absolute(px, py)
+                    .px(7.0)
+                    .py(3.0)
+                    .radius(4.0)
+                    .fill(argb(0xDD10131A))
+                    .border(1.0, set_alpha(theme.text(), 0.25))
+                    .child(
+                        text(st.tooltip.as_str())
+                            .font(theme.ui_font(9.5, 600.0))
+                            .color(rune::Color::WHITE),
+                    ),
+            );
         }
     }
 
@@ -802,7 +786,8 @@ pub fn build_global_eq_plot(s: &AppState, theme: &Theme) -> El {
     let inner_h = (plot_h - EQ_PAD * 2.0).max(40.0);
     let range_db = 12.0_f64;
 
-    let specs: [(&str, &str, &str, &str, f64, f64, f64, f64, BandKind); 4] = [
+    type GlobalEqBandSpec<'a> = (&'a str, &'a str, &'a str, &'a str, f64, f64, f64, f64, BandKind);
+    let specs: [GlobalEqBandSpec<'_>; 4] = [
         (
             "L",
             "eq.lowGain",
@@ -1287,11 +1272,7 @@ fn build_frequency_response_card(s: &AppState, node: &GraphNode, info: &EffectTy
     let is_simple_cab = node.node_type.eq_ignore_ascii_case(GUID_SIMPLE_CAB);
     let is_pickup = node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PICKUP_MATCH)
         || info.name.to_lowercase().contains("pickup");
-    let plot_h = if node.node_type.eq_ignore_ascii_case(GUID_IR_CAB) {
-        92.0_f32
-    } else {
-        128.0_f32
-    };
+    let plot_h = 128.0_f32;
     let (db_min, db_max, range_label) = if is_simple_cab {
         (-36.0_f64, 18.0_f64, "+18 / -36 dB")
     } else {
@@ -1477,5 +1458,5 @@ fn parse_hz_from_label(name: &str) -> Option<f64> {
         return num.trim().parse::<f64>().ok().map(|v| v * 1000.0);
     }
 
-    clean.parse::<f64>().ok().filter(|&v| v >= 20.0 && v <= 20_000.0)
+    clean.parse::<f64>().ok().filter(|&v| (20.0..=20_000.0).contains(&v))
 }

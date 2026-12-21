@@ -41,18 +41,18 @@ pub fn active_heard_note(s: &AppState) -> Option<(usize, i32, String)> {
 
     let heard = &s.client.ext.tuner;
 
-    if heard.detected {
-        if let Some(pc) = parse_pitch_class(&heard.note_name) {
-            let midi = (heard.octave + 1) * 12 + pc as i32;
-            let short = heard.note_name.split('/').next().unwrap_or(&heard.note_name);
-            return Some((pc, midi, format!("{short}{}", heard.octave)));
-        }
+    if heard.detected
+        && let Some(pc) = parse_pitch_class(&heard.note_name)
+    {
+        let midi = (heard.octave + 1) * 12 + pc as i32;
+        let short = heard.note_name.split('/').next().unwrap_or(&heard.note_name);
+        return Some((pc, midi, format!("{short}{}", heard.octave)));
     }
 
-    if let Some((pc, midi, ref lbl, at)) = sg.last_heard_note {
-        if at.elapsed().as_millis() <= 1800 {
-            return Some((pc, midi, lbl.clone()));
-        }
+    if let Some((pc, midi, ref lbl, at)) = sg.last_heard_note
+        && at.elapsed().as_millis() <= 1800
+    {
+        return Some((pc, midi, lbl.clone()));
     }
 
     None

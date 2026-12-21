@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use rune::tok::{Family, TextStyle};
 use rune::{Color, El, Pixels, Shadow, SurfaceFit, el};
 use std::f32::consts::PI;
@@ -53,14 +51,6 @@ pub fn color_to_argb(c: Color) -> u32 {
 #[inline]
 pub fn visible(argb_val: u32) -> bool {
     (argb_val >> 24) != 0
-}
-
-#[inline]
-pub fn with_alpha(c: Color, alpha: f32) -> Color {
-    Color {
-        a: (c.a * alpha).clamp(0.0, 1.0),
-        ..c
-    }
 }
 
 #[inline]
@@ -287,9 +277,6 @@ impl Theme {
     pub fn plot_spectrum_top(&self) -> Color {
         argb(self.t().eq_curve_spectrum_fill_top)
     }
-    pub fn plot_spectrum_bottom(&self) -> Color {
-        argb(self.t().eq_curve_spectrum_fill_bottom)
-    }
     pub fn plot_spectrum_line(&self) -> Color {
         argb(self.t().eq_curve_spectrum_line)
     }
@@ -463,10 +450,16 @@ pub fn apply_control_box(mut node: El, b: &ControlBox, radius_override: Option<f
 }
 
 /// Builds background overlay layers for a `Backdrop` (CSS layers are stored topmost-first, so we paint bottom-to-top).
+/// Delegates to a non-generic core so call sites do not monomorphize 190 lines of layer code.
+#[inline]
 pub fn backdrop_layers<F>(bd: &Backdrop, radius: f32, get_image: F) -> Vec<El>
 where
     F: Fn(&str) -> Option<Pixels>,
 {
+    backdrop_layers_dyn(bd, radius, &get_image)
+}
+
+fn backdrop_layers_dyn(bd: &Backdrop, radius: f32, get_image: &dyn Fn(&str) -> Option<Pixels>) -> Vec<El> {
     let mut out = Vec::new();
 
     for layer in bd.layers.iter().rev() {
@@ -610,44 +603,42 @@ where
                 }
             }
             // Radial gradient (always full-box positioned via center fraction)
-            2 => {
-                if layer.stop_count >= 2 {
-                    let stops_slice = &layer.stops[..layer.stop_count];
-                    let max_px = stops_slice
-                        .iter()
-                        .filter(|s| s.px && s.at > 0.0)
-                        .map(|s| s.at)
-                        .fold(0.0_f32, f32::max);
-                    let mut stops: Vec<(f32, Color)> = Vec::with_capacity(layer.stop_count);
+            2 if layer.stop_count >= 2 => {
+                let stops_slice = &layer.stops[..layer.stop_count];
+                let max_px = stops_slice
+                    .iter()
+                    .filter(|s| s.px && s.at > 0.0)
+                    .map(|s| s.at)
+                    .fold(0.0_f32, f32::max);
+                let mut stops: Vec<(f32, Color)> = Vec::with_capacity(layer.stop_count);
 
-                    for s in stops_slice {
-                        let t = if max_px > 0.0 && s.px { s.at / max_px } else { s.at };
-                        stops.push((t.clamp(0.0, 1.0), argb(s.colour)));
-                    }
-
-                    let rx = if layer.width > 0.0 && layer.width_unit == 0 {
-                        layer.width.max(40.0)
-                    } else if max_px > 0.0 {
-                        max_px.max(24.0)
-                    } else {
-                        360.0
-                    };
-                    let ry = if layer.height > 0.0 && layer.height_unit == 0 {
-                        layer.height.max(40.0)
-                    } else if max_px > 0.0 {
-                        max_px.max(24.0)
-                    } else {
-                        rx
-                    };
-                    let mut rad_el = el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
-
-                    if radius > 0.0 {
-                        rad_el = rad_el.radius(radius);
-                    }
-
-                    rad_el = rad_el.radial_gradient([layer.place_x, layer.place_y], [rx, ry], &stops);
-                    out.push(rad_el);
+                for s in stops_slice {
+                    let t = if max_px > 0.0 && s.px { s.at / max_px } else { s.at };
+                    stops.push((t.clamp(0.0, 1.0), argb(s.colour)));
                 }
+
+                let rx = if layer.width > 0.0 && layer.width_unit == 0 {
+                    layer.width.max(40.0)
+                } else if max_px > 0.0 {
+                    max_px.max(24.0)
+                } else {
+                    360.0
+                };
+                let ry = if layer.height > 0.0 && layer.height_unit == 0 {
+                    layer.height.max(40.0)
+                } else if max_px > 0.0 {
+                    max_px.max(24.0)
+                } else {
+                    rx
+                };
+                let mut rad_el = el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
+
+                if radius > 0.0 {
+                    rad_el = rad_el.radius(radius);
+                }
+
+                rad_el = rad_el.radial_gradient([layer.place_x, layer.place_y], [rx, ry], &stops);
+                out.push(rad_el);
             }
             _ => {}
         }

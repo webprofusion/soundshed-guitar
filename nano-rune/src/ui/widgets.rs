@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu, KnobValueEdit};
 use crate::assets::Assets;
@@ -74,7 +72,6 @@ pub enum ButtonLook {
     Tool,
     Soft,
     Edged,
-    Accent,
     Primary,
     Active,
     Unsaved,
@@ -82,6 +79,7 @@ pub enum ButtonLook {
 }
 
 /// Skinned button matching Nano Q's `IconButton` + `KeySkin` across all 8 themes.
+#[allow(clippy::too_many_arguments)]
 pub fn skinned_button<F>(
     key: &str,
     theme: &Theme,
@@ -130,14 +128,14 @@ fn button_face(
         ButtonLook::Soft => Some((&theme.skin.keys.nav, &theme.skin.backdrops.key_nav)),
         ButtonLook::Tool => Some((&theme.skin.keys.tool, &theme.skin.backdrops.key_tool)),
         ButtonLook::Active => Some((&theme.skin.keys.on, &theme.skin.backdrops.key_on)),
-        ButtonLook::Primary | ButtonLook::Accent => Some((&theme.skin.keys.primary, &theme.skin.backdrops.key_primary)),
+        ButtonLook::Primary => Some((&theme.skin.keys.primary, &theme.skin.backdrops.key_primary)),
         ButtonLook::Unsaved | ButtonLook::Danger => None,
     };
 
     let ink = match look {
         ButtonLook::Unsaved => theme.preset_unsaved_ink(),
         ButtonLook::Danger => theme.error(),
-        ButtonLook::Primary | ButtonLook::Accent => {
+        ButtonLook::Primary => {
             if disabled {
                 set_alpha(theme.text(), 0.58)
             } else if let Some((ks, _)) = skin_key {
@@ -252,7 +250,7 @@ fn button_face(
             ButtonLook::Active => {
                 btn = btn.radius(6.0).fill(theme.accent_tint()).border(1.0, theme.accent());
             }
-            ButtonLook::Accent | ButtonLook::Primary => {
+            ButtonLook::Primary => {
                 if disabled {
                     btn = btn
                         .radius(6.0)
@@ -296,7 +294,7 @@ fn button_face(
     }
 
     if disabled {
-        let alpha = if matches!(look, ButtonLook::Primary | ButtonLook::Accent) && skin.is_none() {
+        let alpha = if matches!(look, ButtonLook::Primary) && skin.is_none() {
             0.88
         } else {
             0.46
@@ -309,10 +307,15 @@ fn button_face(
 
 /// Compact 16×10 control-bar mini toggle switch matching WebView `.mini-toggle-control .toggle-switch`
 /// (`controls.css:323-337`: 16×10 track, 6×6 thumb, 8 px travel).
+#[inline]
 pub fn mini_toggle_switch<F>(key: &str, theme: &Theme, on: bool, on_toggle: F) -> El
 where
     F: Fn(&mut AppState) + 'static,
 {
+    mini_toggle_switch_face(key, theme, on).on_press(on_toggle)
+}
+
+fn mini_toggle_switch_face(key: &str, theme: &Theme, on: bool) -> El {
     let w = 16.0_f32;
     let h = 10.0_f32;
     let thumb_sz = 6.0_f32;
@@ -333,8 +336,7 @@ where
         .size(w, h)
         .radius(h * 0.5)
         .cursor(Cursor::Pointer)
-        .motion(motion::SNAPPY)
-        .on_press(on_toggle);
+        .motion(motion::SNAPPY);
     track = apply_control_box(track, &sw.slot, Some(h * 0.5));
 
     let mut thumb = el()
@@ -348,10 +350,15 @@ where
 }
 
 /// Skinned ON/OFF toggle switch matching `SwitchSkin` + Nano Q's animated spring pill.
+#[inline]
 pub fn toggle_switch<F>(key: &str, theme: &Theme, on: bool, with_on_label: bool, on_toggle: F) -> El
 where
     F: Fn(&mut AppState) + 'static,
 {
+    toggle_switch_face(key, theme, on, with_on_label).on_press(on_toggle)
+}
+
+fn toggle_switch_face(key: &str, theme: &Theme, on: bool, with_on_label: bool) -> El {
     let sw = if on {
         &theme.skin.switch_on
     } else {
@@ -370,8 +377,7 @@ where
         .focusable(true)
         .size(w, h)
         .cursor(Cursor::Pointer)
-        .motion(motion::SNAPPY)
-        .on_press(on_toggle);
+        .motion(motion::SNAPPY);
     track = apply_control_box(track, &sw.slot, Some(h * 0.5));
 
     if with_on_label {
@@ -515,20 +521,18 @@ pub fn parse_typed_number(raw: &str) -> Option<f64> {
         return Some(0.0);
     }
 
-    if let Some(rest) = lc.strip_prefix('l').or_else(|| lc.strip_suffix('l')) {
-        if let Ok(v) = rest.trim().trim_end_matches('%').parse::<f64>() {
-            if v.is_finite() {
-                return Some(-(v / 100.0).clamp(0.0, 1.0));
-            }
-        }
+    if let Some(rest) = lc.strip_prefix('l').or_else(|| lc.strip_suffix('l'))
+        && let Ok(v) = rest.trim().trim_end_matches('%').parse::<f64>()
+        && v.is_finite()
+    {
+        return Some(-(v / 100.0).clamp(0.0, 1.0));
     }
 
-    if let Some(rest) = lc.strip_prefix('r').or_else(|| lc.strip_suffix('r')) {
-        if let Ok(v) = rest.trim().trim_end_matches('%').parse::<f64>() {
-            if v.is_finite() {
-                return Some((v / 100.0).clamp(0.0, 1.0));
-            }
-        }
+    if let Some(rest) = lc.strip_prefix('r').or_else(|| lc.strip_suffix('r'))
+        && let Ok(v) = rest.trim().trim_end_matches('%').parse::<f64>()
+        && v.is_finite()
+    {
+        return Some((v / 100.0).clamp(0.0, 1.0));
     }
 
     let is_khz = lc.ends_with("khz") || (lc.ends_with('k') && !lc.ends_with("db"));
@@ -563,17 +567,28 @@ pub fn with_midi_learn(el_in: El, midi_target: String, midi_label: String) -> El
 }
 
 /// Interactive continuous horizontal slider (click/drag + Shift fine-adjust + double-click reset + wheel).
+#[inline]
 pub fn h_slider<F>(key: &str, theme: &Theme, width: f32, norm: f32, default_norm: f32, on_change: F) -> El
 where
-    F: Fn(&mut AppState, f32) + Clone + 'static,
+    F: Fn(&mut AppState, f32) + 'static,
 {
+    h_slider_core(key, theme, width, norm, default_norm, Rc::new(on_change))
+}
+
+type FloatChangeCb = Rc<dyn Fn(&mut AppState, f32)>;
+type TypedValueCb = Rc<dyn Fn(&mut AppState, f64)>;
+type IndexPickCb = Rc<dyn Fn(&mut AppState, usize)>;
+type StringCb = Rc<dyn Fn(&mut AppState, String)>;
+type TextEditGetter = Rc<dyn Fn(&mut AppState) -> &mut TextEdit>;
+
+fn h_slider_core(key: &str, theme: &Theme, width: f32, norm: f32, default_norm: f32, on_change: FloatChangeCb) -> El {
     let n = norm.clamp(0.0, 1.0);
     let track_h = 6.0_f32;
     let thumb_d = 12.0_f32;
     let h = 18.0_f32;
     let fill_w = (width * n).clamp(0.0, width);
     let thumb_x = (fill_w - thumb_d * 0.5).clamp(0.0, (width - thumb_d).max(0.0));
-    let on_drag_cb = on_change.clone();
+    let on_drag_cb = Rc::clone(&on_change);
     let on_wheel_cb = on_change;
     let wheel_key = key.to_string();
 
@@ -681,6 +696,7 @@ pub fn wheel_target(s: &mut AppState, key: &str, shown: f32, wheel: &rune::Wheel
 }
 
 /// Interactive skinned rotary knob (vertical drag + double-click reset + wheel + keyboard stepping).
+#[allow(clippy::too_many_arguments)]
 pub fn rotary_knob<F>(
     key: &str,
     theme: &Theme,
@@ -734,7 +750,7 @@ where
     P: Fn(&mut AppState, f64) + Clone + 'static,
 {
     let active_edit = s.editing_knob.as_ref().filter(|e| e.key == key).map(|e| &e.edit);
-    let commit: std::rc::Rc<dyn Fn(&mut AppState, f64)> = std::rc::Rc::new(on_typed_value);
+    let commit: TypedValueCb = Rc::new(on_typed_value);
     rotary_knob_core(
         key,
         theme,
@@ -754,6 +770,7 @@ where
 /// Control-bar knob (`.control-bar .knob-control`): 38 px dial + 4 px gap + 10 px value row,
 /// with optional inline sibling (e.g. Gate's settings pill) that stays full opacity while `dimmed`
 /// softens the dial and value text to 0.45 as the WebView does.
+#[inline]
 #[allow(clippy::too_many_arguments)]
 pub fn control_bar_knob_editable<F, P>(
     s: &AppState,
@@ -771,11 +788,43 @@ pub fn control_bar_knob_editable<F, P>(
     on_typed_value: P,
 ) -> El
 where
-    F: Fn(&mut AppState, f32) + Clone + 'static,
-    P: Fn(&mut AppState, f64) + Clone + 'static,
+    F: Fn(&mut AppState, f32) + 'static,
+    P: Fn(&mut AppState, f64) + 'static,
 {
+    control_bar_knob_editable_core(
+        s,
+        key,
+        theme,
+        norm,
+        default_norm,
+        access_label,
+        value_text,
+        raw_numeric,
+        min_value_w,
+        dimmed,
+        beside_value,
+        Rc::new(on_change),
+        Rc::new(on_typed_value),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn control_bar_knob_editable_core(
+    s: &AppState,
+    key: &str,
+    theme: &Theme,
+    norm: f32,
+    default_norm: f32,
+    access_label: &str,
+    value_text: &str,
+    raw_numeric: String,
+    min_value_w: Option<f32>,
+    dimmed: bool,
+    beside_value: Option<El>,
+    on_change: FloatChangeCb,
+    commit: TypedValueCb,
+) -> El {
     let active_edit = s.editing_knob.as_ref().filter(|e| e.key == key).map(|e| &e.edit);
-    let commit: std::rc::Rc<dyn Fn(&mut AppState, f64)> = std::rc::Rc::new(on_typed_value);
     let dial = rotary_knob_dial(
         key,
         theme,
@@ -787,7 +836,7 @@ where
         value_text,
         None,
         Some(&raw_numeric),
-        Rc::new(on_change),
+        on_change,
     );
     let dial = if dimmed { dial.opacity(0.45) } else { dial };
 
@@ -821,17 +870,17 @@ where
                         }
                     })
                     .on_submit(move |s: &mut AppState, _tx| {
-                        if let Some(ed) = s.editing_knob.take() {
-                            if let Some(v) = parse_typed_number(&ed.edit.text) {
-                                commit_c(s, v);
-                            }
+                        if let Some(ed) = s.editing_knob.take()
+                            && let Some(v) = parse_typed_number(&ed.edit.text)
+                        {
+                            commit_c(s, v);
                         }
                     })
                     .on_focus_lost(move |s: &mut AppState, _tx| {
-                        if let Some(ed) = s.editing_knob.take() {
-                            if let Some(v) = parse_typed_number(&ed.edit.text) {
-                                commit_blur(s, v);
-                            }
+                        if let Some(ed) = s.editing_knob.take()
+                            && let Some(v) = parse_typed_number(&ed.edit.text)
+                        {
+                            commit_blur(s, v);
                         }
                     }),
             )
@@ -883,7 +932,7 @@ fn rotary_knob_dial(
     value_text: &str,
     accent_override: Option<Color>,
     raw_numeric: Option<&str>,
-    on_change: Rc<dyn Fn(&mut AppState, f32)>,
+    on_change: FloatChangeCb,
 ) -> El {
     let ks = &theme.skin.knob;
     let scale = size / ks.size.max(1.0);
@@ -925,7 +974,7 @@ fn rotary_knob_dial(
             face = face.radial_gradient(
                 [ks.radial_x, ks.radial_y],
                 face_size * 0.5 * ks.radial_end.max(0.5),
-                &[(0.0, argb(ks.radial_inner)), (1.0, argb(ks.radial_outer))],
+                [(0.0, argb(ks.radial_inner)), (1.0, argb(ks.radial_outer))],
             );
         }
     }
@@ -1023,8 +1072,8 @@ fn rotary_knob_core(
     value_text: &str,
     accent_override: Option<Color>,
     inline_edit: Option<(Option<&TextEdit>, String)>,
-    on_typed: Option<std::rc::Rc<dyn Fn(&mut AppState, f64)>>,
-    on_change: Rc<dyn Fn(&mut AppState, f32)>,
+    on_typed: Option<TypedValueCb>,
+    on_change: FloatChangeCb,
 ) -> El {
     let dial = rotary_knob_dial(
         key,
@@ -1067,17 +1116,17 @@ fn rotary_knob_core(
                             }
                         })
                         .on_submit(move |s: &mut AppState, _tx| {
-                            if let Some(ed) = s.editing_knob.take() {
-                                if let Some(v) = parse_typed_number(&ed.edit.text) {
-                                    commit_c(s, v);
-                                }
+                            if let Some(ed) = s.editing_knob.take()
+                                && let Some(v) = parse_typed_number(&ed.edit.text)
+                            {
+                                commit_c(s, v);
                             }
                         })
                         .on_focus_lost(move |s: &mut AppState, _tx| {
-                            if let Some(ed) = s.editing_knob.take() {
-                                if let Some(v) = parse_typed_number(&ed.edit.text) {
-                                    commit_blur(s, v);
-                                }
+                            if let Some(ed) = s.editing_knob.take()
+                                && let Some(v) = parse_typed_number(&ed.edit.text)
+                            {
+                                commit_blur(s, v);
                             }
                         }),
                 )
@@ -1390,6 +1439,8 @@ pub fn level_meter(
 /// Dropdown trigger: the current choice and a chevron. A press opens its list
 /// ([`build_dropdown_overlay`]) under the trigger; picking a row calls `on_pick` with its index
 /// in `items` (headings never pick). `w` None sizes it to its label.
+#[inline]
+#[allow(clippy::too_many_arguments)]
 pub fn dropdown<F>(
     key: &str,
     s: &AppState,
@@ -1403,11 +1454,65 @@ pub fn dropdown<F>(
 where
     F: Fn(&mut AppState, usize) + 'static,
 {
-    let open = s.dropdown.as_ref().is_some_and(|d| d.key == key);
+    dropdown_core(key, s, theme, label, w, h, items, Rc::new(on_pick))
+}
+
+fn attach_dropdown_trigger(
+    trig: El,
+    key: &str,
+    fallback_size: [f32; 2],
+    items: Vec<DropdownItem>,
+    pick: IndexPickCb,
+) -> El {
     let k_layout = key.to_string();
     let k_press = key.to_string();
-    let pick: Rc<dyn Fn(&mut AppState, usize)> = Rc::new(on_pick);
     let disabled = items.iter().all(|it| !it.is_pickable());
+    let trig = trig.on_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
+        s.anchor_rects.insert(k_layout.clone(), r);
+        tx.live_only();
+    });
+
+    if disabled {
+        return trig.opacity(0.45).disabled(true);
+    }
+
+    trig.focusable(true)
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut AppState| {
+            if s.dropdown.as_ref().is_some_and(|d| d.key == k_press) {
+                s.dropdown = None;
+                return;
+            }
+
+            let anchor = s.anchor_rects.get(&k_press).copied().unwrap_or([
+                s.viewport[0] * 0.5 - 100.0,
+                s.viewport[1] * 0.4,
+                fallback_size[0],
+                fallback_size[1],
+            ]);
+            let highlighted = DropdownMenu::initial_highlight(&items);
+            s.dropdown = Some(DropdownMenu {
+                key: k_press.clone(),
+                anchor,
+                items: items.clone(),
+                highlighted,
+                on_pick: pick.clone(),
+            });
+        })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dropdown_core(
+    key: &str,
+    s: &AppState,
+    theme: &Theme,
+    label: &str,
+    w: Option<f32>,
+    h: f32,
+    items: Vec<DropdownItem>,
+    pick: IndexPickCb,
+) -> El {
+    let open = s.dropdown.as_ref().is_some_and(|d| d.key == key);
     let mut trig = row()
         .key(key)
         .role("combobox")
@@ -1419,11 +1524,6 @@ where
         .fill(theme.input())
         .border(1.0, if open { theme.accent() } else { theme.border() })
         .hover_border(theme.accent())
-        // Where the list opens: kept without re-running the view (nothing it draws reads it).
-        .on_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
-            s.anchor_rects.insert(k_layout.clone(), r);
-            tx.live_only();
-        })
         .child(
             text(label)
                 .font(theme.ui_font(12.0, 500.0))
@@ -1438,37 +1538,13 @@ where
         trig = trig.w(width);
     }
 
-    if disabled {
-        return trig.opacity(0.45).disabled(true);
-    }
-
-    trig.focusable(true)
-        .cursor(Cursor::Pointer)
-        .on_press(move |s: &mut AppState| {
-            if s.dropdown.as_ref().is_some_and(|d| d.key == k_press) {
-                s.dropdown = None;
-                return;
-            }
-
-            let anchor = s.anchor_rects.get(&k_press).copied().unwrap_or([
-                s.viewport[0] * 0.5 - 100.0,
-                s.viewport[1] * 0.4,
-                200.0,
-                28.0,
-            ]);
-            let highlighted = DropdownMenu::initial_highlight(&items);
-            s.dropdown = Some(DropdownMenu {
-                key: k_press.clone(),
-                anchor,
-                items: items.clone(),
-                highlighted,
-                on_pick: pick.clone(),
-            });
-        })
+    attach_dropdown_trigger(trig, key, [200.0, 28.0], items, pick)
 }
 
 /// Compact square icon trigger (e.g. `ui-more` for `⋯` menus) that opens the shared dropdown overlay
 /// without squeezing text next to a chevron.
+#[inline]
+#[allow(clippy::too_many_arguments)]
 pub fn icon_dropdown<F>(
     key: &str,
     s: &AppState,
@@ -1483,11 +1559,22 @@ pub fn icon_dropdown<F>(
 where
     F: Fn(&mut AppState, usize) + 'static,
 {
+    icon_dropdown_core(key, s, theme, icon_name, w, h, icon_size, items, Rc::new(on_pick))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn icon_dropdown_core(
+    key: &str,
+    s: &AppState,
+    theme: &Theme,
+    icon_name: &str,
+    w: f32,
+    h: f32,
+    icon_size: f32,
+    items: Vec<DropdownItem>,
+    pick: IndexPickCb,
+) -> El {
     let open = s.dropdown.as_ref().is_some_and(|d| d.key == key);
-    let k_layout = key.to_string();
-    let k_press = key.to_string();
-    let pick: Rc<dyn Fn(&mut AppState, usize)> = Rc::new(on_pick);
-    let disabled = items.iter().all(|it| !it.is_pickable());
     let trig = el()
         .key(key)
         .role("button")
@@ -1498,44 +1585,13 @@ where
         .border(1.0, if open { theme.accent() } else { theme.border() })
         .hover_fill(set_alpha(theme.text(), 0.08))
         .hover_border(theme.accent())
-        .on_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
-            s.anchor_rects.insert(k_layout.clone(), r);
-            tx.live_only();
-        })
         .child(icon_el(
             &s.assets,
             icon_name,
             icon_size,
             if open { theme.accent() } else { theme.text_secondary() },
         ));
-
-    if disabled {
-        return trig.opacity(0.45).disabled(true);
-    }
-
-    trig.focusable(true)
-        .cursor(Cursor::Pointer)
-        .on_press(move |s: &mut AppState| {
-            if s.dropdown.as_ref().is_some_and(|d| d.key == k_press) {
-                s.dropdown = None;
-                return;
-            }
-
-            let anchor = s.anchor_rects.get(&k_press).copied().unwrap_or([
-                s.viewport[0] * 0.5 - 100.0,
-                s.viewport[1] * 0.4,
-                w,
-                h,
-            ]);
-            let highlighted = DropdownMenu::initial_highlight(&items);
-            s.dropdown = Some(DropdownMenu {
-                key: k_press.clone(),
-                anchor,
-                items: items.clone(),
-                highlighted,
-                on_pick: pick.clone(),
-            });
-        })
+    attach_dropdown_trigger(trig, key, [w, h], items, pick)
 }
 
 /// The open dropdown's list, under its trigger (above it when there is more room there).
@@ -1767,6 +1823,8 @@ pub fn anchored_popover_pos(
 }
 
 /// Reusable Tag Pill Input: removable tag chips, comma/Enter text input, and clickable suggestions.
+#[inline]
+#[allow(clippy::too_many_arguments)]
 pub fn tag_pill_input<FEdit, FAdd, FRemove>(
     key: &str,
     theme: &Theme,
@@ -1784,9 +1842,33 @@ where
     FAdd: Fn(&mut AppState, String) + 'static,
     FRemove: Fn(&mut AppState, String) + 'static,
 {
-    let add_rc: Rc<dyn Fn(&mut AppState, String)> = Rc::new(on_add);
-    let rem_rc: Rc<dyn Fn(&mut AppState, String)> = Rc::new(on_remove);
+    tag_pill_input_core(
+        key,
+        theme,
+        assets,
+        tags,
+        suggestions,
+        input_state,
+        placeholder,
+        Rc::new(on_edit),
+        Rc::new(on_add),
+        Rc::new(on_remove),
+    )
+}
 
+#[allow(clippy::too_many_arguments)]
+fn tag_pill_input_core(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    tags: &[String],
+    suggestions: &[String],
+    input_state: &TextEdit,
+    placeholder: &str,
+    edit_rc: TextEditGetter,
+    add_rc: StringCb,
+    rem_rc: StringCb,
+) -> El {
     let mut chips = row().w_full().gap(5.0).flex_wrap();
 
     for tg in tags {
@@ -1815,7 +1897,6 @@ where
 
     let add_submit = add_rc.clone();
     let add_btn_cb = add_rc.clone();
-    let edit_rc = Rc::new(on_edit);
     let edit_input = edit_rc.clone();
     let edit_submit = edit_rc.clone();
     let edit_btn = edit_rc;
@@ -1918,11 +1999,15 @@ where
 }
 
 /// Segmented control (the WebView's `.sg-segmented`): joined cells, the active one tinted.
+#[inline]
 pub fn segmented<F>(key: &str, theme: &Theme, labels: &[String], active: Option<usize>, h: f32, on_pick: F) -> El
 where
     F: Fn(&mut AppState, usize) + 'static,
 {
-    let pick: Rc<dyn Fn(&mut AppState, usize)> = Rc::new(on_pick);
+    segmented_core(key, theme, labels, active, h, Rc::new(on_pick))
+}
+
+fn segmented_core(key: &str, theme: &Theme, labels: &[String], active: Option<usize>, h: f32, pick: IndexPickCb) -> El {
     let mut seg = row()
         .key(key)
         .role("group")
@@ -1966,30 +2051,33 @@ where
 
 /// The WebView's `.tab-btn` (`components.css`): a 12 px label, transparent until hover; the active
 /// tab gets the button fill and a 2 px accent ring.
+#[inline]
 pub fn pill_tab<F>(key: &str, theme: &Theme, label: &str, active: bool, on_press: F) -> El
 where
     F: Fn(&mut AppState) + 'static,
 {
+    pill_tab_label_face(key, theme, label, active).on_press(on_press)
+}
+
+fn pill_tab_label_face(key: &str, theme: &Theme, label: &str, active: bool) -> El {
     let label = text(label)
         .font(theme.ui_font(12.5, 500.0))
         .color(if active { theme.text() } else { theme.text_secondary() })
         .align(Align::Center)
         .align_y(Align::Center);
-    pill_tab_box(label, key, theme, active, on_press)
+    pill_tab_face(label, key, theme, active)
 }
 
 /// [`pill_tab`] around any content (the TONE3000 logo).
+#[inline]
 pub fn pill_tab_with<F>(key: &str, theme: &Theme, content: El, active: bool, on_press: F) -> El
 where
     F: Fn(&mut AppState) + 'static,
 {
-    pill_tab_box(row().gap(6.0).center().child(content), key, theme, active, on_press)
+    pill_tab_face(row().gap(6.0).center().child(content), key, theme, active).on_press(on_press)
 }
 
-fn pill_tab_box<F>(tab: El, key: &str, theme: &Theme, active: bool, on_press: F) -> El
-where
-    F: Fn(&mut AppState) + 'static,
-{
+fn pill_tab_face(tab: El, key: &str, theme: &Theme, active: bool) -> El {
     tab.key(key)
         .role("tab")
         .focusable(true)
@@ -2003,5 +2091,4 @@ where
         )
         .hover_fill(theme.tab_bg())
         .cursor(Cursor::Pointer)
-        .on_press(on_press)
 }

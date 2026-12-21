@@ -14,10 +14,14 @@ use rune::{Color, Live, LiveShape, LiveText, Shape};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
+type ShapeDisplayFn = Box<dyn Fn(&TelemetryState, Shape) -> Shape>;
+type TextDisplayFn = Box<dyn Fn(&TelemetryState) -> String>;
+type ColorDisplayFn = Box<dyn Fn(&TelemetryState) -> Color>;
+
 enum Display {
-    Shape(LiveShape, Box<dyn Fn(&TelemetryState, Shape) -> Shape>),
-    Text(LiveText, Box<dyn Fn(&TelemetryState) -> String>),
-    Color(Live<Color>, Box<dyn Fn(&TelemetryState) -> Color>),
+    Shape(LiveShape, ShapeDisplayFn),
+    Text(LiveText, TextDisplayFn),
+    Color(Live<Color>, ColorDisplayFn),
 }
 
 impl Display {

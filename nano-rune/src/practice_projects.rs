@@ -309,10 +309,10 @@ impl AppState {
         if self.client.ext.practice.file_path != self.pt_last_file {
             self.pt_last_file = self.client.ext.practice.file_path.clone();
 
-            if let Some(pending) = &self.pt_pending_project {
-                if !same_path(str_of(pending, "filePath"), &self.pt_last_file) {
-                    self.pt_pending_project = None;
-                }
+            if let Some(pending) = &self.pt_pending_project
+                && !same_path(str_of(pending, "filePath"), &self.pt_last_file)
+            {
+                self.pt_pending_project = None;
             }
 
             if self.pt_pending_project.is_none() && !self.pt_last_file.is_empty() {
@@ -332,10 +332,8 @@ impl AppState {
             .as_ref()
             .is_some_and(|p| same_path(str_of(p, "filePath"), &self.client.ext.practice.file_path));
 
-        if ready {
-            if let Some(proj) = self.pt_pending_project.take() {
-                self.apply_practice_project(&proj);
-            }
+        if ready && let Some(proj) = self.pt_pending_project.take() {
+            self.apply_practice_project(&proj);
         }
     }
 

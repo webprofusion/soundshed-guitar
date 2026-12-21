@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
@@ -666,46 +664,46 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
         let mut dev_card = col().w_full().gap(10.0);
 
         // One alert at a time, the most important first (WebView settings/audioDevice.ts audioDeviceAlert).
-        if ad.known || !s.client.ext.audio_device_error.is_empty() {
-            if let Some((msg, action)) = crate::model_ext::audio_device_alert(ad, &s.client.ext.audio_device_error) {
-                let is_error = action.is_some();
-                let tint = if is_error { theme.error() } else { theme.warning() };
-                let mut alert = row()
-                    .w_full()
-                    .padding(10.0)
-                    .gap(8.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(set_alpha(tint, 0.14))
-                    .border(1.0, set_alpha(tint, 0.5))
-                    .child(
-                        text(msg)
-                            .font(theme.ui_font(11.0, 600.0))
-                            .color(tint)
-                            .grow(1.0)
-                            .min_w(0.0),
-                    );
+        if (ad.known || !s.client.ext.audio_device_error.is_empty())
+            && let Some((msg, action)) = crate::model_ext::audio_device_alert(ad, &s.client.ext.audio_device_error)
+        {
+            let is_error = action.is_some();
+            let tint = if is_error { theme.error() } else { theme.warning() };
+            let mut alert = row()
+                .w_full()
+                .padding(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(set_alpha(tint, 0.14))
+                .border(1.0, set_alpha(tint, 0.5))
+                .child(
+                    text(msg)
+                        .font(theme.ui_font(11.0, 600.0))
+                        .color(tint)
+                        .grow(1.0)
+                        .min_w(0.0),
+                );
 
-                if let Some((label, request)) = action {
-                    alert = alert.child(skinned_button(
-                        "set/ad-alert",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        None,
-                        Some(label),
-                        None,
-                        24.0,
-                        10.0,
-                        false,
-                        move |s| {
-                            s.proto.audio_device_action(request, json!({}));
-                        },
-                    ));
-                }
-
-                dev_card = dev_card.child(alert);
+            if let Some((label, request)) = action {
+                alert = alert.child(skinned_button(
+                    "set/ad-alert",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(label),
+                    None,
+                    24.0,
+                    10.0,
+                    false,
+                    move |s| {
+                        s.proto.audio_device_action(request, json!({}));
+                    },
+                ));
             }
+
+            dev_card = dev_card.child(alert);
         }
 
         if !ad.known {
@@ -1705,10 +1703,11 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                         continue;
                     }
 
-                    if let Some(n) = preset.graph.find_node(u) {
-                        if u != crate::model::INPUT_NODE_ID && u != crate::model::OUTPUT_NODE_ID {
-                            ordered.push((n, branch_lbl.get(u).cloned().unwrap_or_default()));
-                        }
+                    if let Some(n) = preset.graph.find_node(u)
+                        && u != crate::model::INPUT_NODE_ID
+                        && u != crate::model::OUTPUT_NODE_ID
+                    {
+                        ordered.push((n, branch_lbl.get(u).cloned().unwrap_or_default()));
                     }
 
                     if let Some(outs) = adj.get(u) {

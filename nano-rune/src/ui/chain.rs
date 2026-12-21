@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu};
 use crate::chain_layout::{ChainItem, ChainLayout, build_chain_layout};
@@ -840,44 +838,44 @@ pub(super) fn build_readonly_node_card(
     let mut resolved_res = String::new();
     let mut missing = false;
 
-    if let Some(n) = node {
-        if !is_boundary {
-            if let Some(r) = n.resources.first() {
-                let rtype = if !r.resource_type.is_empty() {
-                    r.resource_type.as_str()
-                } else {
-                    effect_info.map(|e| e.resource_type.as_str()).unwrap_or("")
-                };
+    if let Some(n) = node
+        && !is_boundary
+    {
+        if let Some(r) = n.resources.first() {
+            let rtype = if !r.resource_type.is_empty() {
+                r.resource_type.as_str()
+            } else {
+                effect_info.map(|e| e.resource_type.as_str()).unwrap_or("")
+            };
 
-                if !r.resource_id.is_empty() {
-                    if let Some(lr) = s.client.find_library_resource(rtype, &r.resource_id) {
-                        resolved_res = lr.name.clone();
+            if !r.resource_id.is_empty() {
+                if let Some(lr) = s.client.find_library_resource(rtype, &r.resource_id) {
+                    resolved_res = lr.name.clone();
 
-                        if opts.show_missing_badges && lr.file_missing {
-                            missing = true;
-                        }
-                    } else if let Some(nm) = opts.resource_names.and_then(|m| m.get(&r.resource_id)) {
-                        resolved_res = nm.clone();
-                    } else if !r.file_path.is_empty() {
-                        resolved_res = std::path::Path::new(&r.file_path)
-                            .file_stem()
-                            .and_then(|st| st.to_str())
-                            .unwrap_or(&r.resource_id)
-                            .to_string();
-                    } else if opts.show_missing_badges && effect_info.is_some_and(|e| e.requires_resource) {
+                    if opts.show_missing_badges && lr.file_missing {
                         missing = true;
                     }
+                } else if let Some(nm) = opts.resource_names.and_then(|m| m.get(&r.resource_id)) {
+                    resolved_res = nm.clone();
+                } else if !r.file_path.is_empty() {
+                    resolved_res = std::path::Path::new(&r.file_path)
+                        .file_stem()
+                        .and_then(|st| st.to_str())
+                        .unwrap_or(&r.resource_id)
+                        .to_string();
+                } else if opts.show_missing_badges && effect_info.is_some_and(|e| e.requires_resource) {
+                    missing = true;
                 }
             }
+        }
 
-            if resolved_res.is_empty() {
-                if let Some(bid) = n.config.get("blendId").filter(|id| !id.is_empty()) {
-                    if let Some(b) = s.client.ext.blends.iter().find(|b| b.id == *bid && !b.name.is_empty()) {
-                        resolved_res = b.name.clone();
-                    } else if let Some(nm) = opts.blend_names.and_then(|m| m.get(bid)) {
-                        resolved_res = nm.clone();
-                    }
-                }
+        if resolved_res.is_empty()
+            && let Some(bid) = n.config.get("blendId").filter(|id| !id.is_empty())
+        {
+            if let Some(b) = s.client.ext.blends.iter().find(|b| b.id == *bid && !b.name.is_empty()) {
+                resolved_res = b.name.clone();
+            } else if let Some(nm) = opts.blend_names.and_then(|m| m.get(bid)) {
+                resolved_res = nm.clone();
             }
         }
     }
@@ -2008,24 +2006,23 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 true,
                 Box::new(move |s| s.proto.remove_node(&mut s.client, &nid3)),
             ));
-    } else if is_mixer || is_splitter {
-        if let Some((split_id, mix_id)) = s
+    } else if (is_mixer || is_splitter)
+        && let Some((split_id, mix_id)) = s
             .client
             .active_preset
             .as_ref()
             .and_then(|p| find_paired_split_for_node(&p.graph, &node_id))
-        {
-            menu_rows += 1;
-            menu = menu
-                .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
-                .child(item(
-                    "ctx/collapse",
-                    "ui-trash",
-                    tr("effects.collapseParallelSplit"),
-                    true,
-                    Box::new(move |s| s.proto.collapse_split(&split_id, &mix_id)),
-                ));
-        }
+    {
+        menu_rows += 1;
+        menu = menu
+            .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
+            .child(item(
+                "ctx/collapse",
+                "ui-trash",
+                tr("effects.collapseParallelSplit"),
+                true,
+                Box::new(move |s| s.proto.collapse_split(&split_id, &mix_id)),
+            ));
     }
 
     let menu_w = s.fit_w(200.0);
@@ -2148,10 +2145,10 @@ fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
             continue;
         }
 
-        if let Some(cid) = eff.effect_type.strip_prefix("composite:") {
-            if creates_cycle(cid) {
-                continue;
-            }
+        if let Some(cid) = eff.effect_type.strip_prefix("composite:")
+            && creates_cycle(cid)
+        {
+            continue;
         }
 
         let cat = if eff.effect_type.starts_with("composite:") {
@@ -2330,10 +2327,10 @@ fn filter_fx_picker_entries(s: &AppState, entries: &[FxPickerEntry]) -> Vec<usiz
         visible.sort_by(|&a, &b| compare_names(&entries[a].name, &entries[b].name));
     } else if s.picker_category == "recent" {
         for rk in &s.client.ext.fx_recents {
-            if let Some(idx) = entries.iter().position(|e| e.item_key == *rk) {
-                if !visible.contains(&idx) {
-                    visible.push(idx);
-                }
+            if let Some(idx) = entries.iter().position(|e| e.item_key == *rk)
+                && !visible.contains(&idx)
+            {
+                visible.push(idx);
             }
         }
     } else if s.picker_category == "favorites" {
@@ -2361,22 +2358,21 @@ fn filter_fx_picker_entries(s: &AppState, entries: &[FxPickerEntry]) -> Vec<usiz
 
 fn apply_fx_picker_entry(s: &mut AppState, target: &PickerTarget, entry: &FxPickerEntry) {
     // Replacing a node with its own effect type is a no-op (WebView parity: do not reset params).
-    if let (PickerTarget::ReplaceNode(nid), FxPickerKind::Catalog { effect_type }) = (target, &entry.kind) {
-        if s.client
+    if let (PickerTarget::ReplaceNode(nid), FxPickerKind::Catalog { effect_type }) = (target, &entry.kind)
+        && s.client
             .active_preset
             .as_ref()
             .and_then(|p| p.graph.find_node(nid))
             .is_some_and(|n| n.node_type == *effect_type)
-        {
-            return;
-        }
+    {
+        return;
     }
 
     // Snapshot existing node IDs so the newly inserted node is auto-selected once the engine replies.
-    if matches!(target, PickerTarget::AppendEnd | PickerTarget::InsertOnEdge(_)) {
-        if let Some(p) = &s.client.active_preset {
-            s.pending_select_new_node = Some(p.graph.nodes.iter().map(|n| n.id.clone()).collect());
-        }
+    if matches!(target, PickerTarget::AppendEnd | PickerTarget::InsertOnEdge(_))
+        && let Some(p) = &s.client.active_preset
+    {
+        s.pending_select_new_node = Some(p.graph.nodes.iter().map(|n| n.id.clone()).collect());
     }
 
     s.proto.record_fx_recent(&mut s.client, &entry.item_key);
@@ -2650,19 +2646,19 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let mut emitted_cats: HashSet<String> = HashSet::new();
 
     for cat_id in &s.assets.presentation.category_order {
-        if let Some(&cnt) = counts.get(cat_id) {
-            if cnt > 0 {
-                emitted_cats.insert(cat_id.clone());
-                let cname = s
-                    .assets
-                    .presentation
-                    .categories
-                    .get(cat_id)
-                    .map(|c| tr_text(&c.name).to_string())
-                    .unwrap_or_else(|| cat_id.clone());
-                let ccol = s.assets.presentation.category_colour(cat_id);
-                cats.push(make_cat_row(cat_id.clone(), cname, cnt, ccol));
-            }
+        if let Some(&cnt) = counts.get(cat_id)
+            && cnt > 0
+        {
+            emitted_cats.insert(cat_id.clone());
+            let cname = s
+                .assets
+                .presentation
+                .categories
+                .get(cat_id)
+                .map(|c| tr_text(&c.name).to_string())
+                .unwrap_or_else(|| cat_id.clone());
+            let ccol = s.assets.presentation.category_colour(cat_id);
+            cats.push(make_cat_row(cat_id.clone(), cname, cnt, ccol));
         }
     }
 
@@ -3024,15 +3020,15 @@ fn build_multi_rig_tabs(s: &AppState, theme: &Theme) -> Option<El> {
                     .max_w(130.0),
             );
 
-        if let Some(slot) = slot {
-            if slot.input_source == "input1" || slot.input_source == "input2" {
-                let badge = if slot.input_source == "input1" {
-                    tr("common.in1")
-                } else {
-                    tr("common.in2")
-                };
-                tab = tab.child(text(badge).font(theme.ui_font(8.5, 700.0)).color(theme.accent()));
-            }
+        if let Some(slot) = slot
+            && (slot.input_source == "input1" || slot.input_source == "input2")
+        {
+            let badge = if slot.input_source == "input1" {
+                tr("common.in1")
+            } else {
+                tr("common.in2")
+            };
+            tab = tab.child(text(badge).font(theme.ui_font(8.5, 700.0)).color(theme.accent()));
         }
 
         if muted {
@@ -3315,19 +3311,18 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                 |s| {
                     let cur_id = s.client.ext.mixer.active_composite_preset_id.clone();
 
-                    if !cur_id.is_empty() {
-                        if let Some((_, cname)) = s
+                    if !cur_id.is_empty()
+                        && let Some((_, cname)) = s
                             .client
                             .ext
                             .mixer
                             .composite_presets
                             .iter()
                             .find(|(id, _)| id == &cur_id)
-                        {
-                            let name = cname.clone();
-                            s.proto.save_composite_preset_with_id(&name, "", &cur_id);
-                            return;
-                        }
+                    {
+                        let name = cname.clone();
+                        s.proto.save_composite_preset_with_id(&name, "", &cur_id);
+                        return;
                     }
 
                     s.preset_chooser_open = true;

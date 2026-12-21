@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::layouts::{LayoutOverlay, LayoutTextLabel};
@@ -142,8 +140,8 @@ pub fn open_layout_designer_for(
     s.layout_designer_undo.clear();
     s.layout_designer_redo.clear();
 
-    if !layout_id.is_empty() {
-        if let Some(entry) = s
+    if !layout_id.is_empty()
+        && let Some(entry) = s
             .client
             .ext
             .layout_library
@@ -159,80 +157,79 @@ pub fn open_layout_designer_for(
                     .map(|(_, v)| v)
             })
             .and_then(|v| v.iter().find(|e| e.layout.layout_id == layout_id))
-        {
-            let l = &entry.layout;
-            s.layout_designer_id = if entry.is_factory {
-                format!("{}-copy", l.layout_id)
-            } else {
-                l.layout_id.clone()
-            };
-            s.layout_designer_name = TextEdit::new(&if entry.is_factory {
-                tr_args("common.copy", &[("forkedFrom", &l.name)])
-            } else {
-                l.name.clone()
-            });
-            s.layout_designer_w = l.width.clamp(280.0, 900.0);
-            s.layout_designer_h = l.height.clamp(180.0, 520.0);
-            s.layout_designer_use_default = l.use_default_controls;
-            s.layout_designer_bg_image_id = l
-                .backgrounds
+    {
+        let l = &entry.layout;
+        s.layout_designer_id = if entry.is_factory {
+            format!("{}-copy", l.layout_id)
+        } else {
+            l.layout_id.clone()
+        };
+        s.layout_designer_name = TextEdit::new(&if entry.is_factory {
+            tr_args("common.copy", &[("forkedFrom", &l.name)])
+        } else {
+            l.name.clone()
+        });
+        s.layout_designer_w = l.width.clamp(280.0, 900.0);
+        s.layout_designer_h = l.height.clamp(180.0, 520.0);
+        s.layout_designer_use_default = l.use_default_controls;
+        s.layout_designer_bg_image_id = l
+            .backgrounds
+            .iter()
+            .find_map(|b| {
+                if b.bg_type == "image" && !b.value.is_empty() {
+                    Some(b.value.clone())
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_default();
+        s.layout_designer_bg_hex = TextEdit::new(
+            l.backgrounds
                 .iter()
                 .find_map(|b| {
-                    if b.bg_type == "image" && !b.value.is_empty() {
-                        Some(b.value.clone())
+                    if b.bg_type == "color" && !b.value.is_empty() {
+                        Some(b.value.as_str())
                     } else {
                         None
                     }
                 })
-                .unwrap_or_default();
-            s.layout_designer_bg_hex = TextEdit::new(
-                l.backgrounds
-                    .iter()
-                    .find_map(|b| {
-                        if b.bg_type == "color" && !b.value.is_empty() {
-                            Some(b.value.as_str())
-                        } else {
-                            None
-                        }
-                    })
-                    .unwrap_or("#181B22"),
-            );
-            s.layout_designer_bg_grad = TextEdit::new(
-                l.backgrounds
-                    .iter()
-                    .find_map(|b| {
-                        if b.bg_type == "gradient" && !b.value.is_empty() {
-                            Some(b.value.as_str())
-                        } else {
-                            None
-                        }
-                    })
-                    .unwrap_or(""),
-            );
-            s.layout_designer_controls = l
-                .controls
+                .unwrap_or("#181B22"),
+        );
+        s.layout_designer_bg_grad = TextEdit::new(
+            l.backgrounds
                 .iter()
-                .map(|c| (c.param_key.clone(), c.x, c.y, c.control_type.clone()))
-                .collect();
-            s.layout_designer_overlays = l.overlays.clone();
-            s.layout_designer_text_labels = l.text_labels.clone();
-            s.layout_designer_shadow_enabled = l.control_shadow.as_ref().is_some_and(|sh| sh.enabled);
-            s.layout_designer_scaling_mode = l.scaling.mode.clone();
-            s.layout_designer_preview = false;
-            s.layout_designer_zoom = 1.0;
-            s.layout_designer_selected_kind = "control".to_string();
-            s.layout_designer_img_picker_open = false;
-            s.layout_designer_saving = false;
-            s.layout_designer_save_error.clear();
-            s.layout_designer_base_json = if l.raw_json.is_object() {
-                Some(l.raw_json.clone())
-            } else {
-                None
-            };
-            s.layout_designer_open = true;
-            s.proto.send("requestLayoutImages", json!({}));
-            return;
-        }
+                .find_map(|b| {
+                    if b.bg_type == "gradient" && !b.value.is_empty() {
+                        Some(b.value.as_str())
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(""),
+        );
+        s.layout_designer_controls = l
+            .controls
+            .iter()
+            .map(|c| (c.param_key.clone(), c.x, c.y, c.control_type.clone()))
+            .collect();
+        s.layout_designer_overlays = l.overlays.clone();
+        s.layout_designer_text_labels = l.text_labels.clone();
+        s.layout_designer_shadow_enabled = l.control_shadow.as_ref().is_some_and(|sh| sh.enabled);
+        s.layout_designer_scaling_mode = l.scaling.mode.clone();
+        s.layout_designer_preview = false;
+        s.layout_designer_zoom = 1.0;
+        s.layout_designer_selected_kind = "control".to_string();
+        s.layout_designer_img_picker_open = false;
+        s.layout_designer_saving = false;
+        s.layout_designer_save_error.clear();
+        s.layout_designer_base_json = if l.raw_json.is_object() {
+            Some(l.raw_json.clone())
+        } else {
+            None
+        };
+        s.layout_designer_open = true;
+        s.proto.send("requestLayoutImages", json!({}));
+        return;
     }
 
     s.layout_designer_base_json = None;
@@ -296,7 +293,7 @@ pub fn open_composite_editor_for_active(s: &mut AppState, existing_id: &str) {
         s.composite_editor_category = comp.category;
         s.composite_editor_desc = TextEdit::new(&comp.description);
         s.composite_editor_author = TextEdit::new(&comp.author);
-        s.composite_editor_tags = TextEdit::new(&comp.tags.join(", "));
+        s.composite_editor_tags = TextEdit::new(comp.tags.join(", "));
         s.composite_editor_params = comp.exposed_params;
         s.composite_editor_resources = comp.exposed_resources;
     } else if let Some(p) = s.client.active_preset.as_ref().filter(|p| {
@@ -321,7 +318,7 @@ pub fn open_composite_editor_for_active(s: &mut AppState, existing_id: &str) {
         s.composite_editor_category = cat.to_string();
         s.composite_editor_desc = TextEdit::new(&p.description);
         s.composite_editor_author = TextEdit::new(author);
-        s.composite_editor_tags = TextEdit::new(&p.tags.join(", "));
+        s.composite_editor_tags = TextEdit::new(p.tags.join(", "));
         s.composite_editor_params = comp_obj
             .and_then(|c| c.get("exposedParams"))
             .and_then(|v| v.as_array())
@@ -378,7 +375,7 @@ pub fn open_composite_editor_for_active(s: &mut AppState, existing_id: &str) {
             .unwrap_or_default();
     } else {
         let title = s.client.preset_title();
-        s.composite_editor_name = TextEdit::new(&tr_args("common.composite", &[("name", &title)]));
+        s.composite_editor_name = TextEdit::new(tr_args("common.composite", &[("name", &title)]));
         s.composite_editor_category = "channel".to_string();
         s.composite_editor_desc = TextEdit::new("");
         s.composite_editor_author = TextEdit::new("");
@@ -410,14 +407,13 @@ fn auto_parse_param_tokens(name: &str) -> Vec<(String, f64)> {
     for word in lower.split(|c: char| !c.is_ascii_alphanumeric() && c != '.') {
         for (pk, prefixes) in &tokens {
             for pref in *prefixes {
-                if let Some(rest) = word.strip_prefix(pref) {
-                    if !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit() || c == '.') {
-                        if let Ok(num) = rest.parse::<f64>() {
-                            if (0.0..=10.0).contains(&num) {
-                                out.push(((*pk).to_string(), (num / 10.0).clamp(0.0, 1.0)));
-                            }
-                        }
-                    }
+                if let Some(rest) = word.strip_prefix(pref)
+                    && !rest.is_empty()
+                    && rest.chars().all(|c| c.is_ascii_digit() || c == '.')
+                    && let Ok(num) = rest.parse::<f64>()
+                    && (0.0..=10.0).contains(&num)
+                {
+                    out.push(((*pk).to_string(), (num / 10.0).clamp(0.0, 1.0)));
                 }
             }
         }
@@ -471,10 +467,10 @@ fn export_blend_as_namz(s: &mut AppState) {
                 "category": lr.category,
             }));
 
-            if !lr.file_path.is_empty() {
-                if let Ok(bytes) = std::fs::read(&lr.file_path) {
-                    res_files.push((format!("resources/{fname}"), bytes));
-                }
+            if !lr.file_path.is_empty()
+                && let Ok(bytes) = std::fs::read(&lr.file_path)
+            {
+                res_files.push((format!("resources/{fname}"), bytes));
             }
         }
     }
@@ -603,8 +599,6 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         if !s.blend_editor_columns.contains(&ax) {
                             s.blend_editor_columns.push(ax.clone());
                         }
-
-                        s.blend_new_param_key = ax.clone();
 
                         for mm in &mut s.blend_editor_draft.model_mappings {
                             mm.parameters.entry(ax.clone()).or_insert(0.5);
@@ -916,36 +910,36 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         for c_key in &cols {
             let tv = s.blend_editor_try_values.get(c_key).copied().unwrap_or(0.5);
             let ck = c_key.clone();
-            sliders =
-                sliders.child(
-                    row()
-                        .gap(6.0)
-                        .center_y()
-                        .child(
-                            text(format!("{}: {:.1}", c_key.to_uppercase(), tv * 10.0))
-                                .font(theme.ui_font(9.5, 700.0))
-                                .color(theme.accent()),
-                        )
-                        .child(h_slider(
-                            &format!("be/try/{c_key}"),
-                            theme,
-                            110.0,
-                            tv.clamp(0.0, 1.0) as f32,
-                            0.5,
-                            move |s, n| {
-                                s.blend_editor_try_values.insert(ck.clone(), n as f64);
+            sliders = sliders.child(
+                row()
+                    .gap(6.0)
+                    .center_y()
+                    .child(
+                        text(format!("{}: {:.1}", c_key.to_uppercase(), tv * 10.0))
+                            .font(theme.ui_font(9.5, 700.0))
+                            .color(theme.accent()),
+                    )
+                    .child(h_slider(
+                        &format!("be/try/{c_key}"),
+                        theme,
+                        110.0,
+                        tv.clamp(0.0, 1.0) as f32,
+                        0.5,
+                        move |s, n| {
+                            s.blend_editor_try_values.insert(ck.clone(), n as f64);
 
-                                if let Some(p) = &s.client.active_preset {
-                                    if let Some(node) = p.graph.nodes.iter().find(|nd| {
+                            if let Some(p) = &s.client.active_preset
+                                && let Some(node) =
+                                    p.graph.nodes.iter().find(|nd| {
                                         nd.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_AMP_NAM_BLEND)
-                                    }) {
-                                        let nid = node.id.clone();
-                                        s.proto.set_node_param(&mut s.client, &nid, &ck, n as f64);
-                                    }
-                                }
-                            },
-                        )),
-                );
+                                    })
+                            {
+                                let nid = node.id.clone();
+                                s.proto.set_node_param(&mut s.client, &nid, &ck, n as f64);
+                            }
+                        },
+                    )),
+            );
         }
 
         // Compute blend weights using the shared engine/WebView `select_blend_mix` algorithm.
@@ -2609,17 +2603,18 @@ pub fn load_imported_layout_into_designer(s: &mut AppState, effect_type: &str, l
         for b in bgs {
             match b.get("type").and_then(|x| x.as_str()).unwrap_or("") {
                 "color" => {
-                    if let Some(v) = b.get("value").and_then(|x| x.as_str()) {
-                        if !v.is_empty() {
-                            bg_hex = v.to_string();
-                        }
+                    if let Some(v) = b.get("value").and_then(|x| x.as_str())
+                        && !v.is_empty()
+                    {
+                        bg_hex = v.to_string();
                     }
                 }
                 "image" => {
-                    if let Some(v) = b.get("value").and_then(|x| x.as_str()) {
-                        if !v.is_empty() && bg_img.is_empty() {
-                            bg_img = v.to_string();
-                        }
+                    if let Some(v) = b.get("value").and_then(|x| x.as_str())
+                        && !v.is_empty()
+                        && bg_img.is_empty()
+                    {
+                        bg_img = v.to_string();
                     }
                 }
                 _ => {}
@@ -2991,7 +2986,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         if !grad_raw.is_empty() {
             let mut found = Vec::new();
 
-            for tok in grad_raw.split(|c: char| c == ',' || c == '(' || c == ')' || c == ' ') {
+            for tok in grad_raw.split([',', '(', ')', ' ']) {
                 if let Some(c) = crate::ui::layout_view::parse_css_color(tok) {
                     found.push(c);
                 }
@@ -3006,12 +3001,11 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             }
         }
 
-        if !s.layout_designer_bg_image_id.is_empty() {
-            if let Some(path) = s.proto.resolve_layout_image(&s.layout_designer_bg_image_id) {
-                if let Some(px) = s.assets.image_abs_sized(&path, cw.max(ch)) {
-                    stage = stage.child(el().absolute(0.0, 0.0).size(cw, ch).pixels_fit(&px, SurfaceFit::Fill));
-                }
-            }
+        if !s.layout_designer_bg_image_id.is_empty()
+            && let Some(path) = s.proto.resolve_layout_image(&s.layout_designer_bg_image_id)
+            && let Some(px) = s.assets.image_abs_sized(&path, cw.max(ch))
+        {
+            stage = stage.child(el().absolute(0.0, 0.0).size(cw, ch).pixels_fit(&px, SurfaceFit::Fill));
         }
 
         // Overlays (draggable)
@@ -4082,10 +4076,10 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     if s.layout_designer_img_target == "overlay" && s.layout_designer_selected_kind == "overlay" {
-                        if let Some(oi) = s.layout_designer_selected_idx {
-                            if let Some(ov) = s.layout_designer_overlays.get_mut(oi) {
-                                ov.image_id = iid.clone();
-                            }
+                        if let Some(oi) = s.layout_designer_selected_idx
+                            && let Some(ov) = s.layout_designer_overlays.get_mut(oi)
+                        {
+                            ov.image_id = iid.clone();
                         }
                     } else {
                         s.layout_designer_bg_image_id = iid.clone();
@@ -4274,7 +4268,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .map(|d| d.as_secs())
                     .unwrap_or(1);
                 s.layout_designer_id = format!("layout-{ts}");
-                s.layout_designer_name = TextEdit::new(&tr_args(
+                s.layout_designer_name = TextEdit::new(tr_args(
                     "common.copy",
                     &[("forkedFrom", &s.layout_designer_name.text.trim())],
                 ));
@@ -4313,7 +4307,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         24.0,
         12.0,
         false,
-        |s| request_close_layout_designer(s),
+        request_close_layout_designer,
     );
     let header = if s.is_narrow() {
         let tools = fit_row(s, "ld/head", || tools(row().gap(6.0).center_y()));

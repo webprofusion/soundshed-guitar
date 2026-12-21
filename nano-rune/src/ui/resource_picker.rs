@@ -5,8 +5,6 @@
 //! pack grouping, live folder browsing with breadcrumbs & subdirectory rows, active filter chips,
 //! and an always-visible Cancel / OK footer that properly reverts library, folder, and remote previews.
 
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::i18n::{tr, tr_args};
@@ -113,32 +111,32 @@ fn revert_picker(s: &mut AppState) {
         s.proto.cancel_preview_resource(&nid, 0);
     }
 
-    if let Some(p) = s.resource_picker.take() {
-        if !s.resource_picker_for_cab_match {
-            let (cur_id, cur_fp) = current_slot_ref(s, &p);
+    if let Some(p) = s.resource_picker.take()
+        && !s.resource_picker_for_cab_match
+    {
+        let (cur_id, cur_fp) = current_slot_ref(s, &p);
 
-            if cur_id != p.original_resource_id || cur_fp != p.original_file_path {
-                if !p.original_resource_id.is_empty() || p.original_file_path.is_empty() {
-                    s.proto.set_node_resource(
-                        &mut s.client,
-                        &p.node_id,
-                        &p.resource_type,
-                        &p.original_resource_id,
-                        p.resource_index,
-                    );
-                } else {
-                    s.proto.set_node_resource_with_path(
-                        &mut s.client,
-                        &p.node_id,
-                        &p.resource_type,
-                        &p.original_resource_id,
-                        &p.original_file_path,
-                        p.resource_index,
-                    );
-                }
-
-                s.request_response_if_needed();
+        if cur_id != p.original_resource_id || cur_fp != p.original_file_path {
+            if !p.original_resource_id.is_empty() || p.original_file_path.is_empty() {
+                s.proto.set_node_resource(
+                    &mut s.client,
+                    &p.node_id,
+                    &p.resource_type,
+                    &p.original_resource_id,
+                    p.resource_index,
+                );
+            } else {
+                s.proto.set_node_resource_with_path(
+                    &mut s.client,
+                    &p.node_id,
+                    &p.resource_type,
+                    &p.original_resource_id,
+                    &p.original_file_path,
+                    p.resource_index,
+                );
             }
+
+            s.request_response_if_needed();
         }
     }
 
@@ -349,7 +347,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             28.0,
             11.5,
             false,
-            |s| revert_picker(s),
+            revert_picker,
         ))
         .child(skinned_button(
             "res-picker/ok",
@@ -966,10 +964,10 @@ fn build_library_picker_panel(
             .map(|(i, (_, l))| DropdownItem::new(l.clone(), i == cat_cur))
             .collect(),
         move |s, i| {
-            if let Some(p) = s.resource_picker.as_mut() {
-                if let Some((val, _)) = cat_opts_pick.get(i) {
-                    p.category = val.clone();
-                }
+            if let Some(p) = s.resource_picker.as_mut()
+                && let Some((val, _)) = cat_opts_pick.get(i)
+            {
+                p.category = val.clone();
             }
         },
     );

@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::i18n::{tr, tr_args};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -245,7 +243,7 @@ pub struct FretReading {
 }
 
 pub fn fret_reading(open_frequency: f64, frequency: f64) -> Option<FretReading> {
-    if !(open_frequency > 0.0) || !(frequency > 0.0) {
+    if !open_frequency.is_finite() || open_frequency <= 0.0 || !frequency.is_finite() || frequency <= 0.0 {
         return None;
     }
 
@@ -267,7 +265,7 @@ pub fn fret_reading(open_frequency: f64, frequency: f64) -> Option<FretReading> 
 pub fn nearest_note_name(frequency: f64, reference_hz: f64) -> (String, f64) {
     const SHARP_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
-    if !(frequency > 0.0) || !(reference_hz > 0.0) {
+    if !frequency.is_finite() || frequency <= 0.0 || !reference_hz.is_finite() || reference_hz <= 0.0 {
         return ("-".to_string(), 0.0);
     }
 
@@ -389,7 +387,7 @@ impl NoteSettler {
     }
 
     pub fn push(&mut self, detected: bool, frequency: f64, level_db: Option<f64>) -> Option<f64> {
-        if !detected || !(frequency > 0.0) {
+        if !detected || !frequency.is_finite() || frequency <= 0.0 {
             self.reset();
             return None;
         }
@@ -523,38 +521,38 @@ impl IntonationTest {
         self.measurement = None;
         self.off_string = false;
 
-        if let Some(idx) = self.current_index {
-            if let Some(open_hz) = self.strings.get(idx).map(|s| s.open_frequency) {
-                match fret_reading(open_hz, steady_hz) {
-                    None => self.off_string = true,
-                    Some(fr) => {
-                        let m = IntonationMeasurement {
-                            fret: fr.fret,
-                            cents: fr.cents,
-                            quality: IntonationQuality::from_cents(fr.cents),
-                            frequency: steady_hz,
-                            target_frequency: fr.target_frequency,
+        if let Some(idx) = self.current_index
+            && let Some(open_hz) = self.strings.get(idx).map(|s| s.open_frequency)
+        {
+            match fret_reading(open_hz, steady_hz) {
+                None => self.off_string = true,
+                Some(fr) => {
+                    let m = IntonationMeasurement {
+                        fret: fr.fret,
+                        cents: fr.cents,
+                        quality: IntonationQuality::from_cents(fr.cents),
+                        frequency: steady_hz,
+                        target_frequency: fr.target_frequency,
+                    };
+
+                    if fr.fret > 0
+                        && let Some(st) = self.strings.get_mut(idx)
+                    {
+                        let entry = IntonationFret {
+                            fret: m.fret,
+                            cents: m.cents,
+                            quality: m.quality,
                         };
 
-                        if fr.fret > 0 {
-                            if let Some(st) = self.strings.get_mut(idx) {
-                                let entry = IntonationFret {
-                                    fret: m.fret,
-                                    cents: m.cents,
-                                    quality: m.quality,
-                                };
-
-                                if let Some(pos) = st.frets.iter().position(|f| f.fret == m.fret) {
-                                    st.frets[pos] = entry;
-                                } else {
-                                    st.frets.push(entry);
-                                    st.frets.sort_by_key(|f| f.fret);
-                                }
-                            }
+                        if let Some(pos) = st.frets.iter().position(|f| f.fret == m.fret) {
+                            st.frets[pos] = entry;
+                        } else {
+                            st.frets.push(entry);
+                            st.frets.sort_by_key(|f| f.fret);
                         }
-
-                        self.measurement = Some(m);
                     }
+
+                    self.measurement = Some(m);
                 }
             }
         }
@@ -715,10 +713,10 @@ impl MetronomeState {
     pub fn record_tap(&mut self) -> Option<f64> {
         let now = Instant::now();
 
-        if let Some(last) = self.tap_times.last() {
-            if now.duration_since(*last).as_secs_f64() > 2.5 {
-                self.tap_times.clear();
-            }
+        if let Some(last) = self.tap_times.last()
+            && now.duration_since(*last).as_secs_f64() > 2.5
+        {
+            self.tap_times.clear();
         }
 
         self.tap_times.push(now);
@@ -728,13 +726,10 @@ impl MetronomeState {
         }
 
         // Require 3 taps for stability (matches WebView metronome.ts)
-        if self.tap_times.len() >= 3 {
-            let total = self
-                .tap_times
-                .last()
-                .unwrap()
-                .duration_since(*self.tap_times.first().unwrap())
-                .as_secs_f64();
+        if self.tap_times.len() >= 3
+            && let (Some(first), Some(last)) = (self.tap_times.first(), self.tap_times.last())
+        {
+            let total = last.duration_since(*first).as_secs_f64();
             let avg = total / (self.tap_times.len() - 1) as f64;
 
             if avg > 0.15 {
@@ -2395,7 +2390,6 @@ pub struct ExtendedState {
     pub watch_folders: Vec<String>,
     pub folder_roots: Vec<FolderRoot>,
     pub local_index: LocalIndexState,
-    pub local_index_items: Vec<crate::model::LibraryResource>,
     pub fx_favorites: Vec<String>,
     pub fx_recents: Vec<String>,
     pub layout_library: crate::layouts::LayoutLibrary,
@@ -2403,7 +2397,6 @@ pub struct ExtendedState {
     pub scale_open_midis: Vec<i32>,
     pub t3k_page: i32,
     pub t3k_total_pages: i32,
-    pub t3k_sort: String,
     pub t3k_arch: String,
     pub t3k_query_cache: HashMap<String, (Instant, Vec<Tone3000Tone>, i32)>,
     pub community_page: i32,
@@ -2417,7 +2410,6 @@ pub struct ExtendedState {
     pub composite_edit: CompositeEditState,
     pub folder_browser_path: String,
     pub folder_browser_dirs: Vec<(String, String)>,
-    pub folder_browser_files: Vec<LocalIndexEntry>,
     pub resource_usage_text: String,
     /// The library id `resource_usage_text` describes, so a row only shows its own usage.
     pub resource_usage_id: String,
@@ -2443,11 +2435,6 @@ pub struct ExtendedState {
     pub collection_usage: HashMap<String, (bool, i64, Vec<String>)>,
     pub collection_usage_checked: bool,
     pub blend_tool_result: Option<serde_json::Value>,
-    pub layout_preference_rules: Vec<serde_json::Value>,
-    pub resolved_layout_pref: Option<(String, String, Vec<String>)>,
-    pub last_tone_sharing_result: Option<serde_json::Value>,
-    pub last_tone3000_result: Option<serde_json::Value>,
-    pub last_jam_backing_result: Option<serde_json::Value>,
     pub mixer: MultiRigMixerState,
     pub tuner: TunerState,
     pub metronome: MetronomeState,
@@ -2588,15 +2575,12 @@ pub struct ExtendedState {
     pub backing_search_cache_pending: Option<serde_json::Value>,
     pub signal_test_result: String,
     pub signal_test_passed: bool,
-    pub audio_device_available: bool,
     pub audio_device_error: String,
     pub preset_level: PresetLevelMeasurement,
     pub preset_archive_session: PresetArchiveSessionState,
     pub output_status_smoothed: OutputStatusSmoothed,
     pub pending_blend_import: Option<PendingBlendImport>,
-    pub community_is_admin: bool,
     pub community_deep_link_filter: String,
-    pub resource_thumbnails: HashMap<String, String>,
 }
 
 impl Default for ExtendedState {
@@ -2615,7 +2599,6 @@ impl Default for ExtendedState {
             watch_folders: Vec::new(),
             folder_roots: Vec::new(),
             local_index: LocalIndexState::default(),
-            local_index_items: Vec::new(),
             fx_favorites: Vec::new(),
             fx_recents: Vec::new(),
             layout_library: crate::layouts::LayoutLibrary::default(),
@@ -2623,7 +2606,6 @@ impl Default for ExtendedState {
             scale_open_midis: vec![40, 45, 50, 55, 59, 64],
             t3k_page: 1,
             t3k_total_pages: 1,
-            t3k_sort: "downloads-all-time".to_string(),
             t3k_arch: String::new(),
             t3k_query_cache: HashMap::new(),
             community_page: 1,
@@ -2637,7 +2619,6 @@ impl Default for ExtendedState {
             composite_edit: CompositeEditState::default(),
             folder_browser_path: String::new(),
             folder_browser_dirs: Vec::new(),
-            folder_browser_files: Vec::new(),
             resource_usage_text: String::new(),
             resource_usage_id: String::new(),
             resource_cleanup_summary: String::new(),
@@ -2662,11 +2643,6 @@ impl Default for ExtendedState {
             collection_usage: HashMap::new(),
             collection_usage_checked: false,
             blend_tool_result: None,
-            layout_preference_rules: Vec::new(),
-            resolved_layout_pref: None,
-            last_tone_sharing_result: None,
-            last_tone3000_result: None,
-            last_jam_backing_result: None,
             mixer: MultiRigMixerState::default(),
             tuner: TunerState::default(),
             metronome: MetronomeState::default(),
@@ -2782,15 +2758,12 @@ impl Default for ExtendedState {
             backing_search_cache_pending: None,
             signal_test_result: String::new(),
             signal_test_passed: false,
-            audio_device_available: false,
             audio_device_error: String::new(),
             preset_level: PresetLevelMeasurement::default(),
             preset_archive_session: PresetArchiveSessionState::default(),
             output_status_smoothed: OutputStatusSmoothed::default(),
             pending_blend_import: None,
-            community_is_admin: false,
             community_deep_link_filter: String::new(),
-            resource_thumbnails: HashMap::new(),
         }
     }
 }
@@ -2829,14 +2802,13 @@ impl ExtendedState {
             }
         }
 
-        if feature.legacy_advanced {
-            if let Some(adv) = self
+        if feature.legacy_advanced
+            && let Some(adv) = self
                 .app_settings
                 .get(app_config::UI_ADVANCED_OPTIONS_ENABLED)
                 .and_then(|v| v.as_bool())
-            {
-                return adv;
-            }
+        {
+            return adv;
         }
 
         feature.core
@@ -3378,27 +3350,29 @@ mod scale_guide_playback_tests {
 
     #[test]
     fn only_the_note_in_its_window_sounds() {
-        let mut sg = ScaleGuideState::default();
-        sg.playing = true;
-        sg.play_notes = vec![
-            ScaleGuideTimedNote {
-                string: 0,
-                fret: 3,
-                start_ms: 0.0,
-                length_ms: 600_000.0,
-                step: 0,
-                chord: -1,
-            },
-            ScaleGuideTimedNote {
-                string: 1,
-                fret: 5,
-                start_ms: 600_000.0,
-                length_ms: 1000.0,
-                step: 1,
-                chord: -1,
-            },
-        ];
-        sg.play_notes_at = Some(Instant::now());
+        let mut sg = ScaleGuideState {
+            playing: true,
+            play_notes: vec![
+                ScaleGuideTimedNote {
+                    string: 0,
+                    fret: 3,
+                    start_ms: 0.0,
+                    length_ms: 600_000.0,
+                    step: 0,
+                    chord: -1,
+                },
+                ScaleGuideTimedNote {
+                    string: 1,
+                    fret: 5,
+                    start_ms: 600_000.0,
+                    length_ms: 1000.0,
+                    step: 1,
+                    chord: -1,
+                },
+            ],
+            play_notes_at: Some(Instant::now()),
+            ..Default::default()
+        };
         assert!(sg.note_sounding(0, 3));
         assert!(sg.step_sounding(0));
         assert!(!sg.note_sounding(1, 5));
@@ -3411,35 +3385,37 @@ mod scale_guide_playback_tests {
 
     #[test]
     fn playback_chord_advances_ahead_of_each_bar_and_ignores_untagged_notes() {
-        let mut sg = ScaleGuideState::default();
-        sg.playing = true;
-        sg.play_delay_ms = 200.0;
-        sg.play_notes = vec![
-            ScaleGuideTimedNote {
-                string: 0,
-                fret: 5,
-                start_ms: 0.0,
-                length_ms: 250.0,
-                step: 0,
-                chord: 0,
-            },
-            ScaleGuideTimedNote {
-                string: 1,
-                fret: 7,
-                start_ms: 500.0,
-                length_ms: 250.0,
-                step: 1,
-                chord: 1,
-            },
-            ScaleGuideTimedNote {
-                string: 2,
-                fret: 5,
-                start_ms: 1000.0,
-                length_ms: 250.0,
-                step: 2,
-                chord: 2,
-            },
-        ];
+        let mut sg = ScaleGuideState {
+            playing: true,
+            play_delay_ms: 200.0,
+            play_notes: vec![
+                ScaleGuideTimedNote {
+                    string: 0,
+                    fret: 5,
+                    start_ms: 0.0,
+                    length_ms: 250.0,
+                    step: 0,
+                    chord: 0,
+                },
+                ScaleGuideTimedNote {
+                    string: 1,
+                    fret: 7,
+                    start_ms: 500.0,
+                    length_ms: 250.0,
+                    step: 1,
+                    chord: 1,
+                },
+                ScaleGuideTimedNote {
+                    string: 2,
+                    fret: 5,
+                    start_ms: 1000.0,
+                    length_ms: 250.0,
+                    step: 2,
+                    chord: 2,
+                },
+            ],
+            ..Default::default()
+        };
 
         assert_eq!(sg.playback_chord_at(0.0), None);
         assert_eq!(sg.playback_chord_at(119.0), None);
@@ -3658,14 +3634,13 @@ impl InstalledToneSharing {
 
             let id = record.get("id").and_then(|x| x.as_str()).unwrap_or("");
 
-            if record.get("source").and_then(|x| x.as_str()) == Some("toneSharingApi") {
-                if let Some(item_id) = id
+            if record.get("source").and_then(|x| x.as_str()) == Some("toneSharingApi")
+                && let Some(item_id) = id
                     .strip_prefix(INSTALLED_ITEM_PREFIX)
                     .map(str::trim)
                     .filter(|x| !x.is_empty())
-                {
-                    out.item_ids.insert(item_id.to_string());
-                }
+            {
+                out.item_ids.insert(item_id.to_string());
             }
         }
 

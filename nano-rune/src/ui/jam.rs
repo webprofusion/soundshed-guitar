@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
@@ -131,45 +129,46 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     }));
 
     // Minimized YouTube backing player dock chip in Jam sidebar
-    if s.backing_player_open && s.backing_player_minimized {
-        if let Some(v) = &s.client.ext.active_backing_track {
-            sidebar = sidebar.child(
-                row()
-                    .key("jam/dock-chip")
-                    .w_full()
-                    .mt(6.0)
-                    .px(10.0)
-                    .py(7.0)
-                    .gap(6.0)
-                    .center_y()
-                    .radius(8.0)
-                    .fill(theme.accent_tint())
-                    .border(1.0, set_alpha(theme.accent(), 0.55))
-                    .cursor(Cursor::Pointer)
-                    .help(tr("jam.restoreMinimizedYoutubeBackingPlayer"))
-                    .on_press(|s: &mut AppState| {
-                        s.backing_player_minimized = false;
-                        s.proto.set_app_setting(
-                            &mut s.client,
-                            app_config::JAM_PLAYER_UI,
-                            json!({
-                                "x": s.backing_player_pos[0],
-                                "y": s.backing_player_pos[1],
-                                "minimized": false,
-                            }),
-                        );
-                    })
-                    .child(icon_el(&s.assets, "ui-play", 11.0, theme.accent()))
-                    .child(
-                        text(v.title.as_str())
-                            .font(theme.ui_font(10.5, 600.0))
-                            .color(theme.accent())
-                            .truncate()
-                            .grow(1.0)
-                            .min_w(0.0),
-                    ),
-            );
-        }
+    if s.backing_player_open
+        && s.backing_player_minimized
+        && let Some(v) = &s.client.ext.active_backing_track
+    {
+        sidebar = sidebar.child(
+            row()
+                .key("jam/dock-chip")
+                .w_full()
+                .mt(6.0)
+                .px(10.0)
+                .py(7.0)
+                .gap(6.0)
+                .center_y()
+                .radius(8.0)
+                .fill(theme.accent_tint())
+                .border(1.0, set_alpha(theme.accent(), 0.55))
+                .cursor(Cursor::Pointer)
+                .help(tr("jam.restoreMinimizedYoutubeBackingPlayer"))
+                .on_press(|s: &mut AppState| {
+                    s.backing_player_minimized = false;
+                    s.proto.set_app_setting(
+                        &mut s.client,
+                        app_config::JAM_PLAYER_UI,
+                        json!({
+                            "x": s.backing_player_pos[0],
+                            "y": s.backing_player_pos[1],
+                            "minimized": false,
+                        }),
+                    );
+                })
+                .child(icon_el(&s.assets, "ui-play", 11.0, theme.accent()))
+                .child(
+                    text(v.title.as_str())
+                        .font(theme.ui_font(10.5, 600.0))
+                        .color(theme.accent())
+                        .truncate()
+                        .grow(1.0)
+                        .min_w(0.0),
+                ),
+        );
     }
 
     let main_view = match eff_sec {
@@ -5180,16 +5179,16 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         );
                     }
 
-                    if dur > 0.01 {
-                        if let Some(mark_sec) = s.pt_last_click_sec {
-                            let mx = ((mark_sec / dur).clamp(0.0, 1.0) as f32) * ww;
-                            wf = wf.child(
-                                el().absolute((mx - 1.0).clamp(0.0, ww - 2.0), 0.0)
-                                    .w(2.0)
-                                    .h(wh)
-                                    .fill(set_alpha(theme.warning(), 0.75)),
-                            );
-                        }
+                    if dur > 0.01
+                        && let Some(mark_sec) = s.pt_last_click_sec
+                    {
+                        let mx = ((mark_sec / dur).clamp(0.0, 1.0) as f32) * ww;
+                        wf = wf.child(
+                            el().absolute((mx - 1.0).clamp(0.0, ww - 2.0), 0.0)
+                                .w(2.0)
+                                .h(wh)
+                                .fill(set_alpha(theme.warning(), 0.75)),
+                        );
                     }
 
                     if dur > 0.01 && pt.loop_end_sec > pt.loop_start_sec + 0.25 {
@@ -6163,21 +6162,19 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                         }
                                     })
                                     .on_submit(|s: &mut AppState, _tx| {
-                                        if let Some(k) = s.editing_knob.take() {
-                                            if let Ok(v) = k.edit.text.trim().parse::<f64>()
-                                                && v.is_finite()
-                                            {
-                                                s.client.ext.riffs.capture.tempo_bpm = v.clamp(30.0, 300.0);
-                                            }
+                                        if let Some(k) = s.editing_knob.take()
+                                            && let Ok(v) = k.edit.text.trim().parse::<f64>()
+                                            && v.is_finite()
+                                        {
+                                            s.client.ext.riffs.capture.tempo_bpm = v.clamp(30.0, 300.0);
                                         }
                                     })
                                     .on_focus_lost(|s: &mut AppState, _tx| {
-                                        if let Some(k) = s.editing_knob.take() {
-                                            if let Ok(v) = k.edit.text.trim().parse::<f64>()
-                                                && v.is_finite()
-                                            {
-                                                s.client.ext.riffs.capture.tempo_bpm = v.clamp(30.0, 300.0);
-                                            }
+                                        if let Some(k) = s.editing_knob.take()
+                                            && let Ok(v) = k.edit.text.trim().parse::<f64>()
+                                            && v.is_finite()
+                                        {
+                                            s.client.ext.riffs.capture.tempo_bpm = v.clamp(30.0, 300.0);
                                         }
                                     }),
                             )

@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::i18n::tr_args;
 use libloading::Library;
 use rune::Waker;
@@ -475,12 +473,12 @@ fn find_bridge_dll() -> Option<PathBuf> {
 
     let mut candidates = Vec::new();
 
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            candidates.push(dir.join(dll_name));
-            // An iOS app bundle (nano-rune/ios/build.sh) keeps the bridge in Frameworks/.
-            candidates.push(dir.join("Frameworks").join(dll_name));
-        }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(dir.join(dll_name));
+        // An iOS app bundle (nano-rune/ios/build.sh) keeps the bridge in Frameworks/.
+        candidates.push(dir.join("Frameworks").join(dll_name));
     }
 
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));

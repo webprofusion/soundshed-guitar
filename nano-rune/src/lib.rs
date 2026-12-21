@@ -1,33 +1,35 @@
 pub mod app_config;
 pub mod app_state;
 pub mod assets;
-pub mod blend_mix;
-pub mod bridge;
-pub mod chain_layout;
+pub(crate) mod blend_mix;
+pub(crate) mod bridge;
+pub(crate) mod chain_layout;
 pub mod i18n;
-pub mod strings_en;
+pub(crate) mod strings_en;
 // The JUCE-embedding C ABI (a desktop editor inside the plugin window). Not on iOS, which runs the
 // UI as its own app.
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub mod embed_ffi;
-pub mod layouts;
-pub mod live_levels;
+pub(crate) mod layouts;
+pub(crate) mod live_levels;
 #[cfg(test)]
 mod logic_cases;
 pub mod model;
 pub mod model_ext;
-pub mod name_order;
-pub mod practice_projects;
-pub mod protocol;
-pub mod protocol_ext;
-pub mod rehearsal;
-pub mod saved_filters;
-pub mod signal_flow;
+pub(crate) mod name_order;
+pub(crate) mod practice_projects;
+pub(crate) mod protocol;
+pub(crate) mod protocol_ext;
+pub(crate) mod rehearsal;
+pub(crate) mod saved_filters;
+pub(crate) mod signal_flow;
+#[cfg(any(target_os = "ios", test))]
 pub mod small_alloc;
 pub mod text_field;
-pub mod theme;
+pub(crate) mod theme;
 pub mod ui;
-pub mod ui_shared;
+#[allow(dead_code)]
+pub(crate) mod ui_shared;
 
 use app_state::AppState;
 use rune::{Key, KeyEvent, Tx, WakeKey, Waker};
@@ -181,7 +183,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     dd.move_highlight(1);
 
                     if let Some(idx) = dd.highlighted {
-                        tx.scroll_into_view(&format!("dd/{}/{idx}", dd.key));
+                        tx.scroll_into_view(format!("dd/{}/{idx}", dd.key));
                     }
                 }
 
@@ -192,7 +194,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     dd.move_highlight(-1);
 
                     if let Some(idx) = dd.highlighted {
-                        tx.scroll_into_view(&format!("dd/{}/{idx}", dd.key));
+                        tx.scroll_into_view(format!("dd/{}/{idx}", dd.key));
                     }
                 }
 
@@ -203,7 +205,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     dd.jump_first();
 
                     if let Some(idx) = dd.highlighted {
-                        tx.scroll_into_view(&format!("dd/{}/{idx}", dd.key));
+                        tx.scroll_into_view(format!("dd/{}/{idx}", dd.key));
                     }
                 }
 
@@ -214,17 +216,17 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     dd.jump_last();
 
                     if let Some(idx) = dd.highlighted {
-                        tx.scroll_into_view(&format!("dd/{}/{idx}", dd.key));
+                        tx.scroll_into_view(format!("dd/{}/{idx}", dd.key));
                     }
                 }
 
                 return true;
             }
             Key::Enter => {
-                if let Some(dd) = s.dropdown.take() {
-                    if let Some(idx) = dd.highlighted {
-                        (dd.on_pick)(s, idx);
-                    }
+                if let Some(dd) = s.dropdown.take()
+                    && let Some(idx) = dd.highlighted
+                {
+                    (dd.on_pick)(s, idx);
                 }
 
                 return true;
@@ -232,22 +234,21 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Text(t) if !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd && t.chars().count() == 1 => {
                 if let Some(ch) = t.chars().next() {
                     if ch == ' ' {
-                        if let Some(dd) = s.dropdown.take() {
-                            if let Some(idx) = dd.highlighted {
-                                (dd.on_pick)(s, idx);
-                            }
+                        if let Some(dd) = s.dropdown.take()
+                            && let Some(idx) = dd.highlighted
+                        {
+                            (dd.on_pick)(s, idx);
                         }
 
                         return true;
                     }
 
                     if ch.is_alphanumeric() {
-                        if let Some(dd) = &mut s.dropdown {
-                            if dd.jump_typeahead(ch) {
-                                if let Some(idx) = dd.highlighted {
-                                    tx.scroll_into_view(&format!("dd/{}/{idx}", dd.key));
-                                }
-                            }
+                        if let Some(dd) = &mut s.dropdown
+                            && dd.jump_typeahead(ch)
+                            && let Some(idx) = dd.highlighted
+                        {
+                            tx.scroll_into_view(format!("dd/{}/{idx}", dd.key));
                         }
 
                         return true;
@@ -278,10 +279,8 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 
     // FX Library Enter picks first matching effect
-    if s.effect_picker.is_some() && ev.key == Key::Enter {
-        if ui::chain::pick_first_effect_picker_item(s) {
-            return true;
-        }
+    if s.effect_picker.is_some() && ev.key == Key::Enter && ui::chain::pick_first_effect_picker_item(s) {
+        return true;
     }
 
     match &ev.key {
@@ -500,17 +499,18 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         {
             let nid = s.selected_node_id.clone();
 
-            if !nid.is_empty() && nid != model::INPUT_NODE_ID && nid != model::OUTPUT_NODE_ID {
-                if let Some(enabled) = s
+            if !nid.is_empty()
+                && nid != model::INPUT_NODE_ID
+                && nid != model::OUTPUT_NODE_ID
+                && let Some(enabled) = s
                     .client
                     .active_preset
                     .as_ref()
                     .and_then(|p| p.graph.find_node(&nid))
                     .map(|n| n.enabled)
-                {
-                    s.proto.set_node_bypassed(&mut s.client, &nid, enabled);
-                    return true;
-                }
+            {
+                s.proto.set_node_bypassed(&mut s.client, &nid, enabled);
+                return true;
             }
 
             false
@@ -594,20 +594,20 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             && matches!(s.page, model::Page::Chain | model::Page::Effect)
             && !s.is_heavy_modal_open() =>
         {
-            if ev.mods.shift {
-                if let Some((sid, title)) = s.client.active_preset.as_ref().and_then(|p| {
+            if ev.mods.shift
+                && let Some((sid, title)) = s.client.active_preset.as_ref().and_then(|p| {
                     p.scenes
                         .iter()
                         .find(|sc| sc.id == s.client.active_scene_id)
                         .or_else(|| p.scenes.first())
                         .map(|sc| (sc.id.clone(), sc.title.clone()))
-                }) {
-                    s.scene_rename_id = Some(sid.clone());
-                    s.scene_rename_edit = crate::text_field::TextEdit::new(&title);
-                    s.pending_focus_key = Some(format!("sc/ren-input/{sid}"));
-                    tx.focus(format!("sc/ren-input/{sid}"), true);
-                    return true;
-                }
+                })
+            {
+                s.scene_rename_id = Some(sid.clone());
+                s.scene_rename_edit = crate::text_field::TextEdit::new(&title);
+                s.pending_focus_key = Some(format!("sc/ren-input/{sid}"));
+                tx.focus(format!("sc/ren-input/{sid}"), true);
+                return true;
             }
 
             let nid = s.selected_node_id.clone();

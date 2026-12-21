@@ -925,14 +925,6 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
     std::shared_ptr<TaskQueue> mQueue = std::make_shared<TaskQueue>();
 
 public:
-    void OpenUrl(const char* url)
-    {
-        if (url != nullptr)
-        {
-            OpenExternalUrl(url);
-        }
-    }
-
     void UpdateYouTubePlayer(const std::string& url, float x, float y, float w, float h, bool visible)
     {
 #if defined(_WIN32) && defined(SOUNDSHED_RUNE_WEBVIEW2)

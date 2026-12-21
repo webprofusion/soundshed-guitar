@@ -1,6 +1,4 @@
-#![allow(dead_code)]
-
-use crate::model::{GraphEdge, GraphNode, INPUT_NODE_ID, OUTPUT_NODE_ID, SignalGraph, is_mixer_type, is_splitter_type};
+use crate::model::{GraphEdge, INPUT_NODE_ID, OUTPUT_NODE_ID, SignalGraph};
 use std::collections::{BTreeMap, HashSet};
 
 #[derive(Clone, Debug)]
@@ -11,14 +9,12 @@ pub enum ChainItem {
     Parallel {
         split_node_id: String,
         join_node_id: String,
-        collapsible: bool,
         branches: Vec<ChainBranch>,
     },
 }
 
 #[derive(Clone, Debug)]
 pub struct ChainBranch {
-    pub port: i32,
     pub items: Vec<ChainItem>,
     pub edges: Vec<GraphEdge>,
 }
@@ -30,18 +26,11 @@ pub struct ChainLayout {
 }
 
 struct GraphIndex<'a> {
-    nodes: BTreeMap<&'a str, &'a GraphNode>,
     outgoing: BTreeMap<&'a str, Vec<GraphEdge>>,
 }
 
 impl<'a> GraphIndex<'a> {
     fn new(graph: &'a SignalGraph) -> Self {
-        let mut nodes = BTreeMap::new();
-
-        for n in &graph.nodes {
-            nodes.insert(n.id.as_str(), n);
-        }
-
         let mut outgoing: BTreeMap<&'a str, Vec<GraphEdge>> = BTreeMap::new();
 
         for e in &graph.edges {
@@ -59,7 +48,7 @@ impl<'a> GraphIndex<'a> {
             });
         }
 
-        Self { nodes, outgoing }
+        Self { outgoing }
     }
 
     fn out(&self, id: &str) -> &[GraphEdge] {
@@ -138,16 +127,10 @@ fn build_parallel(g: &GraphIndex<'_>, split_id: &str, depth: usize) -> Option<Ch
     }
 
     let join_id = find_join(g, split_id)?;
-    let split_node = g.nodes.get(split_id).copied();
-    let join_node = g.nodes.get(join_id.as_str()).copied();
-    let collapsible = split_node.is_some_and(|n| is_splitter_type(&n.node_type))
-        && join_node.is_some_and(|n| is_mixer_type(&n.node_type));
-
     let mut branches = Vec::new();
 
     for first in g.out(split_id) {
         let mut branch = ChainBranch {
-            port: first.from_port,
             items: Vec::new(),
             edges: Vec::new(),
         };
@@ -164,17 +147,17 @@ fn build_parallel(g: &GraphIndex<'_>, split_id: &str, depth: usize) -> Option<Ch
                 break;
             }
 
-            if g.is_split(&next_id) {
-                if let Some(nested) = build_parallel(g, &next_id, depth + 1) {
-                    let nested_join = match &nested {
-                        ChainItem::Parallel { join_node_id, .. } => join_node_id.clone(),
-                        _ => next_id.clone(),
-                    };
+            if g.is_split(&next_id)
+                && let Some(nested) = build_parallel(g, &next_id, depth + 1)
+            {
+                let nested_join = match &nested {
+                    ChainItem::Parallel { join_node_id, .. } => join_node_id.clone(),
+                    _ => next_id.clone(),
+                };
 
-                    branch.items.push(nested);
-                    edge = g.primary(&nested_join).cloned();
-                    continue;
-                }
+                branch.items.push(nested);
+                edge = g.primary(&nested_join).cloned();
+                continue;
             }
 
             branch.items.push(ChainItem::Node {
@@ -189,7 +172,6 @@ fn build_parallel(g: &GraphIndex<'_>, split_id: &str, depth: usize) -> Option<Ch
     Some(ChainItem::Parallel {
         split_node_id: split_id.to_string(),
         join_node_id: join_id,
-        collapsible,
         branches,
     })
 }
@@ -206,24 +188,25 @@ pub fn build_chain_layout(graph: &SignalGraph) -> ChainLayout {
             break;
         }
 
-        if cur != OUTPUT_NODE_ID && g.is_split(&cur) {
-            if let Some(par) = build_parallel(&g, &cur, 0) {
-                let join_id = match &par {
-                    ChainItem::Parallel { join_node_id, .. } => join_node_id.clone(),
-                    _ => cur.clone(),
-                };
+        if cur != OUTPUT_NODE_ID
+            && g.is_split(&cur)
+            && let Some(par) = build_parallel(&g, &cur, 0)
+        {
+            let join_id = match &par {
+                ChainItem::Parallel { join_node_id, .. } => join_node_id.clone(),
+                _ => cur.clone(),
+            };
 
-                layout.items.push(par);
-                visited.insert(join_id.clone());
+            layout.items.push(par);
+            visited.insert(join_id.clone());
 
-                if let Some(edge) = g.primary(&join_id) {
-                    layout.edges.push(edge.clone());
-                    cur = edge.to.clone();
-                    continue;
-                }
-
-                break;
+            if let Some(edge) = g.primary(&join_id) {
+                layout.edges.push(edge.clone());
+                cur = edge.to.clone();
+                continue;
             }
+
+            break;
         }
 
         layout.items.push(ChainItem::Node { node_id: cur.clone() });

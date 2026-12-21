@@ -3,8 +3,6 @@
 //! shipped Verbal & Chaos Engine factory layouts) and `useDefaultControls: false` (positioned
 //! knobs, toggles, sliders, dropdowns, resource pickers, overlays, and text labels).
 
-#![allow(dead_code)]
-
 use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args};
 use crate::layouts::{EffectLayout, LayoutControl, LayoutControlShadow, LayoutImageStrip, compute_layout_scale};
@@ -26,7 +24,7 @@ fn strip_frame_uv(strip: &LayoutImageStrip, frame_idx: usize) -> [f32; 4] {
     } else {
         1
     };
-    let rows = (frames + cols - 1) / cols;
+    let rows = frames.div_ceil(cols);
     let col = idx % cols;
     let row = idx / cols;
     let fw = 1.0 / cols as f32;
@@ -103,7 +101,7 @@ pub fn build_custom_layout_view(
     let eff_theme = if !layout.container_theme.is_empty() {
         Theme::by_name(&layout.container_theme)
     } else {
-        theme.clone()
+        *theme
     };
 
     let (scale, centred) = compute_layout_scale(
@@ -148,7 +146,7 @@ pub fn build_custom_layout_view(
                 // Extract first two hex/rgb colors if present for linear gradient approximation
                 let mut found: Vec<Color> = Vec::new();
 
-                for tok in bg.value.split(|c: char| c == ',' || c == '(' || c == ')' || c == ' ') {
+                for tok in bg.value.split([',', '(', ')', ' ']) {
                     if let Some(c) = parse_css_color(tok) {
                         found.push(c);
                     }
@@ -173,50 +171,50 @@ pub fn build_custom_layout_view(
                 }
             }
             "image" => {
-                if let Some(abs_path) = s.proto.resolve_layout_image(&bg.value) {
-                    if let Some(px) = s.assets.image_abs_sized(&abs_path, 1400.0) {
-                        let ox = bg.offset_x * scale;
-                        let oy = bg.offset_y * scale;
+                if let Some(abs_path) = s.proto.resolve_layout_image(&bg.value)
+                    && let Some(px) = s.assets.image_abs_sized(&abs_path, 1400.0)
+                {
+                    let ox = bg.offset_x * scale;
+                    let oy = bg.offset_y * scale;
 
-                        if bg.size.eq_ignore_ascii_case("tile") {
-                            let tile_scale = if bg.scale > 0.05 { bg.scale } else { 1.0 };
-                            let rep_x = (canvas_w / (256.0 * tile_scale * scale).max(24.0)).max(1.0);
-                            let rep_y = (canvas_h / (256.0 * tile_scale * scale).max(24.0)).max(1.0);
-                            stage = stage.child(
-                                el().key(format!("cl-bg/{bg_idx}"))
-                                    .absolute(0.0, 0.0)
-                                    .w(canvas_w)
-                                    .h(canvas_h)
-                                    .opacity(opacity)
-                                    .pixels_wrap(
-                                        &px,
-                                        [-ox / canvas_w.max(1.0), -oy / canvas_h.max(1.0), rep_x, rep_y],
-                                        PixelsWrap::Repeat,
-                                    ),
-                            );
+                    if bg.size.eq_ignore_ascii_case("tile") {
+                        let tile_scale = if bg.scale > 0.05 { bg.scale } else { 1.0 };
+                        let rep_x = (canvas_w / (256.0 * tile_scale * scale).max(24.0)).max(1.0);
+                        let rep_y = (canvas_h / (256.0 * tile_scale * scale).max(24.0)).max(1.0);
+                        stage = stage.child(
+                            el().key(format!("cl-bg/{bg_idx}"))
+                                .absolute(0.0, 0.0)
+                                .w(canvas_w)
+                                .h(canvas_h)
+                                .opacity(opacity)
+                                .pixels_wrap(
+                                    &px,
+                                    [-ox / canvas_w.max(1.0), -oy / canvas_h.max(1.0), rep_x, rep_y],
+                                    PixelsWrap::Repeat,
+                                ),
+                        );
+                    } else {
+                        let fit = match bg.size.as_str() {
+                            "contain" => SurfaceFit::Fit,
+                            "stretch" => SurfaceFit::Fill,
+                            _ => SurfaceFit::Fill,
+                        };
+
+                        let img_scale = if bg.size == "custom" && bg.scale > 0.05 {
+                            bg.scale
                         } else {
-                            let fit = match bg.size.as_str() {
-                                "contain" => SurfaceFit::Fit,
-                                "stretch" => SurfaceFit::Fill,
-                                _ => SurfaceFit::Fill,
-                            };
-
-                            let img_scale = if bg.size == "custom" && bg.scale > 0.05 {
-                                bg.scale
-                            } else {
-                                1.0
-                            };
-                            let iw = canvas_w * img_scale;
-                            let ih = canvas_h * img_scale;
-                            stage = stage.child(
-                                el().key(format!("cl-bg/{bg_idx}"))
-                                    .absolute(ox, oy)
-                                    .w(iw)
-                                    .h(ih)
-                                    .opacity(opacity)
-                                    .pixels_fit(&px, fit),
-                            );
-                        }
+                            1.0
+                        };
+                        let iw = canvas_w * img_scale;
+                        let ih = canvas_h * img_scale;
+                        stage = stage.child(
+                            el().key(format!("cl-bg/{bg_idx}"))
+                                .absolute(ox, oy)
+                                .w(iw)
+                                .h(ih)
+                                .opacity(opacity)
+                                .pixels_fit(&px, fit),
+                        );
                     }
                 }
             }
@@ -254,30 +252,29 @@ pub fn build_custom_layout_view(
         }
 
         if visible {
-            if let Some(c) = parse_css_color(&ov.background_color) {
-                if ov.background_opacity > 0.005 {
-                    ov_el = ov_el.fill(set_alpha(c, ov.background_opacity.clamp(0.0, 1.0)));
-                }
+            if let Some(c) = parse_css_color(&ov.background_color)
+                && ov.background_opacity > 0.005
+            {
+                ov_el = ov_el.fill(set_alpha(c, ov.background_opacity.clamp(0.0, 1.0)));
             }
 
-            if !ov.image_id.is_empty() {
-                if let Some(abs_path) = s.proto.resolve_layout_image(&ov.image_id) {
-                    if let Some(px) = s.assets.image_abs_sized(&abs_path, 600.0) {
-                        let fit = match ov.image_fit.as_str() {
-                            "cover" => SurfaceFit::Fill,
-                            "stretch" => SurfaceFit::Fill,
-                            _ => SurfaceFit::Fit,
-                        };
+            if !ov.image_id.is_empty()
+                && let Some(abs_path) = s.proto.resolve_layout_image(&ov.image_id)
+                && let Some(px) = s.assets.image_abs_sized(&abs_path, 600.0)
+            {
+                let fit = match ov.image_fit.as_str() {
+                    "cover" => SurfaceFit::Fill,
+                    "stretch" => SurfaceFit::Fill,
+                    _ => SurfaceFit::Fit,
+                };
 
-                        ov_el = ov_el.child(el().absolute(0.0, 0.0).size(ow, oh).pixels_fit(&px, fit));
-                    }
-                }
+                ov_el = ov_el.child(el().absolute(0.0, 0.0).size(ow, oh).pixels_fit(&px, fit));
             }
 
-            if ov.border_width > 0.0 {
-                if let Some(bc) = parse_css_color(&ov.border_color) {
-                    ov_el = ov_el.border((ov.border_width * scale).max(1.0), bc);
-                }
+            if ov.border_width > 0.0
+                && let Some(bc) = parse_css_color(&ov.border_color)
+            {
+                ov_el = ov_el.border((ov.border_width * scale).max(1.0), bc);
             }
         }
 
@@ -495,6 +492,7 @@ fn apply_control_shadow(el_in: El, ctrl: &LayoutControl, layout: &EffectLayout, 
     el_in.shadow(y, blur, col)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn wrap_with_label_and_value(
     widget: El,
     label: &str,
@@ -862,98 +860,54 @@ fn build_layout_control_inner(
                     .unwrap_or(raw_w * ti.aspect.unwrap_or(1.0));
                 let tw = (raw_w * scale).max(18.0);
                 let th = (raw_h * scale).max(14.0);
-
-                if let Some(strip) = &ti.strip {
+                let sw_key = format!("cl-tog/{}/{idx}", param.key);
+                let custom = if let Some(strip) = &ti.strip {
                     let frame = if on { strip.frames.saturating_sub(1) } else { 0 };
                     let uv = strip_frame_uv(strip, frame);
-
-                    if let Some(abs) = s.proto.resolve_layout_image(&strip.image_id) {
-                        if let Some(px) = s.assets.image_abs_sized(&abs, 512.0) {
-                            el().key(format!("cl-tog/{}/{idx}", param.key))
+                    s.proto
+                        .resolve_layout_image(&strip.image_id)
+                        .and_then(|abs| s.assets.image_abs_sized(&abs, 512.0))
+                        .map(|px| {
+                            el().key(sw_key.clone())
                                 .role("switch")
                                 .checked(on)
                                 .focusable(true)
                                 .size(tw, th)
                                 .cursor(Cursor::Pointer)
-                                .on_press(move |s: &mut AppState| {
-                                    s.proto
-                                        .set_node_param(&mut s.client, &nid, &pk, if on { min_v } else { max_v });
-                                    s.request_response_if_needed();
-                                })
                                 .pixels_wrap(&px, uv, PixelsWrap::Extend)
-                        } else {
-                            toggle_switch(
-                                &format!("cl-tog/{}/{idx}", param.key),
-                                theme,
-                                on,
-                                false,
-                                move |s: &mut AppState| {
-                                    s.proto
-                                        .set_node_param(&mut s.client, &nid, &pk, if on { min_v } else { max_v });
-                                    s.request_response_if_needed();
-                                },
-                            )
-                        }
-                    } else {
-                        toggle_switch(
-                            &format!("cl-tog/{}/{idx}", param.key),
-                            theme,
-                            on,
-                            false,
-                            move |s: &mut AppState| {
-                                s.proto
-                                    .set_node_param(&mut s.client, &nid, &pk, if on { min_v } else { max_v });
-                                s.request_response_if_needed();
-                            },
-                        )
-                    }
+                        })
                 } else {
                     let img_id = if on && !ti.on_image_id.is_empty() {
                         &ti.on_image_id
                     } else {
                         &ti.off_image_id
                     };
-
-                    if let Some(abs) = s.proto.resolve_layout_image(img_id) {
-                        if let Some(px) = s.assets.image_abs_sized(&abs, 256.0) {
-                            el().key(format!("cl-tog/{}/{idx}", param.key))
+                    s.proto
+                        .resolve_layout_image(img_id)
+                        .and_then(|abs| s.assets.image_abs_sized(&abs, 256.0))
+                        .map(|px| {
+                            el().key(sw_key.clone())
                                 .role("switch")
                                 .checked(on)
                                 .focusable(true)
                                 .size(tw, th)
                                 .cursor(Cursor::Pointer)
-                                .on_press(move |s: &mut AppState| {
-                                    s.proto
-                                        .set_node_param(&mut s.client, &nid, &pk, if on { min_v } else { max_v });
-                                    s.request_response_if_needed();
-                                })
                                 .pixels_fit(&px, SurfaceFit::Fit)
-                        } else {
-                            toggle_switch(
-                                &format!("cl-tog/{}/{idx}", param.key),
-                                theme,
-                                on,
-                                false,
-                                move |s: &mut AppState| {
-                                    s.proto
-                                        .set_node_param(&mut s.client, &nid, &pk, if on { min_v } else { max_v });
-                                    s.request_response_if_needed();
-                                },
-                            )
-                        }
-                    } else {
-                        toggle_switch(
-                            &format!("cl-tog/{}/{idx}", param.key),
-                            theme,
-                            on,
-                            false,
-                            move |s: &mut AppState| {
-                                s.proto
-                                    .set_node_param(&mut s.client, &nid, &pk, if on { min_v } else { max_v });
-                                s.request_response_if_needed();
-                            },
-                        )
-                    }
+                        })
+                };
+
+                if let Some(el_custom) = custom {
+                    el_custom.on_press(move |s: &mut AppState| {
+                        s.proto
+                            .set_node_param(&mut s.client, &nid, &pk, if on { min_v } else { max_v });
+                        s.request_response_if_needed();
+                    })
+                } else {
+                    toggle_switch(&sw_key, theme, on, false, move |s: &mut AppState| {
+                        s.proto
+                            .set_node_param(&mut s.client, &nid, &pk, if on { min_v } else { max_v });
+                        s.request_response_if_needed();
+                    })
                 }
             } else {
                 toggle_switch(
@@ -1125,40 +1079,37 @@ fn build_layout_control_inner(
                     let frame = ((norm.clamp(0.0, 1.0) * (strip.frames.saturating_sub(1)) as f32).round()) as usize;
                     let uv = strip_frame_uv(strip, frame);
 
-                    if let Some(abs) = s.proto.resolve_layout_image(&strip.image_id) {
-                        if let Some(px) = s.assets.image_abs_sized(&abs, 1024.0) {
-                            sl_el = sl_el.pixels_wrap(&px, uv, PixelsWrap::Extend);
-                            drew_custom_sl = true;
-                        }
+                    if let Some(abs) = s.proto.resolve_layout_image(&strip.image_id)
+                        && let Some(px) = s.assets.image_abs_sized(&abs, 1024.0)
+                    {
+                        sl_el = sl_el.pixels_wrap(&px, uv, PixelsWrap::Extend);
+                        drew_custom_sl = true;
                     }
                 } else {
-                    if !si.track_image_id.is_empty() {
-                        if let Some(abs) = s.proto.resolve_layout_image(&si.track_image_id) {
-                            if let Some(px) = s.assets.image_abs_sized(&abs, 512.0) {
-                                sl_el =
-                                    sl_el.child(el().absolute(0.0, 0.0).size(sw, sh).pixels_fit(&px, SurfaceFit::Fill));
-                                drew_custom_sl = true;
-                            }
-                        }
+                    if !si.track_image_id.is_empty()
+                        && let Some(abs) = s.proto.resolve_layout_image(&si.track_image_id)
+                        && let Some(px) = s.assets.image_abs_sized(&abs, 512.0)
+                    {
+                        sl_el = sl_el.child(el().absolute(0.0, 0.0).size(sw, sh).pixels_fit(&px, SurfaceFit::Fill));
+                        drew_custom_sl = true;
                     }
 
-                    if !si.thumb_image_id.is_empty() {
-                        if let Some(abs) = s.proto.resolve_layout_image(&si.thumb_image_id) {
-                            if let Some(px) = s.assets.image_abs_sized(&abs, 256.0) {
-                                let thumb_sz = if is_vert { sw.min(28.0) } else { sh.min(28.0) }.max(14.0);
-                                let (tx_pos, ty_pos) = if is_vert {
-                                    ((sw - thumb_sz) * 0.5, (1.0 - norm.clamp(0.0, 1.0)) * (sh - thumb_sz))
-                                } else {
-                                    (norm.clamp(0.0, 1.0) * (sw - thumb_sz), (sh - thumb_sz) * 0.5)
-                                };
-                                sl_el = sl_el.child(
-                                    el().absolute(tx_pos, ty_pos)
-                                        .size(thumb_sz, thumb_sz)
-                                        .pixels_fit(&px, SurfaceFit::Fit),
-                                );
-                                drew_custom_sl = true;
-                            }
-                        }
+                    if !si.thumb_image_id.is_empty()
+                        && let Some(abs) = s.proto.resolve_layout_image(&si.thumb_image_id)
+                        && let Some(px) = s.assets.image_abs_sized(&abs, 256.0)
+                    {
+                        let thumb_sz = if is_vert { sw.min(28.0) } else { sh.min(28.0) }.max(14.0);
+                        let (tx_pos, ty_pos) = if is_vert {
+                            ((sw - thumb_sz) * 0.5, (1.0 - norm.clamp(0.0, 1.0)) * (sh - thumb_sz))
+                        } else {
+                            (norm.clamp(0.0, 1.0) * (sw - thumb_sz), (sh - thumb_sz) * 0.5)
+                        };
+                        sl_el = sl_el.child(
+                            el().absolute(tx_pos, ty_pos)
+                                .size(thumb_sz, thumb_sz)
+                                .pixels_fit(&px, SurfaceFit::Fit),
+                        );
+                        drew_custom_sl = true;
                     }
                 }
             }
@@ -1209,16 +1160,15 @@ fn build_layout_control_inner(
             let custom_dial: Option<El> = if let Some(ki) = knob_img_spec {
                 let mut dial = el().size(diam, diam);
 
-                if !ki.base_image_id.is_empty() {
-                    if let Some(abs) = s.proto.resolve_layout_image(&ki.base_image_id) {
-                        if let Some(px) = s.assets.image_abs_sized(&abs, 256.0) {
-                            dial = dial.child(
-                                el().absolute(0.0, 0.0)
-                                    .size(diam, diam)
-                                    .pixels_fit(&px, SurfaceFit::Fit),
-                            );
-                        }
-                    }
+                if !ki.base_image_id.is_empty()
+                    && let Some(abs) = s.proto.resolve_layout_image(&ki.base_image_id)
+                    && let Some(px) = s.assets.image_abs_sized(&abs, 256.0)
+                {
+                    dial = dial.child(
+                        el().absolute(0.0, 0.0)
+                            .size(diam, diam)
+                            .pixels_fit(&px, SurfaceFit::Fit),
+                    );
                 }
 
                 let mut rendered_face = false;
@@ -1227,56 +1177,54 @@ fn build_layout_control_inner(
                     let frame = ((norm.clamp(0.0, 1.0) * (strip.frames.saturating_sub(1)) as f32).round()) as usize;
                     let uv = strip_frame_uv(strip, frame);
 
-                    if let Some(abs) = s.proto.resolve_layout_image(&strip.image_id) {
-                        if let Some(px) = s.assets.image_abs_sized(&abs, 1024.0) {
-                            dial = dial.child(el().absolute(0.0, 0.0).size(diam, diam).pixels_wrap(
-                                &px,
-                                uv,
-                                PixelsWrap::Extend,
-                            ));
-                            rendered_face = true;
-                        }
+                    if let Some(abs) = s.proto.resolve_layout_image(&strip.image_id)
+                        && let Some(px) = s.assets.image_abs_sized(&abs, 1024.0)
+                    {
+                        dial = dial.child(el().absolute(0.0, 0.0).size(diam, diam).pixels_wrap(
+                            &px,
+                            uv,
+                            PixelsWrap::Extend,
+                        ));
+                        rendered_face = true;
                     }
-                } else if !ki.image_id.is_empty() {
-                    if let Some(abs) = s.proto.resolve_layout_image(&ki.image_id) {
-                        if let Some(px) = s.assets.image_abs_sized(&abs, 256.0) {
-                            let start_deg = if (ki.end_angle - ki.start_angle).abs() > 1.0 {
-                                ki.start_angle
-                            } else {
-                                -135.0
-                            };
-                            let end_deg = if (ki.end_angle - ki.start_angle).abs() > 1.0 {
-                                ki.end_angle
-                            } else {
-                                135.0
-                            };
-                            let rad = (start_deg + norm.clamp(0.0, 1.0) * (end_deg - start_deg)) * PI / 180.0;
-                            let mut face = el()
-                                .absolute(0.0, 0.0)
-                                .size(diam, diam)
-                                .pixels_fit(&px, SurfaceFit::Fit)
-                                .rotate(rad);
+                } else if !ki.image_id.is_empty()
+                    && let Some(abs) = s.proto.resolve_layout_image(&ki.image_id)
+                    && let Some(px) = s.assets.image_abs_sized(&abs, 256.0)
+                {
+                    let start_deg = if (ki.end_angle - ki.start_angle).abs() > 1.0 {
+                        ki.start_angle
+                    } else {
+                        -135.0
+                    };
+                    let end_deg = if (ki.end_angle - ki.start_angle).abs() > 1.0 {
+                        ki.end_angle
+                    } else {
+                        135.0
+                    };
+                    let rad = (start_deg + norm.clamp(0.0, 1.0) * (end_deg - start_deg)) * PI / 180.0;
+                    let mut face = el()
+                        .absolute(0.0, 0.0)
+                        .size(diam, diam)
+                        .pixels_fit(&px, SurfaceFit::Fit)
+                        .rotate(rad);
 
-                            if ki.clip {
-                                face = face.radius(diam * 0.5).clip_rounded(diam * 0.5);
-                            }
-
-                            dial = dial.child(face);
-                            rendered_face = true;
-                        }
+                    if ki.clip {
+                        face = face.radius(diam * 0.5).clip_rounded(diam * 0.5);
                     }
+
+                    dial = dial.child(face);
+                    rendered_face = true;
                 }
 
-                if !ki.glare_image_id.is_empty() {
-                    if let Some(abs) = s.proto.resolve_layout_image(&ki.glare_image_id) {
-                        if let Some(px) = s.assets.image_abs_sized(&abs, 256.0) {
-                            dial = dial.child(
-                                el().absolute(0.0, 0.0)
-                                    .size(diam, diam)
-                                    .pixels_fit(&px, SurfaceFit::Fit),
-                            );
-                        }
-                    }
+                if !ki.glare_image_id.is_empty()
+                    && let Some(abs) = s.proto.resolve_layout_image(&ki.glare_image_id)
+                    && let Some(px) = s.assets.image_abs_sized(&abs, 256.0)
+                {
+                    dial = dial.child(
+                        el().absolute(0.0, 0.0)
+                            .size(diam, diam)
+                            .pixels_fit(&px, SurfaceFit::Fit),
+                    );
                 }
 
                 if rendered_face { Some(dial) } else { None }

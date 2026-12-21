@@ -4,8 +4,6 @@
 //! title + status/usage badges, quiet dot-separated metadata, and the 4 compact icon actions
 //! (`▶` Listen, `★` Favourite, `ℹ` Details, `⋯` More actions) — never a "Load On Node" button.
 
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::i18n::{tr, tr_args};
@@ -880,7 +878,6 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 s.tones_lib_creator_filter.clear();
                 s.tones_lib_source_filter = "any".to_string();
                 s.tones_lib_extra_filter = LibraryFilter::default();
-                s.tones_lib_tag_filters.clear();
                 s.tones_lib_status_filter = "all".to_string();
                 s.tones_lib_page = 0;
                 s.client.ext.local_index.last_query_sig.clear();

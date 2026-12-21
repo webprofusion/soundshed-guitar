@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem, PendingPresetAction};
 use crate::i18n::{tr, tr_args, tr_upper};
@@ -131,7 +129,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         28.0,
         [4usize, 6, 8]
             .iter()
-            .map(|c| DropdownItem::new(&format!("{c}"), *c == pad_count))
+            .map(|c| DropdownItem::new(format!("{c}"), *c == pad_count))
             .collect(),
         |s, i| {
             let cnt = [4usize, 6, 8][i];
@@ -177,7 +175,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .enumerate()
                     .map(|(i, b)| {
                         DropdownItem::new(
-                            &tr_args("setlist.bank", &[("bankNumber", &b.bank_number), ("name", &b.name)]),
+                            tr_args("setlist.bank", &[("bankNumber", &b.bank_number), ("name", &b.name)]),
                             i == bank_idx,
                         )
                     })
@@ -381,7 +379,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             .gap(10.0)
             .scroll(ScrollSpec::default());
 
-        for row_i in 0..((pad_count + cols - 1) / cols) {
+        for row_i in 0..pad_count.div_ceil(cols) {
             let mut r = row().w_full().grow(1.0).min_h(116.0).gap(10.0);
 
             for col_i in 0..cols {
@@ -947,9 +945,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         ));
 
     // Pad grid (4 / 6 / 8 pads, filling the stage height).
-    let cols = if builder {
-        2
-    } else if pad_count <= 4 {
+    let cols = if builder || pad_count <= 4 {
         2
     } else if pad_count == 6 {
         3
@@ -960,7 +956,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
     let mut grid = col().w_full().grow(1.0).min_h(0.0).gap(10.0);
 
     if active_bank.is_some() {
-        for row_i in 0..((pad_count + cols - 1) / cols) {
+        for row_i in 0..pad_count.div_ceil(cols) {
             let mut r = row().w_full().grow(1.0).min_h(pad_min_h).gap(10.0);
 
             for col_i in 0..cols {
@@ -1331,41 +1327,38 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         );
 
     // Panel-level drop fallback in Setlist Builder: dropping a preset anywhere on the panel assigns it to the first empty pad.
-    if builder {
-        if let Some(bank) = active_bank {
-            let bid_fb = bank.id.clone();
-            let slots_fb = bank.slots.clone();
-            let pcnt_fb = pad_count;
-            panel = panel
-                .accepts_payload(|_s: &AppState, payload| payload.is::<crate::app_state::PresetDrag>())
-                .on_payload_drop_as::<AppState, crate::app_state::PresetDrag>(move |s, drag, _pt, _tx| {
-                    s.dragging_preset = None;
-                    let first_empty =
-                        (0..pcnt_fb).find(|&i| slots_fb.get(i).map(|x| x.trim().is_empty()).unwrap_or(true));
+    if builder && let Some(bank) = active_bank {
+        let bid_fb = bank.id.clone();
+        let slots_fb = bank.slots.clone();
+        let pcnt_fb = pad_count;
+        panel = panel
+            .accepts_payload(|_s: &AppState, payload| payload.is::<crate::app_state::PresetDrag>())
+            .on_payload_drop_as::<AppState, crate::app_state::PresetDrag>(move |s, drag, _pt, _tx| {
+                s.dragging_preset = None;
+                let first_empty = (0..pcnt_fb).find(|&i| slots_fb.get(i).map(|x| x.trim().is_empty()).unwrap_or(true));
 
-                    if let Some(idx) = first_empty {
-                        s.proto.send(
-                            "setSetlistSlot",
-                            json!({ "setlistId": bid_fb, "index": idx, "presetId": drag.preset_id }),
-                        );
+                if let Some(idx) = first_empty {
+                    s.proto.send(
+                        "setSetlistSlot",
+                        json!({ "setlistId": bid_fb, "index": idx, "presetId": drag.preset_id }),
+                    );
 
-                        if let Some(b) = s.client.ext.setlists.banks.iter_mut().find(|b| b.id == bid_fb) {
-                            if b.slots.len() <= idx {
-                                b.slots.resize(idx + 1, String::new());
-                            }
-
-                            b.slots[idx] = drag.preset_id.clone();
+                    if let Some(b) = s.client.ext.setlists.banks.iter_mut().find(|b| b.id == bid_fb) {
+                        if b.slots.len() <= idx {
+                            b.slots.resize(idx + 1, String::new());
                         }
 
-                        s.client.set_toast(tr_args(
-                            "setlist.assignedToPad",
-                            &[("name", &drag.name), ("idx", &(idx + 1))],
-                        ));
-                    } else {
-                        s.client.set_toast(tr("setlist.allPadsInThisBank"));
+                        b.slots[idx] = drag.preset_id.clone();
                     }
-                });
-        }
+
+                    s.client.set_toast(tr_args(
+                        "setlist.assignedToPad",
+                        &[("name", &drag.name), ("idx", &(idx + 1))],
+                    ));
+                } else {
+                    s.client.set_toast(tr("setlist.allPadsInThisBank"));
+                }
+            });
     }
 
     panel

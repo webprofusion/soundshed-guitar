@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction};
 use crate::i18n::{tr, tr_args, tr_upper};
@@ -1607,6 +1605,7 @@ enum TbLook {
 
 /// A WebView preset-toolbar button (`preset-library/toolbar.css`): 28 px tall, 12 px icon,
 /// optional uppercase 10 px bold label and optional 9 px menu caret.
+#[inline]
 #[allow(clippy::too_many_arguments)]
 fn tb_btn<F>(
     key: &str,
@@ -1623,6 +1622,23 @@ fn tb_btn<F>(
 where
     F: Fn(&mut AppState) + 'static,
 {
+    let face = tb_btn_face(key, s, theme, icon, label, chevron, tight, look, disabled);
+
+    if disabled { face } else { face.on_press(on_click) }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tb_btn_face(
+    key: &str,
+    s: &AppState,
+    theme: &Theme,
+    icon: Option<&str>,
+    label: Option<&str>,
+    chevron: bool,
+    tight: bool,
+    look: TbLook,
+    disabled: bool,
+) -> El {
     let size = if tight { PresetKeys::KEY[1] } else { PresetKeys::KEY[0] };
     let menu = if tight {
         PresetKeys::MENU[1]
@@ -1742,7 +1758,7 @@ where
     if disabled {
         b.opacity(0.35).disabled(true).focusable(false)
     } else {
-        b.focusable(true).cursor(Cursor::Pointer).on_press(on_click)
+        b.focusable(true).cursor(Cursor::Pointer)
     }
 }
 
@@ -2134,8 +2150,9 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
 
 /// Global 4-band EQ modal dialog (live interactive EQ plot + full Freq / Gain / Q / Reset controls wired to `setGlobalChainParam`).
 pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
+    type EqBandSpec<'a> = (&'a str, &'a str, &'a str, &'a str, f64, f64, f64, f64);
     let gc = &s.client.global_chain;
-    let specs: [(&str, &str, &str, &str, f64, f64, f64, f64); 4] = [
+    let specs: [EqBandSpec<'_>; 4] = [
         (
             tr("common.low"),
             "eq.lowGain",
@@ -6031,10 +6048,11 @@ pub fn output_status_shown_items(s: &AppState) -> Vec<String> {
         let mut out = Vec::new();
 
         for v in arr {
-            if let Some(id) = v.as_str() {
-                if output_status_available().iter().any(|(k, _, _)| *k == id) && !out.iter().any(|x: &String| x == id) {
-                    out.push(id.to_string());
-                }
+            if let Some(id) = v.as_str()
+                && output_status_available().iter().any(|(k, _, _)| *k == id)
+                && !out.iter().any(|x: &String| x == id)
+            {
+                out.push(id.to_string());
             }
         }
 
@@ -6353,23 +6371,6 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             s.proto.stop_loudness_watch(1);
         })
         .child(card.absolute(ax, ay))
-}
-
-fn metric_tile(label: &str, value: &str, theme: &Theme) -> El {
-    col()
-        .grow(1.0)
-        .min_w(0.0)
-        .padding(8.0)
-        .gap(3.0)
-        .radius(6.0)
-        .fill(theme.modal_bg_raised())
-        .border(1.0, theme.modal_border())
-        .child(
-            text(label)
-                .font(theme.ui_font(8.5, 700.0).tracking(0.6))
-                .color(theme.modal_text_muted()),
-        )
-        .child(text(value).font(theme.ui_font(12.0, 700.0)).color(theme.modal_text()))
 }
 
 #[cfg(test)]

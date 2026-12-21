@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::bridge::EngineTransport;
 use crate::i18n::tr;
@@ -204,10 +202,10 @@ impl ProtocolClient {
                                 n.params.insert(key.to_string(), v);
                             }
 
-                            if let Some(sc) = p.scenes.iter_mut().find(|s| s.id == state.active_scene_id) {
-                                if let Some(n) = sc.graph.find_node_mut(nid) {
-                                    n.params.insert(key.to_string(), v);
-                                }
+                            if let Some(sc) = p.scenes.iter_mut().find(|s| s.id == state.active_scene_id)
+                                && let Some(n) = sc.graph.find_node_mut(nid)
+                            {
+                                n.params.insert(key.to_string(), v);
                             }
                         }
 
@@ -223,10 +221,10 @@ impl ProtocolClient {
                     m.get("key").and_then(|v| v.as_str()),
                     m.get("value").and_then(|v| v.as_str()),
                 ) {
-                    if let Some(p) = &mut state.active_preset {
-                        if let Some(n) = p.graph.find_node_mut(nid) {
-                            n.config.insert(key.to_string(), val.to_string());
-                        }
+                    if let Some(p) = &mut state.active_preset
+                        && let Some(n) = p.graph.find_node_mut(nid)
+                    {
+                        n.config.insert(key.to_string(), val.to_string());
                     }
 
                     return true;
@@ -310,24 +308,24 @@ impl ProtocolClient {
 
                 if let Some(arr) = m.get("nodes").and_then(|v| v.as_array()) {
                     for entry in arr {
-                        if let Some(a) = entry.as_array() {
-                            if a.len() >= 3 {
-                                let scope = a[0].as_str().unwrap_or("");
-                                let preset_id = a[1].as_str().unwrap_or("");
-                                let node_id = a[2].as_str().unwrap_or("");
-                                let owner = if scope == "pre" || scope == "post" {
-                                    scope
-                                } else {
-                                    preset_id
-                                };
-                                state.ext.dsp_perf.sld_roster.push((
-                                    scope.to_string(),
-                                    preset_id.to_string(),
-                                    node_id.to_string(),
-                                ));
-                                self.roster_keys
-                                    .push((format!("{owner}::{node_id}"), node_id.to_string()));
-                            }
+                        if let Some(a) = entry.as_array()
+                            && a.len() >= 3
+                        {
+                            let scope = a[0].as_str().unwrap_or("");
+                            let preset_id = a[1].as_str().unwrap_or("");
+                            let node_id = a[2].as_str().unwrap_or("");
+                            let owner = if scope == "pre" || scope == "post" {
+                                scope
+                            } else {
+                                preset_id
+                            };
+                            state.ext.dsp_perf.sld_roster.push((
+                                scope.to_string(),
+                                preset_id.to_string(),
+                                node_id.to_string(),
+                            ));
+                            self.roster_keys
+                                .push((format!("{owner}::{node_id}"), node_id.to_string()));
                         }
                     }
                 }
@@ -394,44 +392,43 @@ impl ProtocolClient {
 
                 let seq = m.get("seq").and_then(|v| v.as_i64()).unwrap_or(-2);
 
-                if seq == self.roster_seq {
-                    if let Some(frame) = m.get("d").and_then(|v| v.as_array()) {
-                        if frame.len() == self.roster_keys.len() * 5 {
-                            for (idx, (key, node_id)) in self.roster_keys.iter().enumerate() {
-                                let r = parse_level_tuple(frame, idx * 5, true);
+                if seq == self.roster_seq
+                    && let Some(frame) = m.get("d").and_then(|v| v.as_array())
+                    && frame.len() == self.roster_keys.len() * 5
+                {
+                    for (idx, (key, node_id)) in self.roster_keys.iter().enumerate() {
+                        let r = parse_level_tuple(frame, idx * 5, true);
 
-                                if r.clipped {
-                                    if let Some(cnt) = state.ext.dsp_perf.clip_counts.get_mut(key) {
-                                        *cnt += 1;
-                                    } else {
-                                        state.ext.dsp_perf.clip_counts.insert(key.clone(), 1);
-                                    }
-                                }
-
-                                if let Some(entry) = state.ext.dsp_perf.node_peak_10s.get_mut(key) {
-                                    if now.duration_since(entry.1).as_secs_f64() < 10.0 {
-                                        if r.peak_db > entry.0 {
-                                            *entry = (r.peak_db, now);
-                                        }
-                                    } else {
-                                        *entry = (r.peak_db, now);
-                                    }
-                                } else {
-                                    state.ext.dsp_perf.node_peak_10s.insert(key.clone(), (r.peak_db, now));
-                                }
-
-                                if let Some(slot) = state.telemetry.nodes.get_mut(key) {
-                                    *slot = r;
-                                } else {
-                                    state.telemetry.nodes.insert(key.clone(), r);
-                                }
-
-                                if let Some(slot) = state.telemetry.nodes.get_mut(node_id) {
-                                    *slot = r;
-                                } else {
-                                    state.telemetry.nodes.insert(node_id.clone(), r);
-                                }
+                        if r.clipped {
+                            if let Some(cnt) = state.ext.dsp_perf.clip_counts.get_mut(key) {
+                                *cnt += 1;
+                            } else {
+                                state.ext.dsp_perf.clip_counts.insert(key.clone(), 1);
                             }
+                        }
+
+                        if let Some(entry) = state.ext.dsp_perf.node_peak_10s.get_mut(key) {
+                            if now.duration_since(entry.1).as_secs_f64() < 10.0 {
+                                if r.peak_db > entry.0 {
+                                    *entry = (r.peak_db, now);
+                                }
+                            } else {
+                                *entry = (r.peak_db, now);
+                            }
+                        } else {
+                            state.ext.dsp_perf.node_peak_10s.insert(key.clone(), (r.peak_db, now));
+                        }
+
+                        if let Some(slot) = state.telemetry.nodes.get_mut(key) {
+                            *slot = r;
+                        } else {
+                            state.telemetry.nodes.insert(key.clone(), r);
+                        }
+
+                        if let Some(slot) = state.telemetry.nodes.get_mut(node_id) {
+                            *slot = r;
+                        } else {
+                            state.telemetry.nodes.insert(node_id.clone(), r);
                         }
                     }
                 }
@@ -528,10 +525,10 @@ impl ProtocolClient {
             "runeFilesDropped" => {
                 if let Some(arr) = m.get("paths").and_then(|v| v.as_array()) {
                     for p in arr {
-                        if let Some(s) = p.as_str() {
-                            if !s.is_empty() {
-                                state.pending_dropped_files.push(s.to_string());
-                            }
+                        if let Some(s) = p.as_str()
+                            && !s.is_empty()
+                        {
+                            state.pending_dropped_files.push(s.to_string());
                         }
                     }
 
@@ -605,12 +602,11 @@ impl ProtocolClient {
                 let is_tone_sharing = !req_id.starts_with("ts-pub:put-")
                     && (req_id.starts_with("ts-") || req_id.starts_with("community-"));
 
-                if is_tone_sharing {
-                    if let Some(new_sid) = m.get("sessionId").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
-                        if state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "") != new_sid {
-                            self.set_app_setting(state, app_config::TONE_SHARING_SESSION_ID, json!(new_sid));
-                        }
-                    }
+                if is_tone_sharing
+                    && let Some(new_sid) = m.get("sessionId").and_then(|v| v.as_str()).filter(|s| !s.is_empty())
+                    && state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "") != new_sid
+                {
+                    self.set_app_setting(state, app_config::TONE_SHARING_SESSION_ID, json!(new_sid));
                 }
 
                 let changed = protocol_ext::apply_extended_message(msg_type, m, state);
@@ -739,12 +735,11 @@ impl ProtocolClient {
                 state.active_scene_id = first.id.clone();
             }
 
-            if !state.active_scene_id.is_empty() {
-                if let Some(scene) = preset.scenes.iter().find(|s| s.id == state.active_scene_id) {
-                    if !scene.graph.nodes.is_empty() {
-                        preset.graph = scene.graph.clone();
-                    }
-                }
+            if !state.active_scene_id.is_empty()
+                && let Some(scene) = preset.scenes.iter().find(|s| s.id == state.active_scene_id)
+                && !scene.graph.nodes.is_empty()
+            {
+                preset.graph = scene.graph.clone();
             }
 
             // Record in preset trail
@@ -856,14 +851,10 @@ impl ProtocolClient {
             }
         }
 
-        if let Some(met) = m.get("metronome").and_then(|v| v.as_object()) {
-            if let Some(bpm) = met.get("bpm").and_then(|v| v.as_f64()) {
-                state.metronome_bpm = bpm;
-            }
-
-            if let Some(en) = met.get("enabled").and_then(|v| v.as_bool()) {
-                state.metronome_enabled = en;
-            }
+        if let Some(met) = m.get("metronome").and_then(|v| v.as_object())
+            && let Some(en) = met.get("enabled").and_then(|v| v.as_bool())
+        {
+            state.metronome_enabled = en;
         }
 
         protocol_ext::apply_extended_state(m, state);
@@ -927,12 +918,11 @@ impl ProtocolClient {
                 .reset_for(format!("{}::{}", state.active_preset_id, state.active_scene_id));
             state.active_preset_created = m.get("created").and_then(|v| v.as_bool()).unwrap_or(false);
 
-            if !state.active_scene_id.is_empty() {
-                if let Some(scene) = preset.scenes.iter().find(|s| s.id == state.active_scene_id) {
-                    if !scene.graph.nodes.is_empty() {
-                        preset.graph = scene.graph.clone();
-                    }
-                }
+            if !state.active_scene_id.is_empty()
+                && let Some(scene) = preset.scenes.iter().find(|s| s.id == state.active_scene_id)
+                && !scene.graph.nodes.is_empty()
+            {
+                preset.graph = scene.graph.clone();
             }
 
             state.active_preset = Some(preset);
@@ -1022,12 +1012,11 @@ impl ProtocolClient {
             .chain_history
             .reset_for(format!("{}::{}", state.active_preset_id, state.active_scene_id));
 
-        if let Some(p) = &mut state.active_preset {
-            if let Some(sc) = p.scenes.iter().find(|s| s.id == scene_id) {
-                if !sc.graph.nodes.is_empty() {
-                    p.graph = sc.graph.clone();
-                }
-            }
+        if let Some(p) = &mut state.active_preset
+            && let Some(sc) = p.scenes.iter().find(|s| s.id == scene_id)
+            && !sc.graph.nodes.is_empty()
+        {
+            p.graph = sc.graph.clone();
         }
 
         self.send("selectScene", json!({ "sceneId": scene_id }));
@@ -1285,10 +1274,9 @@ impl ProtocolClient {
                         .iter()
                         .find(|er| er.resource_index == slot_index as i32)
                 })
-            }) {
-                if !er.resource_id.is_empty() {
-                    payload["exposedResourceId"] = json!(er.resource_id);
-                }
+            }) && !er.resource_id.is_empty()
+            {
+                payload["exposedResourceId"] = json!(er.resource_id);
             }
         }
 
@@ -1322,10 +1310,6 @@ impl ProtocolClient {
 
     pub fn set_global_chain_param(&self, path: &str, value: Value) {
         self.send("setGlobalChainParam", json!({ "path": path, "value": value }));
-    }
-
-    pub fn set_global_param(&self, path: &str, value: Value) {
-        self.set_global_chain_param(path, value);
     }
 
     pub fn request_effect_response_for(&self, node: &GraphNode) {
@@ -1687,7 +1671,6 @@ impl ProtocolClient {
 
     pub fn set_metronome_bpm(&self, state: &mut ClientState, bpm: f64) {
         let clamped = bpm.round().clamp(30.0, 300.0);
-        state.metronome_bpm = clamped;
         state.ext.metronome.bpm = clamped;
         self.send_metronome(&state.ext.metronome);
     }
@@ -2101,17 +2084,17 @@ fn apply_effect_presets_to_catalog(state: &mut ClientState, m: &Value) {
             for (eff_type, arr_val) in obj {
                 let canon = canonical_effect_type(eff_type);
 
-                if let Some(arr) = arr_val.as_array() {
-                    if let Some(eff) = state.catalog.iter_mut().find(|e| {
+                if let Some(arr) = arr_val.as_array()
+                    && let Some(eff) = state.catalog.iter_mut().find(|e| {
                         e.effect_type.eq_ignore_ascii_case(canon) || e.effect_type.eq_ignore_ascii_case(eff_type)
-                    }) {
-                        for epv in arr {
-                            if let Some(ep) = parse_effect_preset(epv, default_src) {
-                                if let Some(existing) = eff.presets.iter_mut().find(|x| x.id == ep.id) {
-                                    *existing = ep;
-                                } else {
-                                    eff.presets.push(ep);
-                                }
+                    })
+                {
+                    for epv in arr {
+                        if let Some(ep) = parse_effect_preset(epv, default_src) {
+                            if let Some(existing) = eff.presets.iter_mut().find(|x| x.id == ep.id) {
+                                *existing = ep;
+                            } else {
+                                eff.presets.push(ep);
                             }
                         }
                     }
@@ -2798,15 +2781,17 @@ mod library_resource_tests {
 
     #[test]
     fn preset_saved_updates_active_preset_and_marks_summary_as_user() {
-        let mut state = ClientState::default();
-        state.active_preset_id = "factory-1".to_string();
-        state.preset_list.push(PresetSummary {
-            id: "factory-1".to_string(),
-            name: "Factory Crunch".to_string(),
-            category: "Factory".to_string(),
-            source: "factory".to_string(),
+        let mut state = ClientState {
+            active_preset_id: "factory-1".to_string(),
+            preset_list: vec![PresetSummary {
+                id: "factory-1".to_string(),
+                name: "Factory Crunch".to_string(),
+                category: "Factory".to_string(),
+                source: "factory".to_string(),
+                ..Default::default()
+            }],
             ..Default::default()
-        });
+        };
 
         let msg = json!({
             "type": "presetSaved",

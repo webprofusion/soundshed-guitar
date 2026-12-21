@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
 use crate::model::*;
@@ -1096,35 +1094,33 @@ pub fn build_ir_cab_post_params(s: &AppState, node: &GraphNode, theme: &Theme) -
                                         }
                                     })
                                     .on_submit(move |s: &mut AppState, _tx| {
-                                        if let Some(k) = s.editing_knob.take() {
-                                            if let Ok(v) =
+                                        if let Some(k) = s.editing_knob.take()
+                                            && let Ok(v) =
                                                 k.edit.text.trim().trim_end_matches("ms").trim().parse::<f64>()
-                                                && v.is_finite()
-                                            {
-                                                s.proto.set_node_param(
-                                                    &mut s.client,
-                                                    &nid_sub,
-                                                    "slotBOffset",
-                                                    v.clamp(-10.0, 10.0),
-                                                );
-                                                s.request_response_if_needed();
-                                            }
+                                            && v.is_finite()
+                                        {
+                                            s.proto.set_node_param(
+                                                &mut s.client,
+                                                &nid_sub,
+                                                "slotBOffset",
+                                                v.clamp(-10.0, 10.0),
+                                            );
+                                            s.request_response_if_needed();
                                         }
                                     })
                                     .on_focus_lost(move |s: &mut AppState, _tx| {
-                                        if let Some(k) = s.editing_knob.take() {
-                                            if let Ok(v) =
+                                        if let Some(k) = s.editing_knob.take()
+                                            && let Ok(v) =
                                                 k.edit.text.trim().trim_end_matches("ms").trim().parse::<f64>()
-                                                && v.is_finite()
-                                            {
-                                                s.proto.set_node_param(
-                                                    &mut s.client,
-                                                    &nid_blur,
-                                                    "slotBOffset",
-                                                    v.clamp(-10.0, 10.0),
-                                                );
-                                                s.request_response_if_needed();
-                                            }
+                                            && v.is_finite()
+                                        {
+                                            s.proto.set_node_param(
+                                                &mut s.client,
+                                                &nid_blur,
+                                                "slotBOffset",
+                                                v.clamp(-10.0, 10.0),
+                                            );
+                                            s.request_response_if_needed();
                                         }
                                     }),
                             )
@@ -1503,29 +1499,28 @@ fn has_full_rig_nam_in_path(s: &AppState, cab_node: &GraphNode) -> bool {
                 None
             };
 
-            if let Some(nid) = next {
-                if visited.insert(nid) {
-                    if let Some(cand) = preset.graph.find_node(nid) {
-                        let is_nam = cand.node_type.eq_ignore_ascii_case(GUID_NAM_AMP)
-                            || cand.node_type.eq_ignore_ascii_case(GUID_NAM_PEDAL)
-                            || cand.node_type.eq_ignore_ascii_case(GUID_AMP_NAM_BLEND);
+            if let Some(nid) = next
+                && visited.insert(nid)
+            {
+                if let Some(cand) = preset.graph.find_node(nid) {
+                    let is_nam = cand.node_type.eq_ignore_ascii_case(GUID_NAM_AMP)
+                        || cand.node_type.eq_ignore_ascii_case(GUID_NAM_PEDAL)
+                        || cand.node_type.eq_ignore_ascii_case(GUID_AMP_NAM_BLEND);
 
-                        if is_nam {
-                            if let Some(res) = cand.resource_at(0) {
-                                if let Some(lr) = s.client.find_library_resource(&res.resource_type, &res.resource_id) {
-                                    let cat_lc = lr.category.to_lowercase();
-                                    let gear_lc = lr.gear.to_lowercase();
+                    if is_nam
+                        && let Some(res) = cand.resource_at(0)
+                        && let Some(lr) = s.client.find_library_resource(&res.resource_type, &res.resource_id)
+                    {
+                        let cat_lc = lr.category.to_lowercase();
+                        let gear_lc = lr.gear.to_lowercase();
 
-                                    if cat_lc.contains("full") || gear_lc.contains("full") || cat_lc == "full-rig" {
-                                        return true;
-                                    }
-                                }
-                            }
+                        if cat_lc.contains("full") || gear_lc.contains("full") || cat_lc == "full-rig" {
+                            return true;
                         }
                     }
-
-                    queue.push_back(nid);
                 }
+
+                queue.push_back(nid);
             }
         }
     }
@@ -1861,23 +1856,21 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                             }
                         })
                         .on_submit(move |s: &mut AppState, _tx| {
-                            if let Some(k) = s.editing_knob.take() {
-                                if let Ok(v) = k.edit.text.trim().trim_end_matches("dB").trim().parse::<f64>()
-                                    && v.is_finite()
-                                {
-                                    s.proto.set_node_param(&mut s.client, &nid_s, &pk_s, v.clamp(lo, hi));
-                                    s.request_response_if_needed();
-                                }
+                            if let Some(k) = s.editing_knob.take()
+                                && let Ok(v) = k.edit.text.trim().trim_end_matches("dB").trim().parse::<f64>()
+                                && v.is_finite()
+                            {
+                                s.proto.set_node_param(&mut s.client, &nid_s, &pk_s, v.clamp(lo, hi));
+                                s.request_response_if_needed();
                             }
                         })
                         .on_focus_lost(move |s: &mut AppState, _tx| {
-                            if let Some(k) = s.editing_knob.take() {
-                                if let Ok(v) = k.edit.text.trim().trim_end_matches("dB").trim().parse::<f64>()
-                                    && v.is_finite()
-                                {
-                                    s.proto.set_node_param(&mut s.client, &nid_b, &pk_b, v.clamp(lo, hi));
-                                    s.request_response_if_needed();
-                                }
+                            if let Some(k) = s.editing_knob.take()
+                                && let Ok(v) = k.edit.text.trim().trim_end_matches("dB").trim().parse::<f64>()
+                                && v.is_finite()
+                            {
+                                s.proto.set_node_param(&mut s.client, &nid_b, &pk_b, v.clamp(lo, hi));
+                                s.request_response_if_needed();
                             }
                         }),
                 )
@@ -1948,19 +1941,19 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                                 }
                             })
                             .on_submit(move |s: &mut AppState, _tx| {
-                                if let Some(k) = s.editing_knob.take() {
-                                    if let Some(v) = parse_hz(&k.edit.text) {
-                                        s.proto.set_node_param(&mut s.client, &nid_s, &pk_s, v.clamp(lo, hi));
-                                        s.request_response_if_needed();
-                                    }
+                                if let Some(k) = s.editing_knob.take()
+                                    && let Some(v) = parse_hz(&k.edit.text)
+                                {
+                                    s.proto.set_node_param(&mut s.client, &nid_s, &pk_s, v.clamp(lo, hi));
+                                    s.request_response_if_needed();
                                 }
                             })
                             .on_focus_lost(move |s: &mut AppState, _tx| {
-                                if let Some(k) = s.editing_knob.take() {
-                                    if let Some(v) = parse_hz(&k.edit.text) {
-                                        s.proto.set_node_param(&mut s.client, &nid_b, &pk_b, v.clamp(lo, hi));
-                                        s.request_response_if_needed();
-                                    }
+                                if let Some(k) = s.editing_knob.take()
+                                    && let Some(v) = parse_hz(&k.edit.text)
+                                {
+                                    s.proto.set_node_param(&mut s.client, &nid_b, &pk_b, v.clamp(lo, hi));
+                                    s.request_response_if_needed();
                                 }
                             }),
                     )
@@ -2117,19 +2110,20 @@ fn build_simple_cab_actions(s: &AppState, node: &GraphNode, theme: &Theme) -> El
             },
         ));
 
-    if let Some(m) = &s.client.ext.simple_cab_match {
-        if m.error.is_empty() && !m.params.is_empty() {
-            bar = bar.child(
-                el().px(8.0).py(3.0).radius(5.0).fill(theme.accent_tint()).child(
-                    text(tr_args(
-                        "customEffects.matchedDbRmsError",
-                        &[("rmsErrorDb", &format!("{:.1}", m.rms_error_db))],
-                    ))
-                    .font(theme.ui_font(10.0, 600.0))
-                    .color(theme.accent()),
-                ),
-            );
-        }
+    if let Some(m) = &s.client.ext.simple_cab_match
+        && m.error.is_empty()
+        && !m.params.is_empty()
+    {
+        bar = bar.child(
+            el().px(8.0).py(3.0).radius(5.0).fill(theme.accent_tint()).child(
+                text(tr_args(
+                    "customEffects.matchedDbRmsError",
+                    &[("rmsErrorDb", &format!("{:.1}", m.rms_error_db))],
+                ))
+                .font(theme.ui_font(10.0, 600.0))
+                .color(theme.accent()),
+            ),
+        );
     }
 
     bar
@@ -2219,16 +2213,16 @@ fn build_gate_learn_panel(s: &AppState, node: &GraphNode, theme: &Theme, is_mult
                 .border(1.0, theme.border())
                 .clip_rounded(4.0);
 
-            if let Some(fdb) = floor_db {
-                if fdb > min_db {
-                    let fw = (((fdb - min_db) / span).clamp(0.0, 1.0) as f32) * meter_w;
-                    meter = meter.child(
-                        el().absolute(0.0, 0.0)
-                            .w(fw)
-                            .h(14.0)
-                            .fill(crate::theme::argb(0x5AE8A050)),
-                    );
-                }
+            if let Some(fdb) = floor_db
+                && fdb > min_db
+            {
+                let fw = (((fdb - min_db) / span).clamp(0.0, 1.0) as f32) * meter_w;
+                meter = meter.child(
+                    el().absolute(0.0, 0.0)
+                        .w(fw)
+                        .h(14.0)
+                        .fill(crate::theme::argb(0x5AE8A050)),
+                );
             }
 
             meter = meter.child(
@@ -2608,12 +2602,12 @@ fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: 
 
     // Per-split crossover bounds & 1/3-octave minimum separation (1.26x)
     let split_specs: [(&str, f64, f64, f64); 3] = [
-        ("crossover1", x1_hz, 40.0, (x2_hz / 1.26).min(1000.0).max(40.0)),
+        ("crossover1", x1_hz, 40.0, (x2_hz / 1.26).clamp(40.0, 1000.0)),
         (
             "crossover2",
             x2_hz,
             (x1_hz * 1.26).max(150.0),
-            (x3_hz / 1.26).min(5000.0).max(150.0),
+            (x3_hz / 1.26).clamp(150.0, 5000.0),
         ),
         ("crossover3", x3_hz, (x2_hz * 1.26).max(600.0), 12000.0),
     ];
@@ -2823,7 +2817,7 @@ fn build_signal_analyzer_panel(s: &AppState, node: &GraphNode, theme: &Theme) ->
             }
 
             let x = ci as f32 * col_w + col_w * 0.5;
-            let bins = frame.len().min(32).max(1);
+            let bins = frame.len().clamp(1, 32);
             let bin_h = sh_h / bins as f32;
             let stride = (frame.len() / bins).max(1);
 
@@ -3015,7 +3009,7 @@ fn build_spatial_3d_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
         let tn = sp.trail.len().max(1) as f32;
 
         for (i, &(taz, tdist)) in sp.trail.iter().enumerate() {
-            let trad = (taz as f32).to_radians();
+            let trad = taz.to_radians();
             let tr = dist_to_norm(tdist as f64) * r_max;
             let tx = cx + trad.sin() * tr;
             let ty = cy - trad.cos() * tr;
@@ -3928,10 +3922,10 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
         let mut cal_vals: Vec<f64> = Vec::new();
 
         for m in &b.model_mappings {
-            if let Some(r) = s.client.find_library_resource("nam", &m.resource_id) {
-                if let Some(cal) = r.input_level_dbu {
-                    cal_vals.push(cal);
-                }
+            if let Some(r) = s.client.find_library_resource("nam", &m.resource_id)
+                && let Some(cal) = r.input_level_dbu
+            {
+                cal_vals.push(cal);
             }
         }
 
@@ -4041,7 +4035,7 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                                     apply_t(s, &nid_kt, &pk_st, v, &mappings_snap_t);
                                 },
                             ),
-                            crate::ui::widgets::node_param_midi_target(s, &node.id, &pk),
+                            crate::ui::widgets::node_param_midi_target(s, &node.id, pk),
                             tr_args("common.namBlend2", &[("category", &plbl)]),
                         ))
                         .child(text(tick_str).font(theme.ui_font(8.5, 500.0)).color(theme.text_muted())),

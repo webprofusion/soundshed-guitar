@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::theme::argb;
 use rune::{Color, Image, ImageCache, Pixels, Waker};
 use serde_json::Value;
@@ -73,11 +71,11 @@ impl Default for EffectPresentation {
 fn parse_hex_color(s: &str) -> Option<Color> {
     let s = s.trim();
 
-    if let Some(hex) = s.strip_prefix('#') {
-        if hex.len() == 6 {
-            let rgb = u32::from_str_radix(hex, 16).ok()?;
-            return Some(argb(0xFF00_0000 | rgb));
-        }
+    if let Some(hex) = s.strip_prefix('#')
+        && hex.len() == 6
+    {
+        let rgb = u32::from_str_radix(hex, 16).ok()?;
+        return Some(argb(0xFF00_0000 | rgb));
     }
 
     None
@@ -221,18 +219,18 @@ impl EffectPresentation {
     pub fn icon_for(&self, effect_type: &str, category: &str) -> String {
         let canon = crate::model::canonical_effect_type(effect_type);
 
-        if let Some(e) = self.effects_by_guid.get(&canon.to_lowercase()) {
-            if !e.icon.is_empty() {
-                return e.icon.clone();
-            }
+        if let Some(e) = self.effects_by_guid.get(&canon.to_lowercase())
+            && !e.icon.is_empty()
+        {
+            return e.icon.clone();
         }
 
         let aliased = self.alias_category(category);
 
-        if let Some(c) = self.categories.get(&aliased) {
-            if !c.icon.is_empty() {
-                return c.icon.clone();
-            }
+        if let Some(c) = self.categories.get(&aliased)
+            && !c.icon.is_empty()
+        {
+            return c.icon.clone();
         }
 
         self.default_icon.clone()
@@ -241,18 +239,18 @@ impl EffectPresentation {
     pub fn equipment_image(&self, effect_type: &str, category: &str) -> Option<String> {
         let canon = crate::model::canonical_effect_type(effect_type);
 
-        if let Some(e) = self.effects_by_guid.get(&canon.to_lowercase()) {
-            if !e.equipment_image.is_empty() {
-                return Some(e.equipment_image.clone());
-            }
+        if let Some(e) = self.effects_by_guid.get(&canon.to_lowercase())
+            && !e.equipment_image.is_empty()
+        {
+            return Some(e.equipment_image.clone());
         }
 
         let aliased = self.alias_category(category);
 
-        if let Some(c) = self.categories.get(&aliased) {
-            if !c.equipment_image.is_empty() {
-                return Some(c.equipment_image.clone());
-            }
+        if let Some(c) = self.categories.get(&aliased)
+            && !c.equipment_image.is_empty()
+        {
+            return Some(c.equipment_image.clone());
         }
 
         None
@@ -273,10 +271,9 @@ pub fn resolve_ui_asset_root() -> PathBuf {
     if let Some(bundled) = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|d| d.join("ui")))
+        && bundled.join("data/effect-presentation.json").exists()
     {
-        if bundled.join("data/effect-presentation.json").exists() {
-            return bundled;
-        }
+        return bundled;
     }
 
     let candidates = [
@@ -376,11 +373,6 @@ impl Assets {
         px
     }
 
-    /// Loads an arbitrary image file from an absolute path (for custom layout thumbnails/backgrounds).
-    pub fn image_abs(&self, abs_path: &str) -> Option<Pixels> {
-        self.image_abs_sized(abs_path, 1200.0)
-    }
-
     /// Loads an arbitrary image file from an absolute path downscaled to `max_pt` (at 1.5x).
     pub fn image_abs_sized(&self, abs_path: &str, max_pt: f32) -> Option<Pixels> {
         if abs_path.is_empty() {
@@ -421,22 +413,21 @@ impl Assets {
             return None;
         }
 
-        if let Some(abs) = proto.resolve_layout_image(rel) {
-            if let Some(px) = self.image_abs_sized(&abs, max_pt) {
-                return Some(px);
-            }
+        if let Some(abs) = proto.resolve_layout_image(rel)
+            && let Some(px) = self.image_abs_sized(&abs, max_pt)
+        {
+            return Some(px);
         }
 
         if !data_folder.is_empty() {
             let base = Path::new(data_folder);
 
             for candidate in [base.join("data").join("v1").join(rel), base.join(rel)] {
-                if candidate.exists() {
-                    if let Some(s) = candidate.to_str() {
-                        if let Some(px) = self.image_abs_sized(s, max_pt) {
-                            return Some(px);
-                        }
-                    }
+                if candidate.exists()
+                    && let Some(s) = candidate.to_str()
+                    && let Some(px) = self.image_abs_sized(s, max_pt)
+                {
+                    return Some(px);
                 }
             }
         }
@@ -485,10 +476,10 @@ impl Assets {
             return entry.as_ref().map(|img| img.pixels().clone());
         }
 
-        if let Some(failed_at) = self.remote_failed.borrow().get(url).copied() {
-            if failed_at.elapsed() < Self::FAILED_RETRY_TTL {
-                return None;
-            }
+        if let Some(failed_at) = self.remote_failed.borrow().get(url).copied()
+            && failed_at.elapsed() < Self::FAILED_RETRY_TTL
+        {
+            return None;
         }
 
         self.remote_failed.borrow_mut().remove(url);
@@ -584,8 +575,8 @@ impl Assets {
         let size_pt = if name.starts_with("ui-im-") { 36.0 } else { 28.0 };
         let loaded = raw_svg.map(|svg| {
             let white_svg = prepare_tintable_svg(&svg);
-            let img = self.cache.svg(Arc::<[u8]>::from(white_svg.into_bytes()), size_pt, 2.0);
-            img
+
+            self.cache.svg(Arc::<[u8]>::from(white_svg.into_bytes()), size_pt, 2.0)
         });
         let px = loaded.as_ref().map(|img| img.pixels().clone());
         map.insert(name.to_string(), loaded);
@@ -676,10 +667,11 @@ mod tests {
                 if let Some(end) = after.find('"') {
                     let name = &after[..end];
 
-                    if !name.ends_with('-') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-                        if !ui_icons_dir.join(format!("{name}.svg")).exists() {
-                            missing.push(format!("{} (in {:?})", name, p.file_name().unwrap()));
-                        }
+                    if !name.ends_with('-')
+                        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                        && !ui_icons_dir.join(format!("{name}.svg")).exists()
+                    {
+                        missing.push(format!("{} (in {:?})", name, p.file_name().unwrap()));
                     }
 
                     rest = &after[end + 1..];

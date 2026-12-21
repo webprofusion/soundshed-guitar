@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args, tr_upper};
@@ -151,17 +149,17 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             }
         })
         .on_payload_drop_as::<AppState, chain::ChainNodeDrag>(|s, drag, pt, _tx| {
-            if let Some([sx, sy]) = s.chain_drag_start {
-                if chain::is_bypass_flick(pt.window_x - sx, pt.window_y - sy) {
-                    let next_enabled = s
-                        .client
-                        .active_preset
-                        .as_ref()
-                        .and_then(|p| p.graph.find_node(&drag.node_id))
-                        .map(|n| !n.enabled)
-                        .unwrap_or(true);
-                    s.proto.set_node_bypassed(&mut s.client, &drag.node_id, next_enabled);
-                }
+            if let Some([sx, sy]) = s.chain_drag_start
+                && chain::is_bypass_flick(pt.window_x - sx, pt.window_y - sy)
+            {
+                let next_enabled = s
+                    .client
+                    .active_preset
+                    .as_ref()
+                    .and_then(|p| p.graph.find_node(&drag.node_id))
+                    .map(|n| !n.enabled)
+                    .unwrap_or(true);
+                s.proto.set_node_bypassed(&mut s.client, &drag.node_id, next_enabled);
             }
 
             s.chain_drag_start = None;
@@ -488,7 +486,6 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.instant_changes();
     }
 
-    let _ = cx;
     root
 }
 
@@ -1213,10 +1210,10 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             }
                         })
                         .on_edit(|s: &mut AppState| {
-                            if let Some(m) = &mut s.confirm_modal {
-                                if let Some((_, ed)) = &mut m.prompt {
-                                    return ed;
-                                }
+                            if let Some(m) = &mut s.confirm_modal
+                                && let Some((_, ed)) = &mut m.prompt
+                            {
+                                return ed;
                             }
 
                             &mut s.knob_edit_dummy
@@ -1310,7 +1307,8 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
         }
     };
 
-    let actions: &[(&'static str, &str, &str, fn(&mut AppState))] = &[
+    type PaletteAction<'a> = (&'static str, &'a str, &'a str, fn(&mut AppState));
+    let actions: &[PaletteAction<'_>] = &[
         (
             tr("app.tool"),
             tr("app.openChromaticTuner"),

@@ -55,7 +55,7 @@ jobs:
 
       - name: Update Rust
         run: |
-          rustup toolchain install stable --profile minimal
+          rustup toolchain install stable --profile minimal --component clippy
           rustup default stable
 
       - name: Cache Rust dependencies
@@ -77,4 +77,8 @@ jobs:
 
       - name: Check shipping embedded library (no default features)
         working-directory: nano-rune
-        run: cargo check --lib --no-default-features --locked
+        run: cargo clippy --lib --no-default-features --locked -- -D warnings
+
+      - name: Run Clippy on all targets
+        working-directory: nano-rune
+        run: cargo clippy --all-targets --locked -- -D warnings

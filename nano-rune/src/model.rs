@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::i18n::tr;
 use crate::model_ext::ExtendedState;
@@ -406,7 +404,6 @@ pub struct TelemetryState {
     pub input: LevelReading,
     pub output: LevelReading,
     pub nodes: HashMap<String, LevelReading>,
-    pub dsp_load_percent: f64,
     pub sample_rate: f64,
 }
 
@@ -764,7 +761,6 @@ pub struct ClientState {
     pub demo_playing: bool,
     pub demo_repeat: bool,
     pub demo_render_sample_rate: i32,
-    pub metronome_bpm: f64,
     pub metronome_enabled: bool,
     pub response_curve: Option<ResponseCurve>,
     pub response_bands_db: Vec<Vec<f64>>,
@@ -819,7 +815,6 @@ impl Default for ClientState {
             demo_playing: false,
             demo_repeat: false,
             demo_render_sample_rate: 0,
-            metronome_bpm: 120.0,
             metronome_enabled: false,
             response_curve: None,
             response_bands_db: Vec::new(),
@@ -863,23 +858,22 @@ pub fn canonical_effect_type(raw: &str) -> &str {
 
         if let Ok(doc) =
             serde_json::from_str::<serde_json::Value>(include_str!("../../core/protocol/effect-aliases.json"))
+            && let Some(effects) = doc.get("effects").and_then(|v| v.as_object())
         {
-            if let Some(effects) = doc.get("effects").and_then(|v| v.as_object()) {
-                for entry in effects.values() {
-                    let Some(guid) = entry.get("guid").and_then(|v| v.as_str()) else {
-                        continue;
-                    };
+            for entry in effects.values() {
+                let Some(guid) = entry.get("guid").and_then(|v| v.as_str()) else {
+                    continue;
+                };
 
-                    if let Some(arr) = entry.get("aliases").and_then(|v| v.as_array()) {
-                        for a in arr.iter().filter_map(|v| v.as_str()) {
-                            out.insert(a.to_ascii_lowercase(), guid.to_string());
-                        }
+                if let Some(arr) = entry.get("aliases").and_then(|v| v.as_array()) {
+                    for a in arr.iter().filter_map(|v| v.as_str()) {
+                        out.insert(a.to_ascii_lowercase(), guid.to_string());
                     }
+                }
 
-                    if let Some(ret) = entry.get("retiredTypes").and_then(|v| v.as_object()) {
-                        for v in ret.values().filter_map(|v| v.as_str()) {
-                            out.insert(v.to_ascii_lowercase(), guid.to_string());
-                        }
+                if let Some(ret) = entry.get("retiredTypes").and_then(|v| v.as_object()) {
+                    for v in ret.values().filter_map(|v| v.as_str()) {
+                        out.insert(v.to_ascii_lowercase(), guid.to_string());
                     }
                 }
             }
@@ -956,10 +950,10 @@ impl ClientState {
             None
         }
 
-        if let Some(list) = self.resources.get(res_type) {
-            if let Some(found) = search_list(list, id) {
-                return Some(found);
-            }
+        if let Some(list) = self.resources.get(res_type)
+            && let Some(found) = search_list(list, id)
+        {
+            return Some(found);
         }
 
         for list in self.resources.values() {
@@ -972,10 +966,10 @@ impl ClientState {
     }
 
     pub fn preset_title(&self) -> String {
-        if let Some(p) = &self.active_preset {
-            if !p.name.is_empty() {
-                return p.name.clone();
-            }
+        if let Some(p) = &self.active_preset
+            && !p.name.is_empty()
+        {
+            return p.name.clone();
         }
 
         if let Some(s) = self.find_preset_summary(&self.active_preset_id) {
@@ -1010,23 +1004,21 @@ impl ClientState {
 
             for i in 0..count {
                 if let Some(res) = node.resource_at(i) {
-                    if !res.resource_id.is_empty() {
-                        if let Some(lib) = self.find_library_resource(&res.resource_type, &res.resource_id) {
-                            if !lib.name.is_empty() {
-                                names.push(lib.name.clone());
-                                continue;
-                            }
-                        }
+                    if !res.resource_id.is_empty()
+                        && let Some(lib) = self.find_library_resource(&res.resource_type, &res.resource_id)
+                        && !lib.name.is_empty()
+                    {
+                        names.push(lib.name.clone());
+                        continue;
                     }
 
-                    if !res.file_path.is_empty() {
-                        if let Some(stem) = std::path::Path::new(&res.file_path)
+                    if !res.file_path.is_empty()
+                        && let Some(stem) = std::path::Path::new(&res.file_path)
                             .file_stem()
                             .and_then(|s| s.to_str())
-                        {
-                            names.push(stem.to_string());
-                            continue;
-                        }
+                    {
+                        names.push(stem.to_string());
+                        continue;
                     }
                 }
             }
@@ -1050,10 +1042,10 @@ impl ClientState {
             return tr("common.mix").to_string();
         }
 
-        if let Some(info) = type_info {
-            if !info.name.is_empty() {
-                return info.name.clone();
-            }
+        if let Some(info) = type_info
+            && !info.name.is_empty()
+        {
+            return info.name.clone();
         }
 
         node.id.clone()
@@ -1065,24 +1057,23 @@ impl ClientState {
         }
 
         // When a user manually renamed a resource-backed node, show the loaded resource name as subtitle
-        if !node.title.trim().is_empty() {
-            if let Some(res) = node.resource_at(0) {
-                if !res.resource_id.is_empty() {
-                    if let Some(lib) = self.find_library_resource(&res.resource_type, &res.resource_id) {
-                        if !lib.name.is_empty() && !lib.name.eq_ignore_ascii_case(node.title.trim()) {
-                            return lib.name.clone();
-                        }
-                    }
-                } else if !res.file_path.is_empty() {
-                    if let Some(stem) = std::path::Path::new(&res.file_path)
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                    {
-                        if !stem.eq_ignore_ascii_case(node.title.trim()) {
-                            return stem.to_string();
-                        }
-                    }
+        if !node.title.trim().is_empty()
+            && let Some(res) = node.resource_at(0)
+        {
+            if !res.resource_id.is_empty() {
+                if let Some(lib) = self.find_library_resource(&res.resource_type, &res.resource_id)
+                    && !lib.name.is_empty()
+                    && !lib.name.eq_ignore_ascii_case(node.title.trim())
+                {
+                    return lib.name.clone();
                 }
+            } else if !res.file_path.is_empty()
+                && let Some(stem) = std::path::Path::new(&res.file_path)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                && !stem.eq_ignore_ascii_case(node.title.trim())
+            {
+                return stem.to_string();
             }
         }
 
@@ -1098,15 +1089,15 @@ impl ClientState {
     }
 
     pub fn node_arch_badge(&self, node: &GraphNode) -> String {
-        if let Some(res) = node.resource_at(0) {
-            if let Some(lib) = self.find_library_resource(&res.resource_type, &res.resource_id) {
-                if !lib.architecture_version.is_empty() {
-                    return lib.architecture_version.clone();
-                }
+        if let Some(res) = node.resource_at(0)
+            && let Some(lib) = self.find_library_resource(&res.resource_type, &res.resource_id)
+        {
+            if !lib.architecture_version.is_empty() {
+                return lib.architecture_version.clone();
+            }
 
-                if !lib.architecture.is_empty() {
-                    return lib.architecture.clone();
-                }
+            if !lib.architecture.is_empty() {
+                return lib.architecture.clone();
             }
         }
 

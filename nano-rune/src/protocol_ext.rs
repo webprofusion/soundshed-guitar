@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::i18n::{tr, tr_args, tr_text};
 use crate::model::*;
@@ -69,7 +67,9 @@ fn parse_waveform_f32(v: &Value) -> Vec<f32> {
     if let Some(s) = v.as_str() {
         let bytes = decode_base64_bytes(s);
         bytes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
             .collect()
     } else if let Some(arr) = v.as_array() {
@@ -225,34 +225,34 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
                         });
                         paths.push(p.to_string());
                     }
-                } else if let Some(p) = x.get("path").and_then(|v| v.as_str()) {
-                    if !p.is_empty() {
-                        let id = x
-                            .get("id")
-                            .and_then(|v| v.as_str())
-                            .filter(|s| !s.is_empty())
-                            .map(String::from)
-                            .unwrap_or_else(|| format!("root-{idx}"));
-                        let lbl = x
-                            .get("label")
-                            .and_then(|v| v.as_str())
-                            .filter(|s| !s.is_empty())
-                            .map(String::from)
-                            .unwrap_or_else(|| {
-                                std::path::Path::new(p)
-                                    .file_name()
-                                    .and_then(|n| n.to_str())
-                                    .unwrap_or(p)
-                                    .to_string()
-                            });
-                        parsed_roots.push(FolderRoot {
-                            id,
-                            label: lbl,
-                            path: p.to_string(),
-                            exists: std::path::Path::new(p).exists(),
+                } else if let Some(p) = x.get("path").and_then(|v| v.as_str())
+                    && !p.is_empty()
+                {
+                    let id = x
+                        .get("id")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty())
+                        .map(String::from)
+                        .unwrap_or_else(|| format!("root-{idx}"));
+                    let lbl = x
+                        .get("label")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty())
+                        .map(String::from)
+                        .unwrap_or_else(|| {
+                            std::path::Path::new(p)
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or(p)
+                                .to_string()
                         });
-                        paths.push(p.to_string());
-                    }
+                    parsed_roots.push(FolderRoot {
+                        id,
+                        label: lbl,
+                        path: p.to_string(),
+                        exists: std::path::Path::new(p).exists(),
+                    });
+                    paths.push(p.to_string());
                 }
             }
 
@@ -263,10 +263,9 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
         if let Some(sel) = settings
             .get(app_config::DEMO_AUDIO_SELECTED_ID)
             .and_then(|v| v.as_str())
+            && !sel.trim().is_empty()
         {
-            if !sel.trim().is_empty() {
-                state.active_demo_clip_id = sel.to_string();
-            }
+            state.active_demo_clip_id = sel.to_string();
         }
 
         if let Some(sr) = settings
@@ -565,26 +564,26 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         }
         // ── Telemetry: Spectrum (`sldS`), Loudness (`sldL`), Analyzer (`sldA`), Spatial, DSP Perf ──
         "sldRoster" => {
-            if let Some(sr) = m.get("spectrogramRange").and_then(|v| v.as_array()) {
-                if sr.len() >= 4 {
-                    state.ext.analyzer.spectrogram_range = [
-                        sr[0].as_f64().unwrap_or(-90.0),
-                        sr[1].as_f64().unwrap_or(0.0),
-                        sr[2].as_f64().unwrap_or(20.0),
-                        sr[3].as_f64().unwrap_or(20000.0),
-                    ];
-                }
+            if let Some(sr) = m.get("spectrogramRange").and_then(|v| v.as_array())
+                && sr.len() >= 4
+            {
+                state.ext.analyzer.spectrogram_range = [
+                    sr[0].as_f64().unwrap_or(-90.0),
+                    sr[1].as_f64().unwrap_or(0.0),
+                    sr[2].as_f64().unwrap_or(20.0),
+                    sr[3].as_f64().unwrap_or(20000.0),
+                ];
             }
 
-            if let Some(br) = m.get("barkRange").and_then(|v| v.as_array()) {
-                if br.len() >= 4 {
-                    state.ext.analyzer.bark_range = [
-                        br[0].as_f64().unwrap_or(-90.0),
-                        br[1].as_f64().unwrap_or(0.0),
-                        br[2].as_f64().unwrap_or(20.0),
-                        br[3].as_f64().unwrap_or(20000.0),
-                    ];
-                }
+            if let Some(br) = m.get("barkRange").and_then(|v| v.as_array())
+                && br.len() >= 4
+            {
+                state.ext.analyzer.bark_range = [
+                    br[0].as_f64().unwrap_or(-90.0),
+                    br[1].as_f64().unwrap_or(0.0),
+                    br[2].as_f64().unwrap_or(20.0),
+                    br[3].as_f64().unwrap_or(20000.0),
+                ];
             }
 
             false
@@ -598,18 +597,19 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     state.output_spectrum_bins = ob.iter().filter_map(|x| x.as_f64()).collect();
                 }
 
-                if let Some(r) = m.get("r").and_then(|v| v.as_array()) {
-                    if r.len() >= 2 && !state.spectrum_bins.is_empty() {
-                        let min_hz = r[0].as_f64().unwrap_or(20.0).max(1.0);
-                        let max_hz = r[1].as_f64().unwrap_or(20000.0).max(min_hz + 1.0);
-                        let n = state.spectrum_bins.len();
-                        state.spectrum_freqs = (0..n)
-                            .map(|i| {
-                                let t = i as f64 / (n.saturating_sub(1).max(1)) as f64;
-                                min_hz * (max_hz / min_hz).powf(t)
-                            })
-                            .collect();
-                    }
+                if let Some(r) = m.get("r").and_then(|v| v.as_array())
+                    && r.len() >= 2
+                    && !state.spectrum_bins.is_empty()
+                {
+                    let min_hz = r[0].as_f64().unwrap_or(20.0).max(1.0);
+                    let max_hz = r[1].as_f64().unwrap_or(20000.0).max(min_hz + 1.0);
+                    let n = state.spectrum_bins.len();
+                    state.spectrum_freqs = (0..n)
+                        .map(|i| {
+                            let t = i as f64 / (n.saturating_sub(1).max(1)) as f64;
+                            min_hz * (max_hz / min_hz).powf(t)
+                        })
+                        .collect();
                 }
 
                 if let Some(bands) = m.get("b").and_then(|v| v.as_array()) {
@@ -639,23 +639,23 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             false
         }
         "sldL" => {
-            if let Some(arr) = m.get("l").and_then(|v| v.as_array()) {
-                if arr.len() >= 4 {
-                    let lr = LoudnessReading {
-                        momentary: arr[0].as_f64().filter(|x| x.is_finite() && *x > -119.5),
-                        short_term: arr[1].as_f64().filter(|x| x.is_finite() && *x > -119.5),
-                        integrated: arr[2].as_f64().filter(|x| x.is_finite() && *x > -119.5),
-                        integrated_seconds: arr[3].as_f64().unwrap_or(0.0),
-                    };
+            if let Some(arr) = m.get("l").and_then(|v| v.as_array())
+                && arr.len() >= 4
+            {
+                let lr = LoudnessReading {
+                    momentary: arr[0].as_f64().filter(|x| x.is_finite() && *x > -119.5),
+                    short_term: arr[1].as_f64().filter(|x| x.is_finite() && *x > -119.5),
+                    integrated: arr[2].as_f64().filter(|x| x.is_finite() && *x > -119.5),
+                    integrated_seconds: arr[3].as_f64().unwrap_or(0.0),
+                };
 
-                    if m.get("scope").and_then(|v| v.as_str()) == Some("output") {
-                        state.ext.dsp_perf.output_loudness = lr;
-                    } else {
-                        state.ext.dsp_perf.node_loudness = lr;
-                    }
-
-                    return true;
+                if m.get("scope").and_then(|v| v.as_str()) == Some("output") {
+                    state.ext.dsp_perf.output_loudness = lr;
+                } else {
+                    state.ext.dsp_perf.node_loudness = lr;
                 }
+
+                return true;
             }
 
             false
@@ -795,8 +795,6 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                         }
                     }
                 }
-
-                state.telemetry.dsp_load_percent = dp.dsp_load_percent;
             }
 
             if let Some(sr) = m.get("sampleRate").and_then(|v| v.as_f64()) {
@@ -1094,12 +1092,12 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 }
             }
 
-            if t.detected {
-                if let Some(pc) = parse_pitch_class(&t.note_name) {
-                    let midi = (t.octave + 1) * 12 + pc as i32;
-                    let label = format!("{}{}", t.note_name.split('/').next().unwrap_or(&t.note_name), t.octave);
-                    state.ext.scale_guide.last_heard_note = Some((pc, midi, label, std::time::Instant::now()));
-                }
+            if t.detected
+                && let Some(pc) = parse_pitch_class(&t.note_name)
+            {
+                let midi = (t.octave + 1) * 12 + pc as i32;
+                let label = format!("{}{}", t.note_name.split('/').next().unwrap_or(&t.note_name), t.octave);
+                state.ext.scale_guide.last_heard_note = Some((pc, midi, label, std::time::Instant::now()));
             }
 
             if has_chroma {
@@ -1469,10 +1467,10 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         "looperWaveforms" => {
             if let Some(obj) = m.get("layers").and_then(|v| v.as_object()) {
                 for layer in &mut state.ext.looper.layers {
-                    if let Some(w) = obj.get(&layer.id) {
-                        if let Some(p) = w.get("peaksL").and_then(|v| v.as_array()) {
-                            layer.peaks = p.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect();
-                        }
+                    if let Some(w) = obj.get(&layer.id)
+                        && let Some(p) = w.get("peaksL").and_then(|v| v.as_array())
+                    {
+                        layer.peaks = p.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect();
                     }
                 }
             }
@@ -1730,13 +1728,15 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     true
                 }
                 "seek" => {
-                    if let Some(ms) = m.get("ms").and_then(|v| v.as_f64()) {
-                        if ms.is_finite() && ms >= 0.0 && p.duration_sec > 0.0 {
-                            let sec = (ms / 1000.0).clamp(0.0, p.duration_sec);
-                            p.position_sec = sec;
-                            p.pending_tab_seek_sec = Some(sec);
-                            return true;
-                        }
+                    if let Some(ms) = m.get("ms").and_then(|v| v.as_f64())
+                        && ms.is_finite()
+                        && ms >= 0.0
+                        && p.duration_sec > 0.0
+                    {
+                        let sec = (ms / 1000.0).clamp(0.0, p.duration_sec);
+                        p.position_sec = sec;
+                        p.pending_tab_seek_sec = Some(sec);
+                        return true;
                     }
 
                     false
@@ -2342,11 +2342,10 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 if let Some(shapes) = view.get("shapes").and_then(|v| v.as_array()) {
                     let shape_idx = sg.view_position.saturating_sub(1).max(0) as usize;
 
-                    if let Some(sh) = shapes.get(shape_idx).or_else(|| shapes.first()) {
-                        if let Some(frets) = sh.get("frets").and_then(|v| v.as_array()) {
-                            sg.current_chord_frets =
-                                frets.iter().filter_map(|x| x.as_i64().map(|n| n as i32)).collect();
-                        }
+                    if let Some(sh) = shapes.get(shape_idx).or_else(|| shapes.first())
+                        && let Some(frets) = sh.get("frets").and_then(|v| v.as_array())
+                    {
+                        sg.current_chord_frets = frets.iter().filter_map(|x| x.as_i64().map(|n| n as i32)).collect();
                     }
                 }
 
@@ -2530,25 +2529,24 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         }
         // ── Settings, App Info, Audio Device, OAuth, Diagnostics ─────────
         "appSettingChanged" => {
-            if let Some(k) = m.get("key").and_then(|v| v.as_str()) {
-                if let Some(val) = m.get("value") {
-                    if val.is_null() {
-                        state.ext.app_settings.remove(k);
-                    } else {
-                        state.ext.app_settings.insert(k.to_string(), val.clone());
-                    }
-
-                    if k == app_config::RESOURCES_FAVORITES {
-                        if let Some(arr) = val.as_array() {
-                            state.ext.resource_favorites =
-                                arr.iter().filter_map(|x| x.as_str().map(String::from)).collect();
-                        }
-                    }
-
-                    let mut single = serde_json::Map::new();
-                    single.insert(k.to_string(), val.clone());
-                    sync_settings_to_ext(&single, state);
+            if let Some(k) = m.get("key").and_then(|v| v.as_str())
+                && let Some(val) = m.get("value")
+            {
+                if val.is_null() {
+                    state.ext.app_settings.remove(k);
+                } else {
+                    state.ext.app_settings.insert(k.to_string(), val.clone());
                 }
+
+                if k == app_config::RESOURCES_FAVORITES
+                    && let Some(arr) = val.as_array()
+                {
+                    state.ext.resource_favorites = arr.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+                }
+
+                let mut single = serde_json::Map::new();
+                single.insert(k.to_string(), val.clone());
+                sync_settings_to_ext(&single, state);
             }
 
             true
@@ -2935,41 +2933,6 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                         .collect()
                 })
                 .unwrap_or_default();
-            state.ext.folder_browser_files = m
-                .get("files")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|fv| {
-                            let name = fv.get("name").and_then(|x| x.as_str())?.to_string();
-                            let path = fv.get("path").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                            let rt = fv
-                                .get("resourceType")
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("nam")
-                                .to_string();
-                            Some(LocalIndexEntry {
-                                display_name: name.clone(),
-                                name,
-                                path,
-                                resource_type: rt,
-                                size_bytes: fv.get("sizeBytes").and_then(|x| x.as_u64()).unwrap_or(0),
-                                already_in_library: fv
-                                    .get("alreadyInLibrary")
-                                    .and_then(|x| x.as_bool())
-                                    .unwrap_or(false),
-                                library_id: fv.get("libraryId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                                architecture_version: fv
-                                    .get("architectureVersion")
-                                    .and_then(|x| x.as_str())
-                                    .unwrap_or("")
-                                    .to_string(),
-                                ..Default::default()
-                            })
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
             true
         }
         "layoutImported" => {
@@ -3128,25 +3091,8 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             state.ext.blend_tool_result = Some(m.clone());
             true
         }
-        "layoutPreferenceResult" => {
-            if let Some(arr) = m.get("rules").and_then(|v| v.as_array()) {
-                state.ext.layout_preference_rules = arr.clone();
-            }
-
-            if let Some(lid) = m.get("resolvedLayoutId").and_then(|v| v.as_str()) {
-                let note = m.get("sourceNote").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let kws = m
-                    .get("suggestedKeywords")
-                    .and_then(|v| v.as_array())
-                    .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
-                    .unwrap_or_default();
-                state.ext.resolved_layout_pref = Some((lid.to_string(), note, kws));
-            }
-
-            true
-        }
+        "layoutPreferenceResult" => false,
         "toneSharingResult" => {
-            state.ext.last_tone_sharing_result = Some(m.clone());
             let action = m.get("action").and_then(|v| v.as_str()).unwrap_or("");
             let ok = m.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
 
@@ -3491,8 +3437,6 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             true
         }
         "tone3000Result" => {
-            state.ext.last_tone3000_result = Some(m.clone());
-
             if let Some(err) = m.get("error").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
                 state.set_toast(err);
             }
@@ -3500,8 +3444,6 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             true
         }
         "jamBackingResult" => {
-            state.ext.last_jam_backing_result = Some(m.clone());
-
             if let Some(err) = m.get("error").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
                 state.set_toast(err);
             }
@@ -3570,7 +3512,6 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             true
         }
         "audioDeviceState" => {
-            state.ext.audio_device_available = m.get("available").and_then(|v| v.as_bool()).unwrap_or(false);
             state.ext.audio_device_error = m.get("error").and_then(|v| v.as_str()).unwrap_or("").to_string();
 
             if let Some(st) = m.get("state").and_then(|v| v.as_object()) {
@@ -3759,43 +3700,43 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             true
         }
         "resourceFolderPicked" => {
-            if m.get("success").and_then(|v| v.as_bool()).unwrap_or(false) {
-                if let Some(path) = m.get("path").and_then(|v| v.as_str()) {
-                    if !path.is_empty() && !state.ext.watch_folders.iter().any(|p| p == path) {
-                        state.ext.watch_folders.push(path.to_string());
-                        let lbl = std::path::Path::new(path)
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or(path)
-                            .to_string();
-                        state.ext.folder_roots.push(FolderRoot {
-                            // Unique even after a folder is removed ("root-<count+1>" repeated one),
-                            // in the web UI's form (folderRoots.ts addFolderRoot).
-                            id: {
-                                let stamp = std::time::SystemTime::now()
-                                    .duration_since(std::time::UNIX_EPOCH)
-                                    .map(|d| d.as_millis())
-                                    .unwrap_or(0);
-                                let mut n = state.ext.folder_roots.len();
+            if m.get("success").and_then(|v| v.as_bool()).unwrap_or(false)
+                && let Some(path) = m.get("path").and_then(|v| v.as_str())
+                && !path.is_empty()
+                && !state.ext.watch_folders.iter().any(|p| p == path)
+            {
+                state.ext.watch_folders.push(path.to_string());
+                let lbl = std::path::Path::new(path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(path)
+                    .to_string();
+                state.ext.folder_roots.push(FolderRoot {
+                    // Unique even after a folder is removed ("root-<count+1>" repeated one),
+                    // in the web UI's form (folderRoots.ts addFolderRoot).
+                    id: {
+                        let stamp = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis())
+                            .unwrap_or(0);
+                        let mut n = state.ext.folder_roots.len();
 
-                                loop {
-                                    let id = format!("folder-{stamp}-{n}");
+                        loop {
+                            let id = format!("folder-{stamp}-{n}");
 
-                                    if !state.ext.folder_roots.iter().any(|r| r.id == id) {
-                                        break id;
-                                    }
+                            if !state.ext.folder_roots.iter().any(|r| r.id == id) {
+                                break id;
+                            }
 
-                                    n += 1;
-                                }
-                            },
-                            label: lbl,
-                            path: path.to_string(),
-                            exists: std::path::Path::new(path).exists(),
-                        });
-                        state.ext.local_index.last_query_sig.clear();
-                        state.set_toast(tr_args("app.addedFolder", &[("path", &path)]));
-                    }
-                }
+                            n += 1;
+                        }
+                    },
+                    label: lbl,
+                    path: path.to_string(),
+                    exists: std::path::Path::new(path).exists(),
+                });
+                state.ext.local_index.last_query_sig.clear();
+                state.set_toast(tr_args("app.addedFolder", &[("path", &path)]));
             }
 
             true
@@ -4118,10 +4059,8 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         "tone3000AudioFilePicked" => {
             let cancelled = m.get("cancelled").and_then(|v| v.as_bool()).unwrap_or(false);
 
-            if !cancelled {
-                if let Some(p) = m.get("path").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
-                    state.ext.t3k_audio_picked_path = Some(p.to_string());
-                }
+            if !cancelled && let Some(p) = m.get("path").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+                state.ext.t3k_audio_picked_path = Some(p.to_string());
             }
 
             true
@@ -4142,10 +4081,10 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
 
             if !item.is_empty() && item != state.ext.previewing_community_item_id {
                 // Loaded after Stop: put back what Stop restored, unless another preview is coming.
-                if let Some((_, restore)) = state.ext.preview_cancelled.take_if(|(id, _)| id == item) {
-                    if state.ext.previewing_community_item_id.is_empty() {
-                        state.ext.preview_restore_now = Some(restore);
-                    }
+                if let Some((_, restore)) = state.ext.preview_cancelled.take_if(|(id, _)| id == item)
+                    && state.ext.previewing_community_item_id.is_empty()
+                {
+                    state.ext.preview_restore_now = Some(restore);
                 }
 
                 return true;
@@ -4197,45 +4136,33 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     .as_ref()
                     .is_some_and(|p| !p.request_id.is_empty() && p.request_id == req_id);
 
-                if matched {
-                    if let Some(p) = state.ext.pending_resource_assign.take() {
-                        state.ext.completed_resource_assign = Some(CompletedResourceAssign {
-                            node_id: p.node_id,
-                            resource_type: p.resource_type,
-                            resource_id: rid.to_string(),
-                            resource_index: p.resource_index,
-                            for_cab_match: p.for_cab_match,
-                            preset_id: p.preset_id,
-                        });
-                    }
+                if matched && let Some(p) = state.ext.pending_resource_assign.take() {
+                    state.ext.completed_resource_assign = Some(CompletedResourceAssign {
+                        node_id: p.node_id,
+                        resource_type: p.resource_type,
+                        resource_id: rid.to_string(),
+                        resource_index: p.resource_index,
+                        for_cab_match: p.for_cab_match,
+                        preset_id: p.preset_id,
+                    });
                 }
 
-                if let Some(pbi) = state.ext.pending_blend_import.as_mut() {
-                    if pbi.expected_req_ids.remove(req_id) {
-                        if !pbi.imported_model_ids.iter().any(|x| x == rid) {
-                            pbi.imported_model_ids.push(rid.to_string());
-                        }
-
-                        if pbi.expected_req_ids.is_empty() {
-                            pbi.ready = true;
-                        }
+                if let Some(pbi) = state.ext.pending_blend_import.as_mut()
+                    && pbi.expected_req_ids.remove(req_id)
+                {
+                    if !pbi.imported_model_ids.iter().any(|x| x == rid) {
+                        pbi.imported_model_ids.push(rid.to_string());
                     }
-                }
-            }
 
-            true
-        }
-        "resourceThumbnails" => {
-            if let Some(obj) = m.get("thumbnails").and_then(|v| v.as_object()) {
-                for (k, v) in obj {
-                    if let Some(data_url) = v.as_str() {
-                        state.ext.resource_thumbnails.insert(k.clone(), data_url.to_string());
+                    if pbi.expected_req_ids.is_empty() {
+                        pbi.ready = true;
                     }
                 }
             }
 
             true
         }
+        "resourceThumbnails" => false,
         "error" => {
             state.loading_preset_id.clear();
             state.ext.practice_load_failed = true;
@@ -4298,10 +4225,10 @@ fn parse_unique_strings(arr: &[Value], max_len: Option<usize>) -> Vec<String> {
             if !trimmed.is_empty() && !out.iter().any(|x: &String| x == trimmed) {
                 out.push(trimmed.to_string());
 
-                if let Some(limit) = max_len {
-                    if out.len() >= limit {
-                        break;
-                    }
+                if let Some(limit) = max_len
+                    && out.len() >= limit
+                {
+                    break;
                 }
             }
         }
@@ -4341,7 +4268,6 @@ fn apply_metronome_obj(metro: &serde_json::Map<String, Value>, state: &mut Clien
 
     if let Some(bpm) = metro.get("bpm").and_then(|v| v.as_f64()) {
         mt.bpm = bpm;
-        state.metronome_bpm = bpm;
     }
 
     if let Some(en) = metro.get("enabled").and_then(|v| v.as_bool()) {
@@ -4952,7 +4878,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     let body_text = m.get("bodyText").and_then(|v| v.as_str()).unwrap_or("");
 
     if let Some(url) = req_id.strip_prefix("img:") {
-        if status >= 200 && status < 300 {
+        if (200..300).contains(&status) {
             let b64 = m.get("bodyBase64").and_then(|v| v.as_str()).unwrap_or("");
             let bytes = decode_base64_bytes(b64);
 
@@ -4975,7 +4901,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
 
         state.ext.community_loading = false;
 
-        if status < 200 || status >= 300 {
+        if !(200..300).contains(&status) {
             state.ext.community_error = if !err.is_empty() {
                 err.to_string()
             } else {
@@ -5122,102 +5048,102 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if req_id == "ts-latest-packs" {
-        if (200..300).contains(&status) {
-            if let Ok(val) = serde_json::from_str::<Value>(body_text) {
-                let data = val.get("data").unwrap_or(&val);
-                let arr = data
-                    .get("packs")
-                    .or_else(|| data.get("items"))
-                    .or_else(|| val.get("packs"))
-                    .and_then(|v| v.as_array())
-                    .or_else(|| data.as_array());
+        if (200..300).contains(&status)
+            && let Ok(val) = serde_json::from_str::<Value>(body_text)
+        {
+            let data = val.get("data").unwrap_or(&val);
+            let arr = data
+                .get("packs")
+                .or_else(|| data.get("items"))
+                .or_else(|| val.get("packs"))
+                .and_then(|v| v.as_array())
+                .or_else(|| data.as_array());
 
-                if let Some(packs) = arr {
-                    state.ext.community_latest_packs = packs
-                        .iter()
-                        .filter_map(|it| {
-                            let id = it.get("id").and_then(|x| x.as_str())?.to_string();
-                            let raw_thumb = it
-                                .get("thumbnailUrl")
+            if let Some(packs) = arr {
+                state.ext.community_latest_packs = packs
+                    .iter()
+                    .filter_map(|it| {
+                        let id = it.get("id").and_then(|x| x.as_str())?.to_string();
+                        let raw_thumb = it
+                            .get("thumbnailUrl")
+                            .and_then(|x| x.as_str())
+                            .map(resolve_tone_sharing_url)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| {
+                                if it
+                                    .get("thumbnailAssetId")
+                                    .and_then(|x| x.as_str())
+                                    .is_some_and(|s| !s.is_empty())
+                                {
+                                    format!("{TONE_SHARING_API}/packs/{id}/thumbnail")
+                                } else {
+                                    String::new()
+                                }
+                            });
+                        let raw_avatar = it
+                            .get("creatorAvatarUrl")
+                            .or_else(|| it.get("avatarUrl"))
+                            .and_then(|x| x.as_str())
+                            .unwrap_or("");
+                        Some(CommunityItem {
+                            id,
+                            kind: "pack".to_string(),
+                            item_type: "pack".to_string(),
+                            title: it
+                                .get("title")
+                                .or_else(|| it.get("name"))
                                 .and_then(|x| x.as_str())
-                                .map(resolve_tone_sharing_url)
-                                .filter(|s| !s.is_empty())
-                                .unwrap_or_else(|| {
-                                    if it
-                                        .get("thumbnailAssetId")
-                                        .and_then(|x| x.as_str())
-                                        .is_some_and(|s| !s.is_empty())
-                                    {
-                                        format!("{TONE_SHARING_API}/packs/{id}/thumbnail")
-                                    } else {
-                                        String::new()
-                                    }
-                                });
-                            let raw_avatar = it
-                                .get("creatorAvatarUrl")
-                                .or_else(|| it.get("avatarUrl"))
+                                .unwrap_or(tr("common.untitled"))
+                                .to_string(),
+                            description: it.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            creator_name: it
+                                .get("creatorDisplayName")
+                                .or_else(|| it.get("creatorName"))
+                                .or_else(|| it.get("author"))
                                 .and_then(|x| x.as_str())
-                                .unwrap_or("");
-                            Some(CommunityItem {
-                                id,
-                                kind: "pack".to_string(),
-                                item_type: "pack".to_string(),
-                                title: it
-                                    .get("title")
-                                    .or_else(|| it.get("name"))
-                                    .and_then(|x| x.as_str())
-                                    .unwrap_or(tr("common.untitled"))
-                                    .to_string(),
-                                description: it.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                                creator_name: it
-                                    .get("creatorDisplayName")
-                                    .or_else(|| it.get("creatorName"))
-                                    .or_else(|| it.get("author"))
-                                    .and_then(|x| x.as_str())
-                                    .unwrap_or(tr("app.community"))
-                                    .to_string(),
-                                creator_handle: it
-                                    .get("creatorProfileHandle")
-                                    .or_else(|| it.get("creatorHandle"))
-                                    .and_then(|x| x.as_str())
-                                    .unwrap_or("")
-                                    .to_string(),
-                                creator_avatar_url: resolve_tone_sharing_url(raw_avatar),
-                                creator_bio: String::new(),
-                                downloads: it
-                                    .get("downloadCount")
-                                    .or_else(|| it.get("downloads"))
-                                    .and_then(|x| x.as_i64())
-                                    .unwrap_or(0),
-                                favorites: it.get("favoriteCount").and_then(|x| x.as_i64()).unwrap_or(0),
-                                rating: it.get("averageRating").and_then(|x| x.as_f64()).unwrap_or(0.0),
-                                rating_count: it.get("ratingCount").and_then(|x| x.as_i64()).unwrap_or(0),
-                                tags: it
-                                    .get("tags")
-                                    .and_then(|x| x.as_array())
-                                    .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
-                                    .unwrap_or_default(),
-                                thumbnail_url: raw_thumb,
-                                archive_url: it.get("archiveUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                                installed: false,
-                                preset_count: it
-                                    .get("itemCount")
-                                    .or_else(|| it.get("presetCount"))
-                                    .and_then(|x| x.as_u64())
-                                    .map(|n| n as usize)
-                                    .or_else(|| it.get("items").and_then(|x| x.as_array()).map(|a| a.len()))
-                                    .unwrap_or(0),
-                                moderation_status: it
-                                    .get("moderationStatus")
-                                    .and_then(|x| x.as_str())
-                                    .unwrap_or("")
-                                    .to_string(),
-                                moderation_note: String::new(),
-                                featured: it.get("featured").and_then(|x| x.as_bool()).unwrap_or(false),
-                            })
+                                .unwrap_or(tr("app.community"))
+                                .to_string(),
+                            creator_handle: it
+                                .get("creatorProfileHandle")
+                                .or_else(|| it.get("creatorHandle"))
+                                .and_then(|x| x.as_str())
+                                .unwrap_or("")
+                                .to_string(),
+                            creator_avatar_url: resolve_tone_sharing_url(raw_avatar),
+                            creator_bio: String::new(),
+                            downloads: it
+                                .get("downloadCount")
+                                .or_else(|| it.get("downloads"))
+                                .and_then(|x| x.as_i64())
+                                .unwrap_or(0),
+                            favorites: it.get("favoriteCount").and_then(|x| x.as_i64()).unwrap_or(0),
+                            rating: it.get("averageRating").and_then(|x| x.as_f64()).unwrap_or(0.0),
+                            rating_count: it.get("ratingCount").and_then(|x| x.as_i64()).unwrap_or(0),
+                            tags: it
+                                .get("tags")
+                                .and_then(|x| x.as_array())
+                                .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
+                                .unwrap_or_default(),
+                            thumbnail_url: raw_thumb,
+                            archive_url: it.get("archiveUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            installed: false,
+                            preset_count: it
+                                .get("itemCount")
+                                .or_else(|| it.get("presetCount"))
+                                .and_then(|x| x.as_u64())
+                                .map(|n| n as usize)
+                                .or_else(|| it.get("items").and_then(|x| x.as_array()).map(|a| a.len()))
+                                .unwrap_or(0),
+                            moderation_status: it
+                                .get("moderationStatus")
+                                .and_then(|x| x.as_str())
+                                .unwrap_or("")
+                                .to_string(),
+                            moderation_note: String::new(),
+                            featured: it.get("featured").and_then(|x| x.as_bool()).unwrap_or(false),
                         })
-                        .collect();
-                }
+                    })
+                    .collect();
             }
         }
 
@@ -5225,31 +5151,31 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if req_id == "ts-my-packs" {
-        if status >= 200 && status < 300 {
-            if let Ok(val) = serde_json::from_str::<Value>(body_text) {
-                let data = val.get("data").unwrap_or(&val);
-                let arr = data
-                    .get("packs")
-                    .or_else(|| data.get("items"))
-                    .or_else(|| val.get("packs"))
-                    .and_then(|v| v.as_array())
-                    .or_else(|| data.as_array());
+        if (200..300).contains(&status)
+            && let Ok(val) = serde_json::from_str::<Value>(body_text)
+        {
+            let data = val.get("data").unwrap_or(&val);
+            let arr = data
+                .get("packs")
+                .or_else(|| data.get("items"))
+                .or_else(|| val.get("packs"))
+                .and_then(|v| v.as_array())
+                .or_else(|| data.as_array());
 
-                if let Some(packs) = arr {
-                    state.ext.community_my_packs = packs
-                        .iter()
-                        .filter_map(|p| {
-                            let id = p.get("id").and_then(|x| x.as_str())?.to_string();
-                            let title = p
-                                .get("title")
-                                .or_else(|| p.get("name"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or(tr("common.untitled"))
-                                .to_string();
-                            Some((id, title))
-                        })
-                        .collect();
-                }
+            if let Some(packs) = arr {
+                state.ext.community_my_packs = packs
+                    .iter()
+                    .filter_map(|p| {
+                        let id = p.get("id").and_then(|x| x.as_str())?.to_string();
+                        let title = p
+                            .get("title")
+                            .or_else(|| p.get("name"))
+                            .and_then(|x| x.as_str())
+                            .unwrap_or(tr("common.untitled"))
+                            .to_string();
+                        Some((id, title))
+                    })
+                    .collect();
             }
         }
 
@@ -5259,7 +5185,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     if req_id == "t3k-discover:trending" {
         state.ext.t3k_discover_loading = false;
 
-        if status < 200 || status >= 300 {
+        if !(200..300).contains(&status) {
             state.ext.t3k_discover_error = if !err.is_empty() {
                 err.to_string()
             } else {
@@ -5290,7 +5216,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if req_id == "t3k-discover:creators" {
-        if status < 200 || status >= 300 {
+        if !(200..300).contains(&status) {
             state.ext.t3k_creators_failed = true;
             return true;
         }
@@ -5355,23 +5281,24 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if let Some(tid) = req_id.strip_prefix("t3k-row:creator:") {
-        if status >= 200 && status < 300 && state.ext.t3k_creator_more_for == tid {
-            if let Ok(val) = serde_json::from_str::<Value>(body_text) {
-                let arr = val
-                    .get("data")
-                    .or_else(|| val.get("tones"))
-                    .or_else(|| val.get("results"))
-                    .and_then(|v| v.as_array())
-                    .or_else(|| val.as_array());
+        if (200..300).contains(&status)
+            && state.ext.t3k_creator_more_for == tid
+            && let Ok(val) = serde_json::from_str::<Value>(body_text)
+        {
+            let arr = val
+                .get("data")
+                .or_else(|| val.get("tones"))
+                .or_else(|| val.get("results"))
+                .and_then(|v| v.as_array())
+                .or_else(|| val.as_array());
 
-                if let Some(items) = arr {
-                    state.ext.t3k_creator_more_tones = items
-                        .iter()
-                        .filter_map(parse_tone3000_tone)
-                        .filter(|t| t.id != tid)
-                        .take(12)
-                        .collect();
-                }
+            if let Some(items) = arr {
+                state.ext.t3k_creator_more_tones = items
+                    .iter()
+                    .filter_map(parse_tone3000_tone)
+                    .filter(|t| t.id != tid)
+                    .take(12)
+                    .collect();
             }
         }
 
@@ -5379,23 +5306,24 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if let Some(tid) = req_id.strip_prefix("t3k-row:similar:") {
-        if status >= 200 && status < 300 && state.ext.t3k_similar_for == tid {
-            if let Ok(val) = serde_json::from_str::<Value>(body_text) {
-                let arr = val
-                    .get("data")
-                    .or_else(|| val.get("tones"))
-                    .or_else(|| val.get("results"))
-                    .and_then(|v| v.as_array())
-                    .or_else(|| val.as_array());
+        if (200..300).contains(&status)
+            && state.ext.t3k_similar_for == tid
+            && let Ok(val) = serde_json::from_str::<Value>(body_text)
+        {
+            let arr = val
+                .get("data")
+                .or_else(|| val.get("tones"))
+                .or_else(|| val.get("results"))
+                .and_then(|v| v.as_array())
+                .or_else(|| val.as_array());
 
-                if let Some(items) = arr {
-                    state.ext.t3k_similar_tones = items
-                        .iter()
-                        .filter_map(parse_tone3000_tone)
-                        .filter(|t| t.id != tid)
-                        .take(12)
-                        .collect();
-                }
+            if let Some(items) = arr {
+                state.ext.t3k_similar_tones = items
+                    .iter()
+                    .filter_map(parse_tone3000_tone)
+                    .filter(|t| t.id != tid)
+                    .take(12)
+                    .collect();
             }
         }
 
@@ -5414,7 +5342,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
 
         state.ext.t3k_audio_loading = false;
 
-        if status < 200 || status >= 300 {
+        if !(200..300).contains(&status) {
             state.ext.t3k_audio_error = if status == 404 {
                 tr("common.thisModelDoesNotHave").to_string()
             } else if status == 429 {
@@ -5481,7 +5409,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
 
         state.ext.t3k_favorites_pending.remove(tid);
 
-        if status >= 200 && status < 300 {
+        if (200..300).contains(&status) {
             if adding {
                 state.ext.t3k_favorites_ids.insert(tid.to_string());
                 state.set_toast(tr("app.addedToTone3000Favourites").to_string());
@@ -5524,38 +5452,38 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
 
         let mut found_models: Vec<Tone3000Model> = Vec::new();
 
-        if status >= 200 && status < 300 {
-            if let Ok(val) = serde_json::from_str::<Value>(body_text) {
-                let arr = val
-                    .get("data")
-                    .or_else(|| val.get("models"))
-                    .and_then(|v| v.as_array())
-                    .or_else(|| val.as_array());
+        if (200..300).contains(&status)
+            && let Ok(val) = serde_json::from_str::<Value>(body_text)
+        {
+            let arr = val
+                .get("data")
+                .or_else(|| val.get("models"))
+                .and_then(|v| v.as_array())
+                .or_else(|| val.as_array());
 
-                if let Some(ma) = arr {
-                    let parsed: Vec<Tone3000Model> = ma.iter().filter_map(parse_tone3000_model).collect();
-                    found_models = parsed.clone();
+            if let Some(ma) = arr {
+                let parsed: Vec<Tone3000Model> = ma.iter().filter_map(parse_tone3000_model).collect();
+                found_models = parsed.clone();
 
-                    if let Some(sel) = &mut state.ext.t3k_selected_tone {
-                        if sel.id == tone_id {
-                            for m in &parsed {
-                                if !sel.models.iter().any(|e| e.id == m.id) {
-                                    sel.models.push(m.clone());
-                                }
-                            }
-
-                            if !sel.models.is_empty() {
-                                state.ext.t3k_models_arrived_for = Some(tone_id_s.clone());
-                            }
+                if let Some(sel) = &mut state.ext.t3k_selected_tone
+                    && sel.id == tone_id
+                {
+                    for m in &parsed {
+                        if !sel.models.iter().any(|e| e.id == m.id) {
+                            sel.models.push(m.clone());
                         }
                     }
 
-                    for list in [&mut state.ext.t3k_tones, &mut state.ext.t3k_discover_tones] {
-                        if let Some(t) = list.iter_mut().find(|t| t.id == tone_id) {
-                            for m in &parsed {
-                                if !t.models.iter().any(|e| e.id == m.id) {
-                                    t.models.push(m.clone());
-                                }
+                    if !sel.models.is_empty() {
+                        state.ext.t3k_models_arrived_for = Some(tone_id_s.clone());
+                    }
+                }
+
+                for list in [&mut state.ext.t3k_tones, &mut state.ext.t3k_discover_tones] {
+                    if let Some(t) = list.iter_mut().find(|t| t.id == tone_id) {
+                        for m in &parsed {
+                            if !t.models.iter().any(|e| e.id == m.id) {
+                                t.models.push(m.clone());
                             }
                         }
                     }
@@ -5609,7 +5537,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
             state.ext.t3k_loading = false;
         }
 
-        if status < 200 || status >= 300 {
+        if !(200..300).contains(&status) {
             if latest {
                 if req_id.starts_with("t3k:favorites:") && status == 401 {
                     if !state.ext.t3k_fav_refresh_attempted {
@@ -5689,16 +5617,15 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                     .t3k_query_cache
                     .insert(req_id.to_string(), (std::time::Instant::now(), tones.clone(), pages));
 
-                if state.ext.t3k_query_cache.len() > 64 {
-                    if let Some(oldest_k) = state
+                if state.ext.t3k_query_cache.len() > 64
+                    && let Some(oldest_k) = state
                         .ext
                         .t3k_query_cache
                         .iter()
                         .min_by_key(|(_, (ts, _, _))| *ts)
                         .map(|(k, _)| k.clone())
-                    {
-                        state.ext.t3k_query_cache.remove(&oldest_k);
-                    }
+                {
+                    state.ext.t3k_query_cache.remove(&oldest_k);
                 }
 
                 if latest {
@@ -5715,7 +5642,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     if req_id.starts_with("backing:") {
         state.ext.backing_loading = false;
 
-        if status < 200 || status >= 300 {
+        if !(200..300).contains(&status) {
             let api_err = serde_json::from_str::<Value>(body_text).ok().and_then(|v| {
                 v.get("error")
                     .and_then(|e| e.get("message"))
@@ -5799,7 +5726,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     if req_id == "ts-auth:me" {
         state.ext.community_auth_busy = false;
 
-        if status >= 200 && status < 300 {
+        if (200..300).contains(&status) {
             if let Ok(val) = serde_json::from_str::<Value>(body_text) {
                 let user_v = val.get("data").and_then(|d| d.get("user")).or_else(|| val.get("user"));
 
@@ -5838,7 +5765,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     if req_id == "ts-auth:start" {
         state.ext.community_auth_busy = false;
 
-        if status >= 200 && status < 300 {
+        if (200..300).contains(&status) {
             state.ext.community_auth_step = "code".to_string();
             state.ext.community_auth_error.clear();
             state.set_toast(tr("app.verificationCodeSentToYour").to_string());
@@ -5867,7 +5794,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     if req_id == "ts-auth:verify" {
         state.ext.community_auth_busy = false;
 
-        if status >= 200 && status < 300 {
+        if (200..300).contains(&status) {
             if let Ok(val) = serde_json::from_str::<Value>(body_text) {
                 let d = val.get("data").unwrap_or(&val);
 
@@ -5917,77 +5844,77 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if let Some(pack_id) = req_id.strip_prefix("ts-pack-detail:") {
-        if let Some(pd) = &mut state.ext.community_pack_detail {
-            if pd.id == pack_id {
-                pd.loading = false;
+        if let Some(pd) = &mut state.ext.community_pack_detail
+            && pd.id == pack_id
+        {
+            pd.loading = false;
 
-                if status >= 200 && status < 300 {
-                    pd.error.clear();
+            if (200..300).contains(&status) {
+                pd.error.clear();
 
-                    if let Ok(val) = serde_json::from_str::<Value>(body_text) {
-                        let d = val.get("data").unwrap_or(&val);
+                if let Ok(val) = serde_json::from_str::<Value>(body_text) {
+                    let d = val.get("data").unwrap_or(&val);
 
-                        if let Some(pack) = d.get("pack").and_then(|v| v.as_object()) {
-                            if let Some(t) = pack.get("title").and_then(|x| x.as_str()) {
-                                pd.title = t.to_string();
-                            }
-
-                            if let Some(desc) = pack.get("description").and_then(|x| x.as_str()) {
-                                pd.description = desc.to_string();
-                            }
-
-                            if let Some(cr) = pack
-                                .get("creatorDisplayName")
-                                .or_else(|| pack.get("creatorName"))
-                                .and_then(|x| x.as_str())
-                            {
-                                pd.creator_name = cr.to_string();
-                            }
+                    if let Some(pack) = d.get("pack").and_then(|v| v.as_object()) {
+                        if let Some(t) = pack.get("title").and_then(|x| x.as_str()) {
+                            pd.title = t.to_string();
                         }
 
-                        if let Some(items) = d.get("items").and_then(|v| v.as_array()) {
-                            pd.items = items
-                                .iter()
-                                .filter_map(|it| {
-                                    let iid = it
-                                        .get("itemId")
-                                        .or_else(|| it.get("id"))
-                                        .and_then(|x| x.as_str())?
-                                        .to_string();
-                                    Some(CommunityPackItem {
-                                        item_id: iid,
-                                        title: it
-                                            .get("title")
-                                            .and_then(|x| x.as_str())
-                                            .unwrap_or(tr("common.preset"))
-                                            .to_string(),
-                                        kind: it.get("type").and_then(|x| x.as_str()).unwrap_or("preset").to_string(),
-                                        sort_order: it.get("sortOrder").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
-                                        description: it
-                                            .get("description")
-                                            .and_then(|x| x.as_str())
-                                            .unwrap_or("")
-                                            .to_string(),
-                                        tags: it
-                                            .get("tags")
-                                            .and_then(|x| x.as_array())
-                                            .map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect())
-                                            .unwrap_or_default(),
-                                    })
+                        if let Some(desc) = pack.get("description").and_then(|x| x.as_str()) {
+                            pd.description = desc.to_string();
+                        }
+
+                        if let Some(cr) = pack
+                            .get("creatorDisplayName")
+                            .or_else(|| pack.get("creatorName"))
+                            .and_then(|x| x.as_str())
+                        {
+                            pd.creator_name = cr.to_string();
+                        }
+                    }
+
+                    if let Some(items) = d.get("items").and_then(|v| v.as_array()) {
+                        pd.items = items
+                            .iter()
+                            .filter_map(|it| {
+                                let iid = it
+                                    .get("itemId")
+                                    .or_else(|| it.get("id"))
+                                    .and_then(|x| x.as_str())?
+                                    .to_string();
+                                Some(CommunityPackItem {
+                                    item_id: iid,
+                                    title: it
+                                        .get("title")
+                                        .and_then(|x| x.as_str())
+                                        .unwrap_or(tr("common.preset"))
+                                        .to_string(),
+                                    kind: it.get("type").and_then(|x| x.as_str()).unwrap_or("preset").to_string(),
+                                    sort_order: it.get("sortOrder").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
+                                    description: it
+                                        .get("description")
+                                        .and_then(|x| x.as_str())
+                                        .unwrap_or("")
+                                        .to_string(),
+                                    tags: it
+                                        .get("tags")
+                                        .and_then(|x| x.as_array())
+                                        .map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect())
+                                        .unwrap_or_default(),
                                 })
-                                .collect();
-                            pd.items.sort_by_key(|x| x.sort_order);
-                        }
-                    } else {
-                        pd.error = tr("app.anErrorOccurred").to_string();
+                            })
+                            .collect();
+                        pd.items.sort_by_key(|x| x.sort_order);
                     }
                 } else {
-                    pd.error = if !err.is_empty() {
-                        err.to_string()
-                    } else {
-                        tr_args("common.http", &[("status", &status)])
-                    };
+                    pd.error = tr("app.anErrorOccurred").to_string();
                 }
+            } else {
+                pd.error = if !err.is_empty() {
+                    err.to_string()
+                } else {
+                    tr_args("common.http", &[("status", &status)])
+                };
             }
         }
 
@@ -5995,7 +5922,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if req_id == "t3k-health" {
-        if status >= 200 && status < 300 {
+        if (200..300).contains(&status) {
             state.ext.t3k_health_status = tr_args("app.proxyHealthyHttp", &[("status", &status)]);
         } else {
             state.ext.t3k_health_status = tr_args(
@@ -6016,7 +5943,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if req_id.starts_with("ts-del-item:") {
-        if status >= 200 && status < 300 {
+        if (200..300).contains(&status) {
             if let Some(id) = req_id.strip_prefix("ts-del-item:") {
                 state.ext.community_items.retain(|i| i.id != id);
             }
@@ -6068,20 +5995,20 @@ impl ProtocolClient {
 
     // ── Signal Chain Extended ────────────────────────────────────────────
     pub fn rename_node(&self, state: &mut ClientState, node_id: &str, title: &str) {
-        if let Some(p) = &mut state.active_preset {
-            if let Some(n) = p.graph.find_node_mut(node_id) {
-                n.title = title.to_string();
-            }
+        if let Some(p) = &mut state.active_preset
+            && let Some(n) = p.graph.find_node_mut(node_id)
+        {
+            n.title = title.to_string();
         }
 
         self.send("renameSignalPathNode", json!({ "nodeId": node_id, "title": title }));
     }
 
     pub fn set_node_channel_mode(&self, state: &mut ClientState, node_id: &str, mode: &str) {
-        if let Some(p) = &mut state.active_preset {
-            if let Some(n) = p.graph.find_node_mut(node_id) {
-                n.channel_mode = mode.to_string();
-            }
+        if let Some(p) = &mut state.active_preset
+            && let Some(n) = p.graph.find_node_mut(node_id)
+        {
+            n.channel_mode = mode.to_string();
         }
 
         self.send(
@@ -6091,10 +6018,10 @@ impl ProtocolClient {
     }
 
     pub fn set_node_config(&self, state: &mut ClientState, node_id: &str, key: &str, value: &str) {
-        if let Some(p) = &mut state.active_preset {
-            if let Some(n) = p.graph.find_node_mut(node_id) {
-                n.config.insert(key.to_string(), value.to_string());
-            }
+        if let Some(p) = &mut state.active_preset
+            && let Some(n) = p.graph.find_node_mut(node_id)
+        {
+            n.config.insert(key.to_string(), value.to_string());
         }
 
         self.send(
@@ -6268,6 +6195,7 @@ impl ProtocolClient {
         self.patch_ui_settings(json!({ "fxRecents": state.ext.fx_recents }));
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn query_local_index(
         &self,
         state: &mut ClientState,
@@ -6627,6 +6555,7 @@ impl ProtocolClient {
         self.send("newPreset", json!({ "configuration": configuration }));
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn save_preset_detailed(
         &self,
         preset_id: &str,
@@ -6655,10 +6584,10 @@ impl ProtocolClient {
             payload["sourcePresetId"] = json!(preset_id);
         }
 
-        if let Some(pk) = designed_peak_dbfs {
-            if pk.is_finite() {
-                payload["designedPeakInputDbfs"] = json!((pk * 10.0).round() / 10.0);
-            }
+        if let Some(pk) = designed_peak_dbfs
+            && pk.is_finite()
+        {
+            payload["designedPeakInputDbfs"] = json!((pk * 10.0).round() / 10.0);
         }
 
         if let Some(cleaned) = cleaned_preset {
@@ -7228,7 +7157,7 @@ impl ProtocolClient {
         let body_text = m.get("bodyText").and_then(|v| v.as_str()).unwrap_or("");
 
         // Persist sessionId returned inside JSON body of /auth/verify
-        if req_id == "ts-auth:verify" && status >= 200 && status < 300 {
+        if req_id == "ts-auth:verify" && (200..300).contains(&status) {
             if let Ok(val) = serde_json::from_str::<Value>(body_text) {
                 let sid = val
                     .get("data")
@@ -7253,7 +7182,7 @@ impl ProtocolClient {
                 return;
             }
 
-            if status < 200 || status >= 300 {
+            if !(200..300).contains(&status) {
                 state.ext.t3k_audio_loading = false;
                 state.ext.t3k_audio_pending_wav.clear();
                 state.ext.t3k_audio_status.clear();
@@ -7312,7 +7241,7 @@ impl ProtocolClient {
                 return;
             }
 
-            if status < 200 || status >= 300 {
+            if !(200..300).contains(&status) {
                 state.ext.t3k_audio_loading = false;
                 state.ext.t3k_audio_status.clear();
                 state.ext.t3k_audio_error = tr_args("tone3000.audioUploadFailedPleaseTry", &[("status", &status)]);
@@ -7339,7 +7268,7 @@ impl ProtocolClient {
                 return;
             }
 
-            if status < 200 || status >= 300 {
+            if !(200..300).contains(&status) {
                 state.ext.t3k_audio_loading = false;
                 state.ext.t3k_audio_status.clear();
                 state.ext.t3k_audio_error = tr_args("common.similarModelSearchFailed", &[("status", &status)]);
@@ -7393,7 +7322,7 @@ impl ProtocolClient {
             return;
         }
 
-        if status < 200 || status >= 300 {
+        if !(200..300).contains(&status) {
             let api_err = serde_json::from_str::<Value>(body_text)
                 .ok()
                 .and_then(|v| {
@@ -7882,10 +7811,10 @@ impl ProtocolClient {
     pub fn patch_effect_layout(&self, effect_type: &str, layout_id: &str, blend_id: Option<&str>, layout_patch: Value) {
         let mut p = json!({ "effectType": effect_type, "layoutId": layout_id, "layout": layout_patch });
 
-        if let Some(b) = blend_id {
-            if !b.is_empty() {
-                p["blendId"] = json!(b);
-            }
+        if let Some(b) = blend_id
+            && !b.is_empty()
+        {
+            p["blendId"] = json!(b);
         }
 
         self.send("patchEffectLayout", p);
@@ -7904,6 +7833,7 @@ impl ProtocolClient {
         self.send("jamBackingAction", payload);
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn save_active_as_composite(
         &self,
         save_as_new: bool,
@@ -8306,14 +8236,14 @@ impl ProtocolClient {
         state.ext.t3k_request = cache_key.clone();
 
         // 1-hour client cache per tone3000-and-shared-sync.md
-        if let Some((ts, cached, tp)) = state.ext.t3k_query_cache.get(&cache_key) {
-            if ts.elapsed().as_secs() < 3600 {
-                state.ext.t3k_tones = cached.clone();
-                state.ext.t3k_total_pages = *tp;
-                state.ext.t3k_loading = false;
-                state.ext.t3k_error.clear();
-                return;
-            }
+        if let Some((ts, cached, tp)) = state.ext.t3k_query_cache.get(&cache_key)
+            && ts.elapsed().as_secs() < 3600
+        {
+            state.ext.t3k_tones = cached.clone();
+            state.ext.t3k_total_pages = *tp;
+            state.ext.t3k_loading = false;
+            state.ext.t3k_error.clear();
+            return;
         }
 
         state.ext.t3k_loading = true;
@@ -8634,40 +8564,41 @@ pub fn decode_html_entities(raw: &str) -> String {
     let mut i = 0;
 
     while i < bytes.len() {
-        if bytes[i] == b'&' {
-            if let Some(semi_rel) = raw[i + 1..].find(';') {
-                if semi_rel <= 12 {
-                    let ent = &raw[i + 1..i + 1 + semi_rel];
+        if bytes[i] == b'&'
+            && let Some(semi_rel) = raw[i + 1..].find(';')
+            && semi_rel <= 12
+        {
+            let ent = &raw[i + 1..i + 1 + semi_rel];
 
-                    let decoded = match ent {
-                        "amp" => Some("&".to_string()),
-                        "quot" => Some("\"".to_string()),
-                        "apos" => Some("'".to_string()),
-                        "lt" => Some("<".to_string()),
-                        "gt" => Some(">".to_string()),
-                        "nbsp" => Some(" ".to_string()),
-                        _ if ent.starts_with("#x") || ent.starts_with("#X") => u32::from_str_radix(&ent[2..], 16)
-                            .ok()
-                            .and_then(char::from_u32)
-                            .map(|c| c.to_string()),
-                        _ if ent.starts_with('#') => ent[1..]
-                            .parse::<u32>()
-                            .ok()
-                            .and_then(char::from_u32)
-                            .map(|c| c.to_string()),
-                        _ => None,
-                    };
+            let decoded = match ent {
+                "amp" => Some("&".to_string()),
+                "quot" => Some("\"".to_string()),
+                "apos" => Some("'".to_string()),
+                "lt" => Some("<".to_string()),
+                "gt" => Some(">".to_string()),
+                "nbsp" => Some(" ".to_string()),
+                _ if ent.starts_with("#x") || ent.starts_with("#X") => u32::from_str_radix(&ent[2..], 16)
+                    .ok()
+                    .and_then(char::from_u32)
+                    .map(|c| c.to_string()),
+                _ if ent.starts_with('#') => ent[1..]
+                    .parse::<u32>()
+                    .ok()
+                    .and_then(char::from_u32)
+                    .map(|c| c.to_string()),
+                _ => None,
+            };
 
-                    if let Some(s) = decoded {
-                        out.push_str(&s);
-                        i += 2 + semi_rel;
-                        continue;
-                    }
-                }
+            if let Some(s) = decoded {
+                out.push_str(&s);
+                i += 2 + semi_rel;
+                continue;
             }
         }
 
-        let ch = raw[i..].chars().next().unwrap();
+        let Some(ch) = raw[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -8679,10 +8610,9 @@ fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut C
     if let Some(pc) = settings
         .get(app_config::PERFORMANCE_PADS_PAD_COUNT)
         .and_then(|v| v.as_u64())
+        && matches!(pc, 4 | 6 | 8)
     {
-        if matches!(pc, 4 | 6 | 8) {
-            state.ext.setlists.pad_count = pc as usize;
-        }
+        state.ext.setlists.pad_count = pc as usize;
     }
 
     if let Some(pm) = settings.get(app_config::PERFORMANCE_PADS_MODE).and_then(|v| v.as_str()) {
@@ -8726,10 +8656,9 @@ fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut C
     if let Some(st) = settings
         .get(app_config::PRACTICE_TOOL_TAB_STAVES)
         .and_then(|v| v.as_str())
+        && !st.is_empty()
     {
-        if !st.is_empty() {
-            state.ext.practice.tab_staves = st.to_string();
-        }
+        state.ext.practice.tab_staves = st.to_string();
     }
 
     if let Some(bg) = settings
@@ -8761,10 +8690,9 @@ fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut C
     if let Some(u) = settings
         .get(app_config::TONE3000_OAUTH_USERNAME)
         .and_then(|v| v.as_str())
+        && !u.is_empty()
     {
-        if !u.is_empty() {
-            state.ext.t3k_oauth.username = u.to_string();
-        }
+        state.ext.t3k_oauth.username = u.to_string();
     }
 
     if let Some(arr) = settings

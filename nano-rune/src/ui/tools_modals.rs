@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model_ext::{
@@ -734,7 +732,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .cursor(Cursor::Text)
             .help(tr("app.clickToTypeCustomA4"))
             .on_press(move |s: &mut AppState| {
-                s.tuner_ref_edit = crate::text_field::TextEdit::new(&format!("{cur_rf:.1}"));
+                s.tuner_ref_edit = crate::text_field::TextEdit::new(format!("{cur_rf:.1}"));
                 s.tuner_ref_editing = true;
             })
             .child(
@@ -912,7 +910,7 @@ fn meter_groups(beats: usize, den: i32, grouping: &str) -> Vec<usize> {
         return parsed;
     }
 
-    if den == 8 && beats > 3 && beats % 3 == 0 {
+    if den == 8 && beats > 3 && beats.is_multiple_of(3) {
         return vec![3; beats / 3];
     }
 
@@ -949,27 +947,6 @@ pub fn default_beat_pattern_for(num: i32, den: i32, grouping: &str) -> Vec<Strin
     }
 
     pat
-}
-
-#[cfg(test)]
-mod meter_tests {
-    use super::*;
-
-    #[test]
-    fn default_patterns_follow_the_engine() {
-        let p = |n, d, g| {
-            default_beat_pattern_for(n, d, g)
-                .iter()
-                .map(|l| l.chars().next().unwrap())
-                .collect::<String>()
-        };
-        assert_eq!(p(4, 4, ""), "annn");
-        assert_eq!(p(5, 4, ""), "annnn");
-        assert_eq!(p(6, 8, ""), "annmnn");
-        assert_eq!(p(7, 8, "2+2+3"), "anmnmnn");
-        assert_eq!(p(5, 8, "3+2"), "annmn");
-        assert_eq!(p(7, 8, "3+3"), "annnnnn"); // does not add up: dropped
-    }
 }
 
 pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
@@ -1312,7 +1289,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .help(tr("jam.clickToTypeExactBpm"))
             .on_press(move |s: &mut AppState| {
                 if editable {
-                    s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{:.0}", cur_bpm.round()));
+                    s.metronome_bpm_edit = crate::text_field::TextEdit::new(format!("{:.0}", cur_bpm.round()));
                     s.metronome_bpm_editing = true;
                 }
             })
@@ -3073,20 +3050,6 @@ fn looper_time_text(l: &LooperState) -> String {
     }
 }
 
-/// "bar 2 of 4 · 3 layers", or just the layers for a free loop.
-fn looper_bar_text(l: &LooperState) -> String {
-    let layers = tr_args("looper.layers2", &[("count", &l.layer_count)]);
-
-    if l.loop_bars > 0 && l.bar_index > 0 {
-        return tr_args(
-            "looper.barOf2",
-            &[("barIndex", &l.bar_index), ("bars", &l.loop_bars), ("layers", &layers)],
-        );
-    }
-
-    layers
-}
-
 fn looper_layer_swatch(order: usize) -> Color {
     let hue = ((order * 67) % 360) as f32;
     let s = 0.65_f32;
@@ -4844,20 +4807,18 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
         ));
     }
 
-    if has_midi {
-        if let Some(ex) = existing_slot {
-            card = card.child(item(
-                "mlm/clear",
-                tr("midi.clearMidiMapping"),
-                true,
-                Box::new(move |s| {
-                    let scope = if ex.preset_id.is_empty() { "global" } else { "preset" };
-                    let nid = ex.node_selector.strip_prefix("id:").filter(|x| !x.is_empty());
-                    s.proto.clear_control_midi_learn(&ex.address, scope, nid);
-                    s.client.set_toast(tr("app.clearedMidiMapping").to_string());
-                }),
-            ));
-        }
+    if has_midi && let Some(ex) = existing_slot {
+        card = card.child(item(
+            "mlm/clear",
+            tr("midi.clearMidiMapping"),
+            true,
+            Box::new(move |s| {
+                let scope = if ex.preset_id.is_empty() { "global" } else { "preset" };
+                let nid = ex.node_selector.strip_prefix("id:").filter(|x| !x.is_empty());
+                s.proto.clear_control_midi_learn(&ex.address, scope, nid);
+                s.client.set_toast(tr("app.clearedMidiMapping").to_string());
+            }),
+        ));
     }
 
     let mx = x.clamp(8.0, (s.viewport[0] - 256.0).max(8.0));
@@ -4869,4 +4830,25 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .on_press(|s: &mut AppState| s.midi_learn_menu = None)
         .child(card.absolute(mx, my))
+}
+
+#[cfg(test)]
+mod meter_tests {
+    use super::*;
+
+    #[test]
+    fn default_patterns_follow_the_engine() {
+        let p = |n, d, g| {
+            default_beat_pattern_for(n, d, g)
+                .iter()
+                .map(|l| l.chars().next().unwrap())
+                .collect::<String>()
+        };
+        assert_eq!(p(4, 4, ""), "annn");
+        assert_eq!(p(5, 4, ""), "annnn");
+        assert_eq!(p(6, 8, ""), "annmnn");
+        assert_eq!(p(7, 8, "2+2+3"), "anmnmnn");
+        assert_eq!(p(5, 8, "3+2"), "annmn");
+        assert_eq!(p(7, 8, "3+3"), "annnnnn"); // does not add up: dropped
+    }
 }

@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::assets::{Assets, resolve_ui_asset_root};
 use crate::bridge::{EmbeddedHostLink, EngineBridge, EngineTransport};
@@ -205,18 +203,12 @@ impl DropdownItem {
         self.disabled = disabled;
         self
     }
-    pub fn with_icon(mut self, icon: impl Into<String>) -> Self {
-        self.icon = Some(icon.into());
-        self
-    }
-    pub fn with_subtitle(mut self, subtitle: impl Into<String>) -> Self {
-        self.subtitle = Some(subtitle.into());
-        self
-    }
     pub fn is_pickable(&self) -> bool {
         !self.header && !self.disabled
     }
 }
+
+pub type DropdownPickFn = std::rc::Rc<dyn Fn(&mut AppState, usize)>;
 
 /// The open list of a `widgets::dropdown` (the WebView's `<select>`), drawn above everything,
 /// under its trigger. `on_pick` gets the index into `items`.
@@ -225,7 +217,7 @@ pub struct DropdownMenu {
     pub anchor: [f32; 4],
     pub items: Vec<DropdownItem>,
     pub highlighted: Option<usize>,
-    pub on_pick: std::rc::Rc<dyn Fn(&mut AppState, usize)>,
+    pub on_pick: DropdownPickFn,
 }
 
 impl DropdownMenu {
@@ -450,7 +442,6 @@ pub struct AppState {
     pub t3k_discover_hero_idx: usize,
     pub t3k_creator_filter: Option<(String, String)>,
     pub t3k_desc_expanded: bool,
-    pub t3k_creators_scroll_offset: usize,
     pub t3k_autoselected_tone_id: String,
     pub tones_local_setlist_synced: bool,
     pub pt_last_project_restored: bool,
@@ -516,7 +507,6 @@ pub struct AppState {
     pub rp_sort: String,
     pub rp_arch_filter: String,
     pub rp_index_limit: usize,
-    pub rp_folder_filter: String,
     pub rp_expanded_id: Option<String>,
     pub rp_pack_open: std::collections::HashMap<String, bool>,
     pub rp_editing_meta_id: Option<String>,
@@ -591,7 +581,6 @@ pub struct AppState {
 
     // Performance: throttle telemetry-only repaints
     pub last_telemetry_paint: Instant,
-    pub last_input_mode_rect: Option<[f32; 4]>,
     /// The widths of the wide control bar's left and right groups, as last laid out.
     pub control_bar_sides: [f32; 2],
     /// The window's width less the compact top bar's, as last laid out.
@@ -703,7 +692,6 @@ pub struct AppState {
     pub command_palette_selected: usize,
     /// The query `command_palette_selected` was picked in: typing starts again from the top row.
     pub command_palette_selected_query: String,
-    pub command_palette_run_selected: bool,
     pub layout_prefs_hydrated: bool,
     pub audio_dropdown_open: Option<String>,
     pub looper_layer_rename_id: Option<String>,
@@ -727,8 +715,6 @@ pub struct AppState {
     pub tones_lib_status_filter: String,
     pub tones_lib_browse_dir: String,
     pub tones_lib_saved_filter_name: TextEdit,
-    pub tones_lib_tag_filters: Vec<String>,
-    pub tones_lib_last_selected_idx: Option<usize>,
     pub ts_pack_modal_open: bool,
     pub ts_pack_edit_id: String,
     pub ts_pack_title: TextEdit,
@@ -745,7 +731,6 @@ pub struct AppState {
     pub pt_editing_loop_name: TextEdit,
     pub pt_pitch_fine: f64,
     pub riff_cap_pattern_type: String,
-    pub riff_cap_click_vol_db: f64,
     pub sg_custom_deg_idx: usize,
     pub sg_custom_qual_idx: usize,
     pub tones_t3k_selected_models: HashSet<String>,
@@ -782,7 +767,6 @@ pub struct AppState {
     pub gate_learn_preset_id: String,
     pub last_spectrum_watch_key: String,
     pub multi_rig_save_name: TextEdit,
-    pub blend_new_param_key: String,
     pub layout_designer_undo: Vec<Vec<(String, f32, f32, String)>>,
     pub layout_designer_redo: Vec<Vec<(String, f32, f32, String)>>,
     pub layout_designer_snap_grid: bool,
@@ -796,6 +780,12 @@ pub enum PresetFilter {
     Favorites,
     Factory,
     User,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl AppState {
@@ -872,10 +862,10 @@ impl AppState {
         }
 
         // Apply CLI/env theme override if set (handy for headless theme verification)
-        if let Ok(theme_env) = std::env::var("SOUNDSHED_RUNE_THEME") {
-            if !theme_env.is_empty() {
-                client.theme = theme_env;
-            }
+        if let Ok(theme_env) = std::env::var("SOUNDSHED_RUNE_THEME")
+            && !theme_env.is_empty()
+        {
+            client.theme = theme_env;
         }
 
         if let Ok(density_env) = std::env::var("SOUNDSHED_RUNE_DENSITY") {
@@ -1008,7 +998,6 @@ impl AppState {
             t3k_discover_hero_idx: 0,
             t3k_creator_filter: None,
             t3k_desc_expanded: false,
-            t3k_creators_scroll_offset: 0,
             t3k_autoselected_tone_id: String::new(),
             tones_local_setlist_synced: false,
             pt_last_project_restored: false,
@@ -1067,7 +1056,6 @@ impl AppState {
             rp_sort: "name".to_string(),
             rp_arch_filter: "any".to_string(),
             rp_index_limit: 120,
-            rp_folder_filter: String::new(),
             rp_expanded_id: None,
             rp_pack_open: std::collections::HashMap::new(),
             rp_editing_meta_id: None,
@@ -1118,7 +1106,6 @@ impl AppState {
             global_eq_plot_width: 0.0,
             eq_drag_state: None,
             last_telemetry_paint: Instant::now(),
-            last_input_mode_rect: None,
             control_bar_sides: [322.0, 300.0],
             compact_strip_inset: 0.0,
             last_response_node_id: String::new(),
@@ -1217,7 +1204,6 @@ impl AppState {
             command_palette_query: TextEdit::new(""),
             command_palette_selected: 0,
             command_palette_selected_query: String::new(),
-            command_palette_run_selected: false,
             layout_prefs_hydrated: false,
             audio_dropdown_open: None,
             looper_layer_rename_id: None,
@@ -1238,8 +1224,6 @@ impl AppState {
             tones_lib_status_filter: "all".to_string(),
             tones_lib_browse_dir: String::new(),
             tones_lib_saved_filter_name: TextEdit::new(""),
-            tones_lib_tag_filters: Vec::new(),
-            tones_lib_last_selected_idx: None,
             ts_pack_modal_open: false,
             ts_pack_edit_id: String::new(),
             ts_pack_title: TextEdit::new(""),
@@ -1256,7 +1240,6 @@ impl AppState {
             pt_editing_loop_name: TextEdit::new(""),
             pt_pitch_fine: 0.0,
             riff_cap_pattern_type: "click".to_string(),
-            riff_cap_click_vol_db: -6.0,
             sg_custom_deg_idx: 0,
             sg_custom_qual_idx: 0,
             tones_t3k_selected_models: HashSet::new(),
@@ -1291,7 +1274,6 @@ impl AppState {
             gate_learn_preset_id: String::new(),
             last_spectrum_watch_key: String::new(),
             multi_rig_save_name: TextEdit::new(tr("app.multiRigMix")),
-            blend_new_param_key: "drive".to_string(),
             layout_designer_undo: Vec::new(),
             layout_designer_redo: Vec::new(),
             layout_designer_snap_grid: true,
@@ -1370,11 +1352,6 @@ impl AppState {
     /// Portrait `stack` compact layout (`compactMode.ts`): compact AND `width <= height`.
     pub fn is_portrait_stack(&self) -> bool {
         !self.is_wide() && self.viewport[0] <= self.viewport[1]
-    }
-
-    /// Short compact height (`compactMode.ts`: `height <= 500`).
-    pub fn is_compact_short(&self) -> bool {
-        !self.is_wide() && self.viewport[1] <= 500.0
     }
 
     /// A phone held upright, or a window as narrow: the WebView's `max-width: 600px` in compact.
@@ -1719,18 +1696,6 @@ impl AppState {
         });
     }
 
-    pub fn ask_alert(&mut self, title: impl Into<String>, message: impl Into<String>) {
-        self.confirm_modal = Some(ConfirmModalState {
-            title: title.into(),
-            message: message.into(),
-            confirm_label: tr("common.ok").to_string(),
-            action: ConfirmAction::Noop,
-            danger: false,
-            alert_only: true,
-            prompt: None,
-        });
-    }
-
     pub fn ask_prompt(
         &mut self,
         title: impl Into<String>,
@@ -1855,10 +1820,8 @@ impl AppState {
 
                 // Engine keeps playing a deleted preset until another is loaded; switch to the
                 // next preset so the user is never left editing a deleted ghost preset.
-                if deleting_active {
-                    if let Some(next) = self.client.preset_list.first().map(|p| p.id.clone()) {
-                        self.proto.load_preset(&next);
-                    }
+                if deleting_active && let Some(next) = self.client.preset_list.first().map(|p| p.id.clone()) {
+                    self.proto.load_preset(&next);
                 }
             }
             ConfirmAction::DeleteScene(id) => {
@@ -2628,10 +2591,10 @@ impl AppState {
     pub fn dismiss_other_input_hint(&mut self) {
         let h = &mut self.client.ext.other_input_hint;
 
-        if let Some(sugg) = h.suggested_mode.take() {
-            if !h.source_mode.is_empty() {
-                h.dismissed_pair = Some(format!("{}->{sugg}", h.source_mode));
-            }
+        if let Some(sugg) = h.suggested_mode.take()
+            && !h.source_mode.is_empty()
+        {
+            h.dismissed_pair = Some(format!("{}->{sugg}", h.source_mode));
         }
 
         h.shown_at = None;
@@ -2935,14 +2898,14 @@ impl AppState {
                 let old_id = r.get("id").and_then(|v| v.as_str()).unwrap_or(file_name);
                 let hash = r.get("hash").and_then(|v| v.as_str()).unwrap_or("");
 
-                if !hash.is_empty() {
-                    if let Some(existing) = self.client.resources.get("nam").and_then(|list| {
+                if !hash.is_empty()
+                    && let Some(existing) = self.client.resources.get("nam").and_then(|list| {
                         list.iter()
                             .find(|x| !x.content_hash.is_empty() && x.content_hash.eq_ignore_ascii_case(hash))
-                    }) {
-                        id_map.insert(old_id.to_string(), existing.id.clone());
-                        continue;
-                    }
+                    })
+                {
+                    id_map.insert(old_id.to_string(), existing.id.clone());
+                    continue;
                 }
 
                 if let Some(data) = resources.get(file_name) {
@@ -3004,20 +2967,20 @@ impl AppState {
 
             if let Some(models) = obj.get_mut("models").and_then(|v| v.as_array_mut()) {
                 for m in models.iter_mut() {
-                    if let Some(old) = m.as_str() {
-                        if let Some(mapped) = id_map.get(old) {
-                            *m = serde_json::json!(mapped);
-                        }
+                    if let Some(old) = m.as_str()
+                        && let Some(mapped) = id_map.get(old)
+                    {
+                        *m = serde_json::json!(mapped);
                     }
                 }
             }
 
             if let Some(maps) = obj.get_mut("modelMappings").and_then(|v| v.as_array_mut()) {
                 for m in maps.iter_mut() {
-                    if let Some(old) = m.get("modelId").and_then(|v| v.as_str()).map(str::to_string) {
-                        if let Some(mapped) = id_map.get(&old) {
-                            m["modelId"] = serde_json::json!(mapped);
-                        }
+                    if let Some(old) = m.get("modelId").and_then(|v| v.as_str()).map(str::to_string)
+                        && let Some(mapped) = id_map.get(&old)
+                    {
+                        m["modelId"] = serde_json::json!(mapped);
                     }
                 }
             }
@@ -3034,16 +2997,17 @@ impl AppState {
     fn sync_active_practice_loop(&mut self) {
         let pr = &mut self.client.ext.practice;
 
-        if pr.looping {
-            if let Some(i) = pr.active_loop_idx {
-                let now = crate::model_ext::PracticeLoopSettings::of(pr);
+        if pr.looping
+            && let Some(i) = pr.active_loop_idx
+        {
+            let now = crate::model_ext::PracticeLoopSettings::of(pr);
 
-                if let Some(l) = pr.saved_loops.get_mut(i) {
-                    if l.settings.is_some() && l.settings != Some(now) {
-                        l.settings = Some(now);
-                        self.practice_loop_save_at = Some(Instant::now());
-                    }
-                }
+            if let Some(l) = pr.saved_loops.get_mut(i)
+                && l.settings.is_some()
+                && l.settings != Some(now)
+            {
+                l.settings = Some(now);
+                self.practice_loop_save_at = Some(Instant::now());
             }
         }
 
@@ -3107,38 +3071,38 @@ impl AppState {
     fn sync_ui_view_state(&mut self) -> bool {
         let mut changed = false;
 
-        if let Some(view) = self.client.pending_ui_view_state.take() {
-            if !self.view_restored {
-                self.view_restored = true;
+        if let Some(view) = self.client.pending_ui_view_state.take()
+            && !self.view_restored
+        {
+            self.view_restored = true;
 
-                if let Some(saved) = SavedRuneView::from_view_state(&view) {
-                    if let Some(page) = saved.page {
-                        if self.page != Page::Settings {
-                            self.page = page;
-                        }
-
-                        self.page_before_settings = page;
+            if let Some(saved) = SavedRuneView::from_view_state(&view) {
+                if let Some(page) = saved.page {
+                    if self.page != Page::Settings {
+                        self.page = page;
                     }
 
-                    if let Some(v) = saved.tones_tab {
-                        self.tones_tab = v;
-                    }
-
-                    if let Some(v) = saved.jam_section {
-                        self.jam_section = v;
-                    }
-
-                    if let Some(v) = saved.jam_practice_tab {
-                        self.jam_practice_tab = v;
-                    }
-
-                    if let Some(v) = saved.settings_tab {
-                        self.settings_tab = v;
-                    }
-
-                    self.last_view_saved = Some(self.current_ui_view());
-                    changed = true;
+                    self.page_before_settings = page;
                 }
+
+                if let Some(v) = saved.tones_tab {
+                    self.tones_tab = v;
+                }
+
+                if let Some(v) = saved.jam_section {
+                    self.jam_section = v;
+                }
+
+                if let Some(v) = saved.jam_practice_tab {
+                    self.jam_practice_tab = v;
+                }
+
+                if let Some(v) = saved.settings_tab {
+                    self.settings_tab = v;
+                }
+
+                self.last_view_saved = Some(self.current_ui_view());
+                changed = true;
             }
         }
 
@@ -3244,18 +3208,17 @@ impl AppState {
             should_repaint = true;
         }
 
-        if let Some(arrived_tid) = self.client.ext.t3k_models_arrived_for.take() {
-            if let Some(sel) = &self.client.ext.t3k_selected_tone {
-                if sel.id == arrived_tid {
-                    for m in &sel.models {
-                        if !m.download_url.is_empty() {
-                            self.tones_t3k_selected_models.insert(m.id.clone());
-                        }
-                    }
-
-                    should_repaint = true;
+        if let Some(arrived_tid) = self.client.ext.t3k_models_arrived_for.take()
+            && let Some(sel) = &self.client.ext.t3k_selected_tone
+            && sel.id == arrived_tid
+        {
+            for m in &sel.models {
+                if !m.download_url.is_empty() {
+                    self.tones_t3k_selected_models.insert(m.id.clone());
                 }
             }
+
+            should_repaint = true;
         }
 
         if self.client.ext.community_pack_saved_close {
@@ -3339,64 +3302,63 @@ impl AppState {
         }
 
         // Complete "Import & create blend" once all queued TONE3000 model imports finish
-        if self.client.ext.pending_blend_import.as_ref().is_some_and(|p| p.ready) {
-            if let Some(pbi) = self.client.ext.pending_blend_import.take() {
-                if !pbi.imported_model_ids.is_empty() {
-                    let mappings: Vec<crate::model_ext::BlendModelMapping> = pbi
-                        .imported_model_ids
-                        .iter()
-                        .enumerate()
-                        .map(|(i, mid)| {
-                            let val = if pbi.imported_model_ids.len() > 1 {
-                                (i as f64 / (pbi.imported_model_ids.len() - 1) as f64) * 10.0
-                            } else {
-                                5.0
-                            };
-                            let mut params = std::collections::BTreeMap::new();
-                            params.insert("gain".to_string(), val);
-                            crate::model_ext::BlendModelMapping {
-                                resource_id: mid.clone(),
-                                name: self
-                                    .client
-                                    .find_library_resource("nam", mid)
-                                    .map(|r| r.name.clone())
-                                    .unwrap_or_else(|| mid.clone()),
-                                parameter_id: "gain".to_string(),
-                                parameter_value: val,
-                                parameters: params,
-                                level_trim_db: 0.0,
-                            }
-                        })
-                        .collect();
-                    let draft = crate::model_ext::BlendDefinition {
-                        id: format!(
-                            "blend-{}",
-                            std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|d| d.as_millis())
-                                .unwrap_or(1)
-                        ),
-                        name: pbi.title.clone(),
-                        category: if pbi.category.is_empty() {
-                            "amp".to_string()
-                        } else {
-                            pbi.category
-                        },
-                        mode: "interpolate".to_string(),
-                        axis: "params".to_string(),
-                        factory: false,
-                        parameters: vec!["gain".to_string()],
-                        models: pbi.imported_model_ids,
-                        tone_group_id: String::new(),
-                        tone_group_title: String::new(),
-                        model_mappings: mappings,
+        if self.client.ext.pending_blend_import.as_ref().is_some_and(|p| p.ready)
+            && let Some(pbi) = self.client.ext.pending_blend_import.take()
+            && !pbi.imported_model_ids.is_empty()
+        {
+            let mappings: Vec<crate::model_ext::BlendModelMapping> = pbi
+                .imported_model_ids
+                .iter()
+                .enumerate()
+                .map(|(i, mid)| {
+                    let val = if pbi.imported_model_ids.len() > 1 {
+                        (i as f64 / (pbi.imported_model_ids.len() - 1) as f64) * 10.0
+                    } else {
+                        5.0
                     };
-                    crate::ui::designers::open_blend_editor(self, draft);
-                    self.client
-                        .set_toast(tr_args("app.blendReadyToArrangeSave", &[("title", &pbi.title)]));
-                    should_repaint = true;
-                }
-            }
+                    let mut params = std::collections::BTreeMap::new();
+                    params.insert("gain".to_string(), val);
+                    crate::model_ext::BlendModelMapping {
+                        resource_id: mid.clone(),
+                        name: self
+                            .client
+                            .find_library_resource("nam", mid)
+                            .map(|r| r.name.clone())
+                            .unwrap_or_else(|| mid.clone()),
+                        parameter_id: "gain".to_string(),
+                        parameter_value: val,
+                        parameters: params,
+                        level_trim_db: 0.0,
+                    }
+                })
+                .collect();
+            let draft = crate::model_ext::BlendDefinition {
+                id: format!(
+                    "blend-{}",
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis())
+                        .unwrap_or(1)
+                ),
+                name: pbi.title.clone(),
+                category: if pbi.category.is_empty() {
+                    "amp".to_string()
+                } else {
+                    pbi.category
+                },
+                mode: "interpolate".to_string(),
+                axis: "params".to_string(),
+                factory: false,
+                parameters: vec!["gain".to_string()],
+                models: pbi.imported_model_ids,
+                tone_group_id: String::new(),
+                tone_group_title: String::new(),
+                model_mappings: mappings,
+            };
+            crate::ui::designers::open_blend_editor(self, draft);
+            self.client
+                .set_toast(tr_args("app.blendReadyToArrangeSave", &[("title", &pbi.title)]));
+            should_repaint = true;
         }
 
         if !self.layout_prefs_hydrated && !self.client.ext.app_settings.is_empty() {
@@ -3446,35 +3408,36 @@ impl AppState {
                 .get(app_config::JAM_SEARCH_CACHE)
                 .and_then(|v| v.as_object())
             {
-                if let Some(q) = sc.get("query").and_then(|v| v.as_str()) {
-                    if self.jam_backing_search.text.is_empty() && !q.is_empty() {
-                        self.jam_backing_search = TextEdit::new(q);
-                    }
+                if let Some(q) = sc.get("query").and_then(|v| v.as_str())
+                    && self.jam_backing_search.text.is_empty()
+                    && !q.is_empty()
+                {
+                    self.jam_backing_search = TextEdit::new(q);
                 }
 
-                if self.client.ext.backing_tracks.is_empty() {
-                    if let Some(arr) = sc.get("items").and_then(|v| v.as_array()) {
-                        self.client.ext.backing_tracks = arr
-                            .iter()
-                            .filter_map(|it| {
-                                let vid = it.get("videoId").and_then(|v| v.as_str())?.to_string();
-                                Some(crate::model_ext::BackingTrackVideo {
-                                    video_id: vid,
-                                    title: it
-                                        .get("title")
-                                        .and_then(|v| v.as_str())
-                                        .unwrap_or(tr("common.backingTrack"))
-                                        .to_string(),
-                                    channel: it.get("channel").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                                    thumbnail_url: it
-                                        .get("thumbnailUrl")
-                                        .and_then(|v| v.as_str())
-                                        .unwrap_or("")
-                                        .to_string(),
-                                })
+                if self.client.ext.backing_tracks.is_empty()
+                    && let Some(arr) = sc.get("items").and_then(|v| v.as_array())
+                {
+                    self.client.ext.backing_tracks = arr
+                        .iter()
+                        .filter_map(|it| {
+                            let vid = it.get("videoId").and_then(|v| v.as_str())?.to_string();
+                            Some(crate::model_ext::BackingTrackVideo {
+                                video_id: vid,
+                                title: it
+                                    .get("title")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or(tr("common.backingTrack"))
+                                    .to_string(),
+                                channel: it.get("channel").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                thumbnail_url: it
+                                    .get("thumbnailUrl")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
                             })
-                            .collect();
-                    }
+                        })
+                        .collect();
                 }
             }
 
@@ -3486,18 +3449,18 @@ impl AppState {
                 .set_app_setting(&mut self.client, app_config::JAM_SEARCH_CACHE, cache_val);
         }
 
-        if self.layout_designer_saving {
-            if let Some(res) = self.client.ext.layout_save_status.take() {
-                self.layout_designer_saving = false;
+        if self.layout_designer_saving
+            && let Some(res) = self.client.ext.layout_save_status.take()
+        {
+            self.layout_designer_saving = false;
 
-                match res {
-                    Ok(_) => {
-                        self.layout_designer_save_error.clear();
-                        self.layout_designer_open = false;
-                    }
-                    Err(err) => {
-                        self.layout_designer_save_error = err;
-                    }
+            match res {
+                Ok(_) => {
+                    self.layout_designer_save_error.clear();
+                    self.layout_designer_open = false;
+                }
+                Err(err) => {
+                    self.layout_designer_save_error = err;
                 }
             }
         }
@@ -3624,11 +3587,11 @@ impl AppState {
         }
 
         // Host/MIDI-triggered Tuner open/close (`tunerStarted` / `tunerStopped`)
-        if let Some(open) = self.client.ext.pending_tuner_modal.take() {
-            if self.tuner_modal_open != open {
-                self.tuner_modal_open = open;
-                should_repaint = true;
-            }
+        if let Some(open) = self.client.ext.pending_tuner_modal.take()
+            && self.tuner_modal_open != open
+        {
+            self.tuner_modal_open = open;
+            should_repaint = true;
         }
 
         // Imported custom layout (`layoutImported`)
@@ -3638,13 +3601,14 @@ impl AppState {
         }
 
         // Deferred Composite Editor open after `openCompositeForEdit` completes
-        if let Some(target_id) = self.pending_composite_edit_id.clone() {
-            if self.client.ext.composite_edit.active && self.client.ext.composite_edit.composite_id == target_id {
-                self.pending_composite_edit_id = None;
-                self.page = Page::Chain;
-                crate::ui::designers::open_composite_editor_for_active(self, &target_id);
-                should_repaint = true;
-            }
+        if let Some(target_id) = self.pending_composite_edit_id.clone()
+            && self.client.ext.composite_edit.active
+            && self.client.ext.composite_edit.composite_id == target_id
+        {
+            self.pending_composite_edit_id = None;
+            self.page = Page::Chain;
+            crate::ui::designers::open_composite_editor_for_active(self, &target_id);
+            should_repaint = true;
         }
 
         if self.sync_ui_view_state() {
@@ -3686,7 +3650,7 @@ impl AppState {
 
         // OS file drag-and-drop (`runeFilesDropped`)
         if !self.client.pending_dropped_files.is_empty() {
-            let files: Vec<String> = self.client.pending_dropped_files.drain(..).collect();
+            let files: Vec<String> = std::mem::take(&mut self.client.pending_dropped_files);
 
             for fp in files {
                 self.handle_dropped_file(&fp);
@@ -3716,17 +3680,17 @@ impl AppState {
                 self.tones_community_search_changed_at = Some(Instant::now());
             }
 
-            if let Some(ts) = self.tones_community_search_changed_at {
-                if ts.elapsed() >= std::time::Duration::from_millis(300) {
-                    self.tones_community_search_changed_at = None;
-                    let q = self.tones_community_search.text.clone();
+            if let Some(ts) = self.tones_community_search_changed_at
+                && ts.elapsed() >= std::time::Duration::from_millis(300)
+            {
+                self.tones_community_search_changed_at = None;
+                let q = self.tones_community_search.text.clone();
 
-                    if q.trim() != self.tones_community_search_executed.trim() {
-                        self.tones_community_search_executed = q.clone();
-                        self.client.ext.community_page = 1;
-                        self.proto.fetch_community(&mut self.client, "items", &q);
-                        should_repaint = true;
-                    }
+                if q.trim() != self.tones_community_search_executed.trim() {
+                    self.tones_community_search_executed = q.clone();
+                    self.client.ext.community_page = 1;
+                    self.proto.fetch_community(&mut self.client, "items", &q);
+                    should_repaint = true;
                 }
             }
         }
@@ -3740,26 +3704,24 @@ impl AppState {
         }
 
         // Auto-dismiss notification toast after 4 seconds
-        if self.client.toast.is_some() {
-            if let Some(ts) = self.client.toast_at {
-                if ts.elapsed() >= std::time::Duration::from_millis(4000) {
-                    self.client.toast = None;
-                    self.client.toast_at = None;
-                    should_repaint = true;
-                }
-            }
+        if self.client.toast.is_some()
+            && let Some(ts) = self.client.toast_at
+            && ts.elapsed() >= std::time::Duration::from_millis(4000)
+        {
+            self.client.toast = None;
+            self.client.toast_at = None;
+            should_repaint = true;
         }
 
         // Expire stale spectrum curves after 1 second of silence/bypass
-        if !self.client.spectrum_bins.is_empty() {
-            if let Some(ts) = self.client.spectrum_updated_at {
-                if ts.elapsed() >= std::time::Duration::from_millis(1000) {
-                    self.client.spectrum_bins.clear();
-                    self.client.output_spectrum_bins.clear();
-                    self.client.spectrum_updated_at = None;
-                    should_repaint = true;
-                }
-            }
+        if !self.client.spectrum_bins.is_empty()
+            && let Some(ts) = self.client.spectrum_updated_at
+            && ts.elapsed() >= std::time::Duration::from_millis(1000)
+        {
+            self.client.spectrum_bins.clear();
+            self.client.output_spectrum_bins.clear();
+            self.client.spectrum_updated_at = None;
+            should_repaint = true;
         }
 
         // Scale Guide Play lights each note as it sounds and advances a progression's active
@@ -3790,13 +3752,13 @@ impl AppState {
         }
 
         // Auto-dismiss detected other-input signal hint after 8 seconds (unless hovered)
-        if self.client.ext.other_input_hint.suggested_mode.is_some() && !self.client.ext.other_input_hint.hovered {
-            if let Some(shown_at) = self.client.ext.other_input_hint.shown_at {
-                if shown_at.elapsed() >= std::time::Duration::from_millis(8000) {
-                    self.hide_other_input_hint();
-                    should_repaint = true;
-                }
-            }
+        if self.client.ext.other_input_hint.suggested_mode.is_some()
+            && !self.client.ext.other_input_hint.hovered
+            && let Some(shown_at) = self.client.ext.other_input_hint.shown_at
+            && shown_at.elapsed() >= std::time::Duration::from_millis(8000)
+        {
+            self.hide_other_input_hint();
+            should_repaint = true;
         }
 
         // Throttle high-frequency telemetry-only repaints (~24 Hz) and skip them behind heavy modals
@@ -3843,24 +3805,24 @@ impl AppState {
         self.sync_local_index_query_if_needed();
 
         if drain.state_changed || drain.telemetry_changed || drain.levels_changed {
-            if drain.state_changed {
-                if let Some(prev_ids) = &self.pending_select_new_node {
-                    let added_id = self.client.active_preset.as_ref().and_then(|p| {
-                        p.graph
-                            .nodes
-                            .iter()
-                            .find(|n| {
-                                n.id != crate::model::INPUT_NODE_ID
-                                    && n.id != crate::model::OUTPUT_NODE_ID
-                                    && !prev_ids.contains(&n.id)
-                            })
-                            .map(|n| n.id.clone())
-                    });
+            if drain.state_changed
+                && let Some(prev_ids) = &self.pending_select_new_node
+            {
+                let added_id = self.client.active_preset.as_ref().and_then(|p| {
+                    p.graph
+                        .nodes
+                        .iter()
+                        .find(|n| {
+                            n.id != crate::model::INPUT_NODE_ID
+                                && n.id != crate::model::OUTPUT_NODE_ID
+                                && !prev_ids.contains(&n.id)
+                        })
+                        .map(|n| n.id.clone())
+                });
 
-                    if let Some(new_id) = added_id {
-                        self.pending_select_new_node = None;
-                        self.select_node(new_id);
-                    }
+                if let Some(new_id) = added_id {
+                    self.pending_select_new_node = None;
+                    self.select_node(new_id);
                 }
             }
 
@@ -4184,12 +4146,12 @@ impl AppState {
     fn sync_youtube_player(&mut self) {
         // Only Windows has a web view to play it in here: the browser does elsewhere.
         if cfg!(any(target_os = "macos", target_os = "linux")) {
-            if std::mem::take(&mut self.backing_player_open) {
-                if let Some(track) = self.client.ext.active_backing_track.take() {
-                    let id = track.video_id.trim();
-                    self.proto
-                        .open_url(&format!("{}?v={id}", app_config::LINK_YOUTUBE_WATCH));
-                }
+            if std::mem::take(&mut self.backing_player_open)
+                && let Some(track) = self.client.ext.active_backing_track.take()
+            {
+                let id = track.video_id.trim();
+                self.proto
+                    .open_url(&format!("{}?v={id}", app_config::LINK_YOUTUBE_WATCH));
             }
 
             return;
@@ -4478,14 +4440,14 @@ impl AppState {
         // A knob moved after this is a new step, however soon.
         self.client.chain_history.last_param_edit = None;
 
-        if let Some(prev) = self.client.chain_history.undo_stack.pop() {
-            if let Some(p) = &mut self.client.active_preset {
-                let before = p.graph.clone();
-                self.client.chain_history.redo_stack.push(before.clone());
-                p.graph = prev;
-                self.ensure_valid_selection();
-                self.proto.sync_graph_diff_or_full(&self.client, &before);
-            }
+        if let Some(prev) = self.client.chain_history.undo_stack.pop()
+            && let Some(p) = &mut self.client.active_preset
+        {
+            let before = p.graph.clone();
+            self.client.chain_history.redo_stack.push(before.clone());
+            p.graph = prev;
+            self.ensure_valid_selection();
+            self.proto.sync_graph_diff_or_full(&self.client, &before);
         }
     }
 
@@ -4493,14 +4455,14 @@ impl AppState {
         // A knob moved after this is a new step, however soon.
         self.client.chain_history.last_param_edit = None;
 
-        if let Some(next) = self.client.chain_history.redo_stack.pop() {
-            if let Some(p) = &mut self.client.active_preset {
-                let before = p.graph.clone();
-                self.client.chain_history.undo_stack.push(before.clone());
-                p.graph = next;
-                self.ensure_valid_selection();
-                self.proto.sync_graph_diff_or_full(&self.client, &before);
-            }
+        if let Some(next) = self.client.chain_history.redo_stack.pop()
+            && let Some(p) = &mut self.client.active_preset
+        {
+            let before = p.graph.clone();
+            self.client.chain_history.undo_stack.push(before.clone());
+            p.graph = next;
+            self.ensure_valid_selection();
+            self.proto.sync_graph_diff_or_full(&self.client, &before);
         }
     }
 
@@ -4555,10 +4517,10 @@ fn pick_initial_node(client: &ClientState) -> String {
             continue;
         }
 
-        if let Some(info) = client.find_effect_type(&n.node_type) {
-            if info.category.eq_ignore_ascii_case("amp") {
-                return n.id.clone();
-            }
+        if let Some(info) = client.find_effect_type(&n.node_type)
+            && info.category.eq_ignore_ascii_case("amp")
+        {
+            return n.id.clone();
         }
     }
 

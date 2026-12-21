@@ -1,8 +1,6 @@
 //! Custom Effect Layout data model, JSON parser, preference resolver, and uniform scaling
 //! (matching `core/ui/ts/layoutTypes.ts`, `layoutPreferences.ts`, and `layoutScaling.ts`).
 
-#![allow(dead_code)]
-
 use crate::i18n::tr;
 use crate::model::{EffectTypeInfo, GraphNode};
 use serde_json::{Value, json};
@@ -946,12 +944,12 @@ pub fn resolve_layout_for_node<'a>(
 
     for key in &keys {
         // 1. Preset-scoped rule
-        if !active_preset_id.is_empty() {
-            if let Some(rule) = rules.iter().find(|r| {
+        if !active_preset_id.is_empty()
+            && let Some(rule) = rules.iter().find(|r| {
                 r.lookup_key.eq_ignore_ascii_case(key) && r.scope == "preset" && r.preset_id == active_preset_id
-            }) {
-                return find_entry(&rule.layout_id);
-            }
+            })
+        {
+            return find_entry(&rule.layout_id);
         }
 
         // 2. Keyword-scoped rule (longest keyword wins)
@@ -978,10 +976,10 @@ pub fn resolve_layout_for_node<'a>(
         }
 
         // 4. Library default
-        if let Some(def_id) = lib.defaults.get(key) {
-            if let Some(e) = find_entry(def_id) {
-                return Some(e);
-            }
+        if let Some(def_id) = lib.defaults.get(key)
+            && let Some(e) = find_entry(def_id)
+        {
+            return Some(e);
         }
     }
 

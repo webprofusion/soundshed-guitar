@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::i18n::{tr, tr_args, tr_upper};
@@ -2351,8 +2349,8 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     };
 
     let mut folder_rows: Vec<El> = Vec::new();
-    fn push_folders<'a, F, C>(
-        folders: &'a [crate::model_ext::PresetFolder],
+    fn push_folders<F, C>(
+        folders: &[crate::model_ext::PresetFolder],
         depth: usize,
         make: &F,
         count_fn: &C,
@@ -2643,7 +2641,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     });
 
     const PRESET_PAGE_SIZE: usize = 48;
-    let total_preset_pages = (filtered.len() + PRESET_PAGE_SIZE - 1) / PRESET_PAGE_SIZE;
+    let total_preset_pages = filtered.len().div_ceil(PRESET_PAGE_SIZE);
     let cur_preset_page = if total_preset_pages == 0 {
         0
     } else {
@@ -3311,10 +3309,10 @@ pub fn open_publish_modal(s: &mut AppState) {
     if let Some(p) = &s.client.active_preset {
         s.ts_publish_title = crate::text_field::TextEdit::new(&p.name);
         s.ts_publish_desc = crate::text_field::TextEdit::new(&p.description);
-        s.ts_publish_tags = crate::text_field::TextEdit::new(&p.tags.join(", "));
+        s.ts_publish_tags = crate::text_field::TextEdit::new(p.tags.join(", "));
         s.ts_publish_selected_tags = p.tags.clone();
     } else {
-        s.ts_publish_title = crate::text_field::TextEdit::new(&s.client.preset_title());
+        s.ts_publish_title = crate::text_field::TextEdit::new(s.client.preset_title());
         s.ts_publish_desc = crate::text_field::TextEdit::new("");
         s.ts_publish_tags = crate::text_field::TextEdit::new("");
         s.ts_publish_selected_tags.clear();

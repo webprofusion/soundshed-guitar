@@ -697,6 +697,8 @@ fn render_chain_status_box(theme: &Theme, message: &str, is_error: bool) -> El {
         }))
 }
 
+type SceneSelectFn = Box<dyn Fn(&mut AppState, usize, String)>;
+
 struct ModalSpec<'a> {
     key_prefix: &'a str,
     title: String,
@@ -716,7 +718,7 @@ struct ModalSpec<'a> {
     footer_left: El,
     footer_actions: Vec<El>,
     on_close: Box<dyn Fn(&mut AppState)>,
-    on_select_scene: Box<dyn Fn(&mut AppState, usize, String)>,
+    on_select_scene: SceneSelectFn,
 }
 
 fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El {
@@ -1301,13 +1303,11 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         has_cat = true;
     }
 
-    if !has_cat {
-        if let Some(cat) = hydrated.map(|p| p.category.trim()).filter(|c| !c.is_empty()) {
-            badges.push(Badge {
-                label: cat.to_string(),
-                kind: BadgeKind::Category,
-            });
-        }
+    if !has_cat && let Some(cat) = hydrated.map(|p| p.category.trim()).filter(|c| !c.is_empty()) {
+        badges.push(Badge {
+            label: cat.to_string(),
+            kind: BadgeKind::Category,
+        });
     }
 
     let mod_st = item.moderation_status.trim().to_ascii_lowercase();

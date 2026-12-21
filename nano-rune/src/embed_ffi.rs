@@ -3,7 +3,6 @@
 //! JUCE. The window is an HWND on Windows, a `CAMetalLayer` on macOS and an X11 window on Linux.
 
 #![allow(unsafe_code)]
-#![allow(clippy::missing_safety_doc)]
 
 #[cfg(windows)]
 #[path = "embed_ffi_win.rs"]
@@ -164,6 +163,11 @@ unsafe fn attach_layer_host(
 
 /// `window` and `display`: an `HWND` and the module's `HINSTANCE` on Windows, a `CAMetalLayer *` and
 /// null on macOS, an X11 `Window` and its `Display *` on Linux. Null when the UI can't start.
+///
+/// # Safety
+/// `window` (and `display` where required by the platform) must remain valid until `rune_ui_destroy`.
+/// `asset_root_utf8` must be null or a valid NUL-terminated UTF-8 string; `callbacks` must point to a
+/// readable `RuneHostCallbacks` struct for the duration of this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_create(
     window: *mut c_void,
@@ -255,6 +259,9 @@ pub unsafe extern "C" fn rune_ui_create(
     }
 }
 
+/// # Safety
+/// `inst` must be null or a live pointer returned by `rune_ui_create` not yet destroyed, called on
+/// the UI thread with no concurrent calls using `inst`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_destroy(inst: *mut RuneUiInstance) {
     if inst.is_null() {
@@ -272,6 +279,9 @@ pub unsafe extern "C" fn rune_ui_destroy(inst: *mut RuneUiInstance) {
     }));
 }
 
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer; `json_utf8` must be null or a valid
+/// NUL-terminated UTF-8 string. May be called from any thread while `inst` is alive.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_push_message(inst: *mut RuneUiInstance, json_utf8: *const c_char) {
     if inst.is_null() || json_utf8.is_null() {
@@ -293,6 +303,8 @@ pub unsafe extern "C" fn rune_ui_push_message(inst: *mut RuneUiInstance, json_ut
     }));
 }
 
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_resize(inst: *mut RuneUiInstance, logical_w: f32, logical_h: f32, scale: f32) {
     if inst.is_null() {
@@ -308,6 +320,8 @@ pub unsafe extern "C" fn rune_ui_resize(inst: *mut RuneUiInstance, logical_w: f3
     }));
 }
 
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_set_window_origin(inst: *mut RuneUiInstance, px_x: i32, px_y: i32) {
     if inst.is_null() {
@@ -326,6 +340,9 @@ pub unsafe extern "C" fn rune_ui_set_window_origin(inst: *mut RuneUiInstance, px
 /// Every call presents, and so can wait for the display's refresh, even with nothing new to
 /// show. Call it after input, a resize, a pushed message or `wake_host`, again on the next tick
 /// while bit 1 is set, and when `rune_ui_wake_after` says.
+///
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_frame(inst: *mut RuneUiInstance) -> u32 {
     if inst.is_null() {
@@ -343,6 +360,9 @@ pub unsafe extern "C" fn rune_ui_frame(inst: *mut RuneUiInstance) -> u32 {
 }
 
 /// Seconds from the last `rune_ui_frame` until a timer needs another one, or negative for none.
+///
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_wake_after(inst: *const RuneUiInstance) -> f64 {
     if inst.is_null() {
@@ -362,6 +382,8 @@ fn to_view_pt(inner: &RuneUiInner, phys_x: f32, phys_y: f32) -> (f32, f32) {
     (phys_x / s, phys_y / s)
 }
 
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_pointer_move(inst: *mut RuneUiInstance, phys_x: f32, phys_y: f32) {
     if inst.is_null() {
@@ -377,6 +399,9 @@ pub unsafe extern "C" fn rune_ui_pointer_move(inst: *mut RuneUiInstance, phys_x:
 }
 
 /// `button`: 0 = Left, 1 = Right, 2 = Middle, 3 = Back, 4 = Forward.
+///
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_pointer_button(
     inst: *mut RuneUiInstance,
@@ -411,6 +436,8 @@ pub unsafe extern "C" fn rune_ui_pointer_button(
     }));
 }
 
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_pointer_leave(inst: *mut RuneUiInstance) {
     if inst.is_null() {
@@ -423,6 +450,8 @@ pub unsafe extern "C" fn rune_ui_pointer_leave(inst: *mut RuneUiInstance) {
     }));
 }
 
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_pointer_cancel(inst: *mut RuneUiInstance) {
     if inst.is_null() {
@@ -454,6 +483,8 @@ fn decode_mods(bits: u8) -> Mods {
     }
 }
 
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_wheel(
     inst: *mut RuneUiInstance,
@@ -541,6 +572,8 @@ fn map_vk_to_key(vk: u32, mods: Mods, is_key_up: bool) -> Option<Key> {
     }
 }
 
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_key(inst: *mut RuneUiInstance, vk: u32, mods_bits: u8, down: u8, repeat: u8) {
     if inst.is_null() {
@@ -572,6 +605,9 @@ pub unsafe extern "C" fn rune_ui_key(inst: *mut RuneUiInstance, vk: u32, mods_bi
 /// 1 when Rune has a use for a key press, 0 when the host should have it (`crate::takes_key`).
 /// Asked before the press goes to `rune_ui_key` and `rune_ui_char`, with `vk` and `mods_bits` as
 /// they take them and `typed`, the character the key types (0 for none).
+///
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_takes_key(inst: *mut RuneUiInstance, vk: u32, mods_bits: u8, typed: u32) -> u8 {
     if inst.is_null() {
@@ -596,6 +632,8 @@ pub unsafe extern "C" fn rune_ui_takes_key(inst: *mut RuneUiInstance, vk: u32, m
     .unwrap_or(0)
 }
 
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_char(inst: *mut RuneUiInstance, utf16_unit: u32, mods_bits: u8) {
     if inst.is_null() {
@@ -655,6 +693,8 @@ pub unsafe extern "C" fn rune_ui_char(inst: *mut RuneUiInstance, utf16_unit: u32
     }));
 }
 
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_focus(inst: *mut RuneUiInstance, focused: u8) {
     if inst.is_null() {
@@ -669,6 +709,9 @@ pub unsafe extern "C" fn rune_ui_focus(inst: *mut RuneUiInstance, focused: u8) {
 
 /// The pointer to show, as a number:
 /// 0=Default, 1=Pointer, 2=Text, 3=ResizeEw, 4=ResizeNs, 5=Grab/Move, 6=NotAllowed.
+///
+/// # Safety
+/// `inst` must be null or a live `RuneUiInstance` pointer accessed on the UI thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_get_cursor(inst: *mut RuneUiInstance) -> u32 {
     if inst.is_null() {

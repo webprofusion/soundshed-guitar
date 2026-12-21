@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
@@ -23,6 +21,8 @@ const FT_BTN: f32 = 28.0;
 const FT_ICON: f32 = 16.0;
 
 /// `.footer-btn.footer-icon-btn`: 28 px, flat, the footer ink; tinted while on (`--footer-on-*`).
+#[inline]
+#[allow(clippy::too_many_arguments)]
 fn ft_icon_btn<F>(
     key: &str,
     s: &AppState,
@@ -36,8 +36,22 @@ fn ft_icon_btn<F>(
 where
     F: Fn(&mut AppState) + 'static,
 {
+    let face = ft_icon_btn_face(key, s, theme, icon, on, disabled, ink);
+
+    if disabled { face } else { face.on_press(on_click) }
+}
+
+fn ft_icon_btn_face(
+    key: &str,
+    s: &AppState,
+    theme: &Theme,
+    icon: &str,
+    on: bool,
+    disabled: bool,
+    ink: Option<Color>,
+) -> El {
     let fg = ink.unwrap_or(if on { theme.text() } else { theme.text_secondary() });
-    let mut b = row()
+    let b = row()
         .key(key)
         .role("button")
         .size(FT_BTN, FT_BTN)
@@ -60,19 +74,22 @@ where
         .child(icon_el(&s.assets, icon, FT_ICON, fg));
 
     if disabled {
-        b = b.opacity(0.4).disabled(true).focusable(false);
+        b.opacity(0.4).disabled(true).focusable(false)
     } else {
-        b = b.focusable(true).cursor(Cursor::Pointer).on_press(on_click);
+        b.focusable(true).cursor(Cursor::Pointer)
     }
-
-    b
 }
 
 /// `.footer-btn` with a text label (BPM, TAP, Theme).
+#[inline]
 fn ft_text_btn<F>(key: &str, s: &AppState, theme: &Theme, icon: Option<&str>, label: &str, on: bool, on_click: F) -> El
 where
     F: Fn(&mut AppState) + 'static,
 {
+    ft_text_btn_face(key, s, theme, icon, label, on).on_press(on_click)
+}
+
+fn ft_text_btn_face(key: &str, s: &AppState, theme: &Theme, icon: Option<&str>, label: &str, on: bool) -> El {
     let mut b = row()
         .key(key)
         .role("button")
@@ -96,8 +113,7 @@ where
             set_alpha(theme.text(), 0.10)
         })
         .focusable(true)
-        .cursor(Cursor::Pointer)
-        .on_press(on_click);
+        .cursor(Cursor::Pointer);
 
     if let Some(ic) = icon {
         b = b.child(icon_el(&s.assets, ic, FT_ICON, theme.text_secondary()));
@@ -468,7 +484,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
 
                 if open {
                     let cur_bpm = s.client.ext.metronome.bpm.round().clamp(30.0, 300.0);
-                    s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{cur_bpm:.0}"));
+                    s.metronome_bpm_edit = crate::text_field::TextEdit::new(format!("{cur_bpm:.0}"));
                 }
 
                 s.bpm_popover_open = open;
@@ -495,7 +511,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
 
             if open {
                 let cur_bpm = s.client.ext.metronome.bpm.round().clamp(30.0, 300.0);
-                s.metronome_bpm_edit = crate::text_field::TextEdit::new(&format!("{cur_bpm:.0}"));
+                s.metronome_bpm_edit = crate::text_field::TextEdit::new(format!("{cur_bpm:.0}"));
             }
 
             s.bpm_popover_open = open;
@@ -1020,7 +1036,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                         .child(
                             text_input(&s.metronome_bpm_edit, theme.ui_font(11.5, 600.0))
                                 .single_line()
-                                .placeholder(&format!("{:.0}", bpm.round()), theme.modal_text_muted())
+                                .placeholder(format!("{:.0}", bpm.round()), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .w_full()
                                 .on_edit(|s: &mut AppState| &mut s.metronome_bpm_edit)
@@ -1311,15 +1327,13 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 /// sample rate and Render WAV. The clip itself is picked in the footer select.
 pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let rates = ui_shared::RENDER_SAMPLE_RATES;
-    let sr_cur = rates
-        .iter()
-        .position(|r| s.client.demo_render_sample_rate as i32 == r.value);
+    let sr_cur = rates.iter().position(|r| s.client.demo_render_sample_rate == r.value);
     let cur_lbl = tr_text(rates[sr_cur.unwrap_or(0)].label);
     let sr_row = dropdown(
         "demo-menu/sr",
         s,
         theme,
-        &cur_lbl,
+        cur_lbl,
         Some(140.0),
         28.0,
         rates
@@ -1840,10 +1854,10 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 || effective == PresetFilter::Favorites && (factory_on || p.source != "factory")
         })
         .filter(|p| {
-            if let Some(set) = &folder_preset_set {
-                if !set.contains(p.id.as_str()) {
-                    return false;
-                }
+            if let Some(set) = &folder_preset_set
+                && !set.contains(p.id.as_str())
+            {
+                return false;
             }
 
             match effective {
@@ -2364,7 +2378,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             .child(mr_list)
     } else {
         const PC_PAGE_SIZE: usize = 40;
-        let total_pages = (filtered.len() + PC_PAGE_SIZE - 1) / PC_PAGE_SIZE;
+        let total_pages = filtered.len().div_ceil(PC_PAGE_SIZE);
         let page = if total_pages == 0 {
             0
         } else {

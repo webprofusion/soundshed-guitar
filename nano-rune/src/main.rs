@@ -287,7 +287,7 @@ fn main() {
                 m.time_sig_num = 7;
                 m.time_sig_den = 8;
                 m.grouping = "2+2+3".into();
-                m.beat_pattern = soundshed_nano_rune_ui::ui::tools_modals::default_beat_pattern_for(7, 8, "2+2+3");
+                m.beat_pattern = soundshed_nano_rune_ui::ui::default_beat_pattern_for(7, 8, "2+2+3");
             }),
             ("looper", |s| {
                 s.client.theme = "dark".to_string();
@@ -630,7 +630,7 @@ fn main() {
             }),
             ("dialog-save-preset", |s| {
                 dialog_scene(s);
-                ui::control_bar::open_save_modal(s, true);
+                ui::open_save_modal(s, true);
             }),
             ("dialog-unsaved-changes", |s| {
                 dialog_scene(s);
@@ -660,7 +660,7 @@ fn main() {
             }),
             ("dialog-composite-editor", |s| {
                 dialog_scene(s);
-                ui::designers::open_composite_editor_for_active(s, "");
+                ui::open_composite_editor_for_active(s, "");
             }),
             ("dialog-layout-designer", |s| {
                 dialog_scene(s);
@@ -670,7 +670,7 @@ fn main() {
                     .as_ref()
                     .and_then(|p| p.graph.find_node(&s.selected_node_id))
                     .map(|n| n.node_type.clone());
-                ui::designers::open_layout_designer_for(s, &node_type.unwrap_or_default(), "", "", tr("common.layout"));
+                ui::open_layout_designer_for(s, &node_type.unwrap_or_default(), "", "", tr("common.layout"));
             }),
             ("dialog-effect-designer", |s| {
                 dialog_scene(s);
