@@ -6,6 +6,8 @@ export interface EnvironmentState {
   nativeEditor?: boolean;
   /** The host can launch the experimental Rust + Rune UI when Native (Nano) UI is selected. */
   runeNativeEditor?: boolean;
+  /** The host can show its UIs in tabs, all open at once (a debug setting). */
+  compareEditors?: boolean;
   /** The language the engine chose when it started, by its code. */
   language?: string;
   /** The languages to offer in Settings. */

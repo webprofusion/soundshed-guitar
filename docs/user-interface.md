@@ -767,6 +767,24 @@ Two more ways in, for a machine where the WebView cannot run:
   install the Microsoft Edge WebView2 runtime", skips only the runtime (so does Nano-only); both
   can be passed to a silent install, `/TASKS="nativeuionly"`.
 
+### Every UI in tabs (`ui.compareEditors`, a debug setting)
+
+For comparing the UIs. **Settings → User Interface → UI Comparison (Debug) → Show all UIs in tabs**
+is in all three UIs, shown where the host supports it (`IPluginHost::SupportsEditorComparison`,
+broadcast as `environment.compareEditors`): the desktop app, unless it is native UI only. A plugin
+ignores the setting. On, the standalone's editor is `UiCompareEditor` (`juce/source/UiCompareEditor.*`):
+a bar of tabs, **Web**, **Nano Q** and **Rune** (where its library is found), over the real editor for
+each. The tab the App UI choice asks for opens first. The others are built when first opened and then
+kept, so each UI stays on the screen it was left on while another is in front. The window title ends in
+"(UI comparison)", and **Close comparison** on the bar switches the setting off.
+
+All the tabs run on the one engine. Every message the engine sends goes to each open editor
+(`PluginProcessorAdapter::setWebMessageCallback` keeps a callback per editor), so a change made in one
+shows in the others, and each also receives the answers to what another asked for. `UiCompareEditor`
+is the window's editor: it alone drives `OnIdle()`, reports `uiVisibility` and remembers the size, and
+its tabs are told to leave those alone (`SoundshedEditorBase::setHostedInComparison`). The web page's
+own `uiVisibility` is dropped while it is a tab, since it reports itself hidden behind another tab.
+
 ## Settings → Audio & MIDI
 
 The Settings panel's own tab strip (`core/ui/ts/settings/tabs.ts`, markup in

@@ -936,6 +936,18 @@ Ptr Shell::BuildSettingsPage()
                                                                 : "settings.whenNativeNanoUiIs"));
                 endCard();
             }
+
+            // For comparing the UIs: the host puts all of them in tabs (UiCompareEditor).
+            if (mState.environment.compareEditors)
+            {
+                beginCard(Tr("settings.compareUisDebug"));
+                toggle(
+                    Tr("settings.showAllUisInTabs"),
+                    [boolOr] { return boolOr(guitarfx::kCompareEditorsSettingKey, false); },
+                    setBool(guitarfx::kCompareEditorsSettingKey));
+                describe(Tr("settings.showAllUisInTabsHint"));
+                endCard();
+            }
         }
         else
         {

@@ -1508,7 +1508,7 @@ void RuneUiEditor::startRune(void* window, void* display, int pixelWidth, int pi
     // Wire engine -> Rune messages BEFORE rune_ui_create, buffering any that arrive
     // synchronously before runeInst is assigned so startup responses (presetList,
     // presetFolders, state) are never dropped.
-    processorRef.setWebMessageCallback([impl = mImpl.get()](const juce::String& message) {
+    processorRef.setWebMessageCallback(this, [impl = mImpl.get()](const juce::String& message) {
         if (impl->runeInst != nullptr)
         {
             impl->api.pushMessage(impl->runeInst, message.toRawUTF8());
@@ -1572,7 +1572,7 @@ void RuneUiEditor::runeFailedToStart()
 {
     juce::Logger::writeToLog("The Rune UI could not start; Nano Q is used instead");
     runeCannotStart.store(true, std::memory_order_relaxed);
-    processorRef.setWebMessageCallback(nullptr);
+    processorRef.setWebMessageCallback(this, nullptr);
     destroyChildWindow();
     mStartFailed = true;
     // From idleTick: this can run while the window that would swap the editor is being built.
@@ -1583,7 +1583,7 @@ void RuneUiEditor::runeFailedToStart()
 
 void RuneUiEditor::detachFromPeer()
 {
-    processorRef.setWebMessageCallback(nullptr);
+    processorRef.setWebMessageCallback(this, nullptr);
 
     if (mImpl->runeInst != nullptr)
     {

@@ -119,6 +119,7 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     [[nodiscard]] bool SupportsNativeEditor() const override;
     [[nodiscard]] bool NativeEditorOnly() const override;
     [[nodiscard]] bool SupportsRuneNativeEditor() const override;
+    [[nodiscard]] bool SupportsEditorComparison() const override;
     void NotifyStateChanged() override;
     void NotifyDeferredStateRestored() override;
     void NotifyLatencyChanged(int latencySamples) override;
@@ -130,7 +131,10 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     [[nodiscard]] std::shared_ptr<guitarfx::net::HttpTransport> MakeHttpTransport() const override;
 
     // ── WebView bridge ─────────────────────────────────────────────
-    void setWebMessageCallback(std::function<void(const juce::String&)> callback);
+    /// Where the engine's messages for the UI go: one callback per editor that is open, named
+    /// by `owner`. Usually that is one editor; the UI comparison (UiCompareEditor) has up to
+    /// three, and each is sent every message. An empty callback removes the owner's.
+    void setWebMessageCallback(const void* owner, std::function<void(const juce::String&)> callback);
     void handleWebMessage(const juce::String& message);
     void sendMessageToUI(const juce::String& message);
 
@@ -157,6 +161,9 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
         WebView,
         NanoQ,
         Rune,
+        /// Every editor this build has, in tabs (UiCompareEditor): the debug setting
+        /// guitarfx::kCompareEditorsSettingKey.
+        Compare,
     };
 
     /// True when the next editor should be the native UI: built in (SupportsNativeEditor), and
@@ -164,7 +171,14 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     /// (guitarfx::kNativeEditorSettingKey). Message thread.
     [[nodiscard]] bool wantsNativeEditor() const;
     [[nodiscard]] bool wantsRuneNativeEditor() const;
+    /// True when the next editor should be the UI comparison: supported here
+    /// (SupportsEditorComparison) and switched on in Settings. Message thread.
+    [[nodiscard]] bool wantsEditorComparison() const;
+    /// The editor to build next: Compare when wantsEditorComparison(), else chosenSingleEditorKind().
     [[nodiscard]] EditorKind desiredEditorKind() const;
+    /// The one editor the App UI choice asks for, never Compare: what is built without the
+    /// comparison, and the comparison's first tab.
+    [[nodiscard]] EditorKind chosenSingleEditorKind() const;
 
     /// The standalone's command line (--native-ui, --web-ui): the editor to choose before the
     /// first one is built. The first createEditor stores it as the setting, as Settings would,
@@ -210,7 +224,10 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     // ── State ──────────────────────────────────────────────────────
     guitarfx::PluginController mController;
 
-    std::function<void(const juce::String&)> mWebMessageCallback;
+    // Replaced whole when an editor comes or goes, so sending a message copies a pointer.
+    using WebMessageCallback = std::function<void(const juce::String&)>;
+    using WebMessageCallbacks = std::vector<std::pair<const void*, WebMessageCallback>>;
+    std::shared_ptr<const WebMessageCallbacks> mWebMessageCallbacks;
     std::mutex mWebMessageMutex;
 
     AudioDeviceRequestHandler mAudioDeviceRequestHandler;

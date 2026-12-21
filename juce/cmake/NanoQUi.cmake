@@ -169,7 +169,10 @@ set_source_files_properties(
 
 target_sources(SharedCode INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/source/NanoQUiEditor.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/source/NanoQUiEditor.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/source/NanoQUiEditor.cpp"
+    # Every editor in tabs, for comparing the UIs: there is only something to compare with this one.
+    "${CMAKE_CURRENT_SOURCE_DIR}/source/UiCompareEditor.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/source/UiCompareEditor.cpp")
 target_compile_definitions(SharedCode INTERFACE SOUNDSHED_NANOQ_UI=1)
 target_link_libraries(SharedCode INTERFACE SoundshedNanoQUi)
 

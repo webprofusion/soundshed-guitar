@@ -47,6 +47,8 @@ class PluginEditor : public soundshed::editor::SoundshedEditorBase
 
   private:
     void idleTick() override;
+    /// One message from the page, on its way to the engine.
+    void handlePageMessage(const juce::String& message);
     std::optional<juce::WebBrowserComponent::Resource> getResource(const juce::String& url);
     juce::String getResourceRootUrl() const;
 

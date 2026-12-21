@@ -39,6 +39,10 @@ inline constexpr const char* kNativeEditorSettingKey = settings::kUiNativeEditor
 /// (`RuneUiEditor`) instead of the C++ Nano Q (Elements) UI while keeping audio inside JUCE.
 inline constexpr const char* kRuneNativeEditorSettingKey = settings::kUiRuneNativeEditor;
 
+/// Debug setting: the host shows every editor it can build in tabs, all open at once on the one
+/// engine, so the same screen can be compared between them (SupportsEditorComparison).
+inline constexpr const char* kCompareEditorsSettingKey = settings::kUiCompareEditors;
+
 /// Categories for file browse dialogs.
 enum class BrowseFileType
 {
@@ -166,6 +170,13 @@ class IPluginHost
 
     /// True where the experimental Rust + Rune native editor DLL is supported and available.
     [[nodiscard]] virtual bool SupportsRuneNativeEditor() const
+    {
+        return false;
+    }
+
+    /// True where the host can show its editors in tabs, all open at once, when
+    /// kCompareEditorsSettingKey is on: the desktop app, where it can build more than one.
+    [[nodiscard]] virtual bool SupportsEditorComparison() const
     {
         return false;
     }

@@ -157,6 +157,10 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
             e.rune_native_editor = b;
         }
 
+        if let Some(b) = env.get("compareEditors").and_then(|x| x.as_bool()) {
+            e.compare_editors = b;
+        }
+
         if let Some(code) = env.get("language").and_then(|x| x.as_str()) {
             crate::i18n::set_language(code);
         }

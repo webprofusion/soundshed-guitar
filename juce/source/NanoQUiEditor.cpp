@@ -58,7 +58,7 @@ class NanoQUiEditor::Link final : public nanoq::ui::UiLink
     explicit Link(PluginProcessorAdapter& processor) : mProcessor(processor)
     {
         // The processor calls this on the message thread, which is also the UI's.
-        mProcessor.setWebMessageCallback([this](const juce::String& message) {
+        mProcessor.setWebMessageCallback(this, [this](const juce::String& message) {
             std::scoped_lock lock(mMutex);
 
             if (mAttached && mOutbox.size() < kMaxOutbox)
@@ -70,7 +70,7 @@ class NanoQUiEditor::Link final : public nanoq::ui::UiLink
 
     ~Link() override
     {
-        mProcessor.setWebMessageCallback(nullptr);
+        mProcessor.setWebMessageCallback(this, nullptr);
     }
 
     void SetViewAttached(bool attached) override

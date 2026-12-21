@@ -123,6 +123,8 @@ export const AppSetting = {
   uiAdvancedOptionsEnabled: "ui.advancedOptionsEnabled",
   /** Rune only, as are controlsCollapsed and signalPathHeight; the web UI keeps its own in browser storage. */
   uiChainCollapsed: "ui.chainCollapsed",
+  /** Debug: the desktop app shows the WebView, Nano Q and Rune UIs in tabs, all open at once (UiCompareEditor). */
+  uiCompareEditors: "ui.compareEditors",
   uiControlsCollapsed: "ui.controlsCollapsed",
   uiDensity: "ui.density",
   uiDspStatusItems: "ui.dspStatus.items",
@@ -203,6 +205,7 @@ export const AppSettingDefault = {
   toneSharingFeedLayout: "cards",
   tonesLocalSetlistPanel: true,
   uiChainCollapsed: false,
+  uiCompareEditors: false,
   uiControlsCollapsed: false,
   uiDensity: "auto",
   uiLanguage: "en",

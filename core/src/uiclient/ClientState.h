@@ -895,6 +895,8 @@ struct Environment
     bool nativeEditorOnly = false;
     /// Host supports the experimental Rust + Rune native editor DLL.
     bool runeNativeEditor = false;
+    /// The host can show its editors in tabs (guitarfx::kCompareEditorsSettingKey, a debug setting).
+    bool compareEditors = false;
     std::string language = "en";     // what the engine chose when it started
     std::vector<Language> languages; // to offer in Settings
     std::string version;

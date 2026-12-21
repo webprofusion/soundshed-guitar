@@ -204,6 +204,9 @@ inline constexpr const char* kUiAdvancedOptionsEnabled = "ui.advancedOptionsEnab
 /// Rune only, as are controlsCollapsed and signalPathHeight; the web UI keeps its own in browser storage.
 inline constexpr const char* kUiChainCollapsed = "ui.chainCollapsed";
 inline constexpr bool kUiChainCollapsedDefault = false;
+/// Debug: the desktop app shows the WebView, Nano Q and Rune UIs in tabs, all open at once (UiCompareEditor).
+inline constexpr const char* kUiCompareEditors = "ui.compareEditors";
+inline constexpr bool kUiCompareEditorsDefault = false;
 inline constexpr const char* kUiControlsCollapsed = "ui.controlsCollapsed";
 inline constexpr bool kUiControlsCollapsedDefault = false;
 inline constexpr const char* kUiDensity = "ui.density";

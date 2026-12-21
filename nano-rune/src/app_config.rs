@@ -199,6 +199,9 @@ pub const UI_ADVANCED_OPTIONS_ENABLED: &str = "ui.advancedOptionsEnabled";
 /// Rune only, as are controlsCollapsed and signalPathHeight; the web UI keeps its own in browser storage.
 pub const UI_CHAIN_COLLAPSED: &str = "ui.chainCollapsed";
 pub const UI_CHAIN_COLLAPSED_DEFAULT: bool = false;
+/// Debug: the desktop app shows the WebView, Nano Q and Rune UIs in tabs, all open at once (UiCompareEditor).
+pub const UI_COMPARE_EDITORS: &str = "ui.compareEditors";
+pub const UI_COMPARE_EDITORS_DEFAULT: bool = false;
 pub const UI_CONTROLS_COLLAPSED: &str = "ui.controlsCollapsed";
 pub const UI_CONTROLS_COLLAPSED_DEFAULT: bool = false;
 pub const UI_DENSITY: &str = "ui.density";

@@ -19,6 +19,7 @@
 
 #if SOUNDSHED_NANOQ_UI
     #include "NanoQUiEditor.h"
+    #include "UiCompareEditor.h"
 #endif
 
 #if SOUNDSHED_RUNE_UI
@@ -986,6 +987,17 @@ juce::AudioProcessorEditor* PluginProcessorAdapter::createEditor()
         choice.reset();
     }
 
+    if (wantsEditorComparison())
+    {
+        if (wantsNativeEditor())
+        {
+            // The first tab is a native UI; the web tab reads the files again if it is opened.
+            soundshed::editor::releasePrefetchedUiResources();
+        }
+
+        return new UiCompareEditor(*this);
+    }
+
     if (wantsNativeEditor())
     {
         // The web UI's files, read ahead for a page that this window will not load.
@@ -1662,7 +1674,35 @@ bool PluginProcessorAdapter::wantsRuneNativeEditor() const
     return it != settings.end() && it->is_boolean() && it->get<bool>();
 }
 
+bool PluginProcessorAdapter::SupportsEditorComparison() const
+{
+#if SOUNDSHED_NANOQ_UI
+    // The desktop app, where there is more than one editor to show. A plugin's window is its
+    // host's, and a copy with only the native UI has nothing to compare it with.
+    return IsStandalone() && !NativeEditorOnly();
+#else
+    return false;
+#endif
+}
+
+bool PluginProcessorAdapter::wantsEditorComparison() const
+{
+    if (!SupportsEditorComparison())
+    {
+        return false;
+    }
+
+    const auto& settings = mController.GetAppSettings();
+    const auto it = settings.find(guitarfx::kCompareEditorsSettingKey);
+    return it != settings.end() && it->is_boolean() && it->get<bool>();
+}
+
 PluginProcessorAdapter::EditorKind PluginProcessorAdapter::desiredEditorKind() const
+{
+    return wantsEditorComparison() ? EditorKind::Compare : chosenSingleEditorKind();
+}
+
+PluginProcessorAdapter::EditorKind PluginProcessorAdapter::chosenSingleEditorKind() const
 {
     if (!wantsNativeEditor())
     {
@@ -1838,10 +1878,28 @@ void PluginProcessorAdapter::ensureStandaloneProtocolHandlerRegistration()
 #endif
 }
 
-void PluginProcessorAdapter::setWebMessageCallback(std::function<void(const juce::String&)> callback)
+void PluginProcessorAdapter::setWebMessageCallback(const void* owner, std::function<void(const juce::String&)> callback)
 {
     std::scoped_lock lock(mWebMessageMutex);
-    mWebMessageCallback = std::move(callback);
+    auto callbacks = std::make_shared<WebMessageCallbacks>();
+
+    if (mWebMessageCallbacks != nullptr)
+    {
+        for (const auto& entry : *mWebMessageCallbacks)
+        {
+            if (entry.first != owner)
+            {
+                callbacks->push_back(entry);
+            }
+        }
+    }
+
+    if (callback)
+    {
+        callbacks->emplace_back(owner, std::move(callback));
+    }
+
+    mWebMessageCallbacks = std::move(callbacks);
 }
 
 void PluginProcessorAdapter::handleWebMessage(const juce::String& message)
@@ -1857,7 +1915,8 @@ void PluginProcessorAdapter::handleWebMessage(const juce::String& message)
         const auto settingKey = obj->getProperty("key").toString();
         choseEditor =
             obj->getProperty("type").toString() == "setSetting" &&
-            (settingKey == guitarfx::kNativeEditorSettingKey || settingKey == guitarfx::kRuneNativeEditorSettingKey);
+            (settingKey == guitarfx::kNativeEditorSettingKey || settingKey == guitarfx::kRuneNativeEditorSettingKey ||
+             settingKey == guitarfx::kCompareEditorsSettingKey);
 
         const auto typeId = juce::Identifier{"type"};
         const auto urlId = juce::Identifier{"url"};
@@ -1896,15 +1955,18 @@ void PluginProcessorAdapter::handleWebMessage(const juce::String& message)
 
 void PluginProcessorAdapter::sendMessageToUI(const juce::String& message)
 {
-    std::function<void(const juce::String&)> callback;
+    std::shared_ptr<const WebMessageCallbacks> callbacks;
     {
         std::scoped_lock lock(mWebMessageMutex);
-        callback = mWebMessageCallback;
+        callbacks = mWebMessageCallbacks;
     }
 
-    if (callback)
+    if (callbacks != nullptr)
     {
-        callback(message);
+        for (const auto& entry : *callbacks)
+        {
+            entry.second(message);
+        }
     }
 }
 

@@ -2743,6 +2743,11 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
         // Nothing to switch to where native is the only UI, as on Linux.
         let show_native_opt = s.client.ext.environment.native_editor && !s.client.ext.environment.native_editor_only;
         let show_rune_opt = s.client.ext.environment.rune_native_editor;
+        let compare_uis = s
+            .client
+            .ext
+            .setting_bool(app_config::UI_COMPARE_EDITORS, app_config::UI_COMPARE_EDITORS_DEFAULT);
+        let show_compare_opt = s.client.ext.environment.compare_editors;
         let bg_img = if !s.client.ext.visualizer_bg_image.is_empty() {
             s.client.ext.visualizer_bg_image.clone()
         } else {
@@ -3047,6 +3052,22 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             }
 
             stack = stack.child(section_card(tr_upper("settings.nativeUi"), theme, native_col));
+        }
+
+        // For comparing the UIs: the host puts all of them in tabs (UiCompareEditor).
+        if show_compare_opt {
+            let compare_col = col().w_full().gap(10.0).child(setting_toggle_row(
+                "set/compare-uis",
+                tr("settings.showAllUisInTabs"),
+                tr("settings.showAllUisInTabsHint"),
+                compare_uis,
+                theme,
+                move |s| {
+                    s.proto
+                        .set_app_setting(&mut s.client, app_config::UI_COMPARE_EDITORS, json!(!compare_uis))
+                },
+            ));
+            stack = stack.child(section_card(tr_upper("settings.compareUisDebug"), theme, compare_col));
         }
 
         stack

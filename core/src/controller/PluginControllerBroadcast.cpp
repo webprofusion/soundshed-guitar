@@ -407,6 +407,7 @@ void PluginController::BroadcastState(StateScope scope)
             {"nativeEditor", mHost.SupportsNativeEditor()},
             {"nativeEditorOnly", mHost.NativeEditorOnly()},
             {"runeNativeEditor", mHost.SupportsRuneNativeEditor()},
+            {"compareEditors", mHost.SupportsEditorComparison()},
             {"language", CurrentLanguage()},
             {"languages", LanguagesToOffer()},
             {"version", GUITARFX_APP_VERSION},

@@ -49,6 +49,12 @@ SoundshedEditorBase::~SoundshedEditorBase()
     // switches the per-node metering on the audio thread off until an editor comes back.
     reportUiVisible(false);
 
+    if (hostedInComparison)
+    {
+        // The comparison's own editor, going with its tabs, says the rest.
+        return;
+    }
+
     // A Tone3000 model left previewing is kept, not left on a temp file the project cannot keep.
     processorRef.getController().OnEditorClosed();
 
@@ -167,6 +173,11 @@ void SoundshedEditorBase::rememberEditorSize()
     // a degenerate rect arrives here already clamped up to the minimum size - a plausible
     // looking size nobody chose. Remembering that is what makes the next open come up
     // tiny. The controller drops anything that does not then survive an idle tick.
+    if (hostedInComparison)
+    {
+        return;
+    }
+
     if (isShowing())
     {
         processorRef.getController().SetEditorWindowSize(getWidth(), getHeight());
@@ -183,7 +194,7 @@ void SoundshedEditorBase::reportUiVisible(bool visible)
 {
     const int state = visible ? 1 : 0;
 
-    if (state == lastReportedVisible)
+    if (hostedInComparison || state == lastReportedVisible)
     {
         return;
     }
@@ -194,7 +205,11 @@ void SoundshedEditorBase::reportUiVisible(bool visible)
 
 void SoundshedEditorBase::timerCallback()
 {
-    processorRef.getController().OnIdle();
+    if (!hostedInComparison)
+    {
+        processorRef.getController().OnIdle();
+    }
+
     idleTick();
 }
 

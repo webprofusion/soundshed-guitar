@@ -484,7 +484,7 @@ PluginEditor::PluginEditor(PluginProcessorAdapter& p)
                                              payload.isString() ? payload.toString() : juce::JSON::toString(payload);
 
                                          if (message.isNotEmpty())
-                                             processorRef.handleWebMessage(message);
+                                             handlePageMessage(message);
                                      })
                   .withNativeFunction("IPlugSendMsg",
                                       [this](const juce::Array<juce::var>& args, auto complete) {
@@ -493,7 +493,7 @@ PluginEditor::PluginEditor(PluginProcessorAdapter& p)
                                               const auto& arg = args[0];
                                               const auto payload =
                                                   arg.isString() ? arg.toString() : juce::JSON::toString(arg);
-                                              processorRef.handleWebMessage(payload);
+                                              handlePageMessage(payload);
                                           }
 
                                           complete(juce::var());
@@ -503,7 +503,7 @@ PluginEditor::PluginEditor(PluginProcessorAdapter& p)
                       {
                           const auto& arg = args[0];
                           const auto payload = arg.isString() ? arg.toString() : juce::JSON::toString(arg);
-                          processorRef.handleWebMessage(payload);
+                          handlePageMessage(payload);
                       }
 
                       complete(juce::var());
@@ -562,7 +562,7 @@ PluginEditor::PluginEditor(PluginProcessorAdapter& p)
 
 #endif
 
-    processorRef.setWebMessageCallback([this](const juce::String& message) {
+    processorRef.setWebMessageCallback(this, [this](const juce::String& message) {
         const auto script = guitarfx::ui::BuildIPlugReceiveScript(message.toStdString());
 #if JUCE_LINUX
         // JUCE's Linux WebKit backend emits evaluation callbacks even when none
@@ -661,10 +661,23 @@ PluginEditor::~PluginEditor()
 {
     // The base destructor then reports the editor hidden (switching the audio thread's
     // metering off), after the page's callback is gone so nothing reaches the dying page.
-    processorRef.setWebMessageCallback(nullptr);
+    processorRef.setWebMessageCallback(this, nullptr);
 
     // Closed before its page finished loading: nothing is coming for the rest.
     soundshed::editor::releasePrefetchedUiResources();
+}
+
+void PluginEditor::handlePageMessage(const juce::String& message)
+{
+    // A tab of the UI comparison: the page says it is hidden when another tab is in front,
+    // which would switch the metering off under the UI that is showing. UiCompareEditor
+    // reports for all of its tabs.
+    if (isHostedInComparison() && message.contains("\"uiVisibility\""))
+    {
+        return;
+    }
+
+    processorRef.handleWebMessage(message);
 }
 
 void PluginEditor::idleTick()

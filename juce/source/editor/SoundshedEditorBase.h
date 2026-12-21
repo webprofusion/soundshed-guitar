@@ -59,6 +59,19 @@ class SoundshedEditorBase : public juce::AudioProcessorEditor, private juce::Tim
     /// inside a plugin host.
     void whenReadyToShow(std::function<void()> callback);
 
+    /// Marks this editor as one tab of the UI comparison (UiCompareEditor), which is the
+    /// window's editor and does the things only one editor may: drive OnIdle(), say whether a
+    /// UI is on screen, remember the size and tell the controller the editor has closed.
+    void setHostedInComparison(bool hosted)
+    {
+        hostedInComparison = hosted;
+    }
+
+    [[nodiscard]] bool isHostedInComparison() const
+    {
+        return hostedInComparison;
+    }
+
   protected:
     /// Call at the end of the derived constructor, once the content exists: applies the
     /// resize limits and opens at the remembered or default size.
@@ -111,6 +124,8 @@ class SoundshedEditorBase : public juce::AudioProcessorEditor, private juce::Tim
     // more than one navigation) does not fire it twice.
     bool readyToShowNotified = false;
     std::function<void()> onReadyToShow;
+
+    bool hostedInComparison = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundshedEditorBase)
 };

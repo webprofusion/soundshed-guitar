@@ -89,6 +89,7 @@
     { "key": "tones.local.setlistPanel", "type": "bool", "default": true },
     { "key": "ui.advancedOptionsEnabled", "type": "bool", "note": "The single switch that came before the feature switches." },
     { "key": "ui.chainCollapsed", "type": "bool", "default": false, "note": "Rune only, as are controlsCollapsed and signalPathHeight; the web UI keeps its own in browser storage." },
+    { "key": "ui.compareEditors", "type": "bool", "default": false, "note": "Debug: the desktop app shows the WebView, Nano Q and Rune UIs in tabs, all open at once (UiCompareEditor)." },
     { "key": "ui.controlsCollapsed", "type": "bool", "default": false },
     { "key": "ui.density", "type": "string", "default": "auto" },
     { "key": "ui.dspStatus.items", "type": "array" },

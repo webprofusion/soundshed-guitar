@@ -18,6 +18,8 @@ import { tr } from "../i18n.js";
 
 export const NATIVE_EDITOR_SETTING = AppSetting.uiNativeEditor;
 export const RUNE_NATIVE_EDITOR_SETTING = AppSetting.uiRuneNativeEditor;
+/** Debug: the desktop app shows every UI it has in tabs, all open at once (UiCompareEditor). */
+export const COMPARE_EDITORS_SETTING = AppSetting.uiCompareEditors;
 
 const STANDALONE_HINT = tr("settings.nativeNanoDrawsTheApp");
 const PLUGIN_HINT = tr("settings.nativeNanoDrawsThePlugin");
@@ -60,6 +62,14 @@ export function initNativeEditorToggle(): void {
     });
   }
 
+  const compareToggle = document.getElementById("compare-editors-toggle") as HTMLInputElement | null;
+  if (compareToggle && compareToggle.dataset.bound !== "true") {
+    compareToggle.dataset.bound = "true";
+    compareToggle.addEventListener("change", () => {
+      updateAppSetting(COMPARE_EDITORS_SETTING, compareToggle.checked);
+    });
+  }
+
   refreshNativeEditorToggle();
 }
 
@@ -89,5 +99,13 @@ export function refreshNativeEditorToggle(): void {
   const runeToggle = document.getElementById("rune-native-editor-toggle") as HTMLInputElement | null;
   if (runeToggle) {
     runeToggle.checked = getSettingValue(RUNE_NATIVE_EDITOR_SETTING) === true;
+  }
+
+  document
+    .getElementById("compare-editors-section")
+    ?.toggleAttribute("hidden", !uiState.environment?.compareEditors);
+  const compareToggle = document.getElementById("compare-editors-toggle") as HTMLInputElement | null;
+  if (compareToggle) {
+    compareToggle.checked = getSettingValue(COMPARE_EDITORS_SETTING) === true;
   }
 }
