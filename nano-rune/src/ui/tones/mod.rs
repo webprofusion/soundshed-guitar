@@ -5,6 +5,7 @@ mod library_bar;
 mod local_folders;
 mod local_presets;
 mod ts_auth;
+mod ts_pack_detail;
 mod ts_packs_profile;
 mod ts_publish;
 
@@ -15,9 +16,8 @@ pub(crate) use local_folders::find_folder_recursive;
 pub use local_folders::folder_path_for;
 use local_presets::*;
 pub use ts_auth::{build_ts_auth_modal_overlay, open_publish_modal};
-pub use ts_packs_profile::{
-    build_ts_pack_detail_modal_overlay, build_ts_pack_modal_overlay, build_ts_profile_modal_overlay,
-};
+pub use ts_pack_detail::build_ts_pack_detail_modal_overlay;
+pub use ts_packs_profile::{build_ts_pack_modal_overlay, build_ts_profile_modal_overlay};
 pub use ts_publish::build_ts_publish_modal_overlay;
 
 use crate::app_config;

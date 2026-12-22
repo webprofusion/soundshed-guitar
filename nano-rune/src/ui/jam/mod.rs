@@ -1,18 +1,22 @@
 mod backing_tracks;
 mod practice_loops;
+mod practice_project_bar;
 mod practice_stems;
 mod practice_tabs;
 mod practice_tool;
 mod riff_capture;
 mod riff_capture_fields;
 mod riff_library;
+mod riff_tags_popover;
 mod scale_guide;
+mod scale_guide_custom_prog;
 mod scale_guide_fretboard;
 mod scale_guide_summary;
 mod youtube_overlay;
 
+pub(crate) use backing_tracks::toggle_backing_favorite;
 use backing_tracks::*;
-use practice_loops::*;
+use practice_project_bar::practice_project_bar;
 use practice_tool::*;
 pub use riff_capture::build_riff_capture_modal_overlay;
 use riff_library::*;
@@ -153,49 +157,6 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
             .border(1.0, theme.border())
     }));
 
-    // Minimized YouTube backing player dock chip in Jam sidebar
-    if s.backing_player_open
-        && s.backing_player_minimized
-        && let Some(v) = &s.client.ext.active_backing_track
-    {
-        sidebar = sidebar.child(
-            row()
-                .key("jam/dock-chip")
-                .w_full()
-                .mt(6.0)
-                .px(10.0)
-                .py(7.0)
-                .gap(6.0)
-                .center_y()
-                .radius(8.0)
-                .fill(theme.accent_tint())
-                .border(1.0, set_alpha(theme.accent(), 0.55))
-                .cursor(Cursor::Pointer)
-                .help(tr("jam.restoreMinimizedYoutubeBackingPlayer"))
-                .on_press(|s: &mut AppState| {
-                    s.backing_player_minimized = false;
-                    s.proto.set_app_setting(
-                        &mut s.client,
-                        app_config::JAM_PLAYER_UI,
-                        json!({
-                            "x": s.backing_player_pos[0],
-                            "y": s.backing_player_pos[1],
-                            "minimized": false,
-                        }),
-                    );
-                })
-                .child(icon_el(&s.assets, "ui-play", 11.0, theme.accent()))
-                .child(
-                    text(v.title.as_str())
-                        .font(theme.ui_font(10.5, 600.0))
-                        .color(theme.accent())
-                        .truncate()
-                        .grow(1.0)
-                        .min_w(0.0),
-                ),
-        );
-    }
-
     let main_view = match eff_sec {
         JamSection::BackingSearch => build_backing_tracks_section(s, theme, false),
         JamSection::BackingFavs => build_backing_tracks_section(s, theme, true),
@@ -215,6 +176,7 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
 
 #[cfg(test)]
 mod practice_loop_tests {
+    use super::practice_loops::play_practice_loop_from_start;
     use super::*;
 
     #[test]

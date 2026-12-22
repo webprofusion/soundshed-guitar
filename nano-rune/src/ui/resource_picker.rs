@@ -1885,7 +1885,11 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
             .child(segmented(
                 "rp-t3k/mode",
                 theme,
-                &[tr("common.browse").to_string(), tr("common.favourites").to_string()],
+                &[
+                    tr("common.browse").to_string(),
+                    tr("common.byAudio").to_string(),
+                    tr("common.favourites").to_string(),
+                ],
                 Some(s.rp_t3k_mode.as_usize()),
                 30.0,
                 |s, idx| {
@@ -2009,7 +2013,9 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
     let t3k_signed_in = signed_in;
     let mut list = col().w_full().gap(4.0);
 
-    if s.rp_t3k_mode == RpT3kMode::Favorites && !t3k_signed_in {
+    if s.rp_t3k_mode == RpT3kMode::ByAudio {
+        list = list.child(crate::ui::tones_t3k::build_audio_search_view(s, theme));
+    } else if s.rp_t3k_mode == RpT3kMode::Favorites && !t3k_signed_in {
         list = list.child(
             col()
                 .w_full()
@@ -2447,6 +2453,31 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
                                             tr("common.preview")
                                         }),
                                     )
+                                    .children((!is_ir).then(|| {
+                                        let tone_sim = tone.clone();
+                                        let model_sim = m.clone();
+                                        skinned_button(
+                                            &format!("rp-t3k/sim/{}", m.id),
+                                            theme,
+                                            &s.assets,
+                                            ButtonLook::Tool,
+                                            Some("ui-waveform"),
+                                            Some(tr("tone3000.similar")),
+                                            None,
+                                            24.0,
+                                            10.0,
+                                            false,
+                                            move |s| {
+                                                s.rp_t3k_mode = RpT3kMode::ByAudio;
+                                                s.proto.fetch_tone3000_similar_model(
+                                                    &mut s.client,
+                                                    &tone_sim,
+                                                    &model_sim,
+                                                );
+                                            },
+                                        )
+                                        .help(tr("common.similarTones"))
+                                    }))
                                     .child(skinned_button(
                                         &format!("rp-t3k/load/{}", m.id),
                                         theme,

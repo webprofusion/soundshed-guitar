@@ -2,13 +2,39 @@ use super::*;
 
 pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
     let q = s.jam_riff_search.text.to_lowercase();
-    let tag_f = s.jam_riff_tag_filter.to_lowercase();
-    let mut all_riff_tags: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let sel_tags: Vec<String> = {
+        let mut v: Vec<String> = s.jam_riff_selected_tags.iter().cloned().collect();
+        v.sort_by_key(|a| a.to_lowercase());
+        v
+    };
+    let mut tag_counts: std::collections::BTreeMap<String, (String, bool, usize)> = std::collections::BTreeMap::new();
 
     for r in &s.client.ext.riffs.riffs {
+        let mut seen_in_riff: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+        for cat in &r.categories {
+            let trimmed = cat.trim();
+
+            if !trimmed.is_empty() {
+                let key = format!("cat:{}", trimmed.to_lowercase());
+
+                if seen_in_riff.insert(key.clone()) {
+                    let entry = tag_counts.entry(key).or_insert_with(|| (trimmed.to_string(), true, 0));
+                    entry.2 += 1;
+                }
+            }
+        }
+
         for tg in &r.tags {
-            if !tg.trim().is_empty() {
-                all_riff_tags.insert(tg.trim().to_string());
+            let trimmed = tg.trim();
+
+            if !trimmed.is_empty() {
+                let key = format!("tag:{}", trimmed.to_lowercase());
+
+                if seen_in_riff.insert(key.clone()) {
+                    let entry = tag_counts.entry(key).or_insert_with(|| (trimmed.to_string(), false, 0));
+                    entry.2 += 1;
+                }
             }
         }
     }
@@ -25,12 +51,18 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
             RiffFilter::Unused => !r.used,
             RiffFilter::All => true,
         })
-        .filter(|r| tag_f.is_empty() || r.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag_f)))
+        .filter(|r| {
+            sel_tags.iter().all(|sel| {
+                r.tags.iter().any(|t| t.eq_ignore_ascii_case(sel))
+                    || r.categories.iter().any(|c| c.eq_ignore_ascii_case(sel))
+            })
+        })
         .filter(|r| {
             q.is_empty()
                 || r.title.to_lowercase().contains(&q)
                 || r.notes.to_lowercase().contains(&q)
                 || r.tags.iter().any(|t| t.to_lowercase().contains(&q))
+                || r.categories.iter().any(|c| c.to_lowercase().contains(&q))
         })
         .collect();
 
@@ -111,6 +143,7 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
         let song_edit = r.song_title.clone();
         let cat_edit = r.categories.join(", ");
         let pid_edit = r.preset_id.clone();
+        let dur_edit = r.duration_sec;
         let rtitle_del = r.title.clone();
         let rate = s.jam_riff_export_rate;
 
@@ -268,33 +301,98 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                             s.jam_riff_edit_used = used;
                             s.jam_riff_edit_song = crate::text_field::TextEdit::new(&song_edit);
                             s.jam_riff_edit_preset_id = pid_edit.clone();
+                            s.jam_riff_cap_tab = 0;
+                            s.jam_riff_edit_adv_open = false;
+                            s.jam_riff_bound_start = crate::text_field::TextEdit::new("0.00");
+                            s.jam_riff_bound_end = crate::text_field::TextEdit::new(format!("{dur_edit:.2}"));
                             s.proto.send("loadRiffTakeForEdit", json!({ "takeId": tid_edit }));
                             s.jam_riff_capture_open = true;
                         }).help(tr("common.editRiff")))
                         .child(more_dd),
                 )
-                .child(if !r.tags.is_empty() || !r.notes.trim().is_empty() {
-                    let mut tr = row().w_full().gap(5.0).center_y().flex_wrap();
+                .child(if !r.categories.is_empty() || !r.tags.is_empty() || !r.notes.trim().is_empty() {
+                    let mut tr_row = row().w_full().gap(5.0).center_y().flex_wrap();
 
-                    for tg in &r.tags {
-                        let tg_c = tg.clone();
-                        tr = tr.child(
+                    for cat in &r.categories {
+                        let cat_c = cat.clone();
+                        let is_sel = s
+                            .jam_riff_selected_tags
+                            .iter()
+                            .any(|x| x.eq_ignore_ascii_case(&cat_c));
+                        tr_row = tr_row.child(
                             el().px(6.0)
                                 .py(2.0)
                                 .radius(4.0)
-                                .fill(set_alpha(theme.text(), 0.07))
+                                .fill(if is_sel {
+                                    theme.accent()
+                                } else {
+                                    theme.accent_tint()
+                                })
+                                .border(1.0, set_alpha(theme.accent(), 0.4))
+                                .hover_fill(set_alpha(theme.accent(), 0.25))
+                                .cursor(Cursor::Pointer)
+                                .on_press(move |s: &mut AppState| {
+                                    if let Some(existing) = s
+                                        .jam_riff_selected_tags
+                                        .iter()
+                                        .find(|x| x.eq_ignore_ascii_case(&cat_c))
+                                        .cloned()
+                                    {
+                                        s.jam_riff_selected_tags.remove(&existing);
+                                    } else {
+                                        s.jam_riff_selected_tags.insert(cat_c.clone());
+                                    }
+                                })
+                                .child(
+                                    text(cat.as_str())
+                                        .font(theme.ui_font(9.0, 600.0))
+                                        .color(if is_sel { theme.on_accent() } else { theme.accent() }),
+                                ),
+                        );
+                    }
+
+                    for tg in &r.tags {
+                        let tg_c = tg.clone();
+                        let is_sel = s
+                            .jam_riff_selected_tags
+                            .iter()
+                            .any(|x| x.eq_ignore_ascii_case(&tg_c));
+                        tr_row = tr_row.child(
+                            el().px(6.0)
+                                .py(2.0)
+                                .radius(4.0)
+                                .fill(if is_sel {
+                                    theme.accent()
+                                } else {
+                                    set_alpha(theme.text(), 0.07)
+                                })
                                 .hover_fill(theme.accent_tint())
                                 .cursor(Cursor::Pointer)
-                                .on_press(move |s: &mut AppState| s.jam_riff_tag_filter = tg_c.clone())
-                                .child(text(format!("#{tg}")).font(theme.ui_font(9.0, 500.0)).color(theme.text_secondary())),
+                                .on_press(move |s: &mut AppState| {
+                                    if let Some(existing) = s
+                                        .jam_riff_selected_tags
+                                        .iter()
+                                        .find(|x| x.eq_ignore_ascii_case(&tg_c))
+                                        .cloned()
+                                    {
+                                        s.jam_riff_selected_tags.remove(&existing);
+                                    } else {
+                                        s.jam_riff_selected_tags.insert(tg_c.clone());
+                                    }
+                                })
+                                .child(text(format!("#{tg}")).font(theme.ui_font(9.0, 500.0)).color(if is_sel {
+                                    theme.on_accent()
+                                } else {
+                                    theme.text_secondary()
+                                })),
                         );
                     }
 
                     if !r.notes.trim().is_empty() {
-                        tr = tr.child(text(r.notes.trim()).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted()).truncate());
+                        tr_row = tr_row.child(text(r.notes.trim()).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted()).truncate());
                     }
 
-                    tr
+                    tr_row
                 } else {
                     el()
                 })
@@ -370,6 +468,8 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                             s.riff_save_tag_list.clear();
                             s.riff_save_notes = crate::text_field::TextEdit::new("");
                             s.jam_riff_edit_preset_id.clear();
+                            s.jam_riff_cap_tab = 0;
+                            s.jam_riff_edit_adv_open = false;
                             s.jam_riff_capture_open = true;
                         })
                         .child(icon_el(&s.assets, "ui-dot", 9.0, theme.error()))
@@ -420,116 +520,112 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 )
         }))
         .child({
-            let tag_list: Vec<String> = all_riff_tags.iter().cloned().collect();
-            let tag_cur = tag_list
-                .iter()
-                .position(|t| t.eq_ignore_ascii_case(&s.jam_riff_tag_filter));
-            let tags_for_pick = tag_list.clone();
-            let mut tag_items = vec![DropdownItem::new(tr("common.allTags"), tag_cur.is_none())];
-            tag_items.extend(
-                tag_list
-                    .iter()
-                    .enumerate()
-                    .map(|(i, t)| DropdownItem::new(format!("#{t}"), tag_cur == Some(i))),
-            );
-            let tags_dd = dropdown(
-                "riff/tags",
-                s,
+            let tags_lbl = if sel_tags.is_empty() {
+                tr("common.tags").to_string()
+            } else {
+                format!("{} ({})", tr("common.tags"), sel_tags.len())
+            };
+            let tags_btn = skinned_button(
+                "riff/tags-btn",
                 theme,
-                &tag_cur
-                    .map(|i| format!("#{}", tag_list[i]))
-                    .unwrap_or_else(|| tr("common.tags").to_string()),
+                &s.assets,
+                if s.jam_riff_tags_popover_open || !sel_tags.is_empty() {
+                    ButtonLook::Active
+                } else {
+                    ButtonLook::Edged
+                },
+                Some("ui-tag"),
+                Some(&tags_lbl),
                 None,
                 28.0,
-                tag_items,
-                move |s, i| {
-                    s.jam_riff_tag_filter = if i == 0 {
-                        String::new()
-                    } else {
-                        tags_for_pick[i - 1].clone()
-                    };
-                },
+                10.5,
+                false,
+                |s| s.jam_riff_tags_popover_open = !s.jam_riff_tags_popover_open,
             );
-            row()
-                .w_full()
-                .gap(8.0)
-                .center_y()
-                .flex_wrap()
-                .child(
-                    row()
-                        .w(0.0)
-                        .grow(1.0)
-                        .min_w(150.0)
-                        .max_w(400.0)
-                        .h(28.0)
-                        .px(10.0)
-                        .gap(6.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.input())
-                        .border(1.0, theme.border())
-                        .child(
-                            text_input(&s.jam_riff_search, theme.ui_font(11.5, 400.0))
-                                .single_line()
-                                .label(tr("jam.searchRiffs"))
-                                .placeholder(tr("jam.searchRiffsTagsNotes"), theme.text_muted())
-                                .color(theme.text())
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.jam_riff_search),
-                        ),
-                )
-                .child(tags_dd)
-                .child(fbtn(RiffFilter::All, tr("common.all")))
-                .child(fbtn(RiffFilter::Favorites, tr("common.favourites")))
-                .child(fbtn(RiffFilter::Unused, tr("common.unused")))
-                .child(
-                    row()
-                        .key("riff/use-p")
-                        .role("checkbox")
-                        .focusable(true)
-                        .h(26.0)
-                        .px(8.0)
-                        .gap(6.0)
-                        .center_y()
-                        .radius(6.0)
-                        .border(1.0, theme.border())
-                        .cursor(Cursor::Pointer)
-                        .help(tr("jam.playRiffsBackThroughThe"))
-                        .on_press(move |s: &mut AppState| {
-                            let next = !use_riff_preset;
-                            s.client.ext.riffs.use_preset_on_playback = next;
-                            s.proto.set_app_setting(
-                                &mut s.client,
-                                app_config::RIFF_LIBRARY_USE_PRESET_ON_PLAYBACK,
-                                json!(next),
-                            );
-                        })
-                        .child(
-                            el().size(14.0, 14.0)
-                                .radius(3.0)
-                                .center()
-                                .fill(if use_riff_preset { theme.accent() } else { theme.input() })
-                                .border(
-                                    1.5,
-                                    if use_riff_preset {
-                                        theme.accent()
+            let tb = col().w_full().gap(6.0).child(
+                row()
+                    .w_full()
+                    .gap(8.0)
+                    .center_y()
+                    .flex_wrap()
+                    .child(
+                        row()
+                            .w(0.0)
+                            .grow(1.0)
+                            .min_w(150.0)
+                            .max_w(400.0)
+                            .h(28.0)
+                            .px(10.0)
+                            .gap(6.0)
+                            .center_y()
+                            .radius(6.0)
+                            .fill(theme.input())
+                            .border(1.0, theme.border())
+                            .child(
+                                text_input(&s.jam_riff_search, theme.ui_font(11.5, 400.0))
+                                    .single_line()
+                                    .label(tr("jam.searchRiffs"))
+                                    .placeholder(tr("jam.searchRiffsTagsNotes"), theme.text_muted())
+                                    .color(theme.text())
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .on_edit(|s: &mut AppState| &mut s.jam_riff_search),
+                            ),
+                    )
+                    .child(tags_btn)
+                    .child(fbtn(RiffFilter::All, tr("common.all")))
+                    .child(fbtn(RiffFilter::Favorites, tr("common.favourites")))
+                    .child(fbtn(RiffFilter::Unused, tr("common.unused")))
+                    .child(
+                        row()
+                            .key("riff/use-p")
+                            .role("checkbox")
+                            .focusable(true)
+                            .h(26.0)
+                            .px(8.0)
+                            .gap(6.0)
+                            .center_y()
+                            .radius(6.0)
+                            .border(1.0, theme.border())
+                            .cursor(Cursor::Pointer)
+                            .help(tr("jam.playRiffsBackThroughThe"))
+                            .on_press(move |s: &mut AppState| {
+                                let next = !use_riff_preset;
+                                s.client.ext.riffs.use_preset_on_playback = next;
+                                s.proto.set_app_setting(
+                                    &mut s.client,
+                                    app_config::RIFF_LIBRARY_USE_PRESET_ON_PLAYBACK,
+                                    json!(next),
+                                );
+                            })
+                            .child(
+                                el().size(14.0, 14.0)
+                                    .radius(3.0)
+                                    .center()
+                                    .fill(if use_riff_preset { theme.accent() } else { theme.input() })
+                                    .border(
+                                        1.5,
+                                        if use_riff_preset {
+                                            theme.accent()
+                                        } else {
+                                            set_alpha(theme.text(), 0.55)
+                                        },
+                                    )
+                                    .child(if use_riff_preset {
+                                        icon_el(&s.assets, "ui-check", 10.0, theme.on_accent())
                                     } else {
-                                        set_alpha(theme.text(), 0.55)
-                                    },
-                                )
-                                .child(if use_riff_preset {
-                                    icon_el(&s.assets, "ui-check", 10.0, theme.on_accent())
-                                } else {
-                                    el()
-                                }),
-                        )
-                        .child(
-                            text(tr("jam.useRiffPreset"))
-                                .font(theme.ui_font(10.5, 500.0))
-                                .color(theme.text_secondary()),
-                        ),
-                )
+                                        el()
+                                    }),
+                            )
+                            .child(
+                                text(tr("jam.useRiffPreset"))
+                                    .font(theme.ui_font(10.5, 500.0))
+                                    .color(theme.text_secondary()),
+                            ),
+                    ),
+            );
+
+            riff_tags_popover::append_riff_tags_popover_and_chips(s, theme, &tag_counts, &sel_tags, tb)
         })
         .child(
             text(tr("jam.tipStarFavouriteARiff"))

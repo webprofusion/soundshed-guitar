@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Clone)]
-pub(super) enum FxPickerKind {
+pub(crate) enum FxPickerKind {
     Catalog {
         effect_type: String,
     },
@@ -25,7 +25,7 @@ pub(super) enum FxPickerKind {
 }
 
 #[derive(Clone)]
-pub(super) struct FxPickerEntry {
+pub(crate) struct FxPickerEntry {
     pub(super) key_id: String,
     pub(super) effect_type: String,
     pub(super) blend_id: String,
@@ -328,6 +328,11 @@ pub(super) fn filter_fx_picker_entries(s: &AppState, entries: &[FxPickerEntry]) 
 }
 
 pub(super) fn apply_fx_picker_entry(s: &mut AppState, target: &PickerTarget, entry: &FxPickerEntry) {
+    apply_fx_picker_entry_keep_open(s, target, entry);
+    s.effect_picker = None;
+}
+
+pub(crate) fn apply_fx_picker_entry_keep_open(s: &mut AppState, target: &PickerTarget, entry: &FxPickerEntry) {
     // Replacing a node with its own effect type is a no-op (WebView parity: do not reset params).
     if let (PickerTarget::ReplaceNode(nid), FxPickerKind::Catalog { effect_type }) = (target, &entry.kind)
         && s.client
@@ -420,8 +425,6 @@ pub(super) fn apply_fx_picker_entry(s: &mut AppState, target: &PickerTarget, ent
                 .set_toast(tr_args("effects.addedComposite", &[("name", &name)]));
         }
     }
-
-    s.effect_picker = None;
 }
 
 /// Picks the first visible FX Library item (used when pressing Enter in the FX Library).

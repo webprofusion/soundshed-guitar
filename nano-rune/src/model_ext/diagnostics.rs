@@ -448,6 +448,8 @@ pub struct CommunityPackDetail {
     pub title: String,
     pub description: String,
     pub creator_name: String,
+    pub thumbnail_url: String,
+    pub preset_count: usize,
     pub items: Vec<CommunityPackItem>,
     pub loading: bool,
     pub error: String,

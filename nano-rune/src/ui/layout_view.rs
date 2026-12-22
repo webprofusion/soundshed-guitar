@@ -141,10 +141,10 @@ pub fn build_custom_layout_view(
                                 ),
                         );
                     } else {
+                        // Preserve aspect ratio by default so pedal/amp artwork is never cropped (A3-44).
                         let fit = match bg.size.as_str() {
-                            "contain" => SurfaceFit::Fit,
                             "stretch" => SurfaceFit::Fill,
-                            _ => SurfaceFit::Fill,
+                            _ => SurfaceFit::Fit,
                         };
 
                         let img_scale = if bg.size == "custom" && bg.scale > 0.05 {
@@ -1092,8 +1092,9 @@ fn build_layout_control_inner(
             ))
         }
         _ => {
-            // Knob (default): support custom knobImage / filmstrip / base+glare with GPU rotation
-            let diam = (ctrl.style.knob_diameter.unwrap_or(38.0) * scale).clamp(22.0, 96.0);
+            // Knob (default): support custom knobImage / filmstrip / base+glare with GPU rotation;
+            // allow compact custom-layout knobs down to 20 px so artwork-overlay controls fit cleanly (A3-44).
+            let diam = (ctrl.style.knob_diameter.unwrap_or(32.0) * scale).clamp(20.0, 96.0);
             let norm = norm_from_value(param, val) as f32;
             let def_norm = norm_from_value(param, param.default_value) as f32;
             let val_txt = format_param_value(param, val);

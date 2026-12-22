@@ -6,7 +6,10 @@
 //! Everything here is measured before it is placed: a piece carries the size it was built at, so
 //! a line breaks where its pieces really end and the cable back meets both its ends.
 
-use super::chain::{ChainNodeDrag, ChainStripCtx, ReadOnlyChainOpts, build_node_card, build_readonly_node_card};
+use super::chain::{
+    ChainNodeDrag, ChainStripCtx, FxLibraryDrag, ReadOnlyChainOpts, apply_fx_picker_entry_keep_open, build_node_card,
+    build_readonly_node_card,
+};
 use crate::app_state::AppState;
 use crate::chain_layout::{ChainBranch, ChainItem, build_chain_layout};
 use crate::i18n::tr;
@@ -79,12 +82,12 @@ impl Metrics {
             Self {
                 icons,
                 card: super::chain::PLAIN_CARD_H,
-                cable: 36.0,
-                line_gap: 28.0,
-                lane_gap: 8.0,
-                box_pad: [4.0, 8.0],
-                rail: 32.0,
-                tuck: 16.0,
+                cable: 28.0,
+                line_gap: 20.0,
+                lane_gap: 4.0,
+                box_pad: [3.0, 4.0],
+                rail: 20.0,
+                tuck: 12.0,
             }
         }
     }
@@ -403,12 +406,13 @@ fn build_cable(s: &AppState, theme: &Theme, edge: &GraphEdge, branch: Option<Col
         cable = cable.child(lit_by(s, &edge.from, lit));
     }
 
-    let (accept, drop, hover_key) = (edge.clone(), edge.clone(), key.clone());
+    let (accept, drop, drop_fx, hover_key) = (edge.clone(), edge.clone(), edge.clone(), key.clone());
     cable
         .accepts_payload(move |_s: &AppState, payload| {
-            payload
-                .downcast_ref::<ChainNodeDrag>()
-                .is_some_and(|d| d.node_id != accept.from && d.node_id != accept.to)
+            payload.is::<FxLibraryDrag>()
+                || payload
+                    .downcast_ref::<ChainNodeDrag>()
+                    .is_some_and(|d| d.node_id != accept.from && d.node_id != accept.to)
         })
         .on_payload_hover(move |s: &mut AppState, hover, _tx| {
             if hover.left() {
@@ -423,6 +427,10 @@ fn build_cable(s: &AppState, theme: &Theme, edge: &GraphEdge, branch: Option<Col
             s.dragging_node_id = None;
             s.drag_hover_target = None;
             s.proto.reorder_node_to_edge(&mut s.client, &drag.node_id, &drop);
+        })
+        .on_payload_drop_as::<AppState, FxLibraryDrag>(move |s, drag, _pt, _tx| {
+            s.drag_hover_target = None;
+            apply_fx_picker_entry_keep_open(s, &PickerTarget::InsertOnEdge(drop_fx.clone()), &drag.entry);
         })
         .child(build_insert_button(s, theme, edge, route, &key, [m.cable * 0.4, mid]))
 }
@@ -506,20 +514,39 @@ fn build_parallel_block(
     m: &Metrics,
     ctx: &ChainStripCtx<'_>,
 ) -> Piece {
-    // Each branch's cards, and its height and width with the shortest cable on to the mixer.
+    // Compact branch lanes (A3-53): keep parallel branches tight so the split chain stays on one row
+    // and leaves ample vertical room for the effect panel below.
+    let lane_m = if m.icons {
+        *m
+    } else {
+        Metrics {
+            icons: true,
+            card: super::chain::ICON_CARD_SZ,
+            cable: 24.0,
+            line_gap: m.line_gap,
+            lane_gap: 4.0,
+            box_pad: [3.0, 4.0],
+            rail: 18.0,
+            tuck: 10.0,
+        }
+    };
     let lanes: Vec<(Vec<Piece>, f32, f32)> = branches
         .iter()
         .map(|branch| {
-            let pieces: Vec<Piece> = branch.items.iter().map(|it| build_item(s, theme, it, m, ctx)).collect();
-            let w = pieces.iter().map(|p| p.w).sum::<f32>() + branch.edges.len() as f32 * m.cable;
-            let h = pieces.iter().map(|p| p.h).fold(m.card, f32::max);
+            let pieces: Vec<Piece> = branch
+                .items
+                .iter()
+                .map(|it| build_item(s, theme, it, &lane_m, ctx))
+                .collect();
+            let w = pieces.iter().map(|p| p.w).sum::<f32>() + branch.edges.len() as f32 * lane_m.cable;
+            let h = pieces.iter().map(|p| p.h).fold(lane_m.card, f32::max);
             (pieces, w, h)
         })
         .collect();
-    let lane_w = lanes.iter().map(|(_, w, _)| *w).fold(2.0 * m.cable, f32::max);
+    let lane_w = lanes.iter().map(|(_, w, _)| *w).fold(2.0 * lane_m.cable, f32::max);
     let heights: Vec<f32> = lanes.iter().map(|(_, _, h)| h + 2.0 * LANE_PAD[1]).collect();
 
-    let mut stack = col().gap(m.lane_gap);
+    let mut stack = col().gap(lane_m.lane_gap);
 
     for (index, ((pieces, w, h), branch)) in lanes.into_iter().zip(branches).enumerate() {
         let colour = branch_colour(index);
@@ -536,8 +563,8 @@ fn build_parallel_block(
                 theme,
                 edge,
                 Some(colour),
-                m.cable + if last { spare } else { 0.0 },
-                m,
+                lane_m.cable + if last { spare } else { 0.0 },
+                &lane_m,
             ));
 
             if let Some(piece) = pieces.next() {
@@ -673,10 +700,12 @@ fn build_lane(s: &AppState, theme: &Theme, split_id: &str, index: usize, branch:
         return lane;
     };
     let accept = edge.clone();
+    let drop_fx = edge.clone();
     lane.accepts_payload(move |_s: &AppState, payload| {
-        payload
-            .downcast_ref::<ChainNodeDrag>()
-            .is_some_and(|d| d.node_id != accept.from && d.node_id != accept.to)
+        payload.is::<FxLibraryDrag>()
+            || payload
+                .downcast_ref::<ChainNodeDrag>()
+                .is_some_and(|d| d.node_id != accept.from && d.node_id != accept.to)
     })
     .on_payload_hover(move |s: &mut AppState, hover, _tx| {
         if hover.left() {
@@ -691,6 +720,10 @@ fn build_lane(s: &AppState, theme: &Theme, split_id: &str, index: usize, branch:
         s.dragging_node_id = None;
         s.drag_hover_target = None;
         s.proto.reorder_node_to_edge(&mut s.client, &drag.node_id, &edge);
+    })
+    .on_payload_drop_as::<AppState, FxLibraryDrag>(move |s, drag, _pt, _tx| {
+        s.drag_hover_target = None;
+        apply_fx_picker_entry_keep_open(s, &PickerTarget::InsertOnEdge(drop_fx.clone()), &drag.entry);
     })
 }
 

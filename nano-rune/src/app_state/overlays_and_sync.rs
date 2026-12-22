@@ -132,7 +132,8 @@ impl AppState {
                         );
                     }
                 }
-            } else if self.resource_picker_tab == ResourcePickerTab::Tone3000 {
+            } else if self.resource_picker_tab == ResourcePickerTab::Tone3000 && self.rp_t3k_mode != RpT3kMode::ByAudio
+            {
                 let mode = if self.rp_t3k_mode == RpT3kMode::Favorites {
                     "favorites"
                 } else {

@@ -35,7 +35,7 @@ use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, v
 use crate::ui::fit_row::narrow_icon;
 use crate::ui::widgets::{
     ButtonLook, anchored_popover_pos, control_bar_knob_editable, dressed, dropdown, icon_el, icon_rect_el, level_meter,
-    mini_toggle_switch, record_anchor, rotary_knob_editable, segmented, skinned_button, toggle_switch, with_midi_learn,
+    mini_toggle_switch, record_anchor, rotary_knob_editable, skinned_button, toggle_switch, with_midi_learn,
 };
 use crate::ui_shared;
 use rune::{

@@ -345,12 +345,13 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     };
 
     let narrow_shell = s.viewport[0] < 480.0;
+    let shell_max_w = (s.viewport[0] - 48.0).clamp(640.0, 1240.0);
     let mut panel = col()
         .key(format!("effect-shell/{}", node.id))
         .w_full()
         .grow(1.0)
         .min_w(0.0)
-        .max_w(940.0)
+        .max_w(shell_max_w)
         .padding(if narrow_shell { 10.0 } else { 14.0 })
         .gap(if narrow_shell { 10.0 } else { 12.0 });
 
@@ -396,13 +397,13 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
 
         row()
             .w_full()
-            .max_w(940.0 + cw * 2.0)
+            .max_w(shell_max_w + cw * 2.0)
             .items_stretch()
             .child(left_cheek)
             .child(panel)
             .child(right_cheek)
     } else {
-        row().w_full().max_w(940.0).child(panel)
+        row().w_full().max_w(shell_max_w).child(panel)
     }
 }
 
@@ -1377,11 +1378,11 @@ fn build_parameter_groups(
 
     let shell_inner_w = max_row_w.unwrap_or_else(|| {
         let base = if s.is_wide() {
-            (s.viewport[0] - 112.0).clamp(240.0, 900.0)
+            (s.viewport[0] - 80.0).clamp(240.0, 1200.0)
         } else if s.is_portrait_stack() {
-            (s.viewport[0] - 32.0).clamp(240.0, 900.0)
+            (s.viewport[0] - 32.0).clamp(240.0, 1200.0)
         } else {
-            (s.viewport[0] - 112.0).clamp(240.0, 900.0)
+            (s.viewport[0] - 112.0).clamp(240.0, 1200.0)
         };
         (base - if show_art { 290.0 } else { 0.0 }).max(180.0)
     });

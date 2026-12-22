@@ -7,9 +7,11 @@ mod readonly_card;
 mod scene_bar;
 
 pub use context_menu::build_node_context_menu_overlay;
-pub use fx_picker::build_effect_picker_overlay;
+pub use fx_picker::{FxLibraryDrag, build_effect_picker_docked, build_effect_picker_overlay};
+pub(super) use fx_picker_data::apply_fx_picker_entry_keep_open;
 pub use fx_picker_data::pick_first_effect_picker_item;
 use fx_picker_data::*;
+pub use multi_rig::build_save_multi_rig_modal_overlay;
 use multi_rig::*;
 pub(super) use node_card::build_node_card;
 pub use readonly_card::ReadOnlyChainOpts;
@@ -175,9 +177,9 @@ const SHORT_STAGE: f32 = 480.0;
 fn stage_height_cap(s: &AppState) -> f32 {
     let height = s.viewport[1];
     let cap = if s.is_wide() {
-        (height * 0.5).min(height - 370.0)
+        (height * 0.36).min(height - 440.0)
     } else {
-        compact_stage_height(s) * 0.45
+        compact_stage_height(s) * 0.42
     };
     cap.max(138.0)
 }
@@ -232,7 +234,10 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
     } else {
         None
     };
-    let bars = if in_composite_edit {
+    let mixer_view = multi_rig_on && s.chain_mixer_view && s.client.ext.mixer.active_preset_ids.len() >= 2;
+    let bars = if mixer_view {
+        0.0
+    } else if in_composite_edit {
         COMPOSITE_BANNER_H
     } else {
         SCENE_BAR_H
@@ -242,10 +247,9 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
         0.0
     };
     let cap = stage_height_cap(s);
-    let mixer_view = multi_rig_on && s.chain_mixer_view && s.client.ext.mixer.active_preset_ids.len() >= 2;
     let mut icons_mode = s.chain_icons_mode;
     let (chain_body, chain_h) = if mixer_view {
-        (build_multi_rig_mixer_view(s, theme), 195.0)
+        (build_multi_rig_mixer_view(s, theme), 124.0)
     } else {
         // A compact split shows tiles where cards would crowd out the editor, unless the user has
         // picked the size.
@@ -349,8 +353,14 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
         stage_inner = stage_inner.child(mr_bar);
     }
 
-    stage_inner = stage_inner.child(scene_bar).child(
-        el().w_full().grow(1.0).min_h(0.0).child(chain_body).child(
+    if !mixer_view {
+        stage_inner = stage_inner.child(scene_bar);
+    }
+
+    let mut body_slot = el().w_full().grow(1.0).min_h(0.0).child(chain_body);
+
+    if !mixer_view {
+        body_slot = body_slot.child(
             row()
                 .absolute(0.0, 0.0)
                 .w_full()
@@ -359,8 +369,10 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
                 .justify_end()
                 .padding(12.0)
                 .child(fab),
-        ),
-    );
+        );
+    }
+
+    stage_inner = stage_inner.child(body_slot);
 
     let mut box_el = dressed(
         theme,

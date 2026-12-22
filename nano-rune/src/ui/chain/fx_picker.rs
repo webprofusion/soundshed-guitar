@@ -1,15 +1,43 @@
 use super::*;
 
-/// FX Library Effect Picker overlay (`EffectPicker.cpp`): category sidebar with counts, search, effect cards.
+#[derive(Clone)]
+pub struct FxLibraryDrag {
+    pub(crate) entry: FxPickerEntry,
+}
+
+/// Docked FX Library panel under the signal chain (A1-46): keeps the chain visible for drag-and-drop.
+pub fn build_effect_picker_docked(s: &AppState, theme: &Theme) -> El {
+    let Some(target) = s.effect_picker.clone() else {
+        return el();
+    };
+    build_effect_picker_inner(s, theme, target, true)
+}
+
+/// FX Library Effect Picker modal overlay (used for edge insert / node replace or non-split narrow mode).
 pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let Some(target) = s.effect_picker.clone() else {
         return el();
     };
+    let modal = build_effect_picker_inner(s, theme, target, false);
+    el().key("fxp/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(argb(0xB3000000))
+        .on_press(|s: &mut AppState| s.effect_picker = None)
+        .child(modal)
+}
 
-    let heading = match &target {
-        PickerTarget::AppendEnd => tr("effects.fxLibraryAddEffect"),
-        PickerTarget::InsertOnEdge(_) => tr("effects.fxLibraryInsertEffect"),
-        PickerTarget::ReplaceNode(_) => tr("effects.fxLibraryReplaceEffect"),
+fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, docked: bool) -> El {
+    let heading = if docked {
+        tr_upper("common.fxLibrary")
+    } else {
+        match &target {
+            PickerTarget::AppendEnd => tr("effects.fxLibraryAddEffect"),
+            PickerTarget::InsertOnEdge(_) => tr("effects.fxLibraryInsertEffect"),
+            PickerTarget::ReplaceNode(_) => tr("effects.fxLibraryReplaceEffect"),
+        }
     };
 
     let query = s.picker_search.text.trim().to_lowercase();
@@ -246,6 +274,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 },
             ));
 
+        let entry_drag = entry.clone();
         let mut card = row()
             .key(format!("fxp/card/{}", entry.key_id))
             .role("button")
@@ -272,6 +301,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
             )
             .hover_border(col_acc)
             .cursor(Cursor::Pointer)
+            .drag_payload(FxLibraryDrag { entry: entry_drag })
             .on_press(move |s: &mut AppState| {
                 apply_fx_picker_entry(s, &target_click, &entry_click);
             })
@@ -348,7 +378,9 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    let cols = if !narrow {
+    let cols = if docked && s.viewport[0] >= 1120.0 {
+        4
+    } else if !narrow {
         3
     } else if s.viewport[0] >= 480.0 {
         2
@@ -415,38 +447,57 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
     } else {
         (Some(search_bar), None)
     };
-    let modal = col()
-        .key("fxp/modal")
-        .w(s.fit_w(panel_w))
-        .h(s.fit_h(panel_h))
-        .padding(16.0)
-        .gap(12.0)
-        .radius(12.0)
-        .fill(theme.modal_bg())
-        .border(1.0, theme.modal_border())
-        .shadow(14.0, 36.0, argb(0x99000000))
-        .on_press(|_: &mut AppState| {})
+    let mut panel = col()
+        .key(if docked { "fxp/docked" } else { "fxp/modal" })
+        .padding(if docked { 12.0 } else { 16.0 })
+        .gap(10.0);
+    panel = if docked {
+        panel.w_full().grow(1.0).min_h(0.0).fill(theme.surface())
+    } else {
+        panel
+            .w(s.fit_w(panel_w))
+            .h(s.fit_h(panel_h))
+            .radius(12.0)
+            .fill(theme.modal_bg())
+            .border(1.0, theme.modal_border())
+            .shadow(14.0, 36.0, argb(0x99000000))
+            .on_press(|_: &mut AppState| {})
+    };
+
+    panel
         .child(
             row()
                 .w_full()
                 .center_y()
                 .gap(10.0)
-                .child(text(heading).font(theme.title_font(14.5)).color(theme.modal_text()))
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(text(heading).font(theme.title_font(13.5)).color(theme.modal_text()))
+                        .children(docked.then(|| {
+                            text(tr("app.dragAnEffectIntoThe"))
+                                .font(theme.ui_font(10.5, 400.0))
+                                .color(theme.modal_text_muted())
+                        })),
+                )
                 .child(spacer())
                 .children(head_search)
-                .child(skinned_button(
-                    "fxp/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(26.0),
-                    26.0,
-                    14.0,
-                    false,
-                    |s| s.effect_picker = None,
-                )),
+                .child(
+                    skinned_button(
+                        "fxp/close",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some("ui-close"),
+                        None,
+                        Some(26.0),
+                        26.0,
+                        14.0,
+                        false,
+                        |s| s.effect_picker = None,
+                    )
+                    .help(tr("app.closeFxLibrary")),
+                ),
         )
         .children(own_search)
         .child(if narrow {
@@ -490,14 +541,5 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                         .scroll(ScrollSpec::default())
                         .child(grid),
                 )
-        });
-
-    el().key("fxp/backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center()
-        .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| s.effect_picker = None)
-        .child(modal)
+        })
 }

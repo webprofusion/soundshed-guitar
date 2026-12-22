@@ -416,6 +416,41 @@ pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             .font(theme.ui_font(11.0, 600.0))
                             .color(theme.text_secondary()),
                         )
+                        .children((pt.looping && pt.loop_end_sec > pt.loop_start_sec + 0.25).then(|| {
+                            let loop_name = pt
+                                .active_loop_idx
+                                .and_then(|i| pt.saved_loops.get(i))
+                                .map(|l| l.name.as_str())
+                                .unwrap_or("A–B");
+                            row()
+                                .key("pt/looping-pill")
+                                .h(22.0)
+                                .px(8.0)
+                                .gap(5.0)
+                                .center_y()
+                                .radius(11.0)
+                                .fill(theme.accent_tint())
+                                .border(1.0, set_alpha(theme.accent(), 0.5))
+                                .child(
+                                    text(tr_args("practice.looping", &[("name", &loop_name)]))
+                                        .font(theme.ui_font(9.5, 600.0))
+                                        .color(theme.accent()),
+                                )
+                                .child(
+                                    el().key("pt/looping-pill-x")
+                                        .size(14.0, 14.0)
+                                        .center()
+                                        .cursor(Cursor::Pointer)
+                                        .help(tr("practice.stopLoopingThisSection"))
+                                        .on_press(|s: &mut AppState| {
+                                            s.client.ext.practice.looping = false;
+                                            s.client.ext.practice.active_loop_idx = None;
+                                            s.proto
+                                                .practice_cmd("setPracticeToolLooping", json!({ "enabled": false }));
+                                        })
+                                        .child(icon_el(&s.assets, "ui-close", 8.0, theme.accent())),
+                                )
+                        }))
                         .child(spacer())
                         .child(
                             skinned_button(

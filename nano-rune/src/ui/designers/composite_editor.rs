@@ -266,131 +266,12 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         }
     }
 
-    // Exposed parameters editor (reorder, taper curve, range, allowBrowseFile)
+    // Exposed parameters editor (editable id/label/min/max/default/unit/taper + reorder + remove)
     let ep_len = s.composite_editor.params.len();
     let mut exposed_editor = col().w_full().gap(4.0);
 
     for (ei, ep) in s.composite_editor.params.iter().enumerate() {
-        let min_v = ep.min_value.unwrap_or(0.0);
-        let max_v = ep.max_value.unwrap_or(1.0);
-        let def_v = ep.default_value.unwrap_or((min_v + max_v) * 0.5);
-        let cur_curve = ep.curve.clone();
-        exposed_editor = exposed_editor.child(
-            row()
-                .key(format!("ce/ep/{ei}"))
-                .w_full()
-                .px(8.0)
-                .py(5.0)
-                .gap(5.0)
-                .center_y()
-                .radius(6.0)
-                .fill(theme.modal_bg_raised())
-                .border(1.0, theme.modal_border())
-                .child(skinned_button(
-                    &format!("ce/ep-up/{ei}"),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some("↑"),
-                    Some(18.0),
-                    18.0,
-                    9.0,
-                    ei == 0,
-                    move |s| {
-                        if ei > 0 && ei < s.composite_editor.params.len() {
-                            s.composite_editor.params.swap(ei, ei - 1);
-                        }
-                    },
-                ))
-                .child(skinned_button(
-                    &format!("ce/ep-dn/{ei}"),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some("↓"),
-                    Some(18.0),
-                    18.0,
-                    9.0,
-                    ei + 1 >= ep_len,
-                    move |s| {
-                        if ei + 1 < s.composite_editor.params.len() {
-                            s.composite_editor.params.swap(ei, ei + 1);
-                        }
-                    },
-                ))
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(1.0)
-                        .child(
-                            text(format!("{} [{}]", ep.display_name, ep.param_id))
-                                .font(theme.ui_font(10.5, 600.0))
-                                .color(theme.modal_text())
-                                .truncate(),
-                        )
-                        .child(
-                            text(tr_args(
-                                "app.rangeDef",
-                                &[
-                                    ("min", &format!("{:.2}", min_v)),
-                                    ("max", &format!("{:.2}", max_v)),
-                                    ("defaultValue", &format!("{:.2}", def_v)),
-                                    (
-                                        "unit",
-                                        &(if ep.unit.is_empty() {
-                                            String::new()
-                                        } else {
-                                            format!(" {}", ep.unit)
-                                        }),
-                                    ),
-                                ],
-                            ))
-                            .font(theme.ui_font(9.0, 400.0))
-                            .color(theme.modal_text_muted()),
-                        ),
-                )
-                .child(skinned_button(
-                    &format!("ce/ep-c/{ei}"),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(&tr_args("app.taper", &[("curCurve", &cur_curve)])),
-                    None,
-                    20.0,
-                    9.0,
-                    false,
-                    move |s| {
-                        if let Some(p) = s.composite_editor.params.get_mut(ei) {
-                            p.curve = match p.curve.as_str() {
-                                "linear" => "log".to_string(),
-                                "log" => "exp".to_string(),
-                                _ => "linear".to_string(),
-                            };
-                        }
-                    },
-                ))
-                .child(skinned_button(
-                    &format!("ce/ep-rm/{ei}"),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(18.0),
-                    18.0,
-                    9.0,
-                    false,
-                    move |s| {
-                        if ei < s.composite_editor.params.len() {
-                            s.composite_editor.params.remove(ei);
-                        }
-                    },
-                )),
-        );
+        exposed_editor = exposed_editor.child(composite_param_row::build_exposed_param_row(s, theme, ei, ep_len, ep));
     }
 
     for (ri, er) in s.composite_editor.resources.iter().enumerate() {
@@ -684,9 +565,36 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(res_list),
         )
         .child(fit_row(s, "ce/foot", || {
+            let can_design = !s.composite_editor.id.is_empty() && s.client.ext.feature_enabled("effectLayouts");
             row()
                 .justify_end()
                 .gap(8.0)
+                .children(can_design.then(|| {
+                    let cid = s.composite_editor.id.clone();
+                    let cname = s.composite_editor.name.text.trim().to_string();
+                    skinned_button(
+                        "ce/design-layout",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        Some("ui-theme"),
+                        Some(tr("common.design")),
+                        None,
+                        28.0,
+                        11.0,
+                        false,
+                        move |s| {
+                            let et = format!("composite:{cid}");
+                            let nm = if cname.is_empty() {
+                                tr("common.composite3").to_string()
+                            } else {
+                                cname.clone()
+                            };
+                            s.composite_editor.open = false;
+                            open_layout_designer_for(s, &et, "", "", &nm);
+                        },
+                    )
+                }))
                 .child(skinned_button(
                     "ce/cancel-edit",
                     theme,

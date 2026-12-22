@@ -10,7 +10,7 @@ pub(super) fn open_backing_player(s: &mut AppState, video: crate::model_ext::Bac
     }
 }
 
-pub(super) fn toggle_backing_favorite(s: &mut AppState, video: &crate::model_ext::BackingTrackVideo) {
+pub(crate) fn toggle_backing_favorite(s: &mut AppState, video: &crate::model_ext::BackingTrackVideo) {
     if let Some(pos) = s
         .client
         .ext

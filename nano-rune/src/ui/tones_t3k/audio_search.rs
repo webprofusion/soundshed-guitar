@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
+pub(crate) fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
     let gear_opts = [
         ("all", tr("tone3000.allNamGear")),
         ("amp", tr("common.amps")),

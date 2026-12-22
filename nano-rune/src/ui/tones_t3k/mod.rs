@@ -4,7 +4,7 @@ mod detail_body;
 mod discover;
 mod search;
 
-use audio_search::*;
+pub(crate) use audio_search::build_audio_search_view;
 use detail::*;
 use discover::*;
 use search::*;

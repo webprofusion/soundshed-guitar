@@ -128,6 +128,8 @@ impl ProtocolClient {
             title: item.title.clone(),
             description: item.description.clone(),
             creator_name: item.creator_name.clone(),
+            thumbnail_url: item.thumbnail_url.clone(),
+            preset_count: item.preset_count,
             items: Vec::new(),
             loading: true,
             error: String::new(),

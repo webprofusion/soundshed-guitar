@@ -1,11 +1,14 @@
 use super::*;
+use crate::ui::widgets::inline_knob_row;
 
-/// Global Gate Settings + Noise Floor Learn flyout (`gateSettings.ts`).
+/// Global Gate Settings + Noise Floor Learn flyout (`gateSettings.ts`):
+/// compact 272 px vertical row list (label left, small knob, value right).
 pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let gc = &s.client.global_chain;
     let gl = &s.client.ext.gate_learn;
     let listening = gl.state == "listening" && gl.scope == "global";
-    let meter_w = s.fit_w(340.0) - 28.0;
+    let card_w = s.fit_w(272.0);
+    let meter_w = (card_w - 24.0).max(160.0);
     let min_db = -80.0_f64;
     let max_db = 0.0_f64;
     let db_to_x = |db: f64| -> f32 { (((db - min_db) / (max_db - min_db)).clamp(0.0, 1.0) as f32) * meter_w };
@@ -46,7 +49,6 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     let is_swell = gc.gate_mode >= 1;
-    // Read Noise Gate parameter specs dynamically from the engine catalog (fallback to NoiseGateEffect.h).
     let gate_spec = |key: &str, fb_min: f64, fb_max: f64, fb_def: f64| -> (f64, f64, f64) {
         s.client
             .find_effect_type(crate::model_ext::GUID_DYNAMICS_GATE)
@@ -73,21 +75,21 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 
     let mut meter = el()
         .w(meter_w)
-        .h(18.0)
-        .radius(6.0)
+        .h(16.0)
+        .radius(5.0)
         .fill(set_alpha(Color::BLACK, 0.28))
         .border(1.0, theme.border())
-        .clip_rounded(6.0);
+        .clip_rounded(5.0);
 
     if has_floor && floor_w > 0.5 {
-        meter = meter.child(el().absolute(0.0, 0.0).w(floor_w).h(18.0).fill(argb(0x5AE8A050)));
+        meter = meter.child(el().absolute(0.0, 0.0).w(floor_w).h(16.0).fill(argb(0x5AE8A050)));
     }
 
     if thr_x > close_x {
         meter = meter.child(
             el().absolute(close_x, 0.0)
                 .w((thr_x - close_x).max(1.0))
-                .h(18.0)
+                .h(16.0)
                 .fill(set_alpha(theme.accent(), 0.24)),
         );
     }
@@ -95,29 +97,44 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     meter = meter.child(
         el().absolute((thr_x - 1.0).clamp(0.0, (meter_w - 2.0).max(0.0)), 0.0)
             .w(2.0)
-            .h(18.0)
+            .h(16.0)
             .fill(theme.accent()),
     );
 
     if listening {
         meter = meter
             .child(
-                el().absolute(0.0, 3.0)
+                el().absolute(0.0, 2.0)
                     .w(live_w)
                     .h(12.0)
                     .radius(2.0)
                     .fill(argb(0x80F0F0F8)),
             )
-            .child(el().absolute(0.0, 16.0).w(prog_w).h(2.0).fill(theme.text()));
+            .child(el().absolute(0.0, 14.0).w(prog_w).h(2.0).fill(theme.text()));
     }
+
+    let slink_labels = s
+        .client
+        .find_effect_type(crate::model_ext::GUID_DYNAMICS_GATE)
+        .and_then(|e| e.parameters.iter().find(|p| p.key == "stereoLink"))
+        .map(|p| p.labels.clone())
+        .unwrap_or_default();
+    let slink_text = if gc.gate_stereo_link {
+        slink_labels.get(1).map(|x| x.as_str()).unwrap_or(tr("common.stereo"))
+    } else {
+        slink_labels
+            .first()
+            .map(|x| x.as_str())
+            .unwrap_or(tr("common.dualMono"))
+    };
 
     let card = col()
         .key("gate-fly/card")
-        .w(s.fit_w(340.0))
+        .w(card_w)
         .max_h(s.dialog_room())
         .scroll(ScrollSpec::default())
-        .padding(14.0)
-        .gap(10.0)
+        .padding(12.0)
+        .gap(6.0)
         .radius(10.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
@@ -129,8 +146,8 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .gap(8.0)
                 .child(
-                    text(tr("common.noiseGate"))
-                        .font(theme.title_font(13.5))
+                    text(tr_upper("common.noiseGate"))
+                        .font(theme.ui_font(10.5, 700.0).tracking(0.9))
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
@@ -143,20 +160,20 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             col()
                 .w_full()
-                .gap(4.0)
+                .gap(3.0)
                 .child(meter)
                 .child(
                     row()
                         .w_full()
                         .child(
                             text("−80 dB")
-                                .font(theme.ui_font(9.0, 500.0))
+                                .font(theme.ui_font(8.5, 500.0))
                                 .color(theme.modal_text_muted()),
                         )
                         .child(spacer())
                         .child(
                             text("0 dB")
-                                .font(theme.ui_font(9.0, 500.0))
+                                .font(theme.ui_font(8.5, 500.0))
                                 .color(theme.modal_text_muted()),
                         ),
                 )
@@ -164,8 +181,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     row()
                         .w_full()
                         .center_y()
-                        .gap(8.0)
-                        .pt(2.0)
+                        .gap(6.0)
                         .child(skinned_button(
                             "gf/learn",
                             theme,
@@ -182,8 +198,8 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                                 tr("common.learn")
                             }),
                             None,
-                            24.0,
-                            10.5,
+                            22.0,
+                            10.0,
                             false,
                             move |s| {
                                 if listening {
@@ -200,7 +216,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         ))
                         .child(
                             text(learn_status_msg)
-                                .font(theme.ui_font(10.5, 500.0))
+                                .font(theme.ui_font(9.5, 500.0))
                                 .color(if gl.state == "failed" && gl.scope == "global" {
                                     theme.error()
                                 } else {
@@ -212,234 +228,220 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         ),
                 ),
         )
+        .child(el().w_full().h(1.0).fill(theme.modal_border()))
+        .child(inline_knob_row(
+            s,
+            "gf/thresh",
+            theme,
+            24.0,
+            ((gc.gate_threshold_db - thr_min) / (thr_max - thr_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+            ((thr_def - thr_min) / (thr_max - thr_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+            tr("app.threshold2"),
+            &format!("{:.0} dB", gc.gate_threshold_db),
+            format!("{:.0}", gc.gate_threshold_db),
+            move |s, norm| {
+                let db = (thr_min + (norm as f64) * (thr_max - thr_min)).clamp(thr_min, thr_max);
+                s.client.global_chain.gate_threshold_db = db;
+                s.proto.set_global_chain_param("gate.threshold", json!(db));
+            },
+            move |s, v| {
+                let db = v.clamp(thr_min, thr_max);
+                s.client.global_chain.gate_threshold_db = db;
+                s.proto.set_global_chain_param("gate.threshold", json!(db));
+            },
+        ))
+        .child(
+            inline_knob_row(
+                s,
+                "gf/attack",
+                theme,
+                24.0,
+                ((gc.gate_attack_ms - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+                ((att_def - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+                tr("app.attack"),
+                &format!("{:.1} ms", gc.gate_attack_ms),
+                format!("{:.1}", gc.gate_attack_ms),
+                move |s, norm| {
+                    let ms = (att_min + (norm as f64) * (att_max - att_min)).clamp(att_min, att_max);
+                    s.client.global_chain.gate_attack_ms = ms;
+                    s.proto.set_global_chain_param("gate.attack", json!(ms));
+                },
+                move |s, v| {
+                    let ms = v.clamp(att_min, att_max);
+                    s.client.global_chain.gate_attack_ms = ms;
+                    s.proto.set_global_chain_param("gate.attack", json!(ms));
+                },
+            )
+            .opacity(if is_swell { 0.45 } else { 1.0 }),
+        )
+        .child(inline_knob_row(
+            s,
+            "gf/hold",
+            theme,
+            24.0,
+            ((gc.gate_hold_ms - hold_min) / (hold_max - hold_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+            ((hold_def - hold_min) / (hold_max - hold_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+            tr("app.hold"),
+            &format!("{:.0} ms", gc.gate_hold_ms),
+            format!("{:.0}", gc.gate_hold_ms),
+            move |s, norm| {
+                let ms = (hold_min + (norm as f64) * (hold_max - hold_min)).clamp(hold_min, hold_max);
+                s.client.global_chain.gate_hold_ms = ms;
+                s.proto.set_global_chain_param("gate.hold", json!(ms));
+            },
+            move |s, v| {
+                let ms = v.clamp(hold_min, hold_max);
+                s.client.global_chain.gate_hold_ms = ms;
+                s.proto.set_global_chain_param("gate.hold", json!(ms));
+            },
+        ))
+        .child(inline_knob_row(
+            s,
+            "gf/rel",
+            theme,
+            24.0,
+            ((gc.gate_release_ms - rel_min) / (rel_max - rel_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+            ((rel_def - rel_min) / (rel_max - rel_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+            tr("app.release"),
+            &format!("{:.0} ms", gc.gate_release_ms),
+            format!("{:.0}", gc.gate_release_ms),
+            move |s, norm| {
+                let ms = (rel_min + (norm as f64) * (rel_max - rel_min)).clamp(rel_min, rel_max);
+                s.client.global_chain.gate_release_ms = ms;
+                s.proto.set_global_chain_param("gate.release", json!(ms));
+            },
+            move |s, v| {
+                let ms = v.clamp(rel_min, rel_max);
+                s.client.global_chain.gate_release_ms = ms;
+                s.proto.set_global_chain_param("gate.release", json!(ms));
+            },
+        ))
         .child(
             row()
                 .w_full()
+                .h(26.0)
+                .gap(8.0)
                 .center_y()
-                .gap(10.0)
                 .child(
-                    col()
-                        .gap(4.0)
-                        .child(
-                            text(tr_upper("common.mode"))
-                                .font(theme.ui_font(8.5, 700.0).tracking(0.6))
-                                .color(theme.modal_text_muted()),
-                        )
-                        .child(segmented(
-                            "gf/mode",
-                            theme,
-                            &[tr("common.gate2").to_string(), tr("app.swell").to_string()],
-                            Some(if is_swell { 1 } else { 0 }),
-                            26.0,
-                            |s, idx| {
-                                let m = if idx == 1 { 1 } else { 0 };
-                                s.client.global_chain.gate_mode = m;
-                                s.proto.set_global_chain_param("gate.mode", json!(m));
-                            },
-                        )),
+                    text(tr("common.mode"))
+                        .font(theme.ui_font(11.0, 500.0))
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0),
                 )
-                .child(spacer())
+                .child(toggle_switch("gf/mode", theme, is_swell, false, |s| {
+                    let m = if s.client.global_chain.gate_mode >= 1 { 0 } else { 1 };
+                    s.client.global_chain.gate_mode = m;
+                    s.proto.set_global_chain_param("gate.mode", json!(m));
+                }))
                 .child(
-                    rotary_knob_editable(
-                        s,
-                        "gf/swell",
-                        theme,
-                        32.0,
-                        swell_to_norm(gc.gate_swell_ms),
-                        swell_to_norm(swell_def),
-                        tr_upper("app.swell"),
-                        &format!("{:.0}ms", gc.gate_swell_ms),
-                        format!("{:.0}", gc.gate_swell_ms),
-                        None,
-                        move |s, norm| {
-                            let ms = norm_to_swell(norm).round();
-                            s.client.global_chain.gate_swell_ms = ms;
-                            s.proto.set_global_chain_param("gate.swell", json!(ms));
-                        },
-                        move |s, v| {
-                            let ms = v.clamp(swell_min, swell_max).round();
-                            s.client.global_chain.gate_swell_ms = ms;
-                            s.proto.set_global_chain_param("gate.swell", json!(ms));
-                        },
-                    )
-                    .opacity(if is_swell { 1.0 } else { 0.45 }),
+                    text(if is_swell { tr("app.swell") } else { tr("common.gate2") })
+                        .font(theme.ui_font(10.5, 600.0))
+                        .color(theme.modal_text_secondary())
+                        .align(Align::End)
+                        .w(58.0),
                 ),
         )
+        .child(
+            inline_knob_row(
+                s,
+                "gf/swell",
+                theme,
+                24.0,
+                swell_to_norm(gc.gate_swell_ms),
+                swell_to_norm(swell_def),
+                tr("app.swell"),
+                &format!("{:.0} ms", gc.gate_swell_ms),
+                format!("{:.0}", gc.gate_swell_ms),
+                move |s, norm| {
+                    let ms = norm_to_swell(norm).round();
+                    s.client.global_chain.gate_swell_ms = ms;
+                    s.proto.set_global_chain_param("gate.swell", json!(ms));
+                },
+                move |s, v| {
+                    let ms = v.clamp(swell_min, swell_max).round();
+                    s.client.global_chain.gate_swell_ms = ms;
+                    s.proto.set_global_chain_param("gate.swell", json!(ms));
+                },
+            )
+            .opacity(if is_swell { 1.0 } else { 0.45 }),
+        )
+        .child(el().w_full().h(1.0).fill(theme.modal_border()))
+        .child(
+            text(tr_upper("common.advanced"))
+                .font(theme.ui_font(8.5, 700.0).tracking(0.8))
+                .color(theme.modal_text_muted()),
+        )
+        .child(inline_knob_row(
+            s,
+            "gf/hyst",
+            theme,
+            24.0,
+            ((gc.gate_hysteresis_db - hyst_min) / (hyst_max - hyst_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+            ((hyst_def - hyst_min) / (hyst_max - hyst_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+            tr("app.hysteresis"),
+            &format!("{:.1} dB", gc.gate_hysteresis_db),
+            format!("{:.1}", gc.gate_hysteresis_db),
+            move |s, norm| {
+                let db = (hyst_min + (norm as f64) * (hyst_max - hyst_min)).clamp(hyst_min, hyst_max);
+                s.client.global_chain.gate_hysteresis_db = db;
+                s.proto.set_global_chain_param("gate.hysteresis", json!(db));
+            },
+            move |s, v| {
+                let db = v.clamp(hyst_min, hyst_max);
+                s.client.global_chain.gate_hysteresis_db = db;
+                s.proto.set_global_chain_param("gate.hysteresis", json!(db));
+            },
+        ))
+        .child(inline_knob_row(
+            s,
+            "gf/range",
+            theme,
+            24.0,
+            ((gc.gate_range_db - rng_min) / (rng_max - rng_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+            ((rng_def - rng_min) / (rng_max - rng_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+            tr("app.range"),
+            &format!("{:.0} dB", gc.gate_range_db),
+            format!("{:.0}", gc.gate_range_db),
+            move |s, norm| {
+                let db = (rng_min + (norm as f64) * (rng_max - rng_min)).clamp(rng_min, rng_max);
+                s.client.global_chain.gate_range_db = db;
+                s.proto.set_global_chain_param("gate.range", json!(db));
+            },
+            move |s, v| {
+                let db = v.clamp(rng_min, rng_max);
+                s.client.global_chain.gate_range_db = db;
+                s.proto.set_global_chain_param("gate.range", json!(db));
+            },
+        ))
         .child(
             row()
                 .w_full()
-                .justify_around()
-                .child(rotary_knob_editable(
-                    s,
-                    "gf/thresh",
-                    theme,
-                    34.0,
-                    ((gc.gate_threshold_db - thr_min) / (thr_max - thr_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                    ((thr_def - thr_min) / (thr_max - thr_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                    tr_upper("app.threshold2"),
-                    &format!("{:.0} dB", gc.gate_threshold_db),
-                    format!("{:.0}", gc.gate_threshold_db),
-                    None,
-                    move |s, norm| {
-                        let db = (thr_min + (norm as f64) * (thr_max - thr_min)).clamp(thr_min, thr_max);
-                        s.client.global_chain.gate_threshold_db = db;
-                        s.proto.set_global_chain_param("gate.threshold", json!(db));
-                    },
-                    move |s, v| {
-                        let db = v.clamp(thr_min, thr_max);
-                        s.client.global_chain.gate_threshold_db = db;
-                        s.proto.set_global_chain_param("gate.threshold", json!(db));
-                    },
-                ))
+                .h(26.0)
+                .gap(8.0)
+                .center_y()
                 .child(
-                    rotary_knob_editable(
-                        s,
-                        "gf/attack",
-                        theme,
-                        32.0,
-                        ((gc.gate_attack_ms - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                        ((att_def - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                        tr("app.attack"),
-                        &format!("{:.1}ms", gc.gate_attack_ms),
-                        format!("{:.1}", gc.gate_attack_ms),
-                        None,
-                        move |s, norm| {
-                            let ms = (att_min + (norm as f64) * (att_max - att_min)).clamp(att_min, att_max);
-                            s.client.global_chain.gate_attack_ms = ms;
-                            s.proto.set_global_chain_param("gate.attack", json!(ms));
-                        },
-                        move |s, v| {
-                            let ms = v.clamp(att_min, att_max);
-                            s.client.global_chain.gate_attack_ms = ms;
-                            s.proto.set_global_chain_param("gate.attack", json!(ms));
-                        },
-                    )
-                    .opacity(if is_swell { 0.45 } else { 1.0 }),
+                    text(tr("app.stereoLink"))
+                        .font(theme.ui_font(11.0, 500.0))
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0),
                 )
-                .child(rotary_knob_editable(
-                    s,
-                    "gf/hold",
-                    theme,
-                    32.0,
-                    ((gc.gate_hold_ms - hold_min) / (hold_max - hold_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                    ((hold_def - hold_min) / (hold_max - hold_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                    tr("app.hold"),
-                    &format!("{:.0}ms", gc.gate_hold_ms),
-                    format!("{:.0}", gc.gate_hold_ms),
-                    None,
-                    move |s, norm| {
-                        let ms = (hold_min + (norm as f64) * (hold_max - hold_min)).clamp(hold_min, hold_max);
-                        s.client.global_chain.gate_hold_ms = ms;
-                        s.proto.set_global_chain_param("gate.hold", json!(ms));
-                    },
-                    move |s, v| {
-                        let ms = v.clamp(hold_min, hold_max);
-                        s.client.global_chain.gate_hold_ms = ms;
-                        s.proto.set_global_chain_param("gate.hold", json!(ms));
-                    },
-                ))
-                .child(rotary_knob_editable(
-                    s,
-                    "gf/rel",
-                    theme,
-                    32.0,
-                    ((gc.gate_release_ms - rel_min) / (rel_max - rel_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                    ((rel_def - rel_min) / (rel_max - rel_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                    tr_upper("app.release"),
-                    &format!("{:.0}ms", gc.gate_release_ms),
-                    format!("{:.0}", gc.gate_release_ms),
-                    None,
-                    move |s, norm| {
-                        let ms = (rel_min + (norm as f64) * (rel_max - rel_min)).clamp(rel_min, rel_max);
-                        s.client.global_chain.gate_release_ms = ms;
-                        s.proto.set_global_chain_param("gate.release", json!(ms));
-                    },
-                    move |s, v| {
-                        let ms = v.clamp(rel_min, rel_max);
-                        s.client.global_chain.gate_release_ms = ms;
-                        s.proto.set_global_chain_param("gate.release", json!(ms));
-                    },
-                )),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(6.0)
-                .pt(4.0)
-                .child(el().w_full().h(1.0).fill(theme.modal_border()))
+                .child(toggle_switch("gf/slink", theme, gc.gate_stereo_link, false, |s| {
+                    let next = !s.client.global_chain.gate_stereo_link;
+                    s.client.global_chain.gate_stereo_link = next;
+                    s.proto.set_global_chain_param("gate.stereoLink", json!(next));
+                }))
                 .child(
-                    text(tr_upper("common.advanced"))
-                        .font(theme.ui_font(8.5, 700.0).tracking(0.8))
-                        .color(theme.modal_text_muted()),
-                )
-                .child(
-                    row()
-                        .w_full()
-                        .justify_around()
-                        .center_y()
-                        .child(rotary_knob_editable(
-                            s,
-                            "gf/hyst",
-                            theme,
-                            30.0,
-                            ((gc.gate_hysteresis_db - hyst_min) / (hyst_max - hyst_min).max(1e-6)).clamp(0.0, 1.0)
-                                as f32,
-                            ((hyst_def - hyst_min) / (hyst_max - hyst_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                            tr("app.hysteresis"),
-                            &format!("{:.1}dB", gc.gate_hysteresis_db),
-                            format!("{:.1}", gc.gate_hysteresis_db),
-                            None,
-                            move |s, norm| {
-                                let db = (hyst_min + (norm as f64) * (hyst_max - hyst_min)).clamp(hyst_min, hyst_max);
-                                s.client.global_chain.gate_hysteresis_db = db;
-                                s.proto.set_global_chain_param("gate.hysteresis", json!(db));
-                            },
-                            move |s, v| {
-                                let db = v.clamp(hyst_min, hyst_max);
-                                s.client.global_chain.gate_hysteresis_db = db;
-                                s.proto.set_global_chain_param("gate.hysteresis", json!(db));
-                            },
-                        ))
-                        .child(rotary_knob_editable(
-                            s,
-                            "gf/range",
-                            theme,
-                            30.0,
-                            ((gc.gate_range_db - rng_min) / (rng_max - rng_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                            ((rng_def - rng_min) / (rng_max - rng_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                            tr("app.range"),
-                            &format!("{:.0}dB", gc.gate_range_db),
-                            format!("{:.0}", gc.gate_range_db),
-                            None,
-                            move |s, norm| {
-                                let db = (rng_min + (norm as f64) * (rng_max - rng_min)).clamp(rng_min, rng_max);
-                                s.client.global_chain.gate_range_db = db;
-                                s.proto.set_global_chain_param("gate.range", json!(db));
-                            },
-                            move |s, v| {
-                                let db = v.clamp(rng_min, rng_max);
-                                s.client.global_chain.gate_range_db = db;
-                                s.proto.set_global_chain_param("gate.range", json!(db));
-                            },
-                        ))
-                        .child(
-                            col()
-                                .items_center()
-                                .gap(4.0)
-                                .child(
-                                    text(tr("app.stereoLink"))
-                                        .font(theme.ui_font(8.5, 700.0))
-                                        .color(theme.modal_text_muted()),
-                                )
-                                .child(toggle_switch("gf/slink", theme, gc.gate_stereo_link, false, |s| {
-                                    let next = !s.client.global_chain.gate_stereo_link;
-                                    s.client.global_chain.gate_stereo_link = next;
-                                    s.proto.set_global_chain_param("gate.stereoLink", json!(next));
-                                })),
-                        ),
+                    text(slink_text)
+                        .font(theme.ui_font(10.5, 600.0))
+                        .color(theme.modal_text_secondary())
+                        .align(Align::End)
+                        .w(58.0)
+                        .truncate(),
                 ),
         )
-        .child(row().w_full().justify_end().pt(2.0).child(skinned_button(
+        .child(row().w_full().justify_end().pt(4.0).child(skinned_button(
             "gf/reset",
             theme,
             &s.assets,
@@ -473,7 +475,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             },
         )));
 
-    let (ax, ay) = anchored_popover_pos(s, "anchor/gate-cfg", 344.0, 380.0, false, 112.0, 152.0);
+    let (ax, ay) = anchored_popover_pos(s, "anchor/gate-cfg", card_w, 420.0, false, 12.0, 152.0);
     el().key("gate-fly/backdrop")
         .absolute(0.0, 0.0)
         .w_full()

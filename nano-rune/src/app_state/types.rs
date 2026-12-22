@@ -86,7 +86,8 @@ define_tab_enum!(ResourcePickerTab {
 
 define_tab_enum!(RpT3kMode {
     Browse = 0,
-    Favorites = 1,
+    ByAudio = 1,
+    Favorites = 2,
 });
 
 define_tab_enum!(RpT3kDetailTab {
@@ -470,6 +471,13 @@ pub struct CompositeEditorState {
     pub show_advanced: bool,
     pub selected_param: Option<usize>,
     pub selected_res: Option<usize>,
+    pub editing_param_idx: Option<usize>,
+    pub ep_id_edit: TextEdit,
+    pub ep_label_edit: TextEdit,
+    pub ep_min_edit: TextEdit,
+    pub ep_max_edit: TextEdit,
+    pub ep_def_edit: TextEdit,
+    pub ep_unit_edit: TextEdit,
     pub params: Vec<crate::model_ext::CompositeExposedParam>,
     pub resources: Vec<crate::model_ext::CompositeExposedResource>,
 }
@@ -487,6 +495,13 @@ impl Default for CompositeEditorState {
             show_advanced: false,
             selected_param: None,
             selected_res: None,
+            editing_param_idx: None,
+            ep_id_edit: TextEdit::new(""),
+            ep_label_edit: TextEdit::new(""),
+            ep_min_edit: TextEdit::new(""),
+            ep_max_edit: TextEdit::new(""),
+            ep_def_edit: TextEdit::new(""),
+            ep_unit_edit: TextEdit::new(""),
             params: Vec::new(),
             resources: Vec::new(),
         }

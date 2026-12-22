@@ -175,12 +175,119 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     } else {
         tools(row().w_full().center_y().gap(6.0).child(title)).child(close)
     };
+    let modal_w = s.fit_w(1160.0);
+    let three_pane = modal_w >= 860.0;
+    let eff_info = s.client.find_effect_type(&s.layout_designer.effect_type);
+
+    // Right pane: Layers list (every control, overlay, and label) + Properties inspector (A2-62)
+    let mut layers_list = col().w_full().gap(3.0);
+
+    for (idx, (pk, _, _, kind)) in s.layout_designer.controls.iter().enumerate() {
+        let sel = s.layout_designer.selected_kind == "control" && s.layout_designer.selected_idx == Some(idx);
+        let disp = eff_info
+            .and_then(|e| e.find_param(pk))
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| pk.trim_start_matches("__resource__:").to_string());
+        layers_list = layers_list.child(
+            row()
+                .key(format!("ld/layer/c/{idx}"))
+                .w_full()
+                .h(24.0)
+                .px(8.0)
+                .gap(6.0)
+                .center_y()
+                .radius(5.0)
+                .fill(if sel { theme.accent_tint() } else { theme.input() })
+                .border(1.0, if sel { theme.accent() } else { theme.modal_border() })
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    s.layout_designer.selected_kind = "control".to_string();
+                    s.layout_designer.selected_idx = Some(idx);
+                })
+                .child(
+                    text(disp)
+                        .font(theme.ui_font(10.0, if sel { 700.0 } else { 500.0 }))
+                        .color(if sel { theme.accent() } else { theme.modal_text() })
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .truncate(),
+                )
+                .child(
+                    text(kind.as_str())
+                        .font(theme.ui_font(8.5, 500.0))
+                        .color(theme.modal_text_muted()),
+                ),
+        );
+    }
+
+    for (oi, ov) in s.layout_designer.overlays.iter().enumerate() {
+        let sel = s.layout_designer.selected_kind == "overlay" && s.layout_designer.selected_idx == Some(oi);
+        layers_list = layers_list.child(
+            row()
+                .key(format!("ld/layer/o/{oi}"))
+                .w_full()
+                .h(24.0)
+                .px(8.0)
+                .gap(6.0)
+                .center_y()
+                .radius(5.0)
+                .fill(if sel { theme.accent_tint() } else { theme.input() })
+                .border(1.0, if sel { theme.accent() } else { theme.modal_border() })
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    s.layout_designer.selected_kind = "overlay".to_string();
+                    s.layout_designer.selected_idx = Some(oi);
+                })
+                .child(
+                    text(format!("{} {}", tr("app.rectOverlay"), oi + 1))
+                        .font(theme.ui_font(10.0, if sel { 700.0 } else { 500.0 }))
+                        .color(if sel { theme.accent() } else { theme.modal_text() })
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .truncate(),
+                )
+                .child(
+                    text(format!("{:.0}×{:.0}", ov.width, ov.height))
+                        .font(theme.ui_font(8.5, 500.0))
+                        .color(theme.modal_text_muted()),
+                ),
+        );
+    }
+
+    for (li, tl) in s.layout_designer.text_labels.iter().enumerate() {
+        let sel = s.layout_designer.selected_kind == "label" && s.layout_designer.selected_idx == Some(li);
+        layers_list = layers_list.child(
+            row()
+                .key(format!("ld/layer/l/{li}"))
+                .w_full()
+                .h(24.0)
+                .px(8.0)
+                .gap(6.0)
+                .center_y()
+                .radius(5.0)
+                .fill(if sel { theme.accent_tint() } else { theme.input() })
+                .border(1.0, if sel { theme.accent() } else { theme.modal_border() })
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    s.layout_designer.selected_kind = "label".to_string();
+                    s.layout_designer.selected_idx = Some(li);
+                })
+                .child(
+                    text(tl.text.as_str())
+                        .font(theme.ui_font(10.0, if sel { 700.0 } else { 500.0 }))
+                        .color(if sel { theme.accent() } else { theme.modal_text() })
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .truncate(),
+                ),
+        );
+    }
+
     let card = col()
         .key("ld/card")
-        .w(s.fit_w(820.0))
-        .max_h(s.fit_h((s.viewport[1] - 32.0).max(480.0)))
-        .scroll(ScrollSpec::default())
-        .padding(16.0)
+        .w(modal_w)
+        .h(s.fit_h((s.viewport[1] - 32.0).clamp(520.0, 760.0)))
+        .padding(14.0)
         .gap(8.0)
         .radius(12.0)
         .fill(theme.modal_bg())
@@ -408,19 +515,97 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )),
         )
         .child(img_picker)
-        .child(if cw > s.fit_w(820.0) - 32.0 {
-            // Wider than the dialog: it scrolls sideways in place of being cut off.
-            row()
-                .key("ld/stage-scroll")
-                .w_full()
+        .child(if three_pane {
+            let left_rail = col()
+                .w(164.0)
+                .h_full()
+                .min_h(0.0)
+                .padding(8.0)
+                .gap(6.0)
+                .radius(8.0)
+                .fill(theme.modal_bg_raised())
+                .border(1.0, theme.modal_border())
+                .scroll(ScrollSpec::default())
+                .child(
+                    text(tr_upper("layouts.add"))
+                        .font(theme.ui_font(9.0, 700.0).tracking(0.8))
+                        .color(theme.modal_text_muted()),
+                )
+                .child(add_bar);
+            let center_canvas = col()
+                .grow(1.0)
                 .min_w(0.0)
-                .scroll_x()
-                .child(stage_box)
+                .h_full()
+                .min_h(0.0)
+                .center()
+                .radius(8.0)
+                .fill(theme.surface())
+                .border(1.0, theme.modal_border())
+                .scroll(ScrollSpec::default())
+                .child(stage_box);
+            let right_panel = col()
+                .w(260.0)
+                .h_full()
+                .min_h(0.0)
+                .padding(8.0)
+                .gap(8.0)
+                .radius(8.0)
+                .fill(theme.modal_bg_raised())
+                .border(1.0, theme.modal_border())
+                .child(
+                    text(tr_upper("common.layers"))
+                        .font(theme.ui_font(9.0, 700.0).tracking(0.8))
+                        .color(theme.modal_text_muted()),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(90.0)
+                        .scroll(ScrollSpec::default())
+                        .child(layers_list),
+                )
+                .child(el().w_full().h(1.0).fill(theme.modal_border()))
+                .child(
+                    text(tr_upper("common.properties"))
+                        .font(theme.ui_font(9.0, 700.0).tracking(0.8))
+                        .color(theme.modal_text_muted()),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .max_h(210.0)
+                        .scroll(ScrollSpec::default())
+                        .child(inspector),
+                );
+            row()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .gap(10.0)
+                .child(left_rail)
+                .child(center_canvas)
+                .child(right_panel)
         } else {
-            el().w_full().center().child(stage_box)
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .gap(8.0)
+                .scroll(ScrollSpec::default())
+                .child(if cw > modal_w - 32.0 {
+                    row()
+                        .key("ld/stage-scroll")
+                        .w_full()
+                        .min_w(0.0)
+                        .scroll_x()
+                        .child(stage_box)
+                } else {
+                    el().w_full().center().child(stage_box)
+                })
+                .child(inspector)
+                .child(add_bar)
         })
-        .child(inspector)
-        .child(add_bar)
         .child(if !s.layout_designer.save_error.is_empty() {
             el().w_full()
                 .px(8.0)

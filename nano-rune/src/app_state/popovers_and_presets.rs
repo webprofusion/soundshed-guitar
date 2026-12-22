@@ -38,6 +38,7 @@ impl AppState {
         self.new_preset_menu_open = false;
         self.preset_extra_menu_open = false;
         self.save_preset_modal_open = false;
+        self.multi_rig_save_modal_open = false;
         self.after_save_action = None;
         self.save_preset_folder_open = false;
         self.looper_projects_open = false;
@@ -262,6 +263,7 @@ impl AppState {
         close!(self.preset_details_id.is_some(), self.preset_details_id = None);
         close!(self.save_preset_modal_open, {
             self.save_preset_modal_open = false;
+            self.multi_rig_save_modal_open = false;
             self.after_save_action = None;
             self.save_preset_folder_open = false;
         });

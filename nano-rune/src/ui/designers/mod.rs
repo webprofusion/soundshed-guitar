@@ -1,6 +1,7 @@
 mod blend_editor;
 mod blend_editor_matrix;
 mod composite_editor;
+mod composite_param_row;
 mod layout_designer;
 mod layout_inspector;
 mod layout_picker;

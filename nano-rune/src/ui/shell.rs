@@ -184,6 +184,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(control_bar::build_save_preset_modal_overlay(s, &theme));
     }
 
+    if s.multi_rig_save_modal_open {
+        root = root.child(chain::build_save_multi_rig_modal_overlay(s, &theme));
+    }
+
     if s.preset_details_id.is_some() {
         root = root.child(preset_details::build_local_preset_details_modal(s, &theme));
     }
@@ -256,7 +260,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(jam::build_riff_capture_modal_overlay(s, &theme));
     }
 
-    if s.effect_picker.is_some() {
+    let fx_picker_docked = split
+        && matches!(s.page, Page::Chain | Page::Effect)
+        && matches!(s.effect_picker, Some(crate::model::PickerTarget::AppendEnd));
+
+    if s.effect_picker.is_some() && !fx_picker_docked {
         root = root.child(chain::build_effect_picker_overlay(s, &theme));
     }
 
@@ -629,6 +637,124 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
     }
 
     let mut right_actions = row().min_w(180.0).justify_end().center_y().gap(6.0);
+
+    // Docked minimised YouTube backing player chip in the app header (A5-40)
+    if s.backing_player_open
+        && s.backing_player_minimized
+        && let Some(v) = s.client.ext.active_backing_track.clone()
+    {
+        let is_fav = s.client.ext.backing_favorites.iter().any(|x| x.video_id == v.video_id);
+        let v_fav = v.clone();
+        right_actions = right_actions.child(
+            row()
+                .key("hdr/yt-mini")
+                .w(268.0)
+                .h(26.0)
+                .px(8.0)
+                .gap(6.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.accent_tint())
+                .border(1.0, set_alpha(theme.accent(), 0.55))
+                .child(icon_el(&s.assets, "ui-play", 10.0, theme.accent()))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .cursor(Cursor::Pointer)
+                        .help(tr("jam.restoreMinimizedYoutubeBackingPlayer"))
+                        .on_press(|s: &mut AppState| {
+                            s.backing_player_minimized = false;
+                            s.proto.set_app_setting(
+                                &mut s.client,
+                                app_config::JAM_PLAYER_UI,
+                                json!({
+                                    "x": s.backing_player_pos[0],
+                                    "y": s.backing_player_pos[1],
+                                    "minimized": false,
+                                }),
+                            );
+                        })
+                        .child(
+                            text(v.title.as_str())
+                                .font(theme.ui_font(10.0, 600.0))
+                                .color(theme.text())
+                                .truncate(),
+                        )
+                        .children((!v.channel.is_empty()).then(|| {
+                            text(v.channel.as_str())
+                                .font(theme.ui_font(8.0, 500.0))
+                                .color(theme.text_muted())
+                                .truncate()
+                        })),
+                )
+                .child(
+                    skinned_button(
+                        "hdr/yt-fav",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some(if is_fav { "ui-star-filled" } else { "ui-star" }),
+                        None,
+                        Some(20.0),
+                        20.0,
+                        10.0,
+                        false,
+                        move |s| {
+                            crate::ui::jam::toggle_backing_favorite(s, &v_fav);
+                        },
+                    )
+                    .help(tr("common.favourites")),
+                )
+                .child(
+                    skinned_button(
+                        "hdr/yt-exp",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some("ui-caret-up"),
+                        None,
+                        Some(20.0),
+                        20.0,
+                        10.0,
+                        false,
+                        |s| {
+                            s.backing_player_minimized = false;
+                            s.proto.set_app_setting(
+                                &mut s.client,
+                                app_config::JAM_PLAYER_UI,
+                                json!({
+                                    "x": s.backing_player_pos[0],
+                                    "y": s.backing_player_pos[1],
+                                    "minimized": false,
+                                }),
+                            );
+                        },
+                    )
+                    .help(tr("jam.expandPlayer")),
+                )
+                .child(
+                    skinned_button(
+                        "hdr/yt-close",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some("ui-close"),
+                        None,
+                        Some(20.0),
+                        20.0,
+                        10.0,
+                        false,
+                        |s| {
+                            s.backing_player_open = false;
+                            s.backing_player_minimized = false;
+                            s.client.ext.active_backing_track = None;
+                        },
+                    )
+                    .help(tr("jam.closePlayer")),
+                ),
+        );
+    }
 
     if !s.client.ext.app_info.update_available_version.is_empty() {
         let ver = s.client.ext.app_info.update_available_version.clone();
@@ -1115,7 +1241,11 @@ fn build_play_split_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
 
     let split_handle = play_split_handle(theme);
 
-    let editor_part = effect_panel::build_effect_stage(s, theme, wide);
+    let bottom_part = if matches!(s.effect_picker, Some(crate::model::PickerTarget::AppendEnd)) {
+        chain::build_effect_picker_docked(s, theme)
+    } else {
+        effect_panel::build_effect_stage(s, theme, wide)
+    };
 
     col()
         .w_full()
@@ -1123,7 +1253,7 @@ fn build_play_split_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
         .min_h(0.0)
         .child(chain_part)
         .child(split_handle)
-        .child(editor_part)
+        .child(bottom_part)
 }
 
 /// Reusable confirmation dialog for destructive actions (delete preset/scene/riff/folder/bank/layer/clear looper).

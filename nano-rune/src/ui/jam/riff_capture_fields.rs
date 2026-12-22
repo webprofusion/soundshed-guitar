@@ -1,5 +1,6 @@
 use super::*;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn append_riff_capture_fields(
     s: &AppState,
     theme: &Theme,
@@ -7,9 +8,15 @@ pub(super) fn append_riff_capture_fields(
     is_editing: bool,
     sr: f64,
     er: f64,
+    trim_sec_a: f64,
+    trim_sec_b: f64,
+    calc_bars: i32,
     card: El,
 ) -> El {
-    card.child(fit_row(s, "rcap/transport", || {
+    let edit_tid_for_exp = c.editing_take_id.clone();
+    let full_dur = c.full_duration_sec.max(0.01);
+    let trim_dur = (trim_sec_b - trim_sec_a).max(0.0);
+    let mut card = card.child(fit_row(s, "rcap/transport", || {
         let edit_tid = c.editing_take_id.clone();
         row()
             .gap(8.0)
@@ -43,46 +50,37 @@ pub(super) fn append_riff_capture_fields(
                             s.proto.send("stopRiffCapture", json!({ "canceled": false }));
                         } else {
                             let c = &s.client.ext.riffs.capture;
-                            s.proto.send(
-                                "armRiffCapture",
-                                json!({
-                                    "tempoBpm": c.tempo_bpm,
-                                    "timeSigNum": c.time_sig_num,
-                                    "timeSigDen": c.time_sig_den,
-                                    "bars": 64,
-                                    "countInBars": c.count_in_bars,
-                                    "metronomeClickEnabled": c.click_enabled,
-                                    "patternType": s.riff_cap_pattern_type,
-                                }),
-                            );
+                            let mut payload = json!({
+                                "tempoBpm": c.tempo_bpm,
+                                "timeSigNum": c.time_sig_num,
+                                "timeSigDen": c.time_sig_den,
+                                "bars": 64,
+                                "countInBars": c.count_in_bars,
+                                "metronomeClickEnabled": c.click_enabled,
+                                "patternType": s.riff_cap_pattern_type,
+                            });
+                            let pid = s.jam_riff_pattern_id.text.trim();
+
+                            if s.riff_cap_pattern_type == "drum" && !pid.is_empty() {
+                                payload["patternId"] = json!(pid);
+                            }
+
+                            s.proto.send("armRiffCapture", payload);
                         }
                     },
                 )
             } else {
-                let rates = ui_shared::RENDER_SAMPLE_RATES;
-                let cur_sr = s.jam_riff_export_rate;
-                let cur = rates.iter().find(|r| r.value == cur_sr).unwrap_or(&rates[0]);
-                let cur_lbl = tr_args("jam.export", &[("label", &tr_text(cur.label))]);
-                dropdown(
-                    "rcap/exp-sr",
-                    s,
-                    theme,
-                    &cur_lbl,
-                    Some(164.0),
-                    28.0,
-                    rates
-                        .iter()
-                        .map(|r| {
-                            DropdownItem::new(
-                                tr_args("jam.export", &[("label", &tr_text(r.label))]),
-                                r.value == cur.value,
-                            )
-                        })
-                        .collect(),
-                    move |s, i| {
-                        s.jam_riff_export_rate = rates.get(i).map_or(0, |r| r.value);
-                    },
-                )
+                text(format!(
+                    "{:.2}s · {}",
+                    trim_dur,
+                    if calc_bars > 0 {
+                        tr_args("riffs.barS2", &[("bars", &calc_bars)])
+                    } else {
+                        tr("riffs.bars").to_string()
+                    }
+                ))
+                .font(theme.ui_font(10.5, 600.0))
+                .color(theme.modal_text_secondary())
             })
             .child(spacer())
             .child(skinned_button(
@@ -119,8 +117,289 @@ pub(super) fn append_riff_capture_fields(
                     }
                 },
             ))
-    }))
-    .child(
+    }));
+
+    // Collapsible Edit Riff Advanced section (A5-67): Start/End bounds, Repeat, Reset Bounds, note, Export WAV (16-bit)
+    if is_editing {
+        let adv_open = s.jam_riff_edit_adv_open;
+        let mut adv_col = col()
+            .w_full()
+            .radius(8.0)
+            .fill(theme.modal_bg_raised())
+            .border(1.0, theme.modal_border())
+            .child(
+                row()
+                    .key("rcap/edit-adv-hdr")
+                    .w_full()
+                    .h(30.0)
+                    .px(10.0)
+                    .gap(6.0)
+                    .center_y()
+                    .cursor(Cursor::Pointer)
+                    .on_press(|s: &mut AppState| {
+                        s.jam_riff_edit_adv_open = !s.jam_riff_edit_adv_open;
+                        let cap = &s.client.ext.riffs.capture;
+                        s.jam_riff_bound_start =
+                            crate::text_field::TextEdit::new(format!("{:.2}", cap.start_ratio * cap.full_duration_sec));
+                        s.jam_riff_bound_end =
+                            crate::text_field::TextEdit::new(format!("{:.2}", cap.end_ratio * cap.full_duration_sec));
+                    })
+                    .child(icon_el(
+                        &s.assets,
+                        if adv_open {
+                            "ui-chevron-down"
+                        } else {
+                            "ui-chevron-right"
+                        },
+                        10.0,
+                        theme.modal_text_secondary(),
+                    ))
+                    .child(
+                        text(tr("common.advanced"))
+                            .font(theme.ui_font(11.0, 700.0))
+                            .color(theme.modal_text()),
+                    )
+                    .child(spacer())
+                    .child(
+                        text(tr("riffs.exportWav16Bit"))
+                            .font(theme.ui_font(9.5, 500.0))
+                            .color(theme.modal_text_muted()),
+                    ),
+            );
+
+        if adv_open {
+            let rates = ui_shared::RENDER_SAMPLE_RATES;
+            let cur_sr = s.jam_riff_export_rate;
+            let cur = rates.iter().find(|r| r.value == cur_sr).unwrap_or(&rates[0]);
+            let cur_lbl = tr_args("jam.export", &[("label", &tr_text(cur.label))]);
+            let tid_di = edit_tid_for_exp.clone();
+            let tid_ren = edit_tid_for_exp;
+            adv_col = adv_col.child(
+                col()
+                    .w_full()
+                    .px(10.0)
+                    .pb(10.0)
+                    .gap(8.0)
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(6.0)
+                            .center_y()
+                            .flex_wrap()
+                            .child(
+                                text(tr("common.start"))
+                                    .font(theme.ui_font(9.5, 600.0))
+                                    .color(theme.modal_text_muted()),
+                            )
+                            .child(
+                                row()
+                                    .w(68.0)
+                                    .h(24.0)
+                                    .px(6.0)
+                                    .center_y()
+                                    .radius(5.0)
+                                    .fill(theme.input())
+                                    .border(1.0, theme.modal_border())
+                                    .child(
+                                        text_input(&s.jam_riff_bound_start, theme.ui_font(10.5, 500.0))
+                                            .single_line()
+                                            .label(tr("common.start"))
+                                            .color(theme.modal_text())
+                                            .grow(1.0)
+                                            .min_w(0.0)
+                                            .on_edit(|s: &mut AppState| &mut s.jam_riff_bound_start)
+                                            .on_submit(move |s: &mut AppState, _| {
+                                                if let Ok(sec) = s.jam_riff_bound_start.text.trim().parse::<f64>()
+                                                    && sec.is_finite()
+                                                {
+                                                    let nr = (sec / full_dur).clamp(
+                                                        0.0,
+                                                        (s.client.ext.riffs.capture.end_ratio - 0.01).max(0.0),
+                                                    );
+                                                    s.client.ext.riffs.capture.start_ratio = nr;
+                                                    s.proto.send(
+                                                        "setRiffPreviewRegion",
+                                                        json!({
+                                                            "startRatio": nr,
+                                                            "endRatio": s.client.ext.riffs.capture.end_ratio,
+                                                            "repeat": s.jam_riff_repeat,
+                                                        }),
+                                                    );
+                                                }
+                                            }),
+                                    ),
+                            )
+                            .child(
+                                text(tr("common.end"))
+                                    .font(theme.ui_font(9.5, 600.0))
+                                    .color(theme.modal_text_muted()),
+                            )
+                            .child(
+                                row()
+                                    .w(68.0)
+                                    .h(24.0)
+                                    .px(6.0)
+                                    .center_y()
+                                    .radius(5.0)
+                                    .fill(theme.input())
+                                    .border(1.0, theme.modal_border())
+                                    .child(
+                                        text_input(&s.jam_riff_bound_end, theme.ui_font(10.5, 500.0))
+                                            .single_line()
+                                            .label(tr("common.end"))
+                                            .color(theme.modal_text())
+                                            .grow(1.0)
+                                            .min_w(0.0)
+                                            .on_edit(|s: &mut AppState| &mut s.jam_riff_bound_end)
+                                            .on_submit(move |s: &mut AppState, _| {
+                                                if let Ok(sec) = s.jam_riff_bound_end.text.trim().parse::<f64>()
+                                                    && sec.is_finite()
+                                                {
+                                                    let nr = (sec / full_dur).clamp(
+                                                        (s.client.ext.riffs.capture.start_ratio + 0.01).min(1.0),
+                                                        1.0,
+                                                    );
+                                                    s.client.ext.riffs.capture.end_ratio = nr;
+                                                    s.proto.send(
+                                                        "setRiffPreviewRegion",
+                                                        json!({
+                                                            "startRatio": s.client.ext.riffs.capture.start_ratio,
+                                                            "endRatio": nr,
+                                                            "repeat": s.jam_riff_repeat,
+                                                        }),
+                                                    );
+                                                }
+                                            }),
+                                    ),
+                            )
+                            .child(skinned_button(
+                                "rcap/edit-rep",
+                                theme,
+                                &s.assets,
+                                if s.jam_riff_repeat {
+                                    ButtonLook::Active
+                                } else {
+                                    ButtonLook::Edged
+                                },
+                                Some("ui-loop"),
+                                Some(tr("common.repeat")),
+                                None,
+                                24.0,
+                                9.5,
+                                false,
+                                |s| s.jam_riff_repeat = !s.jam_riff_repeat,
+                            ))
+                            .child(skinned_button(
+                                "rcap/edit-rst-bounds",
+                                theme,
+                                &s.assets,
+                                ButtonLook::Tool,
+                                None,
+                                Some(tr("riffs.resetBounds")),
+                                None,
+                                24.0,
+                                9.5,
+                                false,
+                                move |s| {
+                                    s.client.ext.riffs.capture.start_ratio = 0.0;
+                                    s.client.ext.riffs.capture.end_ratio = 1.0;
+                                    s.jam_riff_bound_start = crate::text_field::TextEdit::new("0.00");
+                                    s.jam_riff_bound_end = crate::text_field::TextEdit::new(format!("{full_dur:.2}"));
+                                    s.proto.send(
+                                        "setRiffPreviewRegion",
+                                        json!({ "startRatio": 0.0, "endRatio": 1.0, "repeat": s.jam_riff_repeat }),
+                                    );
+                                },
+                            )),
+                    )
+                    .child(
+                        text(tr("riffs.nonDestructiveFullRecordingStays"))
+                            .font(theme.ui_font(9.5, 400.0))
+                            .color(theme.modal_text_muted()),
+                    )
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(6.0)
+                            .center_y()
+                            .flex_wrap()
+                            .child(
+                                text(tr_upper("riffs.exportWav16Bit"))
+                                    .font(theme.ui_font(8.5, 700.0))
+                                    .color(theme.modal_text_muted()),
+                            )
+                            .child(dropdown(
+                                "rcap/exp-sr",
+                                s,
+                                theme,
+                                &cur_lbl,
+                                Some(156.0),
+                                24.0,
+                                rates
+                                    .iter()
+                                    .map(|r| {
+                                        DropdownItem::new(
+                                            tr_args("jam.export", &[("label", &tr_text(r.label))]),
+                                            r.value == cur.value,
+                                        )
+                                    })
+                                    .collect(),
+                                move |s, i| {
+                                    s.jam_riff_export_rate = rates.get(i).map_or(0, |r| r.value);
+                                },
+                            ))
+                            .child(skinned_button(
+                                "rcap/exp-di",
+                                theme,
+                                &s.assets,
+                                ButtonLook::Edged,
+                                None,
+                                Some(tr("riffs.exportDi")),
+                                None,
+                                24.0,
+                                10.0,
+                                tid_di.is_empty(),
+                                move |s| {
+                                    let mut p = json!({ "takeId": tid_di, "mode": "di" });
+
+                                    if cur_sr > 0 {
+                                        p["renderSampleRate"] = json!(cur_sr);
+                                    }
+
+                                    s.proto.send("exportRiffTake", p);
+                                    s.client.set_toast(tr("jam.exportingDiWav"));
+                                },
+                            ))
+                            .child(skinned_button(
+                                "rcap/exp-ren",
+                                theme,
+                                &s.assets,
+                                ButtonLook::Edged,
+                                None,
+                                Some(tr("riffs.exportRendered")),
+                                None,
+                                24.0,
+                                10.0,
+                                tid_ren.is_empty(),
+                                move |s| {
+                                    let mut p = json!({ "takeId": tid_ren, "mode": "rendered" });
+
+                                    if cur_sr > 0 {
+                                        p["renderSampleRate"] = json!(cur_sr);
+                                    }
+
+                                    s.proto.send("exportRiffTake", p);
+                                    s.client.set_toast(tr("jam.exportingRenderedWav"));
+                                },
+                            )),
+                    ),
+            );
+        }
+
+        card = card.child(adv_col);
+    }
+
+    card.child(
         row()
             .w_full()
             .h(30.0)

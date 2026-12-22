@@ -471,6 +471,34 @@ pub(super) fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme
         }
 
         stage = stage.child(badge);
+
+        // Per-band bottom IN/OUT level strip (A3-24)
+        let in_db: f64 = s.client.ext.multiband_bands.get(i).map_or(-60.0, |b| b.level_db);
+        let gr_db: f64 = s.client.ext.multiband_bands.get(i).map_or(0.0, |b| b.gr_db.abs());
+        let out_db: f64 = (in_db - gr_db).max(-60.0);
+        let in_frac = ((in_db + 60.0) / 60.0).clamp(0.0, 1.0) as f32;
+        let out_frac = ((out_db + 60.0) / 60.0).clamp(0.0, 1.0) as f32;
+        let strip_w = (bw - 12.0).max(12.0);
+        stage = stage.child(
+            col()
+                .absolute(bx0 + 6.0, h - 12.0)
+                .w(strip_w)
+                .gap(2.0)
+                .child(
+                    el().w(strip_w)
+                        .h(3.0)
+                        .radius(1.5)
+                        .fill(set_alpha(theme.text(), 0.12))
+                        .child(el().w(strip_w * in_frac).h(3.0).radius(1.5).fill(theme.info_col())),
+                )
+                .child(
+                    el().w(strip_w)
+                        .h(3.0)
+                        .radius(1.5)
+                        .fill(set_alpha(theme.text(), 0.12))
+                        .child(el().w(strip_w * out_frac).h(3.0).radius(1.5).fill(band_cols[i])),
+                ),
+        );
     }
 
     // Per-split crossover bounds & 1/3-octave minimum separation (1.26x)
@@ -485,15 +513,23 @@ pub(super) fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme
         ("crossover3", x3_hz, (x2_hz * 1.26).max(600.0), 12000.0),
     ];
 
+    let fmt_xo = |hz: f64| -> String {
+        if hz >= 1000.0 {
+            format!("{:.1}k", hz / 1000.0)
+        } else {
+            format!("{:.0}", hz.round())
+        }
+    };
+
     for (idx, (key, hz, lo_hz, hi_hz)) in split_specs.into_iter().enumerate() {
         let cx = f2x(hz);
         let nid = node.id.clone();
+        let xo_lbl = fmt_xo(hz);
         stage = stage.child(
             el().key(format!("mb/xo/{}/{idx}", node.id))
-                .absolute(cx - 5.0, 0.0)
-                .w(10.0)
+                .absolute((cx - 18.0).clamp(0.0, (w - 36.0).max(0.0)), 0.0)
+                .w(36.0)
                 .h(h)
-                .center()
                 .cursor(Cursor::ResizeEw)
                 .help(tr_args(
                     "customEffects.dragCrossoverHz",
@@ -510,10 +546,27 @@ pub(super) fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme
                     }
                     Phase::Up => {}
                 })
-                .child(el().w(2.0).h(h).fill(set_alpha(theme.text(), 0.55))),
+                .child(el().absolute(17.0, 0.0).w(2.0).h(h).fill(set_alpha(theme.text(), 0.55)))
+                .child(
+                    el().absolute(1.0, (h * 0.5 - 9.0).max(26.0))
+                        .w(34.0)
+                        .h(18.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(theme.elevated())
+                        .border(1.0, theme.accent())
+                        .child(text(xo_lbl).font(theme.ui_font(8.5, 700.0)).color(theme.text())),
+                ),
         );
     }
 
+    let legend_dot = |col_dot: Color, lbl: &str| {
+        row()
+            .gap(4.0)
+            .center_y()
+            .child(el().size(6.0, 6.0).radius(3.0).fill(col_dot))
+            .child(text(lbl).font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
+    };
     let mut card = col()
         .w_full()
         .padding(12.0)
@@ -522,15 +575,22 @@ pub(super) fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme
             row()
                 .w_full()
                 .center_y()
+                .gap(8.0)
                 .child(
-                    text(if is_dist {
-                        tr("customEffects.4BandDistortionCrossovers")
-                    } else {
-                        tr("customEffects.4BandCompressorCrossovers")
-                    })
-                    .font(theme.ui_font(9.5, 700.0).tracking(0.8))
-                    .color(theme.text_secondary()),
+                    text(tr_upper("effects.bands"))
+                        .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                        .color(theme.text_secondary()),
                 )
+                .child(legend_dot(theme.info_col(), tr_upper("common.in")))
+                .child(legend_dot(theme.accent(), tr_upper("common.out")))
+                .child(legend_dot(
+                    theme.warning(),
+                    if is_dist {
+                        tr_upper("effects.drive")
+                    } else {
+                        tr_upper("effects.reduction")
+                    },
+                ))
                 .child(spacer())
                 .child(
                     text(tr_args(

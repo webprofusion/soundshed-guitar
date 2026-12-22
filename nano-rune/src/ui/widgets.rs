@@ -1184,6 +1184,122 @@ fn rotary_knob_core(
     column.child(dial).child(value_el)
 }
 
+/// Compact horizontal knob row: label on the left, small rotary dial, clickable editable value on the right.
+#[allow(clippy::too_many_arguments)]
+pub fn inline_knob_row<F, T>(
+    s: &AppState,
+    key: &str,
+    theme: &Theme,
+    diameter: f32,
+    norm: f32,
+    default_norm: f32,
+    label_text: &str,
+    value_text: &str,
+    raw_numeric: String,
+    on_change: F,
+    on_typed: T,
+) -> El
+where
+    F: Fn(&mut AppState, f32) + 'static,
+    T: Fn(&mut AppState, f64) + 'static,
+{
+    let active_edit = s.editing_knob.as_ref().filter(|e| e.key == key).map(|e| &e.edit);
+    let dial = rotary_knob_dial(
+        key,
+        theme,
+        &s.assets,
+        diameter,
+        norm,
+        default_norm,
+        label_text,
+        value_text,
+        None,
+        Some(raw_numeric.as_str()),
+        std::rc::Rc::new(on_change),
+    );
+    let commit_cb: TypedValueCb = std::rc::Rc::new(on_typed);
+    let value_el = if let Some(edit_state) = active_edit {
+        let commit_c = commit_cb.clone();
+        let commit_blur = commit_cb;
+        el().key(format!("{key}/val-edit"))
+            .w(58.0)
+            .h(20.0)
+            .px(4.0)
+            .center_y()
+            .radius(4.0)
+            .fill(theme.input())
+            .border(1.0, theme.accent())
+            .child(
+                text_input(edit_state, theme.ui_font(10.0, 600.0))
+                    .single_line()
+                    .label(label_text)
+                    .color(theme.text())
+                    .w(50.0)
+                    .autofocus()
+                    .on_edit(|s: &mut AppState| {
+                        if let Some(k) = &mut s.editing_knob {
+                            &mut k.edit
+                        } else {
+                            &mut s.knob_edit_dummy
+                        }
+                    })
+                    .on_submit(move |s: &mut AppState, _tx| {
+                        if let Some(ed) = s.editing_knob.take()
+                            && let Some(v) = parse_typed_number(&ed.edit.text)
+                        {
+                            commit_c(s, v);
+                        }
+                    })
+                    .on_focus_lost(move |s: &mut AppState, _tx| {
+                        if let Some(ed) = s.editing_knob.take()
+                            && let Some(v) = parse_typed_number(&ed.edit.text)
+                        {
+                            commit_blur(s, v);
+                        }
+                    }),
+            )
+    } else {
+        let k_click = key.to_string();
+        el().key(format!("{key}/val"))
+            .w(58.0)
+            .px(4.0)
+            .py(2.0)
+            .radius(3.0)
+            .hover_fill(set_alpha(theme.text(), 0.08))
+            .cursor(Cursor::Text)
+            .on_press(move |s: &mut AppState| {
+                s.editing_knob = Some(KnobValueEdit {
+                    key: k_click.clone(),
+                    edit: TextEdit::new(&raw_numeric),
+                });
+            })
+            .child(
+                text(value_text)
+                    .font(theme.ui_font(10.5, 600.0))
+                    .color(theme.modal_text_secondary())
+                    .align(Align::End)
+                    .w_full()
+                    .truncate(),
+            )
+    };
+
+    row()
+        .w_full()
+        .h(28.0)
+        .gap(8.0)
+        .center_y()
+        .child(
+            text(label_text)
+                .font(theme.ui_font(11.0, 500.0))
+                .color(theme.modal_text())
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(dial)
+        .child(value_el)
+}
+
 /// The automation address of one node parameter, as the engine and the WebView spell it:
 /// `node.<effectType>.<param>` with a `|id:<nodeId>` node selector the MIDI learn menu uses for a
 /// per-preset mapping. Every learnable control (effect knobs, custom panels, custom layouts) must

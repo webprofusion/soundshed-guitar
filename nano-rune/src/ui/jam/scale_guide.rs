@@ -204,7 +204,7 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 "sg/custom-prog-btn",
                 theme,
                 &s.assets,
-                if s.sg_custom_prog_open {
+                if s.sg_custom_prog_open && s.sg_custom_prog_edit_id.is_none() {
                     ButtonLook::Active
                 } else {
                     ButtonLook::Edged
@@ -212,13 +212,45 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 Some("ui-plus"),
                 Some(tr("common.custom")),
                 None,
-                32.0,
+                ctrl_h,
                 10.5,
                 false,
                 |s| {
-                    s.sg_custom_prog_open = !s.sg_custom_prog_open;
+                    let opening_new = !s.sg_custom_prog_open || s.sg_custom_prog_edit_id.is_some();
+                    s.sg_custom_prog_edit_id = None;
+                    s.sg_custom_prog_name = crate::text_field::TextEdit::new("");
+                    s.sg_custom_prog_chords = crate::text_field::TextEdit::new("");
+                    s.sg_custom_prog_list.clear();
+                    s.sg_custom_prog_open = opening_new;
                 },
-            ));
+            ))
+            .children(sg.progression.strip_prefix("u:").and_then(|uid| {
+                let found = sg.user_progressions.iter().find(|(id, _, _)| id == uid).cloned()?;
+                let editing_this = s.sg_custom_prog_open && s.sg_custom_prog_edit_id.as_deref() == Some(uid);
+                Some(skinned_button(
+                    "sg/custom-prog-edit",
+                    theme,
+                    &s.assets,
+                    if editing_this {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    Some("ui-edit"),
+                    Some(tr("common.edit")),
+                    None,
+                    ctrl_h,
+                    10.5,
+                    false,
+                    move |s| {
+                        s.sg_custom_prog_edit_id = Some(found.0.clone());
+                        s.sg_custom_prog_name = crate::text_field::TextEdit::new(&found.1);
+                        s.sg_custom_prog_list = found.2.clone();
+                        s.sg_custom_prog_chords = crate::text_field::TextEdit::new(found.2.join(", "));
+                        s.sg_custom_prog_open = true;
+                    },
+                ))
+            }));
 
         if single_chord {
             bar = bar.child(label(tr("common.chord"))).child(catalog_dd(
@@ -500,12 +532,26 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 )
         });
     let actions = || {
+        // Keep PLAY button label steady ("PLAY" / "STOP") and show live "Play <chord>" readout beside it
+        // in both One chord and Progression modes (A5-15).
         let play_btn_lbl = if sg.play_busy() {
-            tr_upper("common.stop").to_string()
-        } else if chord_mode && single_chord && !sg.key.is_empty() {
-            format!("{} {}", tr("common.play"), sg.key)
+            tr_upper("common.stop")
         } else {
-            tr("common.playCaps").to_string()
+            tr("common.playCaps")
+        };
+        let target_chord = if !chord_mode {
+            None
+        } else if !sg.progression_chords.is_empty() {
+            sg.progression_chords
+                .get(sg.progression_step.max(0) as usize)
+                .or_else(|| sg.progression_chords.first())
+                .cloned()
+        } else if !sg.summary_name.is_empty() {
+            Some(sg.summary_name.split(" · ").next().unwrap_or(&sg.key).to_string())
+        } else if !sg.key.is_empty() {
+            Some(sg.key.clone())
+        } else {
+            None
         };
         // One Play/Stop control, as the WebView's: a press while it sounds (or was just asked
         // for) stops it, so two quick presses never start overlapping runs.
@@ -513,6 +559,23 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             .center_y()
             .justify_end()
             .gap(bar_gap)
+            .children(target_chord.map(|ch| {
+                row()
+                    .key("sg/play-readout")
+                    .px(8.0)
+                    .h(ctrl_h)
+                    .gap(4.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(theme.card())
+                    .border(1.0, theme.border())
+                    .child(
+                        text(tr("common.play"))
+                            .font(theme.ui_font(10.5, 500.0))
+                            .color(theme.text_muted()),
+                    )
+                    .child(text(ch).font(theme.ui_font(11.5, 700.0)).color(theme.accent()))
+            }))
             .child(skinned_button(
                 "sg/play",
                 theme,
@@ -523,7 +586,7 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                     ButtonLook::Edged
                 },
                 Some(if sg.play_busy() { "ui-stop" } else { "ui-play" }),
-                Some(play_btn_lbl.as_str()),
+                Some(play_btn_lbl),
                 None,
                 ctrl_h,
                 10.0,

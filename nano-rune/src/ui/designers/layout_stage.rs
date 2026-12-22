@@ -88,7 +88,29 @@ pub(super) fn build_layout_stage_and_align(s: &AppState, theme: &Theme) -> (El, 
             && let Some(path) = s.proto.resolve_layout_image(&s.layout_designer.bg_image_id)
             && let Some(px) = s.assets.image_abs_sized(&path, cw.max(ch))
         {
-            stage = stage.child(el().absolute(0.0, 0.0).size(cw, ch).pixels_fit(&px, SurfaceFit::Fill));
+            stage = stage.child(el().absolute(0.0, 0.0).size(cw, ch).pixels_fit(&px, SurfaceFit::Fit));
+        }
+
+        // Visible 16 px alignment grid overlay on the canvas (A2-63)
+        {
+            let grid_step = (16.0 * eff_scale).max(10.0);
+            let mut gsh = rune::Shape::new().view_box(cw, ch);
+            let gcol = set_alpha(theme.text(), if snap_grid { 0.12 } else { 0.06 });
+            let mut gx = grid_step;
+
+            while gx < cw {
+                gsh = gsh.line([gx, 0.0], [gx, ch], 1.0, rune::LineCap::Butt, gcol);
+                gx += grid_step;
+            }
+
+            let mut gy = grid_step;
+
+            while gy < ch {
+                gsh = gsh.line([0.0, gy], [cw, gy], 1.0, rune::LineCap::Butt, gcol);
+                gy += grid_step;
+            }
+
+            stage = stage.child(rune::canvas(gsh).absolute(0.0, 0.0).size(cw, ch));
         }
 
         // Overlays (draggable)
@@ -170,33 +192,149 @@ pub(super) fn build_layout_stage_and_align(s: &AppState, theme: &Theme) -> (El, 
                 ),
             );
         } else {
+            let eff_info = s.client.find_effect_type(&s.layout_designer.effect_type);
+
             for (idx, (pk, x, y, kind)) in s.layout_designer.controls.iter().enumerate() {
                 let sel = s.layout_designer.selected_kind == "control" && s.layout_designer.selected_idx == Some(idx);
                 let orig_x = *x;
                 let orig_y = *y;
                 let max_x = (raw_w - 64.0).max(8.0);
                 let max_y = (raw_h - 56.0).max(8.0);
+                let p_meta = eff_info.and_then(|e| e.find_param(pk));
+                let disp_lbl = p_meta
+                    .map(|p| p.name.clone())
+                    .unwrap_or_else(|| pk.trim_start_matches("__resource__:").to_string());
+                let def_val_txt = p_meta
+                    .map(|p| crate::model::format_param_value(p, p.default_value))
+                    .unwrap_or_else(|| kind.clone());
+                let dial_d = (30.0 * eff_scale).clamp(22.0, 38.0);
+
+                let visual_ctrl = match kind.as_str() {
+                    "toggle" => el()
+                        .w(30.0)
+                        .h(16.0)
+                        .radius(8.0)
+                        .fill(set_alpha(theme.accent(), 0.35))
+                        .border(1.0, theme.accent())
+                        .child(
+                            el().absolute(15.0, 2.0)
+                                .size(12.0, 12.0)
+                                .radius(6.0)
+                                .fill(theme.accent()),
+                        ),
+                    "slider" => el()
+                        .w(44.0)
+                        .h(14.0)
+                        .center_y()
+                        .child(
+                            el().absolute(0.0, 5.0)
+                                .w(44.0)
+                                .h(4.0)
+                                .radius(2.0)
+                                .fill(set_alpha(Color::WHITE, 0.22)),
+                        )
+                        .child(el().absolute(0.0, 5.0).w(24.0).h(4.0).radius(2.0).fill(theme.accent()))
+                        .child(
+                            el().absolute(19.0, 2.0)
+                                .size(10.0, 10.0)
+                                .radius(5.0)
+                                .fill(Color::WHITE)
+                                .border(1.0, theme.accent()),
+                        ),
+                    "dropdown" => row()
+                        .w(54.0)
+                        .h(18.0)
+                        .px(4.0)
+                        .center_y()
+                        .radius(4.0)
+                        .fill(theme.input())
+                        .border(1.0, theme.border())
+                        .child(
+                            text(def_val_txt.as_str())
+                                .font(theme.ui_font(7.5, 500.0))
+                                .color(theme.text())
+                                .grow(1.0)
+                                .truncate(),
+                        )
+                        .child(icon_el(&s.assets, "ui-chevron-down", 7.0, theme.text_muted())),
+                    _ => {
+                        // Draw realistic rotary knob with value arc + pointer indicator (A2-63)
+                        let r = dial_d * 0.5;
+                        let mut ksh = rune::Shape::new().view_box(dial_d, dial_d);
+                        let arc_r = r - 2.5;
+                        let steps = 18;
+                        let start_a = 135.0_f32.to_radians();
+                        let end_a = 405.0_f32.to_radians();
+                        let val_a = 270.0_f32.to_radians();
+                        let mut track = rune::Path::new();
+                        let mut arc = rune::Path::new();
+
+                        for si in 0..=steps {
+                            let t = si as f32 / steps as f32;
+                            let a = start_a + t * (end_a - start_a);
+                            let pt = [r + arc_r * a.cos(), r + arc_r * a.sin()];
+
+                            if si == 0 {
+                                track = track.move_to(pt);
+                            } else {
+                                track = track.line_to(pt);
+                            }
+                        }
+
+                        for si in 0..=steps / 2 {
+                            let t = si as f32 / (steps / 2) as f32;
+                            let a = start_a + t * (val_a - start_a);
+                            let pt = [r + arc_r * a.cos(), r + arc_r * a.sin()];
+
+                            if si == 0 {
+                                arc = arc.move_to(pt);
+                            } else {
+                                arc = arc.line_to(pt);
+                            }
+                        }
+
+                        ksh = ksh
+                            .stroke_path(&track, 2.2, rune::LineCap::Round, set_alpha(Color::WHITE, 0.22))
+                            .stroke_path(&arc, 2.2, rune::LineCap::Round, theme.accent())
+                            .line(
+                                [r, r],
+                                [r + (arc_r - 3.0) * val_a.cos(), r + (arc_r - 3.0) * val_a.sin()],
+                                2.0,
+                                rune::LineCap::Round,
+                                Color::WHITE,
+                            );
+                        el().size(dial_d, dial_d)
+                            .radius(r)
+                            .fill(argb(0xFF1C2029))
+                            .border(1.0, set_alpha(Color::WHITE, 0.25))
+                            .child(rune::canvas(ksh).size(dial_d, dial_d))
+                    }
+                };
+
                 let tile = col()
                     .key(format!("ld/ctrl/{idx}"))
                     .absolute(
-                        (*x * eff_scale).clamp(2.0, (cw - 56.0).max(2.0)),
-                        (*y * eff_scale).clamp(2.0, (ch - 48.0).max(2.0)),
+                        (*x * eff_scale).clamp(2.0, (cw - 64.0).max(2.0)),
+                        (*y * eff_scale).clamp(2.0, (ch - 56.0).max(2.0)),
                     )
-                    .size((64.0 * eff_scale).max(46.0), (54.0 * eff_scale).max(40.0))
+                    .min_w((64.0 * eff_scale).max(52.0))
+                    .max_w((96.0 * eff_scale).max(76.0))
+                    .px(4.0)
+                    .py(3.0)
                     .center()
                     .gap(2.0)
                     .radius(8.0)
                     .fill(if sel {
-                        set_alpha(theme.accent(), 0.28)
+                        set_alpha(theme.accent(), 0.22)
                     } else {
-                        argb(0xCC161A22)
+                        set_alpha(Color::BLACK, 0.35)
                     })
                     .border(
                         if sel { 2.0 } else { 1.0 },
                         if sel {
                             theme.accent()
                         } else {
-                            set_alpha(Color::WHITE, 0.3)
+                            set_alpha(Color::WHITE, 0.16)
                         },
                     )
                     .cursor(Cursor::Grab)
@@ -230,15 +368,17 @@ pub(super) fn build_layout_stage_and_align(s: &AppState, theme: &Theme) -> (El, 
                         Phase::Up => {}
                     })
                     .child(
-                        text(pk.trim_start_matches("__resource__:").to_string())
-                            .font(theme.ui_font(9.0, 700.0))
+                        text(disp_lbl)
+                            .font(theme.ui_font(8.5, 600.0))
                             .color(Color::WHITE)
                             .truncate(),
                     )
+                    .child(visual_ctrl)
                     .child(
-                        text(kind.as_str())
+                        text(def_val_txt)
                             .font(theme.ui_font(7.5, 500.0))
-                            .color(theme.accent()),
+                            .color(theme.modal_text_secondary())
+                            .truncate(),
                     );
                 stage = stage.child(tile);
             }
