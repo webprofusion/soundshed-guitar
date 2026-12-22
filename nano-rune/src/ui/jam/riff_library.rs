@@ -1,5 +1,38 @@
 use super::*;
 
+use crate::app_state::RiffFilter;
+
+pub(super) fn riff_matches_filter(
+    r: &crate::model_ext::RiffItem,
+    filter: RiffFilter,
+    sel_tags: &[String],
+    query_lower: &str,
+) -> bool {
+    let matches_flag = match filter {
+        RiffFilter::Favorites => r.favorite,
+        RiffFilter::Unused => !r.used,
+        RiffFilter::All => true,
+    };
+
+    if !matches_flag {
+        return false;
+    }
+
+    let matches_tags = sel_tags.iter().all(|sel| {
+        r.tags.iter().any(|t| t.eq_ignore_ascii_case(sel)) || r.categories.iter().any(|c| c.eq_ignore_ascii_case(sel))
+    });
+
+    if !matches_tags {
+        return false;
+    }
+
+    query_lower.is_empty()
+        || r.title.to_lowercase().contains(query_lower)
+        || r.notes.to_lowercase().contains(query_lower)
+        || r.tags.iter().any(|t| t.to_lowercase().contains(query_lower))
+        || r.categories.iter().any(|c| c.to_lowercase().contains(query_lower))
+}
+
 pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
     let q = s.jam_riff_search.text.to_lowercase();
     let sel_tags: Vec<String> = {
@@ -39,31 +72,13 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
         }
     }
 
-    use crate::app_state::RiffFilter;
     let filtered: Vec<_> = s
         .client
         .ext
         .riffs
         .riffs
         .iter()
-        .filter(|r| match s.jam_riff_filter {
-            RiffFilter::Favorites => r.favorite,
-            RiffFilter::Unused => !r.used,
-            RiffFilter::All => true,
-        })
-        .filter(|r| {
-            sel_tags.iter().all(|sel| {
-                r.tags.iter().any(|t| t.eq_ignore_ascii_case(sel))
-                    || r.categories.iter().any(|c| c.eq_ignore_ascii_case(sel))
-            })
-        })
-        .filter(|r| {
-            q.is_empty()
-                || r.title.to_lowercase().contains(&q)
-                || r.notes.to_lowercase().contains(&q)
-                || r.tags.iter().any(|t| t.to_lowercase().contains(&q))
-                || r.categories.iter().any(|c| c.to_lowercase().contains(&q))
-        })
+        .filter(|r| riff_matches_filter(r, s.jam_riff_filter, &sel_tags, &q))
         .collect();
 
     let fbtn = |filter: RiffFilter, lbl: &'static str| {
@@ -642,4 +657,50 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 .scroll(ScrollSpec::default())
                 .child(list),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_riff() -> crate::model_ext::RiffItem {
+        crate::model_ext::RiffItem {
+            id: "r1".into(),
+            take_id: "t1".into(),
+            preferred_take_id: String::new(),
+            takes: Vec::new(),
+            title: "Drop C Chug".into(),
+            favorite: true,
+            used: false,
+            song_title: String::new(),
+            notes: "Palm muted".into(),
+            categories: vec!["Chorus".into(), "Rock".into()],
+            tags: vec!["metal".into(), "drop-c".into()],
+            tempo_bpm: 136.0,
+            time_sig_num: 4,
+            time_sig_den: 4,
+            preset_id: String::new(),
+            duration_sec: 12.0,
+            waveform_peaks: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn riff_filter_matches_multi_select_tags_and_categories() {
+        let r = sample_riff();
+        assert!(riff_matches_filter(
+            &r,
+            RiffFilter::All,
+            &["CHORUS".into(), "metal".into()],
+            ""
+        ));
+        assert!(!riff_matches_filter(
+            &r,
+            RiffFilter::All,
+            &["Chorus".into(), "jazz".into()],
+            ""
+        ));
+        assert!(riff_matches_filter(&r, RiffFilter::Favorites, &[], "rock"));
+        assert!(riff_matches_filter(&r, RiffFilter::Unused, &[], "palm"));
+    }
 }

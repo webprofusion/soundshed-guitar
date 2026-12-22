@@ -180,7 +180,7 @@ fn button_face(
     // Apply box chrome (honor KeySkin for Tool buttons too when theme draws them, plus 3D wall bevel)
     let skin = skin_key
         .filter(|(ks, _)| ks.drawn)
-        .map(|(ks, bd)| (ks, bd, ks.box_.radius.min(h * 0.5)));
+        .map(|(ks, bd)| (ks, bd, theme.corner(ks.box_.radius).min(h * 0.5)));
     let layers = skin.map_or_else(Vec::new, |(_, bd, r)| backdrop_layers(bd, r, |rel| assets.image(rel)));
     let label = label_text.map(|lbl| text(lbl).font(theme.ui_font(10.5, 600.0).tracking(0.5)).color(ink));
 

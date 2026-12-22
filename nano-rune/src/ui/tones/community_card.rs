@@ -327,6 +327,7 @@ pub(super) fn build_community_item_card(
 
     if s.tones_community_list_view {
         // Crisp single-line list mode (matching feed.ts `.tone-sharing-feed--list`)
+        let row_r = theme.corner(8.0);
         row()
             .key(format!("com/item/{}", item.id))
             .w_full()
@@ -334,8 +335,8 @@ pub(super) fn build_community_item_card(
             .px(12.0)
             .gap(10.0)
             .center_y()
-            .radius(8.0)
-            .clip_rounded(8.0)
+            .radius(row_r)
+            .clip_rounded(row_r)
             .fill(theme.card())
             .border(1.0, if is_previewing { theme.accent() } else { theme.border() })
             .hover_border(theme.accent())
@@ -582,12 +583,13 @@ pub(super) fn build_community_item_card(
                 .child(action_btns),
         );
 
+        let card_r = theme.corner(10.0);
         col()
             .key(format!("com/item/{}", item.id))
             .grow(1.0)
             .min_w(0.0)
-            .radius(10.0)
-            .clip_rounded(10.0)
+            .radius(card_r)
+            .clip_rounded(card_r)
             .fill(theme.card())
             .border(
                 if is_previewing { 1.5 } else { 1.0 },

@@ -213,7 +213,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                         ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                         0.5,
                         tr("common.in"),
-                        &format!("{:+.1} dB", gc.input_gain_db),
+                        &fmt_signed_db(gc.input_gain_db),
                         format!("{:.1}", gc.input_gain_db),
                         Some(46.0),
                         false,

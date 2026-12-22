@@ -1,5 +1,29 @@
 use super::*;
 
+pub(super) fn format_loop_settings_badge(settings: Option<crate::model_ext::PracticeLoopSettings>) -> Option<String> {
+    settings.and_then(|st| {
+        let mut parts = Vec::new();
+
+        if (st.speed - 1.0).abs() > 0.01 {
+            parts.push(format!("{}%", (st.speed * 100.0).round() as i32));
+        }
+
+        let semi = st.pitch_semitones.round() as i32;
+
+        if semi != 0 {
+            parts.push(format!("{semi:+} st"));
+        }
+
+        (!parts.is_empty()).then(|| parts.join(" · "))
+    })
+}
+
+pub(super) fn clamp_loop_bounds(start: f64, end: f64, max_dur: f64) -> (f64, f64) {
+    let na = start.clamp(0.0, max_dur.max(start));
+    let nb = end.clamp(na + 0.25, max_dur.max(na + 0.25));
+    (na, nb)
+}
+
 pub(super) fn activate_practice_loop(s: &mut AppState, i: usize) -> bool {
     let Some((start, end, settings)) = s
         .client
@@ -306,21 +330,7 @@ pub(super) fn build_practice_loops_tab(s: &AppState, theme: &Theme, pt: &crate::
         let is_active = pt.active_loop_idx == Some(i) && pt.looping;
         let is_editing_row = s.pt_editing_loop_idx == Some(i);
         let lp_name_init = lp.name.clone();
-        let settings_badge = lp.settings.and_then(|st| {
-            let mut parts = Vec::new();
-
-            if (st.speed - 1.0).abs() > 0.01 {
-                parts.push(format!("{}%", (st.speed * 100.0).round() as i32));
-            }
-
-            let semi = st.pitch_semitones.round() as i32;
-
-            if semi != 0 {
-                parts.push(format!("{semi:+} st"));
-            }
-
-            (!parts.is_empty()).then(|| parts.join(" · "))
-        });
+        let settings_badge = format_loop_settings_badge(lp.settings);
         let commit_loop_edit = move |s: &mut AppState| {
             let nn = s.pt_editing_loop_name.text.trim().to_string();
             let parsed_a = s.pt_editing_loop_start.text.trim().parse::<f64>().ok();
@@ -336,8 +346,7 @@ pub(super) fn build_practice_loops_tab(s: &AppState, theme: &Theme, pt: &crate::
                     && a.is_finite()
                     && b.is_finite()
                 {
-                    let na = a.clamp(0.0, max_dur.max(a));
-                    let nb = b.clamp(na + 0.25, max_dur.max(na + 0.25));
+                    let (na, nb) = clamp_loop_bounds(a, b, max_dur);
                     l.start_sec = na;
                     l.end_sec = nb;
 
@@ -644,4 +653,36 @@ pub(super) fn build_practice_loops_tab(s: &AppState, theme: &Theme, pt: &crate::
     }
 
     lcol
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loop_settings_badge_omits_defaults_and_formats_changes() {
+        let def = crate::model_ext::PracticeLoopSettings {
+            gain: 1.0,
+            balance: 0.0,
+            speed: 1.0,
+            pitch_semitones: 0.0,
+        };
+        assert_eq!(format_loop_settings_badge(None), None);
+        assert_eq!(format_loop_settings_badge(Some(def)), None);
+        assert_eq!(
+            format_loop_settings_badge(Some(crate::model_ext::PracticeLoopSettings {
+                speed: 0.75,
+                pitch_semitones: -2.0,
+                ..def
+            })),
+            Some("75% · -2 st".to_string())
+        );
+    }
+
+    #[test]
+    fn clamp_loop_bounds_enforces_positive_span() {
+        assert_eq!(clamp_loop_bounds(-5.0, 10.0, 60.0), (0.0, 10.0));
+        assert_eq!(clamp_loop_bounds(12.0, 12.0, 60.0), (12.0, 12.25));
+        assert_eq!(clamp_loop_bounds(10.0, 90.0, 60.0), (10.0, 60.0));
+    }
 }

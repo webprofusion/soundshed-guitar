@@ -109,6 +109,16 @@ fn add_bank_and_name_it(s: &mut AppState) {
 /// Shared Setlist Bank View reused by both Play → Performance Pads (`builder = false`)
 /// and Tones → Your Presets → Setlist Builder sidebar (`builder = true`).
 pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El {
+    build_setlist_bank_view_inner(s, theme, builder, None)
+}
+
+/// Narrow-drawer Setlist Bank View with an inline close button in its header row (avoids a
+/// duplicate "Setlist" bar above the panel on short/narrow viewports).
+pub fn build_setlist_bank_view_with_close(s: &AppState, theme: &Theme, close_btn: El) -> El {
+    build_setlist_bank_view_inner(s, theme, true, Some(close_btn))
+}
+
+fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, close_btn: Option<El>) -> El {
     let sl = &s.client.ext.setlists;
     let pad_count = sl.pad_count.clamp(4, 8);
 
@@ -204,7 +214,8 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             .color(theme.text()),
                     )
                     .child(spacer())
-                    .child(add_bank_pill),
+                    .child(add_bank_pill)
+                    .children(close_btn),
             )
             .child(
                 row()

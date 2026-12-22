@@ -1,5 +1,27 @@
 use super::*;
 
+pub(super) fn format_custom_chord_token(deg: &str, qual: &str) -> String {
+    let lower_deg = |d: &str| -> String {
+        if let Some(rest) = d.strip_prefix('♭') {
+            format!("♭{}", rest.to_lowercase())
+        } else {
+            d.to_lowercase()
+        }
+    };
+
+    match qual {
+        "m" => lower_deg(deg),
+        "m7" => format!("{}7", lower_deg(deg)),
+        "m6" => format!("{}6", lower_deg(deg)),
+        "m9" => format!("{}9", lower_deg(deg)),
+        "mMaj7" => format!("{}Maj7", lower_deg(deg)),
+        "dim" => format!("{}°", lower_deg(deg)),
+        "dim7" => format!("{}°7", lower_deg(deg)),
+        "m7b5" => format!("{}ø7", lower_deg(deg)),
+        _ => format!("{deg}{qual}"),
+    }
+}
+
 /// Custom progression builder & editor card (A5-19).
 pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme, sg: &crate::model_ext::ScaleGuideState) -> El {
     // 12 chromatic scale degrees (incl. flat degrees) × 22 chord qualities (A5-19)
@@ -164,25 +186,7 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme, sg: &cr
                     move |s| {
                         let d = DEGREES.get(s.sg_custom_deg_idx).copied().unwrap_or("I");
                         let q = QUALS.get(s.sg_custom_qual_idx).map(|(k, _)| *k).unwrap_or("");
-                        let lower_deg = |deg: &str| -> String {
-                            if let Some(rest) = deg.strip_prefix('♭') {
-                                format!("♭{}", rest.to_lowercase())
-                            } else {
-                                deg.to_lowercase()
-                            }
-                        };
-
-                        let token = match q {
-                            "m" => lower_deg(d),
-                            "m7" => format!("{}7", lower_deg(d)),
-                            "m6" => format!("{}6", lower_deg(d)),
-                            "m9" => format!("{}9", lower_deg(d)),
-                            "mMaj7" => format!("{}Maj7", lower_deg(d)),
-                            "dim" => format!("{}°", lower_deg(d)),
-                            "dim7" => format!("{}°7", lower_deg(d)),
-                            "m7b5" => format!("{}ø7", lower_deg(d)),
-                            _ => format!("{d}{q}"),
-                        };
+                        let token = format_custom_chord_token(d, q);
 
                         s.sg_custom_prog_list.push(token);
                         s.sg_custom_prog_chords = crate::text_field::TextEdit::new(s.sg_custom_prog_list.join(", "));
@@ -349,4 +353,20 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme, sg: &cr
                     )
                 })),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_chord_token_handles_flat_degrees_and_qualities() {
+        assert_eq!(format_custom_chord_token("I", ""), "I");
+        assert_eq!(format_custom_chord_token("♭VII", ""), "♭VII");
+        assert_eq!(format_custom_chord_token("♭III", "m"), "♭iii");
+        assert_eq!(format_custom_chord_token("II", "m7"), "ii7");
+        assert_eq!(format_custom_chord_token("VII", "m7b5"), "viiø7");
+        assert_eq!(format_custom_chord_token("♭V", "dim7"), "♭v°7");
+        assert_eq!(format_custom_chord_token("V", "7sus4"), "V7sus4");
+    }
 }

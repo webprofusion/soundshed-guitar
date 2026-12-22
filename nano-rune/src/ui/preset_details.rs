@@ -935,26 +935,21 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         .child(spacer())
         .child(footer_right);
 
+    let card_r = theme.corner(12.0);
     let card = col()
         .key(format!("{}/card", spec.key_prefix))
         .w(modal_w)
-        .h(modal_h)
-        .radius(12.0)
-        .clip_rounded(12.0)
+        .max_h(modal_h)
+        .scroll(ScrollSpec::default())
+        .radius(card_r)
+        .clip_rounded(card_r)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
         .child(header)
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
-        .child(
-            col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .child(body),
-        )
+        .child(body)
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(footer);
 

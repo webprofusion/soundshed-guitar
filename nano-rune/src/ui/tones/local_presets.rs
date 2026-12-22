@@ -527,6 +527,24 @@ pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         );
     } else if s.tones_local_setlist_open {
         let sl_h = (s.viewport[1] * 0.40).clamp(120.0, 220.0);
+        let close_btn = skinned_button(
+            "tl/sl-close",
+            theme,
+            &s.assets,
+            ButtonLook::Tool,
+            Some("ui-close"),
+            None,
+            Some(24.0),
+            24.0,
+            11.0,
+            false,
+            |s| {
+                s.tones_local_setlist_open = false;
+                s.proto
+                    .set_app_setting(&mut s.client, app_config::TONES_LOCAL_SETLIST_PANEL, json!(false));
+            },
+        )
+        .help(tr("common.close"));
         return col()
             .w_full()
             .grow(1.0)
@@ -535,53 +553,15 @@ pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
             .child(el().w_full().h(1.0).fill(theme.border()))
             .child(
                 col()
+                    .key("tl/sl-scroll")
                     .w_full()
                     .h(sl_h)
                     .min_h(0.0)
                     .clip_rounded(0.0)
                     .padding(8.0)
-                    .gap(4.0)
                     .fill(theme.surface())
-                    .child(
-                        row()
-                            .w_full()
-                            .center_y()
-                            .child(
-                                text(tr("common.setlist"))
-                                    .font(theme.ui_font(11.0, 700.0))
-                                    .color(theme.text_secondary()),
-                            )
-                            .child(spacer())
-                            .child(skinned_button(
-                                "tl/sl-close",
-                                theme,
-                                &s.assets,
-                                ButtonLook::Tool,
-                                Some("ui-close"),
-                                None,
-                                Some(24.0),
-                                24.0,
-                                11.0,
-                                false,
-                                |s| {
-                                    s.tones_local_setlist_open = false;
-                                    s.proto.set_app_setting(
-                                        &mut s.client,
-                                        app_config::TONES_LOCAL_SETLIST_PANEL,
-                                        json!(false),
-                                    );
-                                },
-                            )),
-                    )
-                    .child(
-                        col()
-                            .key("tl/sl-scroll")
-                            .w_full()
-                            .grow(1.0)
-                            .min_h(0.0)
-                            .scroll(ScrollSpec::default())
-                            .child(setlist::build_setlist_bank_view(s, theme, true)),
-                    ),
+                    .scroll(ScrollSpec::default())
+                    .child(setlist::build_setlist_bank_view_with_close(s, theme, close_btn)),
             );
     }
 

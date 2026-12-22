@@ -486,11 +486,11 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let card = col()
         .key("save-preset/card")
         .w(s.fit_w(540.0))
-        // A fixed height: its scroll body grows into it (with only max_h it collapses to 0).
-        .h(s.fit_h((s.viewport[1] - 48.0).clamp(360.0, 720.0)))
+        .max_h(s.dialog_room())
+        .scroll(ScrollSpec::default())
         .padding(18.0)
         .gap(12.0)
-        .radius(12.0)
+        .radius(theme.corner(12.0))
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
         .shadow(14.0, 36.0, argb(0x99000000))
@@ -522,14 +522,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
         )
         .child(tabs)
-        .child(
-            col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .child(tab_body),
-        )
+        .child(tab_body)
         .child(
             row()
                 .w_full()

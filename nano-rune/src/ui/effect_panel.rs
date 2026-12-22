@@ -440,7 +440,7 @@ fn build_boundary_editor(s: &AppState, theme: &Theme, is_input: bool) -> El {
         cur_val,
         theme,
     ));
-    group = apply_control_box(group, &theme.skin.group, None);
+    group = apply_control_box(group, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)));
 
     let rail = {
         let (clip, hot, ok) = (theme.error(), theme.warning(), theme.success());
@@ -586,7 +586,11 @@ fn build_boundary_editor(s: &AppState, theme: &Theme, is_input: bool) -> El {
                 .then(|| build_effect_dsp_drawer(s, &boundary_node, theme)),
         )
         .child(group);
-    panel = apply_control_box(panel, &theme.skin.shell, Some(theme.skin.shell.radius.max(10.0)));
+    panel = apply_control_box(
+        panel,
+        &theme.skin.shell,
+        Some(theme.corner(theme.skin.shell.radius.max(10.0))),
+    );
     panel
 }
 
@@ -1250,7 +1254,7 @@ fn build_splitter_controls(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
         )
         .child(spacer())
         .child(chips);
-    card = apply_control_box(card, &theme.skin.group, None);
+    card = apply_control_box(card, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)));
     card
 }
 
@@ -1684,7 +1688,7 @@ fn build_parameter_groups(
         }
 
         gbox = gbox.child(cells_col);
-        gbox = apply_control_box(gbox, &theme.skin.group, None);
+        gbox = apply_control_box(gbox, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)));
         group_cards.push((est_w, gbox));
     }
 

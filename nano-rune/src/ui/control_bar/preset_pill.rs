@@ -424,7 +424,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                         ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                         0.5,
                         tr("common.in"),
-                        &format!("{:+.1} dB", gc.input_gain_db),
+                        &fmt_signed_db(gc.input_gain_db),
                         format!("{:.1}", gc.input_gain_db),
                         None,
                         |s, norm| {
@@ -546,7 +546,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                         ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                         0.5,
                         tr("common.out"),
-                        &format!("{:+.1} dB", gc.output_gain_db),
+                        &fmt_signed_db(gc.output_gain_db),
                         format!("{:.1}", gc.output_gain_db),
                         None,
                         |s, norm| {

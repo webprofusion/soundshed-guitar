@@ -542,7 +542,7 @@ pub(super) fn build_wide_right_group(
                 ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                 0.5,
                 tr("common.out"),
-                &format!("{:+.1} dB", gc.output_gain_db),
+                &fmt_signed_db(gc.output_gain_db),
                 format!("{:.1}", gc.output_gain_db),
                 Some(46.0),
                 false,
@@ -564,7 +564,11 @@ pub(super) fn build_wide_right_group(
 
     let mute_coral = argb(0xFFF08A65);
     let out_mute_btn = pill_btn_base("ctrl/mute", 18.0, 14.0, s.client.output_muted, mute_coral)
-        .help(tr("common.muteOutput"))
+        .help(if s.client.output_muted {
+            tr("common.unmuteOutput")
+        } else {
+            tr("common.muteOutput")
+        })
         .on_press(|s: &mut AppState| {
             let m = !s.client.output_muted;
             s.proto.set_output_muted(&mut s.client, m);

@@ -124,7 +124,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         }),
                 )
                 .child(
-                    text(format!("{:+.1} dB", prof.trim_db))
+                    text(fmt_signed_db(prof.trim_db))
                         .font(theme.ui_font(11.0, 700.0))
                         .color(theme.accent()),
                 )

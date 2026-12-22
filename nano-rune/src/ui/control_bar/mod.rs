@@ -44,6 +44,12 @@ use rune::{
 };
 use serde_json::json;
 
+/// Formats a signed dB readout without `-0.0 dB` (values within 0.05 dB of zero render as `+0.0 dB`).
+pub(super) fn fmt_signed_db(v: f64) -> String {
+    let clean = if v.abs() < 0.05 { 0.0 } else { v };
+    format!("{clean:+.1} dB")
+}
+
 fn build_community_preview_banner(s: &AppState, theme: &Theme, key_suffix: &str) -> El {
     let ptitle = s.client.ext.previewing_community_title.clone();
     row()
@@ -523,5 +529,24 @@ mod tests {
                 (false, false, false),
             ]
         );
+    }
+
+    #[test]
+    fn fmt_signed_db_suppresses_negative_zero() {
+        assert_eq!(fmt_signed_db(-0.0), "+0.0 dB");
+        assert_eq!(fmt_signed_db(-0.04), "+0.0 dB");
+        assert_eq!(fmt_signed_db(0.04), "+0.0 dB");
+        assert_eq!(fmt_signed_db(-0.1), "-0.1 dB");
+        assert_eq!(fmt_signed_db(3.25), "+3.2 dB");
+    }
+
+    #[test]
+    fn stage_theme_uses_sharp_corners_unlike_dark() {
+        let stage = Theme::by_name("stage");
+        let dark = Theme::by_name("dark");
+        assert!(stage.corner(16.0) <= 4.0);
+        assert!(stage.corner(8.0) <= 3.0);
+        assert_eq!(dark.corner(16.0), 16.0);
+        assert_eq!(dark.corner(8.0), 8.0);
     }
 }

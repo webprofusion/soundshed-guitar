@@ -322,7 +322,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
         "—".to_string()
     };
     let trim_str = if has_capture {
-        format!("{:+.1} dB", il.recommended_trim_db)
+        fmt_signed_db(il.recommended_trim_db)
     } else {
         "—".to_string()
     };
