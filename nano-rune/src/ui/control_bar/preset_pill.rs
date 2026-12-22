@@ -382,19 +382,22 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
-                .child(skinned_button(
-                    "controls-sheet/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(26.0),
-                    26.0,
-                    14.0,
-                    false,
-                    |s| s.controls_sheet_open = false,
-                )),
+                .child(
+                    skinned_button(
+                        "controls-sheet/close",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some("ui-close"),
+                        None,
+                        Some(26.0),
+                        26.0,
+                        14.0,
+                        false,
+                        |s| s.controls_sheet_open = false,
+                    )
+                    .help(tr("common.close")),
+                ),
         )
         .child({
             let pick_raw_in: fn(&TelemetryState) -> LevelReading =

@@ -200,13 +200,14 @@ pub(super) fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetS
             })),
     );
 
+    let card_r = theme.corner(8.0);
     col()
         .key(format!("tl/card/{}", p.id))
         .grow(1.0)
         .min_w(0.0)
         .min_h(124.0)
-        .radius(8.0)
-        .clip_rounded(8.0)
+        .radius(card_r)
+        .clip_rounded(card_r)
         .fill(theme.card())
         .border(
             if active { 1.5 } else { 1.0 },

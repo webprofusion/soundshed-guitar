@@ -219,7 +219,7 @@ pub const UI_NATIVE_EDITOR_BETA_NOTICE_SHOWN: &str = "ui.nativeEditorBetaNoticeS
 pub const UI_NATIVE_EDITOR_BETA_NOTICE_SHOWN_DEFAULT: bool = false;
 pub const UI_OUTPUT_STATUS_ITEMS: &str = "ui.outputStatus.items";
 pub const UI_RUNE_NATIVE_EDITOR: &str = "ui.runeNativeEditor";
-pub const UI_RUNE_NATIVE_EDITOR_DEFAULT: bool = false;
+pub const UI_RUNE_NATIVE_EDITOR_DEFAULT: bool = true;
 pub const UI_SIGNAL_PATH_HEIGHT: &str = "ui.signalPathHeight";
 /// Nano Q only.
 pub const UI_TOUCH_CONTROLS: &str = "ui.touchControls";

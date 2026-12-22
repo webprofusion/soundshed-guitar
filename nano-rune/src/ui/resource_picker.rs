@@ -1021,8 +1021,10 @@ fn build_library_picker_panel(
             .map(|(i, (_, l))| DropdownItem::new(*l, i == sort_cur))
             .collect(),
         move |s, i| {
-            s.rp_sort = sorts[i].0.to_string();
-            s.resource_picker_index_sig.clear();
+            if let Some(&(k, _)) = sorts.get(i) {
+                s.rp_sort = k.to_string();
+                s.resource_picker_index_sig.clear();
+            }
         },
     );
 
@@ -1962,9 +1964,11 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
                     .map(|(i, (_, l))| DropdownItem::new(*l, i == sort_cur))
                     .collect(),
                 move |s, idx| {
-                    s.rp_t3k_sort = sorts[idx].0.to_string();
-                    s.client.ext.t3k_page = 1;
-                    s.rp_t3k_sig.clear();
+                    if let Some(&(k, _)) = sorts.get(idx) {
+                        s.rp_t3k_sort = k.to_string();
+                        s.client.ext.t3k_page = 1;
+                        s.rp_t3k_sig.clear();
+                    }
                 },
             ));
 
@@ -1982,9 +1986,11 @@ fn build_t3k_picker_panel(s: &AppState, theme: &Theme, rp: &ResourcePickerState)
                     .map(|(i, (_, l))| DropdownItem::new(*l, i == arch_cur))
                     .collect(),
                 move |s, idx| {
-                    s.client.ext.t3k_arch = archs[idx].0.to_string();
-                    s.client.ext.t3k_page = 1;
-                    s.rp_t3k_sig.clear();
+                    if let Some(&(k, _)) = archs.get(idx) {
+                        s.client.ext.t3k_arch = k.to_string();
+                        s.client.ext.t3k_page = 1;
+                        s.rp_t3k_sig.clear();
+                    }
                 },
             ));
         }

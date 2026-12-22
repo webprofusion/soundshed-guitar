@@ -132,10 +132,11 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             .map(|c| DropdownItem::new(format!("{c}"), *c == pad_count))
             .collect(),
         |s, i| {
-            let cnt = [4usize, 6, 8][i];
-            s.client.ext.setlists.pad_count = cnt;
-            s.proto
-                .set_app_setting(&mut s.client, app_config::PERFORMANCE_PADS_PAD_COUNT, json!(cnt));
+            if let Some(&cnt) = [4usize, 6, 8].get(i) {
+                s.client.ext.setlists.pad_count = cnt;
+                s.proto
+                    .set_app_setting(&mut s.client, app_config::PERFORMANCE_PADS_PAD_COUNT, json!(cnt));
+            }
         },
     );
     let header = if builder {

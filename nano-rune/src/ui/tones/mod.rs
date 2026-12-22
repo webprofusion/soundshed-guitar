@@ -139,39 +139,9 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
 
     // Always keep Library (Models & IRs) accessible (matching WebView Tones panel)
     tabs.push(tab_btn(TonesTab::Library, tr("common.library")));
-    let playing = if !s.client.ext.previewing_community_title.is_empty() {
-        row()
-            .px(10.0)
-            .py(4.0)
-            .gap(6.0)
-            .center_y()
-            .radius(6.0)
-            .fill(theme.accent_tint())
-            .border(1.0, theme.accent())
-            .child(
-                text(tr_args(
-                    "common.previewing3",
-                    &[("title", &s.client.ext.previewing_community_title)],
-                ))
-                .font(theme.ui_font(10.5, 600.0))
-                .color(theme.accent()),
-            )
-            .child(skinned_button(
-                "tones/stop-prev",
-                theme,
-                &s.assets,
-                ButtonLook::Tool,
-                Some("ui-close"),
-                None,
-                Some(18.0),
-                18.0,
-                9.0,
-                false,
-                |s| {
-                    s.stop_community_preview();
-                },
-            ))
-    } else if s.client.ext.t3k_preview_active {
+    // Community preset preview is already shown in the top control bar banner (A4-12);
+    // only show the inline chip here for TONE3000 model/IR auditioning.
+    let playing = if s.client.ext.t3k_preview_active {
         let preview_label = if s.client.ext.t3k_preview_loading {
             tr_args(
                 "tone3000.downloadingPreviewing",

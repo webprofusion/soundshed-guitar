@@ -211,7 +211,7 @@ export const AppSettingDefault = {
   uiLanguage: "en",
   uiMouseWheelAdjustsControls: true,
   uiNativeEditorBetaNoticeShown: false,
-  uiRuneNativeEditor: false,
+  uiRuneNativeEditor: true,
   uiTouchControls: "auto",
   uiTransitionAnimations: false,
   uiVisualizerBackgroundFade: 30,

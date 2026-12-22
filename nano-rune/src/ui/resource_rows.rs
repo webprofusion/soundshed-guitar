@@ -1530,7 +1530,8 @@ pub fn build_inline_resource_slot(
                     s.request_response_if_needed();
                 }
             },
-        );
+        )
+        .help(tr("common.previous"));
         let next_btn = skinned_button(
             &format!("res/next/{node_id}/{slot_index}"),
             theme,
@@ -1549,7 +1550,8 @@ pub fn build_inline_resource_slot(
                     s.request_response_if_needed();
                 }
             },
-        );
+        )
+        .help(tr("common.next"));
         let clear_btn = skinned_button(
             &format!("res/clear/{node_id}/{slot_index}"),
             theme,
@@ -1562,7 +1564,8 @@ pub fn build_inline_resource_slot(
             11.5,
             true,
             |_| {},
-        );
+        )
+        .help(tr("common.clear"));
 
         if is_optional {
             return row()
@@ -1670,25 +1673,28 @@ pub fn build_inline_resource_slot(
         .w_full()
         .gap(5.0)
         .center_y()
-        .child(skinned_button(
-            &format!("res/prev/{node_id}/{slot_index}"),
-            theme,
-            &s.assets,
-            ButtonLook::Soft,
-            Some("ui-prev"),
-            None,
-            Some(28.0),
-            28.0,
-            13.0,
-            prev_id.is_none(),
-            move |s| {
-                if let Some(new_id) = &prev_id {
-                    s.proto
-                        .set_node_resource(&mut s.client, &nid_prev, &rt_prev, new_id, slot_index);
-                    s.request_response_if_needed();
-                }
-            },
-        ))
+        .child(
+            skinned_button(
+                &format!("res/prev/{node_id}/{slot_index}"),
+                theme,
+                &s.assets,
+                ButtonLook::Soft,
+                Some("ui-prev"),
+                None,
+                Some(28.0),
+                28.0,
+                13.0,
+                prev_id.is_none(),
+                move |s| {
+                    if let Some(new_id) = &prev_id {
+                        s.proto
+                            .set_node_resource(&mut s.client, &nid_prev, &rt_prev, new_id, slot_index);
+                        s.request_response_if_needed();
+                    }
+                },
+            )
+            .help(tr("common.previous")),
+        )
         .child(
             row()
                 .key(format!("res/field/{node_id}/{slot_index}"))
@@ -1731,42 +1737,48 @@ pub fn build_inline_resource_slot(
                 )
                 .child(icon_el(&s.assets, "ui-chevron-down", 10.5, theme.text_muted())),
         )
-        .child(skinned_button(
-            &format!("res/next/{node_id}/{slot_index}"),
-            theme,
-            &s.assets,
-            ButtonLook::Soft,
-            Some("ui-next"),
-            None,
-            Some(28.0),
-            28.0,
-            13.0,
-            next_id.is_none(),
-            move |s| {
-                if let Some(new_id) = &next_id {
+        .child(
+            skinned_button(
+                &format!("res/next/{node_id}/{slot_index}"),
+                theme,
+                &s.assets,
+                ButtonLook::Soft,
+                Some("ui-next"),
+                None,
+                Some(28.0),
+                28.0,
+                13.0,
+                next_id.is_none(),
+                move |s| {
+                    if let Some(new_id) = &next_id {
+                        s.proto
+                            .set_node_resource(&mut s.client, &nid_next, &rt_next, new_id, slot_index);
+                        s.request_response_if_needed();
+                    }
+                },
+            )
+            .help(tr("common.next")),
+        )
+        .child(
+            skinned_button(
+                &format!("res/clear/{node_id}/{slot_index}"),
+                theme,
+                &s.assets,
+                ButtonLook::Soft,
+                Some("ui-close"),
+                None,
+                Some(28.0),
+                28.0,
+                11.5,
+                false,
+                move |s| {
                     s.proto
-                        .set_node_resource(&mut s.client, &nid_next, &rt_next, new_id, slot_index);
+                        .set_node_resource(&mut s.client, &nid_clear, &rt_clear, "", slot_index);
                     s.request_response_if_needed();
-                }
-            },
-        ))
-        .child(skinned_button(
-            &format!("res/clear/{node_id}/{slot_index}"),
-            theme,
-            &s.assets,
-            ButtonLook::Soft,
-            Some("ui-close"),
-            None,
-            Some(28.0),
-            28.0,
-            11.5,
-            false,
-            move |s| {
-                s.proto
-                    .set_node_resource(&mut s.client, &nid_clear, &rt_clear, "", slot_index);
-                s.request_response_if_needed();
-            },
-        ));
+                },
+            )
+            .help(tr("common.clear")),
+        );
 
     if lib_entry.is_none() && !cur_file_path.is_empty() {
         col().w_full().gap(3.0).child(controls).child(

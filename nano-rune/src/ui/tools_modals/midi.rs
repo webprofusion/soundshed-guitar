@@ -524,6 +524,7 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 .truncate(),
         )
         // Delegate slot resolution, limits, and MIDI learn arming to the shared C++ backend.
+        // The bottom-center listening HUD pill announces armed MIDI learn (A6-83).
         .child(item(
             "mlm/learn",
             tr("app.midiLearnGlobal"),
@@ -531,7 +532,6 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
             Box::new(move |s| {
                 let _ = &sel1;
                 s.proto.arm_control_midi_learn(&addr1, "global", None, &lbl1, None);
-                s.client.set_toast(tr("app.midiLearnArmedGlobalMove").to_string());
             }),
         ))
         .child(item(
@@ -541,7 +541,6 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
             Box::new(move |s| {
                 let nid = sel_pr.strip_prefix("id:").filter(|x| !x.is_empty());
                 s.proto.arm_control_midi_learn(&addr_pr, "preset", nid, &lbl_pr, None);
-                s.client.set_toast(tr("app.midiLearnArmedThisPreset").to_string());
             }),
         ))
         .child(item(
@@ -552,7 +551,6 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 let nid = sel_tog.strip_prefix("id:").filter(|x| !x.is_empty());
                 let scope = if nid.is_some() { "preset" } else { "global" };
                 s.proto.arm_control_midi_learn(&addr_tog, scope, nid, &lbl_tog, Some(2));
-                s.client.set_toast(tr("app.midiLearnArmedToggleLatch").to_string());
             }),
         ))
         .child(item(

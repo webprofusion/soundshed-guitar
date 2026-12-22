@@ -1,6 +1,7 @@
 #include "RuneUiEditor.h"
 
 #include "PluginProcessorAdapter.h"
+#include "i18n/Strings.h"
 #include "rune/RuneUiImpl.h"
 #include "util/PathEncoding.h"
 
@@ -156,8 +157,7 @@ void RuneUiEditor::paint(juce::Graphics& g)
     {
         g.setColour(juce::Colours::white);
         g.setFont(juce::FontOptions(16.0f));
-        g.drawFittedText("The Rune interface could not start on this computer.\n"
-                         "Close this window and open it again to use the standard native interface.",
+        g.drawFittedText(juce::String::fromUTF8(guitarfx::Tr("settings.runeStartFailedFallback")),
                          getLocalBounds().reduced(24), juce::Justification::centred, 4);
     }
 }

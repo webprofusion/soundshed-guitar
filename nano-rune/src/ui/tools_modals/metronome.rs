@@ -156,7 +156,9 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .map(|(i, &(l, ..))| DropdownItem::new(l, ts_cur == Some(i)))
             .collect(),
         move |s, i| {
-            let (num, den, grouping) = ts_list[i];
+            let Some(&(num, den, grouping)) = ts_list.get(i) else {
+                return;
+            };
             let m = &mut s.client.ext.metronome;
             m.time_sig_num = num;
             m.time_sig_den = den;
@@ -190,8 +192,10 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         32.0,
         snd_items,
         move |s, i| {
-            s.client.ext.metronome.click_type = snd_ids[i].clone();
-            s.proto.send_metronome(&s.client.ext.metronome);
+            if let Some(id) = snd_ids.get(i) {
+                s.client.ext.metronome.click_type = id.clone();
+                s.proto.send_metronome(&s.client.ext.metronome);
+            }
         },
     );
 

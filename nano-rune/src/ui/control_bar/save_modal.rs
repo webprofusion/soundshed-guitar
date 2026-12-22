@@ -501,22 +501,25 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .child(text(heading).font(theme.title_font(14.5)).color(theme.modal_text()))
                 .child(spacer())
-                .child(skinned_button(
-                    "sp/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(26.0),
-                    26.0,
-                    13.0,
-                    false,
-                    |s| {
-                        s.save_preset_modal_open = false;
-                        s.after_save_action = None;
-                    },
-                )),
+                .child(
+                    skinned_button(
+                        "sp/close",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some("ui-close"),
+                        None,
+                        Some(26.0),
+                        26.0,
+                        13.0,
+                        false,
+                        |s| {
+                            s.save_preset_modal_open = false;
+                            s.after_save_action = None;
+                        },
+                    )
+                    .help(tr("common.close")),
+                ),
         )
         .child(tabs)
         .child(

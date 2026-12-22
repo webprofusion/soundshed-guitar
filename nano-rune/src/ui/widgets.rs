@@ -226,39 +226,42 @@ fn button_face(
             btn = btn.child(layer);
         }
     } else {
+        let r6 = theme.corner(6.0);
+        let r8 = theme.corner(8.0);
+
         match look {
             ButtonLook::Tool => {
                 btn = btn
-                    .radius(6.0)
+                    .radius(r6)
                     .fill(Color::TRANSPARENT)
                     .hover_fill(set_alpha(theme.text(), 0.08));
             }
             ButtonLook::Soft => {
                 btn = btn
-                    .radius(8.0)
+                    .radius(r8)
                     .fill(set_alpha(theme.text(), 0.05))
                     .border(1.0, set_alpha(theme.text(), 0.08))
                     .hover_fill(set_alpha(theme.text(), 0.10));
             }
             ButtonLook::Edged | ButtonLook::Plain => {
                 btn = btn
-                    .radius(6.0)
+                    .radius(r6)
                     .fill(theme.button_bg())
                     .border(1.0, theme.button_border())
                     .hover_fill(theme.elevated());
             }
             ButtonLook::Active => {
-                btn = btn.radius(6.0).fill(theme.accent_tint()).border(1.0, theme.accent());
+                btn = btn.radius(r6).fill(theme.accent_tint()).border(1.0, theme.accent());
             }
             ButtonLook::Primary => {
                 if disabled {
                     btn = btn
-                        .radius(6.0)
+                        .radius(r6)
                         .fill(set_alpha(theme.accent(), 0.24))
                         .border(1.0, set_alpha(theme.accent(), 0.35));
                 } else {
                     btn = btn
-                        .radius(6.0)
+                        .radius(r6)
                         .fill(theme.accent_fill())
                         .gradient(theme.accent(), theme.accent_dark())
                         .border(1.0, theme.accent_dark())
@@ -267,13 +270,13 @@ fn button_face(
             }
             ButtonLook::Unsaved => {
                 btn = btn
-                    .radius(6.0)
+                    .radius(r6)
                     .fill(set_alpha(theme.preset_unsaved_border(), 0.16))
                     .border(1.0, theme.preset_unsaved_border());
             }
             ButtonLook::Danger => {
                 btn = btn
-                    .radius(6.0)
+                    .radius(r6)
                     .fill(set_alpha(theme.error(), 0.14))
                     .border(1.0, set_alpha(theme.error(), 0.65))
                     .hover_fill(set_alpha(theme.error(), 0.24));

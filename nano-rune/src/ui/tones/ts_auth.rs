@@ -285,21 +285,24 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
-                .child(skinned_button(
-                    "tsa/x",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(24.0),
-                    24.0,
-                    12.0,
-                    false,
-                    |s| {
-                        s.ts_auth_modal_open = false;
-                    },
-                )),
+                .child(
+                    skinned_button(
+                        "tsa/x",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some("ui-close"),
+                        None,
+                        Some(24.0),
+                        24.0,
+                        12.0,
+                        false,
+                        |s| {
+                            s.ts_auth_modal_open = false;
+                        },
+                    )
+                    .help(tr("common.close")),
+                ),
         )
         .child(if !err.is_empty() {
             text(err).font(theme.ui_font(11.0, 600.0)).color(theme.error())

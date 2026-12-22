@@ -617,9 +617,11 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             })
             .collect(),
         move |s, i| {
-            s.tones_lib_kind = kinds[i].0.to_string();
-            s.tones_lib_page = 0;
-            s.client.ext.local_index.last_query_sig.clear();
+            if let Some(&(k, _)) = kinds.get(i) {
+                s.tones_lib_kind = k.to_string();
+                s.tones_lib_page = 0;
+                s.client.ext.local_index.last_query_sig.clear();
+            }
         },
     );
 
@@ -714,9 +716,11 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             .map(|(i, (_, l))| DropdownItem::new(*l, i == sort_cur))
             .collect(),
         move |s, i| {
-            s.tones_lib_sort = sorts[i].0.to_string();
-            s.tones_lib_page = 0;
-            s.client.ext.local_index.last_query_sig.clear();
+            if let Some(&(k, _)) = sorts.get(i) {
+                s.tones_lib_sort = k.to_string();
+                s.tones_lib_page = 0;
+                s.client.ext.local_index.last_query_sig.clear();
+            }
         },
     );
 

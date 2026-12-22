@@ -98,7 +98,7 @@ export function refreshNativeEditorToggle(): void {
   runeSection?.toggleAttribute("hidden", !runeSupported);
   const runeToggle = document.getElementById("rune-native-editor-toggle") as HTMLInputElement | null;
   if (runeToggle) {
-    runeToggle.checked = getSettingValue(RUNE_NATIVE_EDITOR_SETTING) === true;
+    runeToggle.checked = getSettingValue(RUNE_NATIVE_EDITOR_SETTING) !== false;
   }
 
   document

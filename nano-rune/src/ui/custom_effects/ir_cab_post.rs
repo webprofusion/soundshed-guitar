@@ -120,7 +120,11 @@ pub fn build_ir_cab_post_params(s: &AppState, node: &GraphNode, theme: &Theme) -
         };
         let match_pct = (live_match * 100.0).round() as i32;
         let match_sign = if match_pct > 0 { "+" } else { "" };
-        let match_suffix = if match_pct < 0 { " (cancelling)" } else { "" };
+        let match_suffix = if match_pct < 0 {
+            tr("effects.cancellingSuffix")
+        } else {
+            ""
+        };
         let match_text = tr_args(
             "effects.match",
             &[

@@ -410,10 +410,7 @@ pub(super) fn build_midi_mappings_tab(s: &AppState, theme: &Theme, auto: &crate:
                                         text_input(&s.midi_edit_address, theme.ui_font(10.5, 500.0))
                                             .single_line()
                                             .label(tr("app.targetAddress"))
-                                            .placeholder(
-                                                "e.g. global.inputTrim or node.<type>.<param>",
-                                                theme.modal_text_muted(),
-                                            )
+                                            .placeholder(tr("midi.addressPlaceholder"), theme.modal_text_muted())
                                             .color(theme.modal_text())
                                             .grow(1.0)
                                             .min_w(0.0)

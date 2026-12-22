@@ -224,7 +224,7 @@ inline constexpr const char* kUiNativeEditorBetaNoticeShown = "ui.nativeEditorBe
 inline constexpr bool kUiNativeEditorBetaNoticeShownDefault = false;
 inline constexpr const char* kUiOutputStatusItems = "ui.outputStatus.items";
 inline constexpr const char* kUiRuneNativeEditor = "ui.runeNativeEditor";
-inline constexpr bool kUiRuneNativeEditorDefault = false;
+inline constexpr bool kUiRuneNativeEditorDefault = true;
 inline constexpr const char* kUiSignalPathHeight = "ui.signalPathHeight";
 /// Nano Q only.
 inline constexpr const char* kUiTouchControls = "ui.touchControls";

@@ -1671,7 +1671,7 @@ bool PluginProcessorAdapter::wantsRuneNativeEditor() const
 
     const auto& settings = mController.GetAppSettings();
     const auto it = settings.find(guitarfx::kRuneNativeEditorSettingKey);
-    return it != settings.end() && it->is_boolean() && it->get<bool>();
+    return it == settings.end() || !it->is_boolean() || it->get<bool>();
 }
 
 bool PluginProcessorAdapter::SupportsEditorComparison() const

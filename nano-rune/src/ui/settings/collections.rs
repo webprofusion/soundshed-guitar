@@ -385,8 +385,7 @@ pub(super) fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                 10.5,
                                 false,
                                 |s| {
-                                    s.proto.new_composite(tr("settings.newComposite"), "channel");
-                                    s.page = Page::Chain;
+                                    s.request_preset_action(crate::app_state::PendingPresetAction::NewComposite);
                                 },
                             ))
                             .child(skinned_button(

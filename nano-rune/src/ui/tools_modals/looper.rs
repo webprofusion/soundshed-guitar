@@ -643,21 +643,24 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 false,
                 |s| s.looper_layers_open = !s.looper_layers_open,
             ))
-            .child(skinned_button(
-                "loop/close",
-                theme,
-                &s.assets,
-                ButtonLook::Tool,
-                Some("ui-close"),
-                None,
-                Some(24.0),
-                24.0,
-                12.0,
-                false,
-                |s| {
-                    s.looper_strip_open = false;
-                },
-            ));
+            .child(
+                skinned_button(
+                    "loop/close",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    Some("ui-close"),
+                    None,
+                    Some(24.0),
+                    24.0,
+                    12.0,
+                    false,
+                    |s| {
+                        s.looper_strip_open = false;
+                    },
+                )
+                .help(tr("common.close")),
+            );
         main_strip
     });
 

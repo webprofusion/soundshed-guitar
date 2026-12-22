@@ -246,8 +246,10 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             styles.iter().position(|x| *x == sg.arpeggio_style),
             32.0,
             move |s, i| {
-                s.client.ext.scale_guide.arpeggio_style = styles[i].to_string();
-                sg_commit(s);
+                if let Some(&style) = styles.get(i) {
+                    s.client.ext.scale_guide.arpeggio_style = style.to_string();
+                    sg_commit(s);
+                }
             },
         ));
 
@@ -260,8 +262,10 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 choices.iter().position(|c| *c == sg.arpeggio_strings),
                 32.0,
                 move |s, i| {
-                    s.client.ext.scale_guide.arpeggio_strings = choices[i];
-                    sg_commit(s);
+                    if let Some(&ch) = choices.get(i) {
+                        s.client.ext.scale_guide.arpeggio_strings = ch;
+                        sg_commit(s);
+                    }
                 },
             ));
         }
@@ -393,8 +397,10 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     let dots_active = dot_ids.iter().position(|d| *d == sg.dots_mode).or(Some(0));
     let ids_c = dot_ids.clone();
     let dots_seg = segmented("sg/d", theme, &dot_lbls, dots_active, 32.0, move |s, i| {
-        s.client.ext.scale_guide.dots_mode = ids_c[i].to_string();
-        s.proto.save_scale_guide_settings(&mut s.client);
+        if let Some(&id) = ids_c.get(i) {
+            s.client.ext.scale_guide.dots_mode = id.to_string();
+            s.proto.save_scale_guide_settings(&mut s.client);
+        }
     });
     let labelled = |name: &str, choices: El| row().center_y().gap(10.0).child(label(name)).child(choices);
     let neck_bar = row()

@@ -588,6 +588,11 @@ impl AppState {
             PendingPresetAction::LoadComposite(id) => {
                 self.proto.send("loadCompositePreset", serde_json::json!({ "id": id }));
             }
+            PendingPresetAction::NewComposite => {
+                self.proto
+                    .new_composite(crate::i18n::tr("settings.newComposite"), "channel");
+                self.page = Page::Chain;
+            }
             PendingPresetAction::SelectSetlistCursor(idx) => {
                 self.proto.set_setlist_cursor(idx);
             }

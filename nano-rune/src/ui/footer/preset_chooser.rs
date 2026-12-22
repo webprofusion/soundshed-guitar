@@ -485,7 +485,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             s.preset_chooser_open = false;
             s.client.loading_preset_id.clear();
         },
-    );
+    )
+    .help(tr("common.close"));
     let header = if narrow {
         col()
             .w_full()

@@ -152,6 +152,7 @@ pub enum PendingPresetAction {
     NewPreset(String),
     TrailNav(usize),
     LoadComposite(String),
+    NewComposite,
     SelectSetlistCursor(usize),
 }
 

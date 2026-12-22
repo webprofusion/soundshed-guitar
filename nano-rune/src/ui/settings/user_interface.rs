@@ -19,7 +19,7 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
         );
         let transitions = s.transition_animations();
         let native_ui = s.client.ext.setting_bool(app_config::UI_NATIVE_EDITOR, false);
-        // Unset means off, as the host reads it (PluginProcessorAdapter::wantsRuneNativeEditor).
+        // Unset means on (Nano defaults to Rune), matching PluginProcessorAdapter::wantsRuneNativeEditor.
         let rune_ui = s.client.ext.setting_bool(
             app_config::UI_RUNE_NATIVE_EDITOR,
             app_config::UI_RUNE_NATIVE_EDITOR_DEFAULT,
