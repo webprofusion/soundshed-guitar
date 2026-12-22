@@ -445,18 +445,24 @@ impl ProtocolClient {
             return;
         }
 
+        let trimmed = query.trim();
+
+        if trimmed.is_empty() {
+            state.ext.backing_loading = false;
+            state.ext.backing_tracks.clear();
+            state.ext.backing_error = tr("jam.enterASearchTermTo").to_string();
+            return;
+        }
+
         state.ext.backing_loading = true;
         state.ext.backing_error.clear();
-        let trimmed = query.trim();
-        let normalized = if trimmed.is_empty() {
-            "guitar backing track".to_string()
-        } else if trimmed.to_lowercase().contains("backing track") {
+        let normalized = if trimmed.to_lowercase().contains("backing track") {
             trimmed.to_string()
         } else {
             tr_args("common.backingTrack2", &[("trimmed", &trimmed)])
         };
         let url = format!(
-            "{}?part=snippet&type=video&videoEmbeddable=true&videoSyndicated=true&maxResults=16&q={}&key={}",
+            "{}?part=snippet&type=video&videoEmbeddable=true&videoSyndicated=true&maxResults=12&q={}&key={}",
             app_config::LINK_YOUTUBE_SEARCH_API,
             url_encode(&normalized),
             url_encode(api_key.trim())

@@ -587,6 +587,8 @@ impl AppState {
             }
             ConfirmAction::OverwriteEffectPreset(et, name, nid) => {
                 self.proto.save_effect_preset(&et, &name, &nid);
+                self.client
+                    .set_toast(format!("{}: {name}", tr("presets.effectPresetSaved")));
                 self.effect_preset_save_name = TextEdit::new("");
             }
             ConfirmAction::DeleteInputLevellingProfile(id) => {

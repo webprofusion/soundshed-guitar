@@ -422,10 +422,9 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
 
     let sort_options = [
         ("downloads-all-time", tr("common.mostPopular")),
+        ("newest", tr("common.mostRecent")),
         ("downloads-weekly", tr("common.trending")),
-        ("newest", tr("common.newest")),
-        ("relevance", tr("common.bestMatch")),
-        ("name-az", tr("common.nameAZ")),
+        ("name-az", tr("common.nameAZ2")),
     ];
     let cur_sort_val = if s.tones_t3k_sort == "popular" {
         "downloads-all-time"

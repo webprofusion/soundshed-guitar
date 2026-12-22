@@ -89,8 +89,8 @@ pub(super) fn build_pitch_shift_range_panel(s: &AppState, node: &GraphNode, them
                             ButtonLook::Tool,
                             None,
                             Some("-"),
-                            Some(22.0),
-                            22.0,
+                            Some(26.0),
+                            24.0,
                             11.0,
                             min_st <= -12.0,
                             move |s| {
@@ -105,8 +105,8 @@ pub(super) fn build_pitch_shift_range_panel(s: &AppState, node: &GraphNode, them
                             ButtonLook::Tool,
                             None,
                             Some("+"),
-                            Some(22.0),
-                            22.0,
+                            Some(26.0),
+                            24.0,
                             11.0,
                             min_st >= 11.0,
                             move |s| {
@@ -140,8 +140,8 @@ pub(super) fn build_pitch_shift_range_panel(s: &AppState, node: &GraphNode, them
                             ButtonLook::Tool,
                             None,
                             Some("-"),
-                            Some(22.0),
-                            22.0,
+                            Some(26.0),
+                            24.0,
                             11.0,
                             max_st <= -11.0,
                             move |s| {
@@ -169,8 +169,8 @@ pub(super) fn build_pitch_shift_range_panel(s: &AppState, node: &GraphNode, them
                             ButtonLook::Tool,
                             None,
                             Some("+"),
-                            Some(22.0),
-                            22.0,
+                            Some(26.0),
+                            24.0,
                             11.0,
                             max_st >= 12.0,
                             move |s| {

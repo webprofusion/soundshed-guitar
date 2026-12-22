@@ -145,17 +145,13 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .grow(1.0),
                     )
                     .child(
-                        text(if has_key {
-                            slot.key_desc.as_str()
-                        } else {
-                            tr("app.noKey")
-                        })
-                        .font(theme.ui_font(11.0, 600.0))
-                        .color(if has_key {
-                            theme.accent()
-                        } else {
-                            theme.modal_text_muted()
-                        }),
+                        text(if has_key { slot.key_desc.as_str() } else { "—" })
+                            .font(theme.ui_font(11.0, 600.0))
+                            .color(if has_key {
+                                theme.accent()
+                            } else {
+                                theme.modal_text_muted()
+                            }),
                     )
                     .child(skinned_button(
                         &format!("midi/klearn/{}", slot.slot_id),
@@ -503,6 +499,15 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
             }))
     };
 
+    let is_discrete = address.starts_with("preset.")
+        || address.starts_with("setlist.")
+        || address.starts_with("looper.")
+        || address.starts_with("scene.")
+        || address == "global.tuner"
+        || address == "global.metronome"
+        || address.ends_with(".bypass")
+        || address.ends_with(".enabled");
+
     let mut card = col()
         .key("midi-learn-menu/card")
         .w(s.fit_w(248.0))
@@ -522,38 +527,64 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 .px(10.0)
                 .py(4.0)
                 .truncate(),
-        )
+        );
+
+    if is_learning {
+        card = card
+            .child(
+                text(tr("midi.listening"))
+                    .font(theme.ui_font(10.5, 600.0))
+                    .color(theme.accent())
+                    .px(10.0)
+                    .py(4.0),
+            )
+            .child(item(
+                "mlm/cancel",
+                tr("midi.cancelMidiLearn"),
+                true,
+                Box::new(|s| {
+                    s.proto.cancel_midi_learn();
+                    s.client.ext.automation.midi_learn_slot_id.clear();
+                    s.client.set_toast(tr("app.cancelledMidiLearn").to_string());
+                }),
+            ));
+    } else {
         // Delegate slot resolution, limits, and MIDI learn arming to the shared C++ backend.
         // The bottom-center listening HUD pill announces armed MIDI learn (A6-83).
-        .child(item(
-            "mlm/learn",
-            tr("app.midiLearnGlobal"),
-            false,
-            Box::new(move |s| {
-                let _ = &sel1;
-                s.proto.arm_control_midi_learn(&addr1, "global", None, &lbl1, None);
-            }),
-        ))
-        .child(item(
-            "mlm/learn-preset",
-            tr("app.midiLearnThisPreset"),
-            false,
-            Box::new(move |s| {
-                let nid = sel_pr.strip_prefix("id:").filter(|x| !x.is_empty());
-                s.proto.arm_control_midi_learn(&addr_pr, "preset", nid, &lbl_pr, None);
-            }),
-        ))
-        .child(item(
-            "mlm/learn-toggle",
-            tr("app.midiLearnToggleLatch"),
-            false,
-            Box::new(move |s| {
-                let nid = sel_tog.strip_prefix("id:").filter(|x| !x.is_empty());
-                let scope = if nid.is_some() { "preset" } else { "global" };
-                s.proto.arm_control_midi_learn(&addr_tog, scope, nid, &lbl_tog, Some(2));
-            }),
-        ))
-        .child(item(
+        card = card
+            .child(item(
+                "mlm/learn",
+                tr("common.midiLearn"),
+                false,
+                Box::new(move |s| {
+                    let _ = &sel1;
+                    s.proto.arm_control_midi_learn(&addr1, "global", None, &lbl1, None);
+                }),
+            ))
+            .child(item(
+                "mlm/learn-preset",
+                tr("midi.midiLearnForThisPreset"),
+                false,
+                Box::new(move |s| {
+                    let nid = sel_pr.strip_prefix("id:").filter(|x| !x.is_empty());
+                    s.proto.arm_control_midi_learn(&addr_pr, "preset", nid, &lbl_pr, None);
+                }),
+            ));
+
+        if is_discrete {
+            card = card.child(item(
+                "mlm/learn-toggle",
+                tr("app.midiLearnToggleLatch"),
+                false,
+                Box::new(move |s| {
+                    let nid = sel_tog.strip_prefix("id:").filter(|x| !x.is_empty());
+                    let scope = if nid.is_some() { "preset" } else { "global" };
+                    s.proto.arm_control_midi_learn(&addr_tog, scope, nid, &lbl_tog, Some(2));
+                }),
+            ));
+        }
+
+        card = card.child(item(
             "mlm/open",
             tr("app.openMidiMappings"),
             false,
@@ -563,31 +594,19 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
             }),
         ));
 
-    if is_learning {
-        card = card.child(item(
-            "mlm/cancel",
-            tr("midi.cancelMidiLearn"),
-            true,
-            Box::new(|s| {
-                s.proto.cancel_midi_learn();
-                s.client.ext.automation.midi_learn_slot_id.clear();
-                s.client.set_toast(tr("app.cancelledMidiLearn").to_string());
-            }),
-        ));
-    }
-
-    if has_midi && let Some(ex) = existing_slot {
-        card = card.child(item(
-            "mlm/clear",
-            tr("midi.clearMidiMapping"),
-            true,
-            Box::new(move |s| {
-                let scope = if ex.preset_id.is_empty() { "global" } else { "preset" };
-                let nid = ex.node_selector.strip_prefix("id:").filter(|x| !x.is_empty());
-                s.proto.clear_control_midi_learn(&ex.address, scope, nid);
-                s.client.set_toast(tr("app.clearedMidiMapping").to_string());
-            }),
-        ));
+        if has_midi && let Some(ex) = existing_slot {
+            card = card.child(item(
+                "mlm/clear",
+                tr("midi.clearMidiMapping"),
+                true,
+                Box::new(move |s| {
+                    let scope = if ex.preset_id.is_empty() { "global" } else { "preset" };
+                    let nid = ex.node_selector.strip_prefix("id:").filter(|x| !x.is_empty());
+                    s.proto.clear_control_midi_learn(&ex.address, scope, nid);
+                    s.client.set_toast(tr("app.clearedMidiMapping").to_string());
+                }),
+            ));
+        }
     }
 
     let mx = x.clamp(8.0, (s.viewport[0] - 256.0).max(8.0));

@@ -600,4 +600,41 @@ impl AppState {
             }
         }
     }
+
+    /// Opens the Riff Capture modal from the footer and immediately arms capture if idle.
+    pub fn open_and_arm_riff_capture(&mut self) {
+        let was_open = self.jam_riff_capture_open;
+        self.close_all_popovers();
+
+        if was_open {
+            if self.client.ext.riffs.capture.active || self.client.ext.riffs.capture.armed {
+                self.proto
+                    .send("stopRiffCapture", serde_json::json!({ "canceled": false }));
+            }
+
+            return;
+        }
+
+        self.jam_riff_capture_open = true;
+        let c = &self.client.ext.riffs.capture;
+
+        if !c.active && !c.armed && c.editing_riff_id.is_empty() {
+            let mut payload = serde_json::json!({
+                "tempoBpm": c.tempo_bpm,
+                "timeSigNum": c.time_sig_num,
+                "timeSigDen": c.time_sig_den,
+                "bars": 64,
+                "countInBars": c.count_in_bars,
+                "metronomeClickEnabled": c.click_enabled,
+                "patternType": self.riff_cap_pattern_type,
+            });
+            let pid = self.jam_riff_pattern_id.text.trim();
+
+            if self.riff_cap_pattern_type == "drum" && !pid.is_empty() {
+                payload["patternId"] = serde_json::json!(pid);
+            }
+
+            self.proto.send("armRiffCapture", payload);
+        }
+    }
 }

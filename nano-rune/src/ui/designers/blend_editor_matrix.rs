@@ -480,12 +480,16 @@ pub(super) fn build_blend_editor_parts(
 
     if let Some(nams) = s.client.resources.get("nam") {
         for r in nams {
-            let folder = std::path::Path::new(&r.file_path)
-                .parent()
-                .and_then(|p| p.file_name())
-                .and_then(|n| n.to_str())
-                .unwrap_or("")
-                .to_string();
+            let folder = if !r.pack_title.trim().is_empty() {
+                r.pack_title.trim().to_string()
+            } else {
+                std::path::Path::new(&r.file_path)
+                    .parent()
+                    .and_then(|p| p.file_name())
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_string()
+            };
 
             if !folder.is_empty() && !packs.contains(&folder) {
                 packs.push(folder.clone());

@@ -312,7 +312,7 @@ pub(super) fn build_practice_links_tab(s: &AppState, theme: &Theme) -> El {
                     false,
                     move |s| {
                         s.ask_confirm(
-                            tr("common.delete"),
+                            tr("practice.removeLink"),
                             tr_args("practice.removeTheLinkFromThis", &[("link", &t_rm)]),
                             tr("common.delete"),
                             ConfirmAction::DeletePracticeLink(lid_rm.clone()),
@@ -322,17 +322,24 @@ pub(super) fn build_practice_links_tab(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    if !has_proj {
+    if !has_proj || proj_links.is_empty() {
         lcol = lcol.child(
-            text(tr("jam.saveOrSelectAPractice"))
-                .font(theme.ui_font(11.0, 400.0))
-                .color(theme.text_muted()),
-        );
-    } else if proj_links.is_empty() {
-        lcol = lcol.child(
-            text(tr("jam.pinReferenceVideosChordCharts"))
-                .font(theme.ui_font(11.0, 400.0))
-                .color(theme.text_muted()),
+            row()
+                .w_full()
+                .padding(12.0)
+                .radius(8.0)
+                .fill(set_alpha(theme.text(), 0.04))
+                .child(
+                    text(if !has_proj {
+                        tr("jam.saveOrSelectAPractice")
+                    } else {
+                        tr("practice.noLinksForThisProject")
+                    })
+                    .font(theme.ui_font(11.0, 400.0))
+                    .color(theme.text_muted())
+                    .w_full()
+                    .wrap(),
+                ),
         );
     }
 

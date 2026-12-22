@@ -265,7 +265,11 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 None,
                 |s| s.undo_chain(),
             )
-            .help(tr("app.undoSignalChainChange"))
+            .help(if s.client.chain_history.undo_stack.is_empty() {
+                tr("app.nothingToUndoCtrlZ")
+            } else {
+                tr("app.undoSignalChainChange")
+            })
             .help_keys(["Ctrl", "Z"]),
         )
         .child(
@@ -279,8 +283,12 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 None,
                 |s| s.redo_chain(),
             )
-            .help(tr("app.redoSignalChainChange"))
-            .help_keys(["Ctrl", "Y"]),
+            .help(if s.client.chain_history.redo_stack.is_empty() {
+                tr("app.nothingToRedoCtrlShift")
+            } else {
+                tr("app.redoSignalChainChange")
+            })
+            .help_keys(["Ctrl", "Shift", "Z"]),
         )
         .child(ab_switch(s, theme))
         .child(
@@ -440,11 +448,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 s.jam_riff_capture_open,
                 false,
                 Some(theme.error()),
-                |s| {
-                    let open = !s.jam_riff_capture_open;
-                    s.close_all_popovers();
-                    s.jam_riff_capture_open = open;
-                },
+                |s| s.open_and_arm_riff_capture(),
             )
             .help(tr("app.recordRiff")),
         );

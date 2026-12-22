@@ -554,13 +554,22 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         }))
         .child(
             col()
+                .key("ce/exposed-scroll")
+                .w_full()
+                .max_h(190.0)
+                .gap(4.0)
+                .scroll(ScrollSpec::default())
+                .child(exposed_editor),
+        )
+        .child(el().w_full().h(1.0).fill(theme.modal_border()))
+        .child(
+            col()
+                .key("ce/candidates-scroll")
                 .w_full()
                 .grow(1.0)
-                .min_h(160.0)
+                .min_h(140.0)
                 .gap(6.0)
                 .scroll(ScrollSpec::default())
-                .child(exposed_editor)
-                .child(el().w_full().h(1.0).fill(theme.modal_border()))
                 .child(params_list)
                 .child(res_list),
         )

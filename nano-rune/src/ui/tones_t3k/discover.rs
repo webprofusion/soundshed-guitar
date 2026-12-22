@@ -218,11 +218,16 @@ pub(super) fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                         s.tones_t3k_mode = crate::app_state::T3kMode::Search;
                         s.t3k_creator_filter = None;
                         s.tones_t3k_sort = "downloads-weekly".to_string();
-                        s.tones_t3k_category = "all".to_string();
+
+                        if s.tones_t3k_category == "all" || s.tones_t3k_category.is_empty() {
+                            s.tones_t3k_category = "pedal".to_string();
+                        }
+
+                        let cat = s.tones_t3k_category.clone();
                         s.tones_t3k_search = crate::text_field::TextEdit::new("");
                         s.client.ext.t3k_page = 1;
                         s.proto
-                            .fetch_tone3000_with_creator(&mut s.client, "search", "", "downloads-weekly", "all", "");
+                            .fetch_tone3000_with_creator(&mut s.client, "search", "", "downloads-weekly", &cat, "");
                     })
                     .child(
                         text(tr("tone3000.popularInEachCategory"))

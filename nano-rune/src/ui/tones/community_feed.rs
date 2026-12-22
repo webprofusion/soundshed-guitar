@@ -55,16 +55,43 @@ pub(super) fn append_community_feed(
                 ))),
         );
     } else if s.client.ext.community_items.is_empty() {
+        let signed_in = s.client.ext.community_user.is_some()
+            || !s
+                .client
+                .ext
+                .setting_str(app_config::TONE_SHARING_SESSION_ID, "")
+                .is_empty();
+        let q_trim = s.tones_community_search_executed.trim();
+        let tag_trim = s.client.ext.community_tag_filter.trim();
         let is_unfiltered_browse = matches!(
             s.tones_community_section,
             CommunitySection::Presets | CommunitySection::Packs
-        ) && s.tones_community_search_executed.trim().is_empty();
-        let empty_msg = if s.tones_community_section == CommunitySection::Installed {
-            tr("toneSharing.noInstalledPacksYetImport")
+        ) && q_trim.is_empty()
+            && tag_trim.is_empty();
+        let empty_msg = if s.tones_community_section == CommunitySection::MyContent && !signed_in {
+            tr("toneSharing.signInToViewYour").to_string()
+        } else if s.tones_community_section == CommunitySection::Installed {
+            tr("toneSharing.noInstalledPacksYetImport").to_string()
         } else if is_unfiltered_browse {
-            tr("tones.browseCommunityGuitarPresetsPacks")
+            tr("tones.browseCommunityGuitarPresetsPacks").to_string()
+        } else if s.tones_community_section == CommunitySection::Presets && (!q_trim.is_empty() || !tag_trim.is_empty())
+        {
+            let q_part = if q_trim.is_empty() {
+                String::new()
+            } else {
+                format!(" \"{q_trim}\"")
+            };
+            let t_part = if tag_trim.is_empty() {
+                String::new()
+            } else {
+                format!(" ({tag_trim})")
+            };
+            tr_args(
+                "toneSharing.noCommunityPresetsMatch",
+                &[("searchQuery", &q_part), ("tagFilter", &t_part)],
+            )
         } else {
-            tr("app.noMatchWasFound")
+            tr("app.noMatchWasFound").to_string()
         };
         let mut empty_col = col().w_full().py(40.0).items_center().gap(10.0).child(
             text(empty_msg)

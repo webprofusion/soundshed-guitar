@@ -49,6 +49,27 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
             )
     };
 
+    let hinted_setting_row = |title: &str, hint: &str, control: El| {
+        col()
+            .w_full()
+            .gap(4.0)
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .child(text(title).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
+                    .child(spacer())
+                    .child(control),
+            )
+            .child(
+                text(hint)
+                    .font(theme.ui_font(10.0, 400.0))
+                    .color(theme.text_muted())
+                    .w_full()
+                    .wrap(),
+            )
+    };
+
     let sub_body = match s.settings_perf_subtab {
         PerfSubTab::Diagnostics => dsp_perf_diagnostics::build_diagnostics_subtab(s, theme, dp),
         PerfSubTab::Processing => {
@@ -207,7 +228,7 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                     .child(setting_toggle_row(
                         "set/fast-nam",
                         tr("settings.fastNamEngine"),
-                        tr("settings.useOptimizedFusedWavenetLstm"),
+                        tr("settings.runsNamAmpAndEffect"),
                         fast_nam,
                         theme,
                         move |s| {
@@ -218,42 +239,21 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                             );
                         },
                     ))
-                    .child(
-                        row()
-                            .w_full()
-                            .center_y()
-                            .child(
-                                text(tr("settings.namOversampling"))
-                                    .font(theme.ui_font(12.0, 600.0))
-                                    .color(theme.text()),
-                            )
-                            .child(spacer())
-                            .child(os_row),
-                    )
-                    .child(
-                        row()
-                            .w_full()
-                            .center_y()
-                            .child(
-                                text(tr("settings.antiAliasingFilter"))
-                                    .font(theme.ui_font(12.0, 600.0))
-                                    .color(theme.text()),
-                            )
-                            .child(spacer())
-                            .child(aa_row),
-                    )
-                    .child(
-                        row()
-                            .w_full()
-                            .center_y()
-                            .child(
-                                text(tr("settings.namProcessingQuality"))
-                                    .font(theme.ui_font(12.0, 600.0))
-                                    .color(theme.text()),
-                            )
-                            .child(spacer())
-                            .child(qual_row),
-                    ),
+                    .child(hinted_setting_row(
+                        tr("settings.namOversampling"),
+                        tr("settings.rendersNamModelsAtA"),
+                        os_row,
+                    ))
+                    .child(hinted_setting_row(
+                        tr("settings.antiAliasingFilter"),
+                        tr("settings.antiAliasFilterForThe"),
+                        aa_row,
+                    ))
+                    .child(hinted_setting_row(
+                        tr("settings.namProcessingQuality"),
+                        tr("settings.adjustQualityWhileWatchingDsp"),
+                        qual_row,
+                    )),
             )
         }
         PerfSubTab::LevelsSwitching => {
@@ -323,31 +323,10 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                 col()
                     .w_full()
                     .gap(12.0)
-                    .child(
-                        row()
-                            .w_full()
-                            .center_y()
-                            .child(
-                                text(tr("settings.carryDelayReverbTails"))
-                                    .font(theme.ui_font(12.0, 600.0))
-                                    .color(theme.text()),
-                            )
-                            .child(spacer())
-                            .child(tails_dd),
-                    )
-                    .child(setting_toggle_row(
-                        "set/lim",
-                        tr("settings.outputLimiter"),
-                        tr("settings.preventHarshDigitalClippingAt"),
-                        limiter,
-                        theme,
-                        move |s| {
-                            s.proto.set_app_setting(
-                                &mut s.client,
-                                app_config::AUDIO_DSP_OUTPUT_LIMITER_ENABLED,
-                                json!(!limiter),
-                            );
-                        },
+                    .child(hinted_setting_row(
+                        tr("settings.carryDelayReverbTails"),
+                        tr("settings.letsThePresetYouJust"),
+                        tails_dd,
                     ))
                     .child(
                         row()
@@ -532,19 +511,41 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                             )),
                     )
                     .child(setting_toggle_row(
-                        "set/mono-full",
-                        tr("settings.fullLevelOnMonoOutputs"),
-                        tr("settings.aCentredRigSits3"),
-                        mono_full,
+                        "set/lim",
+                        tr("settings.outputLimiter"),
+                        tr("settings.preventHarshDigitalClippingAt"),
+                        limiter,
                         theme,
                         move |s| {
                             s.proto.set_app_setting(
                                 &mut s.client,
-                                app_config::AUDIO_DSP_MONO_OUTPUT_UNITY,
-                                json!(!mono_full),
+                                app_config::AUDIO_DSP_OUTPUT_LIMITER_ENABLED,
+                                json!(!limiter),
                             );
                         },
                     ))
+                    .child({
+                        let inst_val = if mono_full { tr("common.on") } else { tr("common.off") };
+                        let mono_desc = format!(
+                            "{} {}",
+                            tr("settings.aCentredRigSits3"),
+                            tr_args("settings.thisInstance", &[("instanceValue", &inst_val)])
+                        );
+                        setting_toggle_row(
+                            "set/mono-full",
+                            tr("settings.fullLevelOnMonoOutputs"),
+                            &mono_desc,
+                            mono_full,
+                            theme,
+                            move |s| {
+                                s.proto.set_app_setting(
+                                    &mut s.client,
+                                    app_config::AUDIO_DSP_MONO_OUTPUT_UNITY,
+                                    json!(!mono_full),
+                                );
+                            },
+                        )
+                    })
                     .child(setting_toggle_row(
                         "set/nam-cal",
                         tr("settings.namAutoInputCalibration"),
@@ -712,7 +713,16 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                         .wrap(),
                 ),
         )
-        .child(
+        .child({
+            let load_col = |pct: f64| {
+                if pct >= 85.0 {
+                    theme.error()
+                } else if pct >= 60.0 {
+                    theme.warning()
+                } else {
+                    theme.success()
+                }
+            };
             row()
                 .w_full()
                 .max_w(1080.0)
@@ -720,25 +730,25 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                 .child(summary_tile(
                     tr("settings.dspLoadCaps"),
                     format!("{:.1}%", dp.dsp_load_percent),
-                    theme.accent(),
+                    load_col(dp.dsp_load_percent),
                 ))
                 .child(summary_tile(
                     tr("settings.peakLoadCaps"),
                     format!("{:.1}%", dp.peak_dsp_load_percent),
-                    theme.warning(),
+                    load_col(dp.peak_dsp_load_percent),
                 ))
                 .child(summary_tile(
                     tr("settings.iOLatencyCaps"),
                     tr_args(
-                        "common.msSmp",
+                        "common.samplesMs",
                         &[
-                            ("latMs", &format!("{:.2}", lat_ms)),
-                            ("latSamp", &dp.total_latency_samples),
+                            ("latencySamples", &dp.total_latency_samples),
+                            ("latencyMs", &format!("{:.2}", lat_ms)),
                         ],
                     ),
                     theme.info_col(),
-                )),
-        )
+                ))
+        })
         .child(
             row()
                 .w_full()

@@ -1044,10 +1044,12 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                     })
                     .border(if is_active || drop_ready { 2.0 } else { 1.5 }, ring)
                     .hover_border(theme.accent())
-                    .cursor(if has_assigned { Cursor::Pointer } else { Cursor::Default })
+                    .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         if has_assigned {
                             s.request_preset_action(PendingPresetAction::SelectSetlistCursor(idx));
+                        } else if !builder {
+                            s.client.set_toast(tr("common.emptyPath"));
                         }
                     })
                     // Accept both preset cards from the browser and pad-to-pad drag moves.
@@ -1239,6 +1241,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                                     "setSetlistSlot",
                                     json!({ "setlistId": bid_set, "index": idx, "presetId": pid }),
                                 );
+                                s.client.set_toast(tr("setlist.pathSaved"));
                             }
                         },
                     )

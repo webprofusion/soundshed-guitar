@@ -202,6 +202,21 @@ pub(super) fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                             .w_full()
                             .center_y()
                             .gap(8.0)
+                            .child(
+                                text(tr("settings.soundshedApiHealth"))
+                                    .font(theme.ui_font(11.5, 600.0))
+                                    .color(theme.text()),
+                            )
+                            .child(spacer())
+                            .child(
+                                text(if s.client.ext.t3k_health_status.is_empty() {
+                                    tr("settings.apiHealthNotChecked")
+                                } else {
+                                    s.client.ext.t3k_health_status.as_str()
+                                })
+                                .font(theme.ui_font(10.5, 500.0))
+                                .color(theme.text_secondary()),
+                            )
                             .child(skinned_button(
                                 "set/t3k-health",
                                 theme,
@@ -216,12 +231,7 @@ pub(super) fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                 |s| {
                                     s.proto.check_tone3000_health();
                                 },
-                            ))
-                            .child(
-                                text(s.client.ext.t3k_health_status.as_str())
-                                    .font(theme.ui_font(10.5, 500.0))
-                                    .color(theme.text_secondary()),
-                            ),
+                            )),
                     ),
             )
         } else {
@@ -306,7 +316,7 @@ pub(super) fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                 .child(setting_toggle_row(
                     "set/active-idx",
                     tr("settings.activeLocalFolderIndexing"),
-                    tr("settings.continuouslyMonitorAddedWatchFolders"),
+                    tr("settings.checksYourModelAndIr"),
                     active_idx,
                     theme,
                     move |s| {
@@ -328,14 +338,11 @@ pub(super) fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                 .color(theme.text()),
                         )
                         .child(
-                            text(if s.client.ext.riffs.storage_path.is_empty() {
-                                tr("settings.defaultSoundshedDataDirectory").to_string()
-                            } else {
-                                tr_args("settings.current", &[("storagePath", &s.client.ext.riffs.storage_path)])
-                            })
-                            .font(theme.ui_font(10.0, 400.0))
-                            .color(theme.text_muted())
-                            .truncate(),
+                            text(tr("settings.setsWhereRiffTakesAnd"))
+                                .font(theme.ui_font(10.0, 400.0))
+                                .color(theme.text_muted())
+                                .w_full()
+                                .wrap(),
                         )
                         .child(
                             row()

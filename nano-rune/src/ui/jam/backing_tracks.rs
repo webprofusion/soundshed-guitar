@@ -250,6 +250,8 @@ pub(super) fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_onl
             );
         }
 
+        let searched_empty =
+            !favs_only && !s.jam_backing_search.text.trim().is_empty() && s.client.ext.backing_error.is_empty();
         content = content.child(
             col()
                 .w_full()
@@ -261,6 +263,8 @@ pub(super) fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_onl
                 .child(
                     text(if favs_only {
                         tr("jam.noFavouriteBackingTracksPinned")
+                    } else if searched_empty {
+                        tr("jam.noMatchingBackingTracksFound")
                     } else {
                         tr("jam.quickJamSearches")
                     })
@@ -335,9 +339,9 @@ pub(super) fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_onl
                 .on_press(move |s: &mut AppState| toggle_backing_favorite(s, &v_fav))
                 .child(icon_el(
                     &s.assets,
-                    if is_fav { "ui-heart-filled" } else { "ui-heart" },
+                    if is_fav { "ui-star-filled" } else { "ui-star" },
                     12.0,
-                    if is_fav { theme.preset_favorite() } else { Color::WHITE },
+                    if is_fav { theme.warning() } else { Color::WHITE },
                 ));
 
             let cover = el()

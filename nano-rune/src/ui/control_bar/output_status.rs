@@ -118,15 +118,15 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let format_val = |id: &str| -> String {
         match id {
             "peak" => {
-                if peak_db <= -119.5 {
-                    "-∞ dB".into()
+                if !peak_db.is_finite() || peak_db <= -119.5 {
+                    "-120.0 dBFS".into()
                 } else {
                     format!("{peak_db:.1} dBFS")
                 }
             }
             "rms" => {
-                if rms_db <= -119.5 {
-                    "-∞ dB".into()
+                if !rms_db.is_finite() || rms_db <= -119.5 {
+                    "-120.0 dBFS".into()
                 } else {
                     format!("{rms_db:.1} dBFS")
                 }
@@ -239,10 +239,10 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         let mut add_items: Vec<DropdownItem> = Vec::new();
         let mut add_keys: Vec<Option<String>> = Vec::new();
         let groups: [(&str, &[&str]); 3] = [
-            (tr("common.level"), &["peak", "rms", "headroom"]),
-            (tr("common.loudness"), &["momentary", "shortTerm", "integrated"]),
+            (tr_upper("effects.levels"), &["peak", "rms", "headroom"]),
+            (tr_upper("common.loudness"), &["momentary", "shortTerm", "integrated"]),
             (
-                tr("app.engineLatency"),
+                tr_upper("effects.dsp"),
                 &["dspLoad", "dspPeak", "processing", "latency"],
             ),
         ];

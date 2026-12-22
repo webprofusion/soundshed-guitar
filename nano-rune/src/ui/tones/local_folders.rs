@@ -482,7 +482,16 @@ pub(super) fn build_local_folder_rail(
         sorted.sort_by(|a, b| compare_names(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
 
         for f in sorted {
-            out.push(make(f.id.clone(), f.name.clone(), count_fn(&f.id), depth, true));
+            let is_factory_folder = f.id.starts_with("factory-archive::")
+                || f.id.starts_with("factory-archive-folder::")
+                || f.id.starts_with("factory::");
+            out.push(make(
+                f.id.clone(),
+                f.name.clone(),
+                count_fn(&f.id),
+                depth,
+                !is_factory_folder,
+            ));
 
             if !f.children.is_empty() {
                 push_folders(&f.children, depth + 1, make, count_fn, out);

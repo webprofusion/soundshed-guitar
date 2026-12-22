@@ -225,51 +225,45 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
     custom_tags.sort();
     all_tags.extend(custom_tags);
 
-    let mut tag_grid = col().w_full().gap(5.0);
+    let mut tag_grid = row().w_full().gap(6.0).center_y().flex_wrap();
 
-    for chunk in all_tags.chunks(4) {
-        let mut r = row().w_full().gap(6.0).center_y();
-
-        for tag in chunk {
-            let selected = s.save_preset_selected_tags.contains(tag);
-            let tag_c = tag.clone();
-            r = r.child(
-                row()
-                    .key(format!("sp/tag/{tag}"))
-                    .role("checkbox")
-                    .checked(selected)
-                    .focusable(true)
-                    .px(9.0)
-                    .py(4.0)
-                    .gap(4.0)
-                    .center_y()
-                    .radius(12.0)
-                    .fill(if selected {
-                        theme.accent()
-                    } else {
-                        theme.modal_bg_raised()
-                    })
-                    .border(1.0, if selected { theme.accent() } else { theme.modal_border() })
-                    .hover_border(theme.accent())
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| {
-                        if !s.save_preset_selected_tags.remove(&tag_c) {
-                            s.save_preset_selected_tags.insert(tag_c.clone());
-                        }
-                    })
-                    .child(
-                        text(tag.as_str())
-                            .font(theme.ui_font(10.5, if selected { 700.0 } else { 500.0 }))
-                            .color(if selected {
-                                theme.on_accent()
-                            } else {
-                                theme.modal_text_secondary()
-                            }),
-                    ),
-            );
-        }
-
-        tag_grid = tag_grid.child(r);
+    for tag in &all_tags {
+        let selected = s.save_preset_selected_tags.contains(tag);
+        let tag_c = tag.clone();
+        tag_grid = tag_grid.child(
+            row()
+                .key(format!("sp/tag/{tag}"))
+                .role("checkbox")
+                .checked(selected)
+                .focusable(true)
+                .px(9.0)
+                .py(4.0)
+                .gap(4.0)
+                .center_y()
+                .radius(12.0)
+                .fill(if selected {
+                    theme.accent()
+                } else {
+                    theme.modal_bg_raised()
+                })
+                .border(1.0, if selected { theme.accent() } else { theme.modal_border() })
+                .hover_border(theme.accent())
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    if !s.save_preset_selected_tags.remove(&tag_c) {
+                        s.save_preset_selected_tags.insert(tag_c.clone());
+                    }
+                })
+                .child(
+                    text(tag.as_str())
+                        .font(theme.ui_font(10.5, if selected { 700.0 } else { 500.0 }))
+                        .color(if selected {
+                            theme.on_accent()
+                        } else {
+                            theme.modal_text_secondary()
+                        }),
+                ),
+        );
     }
 
     let custom_tag_row = row()
@@ -364,6 +358,11 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .filter(|(_, t)| t.elapsed().as_secs_f64() < 10.0)
         .map(|(p, _)| p)
         .unwrap_or(s.levels().input.peak_db);
+    let shown_peak = if live_peak.is_finite() {
+        live_peak.max(-120.0)
+    } else {
+        -120.0
+    };
     let peak_row = row()
         .w_full()
         .px(10.0)
@@ -395,13 +394,9 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         )
                         .child(spacer())
                         .child(
-                            text(if live_peak <= -80.0 {
-                                "—".to_string()
-                            } else {
-                                format!("{live_peak:.1} dBFS")
-                            })
-                            .font(theme.ui_font(11.0, 600.0))
-                            .color(theme.modal_text()),
+                            text(format!("{shown_peak:.1} dBFS"))
+                                .font(theme.ui_font(11.0, 600.0))
+                                .color(theme.modal_text()),
                         ),
                 )
                 .child(
@@ -435,9 +430,9 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             None,
             24.0,
             10.0,
-            live_peak <= -80.0,
+            false,
             move |s| {
-                s.save_preset_designed_peak = Some(live_peak);
+                s.save_preset_designed_peak = Some(shown_peak);
             },
         ));
 

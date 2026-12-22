@@ -590,7 +590,7 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 None,
                 ctrl_h,
                 10.0,
-                false,
+                !sg.play_busy() && sg.position == 0 && sg.progression_chords.is_empty(),
                 |s| {
                     if s.client.ext.scale_guide.play_busy() {
                         s.client.ext.scale_guide.play_requested_at = None;
@@ -642,7 +642,7 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             .child(setup_btn)
     };
     // Tabs and actions share a line when they fit (including landscape phones like 740x360), else stack tightly.
-    let header = if avail >= 660.0 {
+    let header = if avail >= 620.0 {
         row()
             .w_full()
             .center_y()

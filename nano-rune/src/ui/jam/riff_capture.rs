@@ -6,7 +6,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let is_editing = !c.editing_riff_id.is_empty();
     let modal_w = s.fit_w(740.0);
     let wf_w = modal_w - 36.0;
-    let wf_h = 68.0_f32;
+    let wf_h = 110.0_f32;
     let mid = wf_h * 0.5;
     let sr = c.start_ratio.clamp(0.0, 0.99);
     let er = c.end_ratio.clamp(sr + 0.01, 1.0);
@@ -54,6 +54,39 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
     wsh = wsh.line([sx, 0.0], [sx, wf_h], 2.0, LineCap::Butt, theme.accent());
     wsh = wsh.line([ex, 0.0], [ex, wf_h], 2.0, LineCap::Butt, theme.accent());
 
+    let trim_handle = |key: &'static str, pos_x: f32, init_r: f64, is_start: bool| {
+        el().key(key)
+            .absolute((pos_x - 6.0).clamp(0.0, wf_w - 12.0), 0.0)
+            .size(12.0, wf_h)
+            .cursor(Cursor::ResizeEw)
+            .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
+                Phase::Down => d.data = init_r as f32,
+                Phase::Move => {
+                    let cap = &mut s.client.ext.riffs.capture;
+                    let raw = d.data as f64 + (d.dx / wf_w.max(1.0)) as f64;
+
+                    if is_start {
+                        cap.start_ratio = raw.clamp(0.0, (cap.end_ratio - 0.01).max(0.0));
+                    } else {
+                        cap.end_ratio = raw.clamp((cap.start_ratio + 0.01).min(1.0), 1.0);
+                    }
+                }
+                Phase::Up => {
+                    let cap = &s.client.ext.riffs.capture;
+                    s.proto.send(
+                        "setRiffPreviewRegion",
+                        json!({ "startRatio": cap.start_ratio, "endRatio": cap.end_ratio, "repeat": s.jam_riff_repeat }),
+                    );
+                }
+            })
+            .child(
+                el().absolute(4.0, 4.0)
+                    .size(4.0, wf_h - 8.0)
+                    .radius(2.0)
+                    .fill(theme.accent()),
+            )
+    };
+
     let trim_wf = el()
         .w(wf_w)
         .h(wf_h)
@@ -62,68 +95,15 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(theme.input())
         .border(1.0, theme.modal_border())
         .child(canvas(wsh).size(wf_w, wf_h))
-        .child(
-            el().key("rcap/trim-start")
-                .absolute((sx - 6.0).clamp(0.0, wf_w - 12.0), 0.0)
-                .size(12.0, wf_h)
-                .cursor(Cursor::ResizeEw)
-                .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
-                    Phase::Down => {
-                        d.data = sr as f32;
-                    }
-                    Phase::Move => {
-                        let hi = (s.client.ext.riffs.capture.end_ratio - 0.01).max(0.0);
-                        let nr = (d.data as f64 + (d.dx / wf_w.max(1.0)) as f64).clamp(0.0, hi);
-                        s.client.ext.riffs.capture.start_ratio = nr;
-                    }
-                    Phase::Up => {
-                        let sr_now = s.client.ext.riffs.capture.start_ratio;
-                        let er_now = s.client.ext.riffs.capture.end_ratio;
-                        let rep = s.jam_riff_repeat;
-                        s.proto.send(
-                            "setRiffPreviewRegion",
-                            json!({ "startRatio": sr_now, "endRatio": er_now, "repeat": rep }),
-                        );
-                    }
-                })
-                .child(
-                    el().absolute(4.0, 4.0)
-                        .size(4.0, wf_h - 8.0)
-                        .radius(2.0)
-                        .fill(theme.accent()),
-                ),
-        )
-        .child(
-            el().key("rcap/trim-end")
-                .absolute((ex - 6.0).clamp(0.0, wf_w - 12.0), 0.0)
-                .size(12.0, wf_h)
-                .cursor(Cursor::ResizeEw)
-                .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
-                    Phase::Down => {
-                        d.data = er as f32;
-                    }
-                    Phase::Move => {
-                        let lo = (s.client.ext.riffs.capture.start_ratio + 0.01).min(1.0);
-                        let nr = (d.data as f64 + (d.dx / wf_w.max(1.0)) as f64).clamp(lo, 1.0);
-                        s.client.ext.riffs.capture.end_ratio = nr;
-                    }
-                    Phase::Up => {
-                        let sr_now = s.client.ext.riffs.capture.start_ratio;
-                        let er_now = s.client.ext.riffs.capture.end_ratio;
-                        let rep = s.jam_riff_repeat;
-                        s.proto.send(
-                            "setRiffPreviewRegion",
-                            json!({ "startRatio": sr_now, "endRatio": er_now, "repeat": rep }),
-                        );
-                    }
-                })
-                .child(
-                    el().absolute(4.0, 4.0)
-                        .size(4.0, wf_h - 8.0)
-                        .radius(2.0)
-                        .fill(theme.accent()),
-                ),
-        );
+        .children((!c.has_audio && c.waveform_peaks.is_empty()).then(|| {
+            el().absolute(0.0, 0.0).w(wf_w).h(wf_h).center().child(
+                text(tr("riffs.noCaptureYet"))
+                    .font(theme.ui_font(11.5, 500.0))
+                    .color(theme.modal_text_muted()),
+            )
+        }))
+        .child(trim_handle("rcap/trim-start", sx, sr, true))
+        .child(trim_handle("rcap/trim-end", ex, er, false));
 
     let trim_sec_a = sr * c.full_duration_sec;
     let trim_sec_b = er * c.full_duration_sec;
@@ -162,6 +142,20 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .font(theme.title_font(14.5))
                     .color(theme.modal_text()),
                 )
+                .children((!is_editing).then(|| {
+                    let (st_lbl, st_col) = if c.active {
+                        (tr("riffs.rec"), theme.error())
+                    } else if c.armed {
+                        (tr("jam.armed"), theme.warning())
+                    } else {
+                        (tr("riffs.idle"), theme.modal_text_muted())
+                    };
+                    el().px(7.0)
+                        .py(2.0)
+                        .radius(10.0)
+                        .fill(set_alpha(st_col, 0.16))
+                        .child(text(st_lbl).font(theme.ui_font(9.5, 700.0)).color(st_col))
+                }))
                 .children((!is_editing).then(|| {
                     segmented(
                         "rcap/tab",
@@ -690,6 +684,13 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     )),
             )
             .child(trim_wf)
+            .child(
+                text(tr("riffs.countsInThenRecordsFrom"))
+                    .font(theme.ui_font(10.0, 400.0))
+                    .color(theme.modal_text_muted())
+                    .w_full()
+                    .wrap(),
+            )
             .child(fit_row(s, "rcap/trim", || {
                 row()
                     .gap(8.0)

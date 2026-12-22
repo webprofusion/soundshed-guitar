@@ -1704,6 +1704,11 @@ fn build_library_picker_panel(
             .get(&r.pack_key)
             .copied()
             .unwrap_or(narrowed || single_pack);
+        let first_rtype = combined[members[0]].resource_type.as_str();
+        let mixed = members
+            .iter()
+            .any(|&m| !combined[m].resource_type.eq_ignore_ascii_case(first_rtype));
+        let pack_rtype = if mixed { "mixed" } else { first_rtype };
         let pk_key = r.pack_key.clone();
         rows = rows.child(build_pack_header_row(
             s,
@@ -1713,7 +1718,7 @@ fn build_library_picker_panel(
             &title,
             members.len(),
             &creator,
-            &r.resource_type,
+            pack_rtype,
             img,
             open,
             false,
@@ -1752,17 +1757,49 @@ fn build_library_picker_panel(
     }
 
     if combined.is_empty() && s.client.ext.folder_browser_dirs.is_empty() {
-        rows = rows.child(
-            el().w_full().py(32.0).center().child(
-                text(if include_idx && idx.loading {
-                    tr("effects.searchingLocalIndex")
-                } else {
-                    tr("library.nothingMatches")
-                })
-                .font(theme.ui_font(12.0, 500.0))
-                .color(theme.modal_text_muted()),
-            ),
+        let rp_has_filters = !s.resource_search.text.trim().is_empty()
+            || s.rp_favorites_only
+            || !s.rp_tag_filter.is_empty()
+            || !s.rp_creator_filter.is_empty()
+            || s.rp_arch_filter != "any"
+            || s.rp_source_filter != "any"
+            || s.rp_status_filter != "all";
+        let mut empty_box = col().w_full().py(32.0).items_center().gap(10.0).child(
+            text(if include_idx && idx.loading {
+                tr("effects.searchingLocalIndex")
+            } else {
+                tr("library.nothingMatches")
+            })
+            .font(theme.ui_font(12.0, 500.0))
+            .color(theme.modal_text_muted()),
         );
+
+        if rp_has_filters && !(include_idx && idx.loading) {
+            empty_box = empty_box.child(skinned_button(
+                "rp/empty-clear",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                None,
+                Some(tr("library.clearFilters2")),
+                None,
+                26.0,
+                11.0,
+                false,
+                |s| {
+                    s.resource_search = crate::text_field::TextEdit::new("");
+                    s.rp_favorites_only = false;
+                    s.rp_tag_filter.clear();
+                    s.rp_creator_filter.clear();
+                    s.rp_arch_filter = "any".to_string();
+                    s.rp_source_filter = "any".to_string();
+                    s.rp_status_filter = "all".to_string();
+                    s.resource_picker_index_sig.clear();
+                },
+            ));
+        }
+
+        rows = rows.child(empty_box);
     }
 
     let main_col = col()

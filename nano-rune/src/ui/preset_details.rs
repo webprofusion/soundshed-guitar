@@ -1405,8 +1405,14 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         false,
         move |s| {
             let seg = if is_pack { "pack" } else { "item" };
-            s.proto
-                .open_url(&format!("{}{seg}/{iid_share}", app_config::LINK_TONE_SHARING_SHARE));
+            let url = format!("{}{seg}/{iid_share}", app_config::LINK_TONE_SHARING_SHARE);
+            let _ = crate::ui::resource_rows::copy_text_to_clipboard(&url);
+            let msg = if is_pack {
+                tr("toneSharing.packShareLinkCopied")
+            } else {
+                tr("toneSharing.shareLinkCopied")
+            };
+            s.client.set_toast(format!("{msg} — {url}"));
         },
     )
     .help(tr("toneSharing.copyShareLink"));

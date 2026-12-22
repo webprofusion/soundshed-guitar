@@ -58,7 +58,7 @@ pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
     };
 
     use crate::app_state::PracticeTab;
-    let sub_tab = |tab: PracticeTab, icon: &'static str, lbl: &'static str| {
+    let sub_tab = |tab: PracticeTab, icon: &'static str, lbl: String| {
         let active = s.jam_practice_tab == tab;
         row()
             .key(format!("pt/sub/{}", tab.as_usize()))
@@ -157,9 +157,9 @@ pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                     && !s.client.ext.practice.saved_loops.is_empty()
                                 {
                                     s.ask_confirm(
-                                        tr("common.browseFile"),
-                                        tr("common.discardUnsavedChanges"),
-                                        tr("common.browseFile"),
+                                        tr("practice.loadNewFile"),
+                                        tr("practice.loadingANewFileWill"),
+                                        tr("practice.loadNewFile"),
                                         ConfirmAction::BrowsePracticeFile,
                                     );
                                 } else {
@@ -722,17 +722,35 @@ pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.card())
                 .border(1.0, theme.border())
                 .child({
+                    let loops_lbl = if pt.saved_loops.is_empty() {
+                        tr("common.loops").to_string()
+                    } else {
+                        tr_args("practice.loops2", &[("loopCount", &pt.saved_loops.len())])
+                    };
+                    let link_cnt = crate::practice_projects::selected_project_links(s).len();
+                    let links_lbl = if link_cnt == 0 {
+                        tr("common.links").to_string()
+                    } else {
+                        tr_args("practice.links", &[("linkCount", &link_cnt)])
+                    };
                     let mut sub_row = row()
                         .gap(6.0)
-                        .child(sub_tab(PracticeTab::Loops, "ui-loop", tr("common.loops")))
-                        .child(sub_tab(PracticeTab::Tablature, "ui-waveform", tr("common.tablature")));
+                        .child(sub_tab(PracticeTab::Loops, "ui-loop", loops_lbl))
+                        .child(sub_tab(
+                            PracticeTab::Tablature,
+                            "ui-waveform",
+                            tr("common.tablature").to_string(),
+                        ));
 
                     if s.client.ext.feature_enabled("practiceStems") {
-                        sub_row =
-                            sub_row.child(sub_tab(PracticeTab::StemsAndBeat, "ui-sliders", tr("common.stemsBeat")));
+                        sub_row = sub_row.child(sub_tab(
+                            PracticeTab::StemsAndBeat,
+                            "ui-sliders",
+                            tr("common.stemsBeat").to_string(),
+                        ));
                     }
 
-                    sub_row.child(sub_tab(PracticeTab::Links, "ui-external", tr("common.links")))
+                    sub_row.child(sub_tab(PracticeTab::Links, "ui-external", links_lbl))
                 })
                 .child(el().w_full().h(1.0).fill(theme.border()))
                 .child(sub_body),

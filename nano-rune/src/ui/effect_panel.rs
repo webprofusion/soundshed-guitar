@@ -264,7 +264,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
             if !replace_params {
                 controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
             }
-        } else if is_gate_node {
+        } else if is_gate_node || node.effect_kind() == EffectKind::Spatial3d {
             if let Some(cp) = custom_panel {
                 controls_col = controls_col.child(cp);
             }
@@ -1242,18 +1242,65 @@ fn build_splitter_controls(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
         ));
     }
 
-    let mut card = row()
+    let routing_hint = {
+        let count = branch_count.clamp(1, 4);
+        let rest = |what: &str| -> String {
+            if count <= 2 {
+                String::new()
+            } else if count == 3 {
+                tr_args("effects.branch3Gets", &[("what", &what)])
+            } else {
+                tr_args("effects.branches3And4Get", &[("what", &what)])
+            }
+        };
+
+        match node.param("mode", 0.0).round() as i32 {
+            1 => tr_args("effects.positionMovesTheSignalFrom", &[("count", &count)]),
+            2 => tr("effects.onlyTheChosenBranchPlays").to_string(),
+            3 => tr_args("effects.softPlayingToBranch1", &[("rest", &rest("everything"))]),
+            4 => {
+                if count == 2 {
+                    tr("effects.notesBelowTheSplitNote").to_string()
+                } else {
+                    tr_args("effects.notesToBranches1To", &[("count", &count)])
+                }
+            }
+            5 => tr_args("effects.leftToBranch1Right", &[("rest", &rest("both"))]),
+            _ => String::new(),
+        }
+    };
+
+    let mut card = col()
         .w_full()
         .padding(12.0)
-        .gap(12.0)
-        .center_y()
+        .gap(6.0)
         .child(
-            text(tr_upper("effects.parallelBranches2"))
-                .font(theme.control_text_style(&theme.skin.group_title))
-                .color(argb(theme.skin.group_title.colour)),
+            row()
+                .w_full()
+                .gap(12.0)
+                .center_y()
+                .child(
+                    text(tr_upper("effects.branches2"))
+                        .font(theme.control_text_style(&theme.skin.group_title))
+                        .color(argb(theme.skin.group_title.colour)),
+                )
+                .child(spacer())
+                .child(chips),
         )
-        .child(spacer())
-        .child(chips);
+        .children((!routing_hint.is_empty()).then(|| {
+            text(routing_hint)
+                .font(theme.ui_font(10.5, 400.0))
+                .color(theme.text_secondary())
+                .w_full()
+                .wrap()
+        }))
+        .child(
+            text(tr("effects.newBranchesStartEmptyOnly"))
+                .font(theme.ui_font(10.0, 400.0))
+                .color(theme.text_muted())
+                .w_full()
+                .wrap(),
+        );
     card = apply_control_box(card, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)));
     card
 }
@@ -1899,6 +1946,8 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
                                     );
                                 } else {
                                     s.proto.save_effect_preset(&et_sub, &name, &nid_sub);
+                                    s.client
+                                        .set_toast(format!("{}: {name}", tr("presets.effectPresetSaved")));
                                     s.effect_preset_save_name = crate::text_field::TextEdit::new("");
                                 }
                             }
@@ -1930,6 +1979,8 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
                     );
                 } else {
                     s.proto.save_effect_preset(&et_save, &name, &nid_save);
+                    s.client
+                        .set_toast(format!("{}: {name}", tr("presets.effectPresetSaved")));
                     s.effect_preset_save_name = crate::text_field::TextEdit::new("");
                 }
             },
@@ -2294,14 +2345,18 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
     };
 
     let all_items = [
-        ("peak", tr_upper("common.peakAvg")),
-        ("rms", tr_upper("common.rmsAvg")),
-        ("headroom", tr_upper("common.headroomAvg")),
-        ("momentary", tr_upper("common.momentary")),
-        ("shortTerm", tr_upper("common.shortTerm")),
-        ("integrated", tr_upper("common.integrated")),
-        ("processing", tr_upper("common.processingAvg")),
-        ("latency", tr_upper("common.latency")),
+        ("peak", tr_upper("common.peakAvg"), tr("common.peakAvg")),
+        ("rms", tr_upper("common.rmsAvg"), tr("common.rmsAvg")),
+        ("headroom", tr_upper("common.headroomAvg"), tr("common.headroomAvg")),
+        ("momentary", tr_upper("common.momentary"), tr("common.momentary")),
+        ("shortTerm", tr_upper("common.shortTerm"), tr("common.shortTerm")),
+        ("integrated", tr_upper("common.integrated"), tr("common.integrated")),
+        (
+            "processing",
+            tr_upper("common.processingAvg"),
+            tr("common.processingAvg"),
+        ),
+        ("latency", tr_upper("common.latency"), tr("common.latency")),
     ];
     let default_items = ["peak", "rms", "processing", "latency"];
     let active_items: Vec<String> = s
@@ -2317,7 +2372,7 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
                 // Migrate legacy Rune tile id "cpu" -> WebView shared id "processing".
                 let norm = if x == "cpu" { "processing" } else { x };
 
-                if all_items.iter().any(|(k, _)| *k == norm) && !out.iter().any(|e| e == norm) {
+                if all_items.iter().any(|(k, _, _)| *k == norm) && !out.iter().any(|e| e == norm) {
                     out.push(norm.to_string());
                 }
             }
@@ -2376,8 +2431,8 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
     for id in &active_items {
         let lbl = all_items
             .iter()
-            .find(|(k, _)| *k == id.as_str())
-            .map(|(_, l)| *l)
+            .find(|(k, _, _)| *k == id.as_str())
+            .map(|(_, l, _)| *l)
             .unwrap_or(id.as_str());
         let val = value_for(id);
         let id_rm = id.clone();
@@ -2434,7 +2489,8 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
     let missing: Vec<(&str, &str)> = all_items
         .iter()
         .copied()
-        .filter(|(k, _)| !active_items.iter().any(|a| a == k))
+        .filter(|(k, _, _)| !active_items.iter().any(|a| a == k))
+        .map(|(k, _, title_lbl)| (k, title_lbl))
         .collect();
 
     if !missing.is_empty() {
@@ -2442,9 +2498,9 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
         let mut add_items: Vec<DropdownItem> = Vec::new();
         let mut add_keys: Vec<Option<String>> = Vec::new();
         let groups: [(&str, &[&str]); 3] = [
-            (tr("common.level"), &["peak", "rms", "headroom"]),
-            (tr("common.loudness"), &["momentary", "shortTerm", "integrated"]),
-            (tr("app.engineLatency"), &["processing", "latency"]),
+            (tr_upper("effects.levels"), &["peak", "rms", "headroom"]),
+            (tr_upper("common.loudness"), &["momentary", "shortTerm", "integrated"]),
+            (tr_upper("effects.dsp"), &["processing", "latency"]),
         ];
 
         for (gname, gkeys) in groups {

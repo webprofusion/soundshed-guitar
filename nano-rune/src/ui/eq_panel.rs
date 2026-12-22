@@ -41,7 +41,7 @@ pub const EQ4_BAND_SPECS: [Eq4BandSpec; 4] = [
         qdef: 0.707,
     },
     Eq4BandSpec {
-        label_key: "common.lowMid2",
+        label_key: "common.lowMid",
         short_label: "LM",
         gain_key: "eq.lowMidGain",
         freq_key: "eq.lowMidFreq",
@@ -52,7 +52,7 @@ pub const EQ4_BAND_SPECS: [Eq4BandSpec; 4] = [
         qdef: 1.0,
     },
     Eq4BandSpec {
-        label_key: "common.highMid2",
+        label_key: "common.highMid",
         short_label: "HM",
         gain_key: "eq.highMidGain",
         freq_key: "eq.highMidFreq",
@@ -294,10 +294,11 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
         let q_norm = ((q_val - 0.1) / 9.9).clamp(0.0, 1.0) as f32;
         let q_def_norm = ((spec.qdef - 0.1) / 9.9).clamp(0.0, 1.0) as f32;
         let freq_txt = if freq_hz >= 1000.0 {
-            format!("{:.1}kHz", freq_hz / 1000.0)
+            tr_args("common.hz", &[("value", &format!("{:.2}k", freq_hz / 1000.0))])
         } else {
-            tr_args("app.hz", &[("freqHz", &format!("{:.0}", freq_hz))])
+            tr_args("common.hz", &[("value", &format!("{:.0}", freq_hz))])
         };
+        let clean_gain = if gain_db.abs() < 0.05 { 0.0 } else { gain_db };
 
         let knobs = row()
             .gap(8.0)
@@ -310,8 +311,8 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
                 ((gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                 0.5,
                 tr("common.gain"),
-                &format!("{gain_db:+.1}dB"),
-                format!("{gain_db:.1}"),
+                &format!("{clean_gain:+.1} dB"),
+                format!("{clean_gain:.1}"),
                 None,
                 move |s, norm| target.set_gain(s, idx, (norm as f64) * 24.0 - 12.0),
                 move |s, v| target.set_gain(s, idx, v),
@@ -431,9 +432,23 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
                     false,
                     move |s| target.reset_all(s),
                 ))
-                .child(toggle_switch(&format!("{px}/on"), theme, enabled, true, move |s| {
-                    target.toggle_enabled(s);
-                }))
+                .child(
+                    row()
+                        .center_y()
+                        .gap(6.0)
+                        .child(
+                            text(tr_upper("common.enabled"))
+                                .font(theme.ui_font(9.5, 700.0).tracking(0.6))
+                                .color(if enabled {
+                                    theme.modal_text()
+                                } else {
+                                    theme.modal_text_muted()
+                                }),
+                        )
+                        .child(toggle_switch(&format!("{px}/on"), theme, enabled, true, move |s| {
+                            target.toggle_enabled(s);
+                        })),
+                )
                 .child(skinned_button(
                     &format!("{px}/close"),
                     theme,
@@ -485,7 +500,14 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
                         .color(theme.modal_text()),
                 )
                 .child(bands_row),
-        );
+        )
+        .children((target == Eq4Target::Practice).then(|| {
+            text(tr("practice.dragABandHandleOn"))
+                .font(theme.ui_font(10.5, 400.0))
+                .color(theme.modal_text_muted())
+                .w_full()
+                .wrap()
+        }));
 
     el().key(format!("{px}/backdrop"))
         .absolute(0.0, 0.0)

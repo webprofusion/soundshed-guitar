@@ -1469,7 +1469,8 @@ pub fn level_meter(
     // on Studio and Studio 2003 (`studio-skin.css` / `studio-2003-skin.css`).
     let is_studio_2003 = theme.id() == "studio-2003";
     let is_studio = theme.id() == "studio";
-    let has_smoked_housing = is_studio_2003 || is_studio;
+    let is_high_gain = theme.id() == "high-gain";
+    let has_smoked_housing = is_studio_2003 || is_studio || is_high_gain;
     let w = if has_smoked_housing { 12.0 } else { 14.0 };
     let h = if has_smoked_housing {
         (height - 6.0).max(20.0)
@@ -1483,6 +1484,8 @@ pub fn level_meter(
         argb(0xFF3A3C40)
     } else if is_studio_2003 {
         argb(0xFF34383F)
+    } else if is_high_gain {
+        argb(0xFF2B2D32)
     } else {
         set_alpha(theme.text(), 0.14)
     };
@@ -1532,7 +1535,7 @@ pub fn level_meter(
         sh
     });
 
-    if is_studio {
+    if is_studio || is_high_gain {
         el().key(key)
             .size(w + 6.0, height)
             .center()

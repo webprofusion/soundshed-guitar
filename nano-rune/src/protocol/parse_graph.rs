@@ -293,7 +293,17 @@ pub(super) fn apply_preset_saved_message(state: &mut ClientState, m: &Value) {
     state.active_preset_created = false;
     state.preset_saved_seq = state.preset_saved_seq.wrapping_add(1);
     sync_composite_edit_from_active_preset(state);
-    state.set_toast(tr("common.presetSaved"));
+    let saved_name = state
+        .active_preset
+        .as_ref()
+        .map(|p| p.name.trim())
+        .filter(|n| !n.is_empty());
+
+    if let Some(name) = saved_name {
+        state.set_toast(format!("{}: {name}", tr("common.presetSaved")));
+    } else {
+        state.set_toast(tr("common.presetSaved"));
+    }
 }
 
 pub(super) fn apply_effect_presets_to_catalog(state: &mut ClientState, m: &Value) {

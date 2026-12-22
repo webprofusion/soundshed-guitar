@@ -85,7 +85,11 @@ pub(super) fn build_wide_centre(
                     }
                 },
             )
-            .help(tr("presets.editPresetDetails")),
+            .help(if is_factory && !s.client.ext.composite_edit.active {
+                tr("presets.cannotEditFactoryPresetsUse")
+            } else {
+                tr("presets.editPresetDetails")
+            }),
         )
         .child(
             tb_btn(
@@ -132,7 +136,11 @@ pub(super) fn build_wide_centre(
                     }
                 },
             )
-            .help(tr("common.savePreset2")),
+            .help(if is_factory && !s.client.ext.composite_edit.active {
+                tr("presets.cannotOverwriteFactoryPresetsUse")
+            } else {
+                tr("common.savePreset2")
+            }),
         )
         .child(
             tb_btn(

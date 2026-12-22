@@ -126,70 +126,144 @@ pub(super) fn build_preset_chooser_body(
 
         let mr_q = s.preset_search.text.trim().to_ascii_lowercase();
 
-        for (cid, cname) in s
-            .client
-            .ext
-            .mixer
-            .composite_presets
-            .iter()
-            .filter(|(_, n)| mr_q.is_empty() || n.to_ascii_lowercase().contains(&mr_q))
-        {
+        for cp in s.client.ext.mixer.composite_presets.iter().filter(|cp| {
+            mr_q.is_empty()
+                || cp.name.to_ascii_lowercase().contains(&mr_q)
+                || cp.description.to_ascii_lowercase().contains(&mr_q)
+                || cp.tags.iter().any(|t| t.to_ascii_lowercase().contains(&mr_q))
+        }) {
+            let cid = &cp.id;
             let cid1 = cid.clone();
             let cid2 = cid.clone();
-            let cname_del = cname.clone();
-            mr_list = mr_list.child(
-                row()
-                    .key(format!("pc/mr/{cid}"))
-                    .w_full()
-                    .h(36.0)
-                    .px(10.0)
-                    .gap(8.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(theme.modal_bg_raised())
-                    .border(1.0, theme.modal_border())
-                    .child(
-                        text(cname.as_str())
-                            .font(theme.ui_font(12.0, 600.0))
-                            .color(theme.modal_text())
-                            .grow(1.0),
-                    )
-                    .child(skinned_button(
-                        &format!("pc/mr-load/{cid}"),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Primary,
-                        None,
-                        Some(tr("common.load")),
-                        None,
-                        24.0,
-                        10.5,
-                        false,
-                        move |s| {
-                            s.request_preset_action(PendingPresetAction::LoadComposite(cid1.clone()));
-                        },
-                    ))
-                    .child(skinned_button(
-                        &format!("pc/mr-del/{cid}"),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        Some("ui-trash"),
-                        None,
-                        Some(24.0),
-                        24.0,
-                        11.0,
-                        false,
-                        move |s| {
-                            s.ask_confirm(
-                                tr("effects.deleteMultiRigMix"),
-                                tr_args("app.permanentlyDeleteMultiRigMix", &[("cnameDel", &cname_del)]),
-                                tr("common.delete"),
-                                crate::app_state::ConfirmAction::DeleteMultiRigPreset(cid2.clone()),
-                            );
-                        },
-                    )),
-            );
+            let cname_del = cp.name.clone();
+            let is_active_mr = s.client.ext.mixer.active_composite_preset_id == *cid;
+            let slot_names: Vec<String> = if !cp.slot_names.is_empty() {
+                cp.slot_names.clone()
+            } else {
+                cp.slot_preset_ids
+                    .iter()
+                    .map(|pid| {
+                        s.client
+                            .find_preset_summary(pid)
+                            .map(|p| p.name.clone())
+                            .unwrap_or_else(|| pid.clone())
+                    })
+                    .collect()
+            };
+            let slot_count = cp.slot_preset_ids.len().max(slot_names.len());
+            let mut card = col()
+                .key(format!("pc/mr/{cid}"))
+                .role("button")
+                .focusable(true)
+                .w_full()
+                .px(12.0)
+                .py(8.0)
+                .gap(5.0)
+                .radius(8.0)
+                .fill(if is_active_mr {
+                    theme.accent_tint()
+                } else {
+                    theme.modal_bg_raised()
+                })
+                .border(
+                    if is_active_mr { 1.5 } else { 1.0 },
+                    if is_active_mr {
+                        theme.accent()
+                    } else {
+                        theme.modal_border()
+                    },
+                )
+                .hover_fill(set_alpha(theme.modal_text(), 0.07))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    s.request_preset_action(PendingPresetAction::LoadComposite(cid1.clone()));
+                })
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
+                        .child(
+                            text(cp.name.as_str())
+                                .font(theme.ui_font(12.5, 700.0))
+                                .color(theme.modal_text())
+                                .truncate()
+                                .grow(1.0)
+                                .min_w(0.0),
+                        )
+                        .children((slot_count > 0).then(|| {
+                            text(tr_args("mixer.presets", &[("count", &slot_count)]))
+                                .font(theme.ui_font(10.0, 600.0))
+                                .color(theme.modal_text_muted())
+                        }))
+                        .child(skinned_button(
+                            &format!("pc/mr-del/{cid}"),
+                            theme,
+                            &s.assets,
+                            ButtonLook::Tool,
+                            Some("ui-trash"),
+                            None,
+                            Some(22.0),
+                            22.0,
+                            11.0,
+                            false,
+                            move |s| {
+                                s.ask_confirm(
+                                    tr("effects.deleteMultiRigMix"),
+                                    tr_args("app.permanentlyDeleteMultiRigMix", &[("cnameDel", &cname_del)]),
+                                    tr("common.delete"),
+                                    crate::app_state::ConfirmAction::DeleteMultiRigPreset(cid2.clone()),
+                                );
+                            },
+                        )),
+                );
+
+            if !slot_names.is_empty() {
+                let mut slots_row = row().w_full().gap(4.0).flex_wrap();
+
+                for sn in &slot_names {
+                    slots_row = slots_row.child(
+                        el().px(6.0)
+                            .py(2.0)
+                            .radius(4.0)
+                            .fill(set_alpha(theme.modal_text(), 0.08))
+                            .child(
+                                text(sn.as_str())
+                                    .font(theme.ui_font(9.5, 500.0))
+                                    .color(theme.modal_text_secondary()),
+                            ),
+                    );
+                }
+
+                card = card.child(slots_row);
+            }
+
+            if !cp.description.is_empty() {
+                card = card.child(
+                    text(cp.description.as_str())
+                        .font(theme.ui_font(10.5, 400.0))
+                        .color(theme.modal_text_muted())
+                        .truncate(),
+                );
+            }
+
+            if !cp.tags.is_empty() {
+                let mut tags_row = row().w_full().gap(4.0).flex_wrap();
+
+                for t in &cp.tags {
+                    tags_row = tags_row.child(
+                        el().px(6.0)
+                            .py(1.5)
+                            .radius(10.0)
+                            .fill(set_alpha(theme.accent(), 0.12))
+                            .child(text(t.as_str()).font(theme.ui_font(9.0, 600.0)).color(theme.accent())),
+                    );
+                }
+
+                card = card.child(tags_row);
+            }
+
+            mr_list = mr_list.child(card);
         }
 
         if s.client.ext.mixer.composite_presets.is_empty() {
@@ -259,26 +333,24 @@ pub(super) fn build_preset_chooser_body(
 
             let path = crate::ui::tones::folder_path_for(&s.client.ext.preset_folders, &p.id).unwrap_or_default();
             let in_mixer = s.client.ext.mixer.active_preset_ids.iter().any(|x| x == &p.id);
-            let row_el = col()
+            let mut row_el = col()
                 .key(format!("pc/row/{}", p.id))
                 .role("button")
                 .focusable(true)
                 .w_full()
                 .px(12.0)
                 .py(9.0)
-                .gap(6.0)
+                .gap(5.0)
                 .radius(8.0)
                 .fill(if active || loading {
-                    set_alpha(theme.modal_text(), 0.08)
+                    theme.accent_tint()
                 } else {
                     theme.modal_bg_raised()
                 })
                 .border(
-                    1.0,
-                    if loading {
+                    if active || loading { 1.5 } else { 1.0 },
+                    if active || loading {
                         theme.accent()
-                    } else if active {
-                        theme.border_medium()
                     } else {
                         theme.modal_border()
                     },
@@ -377,46 +449,64 @@ pub(super) fn build_preset_chooser_body(
                         } else {
                             el()
                         }),
+                );
+
+            if !p.description.is_empty() {
+                row_el = row_el.child(
+                    text(p.description.as_str())
+                        .font(theme.ui_font(10.5, 400.0))
+                        .color(theme.modal_text_muted())
+                        .truncate(),
+                );
+            }
+
+            let mut meta_row = row().w_full().gap(6.0).center_y().child(
+                el().px(6.0)
+                    .py(2.0)
+                    .radius(4.0)
+                    .fill(set_alpha(theme.modal_text(), 0.09))
+                    .child(
+                        text(if p.source == "factory" {
+                            tr("common.factory")
+                        } else {
+                            tr("common.user")
+                        })
+                        .font(theme.ui_font(9.0, 600.0))
+                        .color(theme.modal_text_secondary()),
+                    ),
+            );
+
+            for tag in p.tags.iter().take(4) {
+                meta_row = meta_row.child(
+                    el().px(5.0)
+                        .py(1.5)
+                        .radius(4.0)
+                        .fill(set_alpha(theme.accent(), 0.12))
+                        .child(text(tag.as_str()).font(theme.ui_font(8.5, 600.0)).color(theme.accent())),
+                );
+            }
+
+            meta_row = meta_row
+                .child(
+                    text(path)
+                        .font(theme.ui_font(10.5, 400.0))
+                        .color(theme.modal_text_muted())
+                        .truncate()
+                        .grow(1.0)
+                        .min_w(0.0),
                 )
                 .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .center_y()
-                        .child(
-                            el().px(6.0)
-                                .py(2.0)
-                                .radius(4.0)
-                                .fill(set_alpha(theme.modal_text(), 0.09))
-                                .child(
-                                    text(if p.source == "factory" {
-                                        tr("common.factory")
-                                    } else {
-                                        tr("common.user")
-                                    })
-                                    .font(theme.ui_font(9.0, 600.0))
-                                    .color(theme.modal_text_secondary()),
-                                ),
-                        )
-                        .child(
-                            text(path)
-                                .font(theme.ui_font(10.5, 400.0))
-                                .color(theme.modal_text_muted())
-                                .truncate()
-                                .grow(1.0)
-                                .min_w(0.0),
-                        )
-                        .child(
-                            text(if rating == 0 {
-                                tr("common.notRated")
-                            } else {
-                                tr("app.yourRating")
-                            })
-                            .font(theme.ui_font(10.0, 500.0))
-                            .color(theme.modal_text_muted()),
-                        )
-                        .child(stars),
-                );
+                    text(if rating == 0 {
+                        tr("common.notRated").to_string()
+                    } else {
+                        format!("{rating}/5")
+                    })
+                    .font(theme.ui_font(10.0, 500.0))
+                    .color(theme.modal_text_muted()),
+                )
+                .child(stars);
+
+            row_el = row_el.child(meta_row);
             list = list.child(row_el);
         }
 

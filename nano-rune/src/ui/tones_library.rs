@@ -576,10 +576,28 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
     );
 
     // ── Toolbar (`tones-models.html`: Source (compact) | Search | Kind | ★ | Tags | Sort | Filters | ⋯ | Count)
+    let has_active_filters = !query.is_empty()
+        || s.tones_lib_kind != "all"
+        || s.tones_lib_arch != "any"
+        || s.tones_lib_favorites_only
+        || !s.tones_lib_tag_filter.is_empty()
+        || !s.tones_lib_creator_filter.is_empty()
+        || s.tones_lib_source_filter != "any"
+        || s.tones_lib_status_filter != "all"
+        || extra.is_active();
+    let scope_total = if include_index && !include_library {
+        idx.total_entries
+    } else if include_index {
+        all_badge.unwrap_or(total_library_count)
+    } else {
+        total_library_count
+    };
     let count_label = if idx.loading && combined.is_empty() {
         tr("common.searching").to_string()
     } else if include_index && idx.has_more {
         tr_args("tones.loaded", &[("total", &display_total), ("count", &combined.len())])
+    } else if has_active_filters && scope_total > 0 && display_total != scope_total {
+        tr_args("common.of", &[("count", &display_total), ("total", &scope_total)])
     } else {
         format!("{display_total}")
     };
@@ -1515,7 +1533,15 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 (!u.is_empty()).then(|| u.to_string())
             })
             .unwrap_or_default();
-        let rtype = combined[members[0]].resource_type.clone();
+        let first_rtype = combined[members[0]].resource_type.as_str();
+        let mixed = members
+            .iter()
+            .any(|&m| !combined[m].resource_type.eq_ignore_ascii_case(first_rtype));
+        let rtype = if mixed {
+            "mixed".to_string()
+        } else {
+            first_rtype.to_string()
+        };
         let open = s.tones_lib_pack_open.get(&r.pack_key).copied().unwrap_or(narrowed);
         lines.push(LibLine::Pack {
             key: r.pack_key.clone(),
@@ -1763,13 +1789,41 @@ pub fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         } else {
             tr("tones.noModelsOrIrsMatch")
         };
-        list_col = list_col.child(
-            el().w_full().py(32.0).center().child(
-                text(empty_msg)
-                    .font(theme.ui_font(12.0, 500.0))
-                    .color(theme.text_muted()),
-            ),
+        let mut empty_box = col().w_full().py(32.0).items_center().gap(10.0).child(
+            text(empty_msg)
+                .font(theme.ui_font(12.0, 500.0))
+                .color(theme.text_muted()),
         );
+
+        if has_active_filters && !idx.loading {
+            empty_box = empty_box.child(skinned_button(
+                "tlib/empty-clear",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                None,
+                Some(tr("library.clearFilters2")),
+                None,
+                26.0,
+                11.0,
+                false,
+                |s| {
+                    s.tones_lib_search = crate::text_field::TextEdit::new("");
+                    s.tones_lib_kind = "all".to_string();
+                    s.tones_lib_arch = "any".to_string();
+                    s.tones_lib_favorites_only = false;
+                    s.tones_lib_tag_filter.clear();
+                    s.tones_lib_creator_filter.clear();
+                    s.tones_lib_source_filter = "any".to_string();
+                    s.tones_lib_extra_filter = LibraryFilter::default();
+                    s.tones_lib_status_filter = "all".to_string();
+                    s.tones_lib_page = 0;
+                    s.client.ext.local_index.last_query_sig.clear();
+                },
+            ));
+        }
+
+        list_col = list_col.child(empty_box);
     }
 
     // ── Docked Bottom Bulk Selection Bar (`tones-models.html:43`) ─────────────

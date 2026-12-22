@@ -149,6 +149,7 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 text(im.note.as_str())
                     .font(theme.ui_font(10.0, 400.0))
                     .color(theme.modal_text_muted())
+                    .w_full()
                     .wrap(),
             ),
         );

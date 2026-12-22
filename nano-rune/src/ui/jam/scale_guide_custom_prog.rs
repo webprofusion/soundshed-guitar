@@ -331,6 +331,12 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme, sg: &cr
                     },
                 ))
                 .children(edit_uid.map(|del_id| {
+                    let del_name = s.sg_custom_prog_name.text.trim().to_string();
+                    let shown_name = if del_name.is_empty() {
+                        tr("common.myProgression").to_string()
+                    } else {
+                        del_name
+                    };
                     skinned_button(
                         "sg/custom-prog-del",
                         theme,
@@ -345,7 +351,7 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme, sg: &cr
                         move |s| {
                             s.ask_confirm(
                                 tr("jam.deleteCurrent"),
-                                tr("jam.deleteCurrent"),
+                                tr_args("common.deleteThisCannotBeUndone", &[("riffTitle", &shown_name)]),
                                 tr("common.delete"),
                                 crate::app_state::ConfirmAction::DeleteScaleProgression(del_id.clone()),
                             );

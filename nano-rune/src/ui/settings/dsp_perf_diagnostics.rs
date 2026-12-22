@@ -149,20 +149,30 @@ pub(super) fn build_diagnostics_subtab(s: &AppState, theme: &Theme, dp: &crate::
                         .w(118.0),
                 )
                 .child(
-                    text(format!("{us:.0} µs"))
-                        .font(theme.ui_font(10.0, 600.0))
-                        .color(theme.accent())
-                        .w(62.0),
+                    text(if us <= 0.05 {
+                        "—".to_string()
+                    } else {
+                        format!("{us:.0} µs")
+                    })
+                    .font(theme.ui_font(10.0, 600.0))
+                    .color(if us <= 0.05 { theme.text_muted() } else { theme.accent() })
+                    .w(62.0),
                 )
                 .child(
-                    text(format!("{pct:.1}%"))
-                        .font(theme.ui_font(10.0, 600.0))
-                        .color(if pct > 25.0 {
-                            theme.warning()
-                        } else {
-                            theme.text_secondary()
-                        })
-                        .w(44.0),
+                    text(if us <= 0.05 {
+                        "—".to_string()
+                    } else {
+                        format!("{pct:.1}%")
+                    })
+                    .font(theme.ui_font(10.0, 600.0))
+                    .color(if us <= 0.05 {
+                        theme.text_muted()
+                    } else if pct > 25.0 {
+                        theme.warning()
+                    } else {
+                        theme.text_secondary()
+                    })
+                    .w(44.0),
                 )
                 .child(
                     text(if lat > 0 {

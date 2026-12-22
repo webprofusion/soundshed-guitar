@@ -235,6 +235,17 @@ pub(super) fn build_midi_mappings_tab(s: &AppState, theme: &Theme, auto: &crate:
                         );
                 }
 
+                let is_trigger_slot = {
+                    let a = slot.address.as_str();
+                    a.starts_with("preset.")
+                        || a.starts_with("setlist.")
+                        || a.starts_with("looper.")
+                        || a.starts_with("scene.")
+                        || a == "global.tuner"
+                        || a == "global.metronome"
+                        || a.ends_with(".bypass")
+                        || a.ends_with(".enabled")
+                };
                 srow = srow
                     .child(skinned_button(
                         &format!("midi/learn/{}", slot.slot_id),
@@ -269,29 +280,31 @@ pub(super) fn build_midi_mappings_tab(s: &AppState, theme: &Theme, auto: &crate:
                             }
                         },
                     ))
-                    .child(skinned_button(
-                        &format!("midi/test/{}", slot.slot_id),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        None,
-                        Some(tr("common.test")),
-                        None,
-                        24.0,
-                        9.5,
-                        false,
-                        move |s| {
-                            s.proto.send(
-                                "setAutomationValue",
-                                json!({
-                                    "slotId": sid_test,
-                                    "value": next_test_val,
-                                    "toggle": true,
-                                    "source": "ui"
-                                }),
-                            );
-                        },
-                    ));
+                    .children(is_trigger_slot.then(|| {
+                        skinned_button(
+                            &format!("midi/test/{}", slot.slot_id),
+                            theme,
+                            &s.assets,
+                            ButtonLook::Edged,
+                            None,
+                            Some(tr("common.test")),
+                            None,
+                            24.0,
+                            9.5,
+                            false,
+                            move |s| {
+                                s.proto.send(
+                                    "setAutomationValue",
+                                    json!({
+                                        "slotId": sid_test,
+                                        "value": next_test_val,
+                                        "toggle": true,
+                                        "source": "ui"
+                                    }),
+                                );
+                            },
+                        )
+                    }));
 
                 if !slot.is_default && slot.preset_id.is_empty() {
                     let sid_ed = slot.slot_id.clone();
@@ -329,6 +342,7 @@ pub(super) fn build_midi_mappings_tab(s: &AppState, theme: &Theme, auto: &crate:
                 }
 
                 if !slot.is_default {
+                    let lbl_del = slot.label.clone();
                     srow = srow.child(
                         skinned_button(
                             &format!("midi/rm/{}", slot.slot_id),
@@ -344,7 +358,7 @@ pub(super) fn build_midi_mappings_tab(s: &AppState, theme: &Theme, auto: &crate:
                             move |s| {
                                 s.ask_confirm(
                                     tr("app.deleteAutomationSlot"),
-                                    tr("app.deleteAutomationSlot"),
+                                    tr_args("common.deleteThisCannotBeUndone", &[("riffTitle", &lbl_del)]),
                                     tr("common.delete"),
                                     crate::app_state::ConfirmAction::DeleteMidiSlot(sid2.clone()),
                                 );

@@ -44,14 +44,14 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
 
         let dens_opts = [
             (DensityMode::Auto, "auto", tr("common.autoLayout")),
-            (DensityMode::Full, "full", tr("common.full")),
             (DensityMode::Compact, "compact", tr("common.compact")),
+            (DensityMode::Full, "full", tr("common.full")),
         ];
 
         let dens_idx = match s.client.density {
             DensityMode::Auto => 0,
-            DensityMode::Full => 1,
-            DensityMode::Compact => 2,
+            DensityMode::Compact => 1,
+            DensityMode::Full => 2,
         };
 
         let dens_lbl = dens_opts[dens_idx].2;
@@ -148,8 +148,8 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                             .collect(),
                         |s, idx| {
                             let (mode, wire) = match idx {
-                                1 => (DensityMode::Full, "full"),
-                                2 => (DensityMode::Compact, "compact"),
+                                1 => (DensityMode::Compact, "compact"),
+                                2 => (DensityMode::Full, "full"),
                                 _ => (DensityMode::Auto, "auto"),
                             };
 
@@ -249,6 +249,13 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                                 },
                             ))
                     }))
+                    .child(
+                        text(tr("settings.yourOwnPictureBehindThe"))
+                            .font(theme.ui_font(10.0, 400.0))
+                            .color(theme.text_muted())
+                            .w_full()
+                            .wrap(),
+                    )
                     .child(
                         row()
                             .w_full()

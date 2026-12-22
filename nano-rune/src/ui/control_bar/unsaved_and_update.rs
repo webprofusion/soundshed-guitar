@@ -242,10 +242,7 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .child(
                     text(if is_newer {
-                        tr_args(
-                            "app.soundshedGuitarVAvailable",
-                            &[("version", &ai.update_available_version)],
-                        )
+                        tr("app.updateAvailable").to_string()
                     } else {
                         tr_args("app.soundshedGuitarVUpTo", &[("version", &ai.version)])
                     })
@@ -273,12 +270,25 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )),
         )
         .child(
-            text(tr_args(
-                "app.installedVersionV",
-                &[("version", &ai.version), ("value", &ai.os), ("cpu", &ai.cpu)],
-            ))
+            text(if is_newer {
+                tr_args(
+                    "app.isAvailableYouAreRunning2",
+                    &[
+                        ("product", &tr("common.soundshedGuitar")),
+                        ("version", &ai.update_available_version),
+                        ("current", &ai.version),
+                    ],
+                )
+            } else {
+                tr_args(
+                    "app.installedVersionV",
+                    &[("version", &ai.version), ("value", &ai.os), ("cpu", &ai.cpu)],
+                )
+            })
             .font(theme.ui_font(11.0, 500.0))
-            .color(theme.modal_text_muted()),
+            .color(theme.modal_text_muted())
+            .w_full()
+            .wrap(),
         )
         .child({
             let raw_notes = if ai.update_notes.is_empty() {

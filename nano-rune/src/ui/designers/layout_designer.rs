@@ -71,15 +71,28 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             |s| s.layout_designer.zoom = (s.layout_designer.zoom + 0.25).min(1.5),
         ))
         .child(skinned_button(
+            "ld/z1",
+            theme,
+            &s.assets,
+            ButtonLook::Tool,
+            None,
+            Some("1:1"),
+            None,
+            22.0,
+            9.5,
+            (zoom - 1.0).abs() < 0.01,
+            |s| s.layout_designer.zoom = 1.0,
+        ))
+        .child(skinned_button(
             "ld/h-undo",
             theme,
             &s.assets,
             ButtonLook::Edged,
             Some("ui-undo"),
+            Some(tr("common.undo")),
             None,
-            Some(24.0),
             24.0,
-            11.0,
+            9.5,
             s.layout_designer.undo.is_empty(),
             |s| {
                 if let Some(prev) = s.layout_designer.undo.pop() {
@@ -94,10 +107,10 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             ButtonLook::Edged,
             Some("ui-redo"),
+            Some(tr("common.redo")),
             None,
-            Some(24.0),
             24.0,
-            11.0,
+            9.5,
             s.layout_designer.redo.is_empty(),
             |s| {
                 if let Some(next) = s.layout_designer.redo.pop() {
@@ -447,7 +460,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         ButtonLook::Edged
                     },
                     None,
-                    Some("8px"),
+                    Some(tr("layouts.grid")),
                     None,
                     24.0,
                     9.0,

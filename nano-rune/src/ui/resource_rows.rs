@@ -342,7 +342,7 @@ pub fn build_pack_header_row(
     with_checkbox_indent: bool,
     on_toggle: impl Fn(&mut AppState) + 'static,
 ) -> El {
-    let count_str = if resource_type.eq_ignore_ascii_case("ir") {
+    let count_str = if resource_type.eq_ignore_ascii_case("ir") || resource_type.eq_ignore_ascii_case("mixed") {
         tr_args("library.itemCount", &[("count", &count)])
     } else {
         tr_args("library.modelCount", &[("count", &count)])
@@ -818,7 +818,9 @@ pub fn build_resource_row(
 
     if r.origin_is_library && !r.built_in && !r.library_id.is_empty() {
         if r.in_use {
-            menu_items.push(DropdownItem::header(tr("common.inUse2")));
+            let mut item = DropdownItem::new(format!("{} ({})", tr("common.delete3"), tr("common.inUse2")), false);
+            item.disabled = true;
+            menu_items.push(item);
             menu_actions.push("noop");
         } else {
             menu_items.push(DropdownItem::new(tr("common.delete3"), false));

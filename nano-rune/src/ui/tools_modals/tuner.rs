@@ -210,7 +210,11 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .radius(6.0)
                     .hover_fill(set_alpha(theme.modal_text(), 0.08))
                     .cursor(Cursor::Pointer)
-                    .help(tr("tuner.muteOutputWhileTuning"))
+                    .help(if !t.live_mode {
+                        tr("common.unmuteOutput")
+                    } else {
+                        tr("tuner.muteOutputWhileTuning")
+                    })
                     .label(if !t.live_mode {
                         tr("common.muted")
                     } else {

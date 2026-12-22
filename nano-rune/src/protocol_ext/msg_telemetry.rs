@@ -59,7 +59,40 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                     .filter_map(|c| {
                         let id = c.get("id").and_then(|x| x.as_str())?.to_string();
                         let name = c.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string();
-                        Some((id, name))
+                        let description = c.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                        let tags = c
+                            .get("tags")
+                            .and_then(|x| x.as_array())
+                            .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                            .unwrap_or_default();
+                        let mut slot_preset_ids = Vec::new();
+                        let mut slot_names = Vec::new();
+
+                        if let Some(slots) = c.get("slots").and_then(|x| x.as_array()) {
+                            for sl in slots {
+                                if let Some(pid) = sl.get("presetId").and_then(|x| x.as_str()) {
+                                    slot_preset_ids.push(pid.to_string());
+                                }
+
+                                if let Some(sn) = sl
+                                    .get("presetName")
+                                    .or_else(|| sl.get("name"))
+                                    .and_then(|x| x.as_str())
+                                    .filter(|s| !s.is_empty())
+                                {
+                                    slot_names.push(sn.to_string());
+                                }
+                            }
+                        }
+
+                        Some(crate::model_ext::CompositePresetSummary {
+                            id,
+                            name,
+                            description,
+                            tags,
+                            slot_preset_ids,
+                            slot_names,
+                        })
                     })
                     .collect();
             }
@@ -70,7 +103,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                     .mixer
                     .composite_presets
                     .iter()
-                    .any(|(id, _)| id == &state.ext.mixer.active_composite_preset_id)
+                    .any(|cp| cp.id == state.ext.mixer.active_composite_preset_id)
             {
                 state.ext.mixer.active_composite_preset_id.clear();
             }
@@ -517,7 +550,19 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             if !err.is_empty() {
                 state.set_toast(tr_args("app.irMatchFailed", &[("err", &err)]));
             } else {
-                state.set_toast(tr_args("app.matchedSimpleCabToIr", &[("rms", &format!("{:.1}", rms))]));
+                let ir_name = state
+                    .resources
+                    .get("ir")
+                    .and_then(|list| list.iter().find(|r| r.id == res_id))
+                    .map(|r| r.name.as_str())
+                    .filter(|n| !n.is_empty());
+                let base = tr_args("app.matchedSimpleCabToIr", &[("rms", &format!("{:.1}", rms))]);
+
+                if let Some(name) = ir_name {
+                    state.set_toast(format!("{base} — {name}"));
+                } else {
+                    state.set_toast(base);
+                }
             }
 
             state.ext.simple_cab_match = Some(SimpleCabMatchResult {

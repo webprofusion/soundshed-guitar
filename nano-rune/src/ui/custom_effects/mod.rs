@@ -48,7 +48,7 @@ pub fn build_custom_effect_section(
         EffectKind::MultibandGate => (Some(build_gate_learn_panel(s, node, theme, true)), false),
         EffectKind::MultibandComp => (Some(build_multiband_plot(s, node, theme, false)), false),
         EffectKind::MultibandDist => (Some(build_multiband_plot(s, node, theme, true)), false),
-        EffectKind::InputAnalyzer => (Some(build_signal_analyzer_panel(s, node, theme)), false),
+        EffectKind::InputAnalyzer => (Some(build_signal_analyzer_panel(s, node, theme)), true),
         EffectKind::Spatial3d => (Some(build_spatial_3d_panel(s, node, theme)), false),
         EffectKind::Mixer => (Some(build_mixer_inputs_panel(s, node, theme)), false),
         EffectKind::PluginHost => (Some(build_hosted_plugin_panel(s, node, theme)), false),

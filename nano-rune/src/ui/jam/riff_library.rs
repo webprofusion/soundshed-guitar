@@ -263,6 +263,40 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
             );
         }
 
+        let rid_del_btn = r.id.clone();
+        let rtitle_del_btn = r.title.clone();
+        let beat_sec = if r.tempo_bpm > 1.0 { 60.0 / r.tempo_bpm } else { 0.5 };
+        let bar_sec = beat_sec * r.time_sig_num.max(1) as f64 * (4.0 / r.time_sig_den.max(1) as f64);
+        let est_bars = if bar_sec > 0.01 && r.duration_sec > 0.05 {
+            (r.duration_sec / bar_sec).round().max(1.0) as i32
+        } else {
+            0
+        };
+        let bars_part = if est_bars > 0 {
+            format!(" · {}", tr_args("riffs.barS2", &[("bars", &est_bars)]))
+        } else {
+            String::new()
+        };
+        let metrics_line = format!(
+            "{}{bars_part}",
+            tr_args(
+                "jam.bpmS",
+                &[
+                    ("tempoBpm", &format!("{:.0}", r.tempo_bpm)),
+                    ("timeSigNum", &r.time_sig_num),
+                    ("timeSigDen", &r.time_sig_den),
+                    ("durationSec", &format!("{:.1}", r.duration_sec)),
+                    (
+                        "count",
+                        &(if r.takes.len() > 1 {
+                            tr_args("common.takes", &[("count", &r.takes.len())])
+                        } else {
+                            String::new()
+                        }),
+                    ),
+                ],
+            )
+        );
         list = list.child(
             col()
                 .key(format!("riff/row/{}", r.id))
@@ -292,7 +326,7 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                                 .min_w(0.0)
                                 .gap(2.0)
                                 .child(title_row)
-                                .child(text(tr_args("jam.bpmS", &[("tempoBpm", &format!("{:.0}", r.tempo_bpm)), ("timeSigNum", &r.time_sig_num), ("timeSigDen", &r.time_sig_den), ("durationSec", &format!("{:.1}", r.duration_sec)), ("count", &(if r.takes.len() > 1 { tr_args("common.takes", &[("count", &r.takes.len())]) } else { String::new() }))])).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted())),
+                                .child(text(metrics_line).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted())),
                         )
                         .child(skinned_button(&format!("riff/fav/{}", r.id), theme, &s.assets, if fav { ButtonLook::Active } else { ButtonLook::Tool }, Some(if fav { "ui-star-filled" } else { "ui-star" }), None, Some(26.0), 26.0, 11.5, false, move |s| {
                             s.proto.send("setRiffFavorite", json!({ "riffId": rid_fav, "favorite": !fav }));
@@ -323,6 +357,14 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                             s.proto.send("loadRiffTakeForEdit", json!({ "takeId": tid_edit }));
                             s.jam_riff_capture_open = true;
                         }).help(tr("common.editRiff")))
+                        .child(skinned_button(&format!("riff/del/{}", r.id), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(26.0), 26.0, 11.0, false, move |s| {
+                            s.ask_confirm(
+                                tr("jam.deleteRiff"),
+                                tr_args("jam.permanentlyDeleteRiffAndAll", &[("rtitleDel", &rtitle_del_btn)]),
+                                tr("common.delete"),
+                                ConfirmAction::DeleteRiff(rid_del_btn.clone()),
+                            );
+                        }).help(tr("common.delete")))
                         .child(more_dd),
                 )
                 .child(if !r.categories.is_empty() || !r.tags.is_empty() || !r.notes.trim().is_empty() {
@@ -435,20 +477,31 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                     .color(theme.text()),
                 )
                 .child(
-                    text(tr("riffs.clickNewRiffToRecord"))
-                        .font(theme.ui_font(11.5, 400.0))
-                        .color(theme.text_secondary())
-                        .max_w(s.viewport[0] - 80.0)
-                        .wrap(),
+                    text(if s.client.ext.riffs.riffs.is_empty() {
+                        tr("riffs.clickNewRiffToRecord")
+                    } else {
+                        tr("riffs.tryClearingYourSearchTags")
+                    })
+                    .font(theme.ui_font(11.5, 400.0))
+                    .color(theme.text_secondary())
+                    .max_w(s.viewport[0] - 80.0)
+                    .wrap(),
                 ),
         );
     }
 
-    col()
+    let total_riffs = s.client.ext.riffs.riffs.len();
+    let count_badge = if total_riffs == 0 || filtered.len() == total_riffs {
+        tr_args("riffs.count", &[("count", &total_riffs)])
+    } else {
+        tr_args("common.of", &[("count", &filtered.len()), ("total", &total_riffs)])
+    };
+
+    let inner = col()
         .w_full()
-        .h_full()
+        .max_w(860.0)
+        .grow(1.0)
         .min_h(0.0)
-        .padding(16.0)
         .gap(12.0)
         .child(fit_row(s, "riff/head", || {
             row()
@@ -458,6 +511,17 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                     text(tr("jam.riffLibrary"))
                         .font(theme.title_font(15.5))
                         .color(theme.text()),
+                )
+                .child(
+                    el().px(7.0)
+                        .py(2.0)
+                        .radius(10.0)
+                        .fill(set_alpha(theme.text(), 0.08))
+                        .child(
+                            text(count_badge.as_str())
+                                .font(theme.ui_font(10.0, 600.0))
+                                .color(theme.text_muted()),
+                        ),
                 )
                 .child(spacer())
                 .child(
@@ -656,7 +720,14 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
                 .child(list),
-        )
+        );
+    col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .padding(16.0)
+        .items_center()
+        .child(inner)
 }
 
 #[cfg(test)]

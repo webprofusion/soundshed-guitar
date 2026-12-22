@@ -122,22 +122,34 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
         } else {
             4.0
         };
-        pill = pill.child(
-            el().px(7.0)
-                .py(2.0)
-                .radius(badge_r)
-                .fill(if disp.face.drawn {
-                    set_alpha(text_col, 0.10)
+        let is_green_lcd = matches!(theme.id(), "studio" | "studio-2003");
+        let (badge_fill, badge_fg) = if is_green_lcd && s.client.active_preset_dirty {
+            (argb(0xD9102016), argb(0xFFE8FFF0))
+        } else if disp.face.drawn {
+            (
+                set_alpha(text_col, 0.10),
+                if s.client.active_preset_dirty {
+                    theme.accent()
                 } else {
-                    set_alpha(theme.text(), 0.06)
-                })
-                .child(text(&badge_text).font(theme.ui_font(9.0, 700.0).tracking(0.54)).color(
-                    if s.client.active_preset_dirty {
-                        theme.accent()
-                    } else {
-                        set_alpha(text_col, 0.62)
-                    },
-                )),
+                    set_alpha(text_col, 0.72)
+                },
+            )
+        } else {
+            (
+                set_alpha(theme.text(), 0.06),
+                if s.client.active_preset_dirty {
+                    theme.accent()
+                } else {
+                    set_alpha(theme.text(), 0.62)
+                },
+            )
+        };
+        pill = pill.child(
+            el().px(7.0).py(2.0).radius(badge_r).fill(badge_fill).child(
+                text(&badge_text)
+                    .font(theme.ui_font(9.0, 700.0).tracking(0.54))
+                    .color(badge_fg),
+            ),
         );
     }
 

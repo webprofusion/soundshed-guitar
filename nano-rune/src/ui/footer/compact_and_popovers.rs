@@ -110,10 +110,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 24.0,
                 11.0,
                 false,
-                |s| {
-                    s.close_all_popovers();
-                    s.jam_riff_capture_open = true;
-                },
+                |s| s.open_and_arm_riff_capture(),
             )
             .help(tr("app.recordRiff"))
         }))

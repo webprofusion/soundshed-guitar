@@ -5,56 +5,69 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let il = &s.client.ext.input_levelling;
     let mut rows = col().w_full().gap(4.0);
     let none_active = il.active_id.is_empty();
-    rows = rows.child(
-        row()
-            .key("il/none")
-            .w_full()
-            .px(10.0)
-            .py(7.0)
-            .center_y()
-            .radius(6.0)
-            .fill(if none_active {
-                theme.accent_tint()
-            } else {
-                Color::TRANSPARENT
-            })
-            .border(
-                1.0,
-                if none_active {
-                    set_alpha(theme.accent(), 0.5)
+    rows =
+        rows.child(
+            row()
+                .key("il/none")
+                .w_full()
+                .px(10.0)
+                .py(7.0)
+                .center_y()
+                .radius(6.0)
+                .fill(if none_active {
+                    theme.accent_tint()
                 } else {
                     Color::TRANSPARENT
-                },
-            )
-            .hover_fill(set_alpha(theme.modal_text(), 0.06))
-            .cursor(Cursor::Pointer)
-            .on_press(|s: &mut AppState| {
-                s.client.ext.input_levelling.active_id.clear();
-                s.proto.select_input_levelling_profile("");
-                s.input_levelling_flyout_open = false;
-            })
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(1.0)
-                    .child(
-                        text(tr("app.noLevelling00Db"))
-                            .font(theme.ui_font(12.0, 600.0))
-                            .color(if none_active {
+                })
+                .border(
+                    1.0,
+                    if none_active {
+                        set_alpha(theme.accent(), 0.5)
+                    } else {
+                        Color::TRANSPARENT
+                    },
+                )
+                .hover_fill(set_alpha(theme.modal_text(), 0.06))
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut AppState| {
+                    s.client.ext.input_levelling.active_id.clear();
+                    s.proto.select_input_levelling_profile("");
+                    s.input_levelling_flyout_open = false;
+                })
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(1.0)
+                        .child(text(tr("settings.noLevelling")).font(theme.ui_font(12.0, 600.0)).color(
+                            if none_active {
                                 theme.accent()
                             } else {
                                 theme.modal_text()
-                            }),
-                    )
-                    .child(
-                        text(tr("settings.useRawInputWithoutA"))
-                            .font(theme.ui_font(9.5, 400.0))
-                            .color(theme.modal_text_muted())
-                            .wrap(),
-                    ),
-            ),
-    );
+                            },
+                        ))
+                        .child(
+                            text(tr("settings.useRawInputWithoutA"))
+                                .font(theme.ui_font(9.5, 400.0))
+                                .color(theme.modal_text_muted())
+                                .w_full()
+                                .wrap(),
+                        ),
+                )
+                .child(
+                    text(if none_active {
+                        tr("settings.active")
+                    } else {
+                        tr("common.offCaps")
+                    })
+                    .font(theme.ui_font(10.0, 700.0))
+                    .color(if none_active {
+                        theme.accent()
+                    } else {
+                        theme.modal_text_muted()
+                    }),
+                ),
+        );
 
     for prof in &il.profiles {
         let active = il.active_id == prof.id;
@@ -124,9 +137,13 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         }),
                 )
                 .child(
-                    text(fmt_signed_db(prof.trim_db))
-                        .font(theme.ui_font(11.0, 700.0))
-                        .color(theme.accent()),
+                    text(if active {
+                        tr("settings.active").to_string()
+                    } else {
+                        fmt_signed_db(prof.trim_db)
+                    })
+                    .font(theme.ui_font(10.5, 700.0))
+                    .color(theme.accent()),
                 )
                 .child(skinned_button(
                     &format!("il/del/{}", prof.id),
@@ -155,6 +172,19 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let show_pickup_tab = s.input_levelling_tab == crate::app_state::InputLevellingTab::PickupMatch;
     let gc = &s.client.global_chain;
 
+    let active_prof_name = il
+        .profiles
+        .iter()
+        .find(|p| p.id == il.active_id)
+        .map(|p| p.name.as_str());
+    let header_subtitle = if il.training_active {
+        tr("settings.trainingBypassActive").to_string()
+    } else if let Some(name) = active_prof_name {
+        tr_args("settings.active2", &[("name", &name)])
+    } else {
+        tr("settings.noActiveLevelling").to_string()
+    };
+
     let mut card = col()
         .key("il/card")
         .w(s.fit_w(340.0))
@@ -173,18 +203,22 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .gap(6.0)
                 .child(
-                    text(tr("common.levelling"))
-                        .font(theme.title_font(13.0))
-                        .color(theme.modal_text()),
+                    text(tr_upper("settings.inputLevelling"))
+                        .font(theme.ui_font(10.0, 700.0).tracking(0.8))
+                        .color(theme.modal_text_secondary()),
                 )
                 .child(spacer())
                 .child(
-                    text(tr_args(
-                        "app.peakDbfs",
-                        &[("value", &format!("{:.1}", s.levels().input.peak_db))],
-                    ))
-                    .font(theme.ui_font(10.5, 600.0))
-                    .color(theme.modal_text_secondary()),
+                    text(header_subtitle)
+                        .font(theme.ui_font(10.5, 600.0))
+                        .color(if il.training_active {
+                            theme.warning()
+                        } else if active_prof_name.is_some() {
+                            theme.accent()
+                        } else {
+                            theme.modal_text_muted()
+                        })
+                        .truncate(),
                 ),
         );
 
@@ -288,25 +322,55 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             );
         }
 
-        card = card.child(rows).child(skinned_button(
-            "il/train",
-            theme,
-            &s.assets,
-            ButtonLook::Primary,
-            None,
-            Some(tr("app.trainInputLevel")),
-            None,
-            28.0,
-            11.5,
-            false,
-            |s| {
-                s.input_levelling_flyout_open = false;
-                s.input_levelling_name = crate::text_field::TextEdit::new("");
-                s.input_levelling_desc = crate::text_field::TextEdit::new("");
-                s.input_levelling_modal_open = true;
-                s.proto.send("startInputLevellingTraining", json!({}));
-            },
-        ));
+        card = card
+            .child(rows)
+            .child(el().w_full().h(1.0).fill(theme.modal_border()))
+            .child(
+                row()
+                    .key("il/train")
+                    .role("menuitem")
+                    .focusable(true)
+                    .w_full()
+                    .px(10.0)
+                    .py(8.0)
+                    .gap(8.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(theme.accent_tint())
+                    .border(1.0, set_alpha(theme.accent(), 0.45))
+                    .hover_fill(set_alpha(theme.accent(), 0.22))
+                    .cursor(Cursor::Pointer)
+                    .on_press(|s: &mut AppState| {
+                        s.input_levelling_flyout_open = false;
+                        s.input_levelling_name = crate::text_field::TextEdit::new("");
+                        s.input_levelling_desc = crate::text_field::TextEdit::new("");
+                        s.input_levelling_modal_open = true;
+                        s.proto.send("startInputLevellingTraining", json!({}));
+                    })
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(
+                                text(tr("settings.trainInputLevel"))
+                                    .font(theme.ui_font(12.0, 600.0))
+                                    .color(theme.modal_text()),
+                            )
+                            .child(
+                                text(tr("settings.openTheTrainingDialogAnd"))
+                                    .font(theme.ui_font(9.5, 400.0))
+                                    .color(theme.modal_text_muted())
+                                    .w_full()
+                                    .wrap(),
+                            ),
+                    )
+                    .child(
+                        text(tr("settings.train"))
+                            .font(theme.ui_font(10.0, 700.0))
+                            .color(theme.accent()),
+                    ),
+            );
     }
 
     let (ax, ay) = anchored_popover_pos(s, "anchor/in-levelling", 340.0, 320.0, false, 16.0, 152.0);

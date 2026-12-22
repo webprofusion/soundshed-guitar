@@ -183,12 +183,22 @@ pub struct CompletedResourceAssign {
     pub preset_id: String,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct CompositePresetSummary {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    pub slot_preset_ids: Vec<String>,
+    pub slot_names: Vec<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct MultiRigMixerState {
     pub active_preset_ids: Vec<String>,
     pub slots: HashMap<String, MixerSlotState>,
     pub mix_gain_db: f64,
-    pub composite_presets: Vec<(String, String)>, // (id, name)
+    pub composite_presets: Vec<CompositePresetSummary>,
     pub active_composite_preset_id: String,
 }
 

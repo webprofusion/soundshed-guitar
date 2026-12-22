@@ -365,15 +365,10 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                                 let cur_id = s.client.ext.mixer.active_composite_preset_id.clone();
 
                                 if !cur_id.is_empty()
-                                    && let Some((_, cname)) = s
-                                        .client
-                                        .ext
-                                        .mixer
-                                        .composite_presets
-                                        .iter()
-                                        .find(|(id, _)| id == &cur_id)
+                                    && let Some(cp) =
+                                        s.client.ext.mixer.composite_presets.iter().find(|cp| cp.id == cur_id)
                                 {
-                                    let name = cname.clone();
+                                    let name = cp.name.clone();
                                     s.proto.save_composite_preset_with_id(&name, "", &cur_id);
                                     return;
                                 }
@@ -396,8 +391,8 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             .mixer
                             .composite_presets
                             .iter()
-                            .find(|(id, _)| id == &del_id)
-                            .map(|(_, name)| name.clone())
+                            .find(|cp| cp.id == del_id)
+                            .map(|cp| cp.name.clone())
                             .unwrap_or_else(|| tr("common.preset").to_string());
                         skinned_button(
                             "mr/del-mix",

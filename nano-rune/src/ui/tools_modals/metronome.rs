@@ -435,11 +435,13 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .border(2.0, theme.modal_border())
             .hover_border(theme.accent())
     };
-    let mut tap_btn = round("metro/tap", 62.0).help(tr("app.tapTheTempo")).child(
-        text(tr("common.tap"))
-            .font(theme.ui_font(12.0, 600.0).tracking(1.0))
-            .color(theme.modal_text_secondary()),
-    );
+    let mut tap_btn = round("metro/tap", 62.0)
+        .help(tr("metronome.tapTempoOrPressSpace"))
+        .child(
+            text(tr("common.tap"))
+                .font(theme.ui_font(12.0, 600.0).tracking(1.0))
+                .color(theme.modal_text_secondary()),
+        );
 
     if editable {
         tap_btn = tap_btn

@@ -87,8 +87,8 @@ pub(super) fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &T
                 ((lvl + 60.0) / 72.0).clamp(0.0, 1.0) as f32,
                 60.0 / 72.0,
                 tr("common.level"),
-                &format!("{lvl:.1}dB"),
-                format!("{lvl:.1}"),
+                &format!("{lvl:.2} dB"),
+                format!("{lvl:.2}"),
                 None,
                 move |s, norm| {
                     s.proto
@@ -139,7 +139,7 @@ pub(super) fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &T
                 (dly / 60.0).clamp(0.0, 1.0) as f32,
                 0.0,
                 tr("common.delay"),
-                &format!("{dly:.1}ms"),
+                &format!("{dly:.1} ms"),
                 format!("{dly:.1}"),
                 None,
                 move |s, norm| {
@@ -170,8 +170,8 @@ pub(super) fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &T
             .child(toggle_switch(
                 &format!("mx/m/{}/{port}", node.id),
                 theme,
-                muted,
-                false,
+                !muted,
+                true,
                 move |s| {
                     s.proto
                         .set_node_param(&mut s.client, &nid3, &mk, if muted { 0.0 } else { 1.0 });
@@ -179,9 +179,9 @@ pub(super) fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &T
             ))
             .child(
                 el().w(44.0).child(
-                    text(if muted { tr("common.muted") } else { tr("common.mute") })
-                        .font(theme.ui_font(9.5, 500.0))
-                        .color(if muted { theme.error() } else { theme.text_muted() }),
+                    text(if muted { tr("common.muted") } else { tr("common.active") })
+                        .font(theme.ui_font(9.5, 600.0))
+                        .color(if muted { theme.error() } else { theme.success() }),
                 ),
             );
 

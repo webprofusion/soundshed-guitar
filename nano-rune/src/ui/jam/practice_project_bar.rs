@@ -36,13 +36,26 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
     });
     let sel_id = s.pt_project_sel.clone();
     let sel_name = sel.map(|i| projects[i].name.clone()).unwrap_or_default();
+    let sel_link_count = crate::practice_projects::selected_project_links(s).len();
     let include = s.pt_project_include_preset;
-    let hint = if sel.is_some() {
-        tr("jam.recallsThisTrackItsLoops")
+    let file_title = std::path::Path::new(&s.client.ext.practice.file_path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("");
+    let hint = if sel.is_some() && !file_title.is_empty() {
+        tr_args(
+            "practice.loops",
+            &[
+                ("fileTitle", &file_title),
+                ("count", &s.client.ext.practice.saved_loops.len()),
+            ],
+        )
+    } else if sel.is_some() {
+        tr("jam.recallsThisTrackItsLoops").to_string()
     } else if has_track {
-        tr("practice.saveTheLoadedTrackIts")
+        tr("practice.saveTheLoadedTrackIts").to_string()
     } else {
-        tr("practice.loadATrackToSave")
+        tr("practice.loadATrackToSave").to_string()
     };
     col()
         .w_full()
@@ -73,9 +86,17 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                     10.5,
                     sel.is_none(),
                     move |s| {
+                        let link_note = if sel_link_count > 0 {
+                            tr_args("practice.itsSavedLinksGoWith", &[("count", &sel_link_count)])
+                        } else {
+                            String::new()
+                        };
                         s.ask_confirm(
-                            tr("jam.deleteProject"),
-                            tr_args("jam.deleteThePracticeProjectThe", &[("selName", &sel_name)]),
+                            tr("practice.deleteProject"),
+                            tr_args(
+                                "practice.deleteTheSavedProjectThe",
+                                &[("name", &sel_name), ("linkNote", &link_note)],
+                            ),
                             tr("common.delete"),
                             ConfirmAction::DeletePracticeProject(sel_id.clone()),
                         );

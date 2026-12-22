@@ -166,32 +166,44 @@ pub(super) fn build_signal_analyzer_panel(s: &AppState, node: &GraphNode, theme:
         .padding(12.0)
         .gap(10.0)
         .child(
-            text(tr("customEffects.signalAnalyzerMetrics"))
-                .font(theme.ui_font(9.5, 700.0).tracking(0.8))
-                .color(theme.text_secondary()),
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(
+                    text(tr("customEffects.signalAnalyzerMetrics"))
+                        .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                        .color(theme.text_secondary()),
+                )
+                .child(spacer())
+                .children((!has).then(|| {
+                    text(tr("effects.waitingForLiveAnalyzerData"))
+                        .font(theme.ui_font(10.0, 500.0))
+                        .color(theme.text_muted())
+                })),
         )
         .child(
             row()
                 .w_full()
                 .gap(6.0)
-                .child(tile(tr("customEffects.peakDbfs"), num(format!("{:.1}", az.peak_dbfs))))
-                .child(tile(tr("customEffects.rmsDbfs"), num(format!("{:.1}", az.rms_dbfs))))
+                .child(tile(tr_upper("common.peakDbfs"), num(format!("{:.1}", az.peak_dbfs))))
+                .child(tile(tr_upper("common.rmsDbfs"), num(format!("{:.1}", az.rms_dbfs))))
                 .child(tile(
                     tr("customEffects.peakFs"),
                     num(format!("{:.1}%", az.peak_percent)),
                 ))
                 .child(tile(tr("customEffects.rmsFs"), num(format!("{:.1}%", az.rms_percent))))
-                .child(tile(tr("customEffects.rmsDbu"), num(format!("{:.1}", az.rms_dbu))))
-                .child(tile(tr("customEffects.rmsDbv"), num(format!("{:.1}", az.rms_dbv)))),
+                .child(tile(tr_upper("common.rmsDbu"), num(format!("{:.1}", az.rms_dbu))))
+                .child(tile(tr_upper("common.rmsDbv"), num(format!("{:.1}", az.rms_dbv)))),
         )
         .child(
             row()
                 .w_full()
                 .gap(6.0)
-                .child(tile(tr("customEffects.rmsVrms"), num(format!("{:.3} V", az.rms_volts))))
-                .child(tile(tr_upper("common.momentary"), mom_str))
-                .child(tile(tr_upper("common.shortTerm"), st_str))
-                .child(tile(tr_upper("common.integrated"), int_str))
+                .child(tile(tr_upper("common.rmsVrms"), num(format!("{:.3} V", az.rms_volts))))
+                .child(tile(tr_upper("common.momentaryLufs"), mom_str))
+                .child(tile(tr_upper("effects.shortTermLufs"), st_str))
+                .child(tile(tr_upper("common.integratedLufs"), int_str))
                 .child(tile(
                     tr_upper("common.mode"),
                     num(if az.stereo {
@@ -546,15 +558,33 @@ pub(super) fn build_spatial_3d_panel(s: &AppState, node: &GraphNode, theme: &The
         .child(
             col()
                 .grow(1.0)
-                .gap(8.0)
+                .min_w(0.0)
+                .gap(6.0)
                 .child(
-                    text(if speaker_mode {
-                        tr("customEffects.3dSpatialRadarSpeakers")
-                    } else {
-                        tr("customEffects.3dSpatialRadarHeadphones")
-                    })
-                    .font(theme.ui_font(9.5, 700.0).tracking(0.8))
-                    .color(theme.text_secondary()),
+                    row()
+                        .w_full()
+                        .center_y()
+                        .gap(8.0)
+                        .child(
+                            text(tr_upper("effects.sourcePosition"))
+                                .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                                .color(theme.text_secondary()),
+                        )
+                        .child(
+                            el().px(6.0)
+                                .py(2.0)
+                                .radius(4.0)
+                                .fill(set_alpha(theme.text(), 0.08))
+                                .child(
+                                    text(if speaker_mode {
+                                        tr("customEffects.3dSpatialRadarSpeakers")
+                                    } else {
+                                        tr("effects.bestOnHeadphones")
+                                    })
+                                    .font(theme.ui_font(9.0, 600.0))
+                                    .color(theme.text_muted()),
+                                ),
+                        ),
                 )
                 .child(
                     text(tr_args(
@@ -578,6 +608,13 @@ pub(super) fn build_spatial_3d_panel(s: &AppState, node: &GraphNode, theme: &The
                     ))
                     .font(theme.ui_font(11.0, 500.0))
                     .color(theme.text_muted()),
+                )
+                .child(
+                    text(tr("effects.dragTheRadarToPan"))
+                        .font(theme.ui_font(10.0, 400.0))
+                        .color(theme.text_muted())
+                        .w_full()
+                        .wrap(),
                 ),
         );
     card = apply_control_box(card, &theme.skin.card, None);
