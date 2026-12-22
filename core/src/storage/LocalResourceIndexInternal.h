@@ -2,8 +2,8 @@
 
 /**
  * LocalResourceIndexInternal.h — helpers shared by the LocalResourceIndex translation units
- * (LocalResourceIndex.cpp, LocalResourceIndexQuery.cpp, LocalResourceIndexSearch.cpp,
- * LocalResourceIndexText.cpp). Not part of the index's public interface.
+ * (LocalResourceIndex.cpp, LocalResourceIndexEdits.cpp, LocalResourceIndexQuery.cpp,
+ * LocalResourceIndexSearch.cpp, LocalResourceIndexText.cpp). Not part of the index's public interface.
  */
 
 #include "storage/LocalResourceIndex.h"
@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdint>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -21,6 +22,12 @@
 
 namespace guitarfx::storage::index_detail
 {
+inline std::int64_t NowEpochSeconds()
+{
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
 /// A text column as a view into SQLite's own buffer: valid until the statement is stepped,
 /// reset or finalised.
 inline std::string_view ColumnView(sqlite3_stmt* stmt, int col)

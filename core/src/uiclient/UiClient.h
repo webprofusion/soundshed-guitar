@@ -205,6 +205,7 @@ class UiClient
     void On(const char* type, Handler handler);
     void RegisterHandlers();
     void RegisterPresetHandlers();
+    void RegisterPresetLibraryHandlers();
     void RegisterLibraryHandlers();
     void RegisterLiveHandlers();
     void RegisterAnalysisHandlers();

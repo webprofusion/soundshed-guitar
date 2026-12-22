@@ -1,135 +1,40 @@
 /**
  * LocalResourceIndexTests.cpp — unit tests for the semi-permanent SQLite Local
- * Resource Index (`storage::LocalResourceIndex`), `LocalFolderIndexer`, and
- * move-tolerant `PluginController::ResolveResourceRef`.
+ * Resource Index (`storage::LocalResourceIndex`) and `LocalFolderIndexer`. What the
+ * engine does with a moved or lost file is in LocalIndexRelinkTests.cpp.
  */
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <random>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
+#include "LocalIndexTestSupport.h"
 #include "MessageHandlerRegistry.h"
-#include "MessageThreadTestHost.h"
-#include "PluginController.h"
 #include "controller/LocalFolderIndexer.h"
-#include "models/ContentHash.h"
-#include "models/ModelHasher.h"
-#include "resources/ResourceLibrary.h"
-#include "storage/JsonStore.h"
 #include "storage/LocalResourceIndex.h"
-#include "util/FileSystem.h"
 #include "util/PathEncoding.h"
 
 namespace fs = std::filesystem;
 using namespace guitarfx;
+using test::Expect;
+using TempDir = test::IndexTempDir;
 
 namespace
 {
-class QuietHost final : public test::PumpedTestHost
-{
-  public:
-    explicit QuietHost(const fs::path& root, bool standalone = true)
-        : PumpedTestHost(root, std::this_thread::get_id(), 48000.0, 512), mStandalone(standalone)
-    {
-    }
-
-    bool IsStandalone() const override
-    {
-        return mStandalone;
-    }
-
-    void SendMessageToUI(const std::string&) override
-    {
-    }
-
-    void RunOnMainThread(std::function<void()> fn) override
-    {
-        fn();
-    }
-
-  private:
-    bool mStandalone = true;
-};
-
-struct TempDir
-{
-    fs::path path;
-
-    TempDir()
-    {
-        std::random_device rd;
-        std::mt19937_64 gen(rd());
-        const auto suffix = std::to_string(gen());
-        path = fs::temp_directory_path() / ("soundshed_local_index_test_" + suffix);
-        fs::create_directories(path);
-    }
-
-    ~TempDir()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-};
-
-bool Expect(bool cond, const std::string& msg)
-{
-    if (!cond)
-    {
-        std::cerr << "FAIL: " << msg << "\n";
-    }
-
-    return cond;
-}
-
-void WriteMinimalWav(const fs::path& filePath, std::int16_t sampleVal)
-{
-    fs::create_directories(filePath.parent_path());
-    std::ofstream out(filePath, std::ios::binary);
-    // Minimal 16-bit mono PCM WAV with 4 samples.
-    const std::uint32_t dataSize = 8;
-    const std::uint32_t riffSize = 36 + dataSize;
-    const std::uint32_t fmtSize = 16;
-    const std::uint16_t audioFmt = 1;
-    const std::uint16_t channels = 1;
-    const std::uint32_t sampleRate = 48000;
-    const std::uint32_t byteRate = sampleRate * channels * 2;
-    const std::uint16_t blockAlign = channels * 2;
-    const std::uint16_t bitsPerSample = 16;
-
-    out.write("RIFF", 4);
-    out.write(reinterpret_cast<const char*>(&riffSize), 4);
-    out.write("WAVE", 4);
-    out.write("fmt ", 4);
-    out.write(reinterpret_cast<const char*>(&fmtSize), 4);
-    out.write(reinterpret_cast<const char*>(&audioFmt), 2);
-    out.write(reinterpret_cast<const char*>(&channels), 2);
-    out.write(reinterpret_cast<const char*>(&sampleRate), 4);
-    out.write(reinterpret_cast<const char*>(&byteRate), 4);
-    out.write(reinterpret_cast<const char*>(&blockAlign), 2);
-    out.write(reinterpret_cast<const char*>(&bitsPerSample), 2);
-    out.write("data", 4);
-    out.write(reinterpret_cast<const char*>(&dataSize), 4);
-
-    for (int i = 0; i < 4; ++i)
-    {
-        out.write(reinterpret_cast<const char*>(&sampleVal), 2);
-    }
-}
-
 bool TestMoveDuplicateOfflineAndSemiPermanent()
 {
     TempDir tmp;
     const fs::path dbPath = tmp.path / "local-index.db";
     const fs::path rootDir = tmp.path / "collection";
     const fs::path irOrig = rootDir / "CabA.wav";
-    WriteMinimalWav(irOrig, 12345);
+    test::WriteSmallWav(irOrig, 12345);
 
     storage::LocalResourceIndex index;
     std::string err;
@@ -284,78 +189,6 @@ bool TestStandaloneOnlyMaintenanceGate()
 
     return true;
 }
-
-bool TestPluginControllerMoveTolerantResolve()
-{
-    TempDir tmp;
-    const fs::path settingsSandbox = tmp.path / "settings";
-    fs::create_directories(settingsSandbox);
-    test::SetSettingsEnvRoot(settingsSandbox);
-
-    const fs::path rootDir = tmp.path / "local_irs";
-    const fs::path origPath = rootDir / "Original.wav";
-    WriteMinimalWav(origPath, 22222);
-
-    QuietHost host(tmp.path / "userdata", /*standalone=*/true);
-    PluginController controller(host);
-    controller.Initialize();
-
-    // Populate the controller's local-index.db synchronously via a second handle on the same DB.
-    FileSystem fsHelper;
-    const fs::path controllerIndexPath = fsHelper.ResolveSettingsDirectory() / "local-index.db";
-    storage::LocalResourceIndex helperIndex;
-    std::string err;
-
-    if (!Expect(helperIndex.Open(controllerIndexPath, err), "Open sandbox index failed: " + err))
-    {
-        return false;
-    }
-
-    LocalFolderIndexer indexer({}, helperIndex, true);
-    indexer.IndexRootsSynchronously({{"r1", rootDir}});
-
-    auto entry = helperIndex.FindByPath(util::PathToUtf8(origPath));
-
-    if (!Expect(entry.has_value(), "Expected indexed entry for Original.wav"))
-    {
-        return false;
-    }
-
-    // Move the file and reindex.
-    const fs::path movedPath = rootDir / "nested" / "Moved.wav";
-    fs::create_directories(movedPath.parent_path());
-    fs::rename(origPath, movedPath);
-    indexer.IndexRootsSynchronously({{"r1", rootDir}});
-    helperIndex.Close();
-
-    // 1. Resolve by idx:<contentHash>
-    ResourceRef idxRef;
-    idxRef.resourceType = "ir";
-    idxRef.resourceId = entry->id;
-    auto resolvedIdx = controller.ResolveResourceRef(idxRef);
-
-    if (!Expect(resolvedIdx.has_value() &&
-                    storage::NormalizeIndexPath(*resolvedIdx) == storage::NormalizeIndexPath(movedPath),
-                "PluginController::ResolveResourceRef failed for idx: ref"))
-    {
-        return false;
-    }
-
-    // 2. Resolve by stale direct filePath (auto-heals to movedPath!)
-    ResourceRef stalePathRef;
-    stalePathRef.resourceType = "ir";
-    stalePathRef.filePath = origPath;
-    auto resolvedStale = controller.ResolveResourceRef(stalePathRef);
-
-    if (!Expect(resolvedStale.has_value() &&
-                    storage::NormalizeIndexPath(*resolvedStale) == storage::NormalizeIndexPath(movedPath),
-                "PluginController::ResolveResourceRef failed to heal moved direct filePath"))
-    {
-        return false;
-    }
-
-    return true;
-}
 } // namespace
 
 int main(int argc, char** argv)
@@ -425,14 +258,7 @@ int main(int argc, char** argv)
         ++failures;
     }
 
-    std::cout << "[3] TestPluginControllerMoveTolerantResolve...\n" << std::flush;
-
-    if (!TestPluginControllerMoveTolerantResolve())
-    {
-        ++failures;
-    }
-
-    std::cout << "[4] TestSearchTagsAndRemoveMissing...\n" << std::flush;
+    std::cout << "[3] TestSearchTagsAndRemoveMissing...\n" << std::flush;
     {
         TempDir tmp;
         const fs::path dbPath = tmp.path / "local-index.db";
@@ -440,9 +266,9 @@ int main(int argc, char** argv)
         const fs::path f1 = rootDir / "Amps" / "JCM800.wav";
         const fs::path f2 = rootDir / "Cabs" / "V30.wav";
         const fs::path f2Dup = rootDir / "Backup" / "V30_copy.wav";
-        WriteMinimalWav(f1, 1111);
-        WriteMinimalWav(f2, 2222);
-        WriteMinimalWav(f2Dup, 2222);
+        test::WriteSmallWav(f1, 1111);
+        test::WriteSmallWav(f2, 2222);
+        test::WriteSmallWav(f2Dup, 2222);
 
         storage::LocalResourceIndex index;
         std::string err;
@@ -542,7 +368,7 @@ int main(int argc, char** argv)
         }
     }
 
-    // 5. Removing a configured folder root prunes obsolete alternative paths, preserves offline
+    // 4. Removing a configured folder root prunes obsolete alternative paths, preserves offline
     //    active roots, transfers ownership when a nested child root is removed, and clears all
     //    entries when the last root is removed.
     std::cout << "TestRemovedRootPruning...\n" << std::flush;
@@ -557,11 +383,11 @@ int main(int argc, char** argv)
         const fs::path onlyB = rootB / "only_b.wav";
         const fs::path nestedIr = childA / "nested.wav";
 
-        WriteMinimalWav(irA, 321);
+        test::WriteSmallWav(irA, 321);
         fs::create_directories(rootB);
         fs::copy_file(irA, irB);
-        WriteMinimalWav(onlyB, 654);
-        WriteMinimalWav(nestedIr, 987);
+        test::WriteSmallWav(onlyB, 654);
+        test::WriteSmallWav(nestedIr, 987);
 
         storage::LocalResourceIndex index;
         std::string err;
@@ -641,156 +467,7 @@ int main(int argc, char** argv)
         }
     }
 
-    // 6. Legacy missing library entry (no contentHash, only legacy ModelHasher file hash) auto-heals
-    //    to a present indexed copy with the same filename & verified file hash, while a hash mismatch
-    //    with the same filename is never falsely relinked.
-    std::cout << "TestLegacyHashAutoHeal...\n" << std::flush;
-    {
-        TempDir tmp;
-        test::SetSettingsEnvRoot(tmp.path / "settings");
-        const fs::path localRoot = tmp.path / "local_irs";
-        const fs::path movedIr = localRoot / "Bricasti" / "1 Halls 01 Large Hall, 48K L.wav";
-        const fs::path missingOld = tmp.path / "old_temp" / "Bricasti" / "1 Halls 01 Large Hall, 48K L.wav";
-        WriteMinimalWav(movedIr, 555);
-
-        FileSystem fsHelper;
-        const fs::path settingsDir = fsHelper.ResolveSettingsDirectory();
-        fs::create_directories(settingsDir);
-        const std::string legacyHash = ModelHasher().HashFile(movedIr);
-
-        {
-            storage::LocalResourceIndex idx;
-            std::string err;
-
-            if (!Expect(idx.Open(settingsDir / "local-index.db", err), "Open legacy heal index failed: " + err))
-            {
-                ++failures;
-            }
-            else
-            {
-                LocalFolderIndexer indexer({}, idx, true);
-                indexer.IndexRootsSynchronously({{"root-local", localRoot}});
-                const auto byName = idx.FindPresentLocationsByFileName("1 halls 01 large hall, 48k l.wav", "ir");
-
-                if (!Expect(byName.size() == 1 && storage::NormalizeIndexPath(byName.front().displayPath) ==
-                                                      storage::NormalizeIndexPath(movedIr),
-                            "FindPresentLocationsByFileName should match case-insensitively"))
-                {
-                    ++failures;
-                }
-
-                idx.Close();
-            }
-        }
-
-        {
-            storage::JsonStore store;
-            std::string err;
-
-            if (!Expect(store.Open(settingsDir / "soundshed.db", err), "Open legacy heal store failed: " + err))
-            {
-                ++failures;
-            }
-            else
-            {
-                LibraryResource matching;
-                matching.type = "ir";
-                matching.id = "legacy-ir-match";
-                matching.name = "1 Halls 01 Large Hall, 48K L";
-                matching.category = "reverb";
-                matching.filePath = missingOld;
-                matching.hash = legacyHash;
-                matching.metadata = {{"provider", "local"}, {"sourceFileName", "1 Halls 01 Large Hall, 48K L.wav"}};
-
-                LibraryResource wrongHash = matching;
-                wrongHash.id = "legacy-ir-wrong-hash";
-                wrongHash.hash = "0000000000000000";
-
-                const fs::path resourcesRoot = settingsDir / "resources";
-                ResourceLibrary::PutInStore(store, matching, resourcesRoot);
-                ResourceLibrary::PutInStore(store, wrongHash, resourcesRoot);
-                store.Close();
-            }
-        }
-
-        QuietHost host(tmp.path / "userdata", true);
-        PluginController controller(host);
-        controller.Initialize();
-        controller.HandleUIMessage(nlohmann::json{
-            {"type", "setSetting"},
-            {"key", "resources.folderBrowser.roots"},
-            {"value", nlohmann::json::array(
-                          {{{"id", "root-local"}, {"label", "local_irs"}, {"path", util::PathToUtf8(localRoot)}}})}}
-                                       .dump());
-
-        // Wait for the background scan + posted HealReferencesFromLocalIndex main-thread task to complete.
-        const auto healDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-        bool healedInStore = false;
-
-        while (std::chrono::steady_clock::now() < healDeadline && !healedInStore)
-        {
-            host.Pump();
-            storage::JsonStore checkStore;
-            std::string checkErr;
-
-            if (checkStore.Open(settingsDir / "soundshed.db", checkErr))
-            {
-                ResourceLibrary probe;
-                probe.LoadFromStore(checkStore, settingsDir / "resources");
-                const auto entry = probe.LookupResource("ir", "legacy-ir-match");
-                checkStore.Close();
-                healedInStore =
-                    entry && storage::NormalizeIndexPath(entry->filePath) == storage::NormalizeIndexPath(movedIr);
-            }
-
-            if (!healedInStore)
-            {
-                std::this_thread::sleep_for(std::chrono::milliseconds(15));
-            }
-        }
-
-        if (!Expect(healedInStore, "Timed out waiting for legacy entry auto-heal after rescan"))
-        {
-            ++failures;
-        }
-
-        {
-            storage::JsonStore store;
-            std::string err;
-
-            if (!Expect(store.Open(settingsDir / "soundshed.db", err), "Reopen legacy heal store failed: " + err))
-            {
-                ++failures;
-            }
-            else
-            {
-                ResourceLibrary reloaded;
-                reloaded.LoadFromStore(store, settingsDir / "resources");
-                const auto healed = reloaded.LookupResource("ir", "legacy-ir-match");
-                const auto untouched = reloaded.LookupResource("ir", "legacy-ir-wrong-hash");
-
-                if (!Expect(healed.has_value() &&
-                                storage::NormalizeIndexPath(healed->filePath) == storage::NormalizeIndexPath(movedIr) &&
-                                healed->metadata.count(kContentHashMetadataKey) == 1 &&
-                                !healed->metadata.at(kContentHashMetadataKey).empty(),
-                            "Legacy entry with matching file hash should auto-heal and backfill contentHash"))
-                {
-                    ++failures;
-                }
-
-                if (!Expect(untouched.has_value() && storage::NormalizeIndexPath(untouched->filePath) ==
-                                                         storage::NormalizeIndexPath(missingOld),
-                            "Legacy entry with non-matching file hash must not be falsely relinked"))
-                {
-                    ++failures;
-                }
-
-                store.Close();
-            }
-        }
-    }
-
-    // 7. Indexed files store positive Unix-epoch mtime_ns (never wrapped negative on Windows) and
+    // 5. Indexed files store positive Unix-epoch mtime_ns (never wrapped negative on Windows) and
     //    opening an existing DB migrates legacy negative wrapped Windows mtime_ns in place.
     std::cout << "TestMtimeUnixEpochAndMigration...\n" << std::flush;
     {
@@ -798,7 +475,7 @@ int main(int argc, char** argv)
         const fs::path dbPath = tmp.path / "local-index.db";
         const fs::path rootDir = tmp.path / "irs";
         const fs::path irFile = rootDir / "FreshIR.wav";
-        WriteMinimalWav(irFile, 111);
+        test::WriteSmallWav(irFile, 111);
 
         storage::LocalResourceIndex index;
         std::string err;

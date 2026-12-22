@@ -50,9 +50,11 @@ instead of scrolling one enormous one:
 | `controller/PluginControllerPresets.cpp`        | Preset load/save/apply, folders, favourites, setlists |
 | `controller/PluginControllerScenes.cpp`         | The active preset's scenes: select, add, rename, move, remove |
 | `controller/PluginControllerSignalPath.cpp`     | Node graph shape: add, remove, reorder; composite edit target |
-| `controller/PluginControllerResources.cpp`      | Resource library: import, edit, delete, usage index   |
+| `controller/PluginControllerResources.cpp`      | Resource library: import, edit, preview, resolving references |
+| `controller/PluginControllerResourceUsage.cpp`  | What uses a resource (the usage index), and deleting the unused ones |
 | `controller/PluginControllerLocalIndex.cpp`     | Folder index messages: `queryLocalIndex` (paged search), entry edits, remove missing |
-| `controller/PluginControllerCustomEffects.cpp`  | Blends, custom effects, composites                    |
+| `controller/PluginControllerCustomEffects.cpp`  | Blends, custom effects, Multi-Rigs                    |
+| `controller/PluginControllerCompositeEffects.cpp` | Composites: saving, opening for edit, rebuilding the slots that use one |
 | `controller/PluginControllerRiffs.cpp`          | Riff capture (recorded by `RiffRecorder`, the looper's recorder with playback off), editing, playback, library index |
 | `controller/PluginControllerBroadcast.cpp`      | `BroadcastState` and the `Send*ToUI` pushes           |
 | `controller/PluginControllerSettings.cpp`       | App settings load/apply/persist                       |

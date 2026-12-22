@@ -198,6 +198,7 @@ void UiClient::On(const char* type, Handler handler)
 void UiClient::RegisterHandlers()
 {
     RegisterPresetHandlers();
+    RegisterPresetLibraryHandlers();
     RegisterLibraryHandlers();
     RegisterLiveHandlers();
     RegisterAnalysisHandlers();

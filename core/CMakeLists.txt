@@ -646,6 +646,7 @@ set(GUITARFX_CORE_SOURCES
     src/controller/Tone3000OAuthService.cpp
     src/controller/RemoteContentService.h
     src/controller/RemoteContentService.cpp
+    src/controller/RemoteContentServiceCommunity.cpp
     src/controller/UiBackendService.h
     src/controller/UiBackendService.cpp
     src/controller/UiBackendAutomationPractice.cpp
@@ -697,9 +698,11 @@ set(GUITARFX_CORE_SOURCES
     src/controller/PluginControllerEffectAnalysis.cpp
     src/controller/PluginControllerSignalPath.cpp
     src/controller/PluginControllerResources.cpp
+    src/controller/PluginControllerResourceUsage.cpp
     src/controller/PluginControllerLocalIndex.cpp
     src/controller/PluginControllerResourceHealing.cpp
     src/controller/PluginControllerCustomEffects.cpp
+    src/controller/PluginControllerCompositeEffects.cpp
     src/controller/PluginControllerPresets.cpp
     src/controller/PluginControllerPresetEdits.cpp
     src/controller/PluginControllerScenes.cpp
@@ -733,6 +736,7 @@ set(GUITARFX_CORE_SOURCES
     src/controller/internal/PresetArchiveSupport.h
     src/controller/internal/PresetArchiveSupport.cpp
     src/controller/internal/RemoteResourceRefs.cpp
+    src/controller/internal/RemoteContentSupport.h
     src/controller/internal/ResourceSources.h
     src/controller/internal/ResourceSources.cpp
     src/controller/internal/ResourceTagSupport.h
@@ -908,6 +912,7 @@ set(GUITARFX_CORE_SOURCES
     src/storage/JsonStore.cpp
     src/storage/LocalResourceIndex.h
     src/storage/LocalResourceIndex.cpp
+    src/storage/LocalResourceIndexEdits.cpp
     src/storage/LocalResourceIndexFacets.cpp
     src/storage/LocalResourceIndexPrune.cpp
     src/storage/LocalResourceIndexInternal.h

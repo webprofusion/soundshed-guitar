@@ -327,7 +327,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
         }
         "resourceCleanupResult" => {
             // Engine reply: `removed`, `skipped` (not the app's, or not found) and `skippedUsed`
-            // (PluginControllerResources.cpp, HandleCleanupResourceLibraryRequest).
+            // (PluginControllerResourceUsage.cpp, HandleCleanupResourceLibraryRequest).
             let removed = m.get("removed").and_then(|v| v.as_u64()).unwrap_or(0);
             let used = m.get("skippedUsed").and_then(|v| v.as_u64()).unwrap_or(0);
             let mut msg = if removed == 0 {
