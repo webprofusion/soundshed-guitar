@@ -200,10 +200,10 @@ void Shell::ToggleLooper()
     {
         mSession.Commands().GetLooperProjects();
 
-    if (!mState.riffs.known)
-    {
-        mSession.Commands().GetRiffLibrary();
-    }
+        if (!mState.riffs.known)
+        {
+            mSession.Commands().GetRiffLibrary();
+        }
     }
 
     SyncLooper();
@@ -990,6 +990,7 @@ void Shell::OpenLooperLoops()
     {
         mSession.Commands().GetRiffLibrary();
     }
+
     auto body = MakeSlot();
     auto signature = std::make_shared<std::string>("-");
 

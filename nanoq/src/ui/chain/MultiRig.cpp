@@ -655,15 +655,15 @@ void Shell::SaveMultiRig()
     };
 
     const auto box = [this](Ptr element, float h) { return FixedHeight(h, Rounded(mTheme.Tertiary(), 3.0f, element)); };
-    ShowDialog({.title = loaded != nullptr ? Tr("mixer.editMultiRigMix") : Tr("mixer.saveMultiRigMix"),
-                .body = Col({label(Tr("common.title")), box(nameElement, 32), VGap(12), label(Tr("common.description")),
-                             box(descriptionElement, 64), VGap(12), label(Tr("common.tags")),
-                             Stretch(VScroll(tagSlot))}),
-                .actions = {DialogButton(
-                                Tr("common.cancel"), [this] { CloseOverlay(); }, false),
-                            DialogButton(loaded != nullptr ? Tr("mixer.updateMix") : Tr("common.saveMix"), save, true)},
-                .width = 520.0f,
-                .height = kDialogHeaderHeight + kDialogFooterHeight + 300.0f});
+    ShowDialog(
+        {.title = loaded != nullptr ? Tr("mixer.editMultiRigMix") : Tr("mixer.saveMultiRigMix"),
+         .body = Col({label(Tr("common.title")), box(nameElement, 32), VGap(12), label(Tr("common.description")),
+                      box(descriptionElement, 64), VGap(12), label(Tr("common.tags")), Stretch(VScroll(tagSlot))}),
+         .actions = {DialogButton(
+                         Tr("common.cancel"), [this] { CloseOverlay(); }, false),
+                     DialogButton(loaded != nullptr ? Tr("mixer.updateMix") : Tr("common.saveMix"), save, true)},
+         .width = 520.0f,
+         .height = kDialogHeaderHeight + kDialogFooterHeight + 300.0f});
 }
 
 Ptr Shell::BuildMultiRigList()

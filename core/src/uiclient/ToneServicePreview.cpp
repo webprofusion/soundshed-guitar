@@ -252,6 +252,7 @@ void ToneService::PreviewFailed(int generation, const std::string& reason)
 
     const auto title = mPreviewTitle;
     const auto& active = mClient.State().activePresetId;
+
     // Back to what was there before: a preview already playing goes on playing.
     if (!mPrevPreviewItemId.empty() && active == PreviewPresetId(mPrevPreviewItemId))
     {

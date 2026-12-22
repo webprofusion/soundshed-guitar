@@ -546,72 +546,73 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
         const auto tone = drag.tone;
         const auto resourceType = drag.resourceType;
         const auto name = drag.name;
-        mSession.Tones().Tone3000Models(tone.id, [this, alive, tone, resourceType, name, applyId](
-                                                     const std::vector<guitarfx::uiclient::tone3000::Model>& models,
-                                                     const std::string& error) {
-            if (alive.expired())
-            {
-                return;
-            }
-
-            if (!error.empty() || models.empty())
-            {
-                ShowToast(Tr("common.tone3000"),
-                          error.empty() ? (Tr("library.noModelsFoundFor", {{"name", name}})) : error, true);
-                return;
-            }
-
-            const guitarfx::uiclient::tone3000::Model* chosen = &models.front();
-
-            for (const auto& m : models)
-            {
-                if (mState.FindLibraryResource(resourceType, "tone3000:" + m.id) != nullptr)
+        mSession.Tones().Tone3000Models(
+            tone.id, [this, alive, tone, resourceType, name, applyId](
+                         const std::vector<guitarfx::uiclient::tone3000::Model>& models, const std::string& error) {
+                if (alive.expired())
                 {
-                    chosen = &m;
-                    break;
+                    return;
                 }
-            }
 
-            const std::string existingId = "tone3000:" + chosen->id;
-
-            if (mState.FindLibraryResource(resourceType, existingId) != nullptr)
-            {
-                if (applyId(existingId))
+                if (!error.empty() || models.empty())
                 {
                     ShowToast(Tr("common.tone3000"),
-                              Tr("library.loadedIntoSignalChain",
-                                 {{"name", (chosen->name.empty() ? name : chosen->name)}}),
-                              false);
+                              error.empty() ? (Tr("library.noModelsFoundFor", {{"name", name}})) : error, true);
+                    return;
                 }
-                return;
-            }
 
-            const std::string cat = resourceType == "ir" ? (tone.gear == "space" ? "reverb" : "cab") : tone.gear;
-            const std::string chosenName = chosen->name.empty() ? name : chosen->name;
-            mSession.Tones().ImportTone3000(
-                tone, *chosen, resourceType, cat,
-                [this, alive, applyId, chosenName](const std::string& id, const std::string& importErr) {
-                    if (alive.expired())
+                const guitarfx::uiclient::tone3000::Model* chosen = &models.front();
+
+                for (const auto& m : models)
+                {
+                    if (mState.FindLibraryResource(resourceType, "tone3000:" + m.id) != nullptr)
                     {
-                        return;
+                        chosen = &m;
+                        break;
                     }
+                }
 
-                    if (!importErr.empty() || id.empty())
+                const std::string existingId = "tone3000:" + chosen->id;
+
+                if (mState.FindLibraryResource(resourceType, existingId) != nullptr)
+                {
+                    if (applyId(existingId))
                     {
                         ShowToast(Tr("common.tone3000"),
-                                  importErr.empty() ? (Tr("library.couldNotImport", {{"name", chosenName}}))
-                                                    : importErr,
-                                  true);
-                        return;
-                    }
-
-                    if (applyId(id))
-                    {
-                        ShowToast(Tr("common.tone3000"), Tr("library.loadedIntoSignalChain", {{"name", chosenName}}),
+                                  Tr("library.loadedIntoSignalChain",
+                                     {{"name", (chosen->name.empty() ? name : chosen->name)}}),
                                   false);
                     }
-                });
-        });
+
+                    return;
+                }
+
+                const std::string cat = resourceType == "ir" ? (tone.gear == "space" ? "reverb" : "cab") : tone.gear;
+                const std::string chosenName = chosen->name.empty() ? name : chosen->name;
+                mSession.Tones().ImportTone3000(
+                    tone, *chosen, resourceType, cat,
+                    [this, alive, applyId, chosenName](const std::string& id, const std::string& importErr) {
+                        if (alive.expired())
+                        {
+                            return;
+                        }
+
+                        if (!importErr.empty() || id.empty())
+                        {
+                            ShowToast(Tr("common.tone3000"),
+                                      importErr.empty() ? (Tr("library.couldNotImport", {{"name", chosenName}}))
+                                                        : importErr,
+                                      true);
+                            return;
+                        }
+
+                        if (applyId(id))
+                        {
+                            ShowToast(Tr("common.tone3000"),
+                                      Tr("library.loadedIntoSignalChain", {{"name", chosenName}}), false);
+                        }
+                    });
+            });
         break;
     }
     }

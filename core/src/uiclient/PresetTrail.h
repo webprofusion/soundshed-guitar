@@ -31,8 +31,7 @@ class PresetTrail
     std::optional<std::string> Step(int direction, const std::function<bool(const std::string&)>& exists);
 
     /// Like Step, without moving the place until the caller commits (e.g. after confirming discard).
-    [[nodiscard]] std::optional<std::string> Peek(int direction,
-                                                  const std::function<bool(const std::string&)>& exists);
+    [[nodiscard]] std::optional<std::string> Peek(int direction, const std::function<bool(const std::string&)>& exists);
 
     [[nodiscard]] bool CanGoBack() const
     {

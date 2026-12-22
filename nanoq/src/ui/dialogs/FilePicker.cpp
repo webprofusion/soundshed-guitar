@@ -609,8 +609,7 @@ void Shell::FilePickerConfirm()
         const auto rawName = picker->name;
         const auto first = rawName.find_first_not_of(" \t\r\n");
         const auto last = rawName.find_last_not_of(" \t\r\n");
-        const std::string name =
-            first == std::string::npos ? std::string() : rawName.substr(first, last - first + 1);
+        const std::string name = first == std::string::npos ? std::string() : rawName.substr(first, last - first + 1);
 
         if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos ||
             name.find('\\') != std::string::npos)

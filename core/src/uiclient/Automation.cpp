@@ -541,6 +541,7 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
     {
         *refused = false;
     }
+
     const auto& automation = state.automation;
     const std::string& presetId = state.activePresetId;
     const auto* slot = FindSlotForAddress(automation.slots, target.address);

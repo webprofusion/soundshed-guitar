@@ -892,43 +892,42 @@ void Shell::OpenToneAccount(el::rect)
 
             status->Set(Tr("common.sendingCode"));
             mSession.View().refresh();
-            mSession.Tones().RequestCode(
-                address,
-                [this, alive, closed, sending, codeSent, status, weakSend, weakVerify](const tones::Response& r) {
-                    *sending = false;
+            mSession.Tones().RequestCode(address, [this, alive, closed, sending, codeSent, status, weakSend,
+                                                   weakVerify](const tones::Response& r) {
+                *sending = false;
 
-                    if (!alive.lock() || *closed)
-                    {
-                        return;
-                    }
+                if (!alive.lock() || *closed)
+                {
+                    return;
+                }
 
-                    status->Set(r.ok ? Tr("toneSharing.codeSentCheckYourEmail")
-                                     : Tr("toneSharing.sendCodeFailed", {{"message", r.error}}));
-                    const auto sendButton = weakSend.lock();
-                    const auto verifyButton = weakVerify.lock();
+                status->Set(r.ok ? Tr("toneSharing.codeSentCheckYourEmail")
+                                 : Tr("toneSharing.sendCodeFailed", {{"message", r.error}}));
+                const auto sendButton = weakSend.lock();
+                const auto verifyButton = weakVerify.lock();
 
-                    if (sendButton)
-                    {
-                        sendButton->Enabled(true);
-
-                        if (r.ok)
-                        {
-                            sendButton->Set(Tr("common.reSendCode"));
-                        }
-                    }
+                if (sendButton)
+                {
+                    sendButton->Enabled(true);
 
                     if (r.ok)
                     {
-                        *codeSent = true;
-
-                        if (verifyButton)
-                        {
-                            verifyButton->Enabled(true);
-                        }
+                        sendButton->Set(Tr("common.reSendCode"));
                     }
+                }
 
-                    mSession.View().refresh();
-                });
+                if (r.ok)
+                {
+                    *codeSent = true;
+
+                    if (verifyButton)
+                    {
+                        verifyButton->Enabled(true);
+                    }
+                }
+
+                mSession.View().refresh();
+            });
         });
         auto signIn = [this, alive = std::weak_ptr<bool>(mAlive), closed, verifying, codeSent, read,
                        email = Weak(email), code = Weak(code), status, weakSend, weakVerify] {

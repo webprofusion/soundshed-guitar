@@ -98,8 +98,7 @@ void Shell::CommitChainHistory()
 
             for (const auto& e : g.edges)
             {
-                keys.push_back(e.from + ">" + e.to + ":" + std::to_string(e.fromPort) + "/" +
-                               std::to_string(e.toPort));
+                keys.push_back(e.from + ">" + e.to + ":" + std::to_string(e.fromPort) + "/" + std::to_string(e.toPort));
             }
 
             std::sort(keys.begin(), keys.end());

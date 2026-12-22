@@ -1031,10 +1031,10 @@ void Shell::ShowPresetDetailModal()
     }
 
     const float headerH = 74.0f + std::max(0.0f, badgeRowsEst - 1.0f) * 26.0f;
-    Ptr headerBand = FixedHeight(headerH, Pad(20.0f, 12.0f, 14.0f, 10.0f,
-                                              Row({Stretch(Col({std::move(badgeWrap), VGap(6.0f),
-                                                                FixedHeight(24.0f, Middle(headerTitle))})),
-                                                   HGap(10.0f), Row(headerRight)})));
+    Ptr headerBand = FixedHeight(
+        headerH, Pad(20.0f, 12.0f, 14.0f, 10.0f,
+                     Row({Stretch(Col({std::move(badgeWrap), VGap(6.0f), FixedHeight(24.0f, Middle(headerTitle))})),
+                          HGap(10.0f), Row(headerRight)})));
 
     // ── Body sections ──
     std::vector<Ptr> bodyRows;

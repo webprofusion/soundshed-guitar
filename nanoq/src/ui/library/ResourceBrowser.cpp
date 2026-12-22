@@ -1617,26 +1617,26 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 const auto presetId = mState.activePresetId;
                 const int index = b->index;
                 mSession.Commands().CancelPreviewResource(nodeId, index, false);
-                mSession.Tones().ImportTone3000(
-                    *b->t3HearingTone, *b->t3HearingModel, resourceType,
-                    resourceType == "ir" ? b->role.gear : std::string(),
-                    [this, alive = std::weak_ptr<bool>(mAlive), presetId, nodeId, resourceType,
-                     index](const std::string& id, const std::string& error) {
-                        if (!alive.lock())
-                        {
-                            return;
-                        }
+                mSession.Tones().ImportTone3000(*b->t3HearingTone, *b->t3HearingModel, resourceType,
+                                                resourceType == "ir" ? b->role.gear : std::string(),
+                                                [this, alive = std::weak_ptr<bool>(mAlive), presetId, nodeId,
+                                                 resourceType, index](const std::string& id, const std::string& error) {
+                                                    if (!alive.lock())
+                                                    {
+                                                        return;
+                                                    }
 
-                        if (!error.empty())
-                        {
-                            ShowToast(Tr("library.couldNotImportTheModel"), error, true);
-                        }
-                        else if (mState.activePresetId == presetId && mState.activePreset &&
-                                 mState.activePreset->graph.FindNode(nodeId) != nullptr)
-                        {
-                            mSession.Commands().SetNodeResource(nodeId, resourceType, id, index);
-                        }
-                    });
+                                                    if (!error.empty())
+                                                    {
+                                                        ShowToast(Tr("library.couldNotImportTheModel"), error, true);
+                                                    }
+                                                    else if (mState.activePresetId == presetId && mState.activePreset &&
+                                                             mState.activePreset->graph.FindNode(nodeId) != nullptr)
+                                                    {
+                                                        mSession.Commands().SetNodeResource(nodeId, resourceType, id,
+                                                                                            index);
+                                                    }
+                                                });
                 b->t3Hearing.clear();
                 b->previewed = false;
                 CloseOverlay();

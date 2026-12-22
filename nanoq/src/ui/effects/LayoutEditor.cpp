@@ -71,9 +71,8 @@ void Shell::OpenLayoutEditor(const std::string& nodeId, LayoutEditorStart start,
 void Shell::OpenLayoutEditorForEffectType(const std::string& effectType, LayoutEditorStart start,
                                           const std::string& layoutId, const std::string& targetNodeId)
 {
-    const auto* node = !targetNodeId.empty() && mState.activePreset
-                           ? mState.activePreset->graph.FindNode(targetNodeId)
-                           : SelectedNode();
+    const auto* node = !targetNodeId.empty() && mState.activePreset ? mState.activePreset->graph.FindNode(targetNodeId)
+                                                                    : SelectedNode();
 
     if (node != nullptr && node->type != effectType)
     {

@@ -572,8 +572,8 @@ void Shell::OpenOutputStatus(el::rect anchor)
     const float naturalWidth = std::max(row + 20.0f, 160.0f);
     const float width = std::min(naturalWidth, maxWidth);
     const bool overflows = naturalWidth > maxWidth;
-    Ptr tileArea = overflows ? FixedHeight(kTileHeight + 10.0f, HScroll(FixedWidth(row, tiles)))
-                             : FixedHeight(kTileHeight, tiles);
+    Ptr tileArea =
+        overflows ? FixedHeight(kTileHeight + 10.0f, HScroll(FixedWidth(row, tiles))) : FixedHeight(kTileHeight, tiles);
     const float areaHeight = overflows ? (kTileHeight + 10.0f) : kTileHeight;
     ShowPopover(Pad(10, 8, 10, 10, Col({FixedHeight(titleHeight, title), VGap(8), tileArea})), anchor, width,
                 8.0f + titleHeight + 8.0f + areaHeight + 10.0f);

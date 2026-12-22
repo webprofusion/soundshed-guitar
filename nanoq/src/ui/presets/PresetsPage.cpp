@@ -50,10 +50,10 @@ void Shell::PreviewToneWithConfirm(const guitarfx::uiclient::tones::Tone& item, 
         return;
     }
 
-    ConfirmDiscardThen(Tr("common.previewPreset"), [this, item, sceneId = std::move(sceneId),
-                                                    onReady = std::move(onReady)]() mutable {
-        mSession.Tones().Preview(item, std::move(sceneId), std::move(onReady));
-    });
+    ConfirmDiscardThen(Tr("common.previewPreset"),
+                       [this, item, sceneId = std::move(sceneId), onReady = std::move(onReady)]() mutable {
+                           mSession.Tones().Preview(item, std::move(sceneId), std::move(onReady));
+                       });
 }
 
 void Shell::ConfirmDiscardThen(const std::string& what, std::function<void()> proceed)

@@ -228,13 +228,13 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
             mPadsNameBox = box;
             mPadsNameElement = el::share(std::move(element));
             mPadsNameBox->set_text(setlist->name);
-            mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive),
-                                  weakBox = std::weak_ptr<el::basic_input_box>(box)] {
-                if (const auto input = weakBox.lock(); input && alive.lock())
-                {
-                    FocusInView(mSession.View(), *input);
-                }
-            });
+            mSession.View().post(
+                [this, alive = std::weak_ptr<bool>(mAlive), weakBox = std::weak_ptr<el::basic_input_box>(box)] {
+                    if (const auto input = weakBox.lock(); input && alive.lock())
+                    {
+                        FocusInView(mSession.View(), *input);
+                    }
+                });
         }
 
         mPadsNameBox->on_enter = [commitRename](std::string_view) {

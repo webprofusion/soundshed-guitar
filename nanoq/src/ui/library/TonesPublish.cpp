@@ -1494,8 +1494,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
 
             auto pos = std::make_shared<std::size_t>(0);
             auto step = std::make_shared<std::function<void()>>();
-            *step = [this, alive, st, pendingIdx, pos, step, publish, statusText, setBusy,
-                     finishWithItemIds]() {
+            *step = [this, alive, st, pendingIdx, pos, step, publish, statusText, setBusy, finishWithItemIds]() {
                 if (!alive.lock() || st->closed)
                 {
                     *step = nullptr;
@@ -1618,65 +1617,64 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
 
         if (st->editingPackId.empty())
         {
-            mSession.Tones().Get(
-                tones::kMyPacksPath,
-                [this, alive, st, title, statusText, setBusy, afterTitleCheck](const tones::Response& r) {
-                    if (!alive.lock() || st->closed)
-                    {
-                        return;
-                    }
+            mSession.Tones().Get(tones::kMyPacksPath, [this, alive, st, title, statusText, setBusy,
+                                                       afterTitleCheck](const tones::Response& r) {
+                if (!alive.lock() || st->closed)
+                {
+                    return;
+                }
 
-                    if (!r.ok)
-                    {
-                        setBusy(false, {});
-                        statusText->Set(Tr("toneSharing.couldNotCheckYourPacks", {{"message", r.error}}));
-                        mSession.View().refresh();
-                        return;
-                    }
+                if (!r.ok)
+                {
+                    setBusy(false, {});
+                    statusText->Set(Tr("toneSharing.couldNotCheckYourPacks", {{"message", r.error}}));
+                    mSession.View().refresh();
+                    return;
+                }
 
-                    const auto packs = tones::ParsePacks(r.data);
+                const auto packs = tones::ParsePacks(r.data);
 
-                    if (const auto same = tones::FindPackByTitle(title, packs))
-                    {
-                        const float width = 460.0f;
-                        const std::string detail = Tr("toneSharing.youAlreadyHaveAPack", {{"title", same->title}});
-                        auto body = std::make_shared<Paragraph>(mTheme, detail, width - 40.0f, metrics::kTextSize);
-                        body->Colour(mTheme.ModalTextSecondary());
-                        auto cancelConflict = [this, alive, st, statusText, setBusy] {
-                            DismissOverlay();
+                if (const auto same = tones::FindPackByTitle(title, packs))
+                {
+                    const float width = 460.0f;
+                    const std::string detail = Tr("toneSharing.youAlreadyHaveAPack", {{"title", same->title}});
+                    auto body = std::make_shared<Paragraph>(mTheme, detail, width - 40.0f, metrics::kTextSize);
+                    body->Colour(mTheme.ModalTextSecondary());
+                    auto cancelConflict = [this, alive, st, statusText, setBusy] {
+                        DismissOverlay();
 
-                            if (alive.lock() && !st->closed)
-                            {
-                                setBusy(false, {});
-                                statusText->Set(Tr("toneSharing.notSaved"));
-                                mSession.View().refresh();
-                            }
-                        };
-                        mNextOverlayInterrupts = true;
-                        ShowDialog({.title = Tr("toneSharing.updatePack"),
-                                    .body = Col({body, Stretch()}),
-                                    .actions = {DialogButton(Tr("common.cancel"), cancelConflict, false),
-                                                DialogButton(
-                                                    Tr("common.update"),
-                                                    [this, alive, st, id = same->id, afterTitleCheck] {
-                                                        DismissOverlay();
+                        if (alive.lock() && !st->closed)
+                        {
+                            setBusy(false, {});
+                            statusText->Set(Tr("toneSharing.notSaved"));
+                            mSession.View().refresh();
+                        }
+                    };
+                    mNextOverlayInterrupts = true;
+                    ShowDialog({.title = Tr("toneSharing.updatePack"),
+                                .body = Col({body, Stretch()}),
+                                .actions = {DialogButton(Tr("common.cancel"), cancelConflict, false),
+                                            DialogButton(
+                                                Tr("common.update"),
+                                                [this, alive, st, id = same->id, afterTitleCheck] {
+                                                    DismissOverlay();
 
-                                                        if (alive.lock() && !st->closed)
-                                                        {
-                                                            st->editingPackId = id;
-                                                            afterTitleCheck();
-                                                        }
-                                                    },
-                                                    true)},
-                                    .width = width,
-                                    .height = 250.0f,
-                                    .description = detail,
-                                    .onClose = cancelConflict});
-                        return;
-                    }
+                                                    if (alive.lock() && !st->closed)
+                                                    {
+                                                        st->editingPackId = id;
+                                                        afterTitleCheck();
+                                                    }
+                                                },
+                                                true)},
+                                .width = width,
+                                .height = 250.0f,
+                                .description = detail,
+                                .onClose = cancelConflict});
+                    return;
+                }
 
-                    afterTitleCheck();
-                });
+                afterTitleCheck();
+            });
         }
         else
         {
