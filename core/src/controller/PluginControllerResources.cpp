@@ -1636,6 +1636,14 @@ void PluginController::HandleUpdateLibraryResourceRequest(const nlohmann::json& 
                 existing->metadata.contains("provider") ? existing->metadata.at("provider") : kLocalResourceProvider;
         }
 
+        for (const char* internalKey : {"factoryArchiveKey", "factoryArchiveHash", "factoryArchiveName"})
+        {
+            if (!updated.metadata.contains(internalKey) && existing->metadata.contains(internalKey))
+            {
+                updated.metadata[internalKey] = existing->metadata.at(internalKey);
+            }
+        }
+
         // Re-resolve a NAM model's category when metadata updates (e.g. Identify on Tone3000
         // adding gear/tone3000Category), unless the caller explicitly changed category.
         if (updated.type == "nam")

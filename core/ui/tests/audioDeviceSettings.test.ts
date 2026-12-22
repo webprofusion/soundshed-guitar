@@ -289,7 +289,7 @@ describe("the meter lease", () => {
     audioDevice.syncAudioDeviceSettingsAvailability(true);
     audioDevice.showAudioDeviceState(state());
     audioDevice.showAudioDeviceLevels(-30, 4);
-    expect(document.getElementById("audio-device-input-meter-fill")!.style.width).toBe("50%");
+    expect(document.getElementById("audio-device-input-meter-fill")!.style.backgroundSize).toBe("50.0% 100%");
     expect(document.getElementById("audio-device-latency")!.textContent).toMatch(/Dropouts since the device opened: 4\./);
   });
 });

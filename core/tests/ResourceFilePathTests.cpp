@@ -473,7 +473,23 @@ void TestFactoryArchiveRelaunchSkipsUnchanged()
         }
     }
 
-    Expect(hashOf(launch()) == "from-last-launch", "an unchanged archive is not hashed again");
+    const auto storedArchiveHash = [&] {
+        guitarfx::storage::JsonStore store;
+        std::string error;
+
+        if (!store.Open(StorePath(root), error))
+        {
+            return std::string{};
+        }
+
+        const auto state = store.Get(guitarfx::storage::ItemType::kDocument, "factory-archive-state");
+        return state && state->contains("archives") && (*state)["archives"].contains("Quick-Pack")
+                   ? (*state)["archives"]["Quick-Pack"].value("hash", std::string{})
+                   : std::string{};
+    };
+
+    (void)launch();
+    Expect(storedArchiveHash() == "from-last-launch", "an unchanged archive is not hashed again");
 
     std::error_code ec;
     fs::remove(first->filePath, ec);

@@ -4,6 +4,7 @@ import type { ScaleGuideShape, ScaleGuideView } from "../ts/scaleGuide/types";
 const { postMessage } = vi.hoisted(() => ({ postMessage: vi.fn() }));
 const { settingsStore } = vi.hoisted(() => ({ settingsStore: new Map<string, unknown>() }));
 vi.mock("../ts/bridge.js", () => ({ postMessage, setAppSetting: vi.fn() }));
+vi.mock("../ts/dialogs.js", () => ({ showConfirm: vi.fn(async () => true) }));
 vi.mock("../ts/appSettingsStore.js", () => ({
   getAppSetting: (key: string) => settingsStore.get(key) ?? null,
   updateAppSetting: (key: string, value: unknown) => settingsStore.set(key, value),
@@ -368,7 +369,7 @@ describe("scale guide panel", () => {
     expect(lastViewRequest().request).toMatchObject({ step: 1, previousFrets: [2, 0, 1, 0] });
   });
 
-  it("writes, saves and deletes a progression of the player's own", () => {
+  it("writes, saves and deletes a progression of the player's own", async () => {
     renderScaleGuidePanel();
     onScaleGuideCatalog(CATALOG);
     (document.querySelector('[data-sg-mode="chord"]') as HTMLElement).click();
@@ -393,7 +394,7 @@ describe("scale guide panel", () => {
 
     (document.getElementById("sg-progression-edit") as HTMLElement).click();
     (document.getElementById("sg-editor-delete") as HTMLElement).click();
-    expect(settingsStore.get(PROGRESSIONS_SETTING)).toEqual([]);
+    await vi.waitFor(() => expect(settingsStore.get(PROGRESSIONS_SETTING)).toEqual([]));
     expect(settingsStore.get(SCALE_GUIDE_SETTING)).toMatchObject({ progression: "" });
   });
 

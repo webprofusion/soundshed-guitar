@@ -950,6 +950,7 @@ void TestUiSettingsKeepNanosPart()
 
     Send(controller, "uiSettingsChanged", {{"patch", {{"native", {{"scale", 1.25}}}}}});
     Send(controller, "uiSettingsChanged", {{"settings", {{"zoom", 1.1}}}});
+    Send(controller, "uiReady");
     controller.OnIdle();
     const auto state = Latest(host, "state");
     Expect(state && state->at("uiSettings").value("zoom", 0.0) == 1.1, "the web UI's whole-blob write lands");
