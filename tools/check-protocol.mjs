@@ -23,6 +23,7 @@
  *   - every type the engine routes is sent by the UI, or is an engine-only request,
  *   - every type the engine sends is handled by the UI, or is a known unhandled send,
  *   - every type the UI handles is sent by the engine, or is a known unsent handler,
+ *   - no type is registered twice with UiClient::On: the later handler replaces the first,
  *   - every type is documented in docs/user-interface.md, bar a pinned backlog that
  *     may only shrink.
  *
@@ -145,8 +146,22 @@ function nativeSends() {
   ]);
 }
 
+const NATIVE_HANDLER = /\bOn\(\s*"([A-Za-z0-9_]+)"/g;
+
 function nativeHandles() {
-  return collect(walk(path.join(ROOT, 'core/src/uiclient'), /\.cpp$/), [/\bOn\(\s*"([A-Za-z0-9_]+)"/g]);
+  return collect(walk(path.join(ROOT, 'core/src/uiclient'), /\.cpp$/), [NATIVE_HANDLER]);
+}
+
+/** UiClient keeps one handler per type, so a second On("type", ...) silently drops the first. */
+function duplicateNativeHandlers() {
+  const places = new Map();
+  for (const file of walk(path.join(ROOT, 'core/src/uiclient'), /\.cpp$/)) {
+    const text = stripComments(fs.readFileSync(file, 'utf8'));
+    for (const match of text.matchAll(NATIVE_HANDLER)) {
+      places.set(match[1], [...(places.get(match[1]) ?? []), `${rel(file)}:${text.slice(0, match.index).split('\n').length}`]);
+    }
+  }
+  return [...places].filter(([, found]) => found.length > 1);
 }
 
 /**
@@ -256,6 +271,8 @@ function main() {
   const where = (type) => routes.get(type) ?? sends.get(type) ?? uiSent.get(type) ?? handled.get(type) ?? '';
 
   for (const type of code.uiSendsUnrouted) failures.push(`UI sends "${type}" (${uiSent.get(type)}) but the engine never routes it, so it is dropped`);
+
+  for (const [type, found] of duplicateNativeHandlers()) failures.push(`UiClient handles "${type}" ${found.length} times (${found.join(', ')}); only the last registered runs`);
 
   const compareList = (label, fromCode, pinned) => {
     for (const type of fromCode) if (!pinned.includes(type)) failures.push(`${label}: "${type}" (${where(type)}) is not in the manifest`);
