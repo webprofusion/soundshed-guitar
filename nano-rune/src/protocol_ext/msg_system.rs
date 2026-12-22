@@ -243,7 +243,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                     },
                     label: lbl,
                     path: path.to_string(),
-                    exists: std::path::Path::new(path).exists(),
+                    exists: state.ext.folder_checks.check(path),
                 });
                 state.ext.local_index.last_query_sig.clear();
                 state.set_toast(tr_args("app.addedFolder", &[("path", &path)]));

@@ -15,6 +15,7 @@
  *  - a preset archive's reference to a remote model finds a library copy with the same content.
  */
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -437,7 +438,22 @@ bool TestFolderFileHashOnRequest()
         registry.Dispatch("hashResourceFile", {{"path", capture}, {"resourceType", "plugin"}});
         registry.Dispatch("hashResourceFile",
                           {{"path", util::PathToUtf8(Assets() / "missing.nam")}, {"resourceType", "nam"}});
-        // Shutdown waits for the workers, so every reply is in once it returns.
+
+        // Shutdown cuts short whatever is still being read, so every reply has to be in first.
+        for (int i = 0; i < 2000; ++i)
+        {
+            {
+                const std::lock_guard<std::mutex> lock(mutex);
+
+                if (replies.size() >= 4)
+                {
+                    break;
+                }
+            }
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+
         scanner.Shutdown();
     }
 

@@ -10,10 +10,12 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <future>
 #include <iostream>
 #include <map>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -269,8 +271,62 @@ int main()
     Check(readSetting("jam.favorites").value_or(nlohmann::json::array()).size() == 1,
           "jamBacking writes canonical jam.favorites");
 
+    // 5. A refused request answers with the service's own words, whatever shape they come in.
+    // Reading them wrongly used to throw on the worker thread, which ended the process.
+    struct Refusal
+    {
+        int status;
+        const char* body;
+        const char* expected;
+    };
+
+    std::size_t answered = 5;
+
+    for (const auto& refusal : {
+             Refusal{401, R"({"ok":false,"error":{"code":"INVALID_TOKEN","message":"Sign in again"}})",
+                     "Sign in again"},
+             Refusal{400, R"({"error":"Name is taken"})", "Name is taken"},
+             Refusal{502, "[]", "Profile request failed"},
+             Refusal{502, "null", "Profile request failed"},
+             Refusal{502, R"({"error":7})", "Profile request failed"},
+             Refusal{502, "<html>Bad Gateway</html>", "Profile request failed"},
+         })
+    {
+        transport->responder = [refusal](const HttpRequest&) {
+            HttpResponse r;
+            r.status = refusal.status;
+            r.body = refusal.body;
+            return r;
+        };
+        reg.Dispatch("toneSharingAction",
+                     {{"action", "updateProfile"}, {"profile", {{"displayName", "Ann"}, {"bio", ""}}}});
+        Check(waitForCount(++answered), "a refused profile save replied");
+        std::lock_guard<std::mutex> lock(mu);
+        Check(!replies.back().value("ok", true) && replies.back().value("error", "") == refusal.expected, refusal.body);
+    }
+
+    // A sign-in answer that is not an object is not a session either.
+    transport->responder = [](const HttpRequest&) {
+        HttpResponse r;
+        r.status = 200;
+        r.body = "[]";
+        return r;
+    };
+    reg.Dispatch("toneSharingAction", {{"action", "authVerify"}, {"email", "a@example.com"}, {"code", "1"}});
+    Check(waitForCount(++answered), "a sign-in answered with a list replied");
+
     tsSvc.Shutdown();
     rdSvc.Shutdown();
+
+    // 6. A job that throws ends neither the process nor its worker.
+    {
+        guitarfx::net::HttpWorkers workers(transport, 1);
+        std::promise<void> ranNext;
+        workers.Run([] { throw std::runtime_error("bad reply"); });
+        workers.Run([&ranNext] { ranNext.set_value(); });
+        Check(ranNext.get_future().wait_for(std::chrono::seconds(5)) == std::future_status::ready,
+              "the worker goes on after a job throws");
+    }
 
     if (gFailures > 0)
     {

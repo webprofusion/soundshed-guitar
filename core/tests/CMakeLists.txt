@@ -158,6 +158,7 @@ set(TEST_SOURCES
     LocalIndexQueryTests.cpp
     LocalIndexQueryMessageTests.cpp
     LocalIndexActiveRefreshTests.cpp
+    InterruptibleIoTests.cpp
     ResourceFilePathTests.cpp
     ResourceLibraryDeleteWorkflowTests.cpp
     ResourcePreviewWorkflowTests.cpp

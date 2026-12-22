@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <system_error>
 #include <thread>
 
@@ -68,7 +69,7 @@ void ResourceFolderScanner::Shutdown()
     mScanGeneration.fetch_add(1, std::memory_order_relaxed);
 
     std::unique_lock<std::mutex> lock(mScanDoneMutex);
-    mScanDoneCv.wait(lock, [this]() { return mActiveScans.load(std::memory_order_relaxed) == 0; });
+    mFolderIo.InterruptUntil(lock, mScanDoneCv, [this]() { return mActiveScans.load(std::memory_order_relaxed) == 0; });
 }
 
 void ResourceFolderScanner::ReleaseWorker()
@@ -154,7 +155,7 @@ void ResourceFolderScanner::HandleHashResourceFileRequest(const nlohmann::json& 
 
     // A hash says nothing about a scan, so it never bumps the generation; it only counts as a
     // worker, so Shutdown() still waits for it. Hashing one file is bounded (one read and, for a
-    // .nam, one parse), so it needs no way to be cut short.
+    // .nam, one parse), so it only needs cutting short when the file's server does not answer.
     const auto reply = [this, path, resourceType](const std::string& contentHash, const std::string& error) {
         nlohmann::json message{{"type", "resourceFileContentHash"},
                                {"path", path},
@@ -182,7 +183,11 @@ void ResourceFolderScanner::HandleHashResourceFileRequest(const nlohmann::json& 
         std::thread worker([this, path, resourceType, reply]() {
             try
             {
-                const auto hash = ContentHashOfFile(resourceType, util::PathFromUtf8(path));
+                std::optional<std::string> hash;
+                {
+                    util::InterruptibleIo::Worker io(mFolderIo);
+                    io.Run([&] { hash = ContentHashOfFile(resourceType, util::PathFromUtf8(path)); });
+                }
                 reply(hash.value_or(std::string{}),
                       hash ? std::string{} : std::string{Tr("engine.theFileCouldNotBeHashed")});
             }
@@ -265,9 +270,12 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
     }
 
     const std::filesystem::path dir = util::PathFromUtf8(requestPath);
+    util::InterruptibleIo::Worker io(mFolderIo);
     std::error_code dec;
+    bool isFolder = false;
+    io.Run([&] { isFolder = std::filesystem::is_directory(dir, dec) && !dec; });
 
-    if (!std::filesystem::is_directory(dir, dec) || dec)
+    if (!isFolder)
     {
         if (!superseded())
         {
@@ -361,7 +369,10 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
     // directory_iterator is intentionally non-recursive: we list just the folder
     // the user navigated into. This is cheap even for large folders, so the UI
     // gets a populated listing almost immediately.
-    std::filesystem::directory_iterator it(dir, std::filesystem::directory_options::skip_permission_denied, ec);
+    std::filesystem::directory_iterator it;
+    io.Run([&] {
+        it = std::filesystem::directory_iterator(dir, std::filesystem::directory_options::skip_permission_denied, ec);
+    });
 
     if (ec)
     {
@@ -381,6 +392,8 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
     }
 
     std::set<std::string> seenIndexNormPaths;
+    // The walk asks each file for its size and time, and touches the index nowhere.
+    auto walking = io.Enter();
 
     for (; it != std::filesystem::directory_iterator(); it.increment(ec))
     {
@@ -534,6 +547,8 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         files.push_back(std::move(file));
     }
 
+    walking.Leave();
+
     // Surface semi-permanent missing/offline indexed files that used to live in this folder
     // so users can inspect their persisted metadata or manually remove them from the index.
     const std::string normDirPrefix = storage::NormalizeIndexPath(dir) + "/";
@@ -685,7 +700,7 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         if (pending.resourceType == "nam")
         {
             LibraryResource temp;
-            EnrichNamResourceMetadata(temp, pending.path);
+            io.Run([&] { EnrichNamResourceMetadata(temp, pending.path); });
 
             for (const auto& [key, value] : temp.metadata)
             {
@@ -697,7 +712,8 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         }
         else
         {
-            const util::WavHeaderInfo wav = util::ProbeWavHeader(pending.path);
+            util::WavHeaderInfo wav;
+            io.Run([&] { wav = util::ProbeWavHeader(pending.path); });
 
             if (wav.valid)
             {

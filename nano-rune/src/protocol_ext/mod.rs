@@ -251,7 +251,7 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
                             id: format!("root-{idx}"),
                             label: lbl,
                             path: p.to_string(),
-                            exists: std::path::Path::new(p).exists(),
+                            exists: state.ext.folder_checks.check(p),
                         });
                         paths.push(p.to_string());
                     }
@@ -280,7 +280,7 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
                         id,
                         label: lbl,
                         path: p.to_string(),
-                        exists: std::path::Path::new(p).exists(),
+                        exists: state.ext.folder_checks.check(p),
                     });
                     paths.push(p.to_string());
                 }

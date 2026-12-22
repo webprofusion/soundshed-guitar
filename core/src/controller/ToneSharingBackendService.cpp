@@ -69,6 +69,38 @@ nlohmann::json ParseJsonBody(const std::string& body)
     return parsed.is_discarded() ? nlohmann::json::object() : parsed;
 }
 
+std::string TextField(const nlohmann::json& object, const char* key)
+{
+    if (object.is_object())
+    {
+        if (const auto it = object.find(key); it != object.end() && it->is_string())
+        {
+            return it->get<std::string>();
+        }
+    }
+
+    return {};
+}
+
+/// Why a request was refused. The service answers {"error":{"code","message"}}; a proxy in front
+/// of it can answer with anything.
+std::string RefusalText(const nlohmann::json& reply, const net::HttpResponse& response, const char* fallback)
+{
+    std::string text = TextField(reply, "error");
+
+    if (text.empty() && reply.is_object() && reply.contains("error"))
+    {
+        text = TextField(reply["error"], "message");
+    }
+
+    if (text.empty())
+    {
+        text = response.error;
+    }
+
+    return text.empty() ? std::string(fallback) : text;
+}
+
 std::optional<nlohmann::json> ExtractPresetJsonFromZip(const std::string& zipBytes)
 {
     if (zipBytes.size() < 4)
@@ -352,7 +384,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
 
             if (!result["ok"].get<bool>())
             {
-                result["error"] = result["data"].value("error", res.error.empty() ? "Code request failed" : res.error);
+                result["error"] = RefusalText(result["data"], res, "Code request failed");
             }
         }
         else if (action == "authVerify")
@@ -369,7 +401,12 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
             if (res.status >= 200 && res.status < 300)
             {
                 result["ok"] = true;
-                const std::string sid = data.value("sessionId", readSessionHeader(res));
+                std::string sid = TextField(data, "sessionId");
+
+                if (sid.empty())
+                {
+                    sid = readSessionHeader(res);
+                }
 
                 if (!sid.empty())
                 {
@@ -383,7 +420,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
             }
             else
             {
-                result["error"] = data.value("error", res.error.empty() ? "Verification failed" : res.error);
+                result["error"] = RefusalText(data, res, "Verification failed");
             }
         }
         else if (action == "authSignOut")
@@ -412,7 +449,7 @@ void ToneSharingBackendService::HandleAction(const nlohmann::json& msg)
             }
             else if (!result["ok"].get<bool>())
             {
-                result["error"] = data.value("error", res.error.empty() ? "Profile request failed" : res.error);
+                result["error"] = RefusalText(data, res, "Profile request failed");
             }
         }
         else if (action == "getConsent" || action == "acceptConsent")

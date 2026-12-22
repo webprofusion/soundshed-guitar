@@ -960,6 +960,8 @@ set(GUITARFX_CORE_SOURCES
     src/util/Base64.cpp
     src/util/FileIO.h
     src/util/FileIO.cpp
+    src/util/InterruptibleIo.h
+    src/util/InterruptibleIo.cpp
     src/util/LongPath.h
     src/util/FileSystem.h
     src/util/FileSystem.cpp

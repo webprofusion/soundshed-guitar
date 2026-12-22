@@ -1,4 +1,5 @@
 mod diagnostics;
+mod folder_checks;
 mod jam;
 mod resources;
 #[cfg(test)]
@@ -7,6 +8,7 @@ mod tools;
 mod tuner;
 
 pub use diagnostics::*;
+pub use folder_checks::*;
 pub use jam::*;
 pub use resources::*;
 pub use tools::*;
@@ -228,6 +230,7 @@ pub struct ExtendedState {
     pub hosted_plugin_favorites: HashSet<String>,
     pub watch_folders: Vec<String>,
     pub folder_roots: Vec<FolderRoot>,
+    pub folder_checks: FolderChecks,
     pub local_index: LocalIndexState,
     pub fx_favorites: Vec<String>,
     pub fx_recents: Vec<String>,
@@ -435,6 +438,7 @@ impl Default for ExtendedState {
             hosted_plugin_favorites: HashSet::new(),
             watch_folders: Vec::new(),
             folder_roots: Vec::new(),
+            folder_checks: FolderChecks::default(),
             local_index: LocalIndexState::default(),
             fx_favorites: Vec::new(),
             fx_recents: Vec::new(),

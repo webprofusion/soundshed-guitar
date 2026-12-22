@@ -17,7 +17,9 @@
 // the message-thread stall the design exists to avoid. Teardown therefore has
 // to wait for them explicitly: Shutdown() supersedes every outstanding scan and
 // blocks until the last one has left, so no worker can outlive the callback it
-// publishes through. It is idempotent, and the destructor calls it.
+// publishes through. It is idempotent, and the destructor calls it. On Windows it
+// breaks off whatever file or folder call a worker is waiting in, so a server that
+// does not answer cannot hold up the host.
 //
 // The scan reports in two phases, so the listing appears before the expensive
 // part starts: "resourceFolderListing" carries the entries with
@@ -40,6 +42,8 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
+
+#include "util/InterruptibleIo.h"
 
 namespace guitarfx
 {
@@ -97,5 +101,7 @@ class ResourceFolderScanner
     std::atomic<int> mActiveScans{0};
     std::mutex mScanDoneMutex;
     std::condition_variable mScanDoneCv;
+    /// What the workers do to files and folders, as against the index: Shutdown() may break it off.
+    util::InterruptibleIo mFolderIo;
 };
 } // namespace guitarfx

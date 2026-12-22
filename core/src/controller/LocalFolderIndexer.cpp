@@ -181,7 +181,13 @@ void LocalFolderIndexer::StartWorkerLocked()
 {
     if (!mWorker.joinable())
     {
-        mWorker = std::thread([this] { WorkerLoop(); });
+        mWorker = std::thread([this] {
+            WorkerLoop();
+            const std::lock_guard<std::mutex> lock(mMutex);
+            mWorkerAlive = false;
+            mCv.notify_all();
+        });
+        mWorkerAlive = true;
     }
 }
 
@@ -240,13 +246,14 @@ void LocalFolderIndexer::SetActiveRefreshTimingForTesting(std::chrono::milliseco
 void LocalFolderIndexer::Shutdown()
 {
     {
-        std::lock_guard<std::mutex> lock(mMutex);
+        std::unique_lock<std::mutex> lock(mMutex);
         mStop = true;
         ++mGeneration;
         mPendingRoots.clear();
         mHasPendingRequest = false;
+        mCv.notify_all();
+        mFolderIo.InterruptUntil(lock, mCv, [this] { return !mWorkerAlive; });
     }
-    mCv.notify_all();
 
     if (mWorker.joinable())
     {

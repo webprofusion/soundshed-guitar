@@ -115,9 +115,21 @@ void LocalFolderIndexer::IndexSingleRoot(const IndexedFolderRoot& root, ScanPass
         return mStop || mGeneration != generation;
     };
 
+    util::InterruptibleIo::Worker io(mFolderIo);
     std::error_code ec;
+    bool reachable = false;
+    io.Run([&] {
+        reachable =
+            std::filesystem::exists(root.path, ec) && !ec && std::filesystem::is_directory(root.path, ec) && !ec;
+    });
 
-    if (!std::filesystem::exists(root.path, ec) || ec || !std::filesystem::is_directory(root.path, ec) || ec)
+    // Asked first: a look-up that was broken off says nothing about the folder.
+    if (cancelled())
+    {
+        return;
+    }
+
+    if (!reachable)
     {
         // Unmounted removable drive / offline NAS: preserve entries, mark offline.
         if (mIndex.MarkRootOffline(root.id) > 0)
@@ -136,10 +148,11 @@ void LocalFolderIndexer::IndexSingleRoot(const IndexedFolderRoot& root, ScanPass
     const std::int64_t nowSec = NowEpochSeconds();
 
     const auto opts = std::filesystem::directory_options::skip_permission_denied;
-    std::filesystem::recursive_directory_iterator it(root.path, opts, ec);
-    std::filesystem::recursive_directory_iterator end;
+    std::filesystem::recursive_directory_iterator it;
+    const std::filesystem::recursive_directory_iterator end;
+    io.Run([&] { it = std::filesystem::recursive_directory_iterator(root.path, opts, ec); });
 
-    for (; !ec && it != end; it.increment(ec))
+    for (; !ec && it != end; io.Run([&] { it.increment(ec); }))
     {
         if (cancelled())
         {
@@ -206,6 +219,9 @@ void LocalFolderIndexer::IndexSingleRoot(const IndexedFolderRoot& root, ScanPass
             ++pass.skipped;
             continue;
         }
+
+        // From here to the upsert the file is read and the index is not touched.
+        auto reading = io.Enter();
 
         // New or modified. A timed pass may have come across it half-written, so it reads the
         // file only once it has looked the same twice and nothing still has it open for writing.
@@ -319,6 +335,14 @@ void LocalFolderIndexer::IndexSingleRoot(const IndexedFolderRoot& root, ScanPass
                     fileMeta["durationSec"] = std::string(buf);
                 }
             }
+        }
+
+        reading.Leave();
+
+        // The file may have been read only in part.
+        if (cancelled())
+        {
+            return;
         }
 
         storage::IndexedFileUpsert upsert;

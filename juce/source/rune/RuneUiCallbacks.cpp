@@ -233,14 +233,16 @@ void RuneUiEditor::Impl::cbHttpRequest(void* ud, const char* requestId, const ch
         const bool binary = asBinary != 0;
         auto aliveFlag = self->alive;
         auto* implPtr = self;
+        // The pool itself, not the member: destroying it clears the member while a job still runs.
+        auto* workers = self->httpWorkers.get();
 
-        self->httpWorkers->Run([implPtr, aliveFlag, req = std::move(req), rid, binary] {
+        workers->Run([implPtr, workers, aliveFlag, req = std::move(req), rid, binary] {
             if (!aliveFlag->load(std::memory_order_acquire))
             {
                 return;
             }
 
-            const auto res = implPtr->httpWorkers->Perform(req);
+            const auto res = workers->Perform(req);
 
             if (!aliveFlag->load(std::memory_order_acquire))
             {
@@ -269,7 +271,9 @@ void RuneUiEditor::Impl::cbHttpRequest(void* ud, const char* requestId, const ch
                 msg["bodyText"] = res.body;
             }
 
-            std::string dumped = msg.dump();
+            // Replacing bad bytes: a page from a proxy can be in any encoding, and dump() throws on
+            // text that is not UTF-8.
+            std::string dumped = msg.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
             juce::MessageManager::callAsync([implPtr, aliveFlag, dumped = std::move(dumped)] {
                 if (aliveFlag->load(std::memory_order_acquire) && implPtr->runeInst != nullptr)
                 {

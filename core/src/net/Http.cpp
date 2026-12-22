@@ -75,7 +75,16 @@ struct HttpWorkers::Impl
                 job = std::move(jobs.front());
                 jobs.pop_front();
             }
-            job();
+
+            // A job reads whatever a server sent. An exception it lets out would end the process,
+            // and in a plugin that is the DAW.
+            try
+            {
+                job();
+            }
+            catch (...)
+            {
+            }
         }
     }
 };

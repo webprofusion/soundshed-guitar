@@ -26,6 +26,12 @@ impl AppState {
             should_repaint = true;
         }
 
+        let ext = &mut self.client.ext;
+
+        if ext.folder_checks.apply(&mut ext.folder_roots) {
+            should_repaint = true;
+        }
+
         if let Some(url) = self.client.ext.pending_open_url.take() {
             self.proto.open_url(&url);
         }

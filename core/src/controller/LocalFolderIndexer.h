@@ -22,6 +22,7 @@
  */
 
 #include "storage/LocalResourceIndex.h"
+#include "util/InterruptibleIo.h"
 
 #include <atomic>
 #include <chrono>
@@ -88,7 +89,8 @@ class LocalFolderIndexer
     /// prunes locations outside `roots`, and invokes `onScanComplete` if set.
     storage::LocalIndexPruneResult IndexRootsSynchronously(const std::vector<IndexedFolderRoot>& roots);
 
-    /// Stops the worker thread cleanly (called from PluginController teardown).
+    /// Stops the worker thread cleanly (called from PluginController teardown). A folder on a
+    /// server that does not answer is given up on at once rather than waited for (Windows only).
     void Shutdown();
 
     [[nodiscard]] bool IsRunning() const
@@ -159,6 +161,7 @@ class LocalFolderIndexer
     bool mHasPendingRequest = false;
     std::uint64_t mGeneration = 0;
     bool mStop = false;
+    bool mWorkerAlive = false;
     std::atomic<bool> mRunning{false};
 
     // Active indexing (guarded by mMutex).
@@ -171,6 +174,8 @@ class LocalFolderIndexer
     /// What the last timed pass left for a second look. The worker's own.
     std::unordered_map<std::string, Unsettled> mUnsettled;
 
+    /// What the worker does to the folders, as against the index: Shutdown() may break it off.
+    util::InterruptibleIo mFolderIo;
     std::thread mWorker;
 };
 } // namespace guitarfx

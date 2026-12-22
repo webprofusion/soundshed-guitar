@@ -193,8 +193,11 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
         {
             return;
         }
-        mHttpWorkers->Run([this, requestId = std::move(requestId), method = std::move(method), url = std::move(url),
-                           headersJson = std::move(headersJson), body = std::move(body), asBinary]() {
+        // The pool itself, not the member: destroying it clears the member while a job still runs.
+        auto* workers = mHttpWorkers.get();
+        workers->Run([this, workers, requestId = std::move(requestId), method = std::move(method),
+                      url = std::move(url), headersJson = std::move(headersJson), body = std::move(body),
+                      asBinary]() {
             guitarfx::net::HttpRequest req;
             req.method = method.empty() ? "GET" : method;
             req.url = url;
@@ -221,7 +224,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
                 }
             }
 
-            const auto res = mHttpWorkers->Perform(req);
+            const auto res = workers->Perform(req);
             if (mQueue->stopping.load(std::memory_order_acquire))
             {
                 return;
@@ -247,7 +250,9 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             {
                 msg["bodyText"] = res.body;
             }
-            SendMessageToUI(msg.dump());
+            // Replacing bad bytes: a page from a proxy can be in any encoding, and dump() throws on
+            // text that is not UTF-8.
+            SendMessageToUI(msg.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
         });
     }
 

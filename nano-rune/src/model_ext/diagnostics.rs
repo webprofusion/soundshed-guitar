@@ -119,8 +119,8 @@ pub struct FolderRoot {
     pub id: String,
     pub label: String,
     pub path: String,
-    /// Cached existence check populated when folder roots are loaded/added so `view()` never
-    /// performs synchronous disk I/O per frame.
+    /// The last answer from `FolderChecks`, or true until there is one: neither `view()` nor a
+    /// message may wait for a disk.
     pub exists: bool,
 }
 
