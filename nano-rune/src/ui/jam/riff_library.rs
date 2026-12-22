@@ -534,7 +534,7 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 } else {
                     ButtonLook::Edged
                 },
-                Some("ui-tag"),
+                Some("ui-caret"),
                 Some(&tags_lbl),
                 None,
                 28.0,

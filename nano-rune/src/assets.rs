@@ -650,33 +650,41 @@ mod tests {
         assert!(ui_icons_dir.is_dir(), "expected {:?}", ui_icons_dir);
         let src_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/ui");
         let mut missing = Vec::new();
+        let mut dirs = vec![src_dir];
 
-        for entry in std::fs::read_dir(&src_dir).expect("read src/ui").flatten() {
-            let p = entry.path();
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).expect("read src/ui").flatten() {
+                let p = entry.path();
 
-            if p.extension().and_then(|e| e.to_str()) != Some("rs") {
-                continue;
-            }
+                if p.is_dir() {
+                    dirs.push(p);
+                    continue;
+                }
 
-            let content = std::fs::read_to_string(&p).unwrap_or_default();
-            let mut rest = content.as_str();
+                if p.extension().and_then(|e| e.to_str()) != Some("rs") {
+                    continue;
+                }
 
-            while let Some(idx) = rest.find("\"ui-") {
-                let after = &rest[idx + 1..];
+                let content = std::fs::read_to_string(&p).unwrap_or_default();
+                let mut rest = content.as_str();
 
-                if let Some(end) = after.find('"') {
-                    let name = &after[..end];
+                while let Some(idx) = rest.find("\"ui-") {
+                    let after = &rest[idx + 1..];
 
-                    if !name.ends_with('-')
-                        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-                        && !ui_icons_dir.join(format!("{name}.svg")).exists()
-                    {
-                        missing.push(format!("{} (in {:?})", name, p.file_name().unwrap()));
+                    if let Some(end) = after.find('"') {
+                        let name = &after[..end];
+
+                        if !name.ends_with('-')
+                            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                            && !ui_icons_dir.join(format!("{name}.svg")).exists()
+                        {
+                            missing.push(format!("{} (in {:?})", name, p.file_name().unwrap()));
+                        }
+
+                        rest = &after[end + 1..];
+                    } else {
+                        break;
                     }
-
-                    rest = &after[end + 1..];
-                } else {
-                    break;
                 }
             }
         }

@@ -557,11 +557,13 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         status_row = status_row.child(spacer());
     }
 
-    status_row = status_row.child(
-        text(tr("metronome.clickABeatToCycle"))
+    status_row = status_row.child({
+        let hint = text(tr("metronome.clickABeatToCycle"))
             .font(theme.ui_font(11.0, 400.0))
-            .color(theme.modal_text_secondary()),
-    );
+            .color(theme.modal_text_secondary());
+
+        if narrow_metro { hint.w_full().wrap() } else { hint }
+    });
 
     let metro_body = col()
         .w_full()
