@@ -441,7 +441,22 @@ pub(super) fn parse_composite_library(arr: &[Value]) -> Vec<CompositeDefinition>
                 .get("innerGraph")
                 .and_then(|g| g.get("nodes"))
                 .and_then(|n| n.as_array());
-            let node_count = inner_nodes.map(|a| a.len()).unwrap_or(0);
+            let node_count = inner_nodes
+                .map(|a| {
+                    a.iter()
+                        .filter(|n| {
+                            let nid = n.get("id").and_then(|x| x.as_str()).unwrap_or("");
+                            let ntype = n.get("type").and_then(|x| x.as_str()).unwrap_or("");
+                            nid != crate::model::INPUT_NODE_ID
+                                && nid != crate::model::OUTPUT_NODE_ID
+                                && ntype != "input"
+                                && ntype != "output"
+                                && !crate::model::is_splitter_type(ntype)
+                                && !crate::model::is_mixer_type(ntype)
+                        })
+                        .count()
+                })
+                .unwrap_or(0);
             let child_composite_ids = inner_nodes
                 .map(|nodes| {
                     nodes

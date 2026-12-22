@@ -363,10 +363,23 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             },
         ));
 
-    // WebView `.control-bar-body-inner` & `.control-bar-group` clamps.
-    let outer_pad = (s.viewport[0] * 0.03).round().clamp(18.0, 44.0);
-    let col_gap = (s.viewport[0] * 0.03).round().clamp(24.0, 56.0);
-    let cell_gap = (s.viewport[0] * 0.016).round().clamp(12.0, 24.0);
+    // WebView `.control-bar-body-inner` & `.control-bar-group` clamps; tighten further if forced Full on a narrow window (A7-44).
+    let squeezed = s.viewport[0] < 960.0;
+    let outer_pad = if squeezed {
+        8.0
+    } else {
+        (s.viewport[0] * 0.03).round().clamp(18.0, 44.0)
+    };
+    let col_gap = if squeezed {
+        10.0
+    } else {
+        (s.viewport[0] * 0.03).round().clamp(24.0, 56.0)
+    };
+    let cell_gap = if squeezed {
+        6.0
+    } else {
+        (s.viewport[0] * 0.016).round().clamp(12.0, 24.0)
+    };
     let measured = |side: usize| {
         move |s: &mut AppState, r: [f32; 4], tx: &mut rune::Tx| {
             if (s.control_bar_sides[side] - r[2]).abs() > 0.5 {
@@ -390,24 +403,28 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let has_centre_banner =
         !s.client.ext.previewing_community_title.is_empty() || s.client.ext.preset_archive_session.active;
     let bar_h = if has_centre_banner { 164.0 } else { 134.0 };
+    let mut main_row = row()
+        .w_full()
+        .grow(1.0)
+        .px(outer_pad)
+        .pt(10.0)
+        .pb(10.0)
+        .items_start()
+        .justify_between()
+        .gap(col_gap)
+        .child(left_group)
+        .child(centre)
+        .child(right_group);
+
+    if squeezed {
+        main_row = main_row.scroll_x();
+    }
+
     let bar_body = col()
         .w_full()
         .h(bar_h)
         .child(row().w_full().h(13.0).child(fold_btn))
-        .child(
-            row()
-                .w_full()
-                .grow(1.0)
-                .px(outer_pad)
-                .pt(10.0)
-                .pb(10.0)
-                .items_start()
-                .justify_between()
-                .gap(col_gap)
-                .child(left_group)
-                .child(centre)
-                .child(right_group),
-        );
+        .child(main_row);
 
     dressed(
         theme,

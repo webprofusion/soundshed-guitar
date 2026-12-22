@@ -1152,7 +1152,7 @@ fn rotary_knob_core(
                         .font(theme.control_text_style(&theme.skin.value))
                         .color(argb(theme.skin.value.colour))
                         .truncate()
-                        .max_w(78.0),
+                        .max_w(116.0),
                 )
         }
     } else {
@@ -1160,7 +1160,7 @@ fn rotary_knob_core(
             .font(theme.control_text_style(&theme.skin.value))
             .color(argb(theme.skin.value.colour))
             .truncate()
-            .max_w(78.0)
+            .max_w(116.0)
     };
 
     let lbl_str = if theme.skin.label.upper {
@@ -1169,7 +1169,7 @@ fn rotary_knob_core(
         label_text.to_string()
     };
 
-    let mut column = col().items_center().gap(4.0).min_w(60.0);
+    let mut column = col().items_center().gap(4.0).min_w(68.0);
 
     if !label_text.is_empty() {
         column = column.child(
@@ -1177,7 +1177,7 @@ fn rotary_knob_core(
                 .font(theme.control_text_style(&theme.skin.label))
                 .color(argb(theme.skin.label.colour))
                 .truncate()
-                .max_w(78.0),
+                .max_w(116.0),
         );
     }
 

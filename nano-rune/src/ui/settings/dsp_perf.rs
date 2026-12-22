@@ -423,11 +423,63 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                                 },
                             ))
                             .child(
-                                text(format!("{ceil_db:.1} dBFS"))
-                                    .font(theme.ui_font(11.0, 600.0))
-                                    .color(theme.text())
-                                    .w(62.0),
+                                row()
+                                    .w(68.0)
+                                    .h(24.0)
+                                    .px(6.0)
+                                    .center_y()
+                                    .radius(5.0)
+                                    .fill(theme.input())
+                                    .border(1.0, theme.border())
+                                    .child(
+                                        text_input(&s.dsp_ceiling_edit, theme.ui_font(11.0, 600.0))
+                                            .single_line()
+                                            .label(tr("settings.outputProtectionCeiling"))
+                                            .placeholder(format!("{ceil_db:.1}"), theme.text())
+                                            .color(theme.text())
+                                            .grow(1.0)
+                                            .min_w(0.0)
+                                            .on_edit(|s: &mut AppState| &mut s.dsp_ceiling_edit)
+                                            .on_submit(|s: &mut AppState, _tx| {
+                                                if let Ok(raw) = s.dsp_ceiling_edit.text.trim().parse::<f64>()
+                                                    && raw.is_finite()
+                                                {
+                                                    let v = (raw.clamp(
+                                                        app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MIN,
+                                                        app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MAX,
+                                                    ) * 10.0)
+                                                        .round()
+                                                        / 10.0;
+                                                    s.proto.set_app_setting(
+                                                        &mut s.client,
+                                                        app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS,
+                                                        json!(v),
+                                                    );
+                                                    s.dsp_ceiling_edit = crate::text_field::TextEdit::new("");
+                                                }
+                                            })
+                                            .on_focus_lost(|s: &mut AppState, _tx| {
+                                                if let Ok(raw) = s.dsp_ceiling_edit.text.trim().parse::<f64>()
+                                                    && raw.is_finite()
+                                                {
+                                                    let v = (raw.clamp(
+                                                        app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MIN,
+                                                        app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MAX,
+                                                    ) * 10.0)
+                                                        .round()
+                                                        / 10.0;
+                                                    s.proto.set_app_setting(
+                                                        &mut s.client,
+                                                        app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS,
+                                                        json!(v),
+                                                    );
+                                                }
+
+                                                s.dsp_ceiling_edit = crate::text_field::TextEdit::new("");
+                                            }),
+                                    ),
                             )
+                            .child(text("dBFS").font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()))
                             .child(skinned_button(
                                 "set/ceil-up1",
                                 theme,
@@ -513,11 +565,23 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                             .center_y()
                             .gap(6.0)
                             .child(
-                                text(tr("settings.interfaceCalibrationLevel"))
-                                    .font(theme.ui_font(12.0, 600.0))
-                                    .color(theme.text()),
+                                col()
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .gap(2.0)
+                                    .child(
+                                        text(tr("settings.interfaceCalibrationLevel"))
+                                            .font(theme.ui_font(12.0, 600.0))
+                                            .color(theme.text()),
+                                    )
+                                    .child(
+                                        text(tr("settings.referenceLevelOfYourAudio"))
+                                            .font(theme.ui_font(10.0, 400.0))
+                                            .color(theme.text_muted())
+                                            .w_full()
+                                            .wrap(),
+                                    ),
                             )
-                            .child(spacer())
                             .child(skinned_button(
                                 "set/cal-dn",
                                 theme,
@@ -542,10 +606,63 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                                 },
                             ))
                             .child(
-                                text(format!("{iface_dbu:.1} dBu"))
-                                    .font(theme.ui_font(11.0, 600.0))
-                                    .color(theme.text()),
+                                row()
+                                    .w(64.0)
+                                    .h(24.0)
+                                    .px(6.0)
+                                    .center_y()
+                                    .radius(5.0)
+                                    .fill(theme.input())
+                                    .border(1.0, theme.border())
+                                    .child(
+                                        text_input(&s.dsp_cal_edit, theme.ui_font(11.0, 600.0))
+                                            .single_line()
+                                            .label(tr("settings.interfaceCalibrationLevel"))
+                                            .placeholder(format!("{iface_dbu:.1}"), theme.text())
+                                            .color(theme.text())
+                                            .grow(1.0)
+                                            .min_w(0.0)
+                                            .on_edit(|s: &mut AppState| &mut s.dsp_cal_edit)
+                                            .on_submit(|s: &mut AppState, _tx| {
+                                                if let Ok(raw) = s.dsp_cal_edit.text.trim().parse::<f64>()
+                                                    && raw.is_finite()
+                                                {
+                                                    let v = (raw.clamp(
+                                                        app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_MIN,
+                                                        app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_MAX,
+                                                    ) * 2.0)
+                                                        .round()
+                                                        / 2.0;
+                                                    s.proto.set_app_setting(
+                                                        &mut s.client,
+                                                        app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU,
+                                                        json!(v),
+                                                    );
+                                                    s.dsp_cal_edit = crate::text_field::TextEdit::new("");
+                                                }
+                                            })
+                                            .on_focus_lost(|s: &mut AppState, _tx| {
+                                                if let Ok(raw) = s.dsp_cal_edit.text.trim().parse::<f64>()
+                                                    && raw.is_finite()
+                                                {
+                                                    let v = (raw.clamp(
+                                                        app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_MIN,
+                                                        app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_MAX,
+                                                    ) * 2.0)
+                                                        .round()
+                                                        / 2.0;
+                                                    s.proto.set_app_setting(
+                                                        &mut s.client,
+                                                        app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU,
+                                                        json!(v),
+                                                    );
+                                                }
+
+                                                s.dsp_cal_edit = crate::text_field::TextEdit::new("");
+                                            }),
+                                    ),
                             )
+                            .child(text("dBu").font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()))
                             .child(skinned_button(
                                 "set/cal-up",
                                 theme,

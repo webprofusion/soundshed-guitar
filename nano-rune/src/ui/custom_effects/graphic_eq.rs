@@ -176,9 +176,10 @@ pub(super) fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &Effec
         sh = sh.stroke(curve_pts, 1.8, set_alpha(theme.plot_curve(), 0.65));
     }
 
+    let band_freqs: Vec<f64> = active_bands.iter().map(|(_, _, f, _)| *f).collect();
     let mut sliders = row().w_full().gap(6.0);
 
-    for (num, p, freq, val) in active_bands {
+    for (bi, (num, p, freq, val)) in active_bands.into_iter().enumerate() {
         let norm = norm_from_value(&p, val) as f32;
         let track_h = 132.0_f32;
         let fill_y = (1.0 - norm) * track_h;
@@ -377,7 +378,17 @@ pub(super) fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &Effec
                 let nid_b = node.id.clone();
                 let pk_s = fp.key.clone();
                 let pk_b = fp.key.clone();
-                let (lo, hi) = (fp.min_value, fp.max_value);
+                let prev_lo = if bi > 0 {
+                    (band_freqs[bi - 1] + 1.0).max(fp.min_value)
+                } else {
+                    fp.min_value
+                };
+                let next_hi = if bi + 1 < band_freqs.len() {
+                    (band_freqs[bi + 1] - 1.0).min(fp.max_value)
+                } else {
+                    fp.max_value
+                };
+                let (lo, hi) = (prev_lo, next_hi.max(prev_lo));
                 let parse_hz = |txt: &str| -> Option<f64> {
                     let t = txt.trim().to_lowercase();
                     let t = t.trim_end_matches("hz").trim();

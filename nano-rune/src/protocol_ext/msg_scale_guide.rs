@@ -354,7 +354,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                     }
 
                     if let Some(chosen) = arp.get("strings").and_then(|v| v.as_i64()) {
-                        sg.arpeggio_strings = chosen as i32;
+                        sg.arpeggio_view_strings = chosen as i32;
                     }
                 }
 

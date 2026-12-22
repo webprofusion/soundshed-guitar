@@ -83,12 +83,7 @@ fn count_graph_effects(graph: &SignalGraph) -> usize {
     graph
         .nodes
         .iter()
-        .filter(|n| {
-            n.node_type != "input"
-                && n.node_type != "output"
-                && !is_splitter_type(&n.node_type)
-                && !is_mixer_type(&n.node_type)
-        })
+        .filter(|n| !is_splitter_type(&n.node_type) && !is_mixer_type(&n.node_type))
         .count()
 }
 

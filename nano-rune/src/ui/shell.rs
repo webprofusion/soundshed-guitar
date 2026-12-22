@@ -777,21 +777,13 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
             ));
     }
 
-    top_items = top_items
-        .child(rail_item(
-            "rail/setlist",
-            "ui-pads",
-            tr_upper("common.setlist"),
-            s.page == Page::Setlist,
-            Page::Setlist,
-        ))
-        .child(rail_item(
-            "rail/tones",
-            "ui-tones",
-            tr("app.tonesCaps"),
-            s.page == Page::Tones,
-            Page::Tones,
-        ));
+    top_items = top_items.child(rail_item(
+        "rail/tones",
+        "ui-tones",
+        tr("app.tonesCaps"),
+        s.page == Page::Tones,
+        Page::Tones,
+    ));
 
     if s.client.ext.is_jam_experience_enabled() {
         top_items = top_items.child(rail_item(
@@ -1023,12 +1015,6 @@ fn build_compact_stage_tabs(s: &AppState, theme: &Theme) -> El {
             tr("common.effect"),
             s.page == Page::Effect,
             Page::Effect,
-        ))
-        .child(tab(
-            "cstage/setlist",
-            tr("common.setlist"),
-            s.page == Page::Setlist,
-            Page::Setlist,
         ))
 }
 

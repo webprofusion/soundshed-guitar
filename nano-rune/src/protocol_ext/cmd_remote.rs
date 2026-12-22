@@ -93,7 +93,7 @@ impl ProtocolClient {
         } else {
             ("items", "{}".to_string())
         };
-        let mut url = format!("{TONE_SHARING_API}/{path}?page={page}&pageSize=24");
+        let mut url = format!("{TONE_SHARING_API}/{path}?page={page}&pageSize=36");
 
         if !query.trim().is_empty() {
             url.push_str(&format!("&q={}", url_encode(query.trim())));

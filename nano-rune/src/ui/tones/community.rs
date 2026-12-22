@@ -478,9 +478,12 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         };
 
         if !latest_packs.is_empty() {
+            let total_packs = latest_packs.len();
+            let offset = s.community_packs_offset.min(total_packs.saturating_sub(1));
+            let max_off = total_packs.saturating_sub(1);
             let mut fstrip = row().w_full().gap(10.0).scroll_x();
 
-            for pk in latest_packs {
+            for pk in latest_packs.into_iter().skip(offset) {
                 let pk_item = pk.clone();
                 let pk_bg = (!pk.thumbnail_url.is_empty())
                     .then(|| s.assets.remote_image(&pk.thumbnail_url, 320.0))
@@ -566,9 +569,57 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     .w_full()
                     .gap(6.0)
                     .child(
-                        text(tr_upper("common.latestPacks"))
-                            .font(theme.ui_font(9.5, 700.0).tracking(0.8))
-                            .color(theme.text_muted()),
+                        row()
+                            .w_full()
+                            .center_y()
+                            .gap(6.0)
+                            .child(
+                                text(tr_upper("common.latestPacks"))
+                                    .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                                    .color(theme.text_muted()),
+                            )
+                            .child(spacer())
+                            .children((total_packs > 1).then(|| {
+                                row()
+                                    .gap(4.0)
+                                    .center_y()
+                                    .child(
+                                        skinned_button(
+                                            "com/packs-prev",
+                                            theme,
+                                            &s.assets,
+                                            ButtonLook::Tool,
+                                            Some("ui-prev"),
+                                            None,
+                                            Some(22.0),
+                                            22.0,
+                                            11.0,
+                                            offset == 0,
+                                            |s| {
+                                                s.community_packs_offset = s.community_packs_offset.saturating_sub(1);
+                                            },
+                                        )
+                                        .help(tr("common.prev")),
+                                    )
+                                    .child(
+                                        skinned_button(
+                                            "com/packs-next",
+                                            theme,
+                                            &s.assets,
+                                            ButtonLook::Tool,
+                                            Some("ui-next"),
+                                            None,
+                                            Some(22.0),
+                                            22.0,
+                                            11.0,
+                                            offset >= max_off,
+                                            move |s| {
+                                                s.community_packs_offset = (s.community_packs_offset + 1).min(max_off);
+                                            },
+                                        )
+                                        .help(tr("common.next")),
+                                    )
+                            })),
                     )
                     .child(fstrip),
             );
@@ -576,6 +627,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
     }
 
     feed = community_feed::append_community_feed(s, theme, above, show_search_toolbar, is_searching, feed);
+    let load_more_bar = community_feed::build_community_load_more_footer(s, theme);
     let page = col()
         .grow(1.0)
         .min_w(0.0)
@@ -592,7 +644,8 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
                 .child(feed),
-        );
+        )
+        .children(load_more_bar);
     with_menu(theme, above, sidebar, page)
 }
 

@@ -345,11 +345,15 @@ pub(super) fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme
             format!("threshold{}", i + 1)
         };
         let val = node.param(&key, if is_dist { 12.0 } else { -24.0 });
+        // Keep guide lines strictly below the top band-name strip (`y = 6..24`) so labels are never struck through.
+        let top_guard = 28.0_f32;
+        let plot_span = (h - top_guard - 10.0).max(20.0);
         let ny = if is_dist {
-            let norm_drv = (val / 36.0).clamp(0.0, 1.0);
-            h * (1.0 - (norm_drv as f32) * 0.78 - 0.1)
+            let norm_drv = (val / 36.0).clamp(0.0, 1.0) as f32;
+            top_guard + (1.0 - norm_drv) * plot_span
         } else {
-            h * (((-val).clamp(0.0, 60.0) / 60.0) as f32 * 0.78 + 0.1)
+            let norm_thr = ((-val).clamp(0.0, 60.0) / 60.0) as f32;
+            top_guard + norm_thr * plot_span
         };
         sh = sh.line(
             [bx0 + 4.0, ny],

@@ -492,4 +492,65 @@ mod phase1_wire_tests {
         assert!(st.ext.community_session_expired);
         assert!(st.toast.as_deref().is_some_and(|t| t.contains("session expired")));
     }
+
+    #[test]
+    fn arpeggio_view_strings_survives_zero_setting_sync() {
+        let mut st = ClientState::default();
+        assert!(apply_extended_message(
+            "scaleGuideView",
+            &json!({
+                "view": {
+                    "mode": "arpeggio",
+                    "arpeggio": {
+                        "style": "sweep",
+                        "strings": 5,
+                        "stringChoices": [3, 4, 5, 6]
+                    }
+                }
+            }),
+            &mut st,
+        ));
+        assert_eq!(st.ext.scale_guide.arpeggio_view_strings, 5);
+        assert_eq!(st.ext.scale_guide.arpeggio_string_choices, vec![3, 4, 5, 6]);
+
+        // Echoed settings with arpeggioStrings = 0 (auto) must not clear the active highlight.
+        let mut settings = serde_json::Map::new();
+        settings.insert("scaleGuide.view".into(), json!({ "arpeggioStrings": 0 }));
+        sync_settings_to_ext(&settings, &mut st);
+        assert_eq!(st.ext.scale_guide.arpeggio_strings, 0);
+        assert_eq!(st.ext.scale_guide.arpeggio_view_strings, 5);
+    }
+
+    #[test]
+    fn community_load_more_appends_and_deduplicates() {
+        let mut st = ClientState::default();
+        st.ext.community_page = 1;
+        st.ext.community_request = "community:items:1".to_string();
+        assert!(apply_extended_message(
+            "runeHttpResponse",
+            &json!({
+                "requestId": "community:items:1",
+                "status": 200,
+                "error": "",
+                "bodyText": "{\"items\":[{\"id\":\"p1\",\"title\":\"Tone 1\"},{\"id\":\"p2\",\"title\":\"Tone 2\"}]}"
+            }),
+            &mut st,
+        ));
+        assert_eq!(st.ext.community_items.len(), 2);
+
+        st.ext.community_page = 2;
+        st.ext.community_request = "community:items:2".to_string();
+        assert!(apply_extended_message(
+            "runeHttpResponse",
+            &json!({
+                "requestId": "community:items:2",
+                "status": 200,
+                "error": "",
+                "bodyText": "{\"items\":[{\"id\":\"p2\",\"title\":\"Tone 2\"},{\"id\":\"p3\",\"title\":\"Tone 3\"}]}"
+            }),
+            &mut st,
+        ));
+        let ids: Vec<&str> = st.ext.community_items.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(ids, vec!["p1", "p2", "p3"]);
+    }
 }

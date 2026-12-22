@@ -261,18 +261,31 @@ pub(super) fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                         .color(theme.text())
                                         .truncate(),
                                 )
-                                .child(
+                                .child({
+                                    let res_meta = if comp.exposed_resources.is_empty() {
+                                        String::new()
+                                    } else {
+                                        tr_args("composites.resources", &[("count", &comp.exposed_resources.len())])
+                                    };
                                     text(tr_args(
-                                        "settings.nodesExposedParams",
+                                        "composites.effectsParams",
                                         &[
+                                            ("inUse", &""),
                                             ("category", &comp.category),
-                                            ("nodeCount", &comp.node_count),
+                                            ("effectCount", &comp.node_count),
                                             ("count", &comp.exposed_params.len()),
+                                            ("resMeta", &res_meta),
                                         ],
                                     ))
                                     .font(theme.ui_font(10.0, 400.0))
-                                    .color(theme.text_muted()),
-                                ),
+                                    .color(theme.text_muted())
+                                })
+                                .children((!comp.description.trim().is_empty()).then(|| {
+                                    text(comp.description.trim())
+                                        .font(theme.ui_font(10.0, 400.0))
+                                        .color(theme.text_secondary())
+                                        .truncate()
+                                })),
                         )
                         .child(if in_use {
                             el().px(6.0).py(2.0).radius(4.0).fill(theme.accent_tint()).child(

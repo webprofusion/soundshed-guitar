@@ -247,6 +247,7 @@ fn ab_switch(s: &AppState, theme: &Theme) -> El {
 
 pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
     let narrow = s.viewport[0] < 1180.0;
+    let squeezed = s.viewport[0] < 960.0;
     let divider = || el().w(1.0).h(24.0).fill(set_alpha(theme.text_secondary(), 0.24));
 
     let b_live = s.client.chain_history.active_slot_b;
@@ -307,7 +308,13 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         s,
         theme,
         &demo_clip_label(s),
-        Some(if narrow { 120.0 } else { 146.0 }),
+        Some(if squeezed {
+            84.0
+        } else if narrow {
+            120.0
+        } else {
+            146.0
+        }),
         FT_BTN,
         choices
             .iter()
@@ -530,14 +537,14 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
     };
     let tempo_group = row()
         .center_y()
-        .gap(6.0)
+        .gap(if squeezed { 3.0 } else { 6.0 })
         .child(record_anchor(
             bpm_btn
                 .opacity(if metro_editable { 1.0 } else { 0.45 })
                 .help(tr("app.setBpm")),
             "anchor/bpm",
         ))
-        .child(
+        .children((!squeezed).then(|| {
             ft_text_btn("ft/tap", s, theme, None, tr("common.tap"), false, |s| {
                 if !s.client.ext.metronome.editable {
                     return;
@@ -548,8 +555,8 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 }
             })
             .opacity(if metro_editable { 1.0 } else { 0.45 })
-            .help(tr("app.tapTempo")),
-        )
+            .help(tr("app.tapTempo"))
+        }))
         .child(
             ft_icon_btn(
                 "ft/metro-modal",
@@ -590,20 +597,38 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         );
 
     let view_group = record_anchor(
-        ft_text_btn(
-            "ft/theme",
-            s,
-            theme,
-            Some("ui-theme"),
-            tr("common.theme"),
-            s.theme_flyout_open,
-            |s| {
-                let open = !s.theme_flyout_open;
-                s.close_all_popovers();
-                s.theme_flyout_open = open;
-            },
-        )
-        .help(tr("app.themeAndZoom")),
+        if squeezed {
+            ft_icon_btn(
+                "ft/theme",
+                s,
+                theme,
+                "ui-theme",
+                s.theme_flyout_open,
+                false,
+                None,
+                |s| {
+                    let open = !s.theme_flyout_open;
+                    s.close_all_popovers();
+                    s.theme_flyout_open = open;
+                },
+            )
+            .help(tr("app.themeAndZoom"))
+        } else {
+            ft_text_btn(
+                "ft/theme",
+                s,
+                theme,
+                Some("ui-theme"),
+                tr("common.theme"),
+                s.theme_flyout_open,
+                |s| {
+                    let open = !s.theme_flyout_open;
+                    s.close_all_popovers();
+                    s.theme_flyout_open = open;
+                },
+            )
+            .help(tr("app.themeAndZoom"))
+        },
         "anchor/theme",
     );
 
@@ -624,8 +649,14 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
     let bar = row()
         .w_full()
         .h(FOOTER_H)
-        .px(12.0)
-        .gap(if narrow { 10.0 } else { 16.0 })
+        .px(if squeezed { 6.0 } else { 12.0 })
+        .gap(if squeezed {
+            6.0
+        } else if narrow {
+            10.0
+        } else {
+            16.0
+        })
         .center_y()
         .child(history_group)
         .child(divider())
@@ -646,6 +677,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
 /// first. What doesn't fit is in the OPTIONS sheet (`footerFit.ts`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum CompactItem {
+    Setlists,
     Record,
     Tempo,
     Metronome,
@@ -668,7 +700,7 @@ impl CompactFit {
     const CLIP: std::ops::RangeInclusive<f32> = 76.0..=124.0;
 
     fn new(strip: f32, riffs: bool, tempo_w: f32, options_w: f32) -> Self {
-        let all = if riffs { 5 } else { 4 };
+        let all = if riffs { 6 } else { 5 };
         let labelled = Self::with_options(strip, riffs, tempo_w, options_w, true);
 
         if labelled.shown.len() == all {
@@ -685,7 +717,7 @@ impl CompactFit {
         let mut room = strip - fixed - Self::CLIP.start();
         let mut shown = Vec::new();
 
-        for item in [Record, Tempo, Metronome, Repeat, Undo] {
+        for item in [Setlists, Record, Tempo, Metronome, Repeat, Undo] {
             if item == Record && !riffs {
                 continue;
             }
@@ -739,23 +771,23 @@ mod tests {
             );
         }
 
-        assert_eq!(CompactFit::new(600.0, true, 80.0, 80.0).shown.len(), 5);
+        assert_eq!(CompactFit::new(600.0, true, 80.0, 80.0).shown.len(), 6);
     }
 
     #[test]
-    fn undo_leaves_the_compact_footer_first_and_record_last() {
+    fn undo_leaves_the_compact_footer_first_and_setlists_last() {
         use CompactItem::*;
         let shown = |strip| CompactFit::new(strip, true, 80.0, 80.0).shown;
-        assert_eq!(shown(390.0), [Record, Tempo, Metronome, Repeat]);
-        assert_eq!(shown(320.0), [Record, Tempo, Metronome]);
-        assert_eq!(shown(290.0), [Record, Tempo]);
+        assert_eq!(shown(420.0), [Setlists, Record, Tempo, Metronome, Repeat]);
+        assert_eq!(shown(350.0), [Setlists, Record, Tempo, Metronome]);
+        assert_eq!(shown(320.0), [Setlists, Record, Tempo]);
     }
 
     #[test]
     fn options_is_an_icon_before_anything_leaves_the_bar() {
         let fit = |strip| CompactFit::new(strip, true, 80.0, 80.0);
-        assert!(fit(472.0).options_label);
-        assert!(!fit(471.0).options_label);
-        assert_eq!(fit(471.0).shown.len(), 5);
+        assert!(fit(502.0).options_label);
+        assert!(!fit(501.0).options_label);
+        assert_eq!(fit(501.0).shown.len(), 6);
     }
 }

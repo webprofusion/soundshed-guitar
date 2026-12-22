@@ -3,6 +3,7 @@ mod collections;
 mod collections_layouts;
 mod dsp_perf;
 mod dsp_perf_diagnostics;
+mod dsp_perf_signal;
 mod general;
 mod help;
 mod user_interface;

@@ -169,6 +169,48 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .gap(6.0)
+                .flex_wrap()
+                .child(skinned_button(
+                    "opt/setlists",
+                    theme,
+                    &s.assets,
+                    if s.page == Page::Setlist {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    Some("ui-pads"),
+                    Some(tr("app.setlists")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.options_sheet_open = false;
+                        s.page = if s.page == Page::Setlist {
+                            Page::Chain
+                        } else {
+                            Page::Setlist
+                        };
+                    },
+                ))
+                .child(skinned_button(
+                    "opt/tap",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("app.tapTempo")),
+                    None,
+                    28.0,
+                    11.0,
+                    !s.client.ext.metronome.editable,
+                    |s| {
+                        if let Some(bpm) = s.client.ext.metronome.record_tap() {
+                            s.proto.set_metronome_bpm(&mut s.client, bpm);
+                        }
+                    },
+                ))
                 .child(skinned_button(
                     "opt/metro",
                     theme,

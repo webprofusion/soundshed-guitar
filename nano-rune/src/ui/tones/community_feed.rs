@@ -8,7 +8,7 @@ pub(super) fn append_community_feed(
     is_searching: bool,
     mut feed: El,
 ) -> El {
-    if s.client.ext.community_loading {
+    if s.client.ext.community_loading && s.client.ext.community_items.is_empty() {
         feed = feed.child(
             el().w_full().py(40.0).center().child(
                 text(tr("tones.loadingCommunityTones"))
@@ -213,71 +213,55 @@ pub(super) fn append_community_feed(
             feed = feed.child(section_header(heading, true));
             feed = emit_grid(feed, &all_items);
         }
-
-        // Community Load More / Pagination Footer
-        if s.client.ext.community_page > 1 || s.client.ext.community_has_more {
-            let p = s.client.ext.community_page.max(1);
-            let has_more = s.client.ext.community_has_more;
-            let loaded_cnt = s.client.ext.community_items.len();
-            feed = feed.child(
-                row()
-                    .w_full()
-                    .pt(8.0)
-                    .justify_center()
-                    .center_y()
-                    .gap(10.0)
-                    .children((p > 1).then(|| {
-                        skinned_button(
-                            "com/prev-p",
-                            theme,
-                            &s.assets,
-                            ButtonLook::Edged,
-                            Some("ui-prev"),
-                            Some(tr("common.prev")),
-                            None,
-                            26.0,
-                            10.5,
-                            false,
-                            |s| {
-                                s.client.ext.community_page = (s.client.ext.community_page - 1).max(1);
-                                let sec = s.tones_community_section.wire_key();
-                                let q = s.tones_community_search.text.clone();
-                                s.proto.fetch_community(&mut s.client, sec, &q);
-                            },
-                        )
-                    }))
-                    .child(
-                        text(format!(
-                            "{} · {}",
-                            tr_args("common.page", &[("page", &p)]),
-                            tr_args("mixer.presets", &[("count", &loaded_cnt)])
-                        ))
-                        .font(theme.ui_font(11.0, 500.0))
-                        .color(theme.text_muted()),
-                    )
-                    .children(has_more.then(|| {
-                        skinned_button(
-                            "com/next-p",
-                            theme,
-                            &s.assets,
-                            ButtonLook::Edged,
-                            None,
-                            Some(tr("common.loadMore")),
-                            None,
-                            28.0,
-                            11.0,
-                            false,
-                            |s| {
-                                s.client.ext.community_page += 1;
-                                let sec = s.tones_community_section.wire_key();
-                                let q = s.tones_community_search.text.clone();
-                                s.proto.fetch_community(&mut s.client, sec, &q);
-                            },
-                        )
-                    })),
-            );
-        }
     }
 
     feed
+}
+
+/// Pinned Community Load More footer (always visible under the scroll area, matching WebView `A4-05`).
+pub(super) fn build_community_load_more_footer(s: &AppState, theme: &Theme) -> Option<El> {
+    if s.client.ext.community_items.is_empty() || s.tones_community_section == CommunitySection::Installed {
+        return None;
+    }
+
+    let loaded_cnt = s.client.ext.community_items.len();
+    let has_more = s.client.ext.community_has_more;
+    let loading = s.client.ext.community_loading;
+    Some(
+        row()
+            .w_full()
+            .pt(6.0)
+            .justify_center()
+            .center_y()
+            .gap(10.0)
+            .children(has_more.then(|| {
+                skinned_button(
+                    "com/next-p",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(if loading {
+                        tr("common.loading")
+                    } else {
+                        tr("common.loadMore")
+                    }),
+                    None,
+                    28.0,
+                    11.0,
+                    loading,
+                    |s| {
+                        s.client.ext.community_page += 1;
+                        let sec = s.tones_community_section.wire_key();
+                        let q = s.tones_community_search.text.clone();
+                        s.proto.fetch_community(&mut s.client, sec, &q);
+                    },
+                )
+            }))
+            .child(
+                text(format!("{} {}", loaded_cnt, tr("common.loaded").to_ascii_lowercase()))
+                    .font(theme.ui_font(11.0, 500.0))
+                    .color(theme.text_muted()),
+            ),
+    )
 }

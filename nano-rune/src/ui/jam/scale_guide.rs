@@ -90,7 +90,10 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     // The page's width, as the fretboard measured it: rows that would not fit split in two
     // (a wrapping row does not wrap inside the page's scroll view).
     let avail = s.dynamic_widths.get("sg_neck").copied().unwrap_or(1000.0);
-    let mut bar = row().w_full().center_y().gap(10.0).flex_wrap();
+    let tight_sg = avail < 760.0 || s.viewport[1] < 460.0;
+    let ctrl_h = if tight_sg { 26.0 } else { 32.0 };
+    let bar_gap = if tight_sg { 6.0 } else { 10.0 };
+    let mut bar = row().w_full().center_y().gap(bar_gap).flex_wrap();
     bar = bar
         .child(label(if single_chord {
             tr("common.root")
@@ -255,15 +258,21 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
 
         if sg.arpeggio_style != "box" && !sg.arpeggio_string_choices.is_empty() {
             let choices = sg.arpeggio_string_choices.clone();
+            let active_strings = if sg.arpeggio_view_strings > 0 {
+                sg.arpeggio_view_strings
+            } else {
+                sg.arpeggio_strings
+            };
             arp_bar = arp_bar.child(label(tr("common.strings"))).child(segmented(
                 "sg/as",
                 theme,
                 &choices.iter().map(|c| c.to_string()).collect::<Vec<_>>(),
-                choices.iter().position(|c| *c == sg.arpeggio_strings),
-                32.0,
+                choices.iter().position(|c| *c == active_strings),
+                ctrl_h,
                 move |s, i| {
                     if let Some(&ch) = choices.get(i) {
                         s.client.ext.scale_guide.arpeggio_strings = ch;
+                        s.client.ext.scale_guide.arpeggio_view_strings = ch;
                         sg_commit(s);
                     }
                 },
@@ -473,7 +482,7 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     };
     let tabs = row()
         .center_y()
-        .gap(22.0)
+        .gap(if tight_sg { 12.0 } else { 22.0 })
         .child(mode_tab("scale", tr_upper("common.scales")))
         .child(mode_tab("chord", tr_upper("common.chords")))
         .child(mode_tab("arpeggio", tr_upper("common.arpeggios")))
@@ -503,7 +512,7 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         row()
             .center_y()
             .justify_end()
-            .gap(10.0)
+            .gap(bar_gap)
             .child(skinned_button(
                 "sg/play",
                 theme,
@@ -516,7 +525,7 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 Some(if sg.play_busy() { "ui-stop" } else { "ui-play" }),
                 Some(play_btn_lbl.as_str()),
                 None,
-                32.0,
+                ctrl_h,
                 10.0,
                 false,
                 |s| {
@@ -529,41 +538,59 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                     }
                 },
             ))
-            .child(h_slider("sg/vol", theme, 72.0, sg.play_volume as f32, 0.75, |s, n| {
-                let vol = (n as f64).clamp(0.0, 1.0);
-                s.client.ext.scale_guide.play_volume = vol;
-                s.proto.scale_guide_set_volume(vol);
-                s.proto.save_scale_guide_settings(&mut s.client);
+            .children((!tight_sg || avail >= 560.0).then(|| {
+                h_slider(
+                    "sg/vol",
+                    theme,
+                    if tight_sg { 56.0 } else { 72.0 },
+                    sg.play_volume as f32,
+                    0.75,
+                    |s, n| {
+                        let vol = (n as f64).clamp(0.0, 1.0);
+                        s.client.ext.scale_guide.play_volume = vol;
+                        s.proto.scale_guide_set_volume(vol);
+                        s.proto.save_scale_guide_settings(&mut s.client);
+                    },
+                )
             }))
-            .child(skinned_button(
-                "sg/listen",
-                theme,
-                &s.assets,
-                if sg.listen_enabled {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Edged
-                },
-                Some("ui-tuner"),
-                Some(tr("jam.listen")),
-                None,
-                32.0,
-                11.0,
-                false,
-                |s| {
-                    // AppState::sync_scale_guide_listen sends it, only while the guide is on screen.
-                    s.client.ext.scale_guide.listen_enabled = !s.client.ext.scale_guide.listen_enabled;
-                },
-            ))
+            .child(
+                skinned_button(
+                    "sg/listen",
+                    theme,
+                    &s.assets,
+                    if sg.listen_enabled {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    Some("ui-tuner"),
+                    (!tight_sg).then_some(tr("jam.listen")),
+                    tight_sg.then_some(ctrl_h),
+                    ctrl_h,
+                    11.0,
+                    false,
+                    |s| {
+                        // AppState::sync_scale_guide_listen sends it, only while the guide is on screen.
+                        s.client.ext.scale_guide.listen_enabled = !s.client.ext.scale_guide.listen_enabled;
+                    },
+                )
+                .help(tr("jam.listen")),
+            )
             .child(setup_btn)
     };
-    // Tabs and actions share a line when they fit, else the actions go under the tabs.
-    let header = if avail >= 880.0 {
-        row().w_full().center_y().child(tabs).child(spacer()).child(actions())
+    // Tabs and actions share a line when they fit (including landscape phones like 740x360), else stack tightly.
+    let header = if avail >= 660.0 {
+        row()
+            .w_full()
+            .center_y()
+            .gap(6.0)
+            .child(tabs)
+            .child(spacer())
+            .child(actions())
     } else {
         col()
             .w_full()
-            .gap(10.0)
+            .gap(if tight_sg { 5.0 } else { 10.0 })
             .child(tabs)
             .child(fit_row(s, "sg/actions", actions))
     };

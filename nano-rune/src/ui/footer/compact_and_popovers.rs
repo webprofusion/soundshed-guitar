@@ -7,7 +7,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
     let ids: Vec<String> = choices.iter().map(|(id, _)| id.clone()).collect();
     let bpm_label = tr_args(
         "common.bpm",
-        &[("tempo", &format!("{:.0}", s.client.ext.metronome.bpm))],
+        &[("tempo", &format!("{:.1}", s.client.ext.metronome.bpm))],
     );
     let fit = CompactFit::new(
         s.compact_strip_width(),
@@ -117,24 +117,66 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
             )
             .help(tr("app.recordRiff"))
         }))
+        .children(fit.has(CompactItem::Setlists).then(|| {
+            skinned_button(
+                "cft/setlists",
+                theme,
+                &s.assets,
+                if s.page == Page::Setlist {
+                    ButtonLook::Active
+                } else {
+                    ButtonLook::Tool
+                },
+                Some("ui-pads"),
+                None,
+                Some(24.0),
+                24.0,
+                12.0,
+                false,
+                |s| {
+                    s.close_all_popovers();
+                    s.page = if s.page == Page::Setlist {
+                        Page::Chain
+                    } else {
+                        Page::Setlist
+                    };
+                },
+            )
+            .help(tr("app.setlists"))
+        }))
         .child(spacer())
         .children(fit.has(CompactItem::Tempo).then(|| {
             let metro_editable = s.client.ext.metronome.editable;
-            skinned_button(
-                "cft/bpm",
-                theme,
-                &s.assets,
-                ButtonLook::Tool,
-                None,
-                Some(&bpm_label),
-                None,
-                24.0,
-                10.5,
-                !metro_editable,
-                |s| {
-                    s.close_all_popovers();
-                    s.metronome_modal_open = true;
-                },
+            record_anchor(
+                skinned_button(
+                    "cft/bpm",
+                    theme,
+                    &s.assets,
+                    if s.bpm_popover_open {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Tool
+                    },
+                    None,
+                    Some(&bpm_label),
+                    None,
+                    24.0,
+                    10.5,
+                    !metro_editable,
+                    |s| {
+                        let open = !s.bpm_popover_open;
+                        s.close_all_popovers();
+
+                        if open {
+                            let cur_bpm = s.client.ext.metronome.bpm.round().clamp(30.0, 300.0);
+                            s.metronome_bpm_edit = crate::text_field::TextEdit::new(format!("{cur_bpm:.0}"));
+                        }
+
+                        s.bpm_popover_open = open;
+                    },
+                )
+                .help(tr("app.setBpm")),
+                "anchor/bpm",
             )
         }))
         .children(fit.has(CompactItem::Metronome).then(|| {
@@ -148,7 +190,11 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 } else {
                     ButtonLook::Tool
                 },
-                Some("ui-metronome"),
+                Some(if s.client.ext.metronome.enabled {
+                    "ui-stop"
+                } else {
+                    "ui-play"
+                }),
                 None,
                 Some(24.0),
                 24.0,
@@ -156,7 +202,11 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 !metro_editable,
                 |s| s.proto.toggle_metronome(&mut s.client),
             )
-            .help(tr("common.metronome"))
+            .help(if s.client.ext.metronome.enabled {
+                tr("common.stopMetronome")
+            } else {
+                tr("common.startMetronome")
+            })
         }))
         .child(record_anchor(
             skinned_button(
@@ -367,22 +417,44 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                     },
                 )),
         )
-        .child(skinned_button(
-            "bpm/open-metro",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            Some("ui-metronome"),
-            Some(tr("app.metronomeSettings")),
-            None,
-            26.0,
-            11.0,
-            false,
-            |s| {
-                s.bpm_popover_open = false;
-                s.metronome_modal_open = true;
-            },
-        ));
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(skinned_button(
+                    "bpm/tap",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("app.tapTempo")),
+                    None,
+                    26.0,
+                    11.0,
+                    !s.client.ext.metronome.editable,
+                    |s| {
+                        if let Some(bpm) = s.client.ext.metronome.record_tap() {
+                            s.proto.set_metronome_bpm(&mut s.client, bpm);
+                        }
+                    },
+                ))
+                .child(skinned_button(
+                    "bpm/open-metro",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    Some("ui-metronome"),
+                    Some(tr("app.metronomeSettings")),
+                    None,
+                    26.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.bpm_popover_open = false;
+                        s.metronome_modal_open = true;
+                    },
+                )),
+        );
 
     let (x, y) = anchored_popover_pos(
         s,

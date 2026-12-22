@@ -102,6 +102,8 @@ pub struct AppState {
     pub after_save_action: Option<PendingPresetAction>,
     pub editing_knob: Option<KnobValueEdit>,
     pub layout_picker_open: bool,
+    pub layout_picker_tab: usize, // 0 = Layout, 1 = Rules
+    pub layout_picker_selected_id: String,
     pub layout_picker_scope: String, // "effectType"|"preset"|"keyword"
     pub layout_picker_keyword: TextEdit,
     pub preset_details_id: Option<String>,
@@ -191,6 +193,9 @@ pub struct AppState {
     /// immediately accept typing and Enter without requiring a click first.
     pub pending_focus_key: Option<String>,
     pub tones_community_list_view: bool,
+    pub community_packs_offset: usize,
+    pub dsp_ceiling_edit: TextEdit,
+    pub dsp_cal_edit: TextEdit,
     pub tones_local_folder: String,
     pub tones_local_search: TextEdit,
     pub tones_local_filter: PresetFilter,

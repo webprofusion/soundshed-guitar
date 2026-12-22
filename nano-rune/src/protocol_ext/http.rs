@@ -56,11 +56,23 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
 
             if let Some(items) = arr {
                 let default_kind = if req_id.contains("packs") { "pack" } else { "preset" };
-                state.ext.community_items = items
+                let parsed: Vec<CommunityItem> = items
                     .iter()
                     .filter_map(|it| parse_community_item(it, default_kind))
                     .collect();
-                state.ext.community_has_more = state.ext.community_items.len() >= 24;
+                let fetched_count = parsed.len();
+
+                if state.ext.community_page > 1 {
+                    for it in parsed {
+                        if !state.ext.community_items.iter().any(|existing| existing.id == it.id) {
+                            state.ext.community_items.push(it);
+                        }
+                    }
+                } else {
+                    state.ext.community_items = parsed;
+                }
+
+                state.ext.community_has_more = fetched_count >= 36;
             }
         } else {
             state.ext.community_error = tr("app.anErrorOccurred").to_string();

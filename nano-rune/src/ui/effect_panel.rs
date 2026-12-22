@@ -130,10 +130,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         &s.client.active_preset_id,
     );
 
-    // Header bar (matching nq-ref-dark.png!)
-    let header = build_effect_header(s, node, info, &cat_label, accent, active_layout, theme);
-
-    // Equipment artwork on left when stage is wide enough (prefer loaded capture imageUrl like WebView visualization.ts)
+    // Equipment artwork: full left sidebar on wide/tall viewports, compact thumbnail beside title on tighter viewports (A7-34).
     let stage_w = if wide {
         s.viewport[0] - 28.0
     } else {
@@ -141,6 +138,27 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     };
     let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
     let is_blend_node = node.config.get("blendId").is_some_and(|b| !b.trim().is_empty());
+    let sidebar_art_fits = wide && stage_w >= 860.0 && s.viewport[1] >= 700.0;
+    let equip_px = if active_layout.is_none() && !is_ir_cab && !is_blend_node {
+        let capture_px = node
+            .resource_at(0)
+            .and_then(|r| s.client.find_library_resource(&r.resource_type, &r.resource_id))
+            .filter(|lib| !lib.image_url.is_empty())
+            .and_then(|lib| s.assets.remote_image(&lib.image_url, 320.0));
+        capture_px.or_else(|| {
+            s.assets
+                .presentation
+                .equipment_image(&node.node_type, &info.category)
+                .and_then(|rel| s.assets.image_sized(&rel, 280.0, 1.5))
+        })
+    } else {
+        None
+    };
+    let header_thumb = (!sidebar_art_fits).then(|| equip_px.clone()).flatten();
+
+    // Header bar (matching nq-ref-dark.png!)
+    let header = build_effect_header(s, node, info, &cat_label, accent, active_layout, header_thumb, theme);
+
     let has_custom_res_ui = is_ir_cab
         || is_blend_node
         || node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PLUGIN_HOST)
@@ -194,22 +212,8 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         };
         layout_view::build_custom_layout_view(s, node, info, &entry.layout, avail, theme, default_el)
     } else {
-        let equip_px = if !is_ir_cab && !is_blend_node && stage_w >= 760.0 {
-            let capture_px = node
-                .resource_at(0)
-                .and_then(|r| s.client.find_library_resource(&r.resource_type, &r.resource_id))
-                .filter(|lib| !lib.image_url.is_empty())
-                .and_then(|lib| s.assets.remote_image(&lib.image_url, 320.0));
-            capture_px.or_else(|| {
-                s.assets
-                    .presentation
-                    .equipment_image(&node.node_type, &info.category)
-                    .and_then(|rel| s.assets.image_sized(&rel, 280.0, 1.5))
-            })
-        } else {
-            None
-        };
-        let show_art = equip_px.is_some();
+        let sidebar_art = if sidebar_art_fits { equip_px } else { None };
+        let show_art = sidebar_art.is_some();
 
         // Right controls column
         let mut controls_col = col().grow(1.0).min_w(0.0).gap(12.0);
@@ -306,7 +310,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
                 .border(1.0, set_alpha(theme.text(), 0.06));
         }
 
-        if let Some(px) = equip_px {
+        if let Some(px) = sidebar_art {
             let art_w = if stage_w >= 1040.0 { 268.0 } else { 220.0 };
             let art_r = if theme.skin.art.radius > 0.0 {
                 theme.skin.art.radius
@@ -461,6 +465,20 @@ fn build_boundary_editor(s: &AppState, theme: &Theme, is_input: bool) -> El {
         })
     };
 
+    let boundary_node = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(nid))
+        .cloned()
+        .unwrap_or_else(|| GraphNode {
+            id: nid.to_string(),
+            node_type: if is_input { "input" } else { "output" }.to_string(),
+            enabled: true,
+            ..Default::default()
+        });
+    let nid_watch = nid.to_string();
+    let nid_rail = nid.to_string();
     let mut panel = col()
         .w(s.fit_w(640.0))
         .padding(16.0)
@@ -490,19 +508,88 @@ fn build_boundary_editor(s: &AppState, theme: &Theme, is_input: bool) -> El {
                         ),
                 )
                 .child(
-                    el().grow(1.0)
+                    el().key("eff/peak-rail")
+                        .grow(1.0)
                         .min_w(60.0)
                         .h(4.0)
                         .radius(2.0)
                         .fill(set_alpha(theme.text(), 0.08))
+                        .cursor(Cursor::Pointer)
+                        .on_press(move |s: &mut AppState| {
+                            s.effect_dsp_drawer_open = !s.effect_dsp_drawer_open;
+
+                            if s.effect_dsp_drawer_open {
+                                s.proto.watch_loudness("preset", &nid_rail);
+                            } else {
+                                s.proto.stop_loudness_watch(0);
+                            }
+                        })
                         .child(canvas_live(&rail).w_full().h(4.0)),
+                )
+                .child(
+                    row()
+                        .center_y()
+                        .gap(7.0)
+                        .child(
+                            skinned_button(
+                                "eff/dsp-drawer",
+                                theme,
+                                &s.assets,
+                                if s.effect_dsp_drawer_open {
+                                    ButtonLook::Active
+                                } else {
+                                    ButtonLook::Tool
+                                },
+                                Some("ui-gauge"),
+                                None,
+                                Some(26.0),
+                                26.0,
+                                14.0,
+                                false,
+                                move |s| {
+                                    s.effect_dsp_drawer_open = !s.effect_dsp_drawer_open;
+
+                                    if s.effect_dsp_drawer_open {
+                                        s.proto.watch_loudness("preset", &nid_watch);
+                                    } else {
+                                        s.proto.stop_loudness_watch(0);
+                                    }
+                                },
+                            )
+                            .help(tr("effects.toggleLiveDspStatusLoudness")),
+                        )
+                        .child(skinned_button(
+                            "eff/presets",
+                            theme,
+                            &s.assets,
+                            ButtonLook::Edged,
+                            None,
+                            Some(tr("effects.presets")),
+                            None,
+                            26.0,
+                            11.5,
+                            true,
+                            |_| {},
+                        ))
+                        .child(el().opacity(0.6).child(toggle_switch(
+                            &format!("eff/on/{nid}"),
+                            theme,
+                            true,
+                            true,
+                            |_| {},
+                        ))),
                 ),
+        )
+        .children(
+            s.effect_dsp_drawer_open
+                .then(|| build_effect_dsp_drawer(s, &boundary_node, theme)),
         )
         .child(group);
     panel = apply_control_box(panel, &theme.skin.shell, Some(theme.skin.shell.radius.max(10.0)));
     panel
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_effect_header(
     s: &AppState,
     node: &GraphNode,
@@ -510,6 +597,7 @@ fn build_effect_header(
     cat_alias: &str,
     accent: Color,
     active_layout: Option<&crate::layouts::LayoutLibraryEntry>,
+    header_thumb: Option<rune::Pixels>,
     theme: &Theme,
 ) -> El {
     let disp_name = s.client.node_display_name(node);
@@ -685,6 +773,14 @@ fn build_effect_header(
                 .fill(led_col)
                 .shadow(0.0, 7.0, led_glow_col),
         )
+        .children(header_thumb.map(|px| {
+            el().size(34.0, 34.0)
+                .min_w(34.0)
+                .radius(5.0)
+                .clip_rounded(5.0)
+                .border(1.0, theme.border())
+                .child(el().size(34.0, 34.0).pixels_fit(&px, SurfaceFit::Fill))
+        }))
         .child(
             col().grow(1.0).min_w(0.0).gap(2.0).child(title_row).child(
                 row()
@@ -866,10 +962,30 @@ fn build_effect_header(
                 26.0,
                 11.0,
                 false,
-                |s| {
-                    let open = !s.layout_picker_open;
-                    s.close_all_popovers();
-                    s.layout_picker_open = open;
+                {
+                    let init_id = active_layout
+                        .map(|e| e.layout_id.clone())
+                        .unwrap_or_else(|| STANDARD_LAYOUT_ID.to_string());
+                    let default_kw = disp_name
+                        .split(|c: char| !c.is_alphanumeric())
+                        .find(|w| w.len() >= 3)
+                        .map(|w| w.to_lowercase())
+                        .unwrap_or_default();
+                    move |s| {
+                        let open = !s.layout_picker_open;
+                        s.close_all_popovers();
+
+                        if open {
+                            s.layout_picker_tab = 0;
+                            s.layout_picker_selected_id = init_id.clone();
+
+                            if s.layout_picker_keyword.text.trim().is_empty() && !default_kw.is_empty() {
+                                s.layout_picker_keyword = crate::text_field::TextEdit::new(&default_kw);
+                            }
+                        }
+
+                        s.layout_picker_open = open;
+                    }
                 },
             ));
     }
@@ -1278,7 +1394,9 @@ fn build_parameter_groups(
 
         for p in params {
             let val = node.param(&p.key, p.default_value);
-            let short_label = name_in_group(&p.name, &gname);
+            // Keep full parameter names (matching WebView panel.ts; avoids ambiguous "Gain / Freq / Q" in PEQ).
+            let short_label = p.name.clone();
+            let val_preview = format_param_value(p, val);
 
             let midi_target = crate::ui::widgets::node_param_midi_target(s, &node.id, &p.key);
             let midi_label = format!("{}: {}", info.name, short_label);
@@ -1508,13 +1626,13 @@ fn build_parameter_groups(
             };
 
             let cell_w = if is_switch_param(p) {
-                76.0
+                (p.name.len().max(val_preview.len()) as f32 * 6.5).clamp(76.0, 118.0)
             } else if wants_picker(p) && !p.labels.is_empty() {
                 184.0
             } else if p.unit.eq_ignore_ascii_case("blend") {
                 176.0
             } else {
-                76.0
+                (p.name.len().max(val_preview.len()) as f32 * 6.5).clamp(78.0, 120.0)
             };
             cell_els.push((cell_w, cell));
         }
@@ -2455,10 +2573,35 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
         &s.client.active_preset_id,
     );
     let active_id = active.map(|e| e.layout_id.as_str()).unwrap_or(STANDARD_LAYOUT_ID);
+    let chosen_id = if s.layout_picker_selected_id.is_empty() {
+        active_id
+    } else {
+        s.layout_picker_selected_id.as_str()
+    };
     let lookup_key = lookup_keys_for_node(node).into_iter().next().unwrap_or_default();
+    let matching_rules: Vec<_> = rules
+        .iter()
+        .filter(|r| r.lookup_key.eq_ignore_ascii_case(&lookup_key))
+        .collect();
+    let layout_name_for = |id: &str| -> String {
+        if id == STANDARD_LAYOUT_ID {
+            tr("common.standardControls").to_string()
+        } else {
+            available
+                .iter()
+                .find(|e| e.layout_id == id)
+                .map(|e| e.layout.name.clone())
+                .unwrap_or_else(|| id.to_string())
+        }
+    };
 
     let scope_chip = |id: &'static str, lbl: &'static str| {
         let on = s.layout_picker_scope == id;
+        let fallback_kw = disp_name
+            .split(|c: char| !c.is_alphanumeric())
+            .find(|w| w.len() >= 3)
+            .map(|w| w.to_lowercase())
+            .unwrap_or_default();
         skinned_button(
             &format!("lp/sc/{id}"),
             theme,
@@ -2470,13 +2613,18 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
             24.0,
             10.0,
             false,
-            move |s| s.layout_picker_scope = id.to_string(),
+            move |s| {
+                s.layout_picker_scope = id.to_string();
+
+                if id == "keyword" && s.layout_picker_keyword.text.trim().is_empty() && !fallback_kw.is_empty() {
+                    s.layout_picker_keyword = crate::text_field::TextEdit::new(&fallback_kw);
+                }
+            },
         )
     };
 
     let mut list = col().w_full().gap(4.0);
-    let lk_std = lookup_key.clone();
-    let is_std = active_id == STANDARD_LAYOUT_ID;
+    let is_std = chosen_id == STANDARD_LAYOUT_ID;
     list = list.child(
         row()
             .key("lp/opt/standard")
@@ -2504,11 +2652,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
             .hover_fill(set_alpha(theme.modal_text(), 0.06))
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
-                let sc = s.layout_picker_scope.clone();
-                let pid = s.client.active_preset_id.clone();
-                let kw = s.layout_picker_keyword.text.trim().to_string();
-                set_layout_preference_rule(s, &lk_std, &sc, STANDARD_LAYOUT_ID, &pid, &kw);
-                s.layout_picker_open = false;
+                s.layout_picker_selected_id = STANDARD_LAYOUT_ID.to_string();
             })
             .child(icon_el(
                 &s.assets,
@@ -2542,9 +2686,8 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
     );
 
     for entry in &available {
-        let selected = active_id == entry.layout_id;
+        let selected = chosen_id == entry.layout_id;
         let lid = entry.layout_id.clone();
-        let lk = lookup_key.clone();
         let thumb = if !entry.layout.thumbnail_data_url.is_empty() {
             s.assets
                 .image_data_url(&entry.layout_id, &entry.layout.thumbnail_data_url, 120.0)
@@ -2578,11 +2721,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 .hover_fill(set_alpha(theme.modal_text(), 0.06))
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
-                    let sc = s.layout_picker_scope.clone();
-                    let pid = s.client.active_preset_id.clone();
-                    let kw = s.layout_picker_keyword.text.trim().to_string();
-                    set_layout_preference_rule(s, &lk, &sc, &lid, &pid, &kw);
-                    s.layout_picker_open = false;
+                    s.layout_picker_selected_id = lid.clone();
                 })
                 .child(if let Some(px) = thumb {
                     el().size(44.0, 28.0)
@@ -2625,10 +2764,11 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
         );
     }
 
+    let rules_tab_lbl = tr_args("effects.activeRules", &[("count", &matching_rules.len())]);
     let mut card = col()
         .key("lp/card")
-        .w(s.fit_w(400.0))
-        .h(s.fit_h(440.0))
+        .w(s.fit_w(420.0))
+        .h(s.fit_h(480.0))
         .padding(14.0)
         .gap(10.0)
         .radius(12.0)
@@ -2640,27 +2780,93 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
+                .gap(8.0)
                 .child(
-                    text(tr("common.effectLayout"))
-                        .font(theme.title_font(14.0))
-                        .color(theme.modal_text()),
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(
+                            text(tr("common.effectLayout"))
+                                .font(theme.title_font(14.0))
+                                .color(theme.modal_text()),
+                        )
+                        .child(
+                            text(&disp_name)
+                                .font(theme.ui_font(10.5, 500.0))
+                                .color(theme.modal_text_muted())
+                                .truncate(),
+                        ),
                 )
-                .child(spacer())
-                .child(skinned_button(
-                    "lp/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(24.0),
-                    24.0,
-                    12.0,
-                    false,
-                    |s| s.layout_picker_open = false,
-                )),
+                .child(
+                    skinned_button(
+                        "lp/close",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some("ui-close"),
+                        None,
+                        Some(24.0),
+                        24.0,
+                        12.0,
+                        false,
+                        |s| s.layout_picker_open = false,
+                    )
+                    .help(tr("common.close")),
+                ),
         )
         .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(skinned_button(
+                    "lp/tab/layout",
+                    theme,
+                    &s.assets,
+                    if s.layout_picker_tab == 0 {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    None,
+                    Some(tr_upper("common.layout")),
+                    None,
+                    24.0,
+                    10.0,
+                    false,
+                    |s| s.layout_picker_tab = 0,
+                ))
+                .child(skinned_button(
+                    "lp/tab/rules",
+                    theme,
+                    &s.assets,
+                    if s.layout_picker_tab == 1 {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    None,
+                    Some(&rules_tab_lbl),
+                    None,
+                    24.0,
+                    10.0,
+                    false,
+                    |s| s.layout_picker_tab = 1,
+                )),
+        );
+
+    if s.layout_picker_tab == 0 {
+        if matching_rules.is_empty() {
+            card = card.child(
+                text(tr("layouts.noLayoutPreferenceSetShowing"))
+                    .font(theme.ui_font(10.5, 400.0))
+                    .color(theme.modal_text_muted())
+                    .w_full()
+                    .wrap(),
+            );
+        }
+
+        card = card.child(
             row()
                 .w_full()
                 .center_y()
@@ -2673,148 +2879,203 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(scope_chip("effectType", tr("effects.allOfThisEffect")))
                 .child(scope_chip("preset", tr("effects.thisPreset")))
-                .child(scope_chip("keyword", tr("effects.keyword"))),
+                .child(scope_chip("keyword", tr("layouts.ampsFxMatchingAKeyword"))),
         );
 
-    if s.layout_picker_scope == "keyword" {
-        let sugg_tokens: Vec<String> = disp_name
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|w| w.len() >= 3)
-            .map(|w| w.to_lowercase())
-            .take(5)
-            .collect();
-        let mut kw_col = col().w_full().gap(4.0).child(
-            row()
-                .w_full()
-                .h(28.0)
-                .px(8.0)
-                .center_y()
-                .radius(6.0)
-                .fill(theme.input())
-                .border(1.0, theme.modal_border())
-                .child(
-                    text_input(&s.layout_picker_keyword, theme.ui_font(11.5, 400.0))
-                        .single_line()
-                        .label(tr("effects.matchKeyword"))
-                        .placeholder(tr("effects.matchModelNodeNameKeyword"), theme.modal_text_muted())
-                        .color(theme.modal_text())
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.layout_picker_keyword),
-                ),
-        );
-
-        if !sugg_tokens.is_empty() {
-            let mut srow = row().w_full().gap(4.0).flex_wrap();
-
-            for tok in sugg_tokens {
-                let tc = tok.clone();
-                srow = srow.child(skinned_button(
-                    &format!("lp/kw/{tok}"),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some(&tok),
-                    None,
-                    20.0,
-                    9.0,
-                    false,
-                    move |s| {
-                        s.layout_picker_keyword = crate::text_field::TextEdit::new(&tc);
-                    },
-                ));
-            }
-
-            kw_col = kw_col.child(srow);
-        }
-
-        card = card.child(kw_col);
-    }
-
-    card = card.child(
-        col()
-            .key("lp/scroll")
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .scroll(ScrollSpec::default())
-            .child(list),
-    );
-    let matching_rules: Vec<_> = rules
-        .iter()
-        .filter(|r| r.lookup_key.eq_ignore_ascii_case(&lookup_key))
-        .collect();
-
-    if !matching_rules.is_empty() {
-        let mut rcol = col().w_full().gap(3.0).pt(4.0).child(
-            text(tr_args("effects.activeRules", &[("count", &matching_rules.len())]))
-                .font(theme.ui_font(8.5, 700.0).tracking(0.8))
-                .color(theme.modal_text_muted()),
-        );
-
-        for (ri, r) in matching_rules.iter().enumerate() {
-            let rk = r.lookup_key.clone();
-            let rsc = r.scope.clone();
-            let rkw = r.keyword.clone();
-            let rpid = r.preset_id.clone();
-
-            let desc = match r.scope.as_str() {
-                "preset" => tr_args("effects.preset", &[("layoutId", &r.layout_id)]),
-                "keyword" => tr_args(
-                    "effects.keyword2",
-                    &[("keyword", &r.keyword), ("layoutId", &r.layout_id)],
-                ),
-                _ => tr_args("effects.default", &[("layoutId", &r.layout_id)]),
-            };
-
-            rcol = rcol.child(
+        if s.layout_picker_scope == "keyword" {
+            let sugg_tokens: Vec<String> = disp_name
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| w.len() >= 3)
+                .map(|w| w.to_lowercase())
+                .take(5)
+                .collect();
+            let mut kw_col = col().w_full().gap(4.0).child(
                 row()
-                    .key(format!("lp/rule/{ri}"))
                     .w_full()
+                    .h(28.0)
                     .px(8.0)
-                    .py(3.0)
-                    .gap(6.0)
                     .center_y()
-                    .radius(5.0)
-                    .fill(theme.modal_bg_raised())
+                    .radius(6.0)
+                    .fill(theme.input())
+                    .border(1.0, theme.modal_border())
                     .child(
-                        text(desc)
-                            .font(theme.ui_font(10.0, 500.0))
-                            .color(theme.modal_text_secondary())
+                        text_input(&s.layout_picker_keyword, theme.ui_font(11.5, 400.0))
+                            .single_line()
+                            .label(tr("effects.matchKeyword"))
+                            .placeholder(tr("effects.matchModelNodeNameKeyword"), theme.modal_text_muted())
+                            .color(theme.modal_text())
                             .grow(1.0)
-                            .truncate(),
-                    )
-                    .child(skinned_button(
-                        &format!("lp/rule-rm/{ri}"),
+                            .min_w(0.0)
+                            .on_edit(|s: &mut AppState| &mut s.layout_picker_keyword),
+                    ),
+            );
+
+            if !sugg_tokens.is_empty() {
+                let mut srow = row().w_full().gap(4.0).flex_wrap();
+
+                for tok in sugg_tokens {
+                    let tc = tok.clone();
+                    srow = srow.child(skinned_button(
+                        &format!("lp/kw/{tok}"),
                         theme,
                         &s.assets,
                         ButtonLook::Tool,
-                        Some("ui-close"),
                         None,
-                        Some(18.0),
-                        18.0,
+                        Some(&tok),
+                        None,
+                        20.0,
                         9.0,
                         false,
                         move |s| {
-                            let mut cur = parse_preference_rules(
-                                s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES),
-                            );
-                            cur.retain(|x| {
-                                !(x.lookup_key == rk && x.scope == rsc && x.keyword == rkw && x.preset_id == rpid)
-                            });
-                            let arr: Vec<serde_json::Value> = cur.iter().map(|x| x.to_json()).collect();
-                            s.proto.set_app_setting(
-                                &mut s.client,
-                                app_config::UI_EFFECT_LAYOUT_PREFERENCES,
-                                json!(arr),
-                            );
+                            s.layout_picker_keyword = crate::text_field::TextEdit::new(&tc);
                         },
-                    )),
-            );
+                    ));
+                }
+
+                kw_col = kw_col.child(srow);
+            }
+
+            card = card.child(kw_col);
         }
 
-        card = card.child(rcol);
+        card = card.child(
+            col()
+                .key("lp/scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(list),
+        );
+
+        let lk_apply = lookup_key.clone();
+        let chosen_apply = chosen_id.to_string();
+        let kw_empty = s.layout_picker_scope == "keyword" && s.layout_picker_keyword.text.trim().is_empty();
+        card = card.child(
+            row()
+                .w_full()
+                .pt(4.0)
+                .gap(6.0)
+                .center_y()
+                .child(spacer())
+                .child(skinned_button(
+                    "lp/apply",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-check"),
+                    Some(tr("common.apply")),
+                    None,
+                    26.0,
+                    11.0,
+                    kw_empty,
+                    move |s| {
+                        let sc = s.layout_picker_scope.clone();
+                        let pid = s.client.active_preset_id.clone();
+                        let kw = s.layout_picker_keyword.text.trim().to_string();
+                        set_layout_preference_rule(s, &lk_apply, &sc, &chosen_apply, &pid, &kw);
+                        s.layout_picker_open = false;
+                    },
+                )),
+        );
+    } else {
+        let mut rcol = col().w_full().gap(4.0);
+
+        if matching_rules.is_empty() {
+            rcol = rcol.child(
+                el().w_full().py(18.0).center().child(
+                    text(tr("layouts.noSavedRulesForThis"))
+                        .font(theme.ui_font(11.0, 400.0))
+                        .color(theme.modal_text_muted())
+                        .wrap(),
+                ),
+            );
+        } else {
+            rcol = rcol.child(
+                text(tr_args("effects.activeRules", &[("count", &matching_rules.len())]))
+                    .font(theme.ui_font(8.5, 700.0).tracking(0.8))
+                    .color(theme.modal_text_muted()),
+            );
+
+            for (ri, r) in matching_rules.iter().enumerate() {
+                let rk = r.lookup_key.clone();
+                let rsc = r.scope.clone();
+                let rkw = r.keyword.clone();
+                let rpid = r.preset_id.clone();
+                let friendly_layout = layout_name_for(&r.layout_id);
+
+                let desc = match r.scope.as_str() {
+                    "preset" => tr_args("effects.preset", &[("layoutId", &friendly_layout)]),
+                    "keyword" => tr_args(
+                        "effects.keyword2",
+                        &[("keyword", &r.keyword), ("layoutId", &friendly_layout)],
+                    ),
+                    _ => tr_args("effects.default", &[("layoutId", &friendly_layout)]),
+                };
+
+                rcol = rcol.child(
+                    row()
+                        .key(format!("lp/rule/{ri}"))
+                        .w_full()
+                        .px(8.0)
+                        .py(6.0)
+                        .gap(6.0)
+                        .center_y()
+                        .radius(5.0)
+                        .fill(theme.modal_bg_raised())
+                        .child(
+                            text(desc)
+                                .font(theme.ui_font(10.5, 500.0))
+                                .color(theme.modal_text_secondary())
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .truncate(),
+                        )
+                        .child(
+                            skinned_button(
+                                &format!("lp/rule-rm/{ri}"),
+                                theme,
+                                &s.assets,
+                                ButtonLook::Tool,
+                                Some("ui-close"),
+                                None,
+                                Some(18.0),
+                                18.0,
+                                9.0,
+                                false,
+                                move |s| {
+                                    let mut cur = parse_preference_rules(
+                                        s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES),
+                                    );
+                                    cur.retain(|x| {
+                                        !(x.lookup_key == rk
+                                            && x.scope == rsc
+                                            && x.keyword == rkw
+                                            && x.preset_id == rpid)
+                                    });
+                                    let arr: Vec<serde_json::Value> = cur.iter().map(|x| x.to_json()).collect();
+                                    s.proto.set_app_setting(
+                                        &mut s.client,
+                                        app_config::UI_EFFECT_LAYOUT_PREFERENCES,
+                                        json!(arr),
+                                    );
+                                },
+                            )
+                            .help(tr("common.remove")),
+                        ),
+                );
+            }
+        }
+
+        card = card.child(
+            col()
+                .key("lp/rules-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(rcol),
+        );
     }
 
     if s.client.ext.feature_enabled("effectLayouts") {

@@ -149,6 +149,8 @@ impl AppState {
             after_save_action: None,
             editing_knob: None,
             layout_picker_open: false,
+            layout_picker_tab: 0,
+            layout_picker_selected_id: String::new(),
             layout_picker_scope: "effectType".to_string(),
             layout_picker_keyword: TextEdit::new(""),
             preset_details_id: None,
@@ -222,7 +224,7 @@ impl AppState {
             practice_tab_sync: Box::new(PracticeTabSync::default()),
             midi_learn_menu: None,
             chain_mixer_view: false,
-            tones_tab: TonesTab::YourPresets, // Default to Your Presets (always populated locally)
+            tones_tab: TonesTab::Community, // Default to Community Presets (falls back to Your Presets if toneSharing disabled)
             tones_community_section: CommunitySection::Presets,
             tones_community_search: TextEdit::new(""),
             tones_community_search_executed: String::new(),
@@ -230,6 +232,9 @@ impl AppState {
             tones_community_search_changed_at: None,
             pending_focus_key: None,
             tones_community_list_view: false,
+            community_packs_offset: 0,
+            dsp_ceiling_edit: TextEdit::new(""),
+            dsp_cal_edit: TextEdit::new(""),
             tones_local_folder: String::new(),
             tones_local_search: TextEdit::new(""),
             tones_local_filter: PresetFilter::All,
@@ -280,7 +285,7 @@ impl AppState {
             rp_t3k_expanded_tone_id: None,
             rp_t3k_detail_tab: RpT3kDetailTab::Models,
             rp_t3k_sig: String::new(),
-            jam_section: JamSection::ScaleGuide, // Default to Scale Guide (interactive fretboard ready immediately)
+            jam_section: JamSection::BackingSearch, // Default to Backing Search (falls back to Scale Guide if jam disabled)
             jam_backing_search: TextEdit::new("backing track"),
             jam_practice_tab: PracticeTab::Loops,
             pt_mix_open: false,

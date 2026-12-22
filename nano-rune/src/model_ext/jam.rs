@@ -258,6 +258,9 @@ pub struct ScaleGuideState {
     pub play_volume: f64,
     pub arpeggio_style: String, // "sweep" | "two" | "box"
     pub arpeggio_strings: i32,  // 0 = default, or 1..8
+    /// Effective string count resolved by the engine in the latest `scaleGuideView` (`view.arpeggio.strings`),
+    /// kept separate from persisted `arpeggio_strings` so `appSettings` syncing `0` never clears the highlight.
+    pub arpeggio_view_strings: i32,
     pub arpeggio_slides: bool,
     pub arpeggio_string_choices: Vec<i32>,
     pub keys: Vec<String>,
@@ -427,6 +430,7 @@ impl Default for ScaleGuideState {
             play_volume: 1.0,
             arpeggio_style: "sweep".to_string(),
             arpeggio_strings: 0,
+            arpeggio_view_strings: 0,
             arpeggio_slides: false,
             arpeggio_string_choices: Vec::new(),
             playing: false,

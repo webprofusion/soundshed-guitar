@@ -287,18 +287,100 @@ pub(super) fn build_diagnostics_subtab(s: &AppState, theme: &Theme, dp: &crate::
         ordered
     }
 
+    let group_header = |title: &str| {
+        row().w_full().px(10.0).pt(6.0).pb(2.0).child(
+            text(title)
+                .font(theme.ui_font(9.5, 700.0).tracking(0.6))
+                .color(theme.accent()),
+        )
+    };
+
+    let friendly_global_node = |raw: &str| -> String {
+        match raw {
+            "__input__" => tr("common.input").to_string(),
+            "__output__" => tr("common.output").to_string(),
+            "global_gate" => tr("common.noiseGate").to_string(),
+            "global_pickup" => tr("common.pickupMatch").to_string(),
+            "global_transpose" => tr("common.transpose").to_string(),
+            "global_eq" => tr("common.globalEq").to_string(),
+            "global_doubler" => tr("common.doubler").to_string(),
+            "global_limiter" => tr("settings.outputLimiter").to_string(),
+            other => other.to_string(),
+        }
+    };
+
+    let pre_signal_rank = |id: &str| -> usize {
+        match id {
+            "__input__" => 0,
+            "global_pickup" => 1,
+            "global_gate" => 2,
+            "global_transpose" => 3,
+            "__output__" => 100,
+            _ => 50,
+        }
+    };
+    let post_signal_rank = |id: &str| -> usize {
+        match id {
+            "__input__" => 0,
+            "global_eq" => 1,
+            "global_doubler" => 2,
+            "global_limiter" => 3,
+            "__output__" => 100,
+            _ => 50,
+        }
+    };
+
+    // Always lead with "Chain input" row matching WebView A6-25.
+    let in_clips_raw = dp.clip_counts.get("__input__").copied().unwrap_or(0);
+    table = table.child(make_perf_row(
+        tr("effects.chainInput").to_string(),
+        "M",
+        s.levels().input.peak_db,
+        Some(dp.input_raw_peak_10s),
+        0.0,
+        0,
+        in_clips_raw,
+    ));
+
     if !dp.sld_roster.is_empty() {
         let mut branch_by_node: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        let mut topo_rank: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
 
         if let Some(preset) = &s.client.active_preset {
-            for (n, br) in topo_nodes(preset) {
+            topo_rank.insert(crate::model::INPUT_NODE_ID.to_string(), 0);
+
+            for (idx, (n, br)) in topo_nodes(preset).into_iter().enumerate() {
+                topo_rank.insert(n.id.clone(), idx + 1);
+
                 if !br.is_empty() {
                     branch_by_node.insert(n.id.clone(), br);
                 }
             }
+
+            topo_rank.insert(crate::model::OUTPUT_NODE_ID.to_string(), 10_000);
         }
 
-        for (scope, preset_id, node_id) in &dp.sld_roster {
+        type RosterEntry<'a> = &'a (String, String, String);
+        let mut pre_rows: Vec<RosterEntry<'_>> = Vec::new();
+        let mut preset_groups: Vec<(String, Vec<RosterEntry<'_>>)> = Vec::new();
+        let mut post_rows: Vec<RosterEntry<'_>> = Vec::new();
+
+        for entry in &dp.sld_roster {
+            if entry.0 == "pre" {
+                pre_rows.push(entry);
+            } else if entry.0 == "post" {
+                post_rows.push(entry);
+            } else if let Some((_, list)) = preset_groups.iter_mut().find(|(pid, _)| *pid == entry.1) {
+                list.push(entry);
+            } else {
+                preset_groups.push((entry.1.clone(), vec![entry]));
+            }
+        }
+
+        pre_rows.sort_by_key(|(_, _, nid)| pre_signal_rank(nid));
+        post_rows.sort_by_key(|(_, _, nid)| post_signal_rank(nid));
+
+        let emit_roster_entry = |table: El, (scope, preset_id, node_id): &(String, String, String)| -> El {
             let owner = if scope == "pre" || scope == "post" {
                 scope.as_str()
             } else {
@@ -331,30 +413,21 @@ pub(super) fn build_diagnostics_subtab(s: &AppState, theme: &Theme, dp: &crate::
                 .copied()
                 .unwrap_or_default();
             let pk10 = dp.node_peak_10s.get(&scoped).map(|(p, _)| *p);
-            let friendly_global_node = |raw: &str| -> String {
-                match raw {
-                    "__input__" => tr("common.input").to_string(),
-                    "__output__" => tr("common.output").to_string(),
-                    "global_gate" => tr("common.noiseGate").to_string(),
-                    "global_pickup" => tr("common.pickupMatch").to_string(),
-                    "global_transpose" => tr("common.transpose").to_string(),
-                    "global_eq" => tr("common.globalEq").to_string(),
-                    "global_doubler" => tr("common.doubler").to_string(),
-                    "global_limiter" => tr("settings.outputLimiter").to_string(),
-                    other => other.to_string(),
-                }
-            };
             let (label, ch) = if scope == "pre" {
-                let nice = friendly_global_node(node_id);
-                (tr_args("settings.globalPre", &[("nodeId", &nice)]), "M")
+                (friendly_global_node(node_id), "M")
             } else if scope == "post" {
-                let nice = friendly_global_node(node_id);
-                (tr_args("settings.globalPost", &[("nodeId", &nice)]), "ST")
+                (friendly_global_node(node_id), "ST")
             } else if let Some(preset) = s.client.active_preset.as_ref().filter(|p| p.id == *preset_id) {
                 let node_opt = preset.graph.find_node(node_id);
-                let base = node_opt
-                    .map(|n| s.client.node_display_name(n))
-                    .unwrap_or_else(|| node_id.clone());
+                let base = if node_id == crate::model::INPUT_NODE_ID {
+                    tr("common.input").to_string()
+                } else if node_id == crate::model::OUTPUT_NODE_ID {
+                    tr("common.output").to_string()
+                } else {
+                    node_opt
+                        .map(|n| s.client.node_display_name(n))
+                        .unwrap_or_else(|| node_id.clone())
+                };
                 let br = branch_by_node
                     .get(node_id)
                     .map(|b| format!(" [{b}]"))
@@ -362,16 +435,53 @@ pub(super) fn build_diagnostics_subtab(s: &AppState, theme: &Theme, dp: &crate::
                 let ch_m = ch_badge(node_opt.map(|n| n.channel_mode.as_str()).filter(|m| !m.is_empty()));
                 (format!("{base}{br}"), ch_m)
             } else {
-                let pname = s
-                    .client
-                    .preset_list
-                    .iter()
-                    .find(|p| p.id == *preset_id)
-                    .map(|p| p.name.as_str())
-                    .unwrap_or(preset_id.as_str());
-                (format!("[{pname}] {node_id}"), "ST")
+                (friendly_global_node(node_id), "ST")
             };
-            table = table.child(make_perf_row(label, ch, lvl.peak_db, pk10, us, lat, clips));
+            table.child(make_perf_row(label, ch, lvl.peak_db, pk10, us, lat, clips))
+        };
+
+        if !pre_rows.is_empty() {
+            table = table.child(group_header(tr("effects.globalPreChain")));
+
+            for entry in pre_rows {
+                table = emit_roster_entry(table, entry);
+            }
+        }
+
+        for (pid, mut rows) in preset_groups {
+            let is_active = s.client.active_preset.as_ref().is_some_and(|p| p.id == pid);
+
+            if is_active {
+                rows.sort_by_key(|(_, _, nid)| topo_rank.get(nid).copied().unwrap_or(5_000));
+            }
+
+            let pname = s
+                .client
+                .active_preset
+                .as_ref()
+                .filter(|p| p.id == pid)
+                .map(|p| p.name.as_str())
+                .or_else(|| {
+                    s.client
+                        .preset_list
+                        .iter()
+                        .find(|p| p.id == pid)
+                        .map(|p| p.name.as_str())
+                })
+                .unwrap_or(pid.as_str());
+            table = table.child(group_header(pname));
+
+            for entry in rows {
+                table = emit_roster_entry(table, entry);
+            }
+        }
+
+        if !post_rows.is_empty() {
+            table = table.child(group_header(tr("effects.globalPostChain")));
+
+            for entry in post_rows {
+                table = emit_roster_entry(table, entry);
+            }
         }
     } else {
         let pre_us = dp
@@ -400,18 +510,22 @@ pub(super) fn build_diagnostics_subtab(s: &AppState, theme: &Theme, dp: &crate::
             .unwrap_or(0);
 
         if pre_us > 0.0 || pre_lat > 0 {
-            table = table.child(make_perf_row(
-                tr("settings.globalPreGateTransposePickup").to_string(),
-                "M",
-                s.levels().input.peak_db,
-                Some(dp.input_raw_peak_10s),
-                pre_us,
-                pre_lat,
-                0,
-            ));
+            table = table
+                .child(group_header(tr("effects.globalPreChain")))
+                .child(make_perf_row(
+                    tr("settings.globalPreGateTransposePickup").to_string(),
+                    "M",
+                    s.levels().input.peak_db,
+                    Some(dp.input_raw_peak_10s),
+                    pre_us,
+                    pre_lat,
+                    0,
+                ));
         }
 
         if let Some(preset) = &s.client.active_preset {
+            table = table.child(group_header(&preset.name));
+
             for (node, br) in topo_nodes(preset) {
                 let scoped = format!("{}::{}", preset.id, node.id);
                 let us = dp
@@ -481,15 +595,17 @@ pub(super) fn build_diagnostics_subtab(s: &AppState, theme: &Theme, dp: &crate::
         }
 
         if post_us > 0.0 || post_lat > 0 {
-            table = table.child(make_perf_row(
-                tr("settings.globalPostEqDoublerLimiter").to_string(),
-                "ST",
-                s.levels().output.peak_db,
-                None,
-                post_us,
-                post_lat,
-                0,
-            ));
+            table = table
+                .child(group_header(tr("effects.globalPostChain")))
+                .child(make_perf_row(
+                    tr("settings.globalPostEqDoublerLimiter").to_string(),
+                    "ST",
+                    s.levels().output.peak_db,
+                    None,
+                    post_us,
+                    post_lat,
+                    0,
+                ));
         }
     }
 
@@ -524,86 +640,8 @@ pub(super) fn build_diagnostics_subtab(s: &AppState, theme: &Theme, dp: &crate::
         )
     };
 
-    let designed_pk = s.client.active_preset.as_ref().and_then(|p| p.designed_peak_input_dbfs);
-    let in_headroom = (-s.levels().input.peak_db).clamp(0.0, 120.0);
-    let out_headroom = (-s.levels().output.peak_db).clamp(0.0, 120.0);
-    let in_clipped = s.levels().input.clipped || dp.clip_counts.get("__input__").copied().unwrap_or(0) > 0;
-    let out_clipped = s.levels().output.clipped || dp.clip_counts.get("__output__").copied().unwrap_or(0) > 0;
-    let sig_diag = row()
-        .w_full()
-        .gap(10.0)
-        .flex_wrap()
-        .center_y()
-        .child(
-            row()
-                .gap(4.0)
-                .center_y()
-                .child(
-                    el().size(7.0, 7.0)
-                        .radius(4.0)
-                        .fill(if in_clipped { theme.error() } else { theme.success() }),
-                )
-                .child(
-                    text(tr_args(
-                        "settings.inDbfsHrDbRms",
-                        &[
-                            ("peakDb", &format!("{:.1}", s.levels().input.peak_db)),
-                            ("inHeadroom", &format!("{:.1}", in_headroom)),
-                            ("rmsDb", &format!("{:.1}", s.levels().input.rms_db)),
-                        ],
-                    ))
-                    .font(theme.ui_font(10.5, 600.0))
-                    .color(theme.text_secondary()),
-                ),
-        )
-        .child(
-            row()
-                .gap(4.0)
-                .center_y()
-                .child(
-                    el().size(7.0, 7.0)
-                        .radius(4.0)
-                        .fill(if out_clipped { theme.error() } else { theme.success() }),
-                )
-                .child(
-                    text(tr_args(
-                        "settings.outDbfsHrDb",
-                        &[
-                            ("peakDb", &format!("{:.1}", s.levels().output.peak_db)),
-                            ("outHeadroom", &format!("{:.1}", out_headroom)),
-                        ],
-                    ))
-                    .font(theme.ui_font(10.5, 600.0))
-                    .color(theme.text_secondary()),
-                ),
-        )
-        .child(
-            text(tr_args(
-                "settings.10sRawInPeakDbfs",
-                &[("peak", &format!("{:.1}", dp.input_raw_peak_10s))],
-            ))
-            .font(theme.ui_font(10.5, 600.0))
-            .color(theme.text_muted()),
-        )
-        .child(if let Some(dpk) = designed_pk {
-            text(tr_args(
-                "settings.presetTargetInDbfs",
-                &[("dpk", &format!("{:.1}", dpk))],
-            ))
-            .font(theme.ui_font(10.5, 600.0))
-            .color(theme.accent())
-        } else {
-            el()
-        })
-        .child(
-            text(tr_args("settings.totalClips", &[("totalClips", &total_clips)]))
-                .font(theme.ui_font(10.5, 700.0))
-                .color(if total_clips > 0 {
-                    theme.error()
-                } else {
-                    theme.success()
-                }),
-        );
+    let sig_diag = dsp_perf_signal::build_signal_diagnostics_card(s, theme, dp, total_clips);
+    let per_node_peaks = dsp_perf_signal::build_per_node_peaks_bar(s, theme, dp);
 
     section_card(
         tr("settings.liveDspDiagnostics"),
@@ -670,6 +708,7 @@ pub(super) fn build_diagnostics_subtab(s: &AppState, theme: &Theme, dp: &crate::
                     .font(theme.ui_font(9.5, 700.0).tracking(0.8))
                     .color(theme.text_muted()),
             )
+            .child(per_node_peaks)
             .child(if s.viewport[0] < 760.0 {
                 // Its columns keep their widths, so a small window scrolls it sideways.
                 row()
