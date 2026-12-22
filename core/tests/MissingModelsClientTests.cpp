@@ -513,6 +513,43 @@ void TestImportAskedTwiceAnswersBoth()
            "the model is downloaded once");
     host.client = nullptr;
 }
+
+/// An import the engine refuses is over: its caller is told why, and shows it, so the failure is
+/// not a notification too.
+void TestRefusedImportAnswersItsCaller()
+{
+    const auto root = Sandbox();
+    LoopbackHost host(root);
+    PluginController controller(host);
+    controller.Initialize();
+    auto network = std::make_shared<FakeTone3000>();
+    Session session(host, controller, network);
+    session.client.Start();
+    Expect(session.PumpUntil([&] { return session.client.State().resourcesKnown; }), "the library arrives");
+    (void)session.client.TakeNotifications();
+
+    tone3000::Tone tone;
+    tone.id = "7";
+    tone.title = "Crunch Tone";
+    tone3000::Model model;
+    model.id = "55";
+    model.name = "Crunch";
+    model.toneId = "7";
+    model.modelUrl = network->modelUrl;
+
+    // The engine takes only models and IRs from a download, so it refuses any other type.
+    std::vector<std::string> ids, errors;
+    session.tones.ImportTone3000(tone, model, "wasm", {}, [&](const std::string& id, const std::string& error) {
+        ids.push_back(id);
+        errors.push_back(error);
+    });
+    Expect(session.PumpUntil([&] { return !errors.empty(); }), "a refused import is answered");
+    Expect(errors.size() == 1 && ids[0].empty() && errors[0].rfind("Only models and IRs can be imported", 0) == 0,
+           "once, with the engine's reason and no library id");
+    Expect(!session.tones.IsImporting("55"), "and the import is over");
+    Expect(session.client.TakeNotifications().empty(), "its caller shows it, so no notification does as well");
+    host.client = nullptr;
+}
 } // namespace
 
 int main()
@@ -521,6 +558,7 @@ int main()
     TestLostModelIsFetchedAgain();
     TestNotNowFetchesNothing();
     TestImportAskedTwiceAnswersBoth();
+    TestRefusedImportAnswersItsCaller();
     std::cout << (gFailures == 0 ? "Missing models client tests passed" : "Missing models client tests FAILED")
               << std::endl;
     return gFailures == 0 ? 0 : 1;

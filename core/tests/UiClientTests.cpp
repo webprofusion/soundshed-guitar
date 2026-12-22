@@ -2894,6 +2894,52 @@ void TestLibraryExportAnswer()
     Expect(failed, "a cancelled or refused library export is told as a notification");
 }
 
+// An import, export or save the engine refuses. It sends an `error` and then resourceImportFailed
+// in the same words: a request that waits on the answer is told and shows the failure itself, and
+// one that nobody waits on is a single notification.
+void TestFailedImportIsToldOnce()
+{
+    LoopbackHost host(Sandbox("failed-import"));
+    PluginController controller(host);
+    controller.Initialize();
+    UiClient client([&controller](const std::string& json) { controller.HandleUIMessage(json); });
+    host.client = &client;
+    UiCommands commands(client);
+    client.Start();
+    Pump(controller, client);
+    (void)client.TakeNotifications();
+
+    int resourceCalls = 0;
+    const auto subscription = client.Subscribe(Topic::Resources, [&resourceCalls] { ++resourceCalls; });
+    const auto requestId = client.GetAnalysis().ExportEffectAsIr("no-such-effect", nlohmann::json::object(), "IR");
+    Pump(controller, client);
+    const auto& imports = client.State().resourceImports;
+    Expect(imports.count(requestId) == 1 &&
+               imports.at(requestId).status == guitarfx::uiclient::ResourceImport::Status::Failed &&
+               imports.at(requestId).detail == "This effect has no fixed response to capture as an IR",
+           "a refused export is marked failed, with the engine's reason");
+    Expect(resourceCalls > 0, "and whoever waits on it is told");
+    Expect(client.TakeNotifications().empty(), "who shows it, so no notification does as well");
+
+    commands.SaveLocalLibraryResource("nam", "", "Lost", nlohmann::json::object(), "", -1, "", {});
+    Pump(controller, client);
+    const auto saved = client.TakeNotifications();
+    Expect(saved.size() == 1 && saved[0].kind == Notification::Kind::Error &&
+               saved[0].title == "Local resource save failed" && !saved[0].detail.empty(),
+           "a failure nobody waits on is one notification, with the reason");
+
+    client.Enqueue(R"({"type":"resourceImportFailed","message":"Import failed","detail":"Disk full"})");
+    client.DrainPending();
+    const auto alone = client.TakeNotifications();
+    Expect(alone.size() == 1 && alone[0].title == "Import failed" && alone[0].detail == "Disk full",
+           "also when no error came before it");
+
+    client.Enqueue(R"({"type":"error","message":"Import failed","detail":"Another failure"})");
+    client.Enqueue(R"({"type":"resourceImportFailed","requestId":"not-ours","message":"Import failed"})");
+    client.DrainPending();
+    Expect(client.TakeNotifications().size() == 2, "an error in other words is kept, and so is a request never made");
+}
+
 // The riff library and a capture, as the engine reports them (PluginControllerRiffs.cpp).
 void TestRiffMessages()
 {
@@ -3164,6 +3210,7 @@ int main()
     TestLibraryManager();
     TestGlobalChainEditsMirror();
     TestLibraryExportAnswer();
+    TestFailedImportIsToldOnce();
     TestRiffMessages();
     TestLooperMessages();
     TestIrAlignmentResponse();

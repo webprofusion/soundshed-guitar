@@ -153,8 +153,29 @@ void UiClient::RegisterLibraryHandlers()
         Notify(Topic::Resources);
     });
 
+    // A failed import, export as IR or local save. The engine sends an `error` in the same words
+    // just before this one, so the notification it left is what tells a failure nobody waits on.
+    // For a request of ours it is taken back: whoever waits on the request shows the failure.
     On("resourceImportFailed", [this](const nlohmann::json& m) {
-        if (const auto requestId = m.value("requestId", ""); !requestId.empty())
+        const auto requestId = m.value("requestId", "");
+        const auto title = m.value("message", std::string(Tr("common.importFailed")));
+        const auto detail = m.value("detail", "");
+        const auto asked = mState.resourceImports.find(requestId);
+        const bool awaited =
+            asked != mState.resourceImports.end() && asked->second.status == ResourceImport::Status::Importing;
+        const bool posted = !mNotifications.empty() && mNotifications.back().kind == Notification::Kind::Error &&
+                            mNotifications.back().title == title && mNotifications.back().detail == detail;
+
+        if (awaited && posted)
+        {
+            mNotifications.pop_back();
+        }
+        else if (!awaited && !posted)
+        {
+            PostNotification({Notification::Kind::Error, title, detail});
+        }
+
+        if (!requestId.empty())
         {
             auto& import = mState.resourceImports[requestId];
             import.status = ResourceImport::Status::Failed;
@@ -503,10 +524,6 @@ void UiClient::RegisterLibraryHandlers()
     On("installedPresetArchiveDeleted", [this](const nlohmann::json& m) {
         mState.toneInstalls.erase(m.value("id", std::string{}));
         Notify(Topic::Tones);
-    });
-
-    On("resourceImportFailed", [this](const nlohmann::json& m) {
-        PostNotification({Notification::Kind::Error, Tr("common.importFailed"), m.value("message", "")});
     });
 
     // exportLibraryArchive's answer, and what it could not carry, as the web UI shows them.
