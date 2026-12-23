@@ -264,7 +264,7 @@ keeps the existing Library/Folder behavior.
 | `savePreset` | `{name, category?, description?, tags?, folderId?, designedPeakInputDbfs?, presetId?, saveMode?, preset?, sourcePresetId?, requireNewPresetId?, sceneId?, includeGlobalSignalChain?, globalSignalChain?}` | Save a preset to disk. `tags` replaces the preset's tags, `folderId` files it in that folder, and `designedPeakInputDbfs` sets the input peak it was designed at (the save dialog's Apply Current); without them it keeps its own. Without `saveMode`, or with `overwrite`, `save-as` or `save-new`, the working copy (or `preset`, when given) is saved under `presetId` (minted when absent; `save-as` or `requireNewPresetId` mints one when it equals `sourcePresetId`), hosted-plugin state is captured, and the saved preset becomes the active one, re-keying the playing slot to its id: answered by `presetSaved`. With `saveMode` `import` (a preset archive, a pack, the Tone Builder) the `preset` it must carry is stored under `presetId` and nothing about the preset playing changes: answered by `presetImported`. A `preset` that cannot be read, or an `import` without one, is refused with an `error` |
 | `loadModel` | `{filePath}` | Load NAM model by path |
 | `loadIR` | `{filePath}` | Load IR cab by path |
-| `browseModel` | `{}` | Open model file browser |
+| `browseModel` | `{}`, or `{ importOnly: true }` | Open model file browser; with `importOnly`, add the picked `.nam` or `.wav` to the library without loading it |
 | `browseIR` | `{}` | Open IR file browser |
 | `addSignalPathNode` | `{node, afterNodeId}` | Add effect to graph |
 | `deleteSignalPathNode` | `{nodeId}` | Remove effect from graph |

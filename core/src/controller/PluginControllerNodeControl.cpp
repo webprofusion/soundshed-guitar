@@ -21,12 +21,45 @@
 #include "util/PathEncoding.h"
 #include "i18n/Strings.h"
 
+#include <algorithm>
+#include <cctype>
+
 using namespace guitarfx::controller_detail;
 
 namespace guitarfx
 {
-void PluginController::HandleBrowseModelRequest()
+void PluginController::HandleBrowseModelRequest(const nlohmann::json& payload)
 {
+    // "Import files..." of the native UI: a model or an IR into the library, with no node changed.
+    if (payload.value("importOnly", false))
+    {
+        mHost.BrowseFileAsync(BrowseFileType::Any, Tr("engine.selectLocalResource"),
+                              [this](const BrowseFileResult& result) {
+                                  if (!result.success)
+                                  {
+                                      return;
+                                  }
+
+                                  std::string extension = util::PathToUtf8(result.path.extension());
+                                  std::transform(extension.begin(), extension.end(), extension.begin(),
+                                                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+                                  if (extension != ".nam" && extension != ".wav")
+                                  {
+                                      ReportErrorToUI(Tr("common.importFailed"), util::PathToUtf8(result.path));
+                                      return;
+                                  }
+
+                                  HandleSaveLocalLibraryResourceRequest(
+                                      nlohmann::json{{"resourceType", extension == ".nam" ? "nam" : "ir"},
+                                                     {"filePath", util::PathToUtf8(result.path)},
+                                                     {"name", util::PathToUtf8(result.path.stem())},
+                                                     {"category", "Local"},
+                                                     {"metadata", {{"provider", kLocalResourceProvider}}}});
+                              });
+        return;
+    }
+
     mHost.BrowseFileAsync(BrowseFileType::NAMModel, Tr("engine.selectNamModel"),
                           [this](const BrowseFileResult& result) {
                               if (result.success)

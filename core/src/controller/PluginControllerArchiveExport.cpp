@@ -1718,8 +1718,9 @@ void PluginController::HandleBuildToneSharingPresetArchivesRequest(const nlohman
         return;
     }
 
-    const std::optional<Preset> preset =
-        ResolveActivePresetSlotId(presetId) && mActivePreset ? mActivePreset : LoadPresetById(presetId);
+    // `saved` asks for the preset as last saved, without the edits it has now.
+    const bool useActive = !payload.value("saved", false) && ResolveActivePresetSlotId(presetId) && mActivePreset;
+    const std::optional<Preset> preset = useActive ? mActivePreset : LoadPresetById(presetId);
 
     if (!preset)
     {

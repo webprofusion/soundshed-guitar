@@ -444,7 +444,7 @@ class PluginController
     void HandleStartPresetArchiveSessionRequest(const nlohmann::json& payload);
     void HandleEndPresetArchiveSessionRequest();
     void HandleGetPresetByIdRequest(const nlohmann::json& payload);
-    void HandleBrowseModelRequest();
+    void HandleBrowseModelRequest(const nlohmann::json& payload);
     void HandleBrowseIRRequest();
     void HandleAudioDeviceRequest(const nlohmann::json& payload);
     void HandleSetInputModeRequest(const nlohmann::json& payload);

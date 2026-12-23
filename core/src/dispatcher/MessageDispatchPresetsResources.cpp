@@ -80,7 +80,7 @@ bool MessageDispatcher::DispatchPresetsAndResources(PluginController& c, const n
 
     if (type == "browseModel")
     {
-        c.HandleBrowseModelRequest();
+        c.HandleBrowseModelRequest(msg);
         return true;
     }
 
