@@ -57,16 +57,28 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 sg.chords = ch;
             }
 
-            let pr = parse_pairs("progressions");
+            let list = |key: &str| m.get(key).and_then(|v| v.as_array()).into_iter().flatten();
+            let field = |v: &Value, key: &str| v.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let progressions: Vec<_> = list("progressions")
+                .map(|p| {
+                    let numerals = p.get("numerals").and_then(|v| v.as_array()).into_iter().flatten();
+                    let numerals = numerals.filter_map(|n| n.as_str().map(String::from)).collect();
+                    (field(p, "id"), field(p, "name"), numerals)
+                })
+                .filter(|(id, _, _): &(String, String, Vec<String>)| !id.is_empty())
+                .collect();
 
-            if !pr.is_empty() {
-                sg.progressions = pr;
+            if !progressions.is_empty() {
+                sg.progressions = progressions;
             }
 
-            let tu = parse_pairs("tunings");
+            let tunings: Vec<_> = list("tunings")
+                .map(|t| (field(t, "id"), field(t, "name"), field(t, "instrument")))
+                .filter(|(id, _, _)| !id.is_empty())
+                .collect();
 
-            if !tu.is_empty() {
-                sg.tunings = tu;
+            if !tunings.is_empty() {
+                sg.tunings = tunings;
             }
 
             true
@@ -564,4 +576,22 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
         }
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_catalog_keeps_numerals_and_instruments() {
+        let mut st = ClientState::default();
+        let catalog = json!({
+            "progressions": [{ "id": "axis", "name": "Axis", "numerals": ["I", "V", "vi", "IV"] }],
+            "tunings": [{ "id": "uke", "name": "High G", "instrument": "ukulele" }],
+        });
+        assert_eq!(apply("scaleGuideCatalog", &catalog, &mut st), Some(true));
+        let sg = &st.ext.scale_guide;
+        assert_eq!(sg.progressions[0].2.join(" "), "I V vi IV");
+        assert_eq!(sg.tunings, [("uke".into(), "High G".into(), "ukulele".into())]);
+    }
 }

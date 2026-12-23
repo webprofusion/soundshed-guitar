@@ -13,6 +13,13 @@ pub struct RiffTake {
     pub trim_start_ratio: f64,
     pub trim_end_ratio: f64,
     pub waveform_peaks: Vec<f32>,
+    /// Bars as the engine counted them; 0 when the take has none stored.
+    pub bars: i32,
+    /// Length of the whole recording; 0 when the take only stores its trimmed length.
+    pub full_duration_sec: f64,
+    /// Whether the click plays with the take; None for a take saved without it (it plays).
+    pub click_enabled: Option<bool>,
+    pub beat_pattern: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -54,6 +61,18 @@ pub struct RiffCaptureState {
     pub full_duration_sec: f64,
     pub editing_riff_id: String,
     pub editing_take_id: String,
+    pub captured_samples: f64,
+    pub sample_rate: f64,
+    /// Samples from the take's start to its first bar line, as the engine reports when it starts.
+    pub bar_align_offset: f64,
+    /// The beat pattern saved with the take being edited.
+    pub beat_pattern: String,
+    /// The user moved a trim marker, so a save carries the trim.
+    pub trim_dirty: bool,
+    /// When this take's preview began, while it plays.
+    pub preview_at: Option<std::time::Instant>,
+    /// A recording or import (true) just finished, for the app to offer saving it.
+    pub new_take: Option<bool>,
 }
 
 impl Default for RiffCaptureState {
@@ -75,8 +94,99 @@ impl Default for RiffCaptureState {
             full_duration_sec: 0.0,
             editing_riff_id: String::new(),
             editing_take_id: String::new(),
+            captured_samples: 0.0,
+            sample_rate: 0.0,
+            bar_align_offset: 0.0,
+            beat_pattern: String::new(),
+            trim_dirty: false,
+            preview_at: None,
+            new_take: None,
         }
     }
+}
+
+/// The shortest window the trim markers may describe, as a share of the take.
+pub const MIN_TRIM_SPAN_RATIO: f64 = 0.001;
+
+impl RiffTake {
+    /// Length of the whole recording behind the take, trimmed or not.
+    pub fn recording_sec(&self) -> f64 {
+        if self.full_duration_sec > 0.0 {
+            self.full_duration_sec
+        } else {
+            self.duration_sec.max(0.0) / (self.trim_end_ratio - self.trim_start_ratio).max(MIN_TRIM_SPAN_RATIO)
+        }
+    }
+}
+
+impl RiffItem {
+    /// The take the row shows and plays: the preferred one, or the first.
+    pub fn preferred_take(&self) -> Option<&RiffTake> {
+        self.takes
+            .iter()
+            .find(|t| !self.preferred_take_id.is_empty() && t.id == self.preferred_take_id)
+            .or_else(|| self.takes.first())
+    }
+}
+
+impl RiffCaptureState {
+    /// Whether an engine preview id is this take's.
+    pub fn is_preview_of(&self, id: &str) -> bool {
+        !id.is_empty() && (id == self.take_id || id == self.editing_take_id || id == "captured-take")
+    }
+
+    /// Fills the editor from a library take, before its audio arrives.
+    pub fn edit_take(&mut self, riff_id: &str, take: Option<&RiffTake>) {
+        *self = Self {
+            editing_riff_id: riff_id.to_string(),
+            count_in_bars: self.count_in_bars,
+            ..Self::default()
+        };
+
+        if let Some(t) = take {
+            self.editing_take_id = t.id.clone();
+            self.tempo_bpm = t.tempo_bpm;
+            self.time_sig_num = t.time_sig_num.max(1);
+            self.time_sig_den = t.time_sig_den.max(1);
+            self.bars = t.bars.max(1);
+            self.click_enabled = t.click_enabled.unwrap_or(true);
+            self.beat_pattern = t.beat_pattern.clone();
+            self.start_ratio = t.trim_start_ratio;
+            self.end_ratio = t.trim_end_ratio;
+            self.full_duration_sec = t.recording_sec();
+        }
+    }
+
+    /// Moves the trim markers, keeping their order and the shortest span.
+    pub fn set_trim(&mut self, start: f64, end: f64) {
+        let (lo, hi) = if start <= end { (start, end) } else { (end, start) };
+        self.start_ratio = lo.clamp(0.0, 1.0 - MIN_TRIM_SPAN_RATIO);
+        self.end_ratio = hi.clamp(self.start_ratio + MIN_TRIM_SPAN_RATIO, 1.0);
+        self.trim_dirty = true;
+    }
+
+    pub fn is_trimmed(&self) -> bool {
+        self.start_ratio > 1e-6 || self.end_ratio < 1.0 - 1e-6
+    }
+
+    pub fn trim_sec(&self) -> f64 {
+        (self.full_duration_sec * (self.end_ratio - self.start_ratio)).max(0.0)
+    }
+
+    /// Bars in the trimmed window at the take's tempo and meter, as the engine counts them.
+    pub fn trim_bars(&self) -> i32 {
+        if self.trim_sec() <= 0.0 {
+            return self.bars.max(1);
+        }
+
+        riff_bars(self.trim_sec(), self.tempo_bpm, self.time_sig_num, self.time_sig_den)
+    }
+}
+
+/// Bars in `sec` at a tempo and meter, at least one.
+pub fn riff_bars(sec: f64, bpm: f64, num: i32, den: i32) -> i32 {
+    let bar_sec = (60.0 / bpm.max(1.0)) * (4.0 / den.max(1) as f64) * num.max(1) as f64;
+    ((sec / bar_sec).round() as i32).max(1)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -266,9 +376,9 @@ pub struct ScaleGuideState {
     pub keys: Vec<String>,
     pub scales: Vec<(String, String)>,                         // (id, name)
     pub chords: Vec<(String, String)>,                         // (id, name)
-    pub progressions: Vec<(String, String)>,                   // (id, name)
+    pub progressions: Vec<(String, String, Vec<String>)>,      // (id, name, numerals)
     pub user_progressions: Vec<(String, String, Vec<String>)>, // (id, name, chords)
-    pub tunings: Vec<(String, String)>,                        // (id, name)
+    pub tunings: Vec<(String, String, String)>,                // (id, name, instrument)
     pub string_labels: Vec<String>,
     pub dots: Vec<ScaleGuideDot>,
     pub scale_notes: Vec<String>,
@@ -286,6 +396,8 @@ pub struct ScaleGuideState {
     pub run: Option<ScaleGuideRun>,
     pub progression_run: Option<ScaleGuideProgRun>,
     pub live_chroma: [f32; 12],
+    /// The input level (dB) and chroma of each reading since the last poll.
+    pub chroma_readings: Vec<(f32, [f32; 12])>,
     pub heard_chord: String,
     /// The heard chord's root pitch class and the engine's chord id ("m", "maj7"), for opening it.
     pub heard_chord_root: Option<i32>,
@@ -463,20 +575,15 @@ impl Default for ScaleGuideState {
                 ("m7".into(), tr("app.minor7").into()),
                 ("5".into(), tr("app.power5").into()),
             ],
-            progressions: vec![
-                ("".into(), tr("common.none").into()),
-                ("i-VI-III-VII".into(), "i - VI - III - VII".into()),
-                ("I-V-vi-IV".into(), tr("app.iVViIv").into()),
-                ("12bar-blues".into(), tr("app.12BarBlues").into()),
-                ("ii-V-I".into(), "ii - V - I".into()),
-            ],
+            // The engine's catalog brings them.
+            progressions: Vec::new(),
             user_progressions: Vec::new(),
             tunings: vec![
-                ("standard".into(), tr("app.eStandard").into()),
-                ("drop_d".into(), tr("app.dropD").into()),
-                ("eb_standard".into(), tr("app.ebStandard").into()),
-                ("d_standard".into(), tr("app.dStandard").into()),
-                ("drop_c".into(), tr("app.dropC").into()),
+                ("standard".into(), tr("app.eStandard").into(), "guitar".into()),
+                ("drop_d".into(), tr("app.dropD").into(), "guitar".into()),
+                ("eb_standard".into(), tr("app.ebStandard").into(), "guitar".into()),
+                ("d_standard".into(), tr("app.dStandard").into(), "guitar".into()),
+                ("drop_c".into(), tr("app.dropC").into(), "guitar".into()),
             ],
             string_labels: vec!["E", "A", "D", "G", "B", "e"]
                 .into_iter()
@@ -497,6 +604,7 @@ impl Default for ScaleGuideState {
             run: None,
             progression_run: None,
             live_chroma: [0.0; 12],
+            chroma_readings: Vec::new(),
             heard_chord: String::new(),
             heard_chord_root: None,
             heard_chord_id: String::new(),

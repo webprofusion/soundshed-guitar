@@ -1,289 +1,111 @@
+//! The Practice Tool's Stems & Beat tab: the smart metronome, splitting the track and the stem
+//! mixer (`core/ui/ts/practiceTool/stems.ts`).
+
+use super::wave_draw::*;
 use super::*;
+use crate::model_ext::{PracticeStem, PracticeToolState};
 
-pub(super) fn build_practice_stems_tab(s: &AppState, theme: &Theme, pt: &crate::model_ext::PracticeToolState) -> El {
-    // Stems & Beat (Smart Metronome + Quick Mix Macros + 6 Horizontal Stem Rows with Waveforms)
-    let sm = &pt.smart_metro;
-    let any_solo = pt.stems.iter().any(|x| x.solo);
-    let stem_wave_w = s
-        .dynamic_widths
-        .get("pt_stem_wave")
-        .copied()
-        .unwrap_or(560.0)
-        .max(200.0);
-    let stem_wave_h = 30.0_f32;
-    let dur = pt.duration_sec;
+const STEM_ORDER: [&str; 6] = ["guitar", "drums", "bass", "vocals", "piano", "other"];
+const TIME_SIGNATURES: [(i32, i32); 5] = [(4, 4), (3, 4), (6, 8), (5, 4), (7, 8)];
+const WAVE_H: f32 = 48.0;
 
-    // Detect active quick mix preset (matching core/ui/ts/practiceTool/stems.ts)
-    let active_preset = {
-        let by_name = |nm: &str| pt.stems.iter().find(|x| x.name.eq_ignore_ascii_case(nm));
-        let all_unmuted = pt.stems.iter().all(|x| !x.muted);
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum QuickMix {
+    NoGuitar,
+    GuitarOnly,
+    Rhythm,
+    Full,
+}
 
-        if !any_solo && all_unmuted && pt.stems.iter().all(|x| (x.gain - 1.0).abs() < 0.02) {
-            Some("full")
-        } else if by_name("guitar").is_some_and(|g| g.solo)
-            && pt
-                .stems
-                .iter()
-                .all(|x| x.name.eq_ignore_ascii_case("guitar") || !x.solo)
-        {
-            Some("guitar-only")
-        } else if !any_solo
-            && by_name("guitar").is_some_and(|g| g.muted)
-            && pt
-                .stems
-                .iter()
-                .all(|x| x.name.eq_ignore_ascii_case("guitar") || !x.muted)
-        {
-            Some("no-guitar")
-        } else if !any_solo
-            && by_name("drums").is_some_and(|d| !d.muted)
-            && by_name("bass").is_some_and(|b| !b.muted)
-            && pt
-                .stems
-                .iter()
-                .all(|x| x.name.eq_ignore_ascii_case("drums") || x.name.eq_ignore_ascii_case("bass") || x.muted)
-        {
-            Some("rhythm")
+impl QuickMix {
+    /// What the mixer is set to now, if it is one of these.
+    fn of(stems: &[PracticeStem]) -> Option<Self> {
+        let is = |st: &PracticeStem, name: &str| st.name.eq_ignore_ascii_case(name);
+        let rhythm = |st: &PracticeStem| is(st, "drums") || is(st, "bass");
+        let any_solo = stems.iter().any(|st| st.solo);
+
+        if !any_solo && stems.iter().all(|st| !st.muted && (st.gain - 1.0).abs() < 0.02) {
+            Some(Self::Full)
+        } else if any_solo && stems.iter().all(|st| st.solo == is(st, "guitar")) {
+            Some(Self::GuitarOnly)
+        } else if !any_solo && stems.iter().all(|st| st.muted == is(st, "guitar")) {
+            Some(Self::NoGuitar)
+        } else if !any_solo && stems.iter().all(|st| st.muted != rhythm(st)) {
+            Some(Self::Rhythm)
         } else {
             None
         }
-    };
-
-    let stems_ready = pt.stems_status == "ready";
-    let mut stems_rows = col().w_full().gap(4.0);
-
-    for (idx, st) in pt.stems.iter().enumerate() {
-        let name = st.name.clone();
-        let key = name.to_lowercase();
-        let muted = st.muted;
-        let solo = st.solo;
-        let gain = st.gain;
-        let audible = !muted && (!any_solo || solo);
-        let k1 = key.clone();
-        let k2 = key.clone();
-        let k3 = key.clone();
-
-        // Distinct per-stem accent tint (matching WebView stems.css)
-        let stem_col = match key.as_str() {
-            "guitar" => theme.accent(),
-            "drums" => argb(0xFFE06C75),
-            "bass" => argb(0xFF61AFEF),
-            "vocals" => argb(0xFFC678DD),
-            "piano" => argb(0xFF98C379),
-            _ => argb(0xFF56B6C2),
-        };
-
-        // Build horizontal stem waveform canvas (stem peaks when ready, loop highlight, live playhead)
-        let peaks: &[f32] = if !st.waveform_peaks.is_empty() {
-            &st.waveform_peaks
-        } else if !pt.waveform_peaks.is_empty() && stems_ready {
-            &pt.waveform_peaks
-        } else {
-            &[]
-        };
-        let mut wsh = Shape::new().view_box(stem_wave_w, stem_wave_h);
-        let mid = stem_wave_h * 0.5;
-        // Center axis
-        wsh = wsh.line(
-            [0.0, mid],
-            [stem_wave_w, mid],
-            1.0,
-            LineCap::Butt,
-            set_alpha(theme.text_muted(), 0.22),
-        );
-
-        // Loop region tint
-        if dur > 0.01 && pt.loop_end_sec > pt.loop_start_sec + 0.05 {
-            let lx = ((pt.loop_start_sec / dur).clamp(0.0, 1.0) as f32) * stem_wave_w;
-            let rx = ((pt.loop_end_sec / dur).clamp(0.0, 1.0) as f32) * stem_wave_w;
-            wsh = wsh.rect(
-                [lx, 0.0, (rx - lx).max(2.0), stem_wave_h],
-                set_alpha(theme.accent(), 0.16),
-            );
-        }
-
-        if !peaks.is_empty() {
-            let bar_col = set_alpha(stem_col, if audible { 0.85 } else { 0.25 });
-            let gain_scale = (gain as f32).clamp(0.1, 1.5);
-            let bars = (stem_wave_w / 3.0).floor().clamp(32.0, 260.0) as usize;
-            let step = stem_wave_w / bars as f32;
-
-            for b in 0..bars {
-                let pi = (b * peaks.len()) / bars;
-                let amp = (peaks[pi].abs() * gain_scale).clamp(0.03, 1.0);
-                let half_h = (amp * (mid - 3.0)).max(1.0);
-                let x = (b as f32 + 0.5) * step;
-                wsh = wsh.line(
-                    [x, mid - half_h],
-                    [x, mid + half_h],
-                    (step * 0.62).clamp(1.2, 2.4),
-                    LineCap::Round,
-                    bar_col,
-                );
-            }
-        }
-
-        // Live playhead
-        if dur > 0.01 {
-            let px = ((pt.position_sec / dur).clamp(0.0, 1.0) as f32) * stem_wave_w;
-            wsh = wsh.line([px, 0.0], [px, stem_wave_h], 1.5, LineCap::Butt, Color::WHITE);
-        }
-
-        let mut wave_box = el()
-            .key(format!("pt/sw/{key}"))
-            .grow(1.0)
-            .min_w(0.0)
-            .h(stem_wave_h)
-            .radius(5.0)
-            .fill(theme.input())
-            .border(1.0, theme.border())
-            .cursor(if dur > 0.01 { Cursor::Pointer } else { Cursor::Default })
-            .help(tr("jam.clickToSeek"))
-            .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| {
-                if dur <= 0.01 {
-                    return;
-                }
-
-                if matches!(d.phase, Phase::Down | Phase::Move) {
-                    let t = (d.x / d.w.max(1.0)).clamp(0.0, 1.0) as f64;
-                    let sec = t * dur;
-                    s.client.ext.practice.position_sec = sec;
-                    s.proto.practice_cmd("seekPracticeToolFile", json!({ "seconds": sec }));
-                }
-            })
-            .child(canvas(wsh).w_full().h(stem_wave_h));
-
-        if idx == 0 {
-            wave_box = wave_box.on_layout_tx(|s: &mut AppState, r, tx| {
-                let mw = r[2].max(200.0);
-
-                if (s.dynamic_widths.get("pt_stem_wave").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
-                    s.dynamic_widths.insert("pt_stem_wave".to_string(), mw);
-                } else {
-                    tx.live_only();
-                }
-            });
-        }
-
-        if peaks.is_empty() {
-            wave_box = wave_box.child(
-                el().absolute(0.0, 0.0).w_full().h(stem_wave_h).center().child(
-                    text(if pt.file_path.is_empty() {
-                        tr("jam.loadATrackSplitStems")
-                    } else {
-                        tr("jam.splitInto6StemsTo")
-                    })
-                    .font(theme.ui_font(9.5, 400.0))
-                    .color(set_alpha(theme.text_muted(), 0.7)),
-                ),
-            );
-        }
-
-        stems_rows = stems_rows.child(
-            row()
-                .key(format!("pt/stem/{key}"))
-                .w_full()
-                .h(40.0)
-                .px(10.0)
-                .gap(10.0)
-                .center_y()
-                .radius(7.0)
-                .fill(theme.surface())
-                .border(
-                    1.0,
-                    if solo {
-                        set_alpha(theme.accent(), 0.65)
-                    } else {
-                        theme.border()
-                    },
-                )
-                .child(el().w(3.0).h(22.0).radius(2.0).fill(if audible {
-                    stem_col
-                } else {
-                    set_alpha(theme.text_muted(), 0.35)
-                }))
-                .child(text(name).w(54.0).font(theme.ui_font(11.0, 700.0)).color(if audible {
-                    theme.text()
-                } else {
-                    theme.text_muted()
-                }))
-                .child(skinned_button(
-                    &format!("pt/sm/{key}"),
-                    theme,
-                    &s.assets,
-                    if muted { ButtonLook::Unsaved } else { ButtonLook::Tool },
-                    None,
-                    Some("M"),
-                    Some(24.0),
-                    22.0,
-                    9.5,
-                    !stems_ready,
-                    move |s| {
-                        s.proto
-                            .practice_cmd("setPracticeToolStem", json!({ "stem": k1, "muted": !muted }));
-                    },
-                ))
-                .child(skinned_button(
-                    &format!("pt/ss/{key}"),
-                    theme,
-                    &s.assets,
-                    if solo { ButtonLook::Active } else { ButtonLook::Tool },
-                    None,
-                    Some("S"),
-                    Some(24.0),
-                    22.0,
-                    9.5,
-                    !stems_ready,
-                    move |s| {
-                        s.proto
-                            .practice_cmd("setPracticeToolStem", json!({ "stem": k2, "solo": !solo }));
-                    },
-                ))
-                .child(h_slider(
-                    &format!("pt/sg/{key}"),
-                    theme,
-                    84.0,
-                    (gain / 2.0).clamp(0.0, 1.0) as f32,
-                    0.5,
-                    move |s, norm| {
-                        let next = ((norm as f64) * 2.0).clamp(0.0, 2.0);
-
-                        if let Some(st) = s
-                            .client
-                            .ext
-                            .practice
-                            .stems
-                            .iter_mut()
-                            .find(|x| x.name.eq_ignore_ascii_case(&k3))
-                        {
-                            st.gain = next;
-                        }
-
-                        s.proto
-                            .practice_cmd("setPracticeToolStem", json!({ "stem": k3, "gain": next }));
-                    },
-                ))
-                .child(
-                    el().w(36.0).justify_end().child(
-                        text(format!("{:.0}%", gain * 100.0))
-                            .font(theme.ui_font(10.0, 600.0))
-                            .color(if audible { theme.accent() } else { theme.text_muted() }),
-                    ),
-                )
-                .child(wave_box),
-        );
     }
 
-    let stems_busy = matches!(pt.stems_status.as_str(), "separating" | "downloading" | "running");
-    let bpm_readout = if !sm.valid {
-        if pt.file_path.is_empty() {
-            tr("practice.loadABackingTrackTo").to_string()
-        } else {
-            tr("practice.couldNotDetectASteady").to_string()
+    /// Mutes and solos only: the levels stay, except for Full Mix, which resets everything.
+    fn apply(self, s: &mut AppState) {
+        if self == Self::Full {
+            s.proto.practice_cmd("resetPracticeToolStems", json!({}));
+            return;
         }
+
+        for id in STEM_ORDER {
+            let (muted, solo) = match self {
+                Self::NoGuitar => (id == "guitar", false),
+                Self::GuitarOnly => (false, id == "guitar"),
+                _ => (id != "drums" && id != "bass", false),
+            };
+
+            s.proto.practice_cmd(
+                "setPracticeToolStem",
+                json!({ "stem": id, "muted": muted, "solo": solo }),
+            );
+        }
+    }
+}
+
+fn heading(theme: &Theme, label: &str) -> El {
+    text(label).font(theme.ui_font(13.0, 600.0)).color(theme.text())
+}
+
+fn tab_button(
+    s: &AppState,
+    theme: &Theme,
+    key: &str,
+    look: ButtonLook,
+    label: &str,
+    off: bool,
+    on_click: impl Fn(&mut AppState) + 'static,
+) -> El {
+    skinned_button(
+        key,
+        theme,
+        &s.assets,
+        look,
+        None,
+        Some(label),
+        None,
+        26.0,
+        11.0,
+        off,
+        on_click,
+    )
+}
+
+pub(super) fn build_practice_stems_tab(s: &AppState, theme: &Theme, pt: &PracticeToolState) -> El {
+    col()
+        .w_full()
+        .gap(12.0)
+        .child(smart_metronome(s, theme, pt))
+        .child(el().w_full().h(1.0).fill(theme.border_medium()))
+        .child(stem_mixer(s, theme, pt))
+}
+
+fn smart_metronome(s: &AppState, theme: &Theme, pt: &PracticeToolState) -> El {
+    let sm = &pt.smart_metro;
+    let has_track = !pt.file_path.is_empty();
+    let has_grid = has_track && sm.valid;
+    let readout = if !has_track {
+        tr("practice.loadABackingTrackTo").to_string()
+    } else if !sm.valid {
+        tr("practice.couldNotDetectASteady").to_string()
     } else {
-        let speed_diff = (pt.speed - 1.0).abs() > 0.005;
-        let bpm_part = if speed_diff {
+        let bpm = if (pt.speed - 1.0).abs() > 0.005 {
             tr_args(
                 "common.bpmBpm",
                 &[
@@ -294,391 +116,502 @@ pub(super) fn build_practice_stems_tab(s: &AppState, theme: &Theme, pt: &crate::
         } else {
             tr_args("common.bpm", &[("tempo", &format!("{:.0}", sm.bpm.round()))])
         };
-        let src_tag = if sm.from_drums { tr("common.drumsStem") } else { "" };
-        format!("{bpm_part} · {}/{}{src_tag}", sm.time_sig_num, sm.time_sig_den)
+        let source = if sm.from_drums { tr("common.drumsStem") } else { "" };
+        format!("{bpm} · {}/{}{source}", sm.time_sig_num, sm.time_sig_den)
     };
-
-    let mut stems_col = col()
+    let enabled = sm.enabled;
+    let mut controls = row()
         .w_full()
-        .gap(10.0)
+        .gap(6.0)
+        .center_y()
+        .flex_wrap()
+        .child(text(readout).font(theme.ui_font(12.0, 600.0)).color(theme.text()));
+
+    if has_grid {
+        let send = |key: &str, label: &str, tip: &str, msg: serde_json::Value| {
+            tab_button(s, theme, key, ButtonLook::Edged, label, false, move |s| {
+                s.proto.practice_cmd("setPracticeToolSmartMetronome", msg.clone());
+            })
+            .help(tip)
+        };
+        let current = (sm.time_sig_num, sm.time_sig_den);
+        let meters = TIME_SIGNATURES
+            .iter()
+            .map(|sig| DropdownItem::new(format!("{}/{}", sig.0, sig.1), *sig == current))
+            .collect();
+        controls = controls
+            .child(spacer())
+            .child(send(
+                "pt/sm-half",
+                "½×",
+                tr("jam.halveDetectedTempo"),
+                json!({ "halfTime": true }),
+            ))
+            .child(send(
+                "pt/sm-dbl",
+                "2×",
+                tr("jam.doubleDetectedTempo"),
+                json!({ "doubleTime": true }),
+            ))
+            .child(
+                dropdown(
+                    "pt/sm-ts",
+                    s,
+                    theme,
+                    &format!("{}/{}", current.0, current.1),
+                    Some(62.0),
+                    26.0,
+                    meters,
+                    |s, i| {
+                        if let Some((num, den)) = TIME_SIGNATURES.get(i) {
+                            s.proto.practice_cmd(
+                                "setPracticeToolSmartMetronome",
+                                json!({ "timeSigNum": num, "timeSigDen": den }),
+                            );
+                        }
+                    },
+                )
+                .help(tr("common.timeSignature2")),
+            )
+            .child(send(
+                "pt/sm-n-",
+                tr("jam.1Beat"),
+                tr("jam.shiftBeat1EarlierBy"),
+                json!({ "nudgeBeats": -1 }),
+            ))
+            .child(send(
+                "pt/sm-n+",
+                tr("common.1Beat"),
+                tr("jam.shiftBeat1LaterBy"),
+                json!({ "nudgeBeats": 1 }),
+            ))
+            .child(send(
+                "pt/sm-re",
+                tr("common.reDetect"),
+                tr("jam.reAnalyzeBpmAndDownbeat"),
+                json!({ "reanalyze": true }),
+            ));
+    }
+
+    col()
+        .key("pt/metro-bar")
+        .w_full()
+        .gap(8.0)
         .child(
             row()
-                .key("pt/metro-bar")
                 .w_full()
-                .padding(10.0)
-                .gap(8.0)
                 .center_y()
-                .flex_wrap()
-                .radius(8.0)
-                .fill(theme.surface())
-                .border(1.0, theme.border())
-                .child(
-                    text(tr_upper("common.smartMetronome"))
-                        .font(theme.ui_font(9.5, 700.0).tracking(0.8))
-                        .color(theme.text_secondary()),
-                )
-                .child(skinned_button(
-                    "pt/sm-on",
+                .child(heading(theme, tr("common.smartMetronome")))
+                .child(spacer())
+                .child(tab_button(
+                    s,
                     theme,
-                    &s.assets,
-                    if sm.enabled {
-                        ButtonLook::Active
+                    "pt/sm-on",
+                    if enabled {
+                        ButtonLook::Primary
                     } else {
                         ButtonLook::Edged
                     },
-                    Some("ui-metronome"),
-                    Some(if sm.enabled {
+                    if enabled {
                         tr("practice.syncedToTrack")
                     } else {
                         tr("practice.syncMetronomeFx")
-                    }),
-                    None,
-                    24.0,
-                    9.5,
-                    pt.file_path.is_empty() || !sm.valid,
-                    |s| {
-                        if !s.client.ext.practice.smart_metro.valid {
-                            return;
-                        }
-
-                        let en = !s.client.ext.practice.smart_metro.enabled;
+                    },
+                    !has_grid,
+                    move |s| {
                         s.proto
-                            .practice_cmd("setPracticeToolSmartMetronome", json!({ "enabled": en }));
+                            .practice_cmd("setPracticeToolSmartMetronome", json!({ "enabled": !enabled }));
                     },
-                ))
-                .child(text(bpm_readout).font(theme.ui_font(11.0, 600.0)).color(if sm.valid {
-                    theme.accent()
-                } else {
-                    theme.text_muted()
-                }))
-                .child(skinned_button(
-                    "pt/sm-half",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some("½×"),
-                    None,
-                    22.0,
-                    9.5,
-                    !sm.valid,
-                    |s| {
-                        s.proto
-                            .practice_cmd("setPracticeToolSmartMetronome", json!({ "halfTime": true }));
-                    },
-                ))
-                .child(skinned_button(
-                    "pt/sm-dbl",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some("2×"),
-                    None,
-                    22.0,
-                    9.5,
-                    !sm.valid,
-                    |s| {
-                        s.proto
-                            .practice_cmd("setPracticeToolSmartMetronome", json!({ "doubleTime": true }));
-                    },
-                ))
-                .child(skinned_button(
-                    "pt/sm-n-",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some(tr("jam.1Beat")),
-                    None,
-                    22.0,
-                    9.5,
-                    !sm.valid,
-                    |s| {
-                        s.proto
-                            .practice_cmd("setPracticeToolSmartMetronome", json!({ "nudgeBeats": -1 }));
-                    },
-                ))
-                .child(skinned_button(
-                    "pt/sm-n+",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some(tr("common.1Beat")),
-                    None,
-                    22.0,
-                    9.5,
-                    !sm.valid,
-                    |s| {
-                        s.proto
-                            .practice_cmd("setPracticeToolSmartMetronome", json!({ "nudgeBeats": 1 }));
-                    },
-                ))
-                .child(skinned_button(
-                    "pt/sm-ts",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some(&format!("{}/{}", sm.time_sig_num, sm.time_sig_den)),
-                    None,
-                    22.0,
-                    9.5,
-                    !sm.valid,
-                    |s| {
-                        let cur = (
-                            s.client.ext.practice.smart_metro.time_sig_num,
-                            s.client.ext.practice.smart_metro.time_sig_den,
-                        );
-
-                        let (nn, nd) = match cur {
-                            (4, 4) => (3, 4),
-                            (3, 4) => (6, 8),
-                            (6, 8) => (5, 4),
-                            (5, 4) => (7, 8),
-                            _ => (4, 4),
-                        };
-
-                        s.client.ext.practice.smart_metro.time_sig_num = nn;
-                        s.client.ext.practice.smart_metro.time_sig_den = nd;
-                        s.proto.practice_cmd(
-                            "setPracticeToolSmartMetronome",
-                            json!({ "timeSigNum": nn, "timeSigDen": nd }),
-                        );
-                    },
-                ))
-                .child(skinned_button(
-                    "pt/sm-re",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some(tr("common.reDetect")),
-                    None,
-                    22.0,
-                    9.5,
-                    pt.file_path.is_empty(),
-                    |s| {
-                        s.proto
-                            .practice_cmd("setPracticeToolSmartMetronome", json!({ "reanalyze": true }));
-                    },
-                ))
-                .child(spacer())
-                .child(if stems_busy {
-                    skinned_button(
-                        "pt/cancel-stems",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Unsaved,
-                        None,
-                        Some(tr("common.cancel")),
-                        None,
-                        26.0,
-                        10.5,
-                        false,
-                        |s| {
-                            s.proto.practice_cmd("cancelPracticeToolStems", json!({}));
-                        },
-                    )
-                } else if !stems_ready {
-                    let split_lbl = if pt.stems_cached_available {
-                        tr("practice.loadCachedStems")
-                    } else if !pt.stems_model_downloaded {
-                        tr("practice.downloadModelSplit55Mb")
-                    } else {
-                        tr("jam.splitInto6Stems")
-                    };
-                    skinned_button(
-                        "pt/split-stems",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Primary,
-                        None,
-                        Some(split_lbl),
-                        None,
-                        26.0,
-                        10.5,
-                        pt.file_path.is_empty(),
-                        |s| {
-                            s.proto.practice_cmd("separatePracticeToolStems", json!({}));
-                        },
-                    )
-                } else {
-                    el()
-                })
-                .child(if stems_ready {
-                    skinned_button(
-                        "pt/reset-stems",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        None,
-                        Some(tr("common.resetMix")),
-                        None,
-                        26.0,
-                        10.5,
-                        false,
-                        |s| {
-                            s.proto.practice_cmd("resetPracticeToolStems", json!({}));
-                        },
-                    )
-                } else {
-                    el()
-                }),
+                )),
         )
-        .child(if !pt.stems_error.is_empty() {
-            text(tr_args("jam.stemsError", &[("stemsError", &pt.stems_error)]))
-                .font(theme.ui_font(10.5, 600.0))
-                .color(theme.error())
+        .child(controls)
+}
+
+fn stem_mixer(s: &AppState, theme: &Theme, pt: &PracticeToolState) -> El {
+    let ready = pt.stems_status == "ready";
+    let busy = matches!(pt.stems_status.as_str(), "separating" | "downloading" | "running");
+    let action = if busy {
+        tab_button(
+            s,
+            theme,
+            "pt/cancel-stems",
+            ButtonLook::Edged,
+            tr("common.cancel"),
+            false,
+            |s| s.proto.practice_cmd("cancelPracticeToolStems", json!({})),
+        )
+    } else if ready {
+        tab_button(
+            s,
+            theme,
+            "pt/reset-stems",
+            ButtonLook::Edged,
+            tr("common.resetMix"),
+            false,
+            |s| s.proto.practice_cmd("resetPracticeToolStems", json!({})),
+        )
+    } else {
+        let label = if pt.stems_cached_available {
+            tr("practice.loadCachedStems")
+        } else if pt.stems_model_downloaded {
+            tr("jam.splitInto6Stems")
         } else {
-            el()
-        })
+            tr("practice.downloadModelSplit55Mb")
+        };
+        tab_button(
+            s,
+            theme,
+            "pt/split-stems",
+            ButtonLook::Edged,
+            label,
+            pt.file_path.is_empty() || !pt.stems_available,
+            |s| s.proto.practice_cmd("separatePracticeToolStems", json!({})),
+        )
+    };
+    let mut block = col().w_full().gap(8.0).child(
+        row()
+            .w_full()
+            .center_y()
+            .child(heading(theme, tr("jam.stemSeparationMixer")))
+            .child(spacer())
+            .child(action),
+    );
+
+    if busy {
+        block = block.child(progress(s, theme, pt));
+    } else if ready {
+        block = block.child(quick_mix_row(s, theme, pt));
+        let any_solo = pt.stems.iter().any(|st| st.solo);
+
+        for (i, stem) in pt.stems.iter().enumerate() {
+            block = block.child(stem_row(s, theme, pt, stem, any_solo, i == 0));
+        }
+    } else {
+        let failed = !pt.stems_error.is_empty();
+        let hint = if failed {
+            pt.stems_error.as_str()
+        } else if !pt.stems_available {
+            tr("practice.localStemSeparationEngineIs")
+        } else if pt.stems_cached_available {
+            tr("practice.separatedStemsAreCachedOn")
+        } else {
+            tr("practice.splitsTheLoadedBackingTrack")
+        };
+        block = block.child(
+            text(hint)
+                .font(theme.ui_font(11.5, 400.0))
+                .color(if failed { theme.error() } else { theme.text_muted() })
+                .w_full()
+                .wrap(),
+        );
+    }
+
+    block
+}
+
+fn progress(s: &AppState, theme: &Theme, pt: &PracticeToolState) -> El {
+    let done = pt.stems_progress.clamp(0.0, 1.0) as f32;
+    let w = s.dynamic_widths.get("pt_stems_bar").copied().unwrap_or(280.0).max(80.0);
+    let stage = if !pt.stems_stage.is_empty() {
+        pt.stems_stage.as_str()
+    } else if pt.stems_status == "downloading" {
+        tr("practice.downloadingModel")
+    } else {
+        tr("practice.separatingStems")
+    };
+    col()
+        .w_full()
+        .gap(4.0)
+        .child(
+            el().w_full()
+                .h(6.0)
+                .radius(3.0)
+                .fill(theme.border_medium())
+                .on_layout_tx(|s: &mut AppState, r, tx| {
+                    let w = r[2].max(80.0);
+
+                    if (s.dynamic_widths.get("pt_stems_bar").copied().unwrap_or(0.0) - w).abs() > 1.0 {
+                        s.dynamic_widths.insert("pt_stems_bar".to_string(), w);
+                    } else {
+                        tx.live_only();
+                    }
+                })
+                .child(el().w(done * w).h(6.0).radius(3.0).fill(theme.accent())),
+        )
+        .child(
+            text(stage)
+                .font(theme.ui_font(11.5, 400.0))
+                .color(theme.text_muted())
+                .truncate(),
+        )
+}
+
+fn quick_mix_row(s: &AppState, theme: &Theme, pt: &PracticeToolState) -> El {
+    let current = QuickMix::of(&pt.stems);
+    let mut line = row().w_full().gap(6.0).center_y().flex_wrap().child(
+        text(tr("common.quickMix"))
+            .font(theme.ui_font(11.0, 600.0))
+            .color(theme.text_secondary()),
+    );
+
+    for (key, mix, label, tip) in [
+        (
+            "pt/qm-nogtr",
+            QuickMix::NoGuitar,
+            tr("jam.playAlongNoGuitar"),
+            tr("jam.muteGuitarStemSoYou"),
+        ),
+        (
+            "pt/qm-gtr",
+            QuickMix::GuitarOnly,
+            tr("common.isolateGuitar"),
+            tr("jam.soloGuitarStemToHear"),
+        ),
+        (
+            "pt/qm-rhy",
+            QuickMix::Rhythm,
+            tr("common.drumsBass"),
+            tr("jam.drumsBassBackingTrackOnly"),
+        ),
+        (
+            "pt/qm-full",
+            QuickMix::Full,
+            tr("common.fullMix"),
+            tr("jam.restoreAll6StemsTo"),
+        ),
+    ] {
+        let look = if current == Some(mix) {
+            ButtonLook::Active
+        } else {
+            ButtonLook::Edged
+        };
+        line = line.child(tab_button(s, theme, key, look, label, false, move |s| mix.apply(s)).help(tip));
+    }
+
+    line
+}
+
+fn stem_row(
+    s: &AppState,
+    theme: &Theme,
+    pt: &PracticeToolState,
+    stem: &PracticeStem,
+    any_solo: bool,
+    first: bool,
+) -> El {
+    let id = stem.name.to_lowercase();
+    let silenced = if any_solo { !stem.solo } else { stem.muted };
+
+    let mark = match id.as_str() {
+        "guitar" => argb(0xFFF0AD4E),
+        "drums" => argb(0xFFE06C75),
+        "bass" => argb(0xFF4F8EF7),
+        "vocals" => argb(0xFFB87AFF),
+        "piano" => argb(0xFF3DC9B0),
+        _ => argb(0xFF8A94A6),
+    };
+
+    let toggle = |key: String, letter: &str, tip: String, on: bool, ink: Color, field: &'static str| {
+        let id = id.clone();
+        el().key(key)
+            .role("button")
+            .focusable(true)
+            .label(tip.as_str())
+            .size(24.0, 22.0)
+            .center()
+            .radius(4.0)
+            .fill(if on { ink } else { theme.input() })
+            .border(1.0, if on { ink } else { theme.border_medium() })
+            .hover_border(theme.accent())
+            .cursor(Cursor::Pointer)
+            .help(tip)
+            .on_press(move |s: &mut AppState| {
+                s.proto
+                    .practice_cmd("setPracticeToolStem", json!({ "stem": id, field: !on }));
+            })
+            .child(
+                text(letter)
+                    .font(theme.ui_font(10.0, 700.0))
+                    .color(if on { theme.bg() } else { theme.text() }),
+            )
+    };
+    let gain_id = id.clone();
+    let controls = col()
+        .w(200.0)
+        .h(WAVE_H)
+        .gap(5.0)
+        .justify_center()
+        .child(
+            row()
+                .w_full()
+                .gap(4.0)
+                .center_y()
+                .child(
+                    text(stem.name.as_str())
+                        .font(theme.ui_font(12.0, 600.0))
+                        .color(theme.text())
+                        .w(0.0)
+                        .grow(1.0)
+                        .truncate(),
+                )
+                .child(toggle(
+                    format!("pt/sm/{id}"),
+                    "M",
+                    tr_args("common.mute2", &[("label", &stem.name)]),
+                    stem.muted,
+                    theme.error(),
+                    "muted",
+                ))
+                .child(toggle(
+                    format!("pt/ss/{id}"),
+                    "S",
+                    tr_args("practice.solo", &[("label", &stem.name)]),
+                    stem.solo,
+                    theme.warning(),
+                    "solo",
+                )),
+        )
         .child(
             row()
                 .w_full()
                 .gap(6.0)
                 .center_y()
-                .flex_wrap()
                 .child(
-                    text(tr("jam.quickMix"))
-                        .font(theme.ui_font(9.0, 700.0))
-                        .color(theme.text_muted()),
-                )
-                .child(skinned_button(
-                    "pt/qm-nogtr",
-                    theme,
-                    &s.assets,
-                    if active_preset == Some("no-guitar") && stems_ready {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("jam.playAlongNoGuitar")),
-                    None,
-                    22.0,
-                    9.5,
-                    !stems_ready,
-                    |s| {
-                        s.proto.practice_cmd("resetPracticeToolStems", json!({}));
-                        s.proto
-                            .practice_cmd("setPracticeToolStem", json!({ "stem": "guitar", "muted": true }));
-                    },
-                ))
-                .child(skinned_button(
-                    "pt/qm-gtr",
-                    theme,
-                    &s.assets,
-                    if active_preset == Some("guitar-only") && stems_ready {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("common.isolateGuitar")),
-                    None,
-                    22.0,
-                    9.5,
-                    !stems_ready,
-                    |s| {
-                        s.proto.practice_cmd("resetPracticeToolStems", json!({}));
-                        s.proto
-                            .practice_cmd("setPracticeToolStem", json!({ "stem": "guitar", "solo": true }));
-                    },
-                ))
-                .child(skinned_button(
-                    "pt/qm-rhy",
-                    theme,
-                    &s.assets,
-                    if active_preset == Some("rhythm") && stems_ready {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("jam.drumsBass")),
-                    None,
-                    22.0,
-                    9.5,
-                    !stems_ready,
-                    |s| {
-                        for st in ["guitar", "vocals", "piano", "other"] {
-                            s.proto.practice_cmd(
-                                "setPracticeToolStem",
-                                json!({ "stem": st, "muted": true, "solo": false }),
-                            );
-                        }
+                    h_slider(
+                        &format!("pt/sg/{id}"),
+                        theme,
+                        158.0,
+                        (stem.gain / 2.0).clamp(0.0, 1.0) as f32,
+                        0.5,
+                        move |s, norm| {
+                            let gain = (norm as f64 * 200.0).round() / 100.0;
 
-                        for st in ["drums", "bass"] {
-                            s.proto.practice_cmd(
-                                "setPracticeToolStem",
-                                json!({ "stem": st, "muted": false, "solo": false }),
-                            );
-                        }
-                    },
-                ))
-                .child(skinned_button(
-                    "pt/qm-full",
-                    theme,
-                    &s.assets,
-                    if active_preset == Some("full") && stems_ready {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("common.fullMix")),
-                    None,
-                    22.0,
-                    9.5,
-                    !stems_ready,
-                    |s| {
-                        s.proto.practice_cmd("resetPracticeToolStems", json!({}));
-                    },
-                )),
-        );
-
-    if stems_busy {
-        let pct = (pt.stems_progress.clamp(0.0, 1.0) * 100.0) as i32;
-        stems_col = stems_col.child(
-            row()
-                .w_full()
-                .gap(10.0)
-                .center_y()
-                .child(
-                    text(if pt.stems_stage.is_empty() {
-                        tr_args("jam.separatingStems", &[("pct", &pct)])
-                    } else {
-                        format!("{} ({pct}%)", pt.stems_stage)
-                    })
-                    .font(theme.ui_font(10.5, 600.0))
-                    .color(theme.accent()),
-                )
-                .child({
-                    let bar_w = s.dynamic_widths.get("pt_stems_bar").copied().unwrap_or(280.0).max(80.0);
-                    el().grow(1.0)
-                        .h(6.0)
-                        .radius(3.0)
-                        .fill(theme.input())
-                        .on_layout_tx(|s: &mut AppState, r, tx| {
-                            let mw = r[2].max(80.0);
-
-                            if (s.dynamic_widths.get("pt_stems_bar").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
-                                s.dynamic_widths.insert("pt_stems_bar".to_string(), mw);
-                            } else {
-                                tx.live_only();
+                            if let Some(st) = s
+                                .client
+                                .ext
+                                .practice
+                                .stems
+                                .iter_mut()
+                                .find(|st| st.name.eq_ignore_ascii_case(&gain_id))
+                            {
+                                st.gain = gain;
                             }
-                        })
-                        .child(
-                            el().w((pt.stems_progress.clamp(0.0, 1.0) as f32) * bar_w)
-                                .h(6.0)
-                                .radius(3.0)
-                                .fill(theme.accent()),
-                        )
-                }),
+
+                            s.proto
+                                .practice_cmd("setPracticeToolStem", json!({ "stem": gain_id, "gain": gain }));
+                        },
+                    )
+                    .label(tr_args("practice.volume", &[("label", &stem.name)])),
+                )
+                .child(
+                    row().w(36.0).justify_end().child(
+                        text(format!("{:.0}%", stem.gain * 100.0))
+                            .font(theme.ui_font(11.0, 400.0))
+                            .color(theme.text_secondary()),
+                    ),
+                ),
         );
+
+    row()
+        .key(format!("pt/stem/{id}"))
+        .w_full()
+        .pr(8.0)
+        .gap(8.0)
+        .center_y()
+        .clip_rounded(theme.corner(6.0))
+        .fill(set_alpha(theme.text(), 0.04))
+        .border(1.0, theme.border())
+        .opacity(if silenced { 0.5 } else { 1.0 })
+        .child(el().w(3.0).h(WAVE_H + 12.0).fill(mark))
+        .child(controls)
+        .child(stem_wave(s, theme, pt, stem, &id, first))
+}
+
+fn stem_wave(s: &AppState, theme: &Theme, pt: &PracticeToolState, stem: &PracticeStem, id: &str, first: bool) -> El {
+    let w = s
+        .dynamic_widths
+        .get("pt_stem_wave")
+        .copied()
+        .unwrap_or(560.0)
+        .max(100.0);
+    let dur = pt.duration_sec;
+    let colors = WaveColors::of(theme);
+    let peaks = if stem.waveform_peaks.is_empty() {
+        &pt.waveform_peaks
+    } else {
+        &stem.waveform_peaks
+    };
+    let mut sh = trace(&colors, &[peaks], w, WAVE_H, colors.trace);
+
+    if dur > 0.01 {
+        let x_of = |sec: f64| (sec / dur).clamp(0.0, 1.0) as f32 * w;
+
+        if let Some(l) = pt.active_loop() {
+            let (a, b) = (x_of(l.start_sec), x_of(l.end_sec));
+            sh = band(sh, a, b, WAVE_H, colors.range_tint);
+            sh = edges(sh, a, b, w, WAVE_H, false, colors.range);
+        }
+
+        sh = upright(sh, x_of(pt.position_sec), WAVE_H, 2.0, None, colors.playhead);
     }
 
-    stems_col.child(stems_rows)
+    let mut wave = el()
+        .key(format!("pt/sw/{id}"))
+        .w(0.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .h(WAVE_H)
+        .clip_rounded(theme.corner(6.0))
+        .fill(theme.input())
+        .cursor(Cursor::Pointer)
+        .help(tr_args("practice.clickToSeek", &[("label", &stem.name)]))
+        .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| {
+            if dur > 0.01 && matches!(d.phase, Phase::Down | Phase::Move) {
+                s.seek_practice_track((d.x / d.w.max(1.0)).clamp(0.0, 1.0) as f64 * dur);
+            }
+        })
+        .child(canvas(sh).size(w, WAVE_H));
+
+    if first {
+        wave = wave.on_layout_tx(|s: &mut AppState, r, tx| {
+            let w = r[2].max(100.0);
+
+            if (s.dynamic_widths.get("pt_stem_wave").copied().unwrap_or(0.0) - w).abs() > 1.0 {
+                s.dynamic_widths.insert("pt_stem_wave".to_string(), w);
+            } else {
+                tx.live_only();
+            }
+        });
+    }
+
+    wave
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_mixer_is_recognised_as_a_quick_mix() {
+        let mut stems = PracticeToolState::default().stems;
+        assert_eq!(QuickMix::of(&stems), Some(QuickMix::Full));
+        let guitar = stems
+            .iter()
+            .position(|st| st.name.eq_ignore_ascii_case("guitar"))
+            .unwrap();
+        stems[guitar].muted = true;
+        assert_eq!(QuickMix::of(&stems), Some(QuickMix::NoGuitar));
+        stems[guitar].muted = false;
+        stems[guitar].solo = true;
+        assert_eq!(QuickMix::of(&stems), Some(QuickMix::GuitarOnly));
+        stems[guitar].solo = false;
+
+        for st in &mut stems {
+            st.muted = !matches!(st.name.to_lowercase().as_str(), "drums" | "bass");
+        }
+
+        assert_eq!(QuickMix::of(&stems), Some(QuickMix::Rhythm));
+        stems[guitar].muted = false;
+        assert_eq!(QuickMix::of(&stems), None);
+    }
 }

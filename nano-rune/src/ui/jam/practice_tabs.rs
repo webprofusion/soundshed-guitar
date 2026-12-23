@@ -100,16 +100,8 @@ pub(super) fn build_practice_tablature_tab(
                     10.5,
                     false,
                     |s| {
-                        let p = &mut s.client.ext.practice;
-                        p.tab_id.clear();
-                        p.tab_file_name.clear();
-                        p.tab_data_base64.clear();
-                        p.tab_data_len = 0;
-                        p.tab_tracks.clear();
-                        p.tab_track_idx = 0;
-                        p.tab_error.clear();
-                        s.practice_tab_sync.viewport = None;
-                        s.sync_practice_tab_bounds();
+                        s.jam_ui.tab_closed = true;
+                        s.clear_practice_tab();
                     },
                 )
                 .help(tr("practice.closeTablature")),
@@ -175,173 +167,175 @@ pub(super) fn build_practice_tablature_tab(
     tab_col
 }
 
+/// Links kept with the picked project (`practiceTool/projectLinksPanel.ts`).
 pub(super) fn build_practice_links_tab(s: &AppState, theme: &Theme) -> El {
-    // Per-project Practice Links stored inside `practiceTool.projects[].links` (synced with WebView/Nano Q)
-    let proj_links = crate::practice_projects::selected_project_links(s);
-    let has_proj = !s.pt_project_sel.is_empty();
-    let mut lcol = col().w_full().gap(8.0).child(
-        row()
-            .w_full()
-            .gap(6.0)
+    use crate::practice_projects::{MAX_LINKS, selected_project_links, selected_project_name};
+
+    let project = selected_project_name(s);
+    let links = selected_project_links(s);
+    let off = project.is_none();
+
+    let hint = match &project {
+        Some(name) => tr_args("practice.linksAreKeptWithAs", &[("name", name)]),
+        None => tr("practice.saveTheTrackAsA").to_string(),
+    };
+
+    let field = |w: f32, grow: f32, edit: &crate::text_field::TextEdit, label: &str, placeholder: &str, url: bool| {
+        let frame = row()
+            .w(w)
+            .grow(grow)
+            .min_w(140.0)
+            .h(28.0)
+            .px(8.0)
             .center_y()
-            .child(
-                row()
-                    .w(180.0)
-                    .h(26.0)
-                    .px(8.0)
-                    .center_y()
-                    .radius(5.0)
-                    .fill(theme.input())
-                    .border(1.0, theme.border())
-                    .child(
-                        text_input(&s.jam_practice_link_title, theme.ui_font(11.0, 400.0))
-                            .single_line()
-                            .label(tr("jam.linkTitle"))
-                            .placeholder(tr("jam.titleEGLessonTab"), theme.text_muted())
-                            .color(theme.text())
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.jam_practice_link_title),
-                    ),
-            )
-            .child(
-                row()
-                    .grow(1.0)
-                    .h(26.0)
-                    .px(8.0)
-                    .center_y()
-                    .radius(5.0)
-                    .fill(theme.input())
-                    .border(1.0, theme.border())
-                    .child(
-                        text_input(&s.jam_practice_link_url, theme.ui_font(11.0, 400.0))
-                            .single_line()
-                            .label(tr("jam.linkUrl"))
-                            .placeholder("https://…", theme.text_muted())
-                            .color(theme.text())
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.jam_practice_link_url),
-                    ),
-            )
-            .child(skinned_button(
-                "pt/lnk-add",
-                theme,
-                &s.assets,
-                ButtonLook::Primary,
-                Some("ui-plus"),
-                Some(tr("common.addLink")),
-                None,
-                26.0,
-                10.0,
-                !has_proj || s.jam_practice_link_url.text.trim().is_empty(),
-                |s| {
-                    let raw_url = s.jam_practice_link_url.text.trim().to_string();
+            .radius(5.0)
+            .fill(theme.input())
+            .border(1.0, theme.border_medium());
 
-                    if !raw_url.is_empty() {
-                        let url = if raw_url.starts_with("http://") || raw_url.starts_with("https://") {
-                            raw_url
-                        } else {
-                            format!("https://{raw_url}")
-                        };
-                        let title = s.jam_practice_link_title.text.trim().to_string();
-                        let title = if title.is_empty() { url.clone() } else { title };
-                        s.add_practice_project_link(title, url);
-                        s.jam_practice_link_title = crate::text_field::TextEdit::new("");
-                        s.jam_practice_link_url = crate::text_field::TextEdit::new("");
+        if off {
+            return frame.opacity(0.5).child(
+                text(placeholder)
+                    .font(theme.ui_font(11.5, 400.0))
+                    .color(theme.text_muted())
+                    .truncate(),
+            );
+        }
+
+        frame.child(
+            text_input(edit, theme.ui_font(11.5, 400.0))
+                .single_line()
+                .label(label)
+                .placeholder(placeholder, theme.text_muted())
+                .color(theme.text())
+                .grow(1.0)
+                .min_w(0.0)
+                .on_edit(move |s: &mut AppState| {
+                    if url {
+                        &mut *s.jam_practice_link_url
+                    } else {
+                        &mut *s.jam_practice_link_title
                     }
-                },
-            )),
-    );
+                })
+                .on_submit(|s: &mut AppState, _tx| s.add_practice_project_link()),
+        )
+    };
+    let mut list = col()
+        .w_full()
+        .gap(8.0)
+        .child(
+            text(hint)
+                .font(theme.ui_font(11.5, 400.0))
+                .color(theme.text_muted())
+                .w_full()
+                .wrap(),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .center_y()
+                .flex_wrap()
+                .child(field(
+                    180.0,
+                    0.0,
+                    &s.jam_practice_link_title,
+                    tr("jam.linkTitle"),
+                    tr("common.titleOptional"),
+                    false,
+                ))
+                .child(field(
+                    200.0,
+                    1.0,
+                    &s.jam_practice_link_url,
+                    tr("jam.linkUrl"),
+                    tr("jam.httpsEGTheTablature"),
+                    true,
+                ))
+                .child(skinned_button(
+                    "pt/lnk-add",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.addLink")),
+                    None,
+                    28.0,
+                    11.0,
+                    off || s.jam_practice_link_url.text.trim().is_empty() || links.len() >= MAX_LINKS,
+                    AppState::add_practice_project_link,
+                )),
+        );
 
-    for (i, (lid, t, u)) in proj_links.iter().enumerate() {
-        let u_open = u.clone();
-        let t_rm = t.clone();
-        let lid_rm = lid.clone();
-        lcol = lcol.child(
+    if links.is_empty() && !off {
+        list = list.child(
+            text(tr("practice.noLinksForThisProject"))
+                .font(theme.ui_font(11.5, 400.0))
+                .color(theme.text_muted())
+                .w_full()
+                .wrap()
+                .py(8.0),
+        );
+    }
+
+    for (i, link) in links.into_iter().enumerate() {
+        let (url, id, label) = (link.url.clone(), link.id, link.label.clone());
+        list = list.child(
             row()
                 .key(format!("pt/lnk/{i}"))
                 .w_full()
                 .px(10.0)
                 .py(6.0)
-                .gap(8.0)
+                .gap(10.0)
                 .center_y()
                 .radius(6.0)
-                .fill(theme.card())
+                .fill(set_alpha(theme.text(), 0.04))
                 .border(1.0, theme.border())
                 .child(
-                    col()
+                    text(link.label)
+                        .font(theme.ui_font(12.0, 600.0))
+                        .color(theme.accent())
+                        .truncate()
+                        .key(format!("pt/lnk-open/{i}"))
+                        .role("link")
+                        .focusable(true)
+                        .cursor(Cursor::Pointer)
+                        .help(link.url.as_str())
+                        .on_press(move |s: &mut AppState| s.proto.open_url(&url)),
+                )
+                .child(
+                    text(link.url)
+                        .font(theme.ui_font(11.0, 400.0))
+                        .color(theme.text_muted())
+                        .w(0.0)
                         .grow(1.0)
                         .min_w(0.0)
-                        .child(
-                            text(t.as_str())
-                                .font(theme.ui_font(11.5, 600.0))
-                                .color(theme.text())
-                                .truncate(),
-                        )
-                        .child(
-                            text(u.as_str())
-                                .font(theme.ui_font(9.5, 400.0))
-                                .color(theme.text_muted())
-                                .truncate(),
-                        ),
+                        .truncate(),
                 )
-                .child(skinned_button(
-                    &format!("pt/lnk-open/{i}"),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("common.open3")),
-                    None,
-                    22.0,
-                    10.0,
-                    false,
-                    move |s| s.proto.open_url(&u_open),
-                ))
-                .child(skinned_button(
-                    &format!("pt/lnk-rm/{i}"),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-trash"),
-                    None,
-                    Some(22.0),
-                    22.0,
-                    10.0,
-                    false,
-                    move |s| {
-                        s.ask_confirm(
-                            tr("practice.removeLink"),
-                            tr_args("practice.removeTheLinkFromThis", &[("link", &t_rm)]),
-                            tr("common.delete"),
-                            ConfirmAction::DeletePracticeLink(lid_rm.clone()),
-                        );
-                    },
-                )),
-        );
-    }
-
-    if !has_proj || proj_links.is_empty() {
-        lcol = lcol.child(
-            row()
-                .w_full()
-                .padding(12.0)
-                .radius(8.0)
-                .fill(set_alpha(theme.text(), 0.04))
                 .child(
-                    text(if !has_proj {
-                        tr("jam.saveOrSelectAPractice")
-                    } else {
-                        tr("practice.noLinksForThisProject")
-                    })
-                    .font(theme.ui_font(11.0, 400.0))
-                    .color(theme.text_muted())
-                    .w_full()
-                    .wrap(),
+                    skinned_button(
+                        &format!("pt/lnk-rm/{i}"),
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some("ui-close"),
+                        None,
+                        Some(22.0),
+                        22.0,
+                        9.0,
+                        false,
+                        move |s| {
+                            s.ask_confirm(
+                                tr("practice.removeLink"),
+                                tr_args("practice.removeTheLinkFromThis", &[("link", &label)]),
+                                tr("common.ok"),
+                                ConfirmAction::DeletePracticeLink(id.clone()),
+                            );
+                        },
+                    )
+                    .help(tr("practice.removeLink")),
                 ),
         );
     }
 
-    lcol
+    list
 }

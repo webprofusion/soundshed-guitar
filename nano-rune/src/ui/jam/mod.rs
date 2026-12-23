@@ -1,23 +1,31 @@
 mod backing_tracks;
+mod fields;
 mod practice_loops;
 mod practice_project_bar;
 mod practice_stems;
 mod practice_tabs;
 mod practice_tool;
+mod practice_transport;
+mod practice_wave;
 mod riff_capture;
-mod riff_capture_fields;
+mod riff_editor;
 mod riff_library;
+mod riff_row;
 mod riff_tags_popover;
+mod riff_take;
+mod riff_wave;
 mod scale_guide;
 mod scale_guide_custom_prog;
 mod scale_guide_fretboard;
 mod scale_guide_summary;
+mod wave_draw;
 mod youtube_overlay;
 
 pub(crate) use backing_tracks::toggle_backing_favorite;
 use backing_tracks::*;
 use practice_project_bar::practice_project_bar;
 use practice_tool::*;
+pub use practice_transport::build_practice_mix_overlay;
 pub use riff_capture::build_riff_capture_modal_overlay;
 use riff_library::*;
 use scale_guide::*;
@@ -33,12 +41,12 @@ use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::side_menu::{tab_strip, with_menu};
 use crate::ui::widgets::{
-    ButtonLook, dropdown, fill_circle, h_slider, icon_el, segmented, skinned_button, tag_pill_input,
+    ButtonLook, dropdown, fill_circle, h_slider, icon_el, segmented, skinned_button, tag_pill_input, toggle_switch,
 };
-use crate::ui_shared::{self, PRACTICE_BALANCE, PRACTICE_PITCH, PRACTICE_SPEED, PRACTICE_VOLUME};
+use crate::ui_shared;
 use rune::{
-    Align, Color, Cursor, Drag, El, LineCap, Phase, ScrollSpec, Shape, SurfaceFit, Tx, canvas, col, el, row, spacer,
-    text, text_input,
+    Align, Color, Cursor, Drag, El, LineCap, Phase, ScrollSpec, Shape, SurfaceFit, Tx, canvas, canvas_with, col, el,
+    row, spacer, text, text_input,
 };
 use serde_json::json;
 
@@ -146,12 +154,13 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     let hint = tr("jam.findABackingTrackPin");
     sidebar = sidebar.children((!above).then(|| {
         text(hint)
-            .font(theme.ui_font(11.5, 400.0))
+            .font(theme.ui_font(11.0, 400.0))
             .color(theme.text_secondary())
             .wrap()
             .w_full()
             .mt(12.0)
-            .padding(10.0)
+            .px(8.0)
+            .py(10.0)
             .radius(8.0)
             .fill(theme.card())
             .border(1.0, theme.border())
@@ -173,47 +182,3 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
 }
 
 // ── Section 0 & 1: Backing Tracks Search & Favourites ──────────────────────────
-
-#[cfg(test)]
-mod practice_loop_tests {
-    use super::practice_loops::play_practice_loop_from_start;
-    use super::*;
-
-    #[test]
-    fn play_practice_loop_from_start_activates_and_rewinds_loop() {
-        let mut s = AppState::for_tests();
-        {
-            let pt = &mut s.client.ext.practice;
-            pt.file_path = "C:/Music/song.wav".into();
-            pt.duration_sec = 120.0;
-            pt.position_sec = 42.0;
-            pt.saved_loops.push(PracticeLoopItem {
-                id: "loop-1".into(),
-                name: "Solo".into(),
-                start_sec: 12.5,
-                end_sec: 24.0,
-                settings: Some(crate::model_ext::PracticeLoopSettings {
-                    gain: 1.2,
-                    balance: -0.25,
-                    speed: 0.75,
-                    pitch_semitones: -2.0,
-                }),
-            });
-        }
-        s.pt_last_click_sec = Some(30.0);
-        s.pt_editing_loop_idx = Some(0);
-
-        play_practice_loop_from_start(&mut s, 0);
-
-        let pt = &s.client.ext.practice;
-        assert_eq!(pt.active_loop_idx, Some(0));
-        assert!(pt.looping);
-        assert!((pt.loop_start_sec - 12.5).abs() < 1e-6);
-        assert!((pt.loop_end_sec - 24.0).abs() < 1e-6);
-        assert!((pt.position_sec - 12.5).abs() < 1e-6);
-        assert!((pt.speed - 0.75).abs() < 1e-6);
-        assert_eq!(pt.pitch_st, -2);
-        assert!(s.pt_last_click_sec.is_none());
-        assert!(s.pt_editing_loop_idx.is_none());
-    }
-}

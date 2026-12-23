@@ -10,7 +10,7 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
     let label = match sel {
         Some(i) => projects[i].name.clone(),
         None if projects.is_empty() => tr("jam.noSavedProjects").to_string(),
-        None => tr("jam.chooseAProject").to_string(),
+        None => tr("practice.savedProjects").to_string(),
     };
 
     let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).collect();
@@ -38,25 +38,9 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
     let sel_name = sel.map(|i| projects[i].name.clone()).unwrap_or_default();
     let sel_link_count = crate::practice_projects::selected_project_links(s).len();
     let include = s.pt_project_include_preset;
-    let file_title = std::path::Path::new(&s.client.ext.practice.file_path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("");
-    let hint = if sel.is_some() && !file_title.is_empty() {
-        tr_args(
-            "practice.loops",
-            &[
-                ("fileTitle", &file_title),
-                ("count", &s.client.ext.practice.saved_loops.len()),
-            ],
-        )
-    } else if sel.is_some() {
-        tr("jam.recallsThisTrackItsLoops").to_string()
-    } else if has_track {
-        tr("practice.saveTheLoadedTrackIts").to_string()
-    } else {
-        tr("practice.loadATrackToSave").to_string()
-    };
+    let hint = crate::practice_projects::hint(s);
+    let no_preset = s.client.active_preset_id.is_empty();
+    let include = include && !no_preset;
     col()
         .w_full()
         .padding(12.0)
@@ -97,7 +81,7 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                                 "practice.deleteTheSavedProjectThe",
                                 &[("name", &sel_name), ("linkNote", &link_note)],
                             ),
-                            tr("common.delete"),
+                            tr("common.ok"),
                             ConfirmAction::DeletePracticeProject(sel_id.clone()),
                         );
                     },
@@ -120,7 +104,8 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                                 .color(theme.text())
                                 .grow(1.0)
                                 .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.pt_project_name),
+                                .on_edit(|s: &mut AppState| &mut s.pt_project_name)
+                                .on_submit(|s: &mut AppState, _tx| s.request_save_practice_project()),
                         ),
                 )
                 .child(
@@ -132,7 +117,9 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                         .gap(5.0)
                         .center_y()
                         .cursor(Cursor::Pointer)
-                        .help(tr("jam.alsoRecallTheSelectedPreset"))
+                        .opacity(if no_preset { 0.45 } else { 1.0 })
+                        .disabled(no_preset)
+                        .help(tr("jam.alsoSaveTheCurrentlySelected"))
                         .on_press(move |s: &mut AppState| s.pt_project_include_preset = !include)
                         .child(
                             el().size(14.0, 14.0)
@@ -169,25 +156,8 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                     None,
                     26.0,
                     10.5,
-                    !has_track,
-                    |s| {
-                        let name = s.pt_project_name.text.trim().to_string();
-                        let exists = !name.is_empty()
-                            && crate::practice_projects::list(s)
-                                .iter()
-                                .any(|p| p.name.eq_ignore_ascii_case(&name));
-
-                        if exists {
-                            s.ask_confirm(
-                                tr("practice.overwriteProject"),
-                                tr_args("practice.overwriteTheSavedProject", &[("name", &name)]),
-                                tr("effects.overwrite"),
-                                ConfirmAction::OverwritePracticeProject,
-                            );
-                        } else {
-                            s.save_practice_project();
-                        }
-                    },
+                    !has_track || s.pt_project_name.text.trim().is_empty(),
+                    AppState::request_save_practice_project,
                 ))
         }))
         .child(

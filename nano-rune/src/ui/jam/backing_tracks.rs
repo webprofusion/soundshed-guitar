@@ -1,16 +1,24 @@
-use super::*;
+//! Backing Tracks: the search and the favourites (`core/ui/ts/jam/panel.ts`).
 
-pub(super) fn open_backing_player(s: &mut AppState, video: crate::model_ext::BackingTrackVideo) {
+use super::*;
+use crate::model_ext::BackingTrackVideo;
+
+/// The player's width (`PLAYER_WIDTH` in `jam/state.ts`).
+pub(super) const PLAYER_W: f32 = 420.0;
+const GAP: f32 = 12.0;
+const MIN_CARD_W: f32 = 190.0;
+
+pub(super) fn open_backing_player(s: &mut AppState, video: BackingTrackVideo) {
     s.client.ext.active_backing_track = Some(video);
     s.backing_player_open = true;
     s.backing_player_minimized = false;
 
     if s.backing_player_pos[0] < 0.0 || s.backing_player_pos[1] < 0.0 {
-        s.backing_player_pos = [(s.viewport[0] - 404.0).max(16.0), (s.viewport[1] - 322.0).max(60.0)];
+        s.backing_player_pos = [(s.viewport[0] - PLAYER_W - 24.0).max(16.0), 96.0];
     }
 }
 
-pub(crate) fn toggle_backing_favorite(s: &mut AppState, video: &crate::model_ext::BackingTrackVideo) {
+pub(crate) fn toggle_backing_favorite(s: &mut AppState, video: &BackingTrackVideo) {
     if let Some(pos) = s
         .client
         .ext
@@ -32,421 +40,226 @@ pub(crate) fn toggle_backing_favorite(s: &mut AppState, video: &crate::model_ext
     }));
 }
 
-pub(super) fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) -> El {
-    let list = if favs_only {
-        &s.client.ext.backing_favorites
+/// The star of a card and of the player, yellow once pinned.
+pub(super) fn star_button(s: &AppState, theme: &Theme, key: &str, video: &BackingTrackVideo, size: f32) -> El {
+    let on = s
+        .client
+        .ext
+        .backing_favorites
+        .iter()
+        .any(|x| x.video_id == video.video_id);
+    let yellow = if theme.is_light() {
+        theme.warning()
     } else {
-        &s.client.ext.backing_tracks
+        argb(0xFFFFD55C)
     };
+    let tip = tr(if on {
+        "common.removeFromFavourites"
+    } else {
+        "common.addToFavourites"
+    });
+    let video = video.clone();
+    el().key(key)
+        .role("button")
+        .focusable(true)
+        .label(tip)
+        .size(size, size)
+        .center()
+        .radius(theme.corner(8.0))
+        .fill(if on {
+            set_alpha(yellow, 0.2)
+        } else {
+            set_alpha(theme.text(), 0.05)
+        })
+        .border(
+            1.0,
+            if on {
+                set_alpha(yellow, 0.5)
+            } else {
+                set_alpha(theme.text(), 0.12)
+            },
+        )
+        .hover_border(theme.accent())
+        .cursor(Cursor::Pointer)
+        .help(tip)
+        .on_press(move |s: &mut AppState| toggle_backing_favorite(s, &video))
+        .child(icon_el(
+            &s.assets,
+            if on { "ui-star-filled" } else { "ui-star" },
+            14.0,
+            if on { yellow } else { theme.text_secondary() },
+        ))
+}
 
-    let mut content = col().w_full().gap(12.0);
+fn search(s: &mut AppState) {
+    let query = s.jam_backing_search.text.clone();
+    s.proto.fetch_backing_tracks(&mut s.client, &query);
+}
+
+fn search_row(s: &AppState, theme: &Theme) -> El {
+    row()
+        .w_full()
+        .gap(GAP)
+        .center_y()
+        .child(
+            row()
+                .grow(1.0)
+                .min_w(0.0)
+                .h(40.0)
+                .px(14.0)
+                .center_y()
+                .radius(theme.corner(12.0))
+                .fill(theme.input())
+                .border(1.0, theme.border_medium())
+                .child(
+                    text_input(&s.jam_backing_search, theme.ui_font(12.5, 400.0))
+                        .single_line()
+                        .label(tr("jam.searchBackingTracks"))
+                        .placeholder(tr("jam.searchByArtistSongKey"), theme.text_muted())
+                        .color(theme.text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.jam_backing_search)
+                        .on_submit(|s: &mut AppState, _tx| search(s)),
+                ),
+        )
+        .child(
+            el().key("jam/bt-go")
+                .role("button")
+                .focusable(true)
+                .h(40.0)
+                .px(16.0)
+                .center()
+                .radius(theme.corner(12.0))
+                .gradient(argb(0xFF1E75D9), argb(0xFF1AA3D8))
+                .border(1.0, argb(0x5C7FBAFF))
+                .hover_border(argb(0xB87FBAFF))
+                .cursor(Cursor::Pointer)
+                .on_press(search)
+                .child(
+                    text(tr_upper("common.search"))
+                        .font(theme.ui_font(12.0, 700.0).tracking(0.4))
+                        .color(argb(0xFFF5FBFF)),
+                ),
+        )
+}
+
+/// The key YouTube asks for, while there is none. The web UI has it only in Settings.
+fn api_key_row(s: &AppState, theme: &Theme) -> El {
+    row()
+        .w_full()
+        .padding(10.0)
+        .gap(8.0)
+        .center_y()
+        .radius(8.0)
+        .fill(theme.card())
+        .border(1.0, theme.border())
+        .child(
+            text(tr("jam.youtubeApiKeyLabel"))
+                .font(theme.ui_font(10.5, 700.0))
+                .color(theme.text_secondary()),
+        )
+        .child(
+            row()
+                .grow(1.0)
+                .h(26.0)
+                .px(8.0)
+                .center_y()
+                .radius(5.0)
+                .fill(theme.input())
+                .border(1.0, theme.border())
+                .child(
+                    text_input(&s.youtube_api_key_edit, theme.ui_font(11.0, 400.0))
+                        .single_line()
+                        .label(tr("jam.youtubeDataApiV3Key"))
+                        .placeholder(tr("jam.pasteYoutubeDataApiV3"), theme.text_muted())
+                        .color(theme.text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.youtube_api_key_edit),
+                ),
+        )
+        .child(skinned_button(
+            "jam/yt-save",
+            theme,
+            &s.assets,
+            ButtonLook::Primary,
+            Some("ui-save"),
+            Some(tr("jam.saveKey")),
+            None,
+            26.0,
+            10.5,
+            false,
+            |s| {
+                let key = s.youtube_api_key_edit.text.trim().to_string();
+
+                if !key.is_empty() {
+                    s.proto
+                        .set_app_setting(&mut s.client, app_config::JAM_YOUTUBE_API_KEY, json!(key));
+                    s.client.ext.backing_error.clear();
+                    s.client.set_toast(tr("jam.savedYoutubeApiKey").to_string());
+                }
+            },
+        ))
+}
+
+/// What stands in place of the cards, and whether it is an error.
+fn status_of(s: &AppState, favs_only: bool) -> Option<(&str, bool)> {
+    let ext = &s.client.ext;
+
+    if ext.backing_loading {
+        Some((tr("jam.searchingYoutubeForBackingTracks"), false))
+    } else if !ext.backing_error.is_empty() {
+        Some((ext.backing_error.as_str(), true))
+    } else if favs_only && ext.backing_favorites.is_empty() {
+        Some((tr("jam.noFavouritesYetStarA"), false))
+    } else if !favs_only && ext.backing_tracks.is_empty() {
+        Some((tr("jam.searchForAnArtistSong"), false))
+    } else {
+        None
+    }
+}
+
+pub(super) fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) -> El {
+    let mut content = col().w_full().gap(GAP);
 
     if !favs_only {
-        let has_yt_key = !s
-            .client
+        content = content.child(search_row(s, theme));
+
+        if s.client
             .ext
             .setting_str(app_config::JAM_YOUTUBE_API_KEY, "")
             .trim()
-            .is_empty();
-        content = content.child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    row()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .h(34.0)
-                        .px(10.0)
-                        .gap(6.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.input())
-                        .border(1.0, theme.border())
-                        .child(icon_el(&s.assets, "ui-search", 12.5, theme.text_muted()))
-                        .child(
-                            text_input(&s.jam_backing_search, theme.ui_font(12.0, 400.0))
-                                .single_line()
-                                .label(tr("jam.searchBackingTracks"))
-                                .placeholder("e.g. A minor blues rock guitar backing track…", theme.text_muted())
-                                .color(theme.text())
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.jam_backing_search)
-                                .on_submit(|s: &mut AppState, _tx| {
-                                    let q = s.jam_backing_search.text.clone();
-                                    s.proto.fetch_backing_tracks(&mut s.client, &q);
-                                }),
-                        ),
-                )
-                .child(skinned_button(
-                    "jam/bt-go",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Primary,
-                    Some("ui-search"),
-                    Some(tr("common.search")),
-                    None,
-                    34.0,
-                    11.5,
-                    s.client.ext.backing_loading,
-                    |s| {
-                        let q = s.jam_backing_search.text.clone();
-                        s.proto.fetch_backing_tracks(&mut s.client, &q);
-                    },
-                ))
-                .child(if !list.is_empty() {
-                    text(tr_args("jam.results", &[("count", &list.len())]))
-                        .font(theme.ui_font(10.5, 500.0))
-                        .color(theme.text_muted())
-                } else {
-                    el()
-                }),
-        );
-
-        if !has_yt_key {
-            content = content.child(
-                row()
-                    .w_full()
-                    .padding(10.0)
-                    .gap(8.0)
-                    .center_y()
-                    .radius(8.0)
-                    .fill(theme.card())
-                    .border(1.0, theme.border())
-                    .child(
-                        text(tr("jam.youtubeApiKeyLabel"))
-                            .font(theme.ui_font(10.5, 700.0))
-                            .color(theme.text_secondary()),
-                    )
-                    .child(
-                        row()
-                            .grow(1.0)
-                            .h(26.0)
-                            .px(8.0)
-                            .center_y()
-                            .radius(5.0)
-                            .fill(theme.input())
-                            .border(1.0, theme.border())
-                            .child(
-                                text_input(&s.youtube_api_key_edit, theme.ui_font(11.0, 400.0))
-                                    .single_line()
-                                    .label(tr("jam.youtubeDataApiV3Key"))
-                                    .placeholder(tr("jam.pasteYoutubeDataApiV3"), theme.text_muted())
-                                    .color(theme.text())
-                                    .grow(1.0)
-                                    .min_w(0.0)
-                                    .on_edit(|s: &mut AppState| &mut s.youtube_api_key_edit),
-                            ),
-                    )
-                    .child(skinned_button(
-                        "jam/yt-save",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Primary,
-                        Some("ui-save"),
-                        Some(tr("jam.saveKey")),
-                        None,
-                        26.0,
-                        10.5,
-                        false,
-                        |s| {
-                            let key = s.youtube_api_key_edit.text.trim().to_string();
-
-                            if !key.is_empty() {
-                                s.proto
-                                    .set_app_setting(&mut s.client, app_config::JAM_YOUTUBE_API_KEY, json!(key));
-                                s.client.ext.backing_error.clear();
-                                let q = s.jam_backing_search.text.clone();
-                                s.proto.fetch_backing_tracks(&mut s.client, &q);
-                                s.client.set_toast(tr("jam.savedYoutubeApiKey").to_string());
-                            }
-                        },
-                    )),
-            );
+            .is_empty()
+        {
+            content = content.child(api_key_row(s, theme));
         }
-    } else {
-        content = content.child(
-            row()
-                .w_full()
-                .center_y()
-                .child(
-                    text(tr("jam.favouriteBackingTracks"))
-                        .font(theme.title_font(15.0))
-                        .color(theme.text()),
-                )
-                .child(spacer())
-                .child(
-                    text(tr_args("jam.saved", &[("count", &list.len())]))
-                        .font(theme.ui_font(11.0, 500.0))
-                        .color(theme.text_muted()),
-                ),
-        );
     }
 
-    if s.client.ext.backing_loading {
+    if let Some((line, failed)) = status_of(s, favs_only) {
         content = content.child(
-            el().w_full().py(36.0).center().child(
-                text(tr("jam.searchingYoutubeForBackingTracks"))
-                    .font(theme.ui_font(12.5, 500.0))
-                    .color(theme.text_muted()),
-            ),
-        );
-    } else if !s.client.ext.backing_error.is_empty() && !favs_only {
-        content = content.child(
-            col()
-                .w_full()
-                .padding(14.0)
-                .gap(6.0)
-                .radius(8.0)
+            el().w_full()
+                .padding(24.0)
+                .radius(theme.corner(16.0))
                 .fill(theme.card())
-                .border(1.0, theme.warning())
-                .child(
-                    text(tr_args(
-                        "jam.youtubeSearchNotice",
-                        &[("backingError", &s.client.ext.backing_error)],
-                    ))
-                    .font(theme.ui_font(11.5, 600.0))
-                    .color(theme.warning()),
-                ),
-        );
-    }
-
-    if list.is_empty() && !s.client.ext.backing_loading {
-        let presets = [
-            (tr("jam.eMinorMetalBackingTrack"), tr("jam.eMinor130Bpm")),
-            (tr("jam.aMinorSlowBluesBacking"), tr("jam.aMinor75Bpm")),
-            (tr("jam.gMajorClassicRockJam"), tr("jam.gMajor115Bpm")),
-            (tr("jam.dDorianFunkFusionGroove"), tr("jam.dDorian105Bpm")),
-        ];
-        let mut quick = row().w_full().gap(10.0);
-
-        for (q, sub) in presets {
-            quick = quick.child(
-                col()
-                    .key(format!("jam/bt-q/{q}"))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .padding(12.0)
-                    .gap(4.0)
-                    .radius(8.0)
-                    .fill(theme.card())
-                    .border(1.0, theme.border())
-                    .hover_border(theme.accent())
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| {
-                        s.jam_backing_search = crate::text_field::TextEdit::new(q);
-                        s.proto.fetch_backing_tracks(&mut s.client, q);
-                    })
-                    .child(
-                        text(q)
-                            .font(theme.ui_font(12.0, 600.0))
-                            .color(theme.text())
-                            .w_full()
-                            .wrap(),
-                    )
-                    .child(text(sub).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted())),
-            );
-        }
-
-        let searched_empty =
-            !favs_only && !s.jam_backing_search.text.trim().is_empty() && s.client.ext.backing_error.is_empty();
-        content = content.child(
-            col()
-                .w_full()
-                .padding(14.0)
-                .gap(10.0)
-                .radius(10.0)
-                .fill(theme.card())
-                .border(1.0, theme.border())
-                .child(
-                    text(if favs_only {
-                        tr("jam.noFavouriteBackingTracksPinned")
-                    } else if searched_empty {
-                        tr("jam.noMatchingBackingTracksFound")
+                .border(
+                    1.0,
+                    if failed {
+                        set_alpha(theme.error(), 0.4)
                     } else {
-                        tr("jam.quickJamSearches")
-                    })
-                    .font(theme.ui_font(12.0, 600.0))
-                    .color(theme.text_secondary())
-                    .w_full()
-                    .wrap(),
+                        theme.border_medium()
+                    },
                 )
-                .child(if favs_only { el() } else { quick }),
-        );
-    } else if !list.is_empty() {
-        // 4-column thumbnail card grid matching WebView `jam/panel.ts`
-        let cols = if s.viewport[0] >= 1120.0 {
-            4
-        } else if s.viewport[0] >= 840.0 {
-            3
-        } else {
-            2
-        };
-        let active_vid = s
-            .client
-            .ext
-            .active_backing_track
-            .as_ref()
-            .filter(|_| s.backing_player_open)
-            .map(|v| v.video_id.as_str());
-        let mut cards: Vec<El> = Vec::new();
-
-        for v in list {
-            let v_play = v.clone();
-            let v_fav = v.clone();
-            let is_fav = s.client.ext.backing_favorites.iter().any(|x| x.video_id == v.video_id);
-            let is_playing = active_vid == Some(v.video_id.as_str());
-            let thumb_h = 114.0;
-
-            let thumb_art = if let Some(px) = s.assets.remote_image(&v.thumbnail_url, 320.0) {
-                el().absolute(0.0, 0.0)
-                    .w_full()
-                    .h(thumb_h)
-                    .pixels_fit(&px, SurfaceFit::Fill)
-            } else {
-                el().absolute(0.0, 0.0)
-                    .w_full()
-                    .h(thumb_h)
-                    .center()
-                    .fill(set_alpha(theme.text(), 0.06))
-                    .child(icon_el(&s.assets, "ui-play", 22.0, theme.text_muted()))
-            };
-
-            let play_badge = el()
-                .size(34.0, 34.0)
-                .radius(17.0)
-                .center()
-                .fill(if is_playing { theme.accent() } else { argb(0xB80B0C10) })
-                .border(1.0, if is_playing { Color::WHITE } else { argb(0x55FFFFFF) })
-                .child(icon_el(&s.assets, "ui-play", 13.0, Color::WHITE));
-
-            let fav_btn = el()
-                .key(format!("jam/bt-fav/{}", v.video_id))
-                .size(26.0, 26.0)
-                .radius(13.0)
-                .center()
-                .fill(argb(0xAA0B0C10))
-                .border(1.0, if is_fav { theme.accent() } else { argb(0x44FFFFFF) })
-                .hover_border(theme.accent())
-                .cursor(Cursor::Pointer)
-                .help(if is_fav {
-                    tr("common.removeFromFavourites")
-                } else {
-                    tr("jam.pinToFavourites")
-                })
-                .on_press(move |s: &mut AppState| toggle_backing_favorite(s, &v_fav))
-                .child(icon_el(
-                    &s.assets,
-                    if is_fav { "ui-star-filled" } else { "ui-star" },
-                    12.0,
-                    if is_fav { theme.warning() } else { Color::WHITE },
-                ));
-
-            let cover = el()
-                .w_full()
-                .h(thumb_h)
-                .clip_rounded(0.0)
-                .child(thumb_art)
                 .child(
-                    el().absolute(0.0, 0.0)
+                    text(line)
+                        .font(theme.ui_font(13.0, 400.0))
+                        .color(if failed { theme.error() } else { theme.text_secondary() })
                         .w_full()
-                        .h(thumb_h)
-                        .gradient(argb(0x22000000), argb(0x990B0C10)),
-                )
-                .child(el().absolute(0.0, 0.0).w_full().h(thumb_h).center().child(play_badge))
-                .child(
-                    col().w_full().child(
-                        row()
-                            .w_full()
-                            .padding(8.0)
-                            .items_start()
-                            .child(if is_playing {
-                                el().px(6.0).py(2.0).radius(4.0).fill(theme.accent()).child(
-                                    text(tr_upper("common.playing2"))
-                                        .font(theme.ui_font(8.0, 700.0))
-                                        .color(theme.on_accent()),
-                                )
-                            } else {
-                                el()
-                            })
-                            .child(spacer())
-                            .child(fav_btn),
-                    ),
-                );
-
-            cards.push(
-                col()
-                    .key(format!("jam/bt/{}", v.video_id))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .radius(10.0)
-                    .clip_rounded(10.0)
-                    .fill(theme.card())
-                    .border(
-                        if is_playing { 1.5 } else { 1.0 },
-                        if is_playing { theme.accent() } else { theme.border() },
-                    )
-                    .hover_border(theme.accent())
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| open_backing_player(s, v_play.clone()))
-                    .child(cover)
-                    .child(
-                        col()
-                            .w_full()
-                            .padding(10.0)
-                            .gap(5.0)
-                            .child(
-                                el().w_full().max_h(34.0).clip_rounded(0.0).child(
-                                    text(v.title.as_str())
-                                        .font(theme.ui_font(11.5, 600.0))
-                                        .color(theme.text())
-                                        .w_full()
-                                        .wrap(),
-                                ),
-                            )
-                            .child(
-                                row().w_full().center_y().child(
-                                    el().px(6.0)
-                                        .py(2.0)
-                                        .radius(4.0)
-                                        .fill(set_alpha(theme.text(), 0.06))
-                                        .child(
-                                            text(v.channel.as_str())
-                                                .font(theme.ui_font(9.5, 500.0))
-                                                .color(theme.text_muted())
-                                                .truncate(),
-                                        ),
-                                ),
-                            ),
-                    ),
-            );
-        }
-
-        let mut iter = cards.into_iter();
-
-        loop {
-            let mut r = row().w_full().gap(10.0);
-            let mut n = 0;
-
-            for _ in 0..cols {
-                if let Some(c) = iter.next() {
-                    r = r.child(c);
-                    n += 1;
-                }
-            }
-
-            if n == 0 {
-                break;
-            }
-
-            for _ in n..cols {
-                r = r.child(el().grow(1.0).min_w(0.0));
-            }
-
-            content = content.child(r);
-        }
+                        .wrap(),
+                ),
+        );
+    } else {
+        content = content.child(card_grid(s, theme, favs_only));
     }
 
     col()
@@ -456,4 +269,161 @@ pub(super) fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_onl
         .padding(16.0)
         .scroll(ScrollSpec::default())
         .child(content)
+}
+
+/// As many equal columns as fit without a card getting too narrow.
+fn columns(width: f32) -> usize {
+    (((width + GAP) / (MIN_CARD_W + GAP)) as usize).max(1)
+}
+
+fn card_grid(s: &AppState, theme: &Theme, favs_only: bool) -> El {
+    let videos = if favs_only {
+        &s.client.ext.backing_favorites
+    } else {
+        &s.client.ext.backing_tracks
+    };
+    let width = s
+        .dynamic_widths
+        .get("bt_grid")
+        .copied()
+        .unwrap_or(s.viewport[0] - 260.0)
+        .max(MIN_CARD_W);
+    let cols = columns(width);
+    // Rounded down, so the last card of a row never falls to the next one.
+    let card_w = ((width - GAP * (cols - 1) as f32) / cols as f32).floor();
+    let mut grid = col().w_full().gap(GAP).on_layout_tx(|s: &mut AppState, r, tx| {
+        if (s.dynamic_widths.get("bt_grid").copied().unwrap_or(0.0) - r[2]).abs() > 0.5 {
+            s.dynamic_widths.insert("bt_grid".to_string(), r[2]);
+        } else {
+            tx.live_only();
+        }
+    });
+
+    for line in videos.chunks(cols) {
+        grid = grid.child(
+            row()
+                .w_full()
+                .gap(GAP)
+                .items_stretch()
+                .children(line.iter().map(|v| card(s, theme, v, card_w))),
+        );
+    }
+
+    grid
+}
+
+fn card(s: &AppState, theme: &Theme, v: &BackingTrackVideo, w: f32) -> El {
+    let thumb_h = (w * 9.0 / 16.0).round();
+    let hovered = s.jam_ui.hovered_track == v.video_id;
+    let (play, id) = (v.clone(), v.video_id.clone());
+    let picture = el().absolute(0.0, 0.0).size(w, thumb_h);
+
+    let picture = match s.assets.remote_image(&v.thumbnail_url, 320.0) {
+        Some(px) => picture.pixels_fit(&px, SurfaceFit::Fill),
+        None => picture.gradient(argb(0xFF1E325A), argb(0xFF0C1428)),
+    };
+
+    let mut art = el()
+        .key(format!("jam/bt/{}", v.video_id))
+        .role("button")
+        .focusable(true)
+        .label(tr_args("common.play2", &[("title", &v.title)]))
+        .size(w, thumb_h)
+        .clip_rounded(0.0)
+        .cursor(Cursor::Pointer)
+        .on_hover_change(move |s: &mut AppState, inside, _tx| {
+            if inside {
+                s.jam_ui.hovered_track.clone_from(&id);
+            } else if s.jam_ui.hovered_track == id {
+                s.jam_ui.hovered_track.clear();
+            }
+        })
+        .on_press(move |s: &mut AppState| open_backing_player(s, play.clone()))
+        .child(picture);
+
+    if hovered {
+        art = art.child(
+            el().absolute(0.0, 0.0)
+                .size(w, thumb_h)
+                .center()
+                .fill(argb(0x70000000))
+                .child(icon_el(&s.assets, "ui-play", 20.0, argb(0xF5FFFFFF))),
+        );
+    }
+
+    col()
+        .w(w)
+        .clip_rounded(theme.corner(10.0))
+        .fill(theme.card())
+        .border(1.0, theme.border_medium())
+        .child(art)
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .px(8.0)
+                .pt(8.0)
+                .pb(6.0)
+                .gap(5.0)
+                .child(
+                    text(v.title.as_str())
+                        .font(theme.ui_font(11.0, 600.0))
+                        .color(theme.text())
+                        .w_full()
+                        .wrap()
+                        .max_lines(2),
+                )
+                .child(
+                    row().w_full().child(
+                        el().px(6.0)
+                            .py(1.0)
+                            .max_w(w - 16.0)
+                            .radius(8.0)
+                            .fill(set_alpha(theme.text(), 0.05))
+                            .border(1.0, theme.border_medium())
+                            .child(
+                                text(v.channel.as_str())
+                                    .font(theme.ui_font(9.0, 400.0))
+                                    .color(theme.text_secondary())
+                                    .truncate(),
+                            ),
+                    ),
+                ),
+        )
+        .child(el().w_full().h(1.0).fill(theme.border()))
+        .child(row().w_full().px(8.0).pt(5.0).pb(7.0).child(star_button(
+            s,
+            theme,
+            &format!("jam/bt-fav/{}", v.video_id),
+            v,
+            28.0,
+        )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_grid_fills_its_width() {
+        assert_eq!(columns(190.0), 1);
+        assert_eq!(columns(391.0), 1);
+        assert_eq!(columns(392.0), 2);
+        assert_eq!(columns(1240.0), 6);
+        assert_eq!(columns(50.0), 1);
+    }
+
+    #[test]
+    fn one_line_says_why_there_are_no_cards() {
+        let mut s = AppState::for_tests();
+        assert_eq!(status_of(&s, true), Some((tr("jam.noFavouritesYetStarA"), false)));
+        assert_eq!(status_of(&s, false), Some((tr("jam.searchForAnArtistSong"), false)));
+        s.client.ext.backing_error = "Quota".into();
+        assert_eq!(status_of(&s, false), Some(("Quota", true)));
+        s.client.ext.backing_loading = true;
+        assert_eq!(
+            status_of(&s, false),
+            Some((tr("jam.searchingYoutubeForBackingTracks"), false))
+        );
+    }
 }

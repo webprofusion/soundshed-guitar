@@ -1,10 +1,100 @@
 use super::*;
 
+/// The tempo, meter and click of a take, where the message carries them.
+fn apply_riff_timing(m: &Value, c: &mut RiffCaptureState) {
+    if let Some(bpm) = m.get("tempoBpm").and_then(|v| v.as_f64()) {
+        c.tempo_bpm = bpm;
+    }
+
+    if let Some(num) = m.get("timeSigNum").and_then(|v| v.as_i64()) {
+        c.time_sig_num = (num as i32).max(1);
+    }
+
+    if let Some(den) = m.get("timeSigDen").and_then(|v| v.as_i64()) {
+        c.time_sig_den = (den as i32).max(1);
+    }
+
+    if let Some(click) = m.get("metronomeClickEnabled").and_then(|v| v.as_bool()) {
+        c.click_enabled = click;
+    }
+}
+
+/// A finished take: a recording, an import, a crop, or a library take loaded for editing.
+fn apply_riff_capture_stopped(m: &Value, c: &mut RiffCaptureState) {
+    let text = |key: &str| m.get(key).and_then(|v| v.as_str()).unwrap_or("");
+    let num = |key: &str| m.get(key).and_then(|v| v.as_f64());
+    let edit_load = text("source") == "editLoad";
+
+    // Audio for an editor that has been closed, or opened on another take since.
+    if edit_load && (c.editing_take_id.is_empty() || text("takeId") != c.editing_take_id) {
+        return;
+    }
+
+    c.armed = false;
+    c.active = false;
+    c.has_audio = m.get("hasAudio").and_then(|v| v.as_bool()).unwrap_or(true);
+
+    if !text("takeId").is_empty() {
+        c.take_id = text("takeId").to_string();
+    }
+
+    c.captured_samples = num("capturedSamples").unwrap_or(0.0);
+    c.sample_rate = num("sampleRate").unwrap_or(0.0);
+
+    if let Some(sec) = num("fullDurationSec").filter(|x| *x > 0.0) {
+        c.full_duration_sec = sec;
+    } else if c.captured_samples > 0.0 && c.sample_rate > 0.0 {
+        c.full_duration_sec = c.captured_samples / c.sample_rate;
+    }
+
+    if let Some(w) = m.get("waveformPeaks").and_then(|v| v.as_array()) {
+        c.waveform_peaks = w.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect();
+    }
+
+    if edit_load {
+        // The editor took the take's tempo, meter and click from the library when it opened; what
+        // the user has changed since stays.
+        if !c.trim_dirty {
+            c.start_ratio = num("trimStartRatio")
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0 - MIN_TRIM_SPAN_RATIO);
+            c.end_ratio = num("trimEndRatio")
+                .unwrap_or(1.0)
+                .clamp(c.start_ratio + MIN_TRIM_SPAN_RATIO, 1.0);
+        }
+
+        return;
+    }
+
+    apply_riff_timing(m, c);
+    c.bars = m.get("bars").and_then(|v| v.as_i64()).unwrap_or(1).max(1) as i32;
+    c.preview_at = None;
+    c.start_ratio = 0.0;
+    c.end_ratio = 1.0;
+    c.trim_dirty = false;
+
+    if c.has_audio && text("source") != "trim" {
+        c.new_take = Some(text("source") == "import");
+    }
+
+    // A recording starts mid count-in: the start marker goes to its first bar line.
+    if text("source").is_empty() {
+        let offset = num("barAlignOffsetSamples").unwrap_or(c.bar_align_offset);
+
+        if offset > 0.0 && offset < c.captured_samples * 0.5 {
+            c.start_ratio = offset / c.captured_samples;
+        }
+    }
+
+    c.bar_align_offset = 0.0;
+}
+
 pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Option<bool> {
     Some(match msg_type {
         // ── Practice Tool ────────────────────────────────────────────────
         "practiceToolFileLoaded" => {
             let p = &mut state.ext.practice;
+            p.file_generation += 1;
             p.file_path = m.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
             p.title = m
                 .get("title")
@@ -14,26 +104,14 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             p.duration_sec = m.get("durationSec").and_then(|v| v.as_f64()).unwrap_or(0.0);
             p.position_sec = 0.0;
 
-            if let Some(wl) = m
-                .get("waveformPeaksL")
-                .or_else(|| m.get("waveformPeaks"))
-                .and_then(|v| v.as_array())
-            {
-                let left: Vec<f32> = wl.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect();
+            let peaks = |key: &str| m.get(key).map(parse_waveform_f32).unwrap_or_default();
+            p.waveform_peaks = peaks("waveformPeaksL");
 
-                if let Some(wr) = m.get("waveformPeaksR").and_then(|v| v.as_array()) {
-                    let right: Vec<f32> = wr.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect();
-                    p.waveform_peaks_r = right.clone();
-                    p.waveform_peaks = left
-                        .iter()
-                        .enumerate()
-                        .map(|(i, &lv)| right.get(i).map(|&rv| lv.max(rv)).unwrap_or(lv))
-                        .collect();
-                } else {
-                    p.waveform_peaks_r = left.clone();
-                    p.waveform_peaks = left;
-                }
+            if p.waveform_peaks.is_empty() {
+                p.waveform_peaks = peaks("waveformPeaks");
             }
+
+            p.waveform_peaks_r = peaks("waveformPeaksR");
 
             // Restore saved per-file loops from practiceTool.loops setting
             let loop_key = format!("{}|{:.2}", p.file_path.trim().to_lowercase(), p.duration_sec);
@@ -179,7 +257,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             p.tab_data_base64 = raw_b64.to_string();
             p.tab_generation = p.tab_generation.wrapping_add(1).max(1);
             p.tab_tracks.clear();
-            p.tab_track_idx = 0;
+            p.tab_track_idx = p.tab_wanted_track.take().unwrap_or(0);
             p.tab_webview_unavailable = false;
             p.tab_error.clear();
             let msg = tr_args("app.loadedTablature", &[("tabFileName", &p.tab_file_name)]);
@@ -192,6 +270,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 .and_then(|v| v.as_str())
                 .unwrap_or(tr("app.failedToLoadTablature"));
             state.ext.practice.tab_error = err.to_string();
+            state.ext.practice.tab_wanted_track = None;
             state.set_toast(tr_args("app.tabError", &[("err", &err)]));
             true
         }
@@ -247,6 +326,15 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
         }
         // ── Riff Library & Capture ───────────────────────────────────────
         "riffLibraryState" | "riffSaved" | "riffUpdated" => {
+            // The engine lets go of a take once it is saved.
+            if msg_type == "riffSaved" && state.ext.riffs.capture.editing_riff_id.is_empty() {
+                let count_in_bars = state.ext.riffs.capture.count_in_bars;
+                state.ext.riffs.capture = RiffCaptureState {
+                    count_in_bars,
+                    ..Default::default()
+                };
+            }
+
             if let Some(lib) = m.get("library").and_then(|v| v.as_object()) {
                 apply_riff_library_obj(lib, &mut state.ext.riffs);
             }
@@ -254,68 +342,46 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             true
         }
         "riffCaptureArmed" => {
-            state.ext.riffs.capture.armed = true;
-            state.ext.riffs.capture.active = false;
+            let c = &mut state.ext.riffs.capture;
+            c.armed = true;
+            c.active = false;
+            c.has_audio = false;
+            c.waveform_peaks.clear();
+            apply_riff_timing(m, c);
             true
         }
         "riffCaptureStarted" => {
-            state.ext.riffs.capture.armed = false;
-            state.ext.riffs.capture.active = true;
-            state.ext.riffs.capture.take_id = m.get("takeId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let c = &mut state.ext.riffs.capture;
+            c.armed = false;
+            c.active = true;
+            c.has_audio = false;
+            c.preview_at = None;
+            c.waveform_peaks.clear();
+            c.captured_samples = 0.0;
+            c.take_id = m.get("takeId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            c.bar_align_offset = m.get("barAlignOffsetSamples").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            apply_riff_timing(m, c);
             true
         }
         "riffCaptureProgress" => {
-            if let Some(w) = m.get("waveformPeaks").and_then(|v| v.as_array()) {
-                state.ext.riffs.capture.waveform_peaks =
-                    w.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect();
-            }
-
-            true
-        }
-        "riffCaptureStopped" => {
             let c = &mut state.ext.riffs.capture;
-            c.armed = false;
-            c.active = false;
-            c.has_audio = m.get("hasAudio").and_then(|v| v.as_bool()).unwrap_or(true);
-
-            if let Some(tid) = m.get("takeId").and_then(|v| v.as_str()) {
-                c.take_id = tid.to_string();
-            }
-
-            if let Some(bpm) = m.get("tempoBpm").and_then(|v| v.as_f64()) {
-                c.tempo_bpm = bpm;
-            }
-
-            if let Some(bars) = m.get("bars").and_then(|v| v.as_i64()) {
-                c.bars = bars as i32;
-            }
-
-            if let Some(dur) = m.get("fullDurationSec").and_then(|v| v.as_f64()) {
-                c.full_duration_sec = dur;
-            } else {
-                let samples = m.get("capturedSamples").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let sr = m.get("sampleRate").and_then(|v| v.as_f64()).unwrap_or(48000.0).max(1.0);
-
-                if samples > 0.0 {
-                    c.full_duration_sec = samples / sr;
-                }
-            }
-
-            c.start_ratio = m
-                .get("trimStartRatio")
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.0)
-                .clamp(0.0, 0.99);
-            c.end_ratio = m
-                .get("trimEndRatio")
-                .and_then(|v| v.as_f64())
-                .unwrap_or(1.0)
-                .clamp(c.start_ratio + 0.01, 1.0);
 
             if let Some(w) = m.get("waveformPeaks").and_then(|v| v.as_array()) {
                 c.waveform_peaks = w.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect();
             }
 
+            if let Some(n) = m.get("capturedSamples").and_then(|v| v.as_f64()) {
+                c.captured_samples = n;
+            }
+
+            if let Some(sr) = m.get("sampleRate").and_then(|v| v.as_f64()).filter(|x| *x > 0.0) {
+                c.sample_rate = sr;
+            }
+
+            true
+        }
+        "riffCaptureStopped" => {
+            apply_riff_capture_stopped(m, &mut state.ext.riffs.capture);
             true
         }
         "riffCaptureCanceled" => {
@@ -458,4 +524,22 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
         }
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A take that waited for a signal begins inside a bar: the trim starts on the next one.
+    #[test]
+    fn a_take_that_waited_is_trimmed_from_the_next_bar() {
+        let mut st = ClientState::default();
+        let started = json!({ "takeId": "t", "sampleRate": 48000.0, "barAlignOffsetSamples": 24000 });
+        apply("riffCaptureStarted", &started, &mut st);
+        let stopped = json!({ "takeId": "t", "capturedSamples": 96000, "sampleRate": 48000.0, "waveformPeaks": [0.5] });
+        apply("riffCaptureStopped", &stopped, &mut st);
+        let c = &st.ext.riffs.capture;
+        assert!((c.start_ratio - 0.25).abs() < 1e-6, "{}", c.start_ratio);
+        assert_eq!(c.end_ratio, 1.0);
+    }
 }

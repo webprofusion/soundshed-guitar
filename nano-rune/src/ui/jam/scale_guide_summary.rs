@@ -23,89 +23,6 @@ pub(super) fn build_scale_guide_page(
             .color(theme.text_muted())
     };
     let heard = &s.client.ext.tuner;
-    // Mini Chord Box Diagram (shown when `sg.current_chord_frets` is populated in Chord / Progression mode)
-    let chord_box_el = if sg.current_chord_frets.len() >= 2 {
-        // As the web UI's chordBox.ts: low string on the left (right for a left-handed player), from
-        // the nut (above the capo) when the shape fits in the box, else from its lowest fret, x for
-        // a muted string and o for an open one (at or below the capo).
-        let frets = &sg.current_chord_frets;
-        let nstr = frets.len();
-        let capo = sg.capo.max(0);
-        let fretted: Vec<i32> = frets.iter().copied().filter(|&f| f > capo).collect();
-        let highest = fretted.iter().copied().max().unwrap_or(capo + 1);
-        let base_f = if highest - capo <= 4 {
-            capo + 1
-        } else {
-            fretted.iter().copied().min().unwrap_or(capo + 1)
-        };
-        let rows = (highest - base_f + 1).max(4);
-        let cb_w = 104.0_f32;
-        let cb_h = 92.0_f32;
-        let mut csh = Shape::new().view_box(cb_w, cb_h);
-        let x0 = 16.0_f32;
-        let y0 = 18.0_f32;
-        let gw = cb_w - 28.0;
-        let gh = cb_h - 28.0;
-        let sx = gw / (nstr - 1) as f32;
-        let fy = gh / rows as f32;
-        let at_nut = base_f == capo + 1;
-        let string_x = |si: usize| x0 + (if sg.left_handed { nstr - 1 - si } else { si }) as f32 * sx;
-
-        for si in 0..nstr {
-            let x = string_x(si);
-            csh = csh.line([x, y0], [x, y0 + gh], 1.0, LineCap::Butt, set_alpha(theme.text(), 0.4));
-        }
-
-        for fi in 0..=rows {
-            let y = y0 + fi as f32 * fy;
-            let nut = fi == 0 && at_nut;
-            csh = csh.line(
-                [x0, y],
-                [x0 + gw, y],
-                if nut { 3.0 } else { 1.0 },
-                LineCap::Butt,
-                set_alpha(theme.text(), if nut { 0.8 } else { 0.3 }),
-            );
-        }
-
-        for (si, &fr) in frets.iter().enumerate() {
-            let x = string_x(si);
-
-            if fr < 0 {
-                let (c, r) = ([x, y0 - 8.0], 3.0_f32);
-                let col = set_alpha(theme.text(), 0.7);
-                csh = csh.line([c[0] - r, c[1] - r], [c[0] + r, c[1] + r], 1.4, LineCap::Round, col);
-                csh = csh.line([c[0] - r, c[1] + r], [c[0] + r, c[1] - r], 1.4, LineCap::Round, col);
-            } else if fr <= capo {
-                csh = fill_circle(csh, [x, y0 - 8.0], 3.5, theme.info_col());
-            } else {
-                let y = y0 + ((fr - base_f) as f32 + 0.5) * fy;
-                csh = fill_circle(csh, [x, y], (fy * 0.4).min(5.0), theme.accent());
-            }
-        }
-
-        let base_f = if at_nut { 1 } else { base_f };
-        col()
-            .padding(6.0)
-            .gap(2.0)
-            .items_center()
-            .radius(8.0)
-            .fill(theme.input())
-            .border(1.0, theme.border())
-            .child(
-                text(if base_f > 1 {
-                    tr_args("jam.chordFr", &[("fret", &base_f)])
-                } else {
-                    tr("jam.chordBox").to_string()
-                })
-                .font(theme.ui_font(8.0, 700.0))
-                .color(theme.text_muted()),
-            )
-            .child(canvas(csh).size(cb_w, cb_h))
-    } else {
-        el()
-    };
-
     // 12-spoke Chromatic Live Chord Wheel (`chordWheel.ts`)
     let wheel_sz = 92.0_f32;
     let wcx = wheel_sz * 0.5;
@@ -185,8 +102,13 @@ pub(super) fn build_scale_guide_page(
         tr("common.steps")
     };
     let mut info = row().w_full().gap(6.0).flex_wrap();
+    // A chord's pills stay on one line: the card gives the column their width.
+    let mut info_w = 180.0_f32;
 
     if !scale_mode {
+        info = row().gap(6.0);
+        info_w = info_w.max(sg.scale_notes.len() as f32 * 62.0);
+
         for (i, n) in sg.scale_notes.iter().enumerate() {
             let iv = sg.tone_intervals.get(i).cloned().unwrap_or_default();
             info = info.child(
@@ -271,7 +193,7 @@ pub(super) fn build_scale_guide_page(
         tr_args("scaleGuide.stepsPickAPositionFor", &[("steps", &sg.steps)])
     };
     // With no room for its parts side by side, the card puts them on lines of their own.
-    let roomy = avail >= 820.0;
+    let roomy = avail >= if sg.listen_enabled { 870.0 } else { 590.0 } + info_w;
     let divider = || roomy.then(|| el().w(1.0).h_full().min_h(56.0).fill(theme.border()));
 
     let mut summary_card = row()
@@ -329,12 +251,11 @@ pub(super) fn build_scale_guide_page(
             col()
                 .w(0.0)
                 .grow(1.0)
-                .min_w(if roomy { 0.0 } else { 180.0 })
+                .min_w(if roomy && scale_mode { 0.0 } else { info_w })
                 .gap(8.0)
                 .child(label(info_lbl))
                 .child(info),
-        )
-        .child(chord_box_el);
+        );
 
     if sg.listen_enabled {
         summary_card = summary_card.children(divider()).child(
@@ -394,6 +315,7 @@ pub(super) fn build_scale_guide_page(
     summary_card = summary_card.children(divider()).child(
         row()
             .w(250.0)
+            .grow(if roomy { 0.0 } else { 1.0 })
             .gap(12.0)
             .child(icon_el(&s.assets, "guitar", 22.0, theme.text_secondary()))
             .child(
@@ -432,7 +354,7 @@ pub(super) fn build_scale_guide_page(
     }
 
     if !scale_mode && s.sg_custom_prog_open {
-        page = page.child(scale_guide_custom_prog::build_custom_progression_card(s, theme, sg));
+        page = page.child(scale_guide_custom_prog::build_custom_progression_card(s, theme));
     }
 
     let heard_bar = crate::ui::scale_guide::build_heard_match_bar(s, theme);

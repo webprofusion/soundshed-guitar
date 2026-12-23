@@ -11,18 +11,16 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
     let Some(v) = s.client.ext.active_backing_track.clone() else {
         return el().size(0.0, 0.0);
     };
-    let is_fav = s.client.ext.backing_favorites.iter().any(|x| x.video_id == v.video_id);
     let vid_open = v.video_id.clone();
-    let v_fav = v.clone();
 
     if s.backing_player_minimized {
         // Minimised backing player is docked in the app header (shell.rs) matching WebView A5-40.
         return el().size(0.0, 0.0);
     }
 
-    let pw = s.fit_w(380.0);
-    let vh = 214.0_f32;
-    let hh = 36.0_f32;
+    let pw = s.fit_w(backing_tracks::PLAYER_W);
+    let vh = (pw * 9.0 / 16.0).round();
+    let hh = 54.0_f32;
     let total_h = hh + vh;
     let def_x = (s.viewport[0] - pw - 18.0).max(12.0);
     let def_y = (s.viewport[1] - total_h - 58.0).max(56.0);
@@ -41,7 +39,7 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
         .key("jam/yt-drag")
         .w_full()
         .h(hh)
-        .px(10.0)
+        .px(14.0)
         .gap(6.0)
         .center_y()
         .fill(theme.modal_bg_raised())
@@ -79,37 +77,26 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
                 );
             }
         })
-        .child(icon_el(&s.assets, "ui-play", 11.0, theme.accent()))
         .child(
-            text(v.title.as_str())
-                .font(theme.ui_font(11.0, 600.0))
-                .color(theme.text())
-                .truncate()
+            col()
                 .grow(1.0)
-                .min_w(0.0),
+                .min_w(0.0)
+                .gap(2.0)
+                .help(v.title.as_str())
+                .child(
+                    text(v.title.as_str())
+                        .font(theme.ui_font(13.0, 600.0))
+                        .color(theme.text())
+                        .truncate(),
+                )
+                .child(
+                    text(v.channel.as_str())
+                        .font(theme.ui_font(11.5, 400.0))
+                        .color(theme.text_secondary())
+                        .truncate(),
+                ),
         )
-        .child(
-            skinned_button(
-                "jam/yt-p-fav",
-                theme,
-                &s.assets,
-                if is_fav { ButtonLook::Active } else { ButtonLook::Tool },
-                Some(if is_fav { "ui-heart-filled" } else { "ui-heart" }),
-                None,
-                Some(24.0),
-                24.0,
-                10.5,
-                false,
-                move |s| {
-                    toggle_backing_favorite(s, &v_fav);
-                },
-            )
-            .help(if is_fav {
-                tr("common.removeFromFavourites")
-            } else {
-                tr("jam.pinToFavourites")
-            }),
-        )
+        .child(backing_tracks::star_button(s, theme, "jam/yt-p-fav", &v, 30.0))
         .child(
             skinned_button(
                 "jam/yt-p-ext",
@@ -118,9 +105,9 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
                 ButtonLook::Tool,
                 Some("ui-external"),
                 None,
-                Some(24.0),
-                24.0,
-                10.5,
+                Some(30.0),
+                30.0,
+                12.0,
                 false,
                 move |s| {
                     s.proto
@@ -135,17 +122,17 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
                 theme,
                 &s.assets,
                 ButtonLook::Tool,
-                Some("ui-caret"),
                 None,
-                Some(24.0),
-                24.0,
-                10.5,
+                Some("—"),
+                Some(30.0),
+                30.0,
+                12.0,
                 false,
                 |s| {
                     s.backing_player_minimized = true;
                 },
             )
-            .help(tr("jam.minimizePlayerKeepsAudioPlaying")),
+            .help(tr("jam.minimizePlayer")),
         )
         .child(
             skinned_button(
@@ -155,9 +142,9 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
                 ButtonLook::Tool,
                 Some("ui-close"),
                 None,
-                Some(24.0),
-                24.0,
-                10.5,
+                Some(30.0),
+                30.0,
+                12.0,
                 false,
                 |s| {
                     s.backing_player_open = false;
@@ -169,7 +156,7 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
         );
 
     let vid_fallback = v.video_id.clone();
-    let vp_bg = if let Some(im) = s.assets.remote_image(&v.thumbnail_url, 380.0) {
+    let vp_bg = if let Some(im) = s.assets.remote_image(&v.thumbnail_url, 420.0) {
         el().absolute(0.0, 0.0).w(pw).h(vh).pixels_fit(&im, SurfaceFit::Fill)
     } else {
         el().absolute(0.0, 0.0).w(pw).h(vh).fill(argb(0xFF0A0B0E))
@@ -235,5 +222,3 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
         .child(el().w_full().h(1.0).fill(theme.border()))
         .child(viewport_slot)
 }
-
-// ── Section 2: Scale Guide (Interactive Fretboard + Chord Wheel) ───────────────

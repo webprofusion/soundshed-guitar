@@ -23,7 +23,7 @@ pub(super) fn format_custom_chord_token(deg: &str, qual: &str) -> String {
 }
 
 /// Custom progression builder & editor card (A5-19).
-pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme, sg: &crate::model_ext::ScaleGuideState) -> El {
+pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme) -> El {
     // 12 chromatic scale degrees (incl. flat degrees) × 22 chord qualities (A5-19)
     const DEGREES: [&str; 12] = [
         "I", "♭II", "II", "♭III", "III", "IV", "♭V", "V", "♭VI", "VI", "♭VII", "VII",
@@ -99,10 +99,8 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme, sg: &cr
         );
     }
 
-    let edit_uid = s
-        .sg_custom_prog_edit_id
-        .clone()
-        .or_else(|| sg.progression.strip_prefix("u:").map(String::from));
+    // Only the one being edited: a new one or a copy has nothing to delete yet.
+    let edit_uid = s.sg_custom_prog_edit_id.clone();
     let can_save = !s.sg_custom_prog_name.text.trim().is_empty() && !active_pills.is_empty();
 
     col()
@@ -343,15 +341,15 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme, sg: &cr
                         &s.assets,
                         ButtonLook::Danger,
                         Some("ui-trash"),
-                        Some(tr("jam.deleteCurrent")),
+                        Some(tr("common.delete")),
                         None,
                         28.0,
                         10.5,
                         false,
                         move |s| {
                             s.ask_confirm(
-                                tr("jam.deleteCurrent"),
-                                tr_args("common.deleteThisCannotBeUndone", &[("riffTitle", &shown_name)]),
+                                tr("common.delete"),
+                                format!("{} \"{shown_name}\"?", tr("common.delete")),
                                 tr("common.delete"),
                                 crate::app_state::ConfirmAction::DeleteScaleProgression(del_id.clone()),
                             );

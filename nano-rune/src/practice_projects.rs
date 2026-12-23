@@ -4,7 +4,7 @@
 //! in either UI recalls in the other.
 
 use crate::app_config;
-use crate::app_state::AppState;
+use crate::app_state::{AppState, ConfirmAction, PendingPresetAction};
 use crate::i18n::{tr, tr_args};
 use crate::model_ext::{PracticeLoopItem, PracticeLoopSettings, PracticeToolState, new_practice_loop_id};
 use serde_json::{Value, json};
@@ -19,24 +19,34 @@ const EQ_GAIN_KEYS: [&str; 4] = ["lowGain", "lowMidGain", "highMidGain", "highGa
 const EQ_FREQ_KEYS: [&str; 4] = ["lowFreq", "lowMidFreq", "highMidFreq", "highFreq"];
 const EQ_Q_KEYS: [&str; 4] = ["lowQ", "lowMidQ", "highMidQ", "highQ"];
 
+/// The WebView's MAX_PRACTICE_TOOL_PROJECT_LINKS.
+pub const MAX_LINKS: usize = 30;
+const MAX_LINK_URL: usize = 2048;
+const MAX_LINK_TITLE: usize = 200;
+
 pub struct ProjectSummary {
     pub id: String,
     pub name: String,
     pub has_preset: bool,
 }
 
+/// One link of a project, as its row shows it.
+#[derive(Debug, PartialEq)]
+pub struct ProjectLink {
+    pub id: String,
+    /// The title, or the site's name when it has none.
+    pub label: String,
+    pub url: String,
+}
+
+/// Every stored entry, also ones this UI cannot read: what is written back starts from these.
 fn stored(s: &AppState) -> Vec<Value> {
     s.client
         .ext
         .app_settings
         .get(PROJECTS_KEY)
         .and_then(|v| v.as_array())
-        .map(|a| {
-            a.iter()
-                .filter(|p| p.get("id").and_then(|x| x.as_str()).is_some_and(|x| !x.is_empty()))
-                .cloned()
-                .collect()
-        })
+        .cloned()
         .unwrap_or_default()
 }
 
@@ -44,49 +54,176 @@ fn str_of<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(|x| x.as_str()).unwrap_or("")
 }
 
-/// Saved projects for the bar's picker, in stored order; a `♪` marks one that recalls a preset.
-pub fn list(s: &AppState) -> Vec<ProjectSummary> {
+/// An entry with an id, a name, and a track or a video to play along with (parsePracticeToolProject).
+fn is_project(p: &Value) -> bool {
+    !str_of(p, "id").is_empty()
+        && !str_of(p, "name").trim().is_empty()
+        && (!str_of(p, "filePath").is_empty() || !video_id(p).is_empty())
+}
+
+fn video_id(p: &Value) -> &str {
+    p.get("youtube").map_or("", |y| str_of(y, "videoId"))
+}
+
+fn find(s: &AppState, id: &str) -> Option<Value> {
+    stored(s).into_iter().find(|p| is_project(p) && str_of(p, "id") == id)
+}
+
+fn is_named(p: &Value, name: &str) -> bool {
+    is_project(p) && str_of(p, "name").trim().to_lowercase() == name.trim().to_lowercase()
+}
+
+/// The saved project called `name`, whatever its capitals: its own spelling of the name.
+pub fn existing_name(s: &AppState, name: &str) -> Option<String> {
     stored(s)
+        .iter()
+        .find(|p| is_named(p, name))
+        .map(|p| str_of(p, "name").trim().to_string())
+}
+
+/// Saved projects for the bar's picker, the one saved last first.
+pub fn list(s: &AppState) -> Vec<ProjectSummary> {
+    let mut projects: Vec<Value> = stored(s).into_iter().filter(is_project).collect();
+    let saved_at = |p: &Value| p.get("savedAt").and_then(|x| x.as_f64()).unwrap_or(0.0);
+    projects.sort_by(|a, b| saved_at(b).total_cmp(&saved_at(a)));
+    projects
         .iter()
         .map(|p| ProjectSummary {
             id: str_of(p, "id").to_string(),
-            name: str_of(p, "name").to_string(),
+            name: str_of(p, "name").trim().to_string(),
             has_preset: !str_of(p, "presetId").is_empty(),
         })
         .collect()
 }
 
-/// Links stored on the currently selected practice project (`practiceTool.projects[].links`).
-pub fn selected_project_links(s: &AppState) -> Vec<(String, String, String)> {
-    if s.pt_project_sel.is_empty() {
-        return Vec::new();
+/// A path the engine can open again; a track dropped into the WebView left only its name.
+fn can_reopen(path: &str) -> bool {
+    let p = path.trim();
+    let drive = p.as_bytes();
+    p.starts_with('/')
+        || p.starts_with("\\\\")
+        || (drive.len() > 2 && drive[0].is_ascii_alphabetic() && drive[1] == b':' && matches!(drive[2], b'\\' | b'/'))
+}
+
+fn file_title(p: &Value) -> String {
+    let title = str_of(p, "fileTitle");
+
+    if title.is_empty() {
+        file_name(str_of(p, "filePath")).to_string()
+    } else {
+        title.to_string()
+    }
+}
+
+fn file_name(path: &str) -> &str {
+    path.rsplit(['\\', '/']).next().unwrap_or("")
+}
+
+/// The line under the project bar: what the picked project brings back, or what to do.
+pub fn hint(s: &AppState) -> String {
+    let Some(p) = find(s, &s.pt_project_sel) else {
+        return if stored(s).iter().any(is_project) {
+            tr("practice.pickASavedProjectTo")
+        } else if s.client.ext.practice.file_path.is_empty() {
+            tr("practice.loadATrackToSave")
+        } else {
+            tr("practice.saveTheLoadedTrackIts")
+        }
+        .to_string();
+    };
+    let path = str_of(&p, "filePath");
+    let mut parts = vec![if path.is_empty() {
+        let title = p.get("youtube").map_or("", |y| str_of(y, "title"));
+        let shown = if title.is_empty() { video_id(&p) } else { title };
+        tr_args("practice.youtube", &[("videoId", &shown)])
+    } else {
+        let loops = p.get("loops").and_then(|v| v.as_array()).map_or(0, |a| a.len());
+        tr_args("practice.loops", &[("fileTitle", &file_title(&p)), ("count", &loops)])
+    }];
+
+    if let Some(tab) = p.get("tab").filter(|t| !str_of(t, "tabId").is_empty()) {
+        parts.push(tr_args("practice.tab", &[("fileName", &str_of(tab, "fileName"))]));
     }
 
-    stored(s)
+    if !str_of(&p, "presetName").is_empty() {
+        parts.push(tr_args("practice.preset", &[("presetName", &str_of(&p, "presetName"))]));
+    }
+
+    let line = parts.join(" · ");
+
+    if !path.is_empty() && !can_reopen(path) && !same_path(path, &s.client.ext.practice.file_path) {
+        tr_args("practice.thisTrackWasDraggedIn", &[("parts", &line)])
+    } else {
+        line
+    }
+}
+
+pub fn selected_project_name(s: &AppState) -> Option<String> {
+    find(s, &s.pt_project_sel).map(|p| str_of(&p, "name").trim().to_string())
+}
+
+/// Turns what was typed or pasted into a web address, or none when it cannot be one. A bare
+/// "example.com/page" gets https:// in front; only http and https are opened.
+pub fn normalize_link_url(typed: &str) -> Option<String> {
+    let t = typed.trim();
+
+    if t.is_empty() || t.len() > MAX_LINK_URL || t.chars().any(char::is_whitespace) {
+        return None;
+    }
+
+    let scheme_end = t.find(':').filter(|i| {
+        let scheme = &t[..*i];
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+    });
+
+    let (scheme, rest) = match scheme_end {
+        Some(i) => (t[..i].to_ascii_lowercase(), t[i + 1..].trim_start_matches('/')),
+        None => ("https".to_string(), t.trim_start_matches('/')),
+    };
+
+    if scheme != "https" && scheme != "http" {
+        return None;
+    }
+
+    let url = format!("{scheme}://{rest}");
+    let host = link_host(&url);
+    let valid = host.contains('.')
+        && !host.starts_with('.')
+        && !host.contains(|c: char| c.is_control() || "<>\"^`{|}%\\".contains(c));
+    valid.then_some(url)
+}
+
+/// The site of a web address, without user, port and "www.".
+fn link_host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("");
+    let host = host.split(':').next().unwrap_or("");
+    host.strip_prefix("www.").unwrap_or(host)
+}
+
+/// Links stored on the currently selected practice project (`practiceTool.projects[].links`).
+pub fn selected_project_links(s: &AppState) -> Vec<ProjectLink> {
+    let Some(p) = find(s, &s.pt_project_sel) else {
+        return Vec::new();
+    };
+    p.get("links")
+        .and_then(|v| v.as_array())
         .into_iter()
-        .find(|p| str_of(p, "id") == s.pt_project_sel)
-        .and_then(|p| p.get("links").and_then(|v| v.as_array()).cloned())
-        .map(|arr| {
-            arr.into_iter()
-                .filter_map(|v| {
-                    let url = v.get("url").and_then(|x| x.as_str())?.trim().to_string();
-
-                    if url.is_empty() {
-                        return None;
-                    }
-
-                    let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                    let title = v
-                        .get("title")
-                        .and_then(|x| x.as_str())
-                        .filter(|t| !t.trim().is_empty())
-                        .map(String::from)
-                        .unwrap_or_else(|| url.clone());
-                    Some((id, title, url))
-                })
-                .collect()
+        .flatten()
+        .filter_map(|v| {
+            let url = normalize_link_url(str_of(v, "url"))?;
+            let title = str_of(v, "title").trim();
+            Some(ProjectLink {
+                id: str_of(v, "id").to_string(),
+                label: if title.is_empty() { link_host(&url) } else { title }.to_string(),
+                url,
+            })
         })
-        .unwrap_or_default()
+        .collect()
 }
 
 fn eq_json(pt: &PracticeToolState) -> Value {
@@ -107,14 +244,50 @@ fn same_path(a: &str, b: &str) -> bool {
     !a.is_empty() && a.trim().eq_ignore_ascii_case(b.trim())
 }
 
+fn new_id(prefix: &str) -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("{prefix}-{nanos:x}")
+}
+
+fn set(p: &mut Value, key: &str, value: Option<Value>) {
+    if let Some(o) = p.as_object_mut() {
+        match value {
+            Some(v) => {
+                o.insert(key.to_string(), v);
+            }
+            None => {
+                o.remove(key);
+            }
+        }
+    }
+}
+
 impl AppState {
-    /// The bar's Save: stores the loaded track as the named project, replacing a project of the
-    /// same name (keeping its links, which are edited on the project, not captured).
-    pub fn save_practice_project(&mut self) {
-        let pt = &self.client.ext.practice;
+    /// The bar's Save, which asks before it replaces a project of the same name.
+    pub fn request_save_practice_project(&mut self) {
+        self.finish_practice_loop_edit();
         let name = self.pt_project_name.text.trim().to_string();
 
-        if pt.file_path.is_empty() {
+        match existing_name(self, &name) {
+            Some(existing) if !name.is_empty() && !self.client.ext.practice.file_path.is_empty() => self.ask_confirm(
+                tr("practice.overwriteProject"),
+                tr_args("practice.overwriteTheSavedProject", &[("name", &existing)]),
+                tr("common.ok"),
+                ConfirmAction::OverwritePracticeProject,
+            ),
+            _ => self.save_practice_project(),
+        }
+    }
+
+    /// Stores the loaded track as the named project. One of the same name is updated in place:
+    /// what this UI does not capture (its links, video, tab sync points, anything newer) stays.
+    pub fn save_practice_project(&mut self) {
+        let name = self.pt_project_name.text.trim().to_string();
+
+        if self.client.ext.practice.file_path.is_empty() {
             self.client.set_toast(tr("practice.loadATrackFirst"));
             return;
         }
@@ -125,9 +298,7 @@ impl AppState {
         }
 
         let mut projects = stored(self);
-        let existing = projects
-            .iter()
-            .position(|p| str_of(p, "name").eq_ignore_ascii_case(&name));
+        let existing = projects.iter().position(|p| is_named(p, &name));
 
         if existing.is_none() && projects.len() >= MAX_PROJECTS {
             self.client
@@ -135,21 +306,26 @@ impl AppState {
             return;
         }
 
-        let id = existing
-            .map(|i| str_of(&projects[i], "id").to_string())
-            .unwrap_or_else(|| {
-                format!(
-                    "ptproj-{:x}",
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_millis())
-                        .unwrap_or(0)
-                )
-            });
-        let file_title = if pt.title.is_empty() {
-            pt.file_path.rsplit(['\\', '/']).next().unwrap_or("").to_string()
+        let pt = &self.client.ext.practice;
+        // Under a new name it is a copy of the picked project, whose video goes with its track.
+        let picked = projects
+            .iter()
+            .find(|p| str_of(p, "id") == self.pt_project_sel && same_path(str_of(p, "filePath"), &pt.file_path));
+
+        let mut proj = match existing {
+            Some(i) => projects[i].clone(),
+            None => {
+                let mut p = json!({ "id": new_id("ptproj") });
+                set(&mut p, "youtube", picked.and_then(|p| p.get("youtube")).cloned());
+                p
+            }
+        };
+
+        let tab = self.captured_tab(proj.get("tab").or(picked.and_then(|p| p.get("tab"))));
+        let title = if pt.title.is_empty() {
+            file_name(&pt.file_path)
         } else {
-            pt.title.clone()
+            &pt.title
         };
         let loops: Vec<Value> = pt
             .saved_loops
@@ -164,136 +340,263 @@ impl AppState {
                 v
             })
             .collect();
-        let mut proj = json!({
-            "id": id,
-            "name": name,
-            "filePath": pt.file_path,
-            "fileTitle": file_title,
-            "durationSec": pt.duration_sec,
-            "loops": loops,
-            "activeLoopId": pt.active_loop_idx.and_then(|i| pt.saved_loops.get(i)).map(|l| Value::String(l.id.clone())).unwrap_or(Value::Null),
-            "gain": pt.gain,
-            "balance": pt.balance,
-            "speed": pt.speed,
-            "pitchSemitones": ((pt.pitch_st as f64 + self.pt_pitch_fine) * 10.0).round() / 10.0,
-            "eq": eq_json(pt),
-            "savedAt": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0),
-        });
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
 
-        if self.pt_project_include_preset && !self.client.active_preset_id.is_empty() {
-            let pid = self.client.active_preset_id.clone();
-            proj["presetId"] = json!(pid);
-
-            if let Some(ps) = self.client.find_preset_summary(&pid) {
-                proj["presetName"] = json!(ps.name);
-            }
+        for (key, value) in [
+            ("name", json!(name)),
+            ("filePath", json!(pt.file_path)),
+            ("fileTitle", json!(title)),
+            ("durationSec", json!(pt.duration_sec)),
+            ("loops", json!(loops)),
+            ("activeLoopId", json!(pt.active_loop().map(|l| &l.id))),
+            ("gain", json!(pt.gain)),
+            ("balance", json!(pt.balance)),
+            ("speed", json!(pt.speed)),
+            ("pitchSemitones", json!(pt.pitch_st)),
+            ("eq", eq_json(pt)),
+            ("savedAt", json!(now)),
+        ] {
+            set(&mut proj, key, Some(value));
         }
 
-        match existing {
-            Some(i) => {
-                if let Some(links) = projects[i].get("links").cloned() {
-                    proj["links"] = links;
-                }
+        set(&mut proj, "tab", tab);
 
-                projects[i] = proj;
-            }
+        let preset_id = &self.client.active_preset_id;
+
+        if !self.pt_project_include_preset {
+            set(&mut proj, "presetId", None);
+            set(&mut proj, "presetName", None);
+        } else if !preset_id.is_empty() {
+            let name = self.client.find_preset_summary(preset_id).map(|p| json!(p.name));
+            set(&mut proj, "presetId", Some(json!(preset_id)));
+            set(&mut proj, "presetName", name);
+        }
+
+        let id = str_of(&proj, "id").to_string();
+
+        match existing {
+            Some(i) => projects[i] = proj,
             None => projects.push(proj),
         }
 
+        self.write_practice_projects(projects);
+        self.set_last_practice_project(&id);
+        self.pt_project_sel = id;
+        let done = if existing.is_some() {
+            "practice.projectUpdated"
+        } else {
+            "practice.projectSaved"
+        };
+        self.client.set_toast(tr_args(done, &[("name", &name)]));
+    }
+
+    /// The tablature a project keeps: the open one, with the sync points already stored for it.
+    /// With none open, the one it had, unless the user closed it.
+    fn captured_tab(&self, saved: Option<&Value>) -> Option<Value> {
+        let pt = &self.client.ext.practice;
+
+        if pt.tab_id.is_empty() {
+            return saved.filter(|_| !self.jam_ui.tab_closed).cloned();
+        }
+
+        let remembered = self
+            .client
+            .ext
+            .app_settings
+            .get(app_config::PRACTICE_TOOL_TABS)
+            .and_then(|v| v.get(format!("track:{}", pt.file_path.trim().to_lowercase())));
+        let mut tab = [saved, remembered]
+            .into_iter()
+            .flatten()
+            .find(|t| str_of(t, "tabId") == pt.tab_id)
+            .cloned()
+            .unwrap_or_else(|| json!({ "syncPoints": [] }));
+        set(&mut tab, "tabId", Some(json!(pt.tab_id)));
+        set(&mut tab, "fileName", Some(json!(pt.tab_file_name)));
+        set(&mut tab, "trackIndex", Some(json!(pt.tab_track_idx)));
+        Some(tab)
+    }
+
+    fn write_practice_projects(&mut self, projects: Vec<Value>) {
         self.proto
             .set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
+    }
+
+    fn set_last_practice_project(&mut self, id: &str) {
         self.proto
             .set_app_setting(&mut self.client, LAST_PROJECT_KEY, json!(id));
-        self.pt_project_sel = id;
-        self.client
-            .set_toast(tr_args("practice.savedProject", &[("name", &name)]));
     }
 
     pub fn delete_practice_project(&mut self, id: &str) {
-        let projects: Vec<Value> = stored(self).into_iter().filter(|p| str_of(p, "id") != id).collect();
-        self.proto
-            .set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
+        let mut projects = stored(self);
+        projects.retain(|p| str_of(p, "id") != id);
+        self.write_practice_projects(projects);
+
+        if self.client.ext.setting_str(LAST_PROJECT_KEY, "") == id {
+            self.set_last_practice_project("");
+        }
 
         if self.pt_project_sel == id {
             self.pt_project_sel.clear();
-            self.proto
-                .set_app_setting(&mut self.client, LAST_PROJECT_KEY, json!(""));
         }
+    }
+
+    /// Whether the project's track can be opened without the user (maybeAutoLoadLastPracticeToolProject).
+    pub fn can_recall_practice_project(&self, id: &str) -> bool {
+        find(self, id).is_some_and(|p| str_of(&p, "filePath").is_empty() || can_reopen(str_of(&p, "filePath")))
     }
 
     /// Picking a project: open its track (unless it is the loaded one) and apply the rest once
     /// the engine reports the file loaded, as the WebView's pending recall does.
     pub fn recall_practice_project(&mut self, id: &str) {
-        let Some(proj) = stored(self).into_iter().find(|p| str_of(p, "id") == id) else {
+        let Some(proj) = find(self, id) else {
             return;
         };
-        self.pt_project_sel = id.to_string();
-        self.pt_project_name = crate::text_field::TextEdit::new(str_of(&proj, "name"));
-        self.pt_project_include_preset = !str_of(&proj, "presetId").is_empty();
-        self.proto
-            .set_app_setting(&mut self.client, LAST_PROJECT_KEY, json!(id));
         let path = str_of(&proj, "filePath").to_string();
+        let preset_id = str_of(&proj, "presetId").to_string();
+        let loaded = same_path(&path, &self.client.ext.practice.file_path);
+        self.pt_project_sel = id.to_string();
+        self.pt_project_name = crate::text_field::TextEdit::new(str_of(&proj, "name").trim());
+        self.pt_project_include_preset = !preset_id.is_empty();
 
-        if !str_of(&proj, "presetId").is_empty() {
-            self.proto.load_preset(str_of(&proj, "presetId"));
+        if !path.is_empty() && !loaded && !can_reopen(&path) {
+            self.client.set_toast(format!(
+                "{}: {}",
+                tr("practice.trackFileUnavailable"),
+                tr_args("practice.wasDraggedInSoOnly", &[("fileTitle", &file_title(&proj))])
+            ));
+            return;
         }
 
-        if same_path(&path, &self.client.ext.practice.file_path) {
+        // The active preset is left alone: loading it again would undo the edits made since.
+        if !preset_id.is_empty() && preset_id != self.client.active_preset_id {
+            self.request_preset_action(PendingPresetAction::LoadPreset(preset_id));
+        }
+
+        self.set_last_practice_project(id);
+
+        if path.is_empty() {
+            self.open_project_tab(&proj);
+        } else if loaded {
             self.apply_practice_project(&proj);
-        } else if !path.is_empty() {
+        } else {
             self.client.ext.practice_load_failed = false;
             self.proto.send("loadPracticeToolFile", json!({ "path": path }));
             self.pt_pending_project = Some(proj);
         }
     }
 
-    pub fn add_practice_project_link(&mut self, title: String, url: String) {
-        if self.pt_project_sel.is_empty() {
+    /// Opens the tablature a project was saved with, or closes the one that is open.
+    fn open_project_tab(&mut self, proj: &Value) {
+        let tab = proj.get("tab").filter(|t| !str_of(t, "tabId").is_empty());
+        let track = tab
+            .and_then(|t| t.get("trackIndex"))
+            .and_then(|x| x.as_u64())
+            .unwrap_or(0) as usize;
+        let id = tab.map_or("", |t| str_of(t, "tabId"));
+        self.jam_ui.tab_closed = false;
+        let pt = &mut self.client.ext.practice;
+
+        if !id.is_empty() && pt.tab_id == id && !pt.tab_data_base64.is_empty() {
+            pt.tab_track_idx = track;
             return;
         }
 
-        let mut projects = stored(self);
-        let Some(proj) = projects.iter_mut().find(|p| str_of(p, "id") == self.pt_project_sel) else {
-            return;
-        };
-        let id = format!(
-            "ptlink-{:x}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis())
-                .unwrap_or(0)
-        );
-        let arr = proj
-            .as_object_mut()
-            .map(|o| o.entry("links").or_insert_with(|| Value::Array(Vec::new())))
-            .and_then(|v| v.as_array_mut());
+        self.clear_practice_tab();
 
-        if let Some(links) = arr {
-            if links.len() >= 30 {
-                self.client.set_toast(tr("practice.linkLimitReached30"));
-                return;
-            }
-
-            links.push(json!({ "id": id, "title": title, "url": url }));
-            self.proto
-                .set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
+        if !id.is_empty() {
+            self.client.ext.practice.tab_wanted_track = Some(track);
+            self.proto.send("requestPracticeToolTab", json!({ "id": id }));
         }
     }
 
-    pub fn remove_practice_project_link(&mut self, link_id: &str) {
-        if self.pt_project_sel.is_empty() {
+    pub fn clear_practice_tab(&mut self) {
+        let pt = &mut self.client.ext.practice;
+        pt.tab_id.clear();
+        pt.tab_file_name.clear();
+        pt.tab_data_base64.clear();
+        pt.tab_data_len = 0;
+        pt.tab_tracks.clear();
+        pt.tab_track_idx = 0;
+        pt.tab_wanted_track = None;
+        pt.tab_error.clear();
+        self.practice_tab_sync.viewport = None;
+        self.sync_practice_tab_bounds();
+    }
+
+    /// The Links tab's Add: takes the two fields, and says what is wrong with an address it refuses.
+    pub fn add_practice_project_link(&mut self) {
+        let typed = self.jam_practice_link_url.text.trim().to_string();
+
+        if typed.is_empty() {
             return;
         }
 
         let mut projects = stored(self);
-        let Some(proj) = projects.iter_mut().find(|p| str_of(p, "id") == self.pt_project_sel) else {
+        let selected = projects
+            .iter_mut()
+            .find(|p| is_project(p) && str_of(p, "id") == self.pt_project_sel);
+        let Some(proj) = selected.and_then(|p| p.as_object_mut()) else {
+            return;
+        };
+        let Some(url) = normalize_link_url(&typed) else {
+            self.client.set_toast(format!(
+                "{}: {}",
+                tr("practice.notAWebAddress"),
+                tr("practice.pasteALinkThatStarts")
+            ));
+            return;
+        };
+
+        if !proj.get("links").is_some_and(|v| v.is_array()) {
+            proj.insert("links".into(), json!([]));
+        }
+
+        if let Some(links) = proj["links"].as_array_mut() {
+            if links.len() >= MAX_LINKS {
+                self.client.set_toast(format!(
+                    "{}: {}",
+                    tr("practice.tooManyLinks"),
+                    tr_args("practice.aProjectCanKeepLinks", &[("value", &MAX_LINKS)])
+                ));
+                return;
+            }
+
+            let title: String = self
+                .jam_practice_link_title
+                .text
+                .trim()
+                .chars()
+                .take(MAX_LINK_TITLE)
+                .collect();
+            links.push(json!({ "id": new_id("ptlink"), "title": title, "url": url }));
+        }
+
+        self.write_practice_projects(projects);
+        self.jam_practice_link_title = crate::text_field::TextEdit::new("");
+        self.jam_practice_link_url = crate::text_field::TextEdit::new("");
+    }
+
+    pub fn remove_practice_project_link(&mut self, link_id: &str) {
+        let mut projects = stored(self);
+        let selected = projects
+            .iter_mut()
+            .find(|p| is_project(p) && str_of(p, "id") == self.pt_project_sel);
+        let Some(proj) = selected else {
             return;
         };
 
         if let Some(links) = proj.get_mut("links").and_then(|v| v.as_array_mut()) {
-            links.retain(|v| v.get("id").and_then(|x| x.as_str()) != Some(link_id));
-            self.proto
-                .set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
+            links.retain(|v| str_of(v, "id") != link_id);
+
+            if links.is_empty() {
+                set(proj, "links", None);
+            }
+
+            self.write_practice_projects(projects);
         }
     }
 
@@ -304,26 +607,25 @@ impl AppState {
             self.pt_pending_project = None;
         }
 
-        // A newly opened track (not a recall) suggests its title as the project name and clears
-        // the picked project, as suggestPracticeToolProjectName does.
-        if self.client.ext.practice.file_path != self.pt_last_file {
-            self.pt_last_file = self.client.ext.practice.file_path.clone();
+        // A newly opened track (not a recall) starts a fresh session, suggests its title as the
+        // project name and clears the picked project, as suggestPracticeToolProjectName does.
+        let generation = self.client.ext.practice.file_generation;
 
-            if let Some(pending) = &self.pt_pending_project
-                && !same_path(str_of(pending, "filePath"), &self.pt_last_file)
+        if generation != self.pt_last_file {
+            self.pt_last_file = generation;
+            let path = self.client.ext.practice.file_path.clone();
+
+            if !self
+                .pt_pending_project
+                .as_ref()
+                .is_some_and(|p| same_path(str_of(p, "filePath"), &path))
             {
                 self.pt_pending_project = None;
-            }
-
-            if self.pt_pending_project.is_none() && !self.pt_last_file.is_empty() {
-                let owned = stored(self).iter().any(|p| {
-                    str_of(p, "id") == self.pt_project_sel && same_path(str_of(p, "filePath"), &self.pt_last_file)
-                });
-
-                if !owned {
-                    self.pt_project_sel.clear();
-                    self.pt_project_name = crate::text_field::TextEdit::new(&self.client.ext.practice.title);
-                }
+                self.pt_project_sel.clear();
+                let title = &self.client.ext.practice.title;
+                let name = title.rsplit_once('.').map_or(title.as_str(), |(stem, _)| stem).trim();
+                self.pt_project_name = crate::text_field::TextEdit::new(name);
+                self.reset_practice_session();
             }
         }
 
@@ -372,12 +674,7 @@ impl AppState {
             }
         }
 
-        pt.gain = n("gain", 1.0);
-        pt.balance = n("balance", 0.0);
-        pt.speed = n("speed", 1.0);
-        let raw_pitch = (n("pitchSemitones", 0.0).clamp(-12.0, 12.0) * 10.0).round() / 10.0;
-        pt.pitch_st = raw_pitch.trunc() as i32;
-        self.pt_pitch_fine = ((raw_pitch - raw_pitch.trunc()) * 10.0).round() / 10.0;
+        pt.active_loop_idx = None;
         // A project saved before the EQ existed recalls the flat default, as sanitizePracticeToolEq does.
         let eq = proj.get("eq");
         let params = eq.and_then(|e| e.get("params"));
@@ -398,141 +695,33 @@ impl AppState {
         pt.eq_high_shape = p("highShape", 0.0) as i32;
 
         let active_id = str_of(proj, "activeLoopId");
-        pt.active_loop_idx = pt
+        let active = pt
             .saved_loops
             .iter()
             .position(|l| !active_id.is_empty() && l.id == active_id);
-        let active = pt
-            .active_loop_idx
-            .map(|i| (pt.saved_loops[i].start_sec, pt.saved_loops[i].end_sec));
-        let (gain, balance, speed) = (pt.gain, pt.balance, pt.speed);
-        let pitch = ((pt.pitch_st as f64 + self.pt_pitch_fine) * 10.0).round() / 10.0;
-
-        match active {
-            Some((a, b)) => {
-                pt.looping = true;
-                pt.loop_start_sec = a;
-                pt.loop_end_sec = b;
-            }
-            None => pt.looping = false,
-        }
-
-        self.proto.set_practice_tool_gain(gain);
-        self.proto.set_practice_tool_balance(balance);
-        self.proto
-            .practice_cmd("setPracticeToolSpeed", json!({ "ratio": speed }));
-        self.proto
-            .practice_cmd("setPracticeToolPitch", json!({ "semitones": pitch }));
         self.proto.send_practice_eq(&self.client.ext.practice);
-
-        match active {
-            Some((a, b)) => {
-                self.proto.practice_cmd(
-                    "setPracticeToolLoopRegion",
-                    json!({ "startSec": a, "endSec": b, "restart": false }),
-                );
-                self.proto
-                    .practice_cmd("setPracticeToolLooping", json!({ "enabled": true }));
-            }
-            None => {
-                self.proto.practice_cmd("setPracticeToolLoopRegion", json!({}));
-                self.proto
-                    .practice_cmd("setPracticeToolLooping", json!({ "enabled": false }));
-            }
-        }
-
         // The recalled set becomes this track's working set (persistLoopsForCurrentFile).
         self.proto.save_practice_loops(&mut self.client);
+        self.clear_practice_marks();
+        self.apply_practice_faders(&PracticeLoopSettings {
+            gain: n("gain", 1.0),
+            balance: n("balance", 0.0),
+            speed: n("speed", 1.0),
+            pitch_semitones: n("pitchSemitones", 0.0),
+        });
+
+        match active {
+            Some(i) => {
+                self.activate_practice_loop(i);
+            }
+            None => {
+                self.let_go_of_practice_loop();
+            }
+        }
+
+        self.open_project_tab(proj);
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn project_links_persist_on_the_selected_project() {
-        let mut s = AppState::for_tests();
-        loaded(&mut s, "C:/Music/song.wav");
-        s.pt_project_name = crate::text_field::TextEdit::new("Solo Study");
-        s.save_practice_project();
-        assert!(!s.pt_project_sel.is_empty());
-        s.add_practice_project_link("Lesson".into(), "https://example.com/lesson".into());
-        let links = selected_project_links(&s);
-        assert_eq!(links.len(), 1);
-        assert_eq!(links[0].1, "Lesson");
-        assert_eq!(links[0].2, "https://example.com/lesson");
-        let link_id = links[0].0.clone();
-        s.remove_practice_project_link(&link_id);
-        assert!(selected_project_links(&s).is_empty());
-    }
-
-    fn loaded(s: &mut AppState, path: &str) {
-        let pt = &mut s.client.ext.practice;
-        pt.file_path = path.to_string();
-        pt.title = "Song".to_string();
-        pt.duration_sec = 200.0;
-    }
-
-    #[test]
-    fn a_saved_project_recalls_its_loops_and_settings() {
-        let mut s = AppState::for_tests();
-        loaded(&mut s, "C:/Music/song.wav");
-        s.apply_pending_practice_project();
-        assert_eq!(
-            s.pt_project_name.text, "Song",
-            "a new track suggests its title as the name"
-        );
-        {
-            let pt = &mut s.client.ext.practice;
-            pt.saved_loops = vec![PracticeLoopItem {
-                id: "loop-a".into(),
-                name: "Solo".into(),
-                start_sec: 10.0,
-                end_sec: 20.0,
-                settings: None,
-            }];
-            pt.active_loop_idx = Some(0);
-            pt.speed = 0.75;
-            pt.pitch_st = -2;
-            pt.gain = 1.4;
-            pt.eq_enabled = true;
-            pt.eq_bands_db[1] = 3.0;
-        }
-        s.pt_project_name = crate::text_field::TextEdit::new("Practice");
-        s.save_practice_project();
-        let saved = list(&s);
-        assert_eq!(saved.len(), 1);
-        let id = saved[0].id.clone();
-        let stored = s.client.ext.app_settings.get(PROJECTS_KEY).cloned().unwrap();
-        assert_eq!(stored[0]["activeLoopId"], json!("loop-a"));
-        assert_eq!(stored[0]["eq"]["params"]["lowMidGain"], json!(3.0));
-
-        // Saving again under the same name replaces it rather than adding one.
-        s.save_practice_project();
-        assert_eq!(list(&s).len(), 1);
-
-        // A fresh session with another track open: recall waits for the file, then applies.
-        let mut t = AppState::for_tests();
-        t.client.ext.app_settings.insert(PROJECTS_KEY.into(), stored);
-        loaded(&mut t, "C:/Music/other.wav");
-        t.recall_practice_project(&id);
-        assert!(t.pt_pending_project.is_some());
-        assert!(t.client.ext.practice.saved_loops.is_empty());
-        loaded(&mut t, "c:/music/SONG.wav");
-        t.apply_pending_practice_project();
-        let pt = &t.client.ext.practice;
-        assert!(t.pt_pending_project.is_none());
-        assert_eq!(pt.saved_loops.len(), 1);
-        assert_eq!(pt.active_loop_idx, Some(0));
-        assert!(pt.looping);
-        assert_eq!((pt.speed, pt.pitch_st, pt.gain), (0.75, -2, 1.4));
-        assert!(pt.eq_enabled);
-        assert_eq!(pt.eq_bands_db[1], 3.0);
-        assert_eq!(t.pt_project_name.text, "Practice");
-
-        t.delete_practice_project(&id);
-        assert!(list(&t).is_empty());
-        assert!(t.pt_project_sel.is_empty());
-    }
-}
+mod tests;

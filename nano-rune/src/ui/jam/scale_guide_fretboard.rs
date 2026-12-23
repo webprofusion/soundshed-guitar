@@ -18,15 +18,15 @@ pub(super) fn build_scale_fretboard(
     let num_strings = sg.string_labels.len().clamp(4, 8);
     // Fitted to a phone the dots are too small to read: the neck keeps this width and scrolls.
     let neck_w = s.dynamic_widths.get("sg_neck").copied().unwrap_or(920.0).max(680.0);
-    let neck_h = 224.0_f32;
-    let pad_l = 40.0_f32;
+    // More strings make it taller: they keep their distance.
+    let str_gap = 34.0_f32;
+    let neck_h = 52.0 + (num_strings - 1) as f32 * str_gap;
+    let pad_l = 52.0_f32;
     let pad_r = 16.0_f32;
     let pad_y = 20.0_f32;
-    let pad_bottom = 32.0_f32;
     // The engine's neck length (`view.frets`, 24 by default), as the WebView draws it.
     let frets = sg.neck_frets.clamp(12, 30) as usize;
     let fret_w = (neck_w - pad_l - pad_r) / frets as f32;
-    let str_gap = (neck_h - pad_y - pad_bottom) / (num_strings - 1).max(1) as f32;
     let strings_bottom = pad_y + (num_strings - 1) as f32 * str_gap;
     let strings_mid = pad_y + ((num_strings - 1) as f32 * 0.5) * str_gap;
     let fx = |v: f32| if lh { neck_w - v } else { v };
@@ -74,9 +74,13 @@ pub(super) fn build_scale_fretboard(
         sh = sh.line(
             [cx, pad_y - 8.0],
             [cx, strings_bottom + 8.0],
-            7.0,
+            12.0,
             LineCap::Round,
-            set_alpha(theme.accent(), 0.75),
+            if theme.is_light() {
+                argb(0x8C282A32)
+            } else {
+                argb(0x6BD6D8E0)
+            },
         );
     }
 
@@ -127,31 +131,29 @@ pub(super) fn build_scale_fretboard(
     // String labels (left in right-handed, right in left-handed)
     for (st, lbl) in sg.string_labels.iter().take(num_strings).enumerate() {
         let vis_row = (num_strings - 1).saturating_sub(st);
-        let y = pad_y + vis_row as f32 * str_gap - 8.0;
-        let lx = if lh { neck_w - 20.0 } else { 8.0 };
+        let y = pad_y + vis_row as f32 * str_gap - 10.0;
+        let lx = if lh { neck_w - 24.0 } else { 0.0 };
         fretboard = fretboard.child(
             text(lbl.as_str())
-                .font(theme.ui_font(10.0, 700.0))
-                .color(theme.text_muted())
-                .absolute(lx, y),
+                .font(theme.ui_font(15.0, 500.0))
+                .color(theme.text_secondary())
+                .absolute(lx, y)
+                .size(24.0, 20.0)
+                .align(Align::Center)
+                .align_y(Align::Center),
         );
     }
 
     // Fret numbers along bottom
-    for f in [0usize, 3, 5, 7, 9, 12, 15, 17, 19, 21, 24]
+    for f in [3usize, 5, 7, 9, 12, 15, 17, 19, 21, 24]
         .into_iter()
         .filter(|f| *f <= frets)
     {
-        let raw_x = if f == 0 {
-            pad_l - 14.0
-        } else {
-            pad_l + (f as f32 - 0.5) * fret_w
-        };
-        let x = fx(raw_x) - 5.0;
+        let x = fx(pad_l + (f as f32 - 0.5) * fret_w) - 5.0;
         fretboard = fretboard.child(
             text(format!("{f}"))
-                .font(theme.ui_font(9.0, 600.0))
-                .color(theme.text_muted())
+                .font(theme.ui_font(11.0, 500.0))
+                .color(theme.text_secondary())
                 .absolute(x, strings_bottom + 16.0),
         );
     }
@@ -183,7 +185,9 @@ pub(super) fn build_scale_fretboard(
         // Outside the chosen position: dimmed, as the web UI's sg-dot-dim.
         // Non-root in-position dots match WebView's hollow dark circles ringed with theme text color.
         let dim = sg.view_position > 0 && !d.in_position && !is_playing_note && !is_heard_live;
-        let fill = if dim {
+        let fill = if dim && d.is_root {
+            set_alpha(theme.accent(), 0.38)
+        } else if dim {
             set_alpha(theme.text_muted(), 0.22)
         } else if is_playing_note {
             Color::WHITE
@@ -267,9 +271,6 @@ pub(super) fn build_scale_fretboard(
         .w_full()
         .min_w(0.0)
         .h(neck_h)
-        .radius(10.0)
-        .fill(theme.input())
-        .border(1.0, theme.border())
         .scroll_x()
         .scroll_x_wheel(true)
         .scroll_edge_fade(16.0)
@@ -306,44 +307,30 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
             .color(theme.modal_text_muted())
     };
 
-    // Instrument-grouped tuning dropdown (6-String / Drop & Open / Extended & Bass)
     let tunings = sg.tunings.clone();
     let tun_lbl = tunings
         .iter()
-        .find(|(id, _)| *id == sg.tuning)
-        .map(|(_, n)| n.clone())
+        .find(|(id, _, _)| *id == sg.tuning)
+        .map(|(_, n, _)| n.clone())
         .unwrap_or_else(|| sg.tuning.clone());
     let mut tun_items: Vec<DropdownItem> = Vec::new();
     let mut tun_map: Vec<Option<String>> = Vec::new();
-    let mut grp_std = Vec::new();
-    let mut grp_drop = Vec::new();
-    let mut grp_ext = Vec::new();
 
-    for (id, n) in &tunings {
-        let nl = n.to_lowercase();
-
-        if nl.contains("bass") || nl.contains("7-string") || nl.contains("8-string") || nl.contains("baritone") {
-            grp_ext.push((id.clone(), n.clone()));
-        } else if nl.contains("drop") || nl.contains("open") || nl.contains("dadgad") {
-            grp_drop.push((id.clone(), n.clone()));
-        } else {
-            grp_std.push((id.clone(), n.clone()));
-        }
-    }
-
-    for (hdr, list) in [
-        (tr("jam.standardHalfStep"), grp_std),
-        (tr("jam.dropAlternate"), grp_drop),
-        (tr("jam.extendedBass"), grp_ext),
+    for (instrument, heading) in [
+        ("guitar", tr("common.guitar")),
+        ("bass", tr("common.bass")),
+        ("ukulele", "Ukulele"),
     ] {
-        if !list.is_empty() {
-            tun_items.push(DropdownItem::header(hdr));
-            tun_map.push(None);
+        let mut group = tunings.iter().filter(|(_, _, i)| i == instrument).peekable();
 
-            for (id, n) in list {
-                tun_items.push(DropdownItem::new(n, id == sg.tuning));
-                tun_map.push(Some(id));
-            }
+        if group.peek().is_some() {
+            tun_items.push(DropdownItem::header(heading));
+            tun_map.push(None);
+        }
+
+        for (id, name, _) in group {
+            tun_items.push(DropdownItem::new(name.clone(), *id == sg.tuning));
+            tun_map.push(Some(id.clone()));
         }
     }
 
@@ -534,5 +521,3 @@ pub(super) fn compute_local_scale_dots(key: &str, scale: &str, mode: &str, chord
 
     dots
 }
-
-// ── Section 3: Riff Library (`jam-panel.html` + `riffLibrary.ts`) ──────────────

@@ -183,74 +183,10 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 )),
         );
     } else {
-        let mut progs: Vec<(String, String)> = sg.progressions.clone();
-
-        if !progs.iter().any(|(id, _)| id.is_empty()) {
-            progs.insert(0, (String::new(), tr("scaleGuide.oneChord").to_string()));
-        }
-
-        for (uid, uname, _) in &sg.user_progressions {
-            progs.push((format!("u:{uid}"), format!("★ {uname}")));
-        }
-
         bar = bar
             .child(label(tr("common.play")))
-            .child(catalog_dd("sg/progression", progs, &sg.progression, 220.0, |s, id| {
-                s.client.ext.scale_guide.progression = id;
-                s.client.ext.scale_guide.progression_step = 0;
-                s.client.ext.scale_guide.progression_anchor_step = 0;
-            }))
-            .child(skinned_button(
-                "sg/custom-prog-btn",
-                theme,
-                &s.assets,
-                if s.sg_custom_prog_open && s.sg_custom_prog_edit_id.is_none() {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Edged
-                },
-                Some("ui-plus"),
-                Some(tr("common.custom")),
-                None,
-                ctrl_h,
-                10.5,
-                false,
-                |s| {
-                    let opening_new = !s.sg_custom_prog_open || s.sg_custom_prog_edit_id.is_some();
-                    s.sg_custom_prog_edit_id = None;
-                    s.sg_custom_prog_name = crate::text_field::TextEdit::new("");
-                    s.sg_custom_prog_chords = crate::text_field::TextEdit::new("");
-                    s.sg_custom_prog_list.clear();
-                    s.sg_custom_prog_open = opening_new;
-                },
-            ))
-            .children(sg.progression.strip_prefix("u:").and_then(|uid| {
-                let found = sg.user_progressions.iter().find(|(id, _, _)| id == uid).cloned()?;
-                let editing_this = s.sg_custom_prog_open && s.sg_custom_prog_edit_id.as_deref() == Some(uid);
-                Some(skinned_button(
-                    "sg/custom-prog-edit",
-                    theme,
-                    &s.assets,
-                    if editing_this {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    Some("ui-edit"),
-                    Some(tr("common.edit")),
-                    None,
-                    ctrl_h,
-                    10.5,
-                    false,
-                    move |s| {
-                        s.sg_custom_prog_edit_id = Some(found.0.clone());
-                        s.sg_custom_prog_name = crate::text_field::TextEdit::new(&found.1);
-                        s.sg_custom_prog_list = found.2.clone();
-                        s.sg_custom_prog_chords = crate::text_field::TextEdit::new(found.2.join(", "));
-                        s.sg_custom_prog_open = true;
-                    },
-                ))
-            }));
+            .child(progression_dropdown(s, theme))
+            .children(edit_progression_button(s, theme, ctrl_h));
 
         if single_chord {
             bar = bar.child(label(tr("common.chord"))).child(catalog_dd(
@@ -324,22 +260,34 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
 
         for (idx, ch) in sg.progression_chords.iter().enumerate() {
             let active = sg.progression_step == idx as i32;
-            r = r.child(skinned_button(
-                &format!("sg/pr-s/{idx}"),
-                theme,
-                &s.assets,
-                if active { ButtonLook::Primary } else { ButtonLook::Edged },
-                None,
-                Some(ch.as_str()),
-                None,
-                26.0,
-                9.5,
-                false,
-                move |s| {
-                    s.client.ext.scale_guide.progression_step = idx as i32;
-                    s.proto.scale_guide_view(&s.client.ext.scale_guide);
-                },
-            ));
+            let done = (idx as i32) < sg.progression_step;
+            let numeral = sg.progression_chord_items.get(idx).map(|c| c.numeral.as_str());
+            r = r.child(
+                row()
+                    .key(format!("sg/pr-s/{idx}"))
+                    .role("button")
+                    .focusable(true)
+                    .h(28.0)
+                    .px(10.0)
+                    .gap(5.0)
+                    .center_y()
+                    .radius(theme.corner(8.0))
+                    .fill(if active { theme.accent_tint() } else { theme.input() })
+                    .border(1.0, if active { theme.accent() } else { theme.border() })
+                    .hover_border(theme.accent())
+                    .opacity(if done { 0.7 } else { 1.0 })
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        s.client.ext.scale_guide.progression_step = idx as i32;
+                        s.proto.scale_guide_view(&s.client.ext.scale_guide);
+                    })
+                    .child(text(ch.as_str()).font(theme.ui_font(12.0, 700.0)).color(theme.text()))
+                    .children(
+                        numeral
+                            .filter(|n| !n.is_empty())
+                            .map(|n| text(n).font(theme.ui_font(10.5, 500.0)).color(theme.text_muted())),
+                    ),
+            );
         }
 
         r.child(el().w(6.0))
@@ -388,10 +336,16 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 10.0,
                 false,
                 |s| {
+                    s.restart_scale_guide_round();
                     s.client.ext.scale_guide.progression_step = 0;
                     s.proto.scale_guide_view(&s.client.ext.scale_guide);
                 },
             ))
+            .children(sg.listen_enabled.then(|| {
+                text(tr_args("scaleGuide.round", &[("value", &s.scale_guide_round())]).to_uppercase())
+                    .font(theme.ui_font(10.0, 700.0).tracking(0.8))
+                    .color(theme.text_muted())
+            }))
     } else {
         el()
     };
@@ -464,8 +418,8 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     let tuning_name = sg
         .tunings
         .iter()
-        .find(|(id, _)| *id == sg.tuning)
-        .map(|(_, n)| n.clone())
+        .find(|(id, _, _)| *id == sg.tuning)
+        .map(|(_, n, _)| n.clone())
         .unwrap_or_else(|| sg.tuning.clone());
     let setup_lbl = if sg.capo > 0 {
         tr_args("jam.capo", &[("tuningName", &tuning_name), ("capo", &sg.capo)])
@@ -503,7 +457,8 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted()));
 
     let heard = &s.client.ext.tuner;
-    let live_lbl = if sg.listen_enabled && heard.detected {
+    // While Play runs, what is heard is the guide itself.
+    let live_lbl = if sg.listen_enabled && heard.detected && !sg.play_busy() {
         if !heard.heard_chord.is_empty() {
             heard.heard_chord.clone()
         } else {
@@ -675,4 +630,146 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         neck_bar,
         fretboard,
     )
+}
+
+/// Opens the editor on a new progression, a copy or one of the player's own.
+fn edit_progression(s: &mut AppState, id: Option<String>, name: &str, chords: Vec<String>) {
+    s.sg_custom_prog_edit_id = id;
+    s.sg_custom_prog_name = crate::text_field::TextEdit::new(name);
+    s.sg_custom_prog_chords = crate::text_field::TextEdit::new(chords.join(", "));
+    s.sg_custom_prog_list = chords;
+    s.sg_custom_prog_open = true;
+}
+
+#[derive(Clone)]
+enum ProgressionPick {
+    None,
+    Play(String),
+    Write,
+}
+
+/// "Axis · I V vi IV".
+fn progression_label(name: &str, numerals: &[String]) -> String {
+    if numerals.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name} · {}", numerals.join(" "))
+    }
+}
+
+/// One chord, the engine's progressions, the player's own, and writing one.
+fn progression_dropdown(s: &AppState, theme: &Theme) -> El {
+    let sg = &s.client.ext.scale_guide;
+    let writing = s.sg_custom_prog_open && s.sg_custom_prog_edit_id.is_none();
+    let chosen = |id: &str| !writing && sg.progression == id;
+    let mut shown = tr(if writing {
+        "scaleGuide.writeAProgression"
+    } else {
+        "scaleGuide.oneChord"
+    })
+    .to_string();
+    let mut items = vec![DropdownItem::new(tr("scaleGuide.oneChord"), chosen(""))];
+    let mut picks = vec![ProgressionPick::Play(String::new())];
+    let built_in = sg
+        .progressions
+        .iter()
+        .map(|(id, name, numerals)| (id.clone(), progression_label(name, numerals)));
+    let own = sg
+        .user_progressions
+        .iter()
+        .map(|(id, name, _)| (format!("u:{id}"), name.clone()));
+
+    for (heading, list) in [
+        ("scaleGuide.progressionsLabel", built_in.collect::<Vec<_>>()),
+        ("scaleGuide.savedProgressions", own.collect()),
+    ] {
+        if !list.is_empty() {
+            items.push(DropdownItem::header(tr(heading)));
+            picks.push(ProgressionPick::None);
+        }
+
+        for (id, name) in list {
+            if chosen(&id) {
+                shown.clone_from(&name);
+            }
+
+            items.push(DropdownItem::new(name, chosen(&id)));
+            picks.push(ProgressionPick::Play(id));
+        }
+    }
+
+    items.push(DropdownItem::new(tr("scaleGuide.writeAProgression"), writing));
+    picks.push(ProgressionPick::Write);
+    dropdown(
+        "sg/progression",
+        s,
+        theme,
+        &shown,
+        Some(244.0),
+        32.0,
+        items,
+        move |s, i| match picks.get(i).cloned() {
+            Some(ProgressionPick::Play(id)) => {
+                s.sg_custom_prog_open = false;
+                s.sg_custom_prog_edit_id = None;
+                s.client.ext.scale_guide.progression = id;
+                s.client.ext.scale_guide.progression_step = 0;
+                s.client.ext.scale_guide.progression_anchor_step = 0;
+                sg_commit(s);
+            }
+            Some(ProgressionPick::Write) => edit_progression(s, None, "", Vec::new()),
+            Some(ProgressionPick::None) | None => {}
+        },
+    )
+}
+
+/// Opens the chosen progression in the editor. The engine's own are never changed: editing one
+/// makes the player a copy.
+fn edit_progression_button(s: &AppState, theme: &Theme, h: f32) -> Option<El> {
+    let sg = &s.client.ext.scale_guide;
+
+    if s.sg_custom_prog_open {
+        return None;
+    }
+
+    let (id, name, chords) = match sg.progression.strip_prefix("u:") {
+        Some(own) => {
+            let (id, name, chords) = sg.user_progressions.iter().find(|(id, _, _)| id == own)?;
+            (Some(id.clone()), name.clone(), chords.clone())
+        }
+        None => {
+            let (_, name, numerals) = sg.progressions.iter().find(|(id, _, _)| *id == sg.progression)?;
+            (
+                None,
+                tr_args("scaleGuide.copyOf", &[("name", name)]),
+                numerals.iter().map(|n| n.replace('♭', "b").replace('♯', "#")).collect(),
+            )
+        }
+    };
+
+    Some(skinned_button(
+        "sg/custom-prog-edit",
+        theme,
+        &s.assets,
+        ButtonLook::Edged,
+        Some("ui-edit"),
+        Some(tr("common.edit")),
+        None,
+        h,
+        10.5,
+        false,
+        move |s| edit_progression(s, id.clone(), &name, chords.clone()),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_progression_is_listed_with_its_numerals() {
+        let numerals: Vec<String> = ["I", "V", "vi", "IV"].map(String::from).to_vec();
+        assert_eq!(progression_label("Axis", &numerals), "Axis · I V vi IV");
+        assert_eq!(progression_label("Mine", &[]), "Mine");
+    }
 }
