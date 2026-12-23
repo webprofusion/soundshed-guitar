@@ -665,6 +665,16 @@ export function refreshUserInputCalibrationView(): void {
   }
 }
 
+/**
+ * Asks for the profiles; the engine answers with "inputLevelling" and sends it again on every
+ * change. main.ts sends this once IPlugReceiveData is registered: sent from
+ * initUserInputCalibrationControls, which runs earlier, the reply was lost and the menu listed no
+ * profiles until something changed one.
+ */
+export function requestInputLevelling(): void {
+  postMessage({ type: "getInputLevelling" });
+}
+
 export function initUserInputCalibrationControls(): void {
   if (userInputCalibrationControlsInitialized) {
     refreshUserInputCalibrationView();
@@ -672,8 +682,6 @@ export function initUserInputCalibrationControls(): void {
   }
 
   userInputCalibrationControlsInitialized = true;
-  // The profiles are the engine's; it answers with "inputLevelling" and sends it again on every change.
-  postMessage({ type: "getInputLevelling" });
   userInputCalibrationProfileSelect?.addEventListener("change", handleUserInputCalibrationProfileSelection);
   userInputCalibrationTrainButton?.addEventListener("click", openUserInputCalibrationTrainingModal);
   userInputCalibrationDeleteButton?.addEventListener("click", () => void deleteActiveUserInputCalibrationProfile());

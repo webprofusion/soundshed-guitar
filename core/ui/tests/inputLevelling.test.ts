@@ -55,8 +55,12 @@ describe("Input levelling on the engine", () => {
     vi.mocked(showNotification).mockClear();
   });
 
-  it("asks the engine for the profiles when it starts", () => {
-    expect(requestsAtStart).toBe(1);
+  it("leaves the request for the profiles to main.ts, which sends it once a reply can be heard", () => {
+    // The controls are wired before window.IPlugReceiveData exists, and the engine's answer to a
+    // request sent then is dropped.
+    expect(requestsAtStart).toBe(0);
+    calibration.requestInputLevelling();
+    expect(sentOf("getInputLevelling")).toHaveLength(1);
   });
 
   it("lists the engine's profiles with the active one", () => {

@@ -33,7 +33,7 @@ import { initFxSelector, refreshFxSelector } from "./fxSelector.js";
 import { themeSwitcher } from "./theme-switcher.js";
 import { startUiSettingsTracking } from "./windowSettings.js";
 import { renderFooterDemoAudio } from "./demoAudio.js";
-import { initDensitySelect, initZoomControls, initUserInputCalibrationControls } from "./settings.js";
+import { initDensitySelect, initZoomControls, initUserInputCalibrationControls, requestInputLevelling } from "./settings.js";
 import { initThemeFlyout } from "./themeFlyout.js";
 import { initNativeEditorToggle } from "./settings/nativeEditor.js";
 import { postMessage, requestLooperState } from "./bridge.js";
@@ -349,6 +349,7 @@ async function bootstrap(): Promise<void> {
       requestPresetLibraryStartupData();
       requestLooperState();
       requestAutomationState();
+      requestInputLevelling();
     };
     if (typeof requestAnimationFrame === "function") {
       requestAnimationFrame(() => setTimeout(dispatchDeferred, 0));

@@ -37,7 +37,7 @@ import { updateSignalDiagnosticsView } from "./views.js";
 import { tr } from "./i18n.js";
 
 export { initDensitySelect, initZoomControls } from "./settings/appearance.js";
-export { initUserInputCalibrationControls } from "./settings/inputCalibration.js";
+export { initUserInputCalibrationControls, requestInputLevelling } from "./settings/inputCalibration.js";
 export { activateAdvancedSubTab, activateEquipmentTab, activateLibraryTab } from "./settings/tabs.js";
 export { refreshSettingsUpdateBanner } from "./settings/updateBanner.js";
 export { refreshTone3000AccountStatus } from "./settings/tone3000Settings.js";
