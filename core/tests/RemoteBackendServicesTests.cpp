@@ -7,6 +7,7 @@
 #include "controller/RemoteDiscoveryBackendService.h"
 #include "controller/ToneSharingBackendService.h"
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -314,6 +315,74 @@ int main()
     };
     reg.Dispatch("toneSharingAction", {{"action", "authVerify"}, {"email", "a@example.com"}, {"code", "1"}});
     Check(waitForCount(++answered), "a sign-in answered with a list replied");
+
+    // The requests go where the service listens. Each case: what is asked, and what is sent.
+    transport->responder = [](const HttpRequest& req) {
+        HttpResponse r;
+        r.status = 200;
+        r.body = req.method == "POST" && req.url.ends_with("/packs")
+                     ? R"({"ok":true,"data":{"pack":{"id":"new-pack"}}})"
+                     : R"({"ok":true,"data":{}})";
+        return r;
+    };
+
+    struct Route
+    {
+        nlohmann::json message;
+        std::vector<std::string> requests;
+        nlohmann::json body;
+    };
+
+    const std::vector<Route> routes = {
+        {{{"action", "authRequestCode"}, {"email", "a@b.com"}}, {"POST /auth/start"}, {{"email", "a@b.com"}}},
+        {{{"action", "getProfile"}}, {"GET /auth/me"}, nullptr},
+        {{{"action", "updateProfile"}, {"profile", {{"displayName", "Ann"}}}},
+         {"PATCH /auth/profile"},
+         {{"displayName", "Ann"}}},
+        {{{"action", "getConsent"}}, {"GET /share-consent/status"}, nullptr},
+        {{{"action", "acceptConsent"}}, {"POST /share-consent/accept"}, {{"version", 1}}},
+        {{{"action", "savePack"}, {"packId", "p"}, {"pack", {{"title", "T"}}}}, {"PATCH /packs/p"}, {{"title", "T"}}},
+        {{{"action", "publishPack"}, {"pack", {{"title", "T"}}}},
+         {"POST /packs", "POST /packs/new-pack/publish"},
+         nlohmann::json::object()},
+        {{{"action", "rateItem"}, {"itemId", "i"}, {"rating", 4}}, {"PUT /items/i/rating"}, {{"rating", 4}}},
+        {{{"action", "toggleFavorite"}, {"itemId", "i"}, {"favorite", false}}, {"DELETE /items/i/favorite"}, nullptr},
+        {{{"action", "adminModerate"}, {"kind", "pack"}, {"id", "p"}, {"decision", "reject"}, {"reason", "Too loud"}},
+         {"POST /packs/p/moderate"},
+         {{"action", "reject"}, {"notes", "Too loud"}, {"notifyAuthor", true}}},
+        {{{"action", "fetchFeed"}, {"section", "packs"}, {"query", "x"}, {"tag", "y"}},
+         {"GET /packs?page=1&pageSize=24"},
+         nullptr},
+    };
+
+    for (const auto& route : routes)
+    {
+        {
+            std::lock_guard<std::mutex> lock(transport->mutex);
+            transport->seen.clear();
+        }
+
+        const std::string what = route.message.value("action", "");
+        reg.Dispatch("toneSharingAction", route.message);
+        Check(waitForCount(++answered), (what + " replied").c_str());
+        std::lock_guard<std::mutex> lock(transport->mutex);
+        Check(transport->seen.size() == route.requests.size(), (what + " sends the expected requests").c_str());
+
+        for (std::size_t i = 0; i < std::min(transport->seen.size(), route.requests.size()); ++i)
+        {
+            const auto& sent = transport->seen[i];
+            const auto space = route.requests[i].find(' ');
+            const bool matches = sent.method == route.requests[i].substr(0, space) &&
+                                 sent.url.ends_with(route.requests[i].substr(space + 1));
+            Check(matches, (sent.method + " " + sent.url + ", not " + route.requests[i]).c_str());
+        }
+
+        if (!route.body.is_null() && !transport->seen.empty())
+        {
+            Check(nlohmann::json::parse(transport->seen.back().body, nullptr, false) == route.body,
+                  (what + " sends the expected body").c_str());
+        }
+    }
 
     tsSvc.Shutdown();
     rdSvc.Shutdown();
