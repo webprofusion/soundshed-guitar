@@ -254,7 +254,7 @@ pub fn text_label(tl: &LayoutTextLabel, theme: &Theme) -> El {
     let font = theme.ui_font(tl.font_size.max(1.0), if tl.bold { 700.0 } else { 400.0 });
     text(tl.text.as_str())
         .font(with_font_family(font, &tl.font_family))
-        .color(css_color(&tl.color).unwrap_or(theme.text()))
+        .color(css_color(&tl.color).unwrap_or(theme.text_on_dark()))
         .absolute(tl.x.round(), tl.y.round())
 }
 

@@ -60,6 +60,7 @@ const TOKENS = [
   ['textTertiary', ['--text-tertiary']],
   ['textMuted', ['--text-muted']],
   ['textOnDark', ['--text-dark-primary']],
+  ['textOnDarkSecondary', ['--text-dark-secondary']],
   ['borderLight', ['--border-light']],
   ['borderMedium', ['--border-medium']],
   ['borderStrong', ['--border-strong']],

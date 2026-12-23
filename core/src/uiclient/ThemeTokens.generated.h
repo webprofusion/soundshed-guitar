@@ -33,6 +33,7 @@ struct ThemeTokens
     std::uint32_t textTertiary;              // --text-tertiary
     std::uint32_t textMuted;                 // --text-muted
     std::uint32_t textOnDark;                // --text-dark-primary
+    std::uint32_t textOnDarkSecondary;       // --text-dark-secondary
     std::uint32_t borderLight;               // --border-light
     std::uint32_t borderMedium;              // --border-medium
     std::uint32_t borderStrong;              // --border-strong
@@ -106,6 +107,7 @@ inline constexpr ThemeTokens kLight{
     0xff4c535f, // textTertiary
     0xff4f5662, // textMuted
     0xffe0e0f0, // textOnDark
+    0xffc0c0d0, // textOnDarkSecondary
     0xffc3cad8, // borderLight
     0xffb6bdcd, // borderMedium
     0xffa3abbd, // borderStrong
@@ -179,6 +181,7 @@ inline constexpr ThemeTokens kDark{
     0xffa0a0b4, // textTertiary
     0xff9fa0b8, // textMuted
     0xfff0f0f8, // textOnDark
+    0xffd0d0e0, // textOnDarkSecondary
     0xff2c2c38, // borderLight
     0xff262630, // borderMedium
     0xff1e1e28, // borderStrong
@@ -252,6 +255,7 @@ inline constexpr ThemeTokens kClassic{
     0xffc9c5bb, // textTertiary
     0xffb8ad9f, // textMuted
     0xfff5f1e8, // textOnDark
+    0xffe0dcd2, // textOnDarkSecondary
     0xff6b5f4f, // borderLight
     0xff5a5048, // borderMedium
     0xff4a403a, // borderStrong
@@ -325,6 +329,7 @@ inline constexpr ThemeTokens kStage{
     0xffaeaeae, // textTertiary
     0xffa2a2a2, // textMuted
     0xfff2f2f2, // textOnDark
+    0xffd4d4d4, // textOnDarkSecondary
     0xff333333, // borderLight
     0xff2c2c2c, // borderMedium
     0xff242424, // borderStrong
@@ -398,6 +403,7 @@ inline constexpr ThemeTokens kHighGain{
     0xffabacb2, // textTertiary
     0xff9fa0a7, // textMuted
     0xfff1f1f3, // textOnDark
+    0xffd2d3d7, // textOnDarkSecondary
     0xff313236, // borderLight
     0xff2a2b2f, // borderMedium
     0xff222326, // borderStrong
@@ -471,6 +477,7 @@ inline constexpr ThemeTokens kStudio{
     0xff44474b, // textTertiary
     0xff52555a, // textMuted
     0xffe0e0f0, // textOnDark
+    0xffc0c0d0, // textOnDarkSecondary
     0xffd9d9d4, // borderLight
     0xffc8c8c3, // borderMedium
     0xffaaaaa5, // borderStrong
@@ -544,6 +551,7 @@ inline constexpr ThemeTokens kStudio2003{
     0xff42403b, // textTertiary
     0xff4a4741, // textMuted
     0xffe0e0f0, // textOnDark
+    0xffc0c0d0, // textOnDarkSecondary
     0xffb2b0aa, // borderLight
     0xffa09e97, // borderMedium
     0xff8a8881, // borderStrong
@@ -617,6 +625,7 @@ inline constexpr ThemeTokens kStudio1973{
     0xffd2ba93, // textTertiary
     0xffc2a67e, // textMuted
     0xfff8eedb, // textOnDark
+    0xffeadabc, // textOnDarkSecondary
     0xff4a3424, // borderLight
     0xff3e2b1d, // borderMedium
     0xff34241a, // borderStrong

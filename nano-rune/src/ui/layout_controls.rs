@@ -453,7 +453,7 @@ fn texts(theme: &Theme, layout: &EffectLayout, st: &LayoutControlStyle) -> Texts
             size(st.label_font_size, layout.control_label_font_size, 10.0),
             theme.skin.body.weight,
         ),
-        label_ink: ink(&st.label_color, &layout.control_label_color).unwrap_or(theme.text_secondary()),
+        label_ink: ink(&st.label_color, &layout.control_label_color).unwrap_or(theme.text_on_dark_secondary()),
         label_max_w: layout.control_label_max_width.map_or(80.0, f32::round),
         value: font(
             size(st.value_font_size, layout.control_value_font_size, 9.0),

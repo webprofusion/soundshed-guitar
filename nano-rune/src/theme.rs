@@ -245,6 +245,9 @@ impl Theme {
     pub fn text_on_dark(&self) -> Color {
         argb(self.t().text_on_dark)
     }
+    pub fn text_on_dark_secondary(&self) -> Color {
+        argb(self.t().text_on_dark_secondary)
+    }
 
     pub fn border(&self) -> Color {
         argb(self.t().border_light)

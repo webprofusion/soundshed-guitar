@@ -169,6 +169,11 @@ class Theme
         return Argb(T().textOnDark);
     }
 
+    [[nodiscard]] el::color TextOnDarkSecondary() const noexcept
+    {
+        return Argb(T().textOnDarkSecondary);
+    }
+
     [[nodiscard]] el::color ControlBorder() const noexcept
     {
         return Argb(T().controlBorder);

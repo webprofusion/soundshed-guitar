@@ -27,6 +27,7 @@ pub struct ThemeTokens {
     pub text_tertiary: u32,
     pub text_muted: u32,
     pub text_on_dark: u32,
+    pub text_on_dark_secondary: u32,
     pub border_light: u32,
     pub border_medium: u32,
     pub border_strong: u32,
