@@ -355,7 +355,7 @@ bool RuneUiEditor::isInterestedInFileDrag(const juce::StringArray&)
     return mImpl->runeInst != nullptr;
 }
 
-void RuneUiEditor::filesDropped(const juce::StringArray& files, int, int)
+void RuneUiEditor::filesDropped(const juce::StringArray& files, int x, int y)
 {
     if (mImpl->runeInst == nullptr || files.isEmpty())
     {
@@ -369,7 +369,10 @@ void RuneUiEditor::filesDropped(const juce::StringArray& files, int, int)
         paths.push_back(file.toStdString());
     }
 
-    const nlohmann::json message = {{"type", "runeFilesDropped"}, {"paths", paths}};
+    const nlohmann::json message = {{"type", "runeFilesDropped"},
+                                    {"paths", paths},
+                                    {"x", static_cast<float>(x) * mImpl->placedScale},
+                                    {"y", static_cast<float>(y) * mImpl->placedScale}};
     mImpl->api.pushMessage(mImpl->runeInst, message.dump().c_str());
     Impl::cbWakeHost(mImpl.get());
 }

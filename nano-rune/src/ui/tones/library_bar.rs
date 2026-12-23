@@ -1,4 +1,7 @@
 use super::*;
+use crate::ui::library::listing::Listing;
+use crate::ui::library::row::LibRow;
+use crate::ui::library::{self, Surface};
 
 /// The node a row loads on. A node whose slot category fits the file comes first (a pedal model
 /// on the NAM pedal, a reverb IR on the convolution reverb), the selected one before the rest;
@@ -67,7 +70,6 @@ pub fn build_library_drop_strip(s: &AppState, theme: &Theme) -> El {
         let hover = s.library_drop_hover.as_deref() == Some(n.id.as_str());
         let is_best = best.as_deref() == Some(n.id.as_str());
         let (nid_h, nid_drop, rtype) = (n.id.clone(), n.id.clone(), d.resource_type.clone());
-        let label_drop = label.clone();
         chips = chips.child(
             col()
                 .key(format!("tlib/drop/{}", n.id))
@@ -103,25 +105,7 @@ pub fn build_library_drop_strip(s: &AppState, theme: &Theme) -> El {
                     s.dragging_library = None;
                     s.library_drop_hover = None;
 
-                    if x.indexed_only {
-                        s.proto.set_node_resource_with_path(
-                            &mut s.client,
-                            &nid_drop,
-                            &x.resource_type,
-                            "",
-                            &x.file_path,
-                            0,
-                        );
-                    } else {
-                        s.proto
-                            .set_node_resource(&mut s.client, &nid_drop, &x.resource_type, &x.library_id, 0);
-                    }
-
-                    s.request_response_if_needed();
-                    s.client.set_toast(tr_args(
-                        "tones.loadedOn",
-                        &[("name", &x.name), ("labelDrop", &label_drop)],
-                    ));
+                    library::drop::drop_on_node(s, &nid_drop, &x);
                 })
                 .child(
                     text(label)
@@ -173,7 +157,7 @@ pub fn build_library_drop_strip(s: &AppState, theme: &Theme) -> El {
 }
 
 /// Loads a row for a listen, remembering what its node held the first time.
-pub(crate) fn audition_row(s: &mut AppState, row: &ResourceRowData) {
+pub(crate) fn audition_row(s: &mut AppState, row: &LibRow) {
     let Some(nid) = library_load_target(s, &row.resource_type, &row.category) else {
         s.client.set_toast(tr("tones.noEffectInTheChain"));
         return;
@@ -217,7 +201,7 @@ pub(crate) fn audition_row(s: &mut AppState, row: &ResourceRowData) {
         });
     }
 
-    if row.is_indexed_only {
+    if row.library_id.is_empty() || !row.origin_is_library {
         s.proto
             .set_node_resource_with_path(&mut s.client, &nid, &row.resource_type, "", &row.file_path, 0);
     } else {
@@ -233,9 +217,17 @@ pub(crate) fn audition_row(s: &mut AppState, row: &ResourceRowData) {
     }
 }
 
+/// Hears a neighbour of the row playing, and shows where it is in the list.
+fn audition_beside(s: &mut AppState, row: &LibRow) {
+    let all = library::listing(s, Surface::Page);
+    library::view::show_pack_of(s, Surface::Page, &all, row);
+    library::view::reveal(s, Surface::Page, &row.key);
+    audition_row(s, row);
+}
+
 /// The audition bar: what is playing on which node, its neighbours in the list, Keep and Put back.
-pub(crate) fn build_audition_bar(s: &AppState, theme: &Theme, combined: &[ResourceRowData]) -> El {
-    let Some(a) = s.audition.as_ref() else { return el() };
+pub(crate) fn build_audition_bar(s: &AppState, theme: &Theme, all: &Listing) -> Option<El> {
+    let a = s.audition.as_ref()?;
     let node_alive = a.preset_id == s.client.active_preset_id
         && s.client
             .active_preset
@@ -243,15 +235,16 @@ pub(crate) fn build_audition_bar(s: &AppState, theme: &Theme, combined: &[Resour
             .is_some_and(|p| p.graph.find_node(&a.node_id).is_some());
 
     if !node_alive {
-        return el();
+        return None;
     }
 
-    let same_kind: Vec<&ResourceRowData> = combined
+    let same_kind: Vec<&LibRow> = all
+        .rows
         .iter()
-        .filter(|r| r.resource_type.eq_ignore_ascii_case(&a.resource_type))
+        .filter(|r| r.is_available() && r.resource_type.eq_ignore_ascii_case(&a.resource_type))
         .collect();
     let pos = same_kind.iter().position(|r| r.key == a.current_key);
-    let neighbour = |step: isize| -> Option<ResourceRowData> {
+    let neighbour = |step: isize| -> Option<LibRow> {
         let n = same_kind.len() as isize;
 
         if n == 0 {
@@ -267,106 +260,108 @@ pub(crate) fn build_audition_bar(s: &AppState, theme: &Theme, combined: &[Resour
     };
     let (prev, next) = (neighbour(-1), neighbour(1));
     let has_steps = same_kind.len() > 1;
-    row()
-        .key("tlib/audition")
-        .w_full()
-        .px(10.0)
-        .py(6.0)
-        .gap(6.0)
-        .center_y()
-        .radius(6.0)
-        .fill(theme.accent_tint())
-        .border(1.0, theme.accent())
-        .child(icon_el(&s.assets, "ui-play", 11.0, theme.accent()))
-        .child(
-            text(tr_args(
-                "tones.listeningToOn",
-                &[("name", &a.current_name), ("nodeLabel", &a.node_label)],
-            ))
-            .font(theme.ui_font(11.0, 600.0))
-            .color(theme.text())
-            .truncate()
-            .grow(1.0)
-            .min_w(0.0),
-        )
-        .child(skinned_button(
-            "tlib/aud/prev",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            Some("ui-prev"),
-            None,
-            Some(24.0),
-            24.0,
-            11.0,
-            !has_steps,
-            move |s| {
-                if let Some(r) = &prev {
-                    audition_row(s, r);
-                }
-            },
-        ))
-        .child(skinned_button(
-            "tlib/aud/next",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            Some("ui-next"),
-            None,
-            Some(24.0),
-            24.0,
-            11.0,
-            !has_steps,
-            move |s| {
-                if let Some(r) = &next {
-                    audition_row(s, r);
-                }
-            },
-        ))
-        .child(skinned_button(
-            "tlib/aud/keep",
-            theme,
-            &s.assets,
-            ButtonLook::Primary,
-            Some("ui-check"),
-            Some(tr("common.keep")),
-            None,
-            24.0,
-            10.0,
-            false,
-            |s| {
-                s.audition = None;
-            },
-        ))
-        .child(skinned_button(
-            "tlib/aud/back",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            Some("ui-undo"),
-            Some(tr("tones.putBack")),
-            None,
-            24.0,
-            10.0,
-            false,
-            |s| {
-                if let Some(a) = s.audition.take() {
-                    if !a.original_id.is_empty() || a.original_path.is_empty() {
-                        s.proto
-                            .set_node_resource(&mut s.client, &a.node_id, &a.resource_type, &a.original_id, 0);
-                    } else {
-                        s.proto.set_node_resource_with_path(
-                            &mut s.client,
-                            &a.node_id,
-                            &a.resource_type,
-                            "",
-                            &a.original_path,
-                            0,
-                        );
+    Some(
+        row()
+            .key("tlib/audition")
+            .w_full()
+            .px(10.0)
+            .py(6.0)
+            .gap(6.0)
+            .center_y()
+            .radius(6.0)
+            .fill(theme.accent_tint())
+            .border(1.0, theme.accent())
+            .child(icon_el(&s.assets, "ui-play", 11.0, theme.accent()))
+            .child(
+                text(tr_args(
+                    "tones.listeningToOn",
+                    &[("name", &a.current_name), ("nodeLabel", &a.node_label)],
+                ))
+                .font(theme.ui_font(11.0, 600.0))
+                .color(theme.text())
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+            )
+            .child(skinned_button(
+                "tlib/aud/prev",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                Some("ui-prev"),
+                None,
+                Some(24.0),
+                24.0,
+                11.0,
+                !has_steps,
+                move |s| {
+                    if let Some(r) = &prev {
+                        audition_beside(s, r);
                     }
+                },
+            ))
+            .child(skinned_button(
+                "tlib/aud/next",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                Some("ui-next"),
+                None,
+                Some(24.0),
+                24.0,
+                11.0,
+                !has_steps,
+                move |s| {
+                    if let Some(r) = &next {
+                        audition_beside(s, r);
+                    }
+                },
+            ))
+            .child(skinned_button(
+                "tlib/aud/keep",
+                theme,
+                &s.assets,
+                ButtonLook::Primary,
+                Some("ui-check"),
+                Some(tr("common.keep")),
+                None,
+                24.0,
+                10.0,
+                false,
+                |s| {
+                    s.audition = None;
+                },
+            ))
+            .child(skinned_button(
+                "tlib/aud/back",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                Some("ui-undo"),
+                Some(tr("tones.putBack")),
+                None,
+                24.0,
+                10.0,
+                false,
+                |s| {
+                    if let Some(a) = s.audition.take() {
+                        if !a.original_id.is_empty() || a.original_path.is_empty() {
+                            s.proto
+                                .set_node_resource(&mut s.client, &a.node_id, &a.resource_type, &a.original_id, 0);
+                        } else {
+                            s.proto.set_node_resource_with_path(
+                                &mut s.client,
+                                &a.node_id,
+                                &a.resource_type,
+                                "",
+                                &a.original_path,
+                                0,
+                            );
+                        }
 
-                    s.request_response_if_needed();
-                }
-            },
-        ))
+                        s.request_response_if_needed();
+                    }
+                },
+            )),
+    )
 }

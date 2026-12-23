@@ -1,22 +1,15 @@
 use super::*;
 
 impl AppState {
-    pub fn handle_dropped_file(&mut self, path: &str) {
+    /// A dropped file that is not a preset pack, a model or an IR: see `handle_dropped_files`.
+    pub(super) fn handle_dropped_file(&mut self, path: &str) {
         let lower = path.to_lowercase();
         let file_name = std::path::Path::new(path)
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_default();
 
-        if lower.ends_with(".soundshed.preset")
-            || lower.ends_with(".soundshed.presets")
-            || lower.ends_with(".presets")
-            || lower.ends_with(".zip")
-        {
-            self.proto
-                .send("importPresetArchiveFile", serde_json::json!({ "path": path }));
-            self.client.set_toast(tr("app.importingPresetArchive"));
-        } else if lower.ends_with(".namz") {
+        if lower.ends_with(".namz") {
             self.import_blend_archive_path(path);
         } else if lower.ends_with(".gp")
             || lower.ends_with(".gp3")
@@ -52,60 +45,6 @@ impl AppState {
                     .client
                     .set_toast(tr_args("app.theFileCouldNotBe", &[("value", &e)])),
             }
-        } else if lower.ends_with(".nam") {
-            let target_nid = self.client.active_preset.as_ref().and_then(|p| {
-                p.graph
-                    .find_node(&self.selected_node_id)
-                    .filter(|n| {
-                        self.client
-                            .find_effect_type(&n.node_type)
-                            .is_some_and(|e| e.resource_type == "nam")
-                    })
-                    .or_else(|| {
-                        p.graph.nodes.iter().find(|n| {
-                            self.client
-                                .find_effect_type(&n.node_type)
-                                .is_some_and(|e| e.resource_type == "nam")
-                        })
-                    })
-                    .map(|n| n.id.clone())
-            });
-
-            if let Some(nid) = target_nid {
-                self.proto
-                    .set_node_resource_with_path(&mut self.client, &nid, "nam", "", path, 0);
-                self.client.set_toast(tr("app.loadedDroppedNamModel"));
-            } else {
-                self.proto.save_local_library_resource(path, "nam", "", false);
-                self.client.set_toast(tr("app.importedNamModelIntoLibrary"));
-            }
-        } else if lower.ends_with(".ir") {
-            let target_nid = self.client.active_preset.as_ref().and_then(|p| {
-                p.graph
-                    .find_node(&self.selected_node_id)
-                    .filter(|n| {
-                        self.client
-                            .find_effect_type(&n.node_type)
-                            .is_some_and(|e| e.resource_type == "ir")
-                    })
-                    .or_else(|| {
-                        p.graph.nodes.iter().find(|n| {
-                            self.client
-                                .find_effect_type(&n.node_type)
-                                .is_some_and(|e| e.resource_type == "ir")
-                        })
-                    })
-                    .map(|n| n.id.clone())
-            });
-
-            if let Some(nid) = target_nid {
-                self.proto
-                    .set_node_resource_with_path(&mut self.client, &nid, "ir", "", path, 0);
-                self.client.set_toast(tr("app.loadedDroppedIr"));
-            } else {
-                self.proto.save_local_library_resource(path, "ir", "", false);
-                self.client.set_toast(tr("app.importedIrIntoLibrary"));
-            }
         } else if lower.ends_with(".wav")
             || lower.ends_with(".aif")
             || lower.ends_with(".aiff")
@@ -115,46 +54,11 @@ impl AppState {
             || lower.ends_with(".m4a")
         {
             if self.page == Page::Jam && self.jam_section == JamSection::PracticeTool {
-                self.proto
-                    .send("loadPracticeToolFile", serde_json::json!({ "path": path }));
-                self.client.set_toast(tr("app.loadingAudioIntoPracticeTool"));
+                self.open_practice_file(path);
             } else if self.page == Page::Jam && self.jam_section == JamSection::RiffLibrary {
                 self.import_dropped_riff_audio(path, &file_name);
-            } else if lower.ends_with(".wav")
-                || lower.ends_with(".aif")
-                || lower.ends_with(".aiff")
-                || lower.ends_with(".flac")
-            {
-                let target_nid = self.client.active_preset.as_ref().and_then(|p| {
-                    p.graph
-                        .find_node(&self.selected_node_id)
-                        .filter(|n| {
-                            self.client
-                                .find_effect_type(&n.node_type)
-                                .is_some_and(|e| e.resource_type == "ir")
-                        })
-                        .or_else(|| {
-                            p.graph.nodes.iter().find(|n| {
-                                self.client
-                                    .find_effect_type(&n.node_type)
-                                    .is_some_and(|e| e.resource_type == "ir")
-                            })
-                        })
-                        .map(|n| n.id.clone())
-                });
-
-                if let Some(nid) = target_nid {
-                    self.proto
-                        .set_node_resource_with_path(&mut self.client, &nid, "ir", "", path, 0);
-                    self.client.set_toast(tr("app.loadedDroppedIr"));
-                } else if self.page == Page::Tones && self.tones_tab == TonesTab::Library {
-                    self.proto.save_local_library_resource(path, "ir", "", false);
-                    self.client.set_toast(tr("app.importedIrIntoLibrary"));
-                } else {
-                    self.import_dropped_riff_audio(path, &file_name);
-                }
             } else {
-                // Global audio drop (.mp3/.ogg/.m4a) outside Practice/Riff -> import as riff audio
+                // Anywhere else audio joins the riff library, as in the WebView.
                 self.import_dropped_riff_audio(path, &file_name);
             }
         } else {
@@ -183,6 +87,11 @@ impl AppState {
             }
             Ok(_) => {}
         }
+
+        self.jam_ui.import_title = std::path::Path::new(file_name)
+            .file_stem()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
 
         match std::fs::read(path) {
             Ok(bytes) => {
@@ -304,13 +213,7 @@ impl AppState {
             }
 
             if let Some(maps) = obj.get_mut("modelMappings").and_then(|v| v.as_array_mut()) {
-                for m in maps.iter_mut() {
-                    if let Some(old) = m.get("modelId").and_then(|v| v.as_str()).map(str::to_string)
-                        && let Some(mapped) = id_map.get(&old)
-                    {
-                        m["modelId"] = serde_json::json!(mapped);
-                    }
-                }
+                remap_model_mappings(maps, &id_map);
             }
 
             self.proto
@@ -325,9 +228,7 @@ impl AppState {
     pub(super) fn sync_active_practice_loop(&mut self) {
         let pr = &mut self.client.ext.practice;
 
-        if pr.looping
-            && let Some(i) = pr.active_loop_idx
-        {
+        if let Some(i) = pr.active_loop_idx {
             let now = crate::model_ext::PracticeLoopSettings::of(pr);
 
             if let Some(l) = pr.saved_loops.get_mut(i)
@@ -345,24 +246,6 @@ impl AppState {
         {
             self.practice_loop_save_at = None;
             self.proto.save_practice_loops(&mut self.client);
-        }
-    }
-
-    /// This UI's view as the host keeps it (under `uiViewState.rune`): the page and the tabs
-    /// within it, so a restart or a reopened editor comes back where the user was. Settings is
-    /// not a page to come back to: the page under it is saved instead.
-    pub(super) fn current_ui_view(&self) -> SavedRuneView {
-        let page = if self.page == Page::Settings {
-            self.page_before_settings
-        } else {
-            self.page
-        };
-        SavedRuneView {
-            page: Some(page),
-            tones_tab: Some(self.tones_tab),
-            jam_section: Some(self.jam_section),
-            jam_practice_tab: Some(self.jam_practice_tab),
-            settings_tab: Some(self.settings_tab),
         }
     }
 
@@ -394,63 +277,6 @@ impl AppState {
         }
     }
 
-    /// Restores the saved view once, from the first `state` that carries one, then saves the view
-    /// back to the host whenever it changes. Returns whether the view changed.
-    pub(super) fn sync_ui_view_state(&mut self) -> bool {
-        let mut changed = false;
-
-        if let Some(view) = self.client.pending_ui_view_state.take()
-            && !self.view_restored
-        {
-            self.view_restored = true;
-
-            if let Some(saved) = SavedRuneView::from_view_state(&view) {
-                if let Some(page) = saved.page {
-                    if self.page != Page::Settings {
-                        self.page = page;
-                    }
-
-                    self.page_before_settings = page;
-                }
-
-                if let Some(v) = saved.tones_tab {
-                    self.tones_tab = v;
-                }
-
-                if let Some(v) = saved.jam_section {
-                    self.jam_section = v;
-                }
-
-                if let Some(v) = saved.jam_practice_tab {
-                    self.jam_practice_tab = v;
-                }
-
-                if let Some(v) = saved.settings_tab {
-                    self.settings_tab = v;
-                }
-
-                self.last_view_saved = Some(self.current_ui_view());
-                changed = true;
-            }
-        }
-
-        if !self.view_restored {
-            return changed;
-        }
-
-        let view = self.current_ui_view();
-
-        if self.last_view_saved != Some(view) {
-            self.proto.send(
-                "uiViewStateChanged",
-                serde_json::json!({ "patch": { "rune": view.to_json() } }),
-            );
-            self.last_view_saved = Some(view);
-        }
-
-        changed
-    }
-
     /// The longest `poll_engine` may wait to run again when nothing else asks for it.
     pub fn poll_interval(&self) -> std::time::Duration {
         let sg = &self.client.ext.scale_guide;
@@ -468,5 +294,32 @@ impl AppState {
             250
         };
         std::time::Duration::from_millis(ms)
+    }
+}
+
+/// Points an imported blend's mappings at the models as they are stored here.
+fn remap_model_mappings(maps: &mut [serde_json::Value], id_map: &std::collections::HashMap<String, String>) {
+    for m in maps {
+        if let Some(new) = m.get("id").and_then(|v| v.as_str()).and_then(|old| id_map.get(old)) {
+            m["id"] = serde_json::json!(new);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_imported_blend_follows_its_models_to_their_new_ids() {
+        let id_map = [("old".to_string(), "new".to_string())].into();
+        let mut maps = [
+            serde_json::json!({ "id": "old", "parameterValue": 0.5 }),
+            serde_json::json!({ "id": "here-already" }),
+        ];
+        remap_model_mappings(&mut maps, &id_map);
+        let ids: Vec<_> = maps.iter().map(|m| m["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["new", "here-already"]);
+        assert_eq!(maps[0]["parameterValue"], 0.5);
     }
 }

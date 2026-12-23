@@ -86,6 +86,23 @@ fn creative_commons_url(licence: &str) -> Option<&'static str> {
         .map(|(_, url)| *url)
 }
 
+/// The models of a tone as far as they have come, and in how many answers.
+#[derive(Clone, Debug, Default)]
+pub struct T3kModelsWanted {
+    pub models: Vec<Tone3000Model>,
+    pub answers: usize,
+}
+
+/// What a look-up of one file at TONE3000 was answered.
+#[derive(Clone, Debug)]
+pub enum T3kLookup {
+    /// The models with its content, each with its tone's id.
+    Models(Vec<(Tone3000Model, String)>),
+    /// The tone; none when it is private or gone.
+    Tone(Option<Box<Tone3000Tone>>),
+    Failed(String),
+}
+
 /// The `importRemoteResource` request for one TONE3000 model, shaped as the web UI's import
 /// (`tone3000SingleFileEntry` + `tone3000ResourceMetadata`): named "Tone - Model", filed under
 /// `gear/tone` in the library folder, with the tone's licence, creator, source page, image and
@@ -491,6 +508,12 @@ impl InstalledToneSharing {
             if !pack_id.is_empty() {
                 out.pack_ids.insert(pack_id.to_string());
             }
+
+            // A pack's presets, each to the item it is.
+            let items = record.get("presetItems").and_then(|x| x.as_object());
+            let items = items.into_iter().flat_map(|m| m.values()).filter_map(|v| v.as_str());
+            out.item_ids
+                .extend(items.map(str::trim).filter(|x| !x.is_empty()).map(String::from));
 
             let id = record.get("id").and_then(|x| x.as_str()).unwrap_or("");
 

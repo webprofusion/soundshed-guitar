@@ -5,7 +5,6 @@
 use serde_json::{Value, json};
 
 use crate::i18n::{tr, tr_args};
-use crate::model::LibraryResource;
 
 const MAX_SAVED_FILTERS: usize = 24;
 const MAX_NAME_CHARS: usize = 40;
@@ -49,71 +48,7 @@ pub struct SavedFilter {
     pub filter: LibraryFilter,
 }
 
-/// A tag as tags are compared: trimmed, each run of spaces one space, lower case.
-fn tag_key(tag: &str) -> String {
-    tag.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
-}
-
-/// The kind of gear a category names, whichever way it is spelled (`KindLabel` in ModelsIrs.cpp).
-fn category_key(category: &str) -> String {
-    let key: String = category
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .collect::<String>()
-        .to_lowercase();
-
-    match key.as_str() {
-        "amp" | "amps" | "amplifier" | "amplifiers" => "amp".into(),
-        "pedal" | "pedals" => "pedal".into(),
-        "preamp" | "preamps" | "preamplifier" | "preamplifiers" | "outboard" => "preamp".into(),
-        "fullrig" | "fullrigs" => "fullrig".into(),
-        "cab" | "cabs" | "cabinet" | "cabinets" | "cabir" | "cabirs" | "cabinetir" | "cabinetirs" => "cab".into(),
-        "reverb" | "reverbs" | "reverbir" | "reverbirs" => "reverb".into(),
-        _ => category.trim().to_lowercase(),
-    }
-}
-
 impl LibraryFilter {
-    /// The conditions Rune's toolbar has no control for. It shows one tag, the first.
-    pub fn without_toolbar_fields(&self) -> Self {
-        Self {
-            category: self.category.clone(),
-            creator: self.creator.clone(),
-            source: self.source.clone(),
-            usage: self.usage.clone(),
-            tags: self.tags.iter().skip(1).cloned().collect(),
-            ..Self::default()
-        }
-    }
-
-    /// Whether anything is narrowing the list. The sort order is not a filter.
-    pub fn is_active(&self) -> bool {
-        *self
-            != Self {
-                sort: self.sort.clone(),
-                ..Self::default()
-            }
-    }
-
-    /// Whether a library entry meets the conditions `without_toolbar_fields` keeps.
-    pub fn admits(&self, r: &LibraryResource) -> bool {
-        let usage = match self.usage.as_str() {
-            "used" => r.in_use,
-            "unused" => !r.in_use,
-            "missing" => r.file_missing,
-            _ => true,
-        };
-
-        usage
-            && (self.category == "all" || category_key(&self.category) == category_key(&r.category))
-            && (self.creator == "all" || self.creator.trim().to_lowercase() == r.creator.trim().to_lowercase())
-            && (self.source == "all" || self.source == r.origin)
-            && self
-                .tags
-                .iter()
-                .all(|t| r.tags.iter().any(|have| tag_key(have) == tag_key(t)))
-    }
-
     /// What it keeps, in a few words, as the other UIs put it: `★ Models A2 by sam Unused #gold "plexi"`.
     pub fn describe(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
@@ -204,12 +139,7 @@ pub fn resource_origin(provider: &str, origin: &str, file_path: &str, in_app_dat
     }
 }
 
-/// An entry as Rune kept it before it took up the shared format: {id, name, search, kind, arch, tag}.
-fn is_old_format(entry: &Value) -> bool {
-    entry.get("query").is_none() && ["search", "kind", "arch", "tag"].iter().any(|k| entry.get(k).is_some())
-}
-
-/// Reads the setting, dropping what is not a named filter. Rune's old format is read too.
+/// Reads the setting, dropping what is not a named filter.
 pub fn parse(setting: Option<&Value>) -> Vec<SavedFilter> {
     let entries = setting.and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
     entries
@@ -230,41 +160,31 @@ pub fn parse(setting: Option<&Value>) -> Vec<SavedFilter> {
                 return None;
             }
 
-            let filter = if is_old_format(e) {
-                let arch = text("arch", "any");
-                LibraryFilter {
-                    query: text("search", ""),
-                    kind: text("kind", "all"),
-                    architecture: if arch == "any" { "all".to_string() } else { arch },
-                    tags: Some(text("tag", "")).filter(|t| !t.is_empty()).into_iter().collect(),
-                    ..Default::default()
-                }
-            } else {
-                LibraryFilter {
-                    query: text("query", ""),
-                    kind: text("type", "all"),
-                    category: text("category", "all"),
-                    architecture: text("architecture", "all"),
-                    creator: text("creator", "all"),
-                    source: text("source", "all"),
-                    usage: text("usage", "all"),
-                    sort: text("sort", "name"),
-                    favorites_only: e.get("favoritesOnly").and_then(Value::as_bool).unwrap_or(false),
-                    tags: e
-                        .get("tags")
-                        .and_then(Value::as_array)
-                        .map(|a| {
-                            a.iter()
-                                .filter_map(Value::as_str)
-                                .filter(|t| !t.trim().is_empty())
-                                .map(String::from)
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                }
+            let filter = LibraryFilter {
+                query: text("query", ""),
+                kind: text("type", "all"),
+                category: text("category", "all"),
+                architecture: text("architecture", "all"),
+                creator: text("creator", "all"),
+                source: text("source", "all"),
+                usage: text("usage", "all"),
+                sort: text("sort", "name"),
+                favorites_only: e.get("favoritesOnly").and_then(Value::as_bool).unwrap_or(false),
+                tags: e
+                    .get("tags")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .filter(|t| !t.trim().is_empty())
+                            .map(String::from)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             };
             Some(SavedFilter { name, filter })
         })
+        .take(MAX_SAVED_FILTERS)
         .collect()
 }
 
@@ -294,7 +214,10 @@ pub fn to_setting(filters: &[SavedFilter]) -> Value {
 pub fn with_saved(mut filters: Vec<SavedFilter>, name: &str, filter: LibraryFilter) -> Vec<SavedFilter> {
     let saved = SavedFilter {
         name: name.trim().chars().take(MAX_NAME_CHARS).collect(),
-        filter,
+        filter: LibraryFilter {
+            query: filter.query.trim().to_string(),
+            ..filter
+        },
     };
 
     match filters
@@ -310,59 +233,24 @@ pub fn with_saved(mut filters: Vec<SavedFilter>, name: &str, filter: LibraryFilt
     filters
 }
 
-/// The setting rewritten in the shared format when it still holds entries in Rune's old one, which
-/// the other UIs read as empty filters. Two of one name, which the old format allowed, get a number.
-pub fn upgraded(setting: Option<&Value>) -> Option<Value> {
-    if !setting?.as_array()?.iter().any(is_old_format) {
-        return None;
-    }
-
-    let mut filters: Vec<SavedFilter> = Vec::new();
-
-    for mut saved in parse(setting) {
-        let name = saved.name.clone();
-        let mut n = 2;
-
-        while filters
-            .iter()
-            .any(|f| f.name.to_lowercase() == saved.name.to_lowercase())
-        {
-            saved.name = format!("{name} {n}");
-            n += 1;
-        }
-
-        filters.push(saved);
-    }
-
-    Some(to_setting(&filters))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn old_entries_are_rewritten_once() {
-        let old = json!([
-            {"id": "flt-1", "name": "Gain", "search": "gain", "kind": "nam", "arch": "any", "tag": "Metal"},
-            {"id": "flt-2", "name": "gain", "search": "", "kind": "ir", "arch": "A2", "tag": ""},
-            {"name": "Web", "query": "fender", "type": "nam", "usage": "unused", "tags": ["a", "b"]},
+    fn only_the_shared_format_is_read() {
+        let kept = json!([
+            {"id": "flt-1", "name": "Gain", "search": "gain", "kind": "nam", "arch": "A2", "tag": "Metal"},
+            {"name": "Web", "query": " fender ", "type": "nam", "usage": "unused", "tags": ["a", "", 3]},
+            {"query": "no name"},
+            "text",
         ]);
-        let new = upgraded(Some(&old)).expect("old entries");
-        let filters = parse(Some(&new));
-        assert_eq!(
-            filters.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
-            ["Gain", "gain 2", "Web"]
-        );
-        assert_eq!(new[0]["query"], "gain");
-        assert_eq!(new[0]["type"], "nam");
-        assert_eq!(new[0]["architecture"], "all");
-        assert_eq!(new[0]["tags"], json!(["Metal"]));
-        assert_eq!(new[1]["architecture"], "A2");
-        assert_eq!(new[2]["usage"], "unused");
-        assert_eq!(new[2]["tags"], json!(["a", "b"]));
-        assert_eq!(upgraded(Some(&new)), None);
-        assert_eq!(upgraded(None), None);
+        let filters = parse(Some(&kept));
+        assert_eq!(filters.len(), 2);
+        assert_eq!(filters[0].filter, LibraryFilter::default());
+        assert_eq!(filters[1].filter.query, "fender");
+        assert_eq!(filters[1].filter.usage, "unused");
+        assert_eq!(filters[1].filter.tags, ["a"]);
     }
 
     #[test]
@@ -392,88 +280,5 @@ mod tests {
                 .len(),
             MAX_NAME_CHARS
         );
-    }
-
-    #[test]
-    fn conditions_without_a_control_still_narrow_the_list() {
-        let amp = LibraryResource {
-            category: "Amplifier".into(),
-            creator: "Sam".into(),
-            origin: "tone3000".into(),
-            in_use: true,
-            tags: vec!["High  Gain".into(), "Lead".into()],
-            ..Default::default()
-        };
-        let all = LibraryFilter::default();
-        assert!(all.admits(&amp) && !all.is_active());
-
-        for (filter, admits) in [
-            (
-                LibraryFilter {
-                    category: "amp".into(),
-                    ..all.clone()
-                },
-                true,
-            ),
-            (
-                LibraryFilter {
-                    category: "cab".into(),
-                    ..all.clone()
-                },
-                false,
-            ),
-            (
-                LibraryFilter {
-                    creator: "sam".into(),
-                    ..all.clone()
-                },
-                true,
-            ),
-            (
-                LibraryFilter {
-                    source: "local".into(),
-                    ..all.clone()
-                },
-                false,
-            ),
-            (
-                LibraryFilter {
-                    usage: "used".into(),
-                    ..all.clone()
-                },
-                true,
-            ),
-            (
-                LibraryFilter {
-                    usage: "unused".into(),
-                    ..all.clone()
-                },
-                false,
-            ),
-            (
-                LibraryFilter {
-                    usage: "missing".into(),
-                    ..all.clone()
-                },
-                false,
-            ),
-            (
-                LibraryFilter {
-                    tags: vec!["lead".into(), "high gain".into()],
-                    ..all.clone()
-                },
-                true,
-            ),
-            (
-                LibraryFilter {
-                    tags: vec!["lead".into(), "clean".into()],
-                    ..all.clone()
-                },
-                false,
-            ),
-        ] {
-            assert_eq!(filter.admits(&amp), admits, "{filter:?}");
-            assert!(filter.is_active());
-        }
     }
 }

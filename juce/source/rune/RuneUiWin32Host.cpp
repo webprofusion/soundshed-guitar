@@ -296,11 +296,15 @@ LRESULT CALLBACK RuneUiEditor::Impl::wndProc(HWND hwnd, UINT msg, WPARAM wParam,
             }
         }
 
+        // Client pixels, as the mouse messages give: the file goes to what is under the pointer.
+        POINT dropPoint{};
+        DragQueryPoint(hDrop, &dropPoint);
         DragFinish(hDrop);
 
         if (!paths.empty() && self->api.pushMessage)
         {
-            const nlohmann::json dropMsg = {{"type", "runeFilesDropped"}, {"paths", paths}};
+            const nlohmann::json dropMsg = {
+                {"type", "runeFilesDropped"}, {"paths", paths}, {"x", dropPoint.x}, {"y", dropPoint.y}};
             self->api.pushMessage(self->runeInst, dropMsg.dump().c_str());
             cbWakeHost(self);
         }
