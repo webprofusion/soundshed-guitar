@@ -211,14 +211,14 @@ async function setCreatorHold(requiresReview: boolean): Promise<void> {
 const MODERATION_DONE: Record<ModerationAction, string> = {
   approve: tr("toneSharing.approved"),
   reject: tr("toneSharing.rejected"),
-  unpublish: "Unpublished",
+  unpublish: tr("toneSharing.unpublished"),
   note: tr("toneSharing.noteSent"),
 };
 
 const MODERATION_WORKING: Record<ModerationAction, string> = {
   approve: tr("toneSharing.approving"),
   reject: tr("toneSharing.rejecting"),
-  unpublish: "Unpublishing",
+  unpublish: tr("toneSharing.unpublishing"),
   note: tr("toneSharing.sendingNote"),
 };
 

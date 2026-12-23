@@ -135,7 +135,6 @@ export type SharedIconName =
   | "ui-update"
   | "ui-upload"
   | "ui-verified"
-  | "ui-waveform"
   | "ui-wrap"
   | "ui-zoom-in"
   | "ui-zoom-out"
