@@ -342,8 +342,13 @@ impl Assets {
     }
 
     /// Loads a raster image relative to `core/ui/` (e.g. `images/equipment/amp.png` or `images/themes/...`),
-    /// downscaled to keep RAM/VRAM usage low.
+    /// downscaled to keep RAM/VRAM usage low. Theme artwork keeps its own size: the stage pictures
+    /// fill the window, and the wood and metal textures are drawn 512 to 640 points wide.
     pub fn image(&self, rel: &str) -> Option<Pixels> {
+        if rel.starts_with("images/themes/") {
+            return self.image_sized(rel, 2400.0, 1.0);
+        }
+
         self.image_sized(rel, 384.0, 1.5)
     }
 

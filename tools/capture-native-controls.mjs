@@ -221,6 +221,28 @@ const READ = String.raw`async (classes) => {
     }
     return out;
   };
+  // One colour fading over some pixels and then over the rest of the box: the native UIs place a
+  // gradient's stops by one unit, so it becomes the band along the edge over the rest's own gradient.
+  const splitMixedStops = (layer) => {
+    const [a, b, c] = layer.stops;
+    const rgb = (stop) => stop.c.slice(0, 3);
+    if (layer.stops.length !== 3 || layer.repeating || !b.px || b.at <= 0 || c.px || c.at !== 1
+      || rgb(a).join() !== rgb(b).join() || a.c[3] < b.c[3]) return [layer];
+    const extra = b.c[3] < 1 ? 1 - (1 - a.c[3]) / (1 - b.c[3]) : 0;
+    return [
+      { ...layer, stops: [{ c: [...rgb(a), extra], at: 0, px: true }, { c: [...rgb(a), 0], at: b.at, px: true }] },
+      { ...layer, stops: [{ c: b.c, at: 0, px: false }, c] },
+    ];
+  };
+  // A picture multiplied by a near-grey is close to that grey's darkest channel as black over the
+  // picture, with the rest of the colour as a tint that is right on a light grey.
+  const multiplyWash = (base) => {
+    const least = Math.min(...base.slice(0, 3)) / 255;
+    const tint = base.slice(0, 3).map((v) => (least < 1 ? Math.min(255, (0.82 * (v - 255 * least)) / (1 - least)) : 0));
+    const c = [...tint, 1 - least];
+    return { kind: 1, ...place('0% 0%'), mode: 0, w: length('auto'), h: length('auto'), repeatX: true, repeatY: true,
+      angle: 180, repeating: false, stops: [{ c, at: 0, px: false }, { c, at: 1, px: false }] };
+  };
   // Every layer of an element's background, top layer first: pictures with their place, size
   // and tiling, linear and radial gradients with their stops, and the colour under them all.
   const backdrop = (el, pseudo) => {
@@ -257,7 +279,13 @@ const READ = String.raw`async (classes) => {
       return { kind: 2, repeating: !!g[1], ...place(atPart || '50% 50%'),
         w: length(dims[0] ?? '70.71%'), h: length(dims[1] ?? dims[0] ?? '70.71%'), stops: stopsOf(args) };
     });
-    return { colour: colour(s.backgroundColor), layers: out };
+    const base = colour(s.backgroundColor);
+    const blend = layers(s.backgroundBlendMode || 'normal');
+    return { colour: base, layers: out.flatMap((layer, i) => {
+      if (layer.kind === 1) return splitMixedStops(layer);
+      // A picture multiplied into the flat colour under it: the same as a wash of it over the picture.
+      return blend[i % blend.length] === 'multiply' && i === out.length - 1 ? [multiplyWash(base), layer] : [layer];
+    }) };
   };
 
   // How much larger a title is drawn than its size: font-size-adjust sets the x-height to a

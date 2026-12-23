@@ -545,6 +545,8 @@ fn backdrop_layers_dyn(bd: &Backdrop, radius: f32, get_image: &dyn Fn(&str) -> O
                     } else if !full_w || !full_h {
                         // Fixed-size positioned image (e.g. Studio 2003 13x13 corner screws)
                         layer_el = layer_el.pixels_fit(&px, SurfaceFit::Fit);
+                    } else if layer.size_mode == 1 && layer.place_y >= 0.99 {
+                        layer_el = cover_from_bottom(layer_el, &px, radius);
                     } else {
                         let fit = if layer.size_mode == 2 {
                             SurfaceFit::Fit
@@ -655,6 +657,15 @@ fn backdrop_layers_dyn(bd: &Backdrop, radius: f32, get_image: &dyn Fn(&str) -> O
     }
 
     out
+}
+
+/// CSS `center bottom / cover`: the picture is as wide as the box and stands on its bottom edge, so
+/// only its top is cropped. In a box taller than the picture it grows and is cropped at the sides.
+fn cover_from_bottom(layer: El, px: &Pixels, radius: f32) -> El {
+    let picture = el().w_full().grow(1.0).shrink_by(0.0).pixels_fit(px, SurfaceFit::Fill);
+    layer
+        .clip_rounded(radius)
+        .child(rune::col().w_full().h_full().justify_end().child(picture))
 }
 
 /// Synthesizes (and caches) a tiny repeating linear-gradient tile (`Pixels`) for CSS scanlines,
