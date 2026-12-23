@@ -492,6 +492,7 @@ pub(super) fn build_preset_chooser_body(
             .child(
                 scroller("pc/scroll-presets", list).on_layout_tx(|s: &mut AppState, _r, tx| {
                     if std::mem::take(&mut s.preset_chooser_reveal) {
+                        tx.scroll_into_view(format!("pc/fld/{}", s.preset_chooser_folder));
                         tx.scroll_into_view(format!("pc/row/{}", s.client.active_preset_id));
                     }
 

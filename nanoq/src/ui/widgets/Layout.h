@@ -551,6 +551,55 @@ class ScrollAnchor final : public el::proxy_base
     std::optional<std::pair<float, float>> mReveal;
 };
 
+/// Has the ScrollAnchor holding the element of `ctx` bring it into view, with `above` and `below`
+/// pixels clear of it. Asked from that element's own layout. A view's in_context_do is no use for
+/// this: it finds only what is in view already.
+inline void RevealInAnchor(const el::context& ctx, float above, float below)
+{
+    auto* anchor = el::find_parent<ScrollAnchor*>(ctx);
+    const auto* anchorCtx = el::find_parent_context<ScrollAnchor*>(ctx);
+
+    if (anchor != nullptr && anchorCtx != nullptr)
+    {
+        anchor->Reveal(ctx.bounds.top - anchorCtx->bounds.top - above,
+                       ctx.bounds.bottom - anchorCtx->bounds.top + below);
+    }
+}
+
+/// A row an AnchoredVScroll brings into view at its first layout, wherever it is in the list.
+class RevealedRow final : public el::proxy_base
+{
+  public:
+    explicit RevealedRow(Ptr row) : mRow(std::move(row))
+    {
+    }
+
+    el::element& subject() override
+    {
+        return *mRow;
+    }
+
+    const el::element& subject() const override
+    {
+        return *mRow;
+    }
+
+    void layout(const el::context& ctx) override
+    {
+        el::proxy_base::layout(ctx);
+
+        if (mReveal)
+        {
+            mReveal = false;
+            RevealInAnchor(ctx, 0.0f, 0.0f);
+        }
+    }
+
+  private:
+    Ptr mRow;
+    bool mReveal = true;
+};
+
 /// A VScroll that stays at the same pixels when its page is rebuilt, whatever the content's new
 /// height: `keep` holds the anchor, and the next one starts where it was. StartAt(0) on the kept
 /// anchor starts the next at the top.

@@ -33,6 +33,17 @@ fn holds_folder(root: &PresetFolder, id: &str) -> bool {
     root.id == id || root.children.iter().any(|child| holds_folder(child, id))
 }
 
+/// The first folder `preset` is filed in itself, a folder before those inside it.
+fn folder_of_preset<'a>(folders: &'a [PresetFolder], preset: &str) -> Option<&'a PresetFolder> {
+    folders.iter().find_map(|folder| {
+        if folder.preset_ids.iter().any(|id| id == preset) {
+            Some(folder)
+        } else {
+            folder_of_preset(&folder.children, preset)
+        }
+    })
+}
+
 impl AppState {
     /// The presets the chooser's open folder holds, or none for "All Presets".
     pub fn chooser_folder_ids(&self) -> Option<HashSet<String>> {
@@ -107,15 +118,26 @@ impl AppState {
         Some(list[to].id.clone())
     }
 
-    /// Opens or closes the chooser, on the page that shows the active preset.
+    /// Opens or closes the chooser, on the page that shows the active preset. When the open folder
+    /// does not list it, the folder it is filed in opens, else All (`revealActivePresetInChooser`).
     pub fn toggle_preset_chooser(&mut self) {
         let open = !self.preset_chooser_open;
         self.close_all_popovers();
         self.preset_chooser_open = open;
 
         if open {
-            let active = &self.client.active_preset_id;
-            let at = self.chooser_presets().iter().position(|p| p.id == *active);
+            let active = self.client.active_preset_id.clone();
+            let place = |s: &Self| s.chooser_presets().iter().position(|p| p.id == active);
+            let mut at = place(self);
+
+            if at.is_none() && !active.is_empty() {
+                let folder = folder_of_preset(&self.client.ext.preset_folders, &active)
+                    .map_or_else(String::new, |folder| folder.id.clone());
+                self.preset_chooser_tab = PresetChooserTab::Presets;
+                self.open_chooser_folder(&folder);
+                at = place(self);
+            }
+
             self.preset_chooser_page = at.unwrap_or(0) / CHOOSER_PAGE_SIZE;
             self.preset_chooser_reveal = at.is_some();
         }
@@ -351,5 +373,33 @@ mod tests {
         s.toggle_preset_chooser();
         assert!(s.preset_chooser_open && s.preset_chooser_reveal);
         assert_eq!(s.preset_chooser_page, 2);
+    }
+
+    #[test]
+    fn the_chooser_opens_the_folder_of_the_active_preset() {
+        let mut s = library();
+        s.client.ext.preset_folders.push(PresetFolder {
+            id: "other".into(),
+            ..Default::default()
+        });
+        s.open_chooser_folder("other");
+        s.client.active_preset_id = "f2".into();
+        s.toggle_preset_chooser();
+        assert_eq!(s.preset_chooser_folder, "sub");
+        assert_eq!(s.client.ext.active_folder_id, "sub");
+        assert!(s.preset_chooser_reveal);
+        s.toggle_preset_chooser();
+
+        // A folder that lists it, also through one inside it, stays.
+        s.open_chooser_folder("top");
+        s.toggle_preset_chooser();
+        assert_eq!(s.preset_chooser_folder, "top");
+        s.toggle_preset_chooser();
+
+        // One filed nowhere is under All.
+        s.client.active_preset_id = "f1".into();
+        s.toggle_preset_chooser();
+        assert_eq!(s.preset_chooser_folder, "");
+        assert!(s.preset_chooser_reveal);
     }
 }

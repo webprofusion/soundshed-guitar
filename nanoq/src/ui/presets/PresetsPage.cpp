@@ -318,11 +318,6 @@ Ptr Shell::BuildFolderColumn()
                                              [this, id] { SelectPresetBrowserFolder(id); });
         Ptr content = row;
 
-        if (chosen)
-        {
-            mChooserActiveFolder = row;
-        }
-
         if (editable)
         {
             row->onMenu = [this, id] { OpenFolderMenu(id); };
@@ -342,8 +337,9 @@ Ptr Shell::BuildFolderColumn()
         spot.parentId = depth > 0 ? parents.back() : std::string();
         spot.inChooser = true;
         parents.push_back(id);
-        rows.push_back(
-            FixedHeight(36, DropTarget(std::move(spot), Pad(static_cast<float>(depth) * 12.0f, 0, 0, 0, content))));
+        auto line =
+            FixedHeight(36, DropTarget(std::move(spot), Pad(static_cast<float>(depth) * 12.0f, 0, 0, 0, content)));
+        rows.push_back(chosen && mChooserReveal ? std::make_shared<RevealedRow>(std::move(line)) : std::move(line));
     };
     const auto listed = [this](const std::string& folderId) {
         PresetQuery q;
@@ -360,7 +356,7 @@ Ptr Shell::BuildFolderColumn()
         add(f->id, f->name, listed(f->id), depth, true);
     }
 
-    return KeptVScroll(Col(rows), mChooserFolderScroll);
+    return AnchoredVScroll(Col(rows), mChooserFolderScroll);
 }
 
 Ptr Shell::BuildPresetListContent()
@@ -377,7 +373,9 @@ Ptr Shell::BuildPresetListContent()
 
     for (const auto& p : presets)
     {
-        rows.push_back(BuildPresetCard(p));
+        auto card = BuildPresetCard(p);
+        const bool reveal = mChooserReveal && p.id == mState.activePresetId;
+        rows.push_back(reveal ? std::make_shared<RevealedRow>(std::move(card)) : std::move(card));
     }
 
     if (rows.empty())
@@ -402,7 +400,7 @@ Ptr Shell::BuildPresetListContent()
         }
     }
 
-    return KeptVScroll(Col(rows), mChooserListScroll);
+    return AnchoredVScroll(Col(rows), mChooserListScroll);
 }
 
 void Shell::RebuildPresetList()

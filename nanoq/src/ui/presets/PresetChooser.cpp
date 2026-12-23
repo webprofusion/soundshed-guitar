@@ -395,8 +395,11 @@ void Shell::OpenPresetChooser(el::rect anchor)
     CloseOverlay();
     mLoadingPresetId.clear(); // a load asked for last time and then cancelled is not loading
 
-    // It opens on the preset playing (revealActivePresetInChooser): when the folder on show does
+    // It opens on the folder the engine keeps, chosen here, last time or in another editor, as the
+    // web UI's does, and on the preset playing (revealActivePresetInChooser): when that folder does
     // not list it, the first folder it is in, else All Presets.
+    mQuery.folderId = mState.activePresetFolderId;
+
     if (!mState.activePresetId.empty())
     {
         mQuery.tags = mPresetTags;
@@ -424,8 +427,7 @@ void Shell::OpenPresetChooser(el::rect anchor)
     }
 
     mChooserSlot = MakeSlot();
-    mChooserActiveCard.reset();
-    mChooserActiveFolder.reset();
+    mChooserReveal = true;
     Fill(*mChooserSlot, BuildPresetChooser());
 
     // Under the selector, centred on it, as wide as the web UI's and down to the footer.
@@ -453,8 +455,9 @@ void Shell::OpenPresetChooser(el::rect anchor)
         mInstrumentSubs.push_back(mSession.Client().Subscribe(topic, [this] { RebuildPresetChooser(); }));
     }
 
-    // The preset playing and its folder brought into view once the popover has its size, as the
-    // web's revealActivePresetInChooser does (scrollIntoView, block "nearest").
+    // The preset playing and its folder are brought into view by this first layout, as the web's
+    // revealActivePresetInChooser does (scrollIntoView, block "nearest"). Built again after it, the
+    // lists stay where they are.
     mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive)] {
         if (!alive.lock() || !mChooserOpen)
         {
@@ -462,16 +465,7 @@ void Shell::OpenPresetChooser(el::rect anchor)
         }
 
         mSession.View().layout();
-
-        for (const auto& weak : {mChooserActiveCard, mChooserActiveFolder})
-        {
-            if (const auto row = weak.lock())
-            {
-                mSession.View().in_context_do(
-                    *row, [](const el::context& ctx) { el::scrollable::find(ctx).scroll_into_view(ctx.bounds); });
-            }
-        }
-
+        mChooserReveal = false;
         mSession.View().refresh();
     });
 }
@@ -878,11 +872,6 @@ Ptr Shell::BuildPresetCard(const PresetSummary& p)
                                      PresetRating(mState, p.id), p.id == mState.activePresetId, multiRig, inMixer);
     card->Dense(ShortChooser(ViewSize(), mWide));
     card->Details(p.tags, p.description).Loading(p.id == mLoadingPresetId);
-
-    if (p.id == mState.activePresetId)
-    {
-        mChooserActiveCard = card;
-    }
 
     // Its spinner turns while it loads; the card is rebuilt once it plays.
     if (p.id == mLoadingPresetId)

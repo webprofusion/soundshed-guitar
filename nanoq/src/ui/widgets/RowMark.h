@@ -87,14 +87,7 @@ class MarkedRow final : public el::proxy_base
         }
 
         mReveal = false;
-        auto* anchor = el::find_parent<ScrollAnchor*>(ctx);
-        const auto* anchorCtx = el::find_parent_context<ScrollAnchor*>(ctx);
-
-        if (anchor != nullptr && anchorCtx != nullptr)
-        {
-            anchor->Reveal(ctx.bounds.top - anchorCtx->bounds.top - 8.0f,
-                           ctx.bounds.bottom - anchorCtx->bounds.top + mClearBelow);
-        }
+        RevealInAnchor(ctx, 8.0f, mClearBelow);
     }
 
   private:

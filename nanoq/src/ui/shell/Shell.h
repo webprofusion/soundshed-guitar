@@ -1837,12 +1837,11 @@ class Shell
     Ptr mSearchElement;
     SlotPtr mPresetListSlot;
     SlotPtr mChooserSlot; // the preset chooser's content, rebuilt as the library changes
-    // The playing preset's card and the chosen folder's row, last built: scrolled into view as it opens.
-    std::weak_ptr<el::element> mChooserActiveCard, mChooserActiveFolder;
     bool mChooserOpen = false;
+    bool mChooserReveal = false; // it is opening: the playing preset's card and its folder's row are scrolled into view
     std::string mLoadingPresetId;                        // the card clicked, dimmed until it is the one playing
-    std::weak_ptr<el::port_base> mChooserFolderScroll;   // kept across rebuilds
-    std::weak_ptr<el::port_base> mChooserListScroll;     // kept across rebuilds
+    std::weak_ptr<ScrollAnchor> mChooserFolderScroll;    // kept across rebuilds
+    std::weak_ptr<ScrollAnchor> mChooserListScroll;      // kept across rebuilds
     std::shared_ptr<el::basic_input_box> mFolderNameBox; // its New Folder Name, kept across rebuilds
     Ptr mFolderNameElement;
     std::string mPadsEditingId;                        // the setlist the pads' bank editor is open on
