@@ -316,7 +316,7 @@ int main()
     RegisterAllEffects();
     RegisterDepthEffect(10.0);
 
-    const auto* gainDb = EffectRegistry::Instance().FindParameter("gain", "gainDb");
+    const auto gainDb = EffectRegistry::Instance().FindParameter("gain", "gainDb");
 
     if (!gainDb)
     {

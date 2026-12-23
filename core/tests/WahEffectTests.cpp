@@ -58,11 +58,11 @@ void TestRegistration()
 
     Check(info->parameters.size() == guitarfx::wah::kParamCount, "every parameter in the table is registered");
 
-    const auto* position = registry.FindParameter(guitarfx::EffectGuids::kWah, "position");
+    const auto position = registry.FindParameter(guitarfx::EffectGuids::kWah, "position");
     Check(position != nullptr && position->minValue == 0.0 && position->maxValue == 1.0 && position->step == 0.0,
           "Pedal Position is a continuous 0..1 parameter, so a mapped pedal is never snapped");
 
-    const auto* control = registry.FindParameter(guitarfx::EffectGuids::kWah, "control");
+    const auto control = registry.FindParameter(guitarfx::EffectGuids::kWah, "control");
     Check(control != nullptr && control->step == 1.0 && control->labels.size() == 2 && control->labels[0] == "Pedal" &&
               control->labels[1] == "Auto Wah",
           "Control is a two-way switch, Pedal or Auto Wah");

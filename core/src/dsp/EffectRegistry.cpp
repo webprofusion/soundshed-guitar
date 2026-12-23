@@ -1,6 +1,9 @@
 #include "dsp/EffectRegistry.h"
 #include "dsp/EffectProcessor.h"
 
+#include <mutex>
+#include <utility>
+
 namespace guitarfx
 {
 EffectRegistry& EffectRegistry::Instance()
@@ -11,8 +14,10 @@ EffectRegistry& EffectRegistry::Instance()
 
 void EffectRegistry::Register(const std::string& type, const EffectTypeInfo& info, EffectFactory factory)
 {
-    mTypeInfo[type] = info;
-    mFactories[type] = std::move(factory);
+    // Swapped with the entry it replaces, which is then destroyed after the lock is released.
+    std::shared_ptr<const Entry> entry = std::make_shared<const Entry>(Entry{info, std::move(factory)});
+    const std::lock_guard<std::shared_mutex> lock(mMutex);
+    mEntries[type].swap(entry);
 
     for (const auto& alias : info.aliases)
     {
@@ -24,38 +29,55 @@ void EffectRegistry::Register(const std::string& type, const EffectTypeInfo& inf
 
 void EffectRegistry::Unregister(const std::string& type)
 {
+    std::shared_ptr<const Entry> removed; // destroyed after the lock is released
+    const std::lock_guard<std::shared_mutex> lock(mMutex);
+
     // Remove any aliases that pointed to this type
-    for (auto it = mAliases.begin(); it != mAliases.end();)
+    std::erase_if(mAliases, [&type](const auto& alias) { return alias.second == type; });
+
+    if (const auto it = mEntries.find(type); it != mEntries.end())
     {
-        if (it->second == type)
-        {
-            it = mAliases.erase(it);
-        }
-        else
-        {
-            ++it;
-        }
+        removed = std::move(it->second);
+        mEntries.erase(it);
     }
 
-    mTypeInfo.erase(type);
-    mFactories.erase(type);
     mGeneration.fetch_add(1, std::memory_order_acq_rel);
+}
+
+std::shared_ptr<const EffectRegistry::Entry> EffectRegistry::Find(const std::string& type) const
+{
+    const std::shared_lock<std::shared_mutex> lock(mMutex);
+    const auto alias = mAliases.find(type);
+    const auto it = mEntries.find(alias != mAliases.end() ? alias->second : type);
+    return it != mEntries.end() ? it->second : nullptr;
+}
+
+std::vector<std::shared_ptr<const EffectRegistry::Entry>> EffectRegistry::Entries() const
+{
+    std::vector<std::shared_ptr<const Entry>> entries;
+    const std::shared_lock<std::shared_mutex> lock(mMutex);
+    entries.reserve(mEntries.size());
+
+    for (const auto& [type, entry] : mEntries)
+    {
+        entries.push_back(entry);
+    }
+
+    return entries;
 }
 
 std::string EffectRegistry::Resolve(const std::string& type) const
 {
-    auto it = mAliases.find(type);
+    const std::shared_lock<std::shared_mutex> lock(mMutex);
+    const auto it = mAliases.find(type);
     return (it != mAliases.end()) ? it->second : type;
 }
 
 std::unique_ptr<EffectProcessor> EffectRegistry::Create(const std::string& type) const
 {
-    const std::string canonical = Resolve(type);
-    auto it = mFactories.find(canonical);
-
-    if (it != mFactories.end())
+    if (const auto entry = Find(type))
     {
-        return it->second();
+        return entry->factory();
     }
 
     // Return passthrough for unknown types
@@ -64,12 +86,13 @@ std::unique_ptr<EffectProcessor> EffectRegistry::Create(const std::string& type)
 
 std::vector<EffectTypeInfo> EffectRegistry::GetAllTypes() const
 {
+    const auto entries = Entries();
     std::vector<EffectTypeInfo> result;
-    result.reserve(mTypeInfo.size());
+    result.reserve(entries.size());
 
-    for (const auto& [type, info] : mTypeInfo)
+    for (const auto& entry : entries)
     {
-        result.push_back(info);
+        result.push_back(entry->info);
     }
 
     return result;
@@ -79,11 +102,11 @@ std::vector<EffectTypeInfo> EffectRegistry::GetTypesByCategory(const std::string
 {
     std::vector<EffectTypeInfo> result;
 
-    for (const auto& [type, info] : mTypeInfo)
+    for (const auto& entry : Entries())
     {
-        if (info.category == category)
+        if (entry->info.category == category)
         {
-            result.push_back(info);
+            result.push_back(entry->info);
         }
     }
 
@@ -94,11 +117,11 @@ std::vector<std::string> EffectRegistry::GetCategories() const
 {
     std::vector<std::string> categories;
 
-    for (const auto& [type, info] : mTypeInfo)
+    for (const auto& entry : Entries())
     {
-        if (std::find(categories.begin(), categories.end(), info.category) == categories.end())
+        if (std::find(categories.begin(), categories.end(), entry->info.category) == categories.end())
         {
-            categories.push_back(info.category);
+            categories.push_back(entry->info.category);
         }
     }
 
@@ -107,48 +130,30 @@ std::vector<std::string> EffectRegistry::GetCategories() const
 
 bool EffectRegistry::HasType(const std::string& type) const
 {
-    return mFactories.count(Resolve(type)) > 0;
+    return Find(type) != nullptr;
 }
 
 std::optional<EffectTypeInfo> EffectRegistry::GetTypeInfo(const std::string& type) const
 {
-    auto it = mTypeInfo.find(Resolve(type));
-
-    if (it != mTypeInfo.end())
+    if (const auto entry = Find(type))
     {
-        return it->second;
+        return entry->info;
     }
 
     return std::nullopt;
 }
 
-const ParameterDef* EffectRegistry::FindParameter(const std::string& type, const std::string& paramId) const
+std::shared_ptr<const ParameterDef> EffectRegistry::FindParameter(const std::string& type,
+                                                                  const std::string& paramId) const
 {
-    // Resolve() returns a copy; follow the alias in place instead so nothing allocates.
-    auto it = mTypeInfo.find(type);
-
-    if (it == mTypeInfo.end())
+    if (const auto entry = Find(type))
     {
-        const auto alias = mAliases.find(type);
-
-        if (alias == mAliases.end())
+        for (const auto& param : entry->info.parameters)
         {
-            return nullptr;
-        }
-
-        it = mTypeInfo.find(alias->second);
-
-        if (it == mTypeInfo.end())
-        {
-            return nullptr;
-        }
-    }
-
-    for (const auto& param : it->second.parameters)
-    {
-        if (param.id == paramId)
-        {
-            return &param;
+            if (param.id == paramId)
+            {
+                return {entry, &param};
+            }
         }
     }
 

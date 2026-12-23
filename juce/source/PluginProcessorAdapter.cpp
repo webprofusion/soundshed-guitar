@@ -324,7 +324,9 @@ PluginProcessorAdapter::PluginProcessorAdapter()
                          ),
       mController(*this)
 {
-    guitarfx::RegisterJuceHostedPluginEffect();
+    // Once for the process, as the built-ins are (see RegisterAllEffects).
+    static std::once_flag hostedPluginRegistered;
+    std::call_once(hostedPluginRegistered, guitarfx::RegisterJuceHostedPluginEffect);
 #if JUCE_ANDROID
     // Android has no HOME to derive a settings root from, so hand the core the
     // sandbox path before anything asks it for one.  Must happen before

@@ -1273,13 +1273,13 @@ const EffectRegistry& AutomationSlotTable::TypeRegistry() const
 void AutomationSlotTable::SetEffectRegistry(const EffectRegistry* registry)
 {
     mEffectRegistry = registry;
+    // Read first: a type another instance registers meanwhile then leaves the bindings stale.
+    mNodeBindingsGeneration = TypeRegistry().GetGeneration();
 
     for (auto& slot : mSlots)
     {
         slot.nodeBinding = BindNodeAddress(slot.address, slot.nodeSelector);
     }
-
-    mNodeBindingsGeneration = TypeRegistry().GetGeneration();
 }
 
 std::shared_ptr<const NodeAddressBinding> AutomationSlotTable::BindNodeAddress(const std::string& address,
@@ -1305,7 +1305,7 @@ std::shared_ptr<const NodeAddressBinding> AutomationSlotTable::BindNodeAddress(c
         return binding;
     }
 
-    if (const auto* def = mEffectRegistry ? mEffectRegistry->FindParameter(binding->effectType, paramId) : nullptr)
+    if (const auto def = mEffectRegistry ? mEffectRegistry->FindParameter(binding->effectType, paramId) : nullptr)
     {
         binding->hasRange = true;
         binding->minValue = def->minValue;

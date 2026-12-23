@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <shared_mutex>
 #include <string>
 #include <vector>
 
@@ -123,8 +124,14 @@ struct EffectTypeInfo
 using EffectFactory = std::function<std::unique_ptr<EffectProcessor>()>;
 
 /**
- * Registry for effect types.
- * Effects register themselves at startup.
+ * Registry for effect types, one for the process, so every plugin instance shares it.
+ *
+ * Any thread may call it at any time: instances start on whichever threads a host loads them on,
+ * and a composite is registered and unregistered while others play. Lookups take a shared lock,
+ * for the length of a map lookup, so none of them belongs on the audio thread; what realtime code
+ * needs is resolved beforehand and compared against GetGeneration(), which takes no lock. A type's
+ * entry never changes once registered: registering it again replaces the entry, and whoever holds
+ * the old one keeps it. Factories run unlocked, as a composite's creates the effects inside it.
  */
 class EffectRegistry
 {
@@ -148,9 +155,11 @@ class EffectRegistry
     [[nodiscard]] bool HasType(const std::string& type) const;
     [[nodiscard]] std::optional<EffectTypeInfo> GetTypeInfo(const std::string& type) const;
 
-    /// The parameter `type` declares under `paramId`, or nullptr. Points into the registry
-    /// rather than copying, so it allocates nothing. `type` may be a canonical id or an alias.
-    [[nodiscard]] const ParameterDef* FindParameter(const std::string& type, const std::string& paramId) const;
+    /// The parameter `type` declares under `paramId`, or nullptr. Shares the type's entry rather
+    /// than copying, so it allocates nothing and stays valid if the type is replaced or
+    /// unregistered. `type` may be a canonical id or an alias.
+    [[nodiscard]] std::shared_ptr<const ParameterDef> FindParameter(const std::string& type,
+                                                                    const std::string& paramId) const;
 
     /// Counts Register and Unregister calls. Types come and go at run time (a composite is
     /// registered when it is saved), so anything that keeps what it looked up here, such as an
@@ -163,8 +172,19 @@ class EffectRegistry
   private:
     EffectRegistry() = default;
 
-    std::map<std::string, EffectTypeInfo> mTypeInfo;
-    std::map<std::string, EffectFactory> mFactories;
+    struct Entry
+    {
+        EffectTypeInfo info;
+        EffectFactory factory;
+    };
+
+    /// The entry for a canonical id or an alias, or nullptr.
+    [[nodiscard]] std::shared_ptr<const Entry> Find(const std::string& type) const;
+    /// Every entry, in type order, to read once the lock is gone.
+    [[nodiscard]] std::vector<std::shared_ptr<const Entry>> Entries() const;
+
+    mutable std::shared_mutex mMutex; // guards the two maps, not the entries
+    std::map<std::string, std::shared_ptr<const Entry>> mEntries;
     // Maps legacy/alias IDs → canonical type ID
     std::map<std::string, std::string> mAliases;
     std::atomic<std::uint64_t> mGeneration{0};

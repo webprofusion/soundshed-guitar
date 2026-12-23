@@ -64,6 +64,7 @@ set(TEST_SOURCES
     HostedPluginCaptureLockTests.cpp
     HostedPluginStateWorkflowTests.cpp
     HostRestoreThreadTests.cpp
+    ConcurrentInstancesTests.cpp
     HostStateThreadTests.cpp
     UiViewStateTests.cpp
     UiBackendServiceTests.cpp

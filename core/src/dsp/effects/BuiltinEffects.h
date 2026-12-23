@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mutex>
+
 // Include all effect implementations
 #include "dsp/EffectProcessor.h"
 #include "dsp/EffectGuids.h"
@@ -74,11 +76,8 @@ void ForceFactoryRegistration();
 
 namespace guitarfx
 {
-/**
- * Registers all built-in effects with the EffectRegistry.
- * Call this once at application startup before loading any presets.
- */
-inline void RegisterAllEffects()
+/// RegisterAllEffects' work. Call that instead.
+inline void RegisterBuiltinEffectTypes()
 {
     ::nam::factory::ForceFactoryRegistration();
 
@@ -173,5 +172,18 @@ inline void RegisterAllEffects()
 
     // Note: Composite effects are registered dynamically by CompositeEffectLibrary
     // after loading definitions from disk. They are not part of static registration.
+}
+
+/**
+ * Registers all built-in effects with the EffectRegistry.
+ * Call this at application startup before loading any presets. Every PluginController does. Only
+ * the first call in the process registers anything; one made meanwhile on another thread waits for
+ * it, so the built-ins are all there when this returns. A later instance therefore leaves the
+ * registry's generation alone, and with it what the open instances have looked up.
+ */
+inline void RegisterAllEffects()
+{
+    static std::once_flag registered;
+    std::call_once(registered, RegisterBuiltinEffectTypes);
 }
 } // namespace guitarfx

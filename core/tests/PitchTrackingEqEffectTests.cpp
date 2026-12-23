@@ -201,7 +201,7 @@ void TestRegistration()
     Check(info->parameters.size() == guitarfx::pitch_eq::kParamCount, "declares every parameter");
     Check(info->presets.size() == 6 && info->presets.front().isDefault, "six presets, the default first");
 
-    const auto* cutoff = registry.FindParameter(guitarfx::EffectGuids::kEqPitchTracking, "cutoff");
+    const auto cutoff = registry.FindParameter(guitarfx::EffectGuids::kEqPitchTracking, "cutoff");
     Check(cutoff && cutoff->visibleWhenKey == "lowPass", "Cutoff shows only with the low-pass on");
 
     PitchTrackingEqEffect eq;

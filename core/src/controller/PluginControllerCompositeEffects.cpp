@@ -14,6 +14,7 @@
 #include "presets/PresetStorage.h"
 #include "util/PathEncoding.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -54,7 +55,7 @@ std::string GenerateCompositeId()
     const auto ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
             .count();
-    static std::uint64_t counter = 0;
+    static std::atomic<std::uint64_t> counter{0};
     return "composite-" + std::to_string(ms) + "-" + std::to_string(++counter);
 }
 

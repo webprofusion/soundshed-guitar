@@ -147,12 +147,12 @@ bool TestRegisteredTapers()
 
     for (const auto& [type, paramId] : expectedLog)
     {
-        const auto* def = registry.FindParameter(type, paramId);
+        const auto def = registry.FindParameter(type, paramId);
         passed &= Expect(def && def->taper == ParamTaper::Log,
                          std::string(type) + "." + paramId + " should be on a log taper");
     }
 
-    const auto* mix = registry.FindParameter(EffectGuids::kRingMod, "mix");
+    const auto mix = registry.FindParameter(EffectGuids::kRingMod, "mix");
     passed &= Expect(mix && mix->taper == ParamTaper::Linear, "An undeclared taper should be linear");
     return passed;
 }
@@ -202,7 +202,7 @@ int main()
         return 1;
     }
 
-    const auto* gainDb = EffectRegistry::Instance().FindParameter("gain", "gainDb");
+    const auto gainDb = EffectRegistry::Instance().FindParameter("gain", "gainDb");
 
     if (!gainDb || gainDb->maxValue - gainDb->minValue <= 1.0)
     {
@@ -297,7 +297,7 @@ int main()
 
     // A pedal on a log-taper parameter sweeps it by ratio: every stretch of travel covers the
     // same number of octaves, so the 1-100 Hz growl region gets 60% of it, not 5%.
-    const auto* frequency = EffectRegistry::Instance().FindParameter("ring_mod", "frequency");
+    const auto frequency = EffectRegistry::Instance().FindParameter("ring_mod", "frequency");
 
     if (!frequency || frequency->taper != ParamTaper::Log)
     {
