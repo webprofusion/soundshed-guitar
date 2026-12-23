@@ -1,25 +1,22 @@
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
 use crate::i18n::{tr, tr_args, tr_upper};
-use crate::layouts::{
-    LayoutPreferenceRule, STANDARD_LAYOUT_ID, available_layouts_for_node, lookup_keys_for_node, parse_preference_rules,
-    resolve_layout_for_node,
-};
+use crate::layouts::{EffectLayout, available_layouts_for_node, resolve_layout_for_node};
 use crate::model::*;
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, node_class_accent, set_alpha};
 use crate::ui::custom_effects;
+use crate::ui::layout_switch::{layout_switch, stored_rules};
 use crate::ui::layout_view;
+use crate::ui::node_resources::build_resource_slots;
+use crate::ui::param_groups::build_parameter_groups;
 use crate::ui::plots;
-use crate::ui::resource_rows::build_inline_resource_slot;
 use crate::ui::widgets::{
-    ButtonLook, dressed, dropdown, icon_el, param_knob, skinned_button, toggle_switch, wheel_target, with_midi_learn,
+    ButtonLook, dressed, dropdown, icon_el, param_knob, skinned_button, toggle_switch, with_midi_learn,
 };
 use rune::{
-    Color, Cursor, Drag, El, LineCap, Phase, ScrollSpec, SurfaceFit, Tx, canvas_live, col, el, row, spacer, text,
-    text_input,
+    Color, Cursor, El, LineCap, ScrollSpec, SurfaceFit, Tx, canvas_live, col, el, row, spacer, text, text_input,
 };
 use serde_json::json;
-use std::collections::BTreeMap;
 
 /// Full Effect Editor stage (`.default-effect-shell` + optional Studio 1973 walnut cheeks + equipment artwork + resource slots + Main/Advanced tabs + plots + grouped skinned controls).
 pub fn build_effect_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
@@ -34,6 +31,15 @@ pub fn build_effect_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
         .items_center()
         .px(12.0)
         .py(8.0)
+        .on_layout_tx(|s: &mut AppState, r, tx: &mut Tx| {
+            let bottom = r[1] + r[3];
+
+            if (s.layout_fit.stage_bottom - bottom).abs() < 0.5 {
+                tx.live_only();
+            } else {
+                s.layout_fit.stage_bottom = bottom;
+            }
+        })
         .child(stage_inner);
 
     // Custom Effect Panel Background image + theme-aware veil (`ui.visualizerBackground.image` & `.fade`)
@@ -119,21 +125,16 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     let accent = node_class_accent(node_class);
 
     // Check once if a custom effect layout is active for this node (shared by header and body).
-    let pref_rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
-    let disp_name = s.client.node_display_name(node);
-    let active_layout = resolve_layout_for_node(
-        &s.client.ext.layout_library,
-        &pref_rules,
-        node,
-        Some(info),
-        &disp_name,
-        &s.client.active_preset_id,
-    );
+    let pref_rules = stored_rules(s);
+    let active_layout = resolve_layout_for_node(&s.client, &pref_rules, node, &s.client.active_preset_id);
 
     // Equipment artwork: full left sidebar on wide/tall viewports, compact thumbnail beside title on tighter viewports (A7-34).
     let stage_w = if wide {
         s.viewport[0] - 28.0
+    } else if s.is_portrait_stack() {
+        s.viewport[0] - 24.0
     } else {
+        // The tabs stand beside the stage.
         s.viewport[0] - 84.0
     };
     let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
@@ -167,50 +168,10 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     let has_advanced = info.parameters.iter().any(|p| p.advanced);
 
     let body = if let Some(entry) = active_layout {
-        let avail = (stage_w - 36.0).clamp(260.0, 912.0);
-        let default_el = if entry.layout.use_default_controls {
-            let (scale, _) = crate::layouts::compute_layout_scale(
-                entry.layout.width,
-                entry.layout.height,
-                avail.max(260.0),
-                (s.viewport[1] - 240.0).max(260.0),
-                &entry.layout.scaling,
-            );
-            let canvas_w = (entry.layout.width * scale).round().max(160.0);
-            let (ox, _) = entry.layout.default_controls_offset;
-            let (sx, _) = entry.layout.default_controls_scale;
-            let area_w = entry
-                .layout
-                .default_controls_area
-                .map(|(w, _)| w)
-                .unwrap_or((entry.layout.width - ox).max(200.0));
-            let scaled_w = (area_w * scale * sx.clamp(0.5, 1.5))
-                .min(canvas_w - ox * scale)
-                .max(160.0);
-            let row_budget = (scaled_w - 8.0).max(160.0);
-
-            if entry.layout.default_controls_main_only {
-                Some(build_parameter_groups(s, node, info, false, Some(row_budget), theme).w_full())
-            } else {
-                // Rebuild parameter groups constrained to the custom layout's defaultControlsArea width.
-                let mut layout_controls = col().w_full().gap(10.0);
-
-                if !has_custom_res_ui && let Some(rs) = build_resource_slots(s, node, info, theme) {
-                    layout_controls = layout_controls.child(rs);
-                }
-
-                if has_main && has_advanced {
-                    layout_controls = layout_controls.child(build_main_advanced_tabs(s, theme));
-                }
-
-                layout_controls =
-                    layout_controls.child(build_parameter_groups(s, node, info, false, Some(row_budget), theme));
-                Some(layout_controls)
-            }
-        } else {
-            None
-        };
-        layout_view::build_custom_layout_view(s, node, info, &entry.layout, avail, theme, default_el)
+        let padding = if s.viewport[0] < 480.0 { 20.0 } else { 28.0 };
+        let shell_w = stage_w - theme.skin.cheek_width * 2.0;
+        let avail = (shell_w.min(shell_max_width(s, Some(&entry.layout))) - padding).max(160.0);
+        build_layout_body(s, node, info, &entry.layout, avail, theme)
     } else {
         let sidebar_art = if sidebar_art_fits { equip_px } else { None };
         let show_art = sidebar_art.is_some();
@@ -222,7 +183,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
             controls_col = controls_col.child(res_section);
         }
 
-        let (custom_panel, replace_params) = custom_effects::build_custom_effect_section(s, node, info, theme);
+        let (custom_panel, replace_params) = custom_effects::build_custom_effect_section(s, node, info, false, theme);
         let viz_panel = plots::build_effect_visualisation(s, node, info, theme);
         let is_simple_cab = node.node_type.eq_ignore_ascii_case(GUID_SIMPLE_CAB);
         let is_gate_node = node
@@ -242,7 +203,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
             }
 
             if !replace_params {
-                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
+                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
             }
 
             if let Some(post) = custom_effects::build_ir_cab_post_params(s, node, theme) {
@@ -262,7 +223,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
             }
 
             if !replace_params {
-                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
+                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
             }
         } else if is_gate_node || node.effect_kind() == EffectKind::Spatial3d {
             if let Some(cp) = custom_panel {
@@ -278,7 +239,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
             }
 
             if !replace_params {
-                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
+                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
             }
         } else {
             if !replace_params && has_main && has_advanced {
@@ -298,7 +259,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
             }
 
             if !replace_params {
-                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, None, theme));
+                controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
             }
         }
 
@@ -345,7 +306,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     };
 
     let narrow_shell = s.viewport[0] < 480.0;
-    let shell_max_w = (s.viewport[0] - 48.0).clamp(640.0, 1240.0);
+    let shell_max_w = shell_max_width(s, active_layout.map(|e| &e.layout));
     let mut panel = col()
         .key(format!("effect-shell/{}", node.id))
         .w_full()
@@ -405,6 +366,74 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     } else {
         row().w_full().max_w(shell_max_w).child(panel)
     }
+}
+
+/// How wide the panel may be. A custom layout wider than the usual limit makes it as wide as the
+/// layout, and one that may grow past its own size gets all the room there is.
+fn shell_max_width(s: &AppState, layout: Option<&EffectLayout>) -> f32 {
+    let widest = layout.map_or(1240.0, |l| {
+        if l.scaling.mode != "fixed" && l.scaling.max_scale > 1.0 {
+            f32::INFINITY
+        } else {
+            (l.width + 28.0).max(1240.0)
+        }
+    });
+    (s.viewport[0] - 48.0).clamp(640.0, widest)
+}
+
+/// An effect shown in a custom layout: what the layout cannot draw (the model slot, plots, learn
+/// buttons, mixer and splitter rows) stays above it, in the WebView's order.
+fn build_layout_body(
+    s: &AppState,
+    node: &GraphNode,
+    info: &EffectTypeInfo,
+    layout: &EffectLayout,
+    avail_w: f32,
+    theme: &Theme,
+) -> El {
+    let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
+    let backdrop = layout.use_default_controls;
+    let (custom_panel, _) = custom_effects::build_custom_effect_section(s, node, info, true, theme);
+    let own_slots = matches!(
+        node.effect_kind(),
+        EffectKind::PluginHost | EffectKind::WasmHost | EffectKind::NamBlend
+    );
+    // A model is chosen on the backdrop itself, with the rest of the standard controls.
+    let slot_on_backdrop = backdrop && info.resource_type == "nam";
+    let mut body = col().w_full().gap(12.0);
+
+    if !own_slots
+        && !slot_on_backdrop
+        && !(is_ir_cab && backdrop)
+        && !layout_view::layout_places_resource(layout)
+        && let Some(slots) = build_resource_slots(s, node, info, theme)
+    {
+        body = body.child(slots);
+    }
+
+    // The cabinet's side by side panel is its slots and their controls, which a layout that places
+    // its own controls takes the place of.
+    if !is_ir_cab || backdrop {
+        body = body.children(custom_panel);
+    }
+
+    if !is_ir_cab {
+        body = body.children(plots::build_effect_visualisation(s, node, info, theme));
+    }
+
+    if is_splitter_type(&node.node_type) {
+        body = body.child(build_splitter_controls(s, node, theme));
+    }
+
+    body = body.child(layout_view::build_custom_layout_view(
+        s, node, info, layout, avail_w, theme,
+    ));
+
+    if is_ir_cab {
+        body = body.children(custom_effects::build_ir_cab_post_params(s, node, theme));
+    }
+
+    body
 }
 
 fn build_boundary_editor(s: &AppState, theme: &Theme, is_input: bool) -> El {
@@ -925,74 +954,7 @@ fn build_effect_header(
     );
 
     if !available_layouts.is_empty() || s.client.ext.feature_enabled("effectLayouts") {
-        let lookup_key = lookup_keys_for_node(node).into_iter().next().unwrap_or_default();
-        let has_custom = active_layout.is_some();
-        let lk_std = lookup_key.clone();
-        right = right
-            .child(skinned_button(
-                "eff/layout-std",
-                theme,
-                &s.assets,
-                if !has_custom {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Tool
-                },
-                Some("ui-sliders"),
-                None,
-                Some(26.0),
-                26.0,
-                13.0,
-                false,
-                move |s| {
-                    set_layout_preference_rule(s, &lk_std, "effectType", STANDARD_LAYOUT_ID, "", "");
-                },
-            ))
-            .child(skinned_button(
-                "eff/layout-pick",
-                theme,
-                &s.assets,
-                if s.layout_picker_open || has_custom {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Edged
-                },
-                None,
-                Some(
-                    active_layout
-                        .map(|e| e.layout.name.as_str())
-                        .unwrap_or(tr("effects.layout")),
-                ),
-                None,
-                26.0,
-                11.0,
-                false,
-                {
-                    let init_id = active_layout
-                        .map(|e| e.layout_id.clone())
-                        .unwrap_or_else(|| STANDARD_LAYOUT_ID.to_string());
-                    let default_kw = disp_name
-                        .split(|c: char| !c.is_alphanumeric())
-                        .find(|w| w.len() >= 3)
-                        .map(|w| w.to_lowercase())
-                        .unwrap_or_default();
-                    move |s| {
-                        let open = !s.layout_picker_open;
-                        s.close_all_popovers();
-
-                        if open {
-                            s.layout_picker_tab = 0;
-                            s.layout_picker_selected_id = init_id.clone();
-
-                            if s.layout_picker_keyword.text.trim().is_empty() && !default_kw.is_empty() {
-                                s.layout_picker_keyword = crate::text_field::TextEdit::new(&default_kw);
-                            }
-                        }
-
-                        s.layout_picker_open = open;
-                    }
-                },
-            ));
+        right = right.child(layout_switch(s, node, active_layout, theme));
     }
 
     if !info.parameters.is_empty() {
@@ -1079,96 +1041,7 @@ fn build_effect_header(
     hdr.child(right)
 }
 
-fn build_resource_slots(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> Option<El> {
-    // Collect slots to render: (label, resource_type, slot_index, optional exposedResourceId).
-    let mut slots: Vec<(String, String, i32, Option<String>)> = Vec::new();
-
-    if !info.exposed_resources.is_empty() {
-        for (decl_idx, er) in info.exposed_resources.iter().enumerate() {
-            slots.push((
-                er.display_name.to_uppercase(),
-                er.resource_type.clone(),
-                decl_idx as i32,
-                (!er.resource_id.is_empty()).then(|| er.resource_id.clone()),
-            ));
-        }
-    } else if info.requires_resource || !info.resource_type.is_empty() {
-        let rtype = if info.resource_type.is_empty() {
-            "nam".to_string()
-        } else {
-            info.resource_type.clone()
-        };
-
-        let label = match rtype.as_str() {
-            "nam" => tr_upper("common.model"),
-            "ir" => tr_upper("common.ir"),
-            _ => tr_upper("common.resource"),
-        };
-
-        slots.push((label.to_string(), rtype, 0, None));
-    }
-
-    if slots.is_empty() {
-        return None;
-    }
-
-    let mut container = col().w_full().gap(8.0);
-
-    for (label, rtype, idx, _exposed_res_id) in slots {
-        let cur_ref = node.resource_at(idx.max(0) as usize);
-        let cur_id = cur_ref.map(|r| r.resource_id.clone()).unwrap_or_default();
-        let cur_file_path = cur_ref.map(|r| r.file_path.clone()).unwrap_or_default();
-
-        // Prev/next step through the slot's category (pedal, amp, full rig, cab, reverb), as the WebView does.
-        let all_list = s.client.resources.get(&rtype).map(Vec::as_slice).unwrap_or_default();
-        let hint = s
-            .client
-            .active_preset
-            .as_ref()
-            .and_then(|p| crate::model_ext::resource_slot_category_hint(&p.graph, node, &info.category, &rtype));
-        let slot_category = crate::model_ext::resource_slot_category(all_list, hint, &cur_id);
-        let list = crate::model_ext::resource_slot_nav_list(all_list, hint, &cur_id);
-        let pos = list.iter().position(|r| r.id == cur_id).unwrap_or(0);
-        let step = |by: usize| {
-            if list.is_empty() {
-                None
-            } else {
-                list.get((pos + by) % list.len()).map(|r| r.id.clone())
-            }
-        };
-        let prev_id = step(list.len().saturating_sub(1));
-        let next_id = step(1);
-        let is_optional = false;
-
-        let slot_row = col()
-            .w_full()
-            .gap(5.0)
-            .child(
-                text(label)
-                    .font(theme.ui_font(9.5, 700.0).tracking(0.8))
-                    .color(theme.text_muted()),
-            )
-            .child(build_inline_resource_slot(
-                s,
-                theme,
-                &node.id,
-                &rtype,
-                idx,
-                slot_category,
-                cur_id,
-                cur_file_path,
-                is_optional,
-                prev_id,
-                next_id,
-            ));
-
-        container = container.child(slot_row);
-    }
-
-    Some(container)
-}
-
-fn build_main_advanced_tabs(s: &AppState, theme: &Theme) -> El {
+pub(crate) fn build_main_advanced_tabs(s: &AppState, theme: &Theme) -> El {
     let ts = &theme.skin.tabs;
     let tab = |label: &'static str, active: bool, adv: bool| {
         let ct = if active { &ts.active } else { &ts.text };
@@ -1303,466 +1176,6 @@ fn build_splitter_controls(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
         );
     card = apply_control_box(card, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)));
     card
-}
-
-/// Groups parameters by `param.group` (preserving encounter order) into inset `ControlBox` group cards
-/// matching `nq-ref-dark.png` (e.g., `LEVEL` box + `TONE` box side-by-side!).
-fn build_parameter_groups(
-    s: &AppState,
-    node: &GraphNode,
-    info: &EffectTypeInfo,
-    show_art: bool,
-    max_row_w: Option<f32>,
-    theme: &Theme,
-) -> El {
-    let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
-    let is_mixer = node.node_type.eq_ignore_ascii_case(GUID_MIXER);
-    let is_pickup_match = node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PICKUP_MATCH);
-    let is_pitch_shift = node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PITCH_SHIFT);
-    let is_nam_blend = node
-        .node_type
-        .eq_ignore_ascii_case(crate::model_ext::GUID_AMP_NAM_BLEND);
-    let is_splitter = is_splitter_type(&node.node_type);
-    let split_branches = if is_splitter {
-        s.client
-            .active_preset
-            .as_ref()
-            .map(|p| p.graph.edges.iter().filter(|e| e.from == node.id).count().max(2))
-            .unwrap_or(2)
-    } else {
-        2
-    };
-    let has_blend_def = is_nam_blend
-        && node
-            .config
-            .get("blendId")
-            .is_some_and(|bid| !bid.is_empty() && s.client.ext.blends.iter().any(|b| b.id == *bid));
-    let has_main = info.parameters.iter().any(|p| !p.advanced);
-    let ir_ab_excluded = |k: &str| {
-        matches!(
-            k,
-            "slotAGain"
-                | "slotAPan"
-                | "micRadialA"
-                | "micProximityA"
-                | "slotAPolarity"
-                | "slotBGain"
-                | "slotBPan"
-                | "micRadialB"
-                | "micProximityB"
-                | "slotBPolarity"
-                | "irBlend"
-                | "lrSplit"
-                | "micEmulation"
-                | "slotBOffset"
-        )
-    };
-    let pickup_excluded = |k: &str| {
-        matches!(
-            k,
-            "source"
-                | "target"
-                | "sourceDesignType"
-                | "sourceResistance"
-                | "sourceGauge"
-                | "sourceMagnet"
-                | "sourceCover"
-                | "sourceWiring"
-                | "sourceCapacitanceTrim"
-                | "targetDesignType"
-                | "targetResistance"
-                | "targetGauge"
-                | "targetMagnet"
-                | "targetCover"
-                | "targetWiring"
-                | "targetCapacitanceTrim"
-        )
-    };
-    let pitch_shift_excluded = |k: &str| matches!(k, "semitones" | "minSemitones" | "maxSemitones" | "stepMode");
-    let visible_params: Vec<&EffectParamInfo> = info
-        .parameters
-        .iter()
-        .filter(|p| !has_main || p.advanced == s.effect_tab_advanced)
-        .filter(|p| !(is_ir_cab && ir_ab_excluded(&p.key)))
-        .filter(|p| !(is_pickup_match && pickup_excluded(&p.key)))
-        .filter(|p| !(is_pitch_shift && pitch_shift_excluded(&p.key)))
-        .filter(|p| !(has_blend_def && p.key == "blend"))
-        .filter(|p| {
-            !(is_splitter
-                && ((p.key == "splitNote2" && split_branches < 3) || (p.key == "splitNote3" && split_branches < 4)))
-        })
-        .filter(|p| {
-            !(is_mixer
-                && (p.key.starts_with("level_")
-                    || p.key.starts_with("pan_")
-                    || p.key.starts_with("delay_")
-                    || p.key.starts_with("mute_")))
-        })
-        .filter(|p| is_param_visible(p, node, Some(info)))
-        .collect();
-
-    if visible_params.is_empty() {
-        return el().py(16.0).child(
-            text(if s.effect_tab_advanced {
-                tr("effects.noAdvancedParametersForThis")
-            } else {
-                tr("effects.noEditableParameters")
-            })
-            .font(theme.ui_font(12.0, 500.0))
-            .color(theme.text_muted()),
-        );
-    }
-
-    // Preserve group order (matching WebView panel.ts: ungrouped params stay untitled, never made-up "Other")
-    let mut group_order: Vec<String> = Vec::new();
-    let mut groups: BTreeMap<String, Vec<&EffectParamInfo>> = BTreeMap::new();
-
-    for p in visible_params {
-        let gname = p.group.trim().to_string();
-
-        if !groups.contains_key(&gname) {
-            group_order.push(gname.clone());
-        }
-
-        groups.entry(gname).or_default().push(p);
-    }
-
-    let shell_inner_w = max_row_w.unwrap_or_else(|| {
-        let base = if s.is_wide() {
-            (s.viewport[0] - 80.0).clamp(240.0, 1200.0)
-        } else if s.is_portrait_stack() {
-            (s.viewport[0] - 32.0).clamp(240.0, 1200.0)
-        } else {
-            (s.viewport[0] - 112.0).clamp(240.0, 1200.0)
-        };
-        (base - if show_art { 290.0 } else { 0.0 }).max(180.0)
-    });
-
-    let mut group_cards: Vec<(f32, El)> = Vec::new();
-
-    for gname in group_order {
-        let Some(params) = groups.get(&gname) else { continue };
-        let mut cell_els: Vec<(f32, El)> = Vec::with_capacity(params.len());
-
-        for p in params {
-            let val = node.param(&p.key, p.default_value);
-            // Keep full parameter names (matching WebView panel.ts; avoids ambiguous "Gain / Freq / Q" in PEQ).
-            let short_label = p.name.clone();
-            let val_preview = format_param_value(p, val);
-
-            let midi_target = crate::ui::widgets::node_param_midi_target(s, &node.id, &p.key);
-            let midi_label = format!("{}: {}", info.name, short_label);
-            let cell = if is_switch_param(p) {
-                let on = val >= 0.5;
-                let nid = node.id.clone();
-                let pk = p.key.clone();
-                let lbl_str = if theme.skin.label.upper {
-                    short_label.to_uppercase()
-                } else {
-                    short_label
-                };
-                with_midi_learn(
-                    col()
-                        .items_center()
-                        .justify_center()
-                        .min_w(66.0)
-                        .h(78.0)
-                        .gap(8.0)
-                        .child(
-                            text(lbl_str)
-                                .font(theme.control_text_style(&theme.skin.label))
-                                .color(argb(theme.skin.label.colour)),
-                        )
-                        .child(toggle_switch(
-                            &format!("sw/{}/{}", node.id, p.key),
-                            theme,
-                            on,
-                            false,
-                            move |s| {
-                                s.proto
-                                    .set_node_param(&mut s.client, &nid, &pk, if on { 0.0 } else { 1.0 });
-                                s.request_response_if_needed();
-                            },
-                        ))
-                        .child(
-                            text(format_param_value(p, val))
-                                .font(theme.control_text_style(&theme.skin.value))
-                                .color(argb(theme.skin.value.colour)),
-                        ),
-                    midi_target,
-                    midi_label,
-                )
-            } else if wants_picker(p) && !p.labels.is_empty() {
-                let nid = node.id.clone();
-                let pk = p.key.clone();
-                let cur_text = format_param_value(p, val);
-                let lbl_str = if theme.skin.label.upper {
-                    short_label.to_uppercase()
-                } else {
-                    short_label
-                };
-                with_midi_learn(
-                    col()
-                        .min_w(168.0)
-                        .gap(6.0)
-                        .child(
-                            text(lbl_str)
-                                .font(theme.control_text_style(&theme.skin.label))
-                                .color(argb(theme.skin.label.colour)),
-                        )
-                        .child(
-                            row()
-                                .key(format!("picker/{}/{}", node.id, p.key))
-                                .w(180.0)
-                                .h(30.0)
-                                .px(10.0)
-                                .center_y()
-                                .radius(6.0)
-                                .fill(theme.input())
-                                .border(1.0, theme.border())
-                                .hover_border(theme.accent())
-                                .cursor(Cursor::Pointer)
-                                .on_press(move |s: &mut AppState| {
-                                    s.close_all_popovers();
-                                    s.enum_menu = Some(EnumMenuState {
-                                        node_id: nid.clone(),
-                                        param_key: pk.clone(),
-                                    });
-                                })
-                                .child(
-                                    text(cur_text)
-                                        .font(theme.ui_font(11.5, 500.0))
-                                        .color(theme.text())
-                                        .truncate()
-                                        .grow(1.0)
-                                        .min_w(0.0),
-                                )
-                                .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted())),
-                        ),
-                    midi_target,
-                    midi_label,
-                )
-            } else if p.unit.eq_ignore_ascii_case("blend") {
-                // Horizontal A–B blend slider (matching WebView unit === "blend" slider rendering)
-                let norm = norm_from_value(p, val).clamp(0.0, 1.0) as f32;
-                let track_w = 148.0_f32;
-                let pct_b = (norm * 100.0).round() as i32;
-                let pct_a = 100 - pct_b;
-                let lbl_str = if theme.skin.label.upper {
-                    short_label.to_uppercase()
-                } else {
-                    short_label
-                };
-                let nid_d = node.id.clone();
-                let nid_w = node.id.clone();
-                let p_d = (*p).clone();
-                let p_w = (*p).clone();
-                let thumb_x = (norm * (track_w - 14.0)).clamp(0.0, track_w - 14.0);
-                with_midi_learn(
-                    col()
-                        .min_w(184.0)
-                        .h(78.0)
-                        .justify_center()
-                        .items_center()
-                        .gap(6.0)
-                        .child(
-                            text(lbl_str)
-                                .font(theme.control_text_style(&theme.skin.label))
-                                .color(argb(theme.skin.label.colour)),
-                        )
-                        .child(
-                            row()
-                                .center_y()
-                                .gap(6.0)
-                                .child(text("A").font(theme.ui_font(9.5, 700.0)).color(theme.info_col()))
-                                .child(
-                                    el().key(format!("blend-sl/{}/{}", node.id, p.key))
-                                        .w(track_w)
-                                        .h(20.0)
-                                        .cursor(Cursor::ResizeEw)
-                                        .on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| match d.phase {
-                                            Phase::Down => {
-                                                if d.clicks >= 2 {
-                                                    s.proto.set_node_param(
-                                                        &mut s.client,
-                                                        &nid_d,
-                                                        &p_d.key,
-                                                        p_d.default_value,
-                                                    );
-                                                    s.request_response_if_needed();
-                                                    d.data = f32::NAN;
-                                                } else {
-                                                    let t = (d.x / track_w).clamp(0.0, 1.0);
-                                                    d.data = t;
-                                                    let v = value_from_norm(&p_d, t as f64);
-                                                    s.proto.set_node_param(&mut s.client, &nid_d, &p_d.key, v);
-                                                    s.request_response_if_needed();
-                                                }
-                                            }
-                                            Phase::Move => {
-                                                if d.data.is_nan() {
-                                                    return;
-                                                }
-
-                                                let fine = tx.mods().shift || d.press_mods().shift;
-                                                let denom = if fine { track_w * 4.0 } else { track_w };
-                                                let t = (d.data + d.dx / denom).clamp(0.0, 1.0);
-                                                let v = value_from_norm(&p_d, t as f64);
-                                                s.proto.set_node_param(&mut s.client, &nid_d, &p_d.key, v);
-                                                s.request_response_if_needed();
-                                            }
-                                            Phase::Up => {}
-                                        })
-                                        .on_wheel(move |s: &mut AppState, w: rune::WheelEvent, _tx: &mut Tx| {
-                                            let wkey = format!("blend-w/{}/{}", nid_w, p_w.key);
-                                            let live_norm = s
-                                                .client
-                                                .active_preset
-                                                .as_ref()
-                                                .and_then(|p| p.graph.find_node(&nid_w))
-                                                .and_then(|n| n.params.get(&p_w.key).copied())
-                                                .map(|v| norm_from_value(&p_w, v) as f32)
-                                                .unwrap_or(norm);
-
-                                            if let Some(next_t) = wheel_target(s, &wkey, live_norm, &w) {
-                                                let v = value_from_norm(&p_w, next_t as f64);
-                                                s.proto.set_node_param(&mut s.client, &nid_w, &p_w.key, v);
-                                                s.request_response_if_needed();
-                                                true
-                                            } else {
-                                                false
-                                            }
-                                        })
-                                        .child(
-                                            el().absolute(0.0, 7.0)
-                                                .w(track_w)
-                                                .h(6.0)
-                                                .radius(3.0)
-                                                .fill(theme.input())
-                                                .border(1.0, theme.border()),
-                                        )
-                                        .child(
-                                            el().absolute(0.0, 7.0)
-                                                .w((norm * track_w).max(3.0))
-                                                .h(6.0)
-                                                .radius(3.0)
-                                                .fill(theme.accent()),
-                                        )
-                                        .child(
-                                            el().absolute(thumb_x, 3.0)
-                                                .w(14.0)
-                                                .h(14.0)
-                                                .radius(7.0)
-                                                .fill(theme.elevated())
-                                                .border(1.5, theme.accent()),
-                                        ),
-                                )
-                                .child(text("B").font(theme.ui_font(9.5, 700.0)).color(theme.accent())),
-                        )
-                        .child(
-                            text(if pct_b <= 0 {
-                                "A".to_string()
-                            } else if pct_b >= 100 {
-                                "B".to_string()
-                            } else {
-                                format!("{pct_a}% / {pct_b}%")
-                            })
-                            .font(theme.control_text_style(&theme.skin.value))
-                            .color(argb(theme.skin.value.colour)),
-                        ),
-                    midi_target,
-                    midi_label,
-                )
-            } else {
-                param_knob(s, &node.id, p, &short_label, val, theme)
-            };
-
-            let cell_w = if is_switch_param(p) {
-                (p.name.len().max(val_preview.len()) as f32 * 6.5).clamp(76.0, 118.0)
-            } else if wants_picker(p) && !p.labels.is_empty() {
-                184.0
-            } else if p.unit.eq_ignore_ascii_case("blend") {
-                176.0
-            } else {
-                (p.name.len().max(val_preview.len()) as f32 * 6.5).clamp(78.0, 120.0)
-            };
-            cell_els.push((cell_w, cell));
-        }
-
-        let inner_row_budget = (shell_inner_w - 30.0).max(160.0);
-        let mut cells_col = col().gap(10.0).items_center();
-        let mut cur_cells = row().gap(12.0).items_center().justify_center();
-        let mut cur_cells_w = 0.0_f32;
-        let mut cur_cells_n = 0usize;
-        let mut widest_row_w = 0.0_f32;
-
-        for (cw, cell) in cell_els {
-            if cur_cells_n > 0 && cur_cells_w + 12.0 + cw > inner_row_budget {
-                widest_row_w = widest_row_w.max(cur_cells_w);
-                cells_col = cells_col.child(cur_cells);
-                cur_cells = row().gap(12.0).items_center().justify_center();
-                cur_cells_w = 0.0;
-                cur_cells_n = 0;
-            }
-
-            cur_cells = cur_cells.child(cell);
-            cur_cells_w += if cur_cells_n > 0 { 12.0 } else { 0.0 } + cw;
-            cur_cells_n += 1;
-        }
-
-        if cur_cells_n > 0 {
-            widest_row_w = widest_row_w.max(cur_cells_w);
-            cells_col = cells_col.child(cur_cells);
-        }
-
-        let est_w = widest_row_w + 30.0;
-
-        let redundant_single_title =
-            !gname.is_empty() && params.len() == 1 && params[0].name.trim().eq_ignore_ascii_case(gname.trim());
-        let mut gbox = col().px(14.0).py(12.0).gap(10.0).items_center();
-
-        if !gname.is_empty() && !redundant_single_title {
-            let gtitle = if theme.skin.group_title.upper {
-                gname.to_uppercase()
-            } else {
-                gname
-            };
-            gbox = gbox.child(
-                text(gtitle)
-                    .font(theme.control_text_style(&theme.skin.group_title))
-                    .color(argb(theme.skin.group_title.colour)),
-            );
-        }
-
-        gbox = gbox.child(cells_col);
-        gbox = apply_control_box(gbox, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)));
-        group_cards.push((est_w, gbox));
-    }
-
-    // Pack group cards into explicit rows that stay within `shell_inner_w` (never overflowing horizontally).
-    let mut rows_col = col().w_full().gap(12.0);
-    let mut cur_row = row().w_full().gap(12.0).items_stretch();
-    let mut cur_w = 0.0_f32;
-    let mut cur_count = 0usize;
-
-    for (est_w, card) in group_cards {
-        if cur_count > 0 && cur_w + 12.0 + est_w > shell_inner_w {
-            rows_col = rows_col.child(cur_row);
-            cur_row = row().w_full().gap(12.0).items_stretch();
-            cur_w = 0.0;
-            cur_count = 0;
-        }
-
-        cur_row = cur_row.child(card);
-        cur_w += if cur_count > 0 { 12.0 } else { 0.0 } + est_w;
-        cur_count += 1;
-    }
-
-    if cur_count > 0 {
-        rows_col = rows_col.child(cur_row);
-    }
-
-    rows_col
 }
 
 pub use crate::ui::resource_picker::build_resource_picker_overlay;
@@ -2559,635 +1972,4 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
     ));
 
     tiles
-}
-
-fn set_layout_preference_rule(
-    s: &mut AppState,
-    lookup_key: &str,
-    scope: &str,
-    layout_id: &str,
-    preset_id: &str,
-    keyword: &str,
-) {
-    if scope == "keyword" && keyword.trim().is_empty() {
-        return;
-    }
-
-    let mut rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
-    rules.retain(|r| {
-        if !r.lookup_key.eq_ignore_ascii_case(lookup_key) || r.scope != scope {
-            return true;
-        }
-
-        match scope {
-            "preset" => r.preset_id != preset_id,
-            "keyword" => !r.keyword.eq_ignore_ascii_case(keyword),
-            _ => false,
-        }
-    });
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0);
-    rules.push(LayoutPreferenceRule {
-        id: format!("rule-{now_ms}"),
-        lookup_key: lookup_key.to_string(),
-        scope: scope.to_string(),
-        layout_id: layout_id.to_string(),
-        keyword: keyword.to_string(),
-        preset_id: preset_id.to_string(),
-        preset_name: if scope == "preset" {
-            s.client.preset_title()
-        } else {
-            String::new()
-        },
-        created_at: now_ms,
-    });
-    let arr: Vec<serde_json::Value> = rules.iter().map(|r| r.to_json()).collect();
-    s.proto.set_app_setting(
-        &mut s.client,
-        app_config::UI_EFFECT_LAYOUT_PREFERENCES,
-        serde_json::Value::Array(arr),
-    );
-}
-
-/// Custom Effect Layout picker modal (Standard Controls + all available custom layouts + scope selector).
-pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
-    let Some(node) = s
-        .client
-        .active_preset
-        .as_ref()
-        .and_then(|p| p.graph.find_node(&s.selected_node_id))
-    else {
-        return el();
-    };
-    let info = s.client.find_effect_type(&node.node_type);
-    let disp_name = s.client.node_display_name(node);
-    let available = available_layouts_for_node(&s.client.ext.layout_library, node);
-    let rules = parse_preference_rules(s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES));
-    let active = resolve_layout_for_node(
-        &s.client.ext.layout_library,
-        &rules,
-        node,
-        info,
-        &disp_name,
-        &s.client.active_preset_id,
-    );
-    let active_id = active.map(|e| e.layout_id.as_str()).unwrap_or(STANDARD_LAYOUT_ID);
-    let chosen_id = if s.layout_picker_selected_id.is_empty() {
-        active_id
-    } else {
-        s.layout_picker_selected_id.as_str()
-    };
-    let lookup_key = lookup_keys_for_node(node).into_iter().next().unwrap_or_default();
-    let matching_rules: Vec<_> = rules
-        .iter()
-        .filter(|r| r.lookup_key.eq_ignore_ascii_case(&lookup_key))
-        .collect();
-    let layout_name_for = |id: &str| -> String {
-        if id == STANDARD_LAYOUT_ID {
-            tr("common.standardControls").to_string()
-        } else {
-            available
-                .iter()
-                .find(|e| e.layout_id == id)
-                .map(|e| e.layout.name.clone())
-                .unwrap_or_else(|| id.to_string())
-        }
-    };
-
-    let scope_chip = |id: &'static str, lbl: &'static str| {
-        let on = s.layout_picker_scope == id;
-        let fallback_kw = disp_name
-            .split(|c: char| !c.is_alphanumeric())
-            .find(|w| w.len() >= 3)
-            .map(|w| w.to_lowercase())
-            .unwrap_or_default();
-        skinned_button(
-            &format!("lp/sc/{id}"),
-            theme,
-            &s.assets,
-            if on { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(lbl),
-            None,
-            24.0,
-            10.0,
-            false,
-            move |s| {
-                s.layout_picker_scope = id.to_string();
-
-                if id == "keyword" && s.layout_picker_keyword.text.trim().is_empty() && !fallback_kw.is_empty() {
-                    s.layout_picker_keyword = crate::text_field::TextEdit::new(&fallback_kw);
-                }
-            },
-        )
-    };
-
-    let mut list = col().w_full().gap(4.0);
-    let is_std = chosen_id == STANDARD_LAYOUT_ID;
-    list = list.child(
-        row()
-            .key("lp/opt/standard")
-            .role("option")
-            .focusable(true)
-            .w_full()
-            .px(10.0)
-            .py(8.0)
-            .gap(8.0)
-            .center_y()
-            .radius(6.0)
-            .fill(if is_std {
-                theme.accent_tint()
-            } else {
-                Color::TRANSPARENT
-            })
-            .border(
-                1.0,
-                if is_std {
-                    set_alpha(theme.accent(), 0.5)
-                } else {
-                    theme.modal_border()
-                },
-            )
-            .hover_fill(set_alpha(theme.modal_text(), 0.06))
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| {
-                s.layout_picker_selected_id = STANDARD_LAYOUT_ID.to_string();
-            })
-            .child(icon_el(
-                &s.assets,
-                "ui-sliders",
-                14.0,
-                if is_std {
-                    theme.accent()
-                } else {
-                    theme.modal_text_secondary()
-                },
-            ))
-            .child(
-                col()
-                    .grow(1.0)
-                    .child(
-                        text(tr("common.standardControls"))
-                            .font(theme.ui_font(12.0, 600.0))
-                            .color(if is_std { theme.accent() } else { theme.modal_text() }),
-                    )
-                    .child(
-                        text(tr("effects.defaultAutoGeneratedParameterGroups"))
-                            .font(theme.ui_font(10.0, 400.0))
-                            .color(theme.modal_text_muted()),
-                    ),
-            )
-            .child(if is_std {
-                icon_el(&s.assets, "ui-check", 12.0, theme.accent())
-            } else {
-                el().size(12.0, 12.0)
-            }),
-    );
-
-    for entry in &available {
-        let selected = chosen_id == entry.layout_id;
-        let lid = entry.layout_id.clone();
-        let thumb = if !entry.layout.thumbnail_data_url.is_empty() {
-            s.assets
-                .image_data_url(&entry.layout_id, &entry.layout.thumbnail_data_url, 120.0)
-        } else {
-            None
-        };
-        list = list.child(
-            row()
-                .key(format!("lp/opt/{}", entry.layout_id))
-                .role("option")
-                .focusable(true)
-                .w_full()
-                .px(10.0)
-                .py(8.0)
-                .gap(8.0)
-                .center_y()
-                .radius(6.0)
-                .fill(if selected {
-                    theme.accent_tint()
-                } else {
-                    Color::TRANSPARENT
-                })
-                .border(
-                    1.0,
-                    if selected {
-                        set_alpha(theme.accent(), 0.5)
-                    } else {
-                        theme.modal_border()
-                    },
-                )
-                .hover_fill(set_alpha(theme.modal_text(), 0.06))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    s.layout_picker_selected_id = lid.clone();
-                })
-                .child(if let Some(px) = thumb {
-                    el().size(44.0, 28.0)
-                        .radius(4.0)
-                        .clip_rounded(4.0)
-                        .pixels_fit(&px, SurfaceFit::Fill)
-                } else {
-                    el().size(44.0, 28.0)
-                        .radius(4.0)
-                        .center()
-                        .fill(theme.input())
-                        .child(icon_el(&s.assets, "ui-theme", 13.0, theme.accent()))
-                })
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .child(
-                            text(entry.layout.name.as_str())
-                                .font(theme.ui_font(12.0, 600.0))
-                                .color(if selected { theme.accent() } else { theme.modal_text() })
-                                .truncate(),
-                        )
-                        .child(
-                            text(format!(
-                                "{}×{}{}",
-                                entry.layout.width as i32,
-                                entry.layout.height as i32,
-                                if entry.is_factory { tr("common.factory3") } else { "" }
-                            ))
-                            .font(theme.ui_font(10.0, 400.0))
-                            .color(theme.modal_text_muted()),
-                        ),
-                )
-                .child(if selected {
-                    icon_el(&s.assets, "ui-check", 12.0, theme.accent())
-                } else {
-                    el().size(12.0, 12.0)
-                }),
-        );
-    }
-
-    let rules_tab_lbl = tr_args("effects.activeRules", &[("count", &matching_rules.len())]);
-    let mut card = col()
-        .key("lp/card")
-        .w(s.fit_w(420.0))
-        .h(s.fit_h(480.0))
-        .padding(14.0)
-        .gap(10.0)
-        .radius(12.0)
-        .fill(theme.modal_bg())
-        .border(1.0, theme.modal_border())
-        .shadow(12.0, 32.0, argb(0x99000000))
-        .on_press(|_: &mut AppState| {})
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(8.0)
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(2.0)
-                        .child(
-                            text(tr("common.effectLayout"))
-                                .font(theme.title_font(14.0))
-                                .color(theme.modal_text()),
-                        )
-                        .child(
-                            text(&disp_name)
-                                .font(theme.ui_font(10.5, 500.0))
-                                .color(theme.modal_text_muted())
-                                .truncate(),
-                        ),
-                )
-                .child(
-                    skinned_button(
-                        "lp/close",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        Some("ui-close"),
-                        None,
-                        Some(24.0),
-                        24.0,
-                        12.0,
-                        false,
-                        |s| s.layout_picker_open = false,
-                    )
-                    .help(tr("common.close")),
-                ),
-        )
-        .child(
-            row()
-                .w_full()
-                .gap(6.0)
-                .child(skinned_button(
-                    "lp/tab/layout",
-                    theme,
-                    &s.assets,
-                    if s.layout_picker_tab == 0 {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr_upper("common.layout")),
-                    None,
-                    24.0,
-                    10.0,
-                    false,
-                    |s| s.layout_picker_tab = 0,
-                ))
-                .child(skinned_button(
-                    "lp/tab/rules",
-                    theme,
-                    &s.assets,
-                    if s.layout_picker_tab == 1 {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(&rules_tab_lbl),
-                    None,
-                    24.0,
-                    10.0,
-                    false,
-                    |s| s.layout_picker_tab = 1,
-                )),
-        );
-
-    if s.layout_picker_tab == 0 {
-        if matching_rules.is_empty() {
-            card = card.child(
-                text(tr("layouts.noLayoutPreferenceSetShowing"))
-                    .font(theme.ui_font(10.5, 400.0))
-                    .color(theme.modal_text_muted())
-                    .w_full()
-                    .wrap(),
-            );
-        }
-
-        card = card.child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(6.0)
-                .flex_wrap()
-                .child(
-                    text(tr("effects.applyTo"))
-                        .font(theme.ui_font(9.0, 700.0).tracking(0.7))
-                        .color(theme.modal_text_muted()),
-                )
-                .child(scope_chip("effectType", tr("effects.allOfThisEffect")))
-                .child(scope_chip("preset", tr("effects.thisPreset")))
-                .child(scope_chip("keyword", tr("layouts.ampsFxMatchingAKeyword"))),
-        );
-
-        if s.layout_picker_scope == "keyword" {
-            let sugg_tokens: Vec<String> = disp_name
-                .split(|c: char| !c.is_alphanumeric())
-                .filter(|w| w.len() >= 3)
-                .map(|w| w.to_lowercase())
-                .take(5)
-                .collect();
-            let mut kw_col = col().w_full().gap(4.0).child(
-                row()
-                    .w_full()
-                    .h(28.0)
-                    .px(8.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(theme.input())
-                    .border(1.0, theme.modal_border())
-                    .child(
-                        text_input(&s.layout_picker_keyword, theme.ui_font(11.5, 400.0))
-                            .single_line()
-                            .label(tr("effects.matchKeyword"))
-                            .placeholder(tr("effects.matchModelNodeNameKeyword"), theme.modal_text_muted())
-                            .color(theme.modal_text())
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.layout_picker_keyword),
-                    ),
-            );
-
-            if !sugg_tokens.is_empty() {
-                let mut srow = row().w_full().gap(4.0).flex_wrap();
-
-                for tok in sugg_tokens {
-                    let tc = tok.clone();
-                    srow = srow.child(skinned_button(
-                        &format!("lp/kw/{tok}"),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        None,
-                        Some(&tok),
-                        None,
-                        20.0,
-                        9.0,
-                        false,
-                        move |s| {
-                            s.layout_picker_keyword = crate::text_field::TextEdit::new(&tc);
-                        },
-                    ));
-                }
-
-                kw_col = kw_col.child(srow);
-            }
-
-            card = card.child(kw_col);
-        }
-
-        card = card.child(
-            col()
-                .key("lp/scroll")
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .child(list),
-        );
-
-        let lk_apply = lookup_key.clone();
-        let chosen_apply = chosen_id.to_string();
-        let kw_empty = s.layout_picker_scope == "keyword" && s.layout_picker_keyword.text.trim().is_empty();
-        card = card.child(
-            row()
-                .w_full()
-                .pt(4.0)
-                .gap(6.0)
-                .center_y()
-                .child(spacer())
-                .child(skinned_button(
-                    "lp/apply",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Primary,
-                    Some("ui-check"),
-                    Some(tr("common.apply")),
-                    None,
-                    26.0,
-                    11.0,
-                    kw_empty,
-                    move |s| {
-                        let sc = s.layout_picker_scope.clone();
-                        let pid = s.client.active_preset_id.clone();
-                        let kw = s.layout_picker_keyword.text.trim().to_string();
-                        set_layout_preference_rule(s, &lk_apply, &sc, &chosen_apply, &pid, &kw);
-                        s.layout_picker_open = false;
-                    },
-                )),
-        );
-    } else {
-        let mut rcol = col().w_full().gap(4.0);
-
-        if matching_rules.is_empty() {
-            rcol = rcol.child(
-                el().w_full().py(18.0).center().child(
-                    text(tr("layouts.noSavedRulesForThis"))
-                        .font(theme.ui_font(11.0, 400.0))
-                        .color(theme.modal_text_muted())
-                        .wrap(),
-                ),
-            );
-        } else {
-            rcol = rcol.child(
-                text(tr_args("effects.activeRules", &[("count", &matching_rules.len())]))
-                    .font(theme.ui_font(8.5, 700.0).tracking(0.8))
-                    .color(theme.modal_text_muted()),
-            );
-
-            for (ri, r) in matching_rules.iter().enumerate() {
-                let rk = r.lookup_key.clone();
-                let rsc = r.scope.clone();
-                let rkw = r.keyword.clone();
-                let rpid = r.preset_id.clone();
-                let friendly_layout = layout_name_for(&r.layout_id);
-
-                let desc = match r.scope.as_str() {
-                    "preset" => tr_args("effects.preset", &[("layoutId", &friendly_layout)]),
-                    "keyword" => tr_args(
-                        "effects.keyword2",
-                        &[("keyword", &r.keyword), ("layoutId", &friendly_layout)],
-                    ),
-                    _ => tr_args("effects.default", &[("layoutId", &friendly_layout)]),
-                };
-
-                rcol = rcol.child(
-                    row()
-                        .key(format!("lp/rule/{ri}"))
-                        .w_full()
-                        .px(8.0)
-                        .py(6.0)
-                        .gap(6.0)
-                        .center_y()
-                        .radius(5.0)
-                        .fill(theme.modal_bg_raised())
-                        .child(
-                            text(desc)
-                                .font(theme.ui_font(10.5, 500.0))
-                                .color(theme.modal_text_secondary())
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .truncate(),
-                        )
-                        .child(
-                            skinned_button(
-                                &format!("lp/rule-rm/{ri}"),
-                                theme,
-                                &s.assets,
-                                ButtonLook::Tool,
-                                Some("ui-close"),
-                                None,
-                                Some(18.0),
-                                18.0,
-                                9.0,
-                                false,
-                                move |s| {
-                                    let mut cur = parse_preference_rules(
-                                        s.client.ext.app_settings.get(app_config::UI_EFFECT_LAYOUT_PREFERENCES),
-                                    );
-                                    cur.retain(|x| {
-                                        !(x.lookup_key == rk
-                                            && x.scope == rsc
-                                            && x.keyword == rkw
-                                            && x.preset_id == rpid)
-                                    });
-                                    let arr: Vec<serde_json::Value> = cur.iter().map(|x| x.to_json()).collect();
-                                    s.proto.set_app_setting(
-                                        &mut s.client,
-                                        app_config::UI_EFFECT_LAYOUT_PREFERENCES,
-                                        json!(arr),
-                                    );
-                                },
-                            )
-                            .help(tr("common.remove")),
-                        ),
-                );
-            }
-        }
-
-        card = card.child(
-            col()
-                .key("lp/rules-scroll")
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .child(rcol),
-        );
-    }
-
-    if s.client.ext.feature_enabled("effectLayouts") {
-        let et_des = node.node_type.clone();
-        let bid_des = node.config.get("blendId").cloned().unwrap_or_default();
-        let nm_des = tr_args("effects.custom", &[("node", &s.client.node_display_name(node))]);
-        card = card.child(
-            row()
-                .w_full()
-                .pt(6.0)
-                .gap(6.0)
-                .child(skinned_button(
-                    "lp/design",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Primary,
-                    Some("ui-edit"),
-                    Some(tr("effects.openLayoutDesigner")),
-                    None,
-                    26.0,
-                    10.5,
-                    false,
-                    move |s| {
-                        s.layout_picker_open = false;
-                        crate::ui::designers::open_layout_designer_for(s, &et_des, &bid_des, "", &nm_des);
-                    },
-                ))
-                .child(skinned_button(
-                    "lp/import",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-folder"),
-                    Some(tr("common.import")),
-                    None,
-                    26.0,
-                    10.5,
-                    false,
-                    |s| {
-                        s.proto.import_effect_layout("import-layout");
-                    },
-                )),
-        );
-    }
-
-    el().key("lp/backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center()
-        .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| s.layout_picker_open = false)
-        .child(card)
 }

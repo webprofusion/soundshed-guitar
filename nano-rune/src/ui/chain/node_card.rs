@@ -72,20 +72,12 @@ pub(crate) fn build_node_card(
     // Equipment artwork thumbnail: prefer active custom layout thumbnailDataUrl over stock equipment art
     let equip_img = if !is_boundary {
         node.and_then(|n| {
-            let disp = s.client.node_display_name(n);
-            let resolved_thumb = resolve_layout_for_node(
-                &s.client.ext.layout_library,
-                &ctx.pref_rules,
-                n,
-                effect_info,
-                &disp,
-                &s.client.active_preset_id,
-            )
-            .filter(|e| !e.layout.thumbnail_data_url.is_empty())
-            .and_then(|e| {
-                s.assets
-                    .image_data_url(&e.layout_id, &e.layout.thumbnail_data_url, 128.0)
-            });
+            let resolved_thumb = resolve_layout_for_node(&s.client, &ctx.pref_rules, n, &s.client.active_preset_id)
+                .filter(|e| !e.layout.thumbnail_data_url.is_empty())
+                .and_then(|e| {
+                    s.assets
+                        .image_data_url(&e.layout_id, &e.layout.thumbnail_data_url, 128.0)
+                });
             resolved_thumb.or_else(|| {
                 s.assets
                     .presentation

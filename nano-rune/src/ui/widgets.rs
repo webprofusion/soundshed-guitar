@@ -578,7 +578,7 @@ where
     h_slider_core(key, theme, width, norm, default_norm, Rc::new(on_change))
 }
 
-type FloatChangeCb = Rc<dyn Fn(&mut AppState, f32)>;
+pub type FloatChangeCb = Rc<dyn Fn(&mut AppState, f32)>;
 type TypedValueCb = Rc<dyn Fn(&mut AppState, f64)>;
 type IndexPickCb = Rc<dyn Fn(&mut AppState, usize)>;
 type StringCb = Rc<dyn Fn(&mut AppState, String)>;
@@ -727,6 +727,7 @@ where
         accent_override,
         None,
         None,
+        None,
         Rc::new(on_change),
     )
 }
@@ -752,8 +753,41 @@ where
     F: Fn(&mut AppState, f32) + Clone + 'static,
     P: Fn(&mut AppState, f64) + Clone + 'static,
 {
+    rotary_knob_editable_drawn(
+        s,
+        key,
+        theme,
+        size,
+        norm,
+        default_norm,
+        label_text,
+        value_text,
+        raw_numeric,
+        accent_override,
+        None,
+        Rc::new(on_change),
+        Rc::new(on_typed_value),
+    )
+}
+
+/// [`rotary_knob_editable`] with a dial of the caller's own drawing when `art` has one.
+#[allow(clippy::too_many_arguments)]
+pub fn rotary_knob_editable_drawn(
+    s: &AppState,
+    key: &str,
+    theme: &Theme,
+    size: f32,
+    norm: f32,
+    default_norm: f32,
+    label_text: &str,
+    value_text: &str,
+    raw_numeric: String,
+    accent_override: Option<Color>,
+    art: Option<El>,
+    on_change: FloatChangeCb,
+    commit: TypedValueCb,
+) -> El {
     let active_edit = s.editing_knob.as_ref().filter(|e| e.key == key).map(|e| &e.edit);
-    let commit: TypedValueCb = Rc::new(on_typed_value);
     rotary_knob_core(
         key,
         theme,
@@ -764,9 +798,10 @@ where
         label_text,
         value_text,
         accent_override,
+        art,
         Some((active_edit, raw_numeric)),
         Some(commit),
-        Rc::new(on_change),
+        on_change,
     )
 }
 
@@ -921,22 +956,8 @@ fn control_bar_knob_editable_core(
 
     col().items_center().gap(4.0).child(dial).child(value_row)
 }
-
-/// Interactive dial part of a rotary knob (face, ring/pointer overlay, drag/wheel/key handlers).
-#[allow(clippy::too_many_arguments)]
-fn rotary_knob_dial(
-    key: &str,
-    theme: &Theme,
-    assets: &Assets,
-    size: f32,
-    norm: f32,
-    default_norm: f32,
-    label_text: &str,
-    value_text: &str,
-    accent_override: Option<Color>,
-    raw_numeric: Option<&str>,
-    on_change: FloatChangeCb,
-) -> El {
+/// What a theme draws for a knob: its face, value ring and pointer.
+pub fn rotary_knob_art(theme: &Theme, assets: &Assets, size: f32, norm: f32, accent_override: Option<Color>) -> El {
     let ks = &theme.skin.knob;
     let scale = size / ks.size.max(1.0);
     let has_png_outer_ring = ks.inset < 0.0 && !ks.image.is_empty();
@@ -948,15 +969,6 @@ fn rotary_knob_dial(
         0.0
     };
     let face_size = (size - 2.0 * face_inset).max(10.0);
-
-    let dial = el()
-        .key(key)
-        .role("slider")
-        .label(label_text)
-        .focusable(true)
-        .size(size, size)
-        .radius(size * 0.5)
-        .cursor(Cursor::ResizeNs);
 
     let mut face = el()
         .size(face_size, face_size)
@@ -986,6 +998,59 @@ fn rotary_knob_dial(
         .size(size, size)
         .absolute(0.0, 0.0);
 
+    el().size(size, size).child(face).child(overlay)
+}
+
+/// Interactive dial part of a rotary knob (face, ring/pointer overlay, drag/wheel/key handlers).
+#[allow(clippy::too_many_arguments)]
+fn rotary_knob_dial(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    size: f32,
+    norm: f32,
+    default_norm: f32,
+    label_text: &str,
+    value_text: &str,
+    accent_override: Option<Color>,
+    raw_numeric: Option<&str>,
+    on_change: FloatChangeCb,
+) -> El {
+    let art = rotary_knob_art(theme, assets, size, norm, accent_override);
+    knob_dial(
+        key,
+        size,
+        art,
+        norm,
+        default_norm,
+        label_text,
+        value_text,
+        raw_numeric,
+        on_change,
+    )
+}
+
+/// A knob of any look: `art`, `size` across, with the drag, wheel and key gestures every knob has.
+#[allow(clippy::too_many_arguments)]
+pub fn knob_dial(
+    key: &str,
+    size: f32,
+    art: El,
+    norm: f32,
+    default_norm: f32,
+    label_text: &str,
+    value_text: &str,
+    raw_numeric: Option<&str>,
+    on_change: FloatChangeCb,
+) -> El {
+    let dial = el()
+        .key(key)
+        .role("slider")
+        .label(label_text)
+        .focusable(true)
+        .size(size, size)
+        .radius(size * 0.5)
+        .cursor(Cursor::ResizeNs);
     let on_drag_cb = on_change.clone();
     let on_wheel_cb = on_change.clone();
     let wheel_key = key.to_string();
@@ -994,8 +1059,7 @@ fn rotary_knob_dial(
     let key_for_enter = key.to_string();
     let raw_for_enter = raw_numeric.map(str::to_string);
 
-    dial.child(face)
-        .child(overlay)
+    dial.child(art)
         .help(format!(
             "{label_text}: {value_text} (Drag · Shift=fine · Double-click=reset)"
         ))
@@ -1074,20 +1138,20 @@ fn rotary_knob_core(
     label_text: &str,
     value_text: &str,
     accent_override: Option<Color>,
+    art: Option<El>,
     inline_edit: Option<(Option<&TextEdit>, String)>,
     on_typed: Option<TypedValueCb>,
     on_change: FloatChangeCb,
 ) -> El {
-    let dial = rotary_knob_dial(
+    let art = art.unwrap_or_else(|| rotary_knob_art(theme, assets, size, norm, accent_override));
+    let dial = knob_dial(
         key,
-        theme,
-        assets,
         size,
+        art,
         norm,
         default_norm,
         label_text,
         value_text,
-        accent_override,
         inline_edit.as_ref().map(|(_, r)| r.as_str()),
         on_change,
     );
@@ -1344,6 +1408,42 @@ pub fn param_knob_sized(
     diameter: f32,
     theme: &Theme,
 ) -> El {
+    param_knob_drawn(s, node_id, param, display_label, value, diameter, None, theme)
+}
+
+/// What turning a parameter's knob does, from the value it is drawn at.
+pub fn param_knob_change(node_id: &str, param: &EffectParamInfo, value: f64) -> FloatChangeCb {
+    let nid = node_id.to_string();
+    let p = param.clone();
+    let norm = norm_from_value(param, value) as f32;
+    Rc::new(move |s, new_norm| {
+        let mut v = value_from_norm(&p, new_norm as f64);
+
+        // A wheel or arrow nudge smaller than one step of a stepped or enum parameter rounds
+        // back to the same value; move it one whole step in the nudge's direction instead.
+        if s.knob_nudge && (v - value).abs() < 1e-9 && (new_norm - norm).abs() > f32::EPSILON {
+            let step = if p.step > 0.0 { p.step } else { 1.0 };
+            let dir = if new_norm > norm { 1.0 } else { -1.0 };
+            v = (value + dir * step).clamp(p.min_value, p.max_value);
+        }
+
+        s.proto.set_node_param(&mut s.client, &nid, &p.key, v);
+        s.request_response_if_needed();
+    })
+}
+
+/// [`param_knob_sized`] with a dial of the caller's own drawing when `art` has one.
+#[allow(clippy::too_many_arguments)]
+pub fn param_knob_drawn(
+    s: &AppState,
+    node_id: &str,
+    param: &EffectParamInfo,
+    display_label: &str,
+    value: f64,
+    diameter: f32,
+    art: Option<El>,
+    theme: &Theme,
+) -> El {
     let norm = norm_from_value(param, value) as f32;
     let default_norm = norm_from_value(param, param.default_value) as f32;
     let val_str = format_param_value(param, value);
@@ -1352,9 +1452,7 @@ pub fn param_knob_sized(
     } else {
         format!("{value:.2}")
     };
-    let nid = node_id.to_string();
     let nid2 = node_id.to_string();
-    let p_clone = param.clone();
     let p_clone2 = param.clone();
     let key = format!("knob/{}/{}", node_id, param.key);
     let midi_target = node_param_midi_target(s, node_id, &param.key);
@@ -1376,7 +1474,7 @@ pub fn param_knob_sized(
         format!("{effect_lbl}: {display_label}")
     };
 
-    rotary_knob_editable(
+    rotary_knob_editable_drawn(
         s,
         &key,
         theme,
@@ -1387,25 +1485,13 @@ pub fn param_knob_sized(
         &val_str,
         raw_str,
         None,
-        move |s, new_norm| {
-            let mut v = value_from_norm(&p_clone, new_norm as f64);
-
-            // A wheel or arrow nudge smaller than one step of a stepped or enum parameter rounds
-            // back to the same value; move it one whole step in the nudge's direction instead.
-            if s.knob_nudge && (v - value).abs() < 1e-9 && (new_norm - norm).abs() > f32::EPSILON {
-                let step = if p_clone.step > 0.0 { p_clone.step } else { 1.0 };
-                let dir = if new_norm > norm { 1.0 } else { -1.0 };
-                v = (value + dir * step).clamp(p_clone.min_value, p_clone.max_value);
-            }
-
-            s.proto.set_node_param(&mut s.client, &nid, &p_clone.key, v);
-            s.request_response_if_needed();
-        },
-        move |s, typed| {
+        art,
+        param_knob_change(node_id, param, value),
+        Rc::new(move |s, typed| {
             let clamped = typed.clamp(p_clone2.min_value, p_clone2.max_value);
             s.proto.set_node_param(&mut s.client, &nid2, &p_clone2.key, clamped);
             s.request_response_if_needed();
-        },
+        }),
     )
     .on_secondary_press(move |s: &mut AppState, p, _tx| {
         s.close_all_popovers();

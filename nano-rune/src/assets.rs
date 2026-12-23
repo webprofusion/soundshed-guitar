@@ -399,6 +399,24 @@ impl Assets {
         px
     }
 
+    /// An image file at full size, and its own size in points once it has been read.
+    pub fn image_abs_natural(&self, abs_path: &str) -> Option<(Pixels, Option<[f32; 2]>)> {
+        if abs_path.is_empty() {
+            return None;
+        }
+
+        let mut map = self.images.borrow_mut();
+        let img = map
+            .entry(format!("abs:{abs_path}@natural"))
+            .or_insert_with(|| {
+                Path::new(abs_path)
+                    .exists()
+                    .then(|| self.cache.file(abs_path, 4096.0, 1.0))
+            })
+            .as_ref()?;
+        Some((img.pixels().clone(), img.intrinsic_size()))
+    }
+
     /// Loads a custom effect-panel background (`ui-backgrounds/<16-hex>.<ext>`) stored in the
     /// user's profile data directory (`<profile>/data/v1/ui-backgrounds/`), resolving via the host
     /// bridge first, then `<data_folder>`, then `core/ui/`.

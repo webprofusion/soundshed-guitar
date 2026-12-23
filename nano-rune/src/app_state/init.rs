@@ -453,6 +453,7 @@ impl AppState {
             last_seen_preset_saved_seq: 0,
             ts_auth_checked_sid: String::new(),
             dynamic_widths: std::collections::HashMap::new(),
+            layout_fit: Default::default(),
             knob_edit_dummy: TextEdit::new(""),
             gate_learn_preset_id: String::new(),
             last_spectrum_watch_key: String::new(),

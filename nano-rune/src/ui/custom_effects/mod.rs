@@ -8,6 +8,7 @@ mod pitch_and_custom;
 mod routing_and_plugins;
 
 use amp_and_pitch::*;
+pub use amp_and_pitch::{BlendKnob, blend_knobs};
 use analysis_and_spatial::*;
 use dynamics_and_mb::*;
 use graphic_eq::*;
@@ -23,7 +24,8 @@ use crate::model_ext::*;
 use crate::theme::{Theme, apply_control_box, mix, set_alpha};
 use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::widgets::{
-    ButtonLook, fill_circle, icon_el, param_knob, rotary_knob_editable, skinned_button, toggle_switch, with_midi_learn,
+    ButtonLook, FloatChangeCb, fill_circle, icon_el, param_knob, rotary_knob_editable, rotary_knob_editable_drawn,
+    skinned_button, toggle_switch, with_midi_learn,
 };
 use crate::ui_shared;
 use rune::{
@@ -33,11 +35,13 @@ use rune::{
 use serde_json::json;
 
 /// Returns a custom effect body/panel for specialized effects (matching `core/ui/ts/signalPath/paramsPanel/`).
-/// Returns `(Option<top_custom_panel>, bool_replace_standard_params)`.
+/// Returns `(Option<top_custom_panel>, bool_replace_standard_params)`. `in_layout` is for a panel
+/// beside a custom layout, which has the blend's knobs.
 pub fn build_custom_effect_section(
     s: &AppState,
     node: &GraphNode,
     info: &EffectTypeInfo,
+    in_layout: bool,
     theme: &Theme,
 ) -> (Option<El>, bool) {
     match node.effect_kind() {
@@ -52,7 +56,7 @@ pub fn build_custom_effect_section(
         EffectKind::Spatial3d => (Some(build_spatial_3d_panel(s, node, theme)), false),
         EffectKind::Mixer => (Some(build_mixer_inputs_panel(s, node, theme)), false),
         EffectKind::PluginHost => (Some(build_hosted_plugin_panel(s, node, theme)), false),
-        EffectKind::NamBlend => (Some(build_nam_blend_panel(s, node, theme)), false),
+        EffectKind::NamBlend => (Some(build_nam_blend_panel(s, node, !in_layout, theme)), false),
         EffectKind::PickupMatch => (Some(build_pickup_match_panel(s, node, info, theme)), false),
         EffectKind::PitchShift => (Some(build_pitch_shift_range_panel(s, node, theme)), false),
         EffectKind::WasmHost => (Some(build_wasm_effect_panel(s, node, theme)), false),

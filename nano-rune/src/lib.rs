@@ -10,6 +10,8 @@ pub(crate) mod strings_en;
 // UI as its own app.
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub mod embed_ffi;
+pub(crate) mod layout_parse;
+pub(crate) mod layout_rules;
 pub(crate) mod layouts;
 pub(crate) mod live_levels;
 #[cfg(test)]

@@ -535,9 +535,31 @@ pub struct LayoutDesignerState {
     pub saving: bool,
     pub save_error: String,
     pub label_text_edit: TextEdit,
-    pub undo: Vec<Vec<(String, f32, f32, String)>>,
-    pub redo: Vec<Vec<(String, f32, f32, String)>>,
+    pub undo: Vec<LayoutDraft>,
+    pub redo: Vec<LayoutDraft>,
     pub snap_grid: bool,
+    /// The layout's JSON as it was opened, which a save writes the edits over.
+    pub base_json: Option<serde_json::Value>,
+    /// What a save would have written when the layout was opened, to tell whether anything changed.
+    pub saved_json: Option<serde_json::Value>,
+    /// The effect's model and IR slots, for the controls that place one.
+    pub resource_slots: Vec<crate::layouts::LayoutResourceSlot>,
+}
+
+/// Everything about a layout that an edit in the designer can change: one undo step.
+#[derive(Clone, PartialEq)]
+pub struct LayoutDraft {
+    pub w: f32,
+    pub h: f32,
+    pub bg_hex: String,
+    pub bg_grad: String,
+    pub bg_image_id: String,
+    pub use_default: bool,
+    pub shadow_enabled: bool,
+    pub scaling_mode: String,
+    pub controls: Vec<(String, f32, f32, String)>,
+    pub overlays: Vec<crate::layouts::LayoutOverlay>,
+    pub text_labels: Vec<crate::layouts::LayoutTextLabel>,
     pub base_json: Option<serde_json::Value>,
 }
 
@@ -574,6 +596,8 @@ impl Default for LayoutDesignerState {
             redo: Vec::new(),
             snap_grid: true,
             base_json: None,
+            saved_json: None,
+            resource_slots: Vec::new(),
         }
     }
 }

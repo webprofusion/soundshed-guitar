@@ -35,6 +35,8 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
                                 o.visibility_mode = match o.visibility_mode.as_str() {
                                     "always" => "enabled".to_string(),
@@ -60,6 +62,8 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
                                 o.toggle_bypass_on_click = !o.toggle_bypass_on_click;
                             }
@@ -77,8 +81,10 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
-                                o.width = (o.width + 16.0).min(600.0);
+                                o.width = (o.width + 16.0).min(4096.0);
                             }
                         },
                     ))
@@ -94,6 +100,8 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
                                 o.width = (o.width - 16.0).max(16.0);
                             }
@@ -111,8 +119,10 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
-                                o.height = (o.height + 16.0).min(400.0);
+                                o.height = (o.height + 16.0).min(4096.0);
                             }
                         },
                     ))
@@ -128,6 +138,8 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if let Some(o) = s.layout_designer.overlays.get_mut(idx) {
                                 o.height = (o.height - 16.0).max(16.0);
                             }
@@ -145,6 +157,8 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         idx + 1 >= o_len,
                         move |s| {
+                            push_ld_undo(s);
+
                             if idx + 1 < s.layout_designer.overlays.len() {
                                 s.layout_designer.overlays.swap(idx, idx + 1);
                                 s.layout_designer.selected_idx = Some(idx + 1);
@@ -163,6 +177,8 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         idx == 0,
                         move |s| {
+                            push_ld_undo(s);
+
                             if idx > 0 {
                                 s.layout_designer.overlays.swap(idx, idx - 1);
                                 s.layout_designer.selected_idx = Some(idx - 1);
@@ -183,6 +199,8 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if idx < s.layout_designer.overlays.len() {
                                 s.layout_designer.overlays.remove(idx);
                             }
@@ -221,14 +239,10 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                                     .min_w(0.0)
                                     .on_edit(|s: &mut AppState| &mut s.layout_designer.label_text_edit)
                                     .on_submit(move |s: &mut AppState, _| {
-                                        if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
-                                            l.text = s.layout_designer.label_text_edit.text.clone();
-                                        }
+                                        commit_label_text(s, idx);
                                     })
                                     .on_focus_lost(move |s: &mut AppState, _| {
-                                        if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
-                                            l.text = s.layout_designer.label_text_edit.text.clone();
-                                        }
+                                        commit_label_text(s, idx);
                                     }),
                             ),
                     )
@@ -244,6 +258,8 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
                                 l.font_size = (l.font_size - 2.0).max(8.0);
                             }
@@ -266,8 +282,10 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
-                                l.font_size = (l.font_size + 2.0).min(48.0);
+                                l.font_size = (l.font_size + 2.0).min(200.0);
                             }
                         },
                     ))
@@ -283,6 +301,8 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.5,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
                                 l.bold = !l.bold;
                             }
@@ -300,6 +320,8 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if let Some(l) = s.layout_designer.text_labels.get_mut(idx) {
                                 l.align = match l.align.as_str() {
                                     "left" => "center".to_string(),
@@ -323,6 +345,8 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
                         9.0,
                         false,
                         move |s| {
+                            push_ld_undo(s);
+
                             if idx < s.layout_designer.text_labels.len() {
                                 s.layout_designer.text_labels.remove(idx);
                             }
@@ -510,5 +534,15 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme, align_bar: El,
         .color(theme.modal_text_muted())
         .w_full()
         .wrap(),
+    }
+}
+
+/// Gives the label the text typed for it, as one undo step.
+fn commit_label_text(s: &mut AppState, idx: usize) {
+    let typed = s.layout_designer.label_text_edit.text.clone();
+
+    if s.layout_designer.text_labels.get(idx).is_some_and(|l| l.text != typed) {
+        push_ld_undo(s);
+        s.layout_designer.text_labels[idx].text = typed;
     }
 }

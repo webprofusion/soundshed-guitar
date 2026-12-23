@@ -1,6 +1,161 @@
 use super::*;
 
-pub(super) fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
+/// A knob for one parameter a blend's models were captured at. It is stored as 0 to 1 (below 0 for
+/// a boost past the scale's end) and shown on the parameter's own scale.
+pub struct BlendKnob {
+    pub key: String,
+    pub label: String,
+    pub value: f64,
+    pub norm: f32,
+    pub default_norm: f32,
+    pub shown: String,
+    /// The captured settings, for a note under the knob.
+    pub ticks: String,
+    pub set: FloatChangeCb,
+    typed: std::rc::Rc<dyn Fn(&mut AppState, f64)>,
+}
+
+impl BlendKnob {
+    /// The knob with its label and a value that can be typed; `art` replaces the theme's dial.
+    pub fn knob(&self, s: &AppState, node: &GraphNode, size: f32, art: Option<El>, theme: &Theme) -> El {
+        let knob = rotary_knob_editable_drawn(
+            s,
+            &format!("nb-k/{}/{}", node.id, self.key),
+            theme,
+            size,
+            self.norm,
+            self.default_norm,
+            &self.label,
+            &self.shown,
+            self.shown.clone(),
+            None,
+            art,
+            self.set.clone(),
+            self.typed.clone(),
+        );
+        with_midi_learn(
+            knob,
+            crate::ui::widgets::node_param_midi_target(s, &node.id, &self.key),
+            tr_args("common.namBlend2", &[("category", &self.label)]),
+        )
+    }
+}
+
+/// A stored blend value on its parameter's scale (`denormalizeBlendValue`).
+fn blend_shown_value(v: f64, min: f64, max: f64) -> f64 {
+    if v < 0.0 { v * 10.0 } else { min + v * (max - min) }
+}
+
+/// The other way about (`normalizeBlendValue`).
+fn blend_stored_value(shown: f64, min: f64, max: f64) -> f64 {
+    if shown < 0.0 {
+        shown / 10.0
+    } else {
+        (shown.clamp(min, max) - min) / (max - min).max(1e-6)
+    }
+}
+
+/// The ends of a blend's knob and its middle setting, from the settings its models were captured at
+/// in rising order (`computeBlendParamRange`): there is no model to play past the outer ones.
+fn blend_knob_range(captured: &[f64]) -> Option<(f64, f64, f64)> {
+    let (low, high) = (*captured.first()?, *captured.last()?);
+    let mid = captured.len() / 2;
+    let middle = if captured.len().is_multiple_of(2) {
+        (captured[mid - 1] + captured[mid]) / 2.0
+    } else {
+        captured[mid]
+    };
+
+    if low == high {
+        return Some((low - 0.5, high + 0.5, middle));
+    }
+
+    Some((low, high, middle))
+}
+
+/// Moves a blend's parameter; in Snap mode, to the nearest model with every parameter it has.
+fn set_blend_param(s: &mut AppState, node_id: &str, key: &str, v: f64, snap_to: &[BlendModelMapping]) {
+    let nearest = snap_to
+        .iter()
+        .filter_map(|m| m.parameters.get(key).map(|mv| (m, (mv - v).abs())))
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+
+    match nearest {
+        Some((m, _)) => {
+            for (k, mv) in &m.parameters {
+                s.proto.set_node_param(&mut s.client, node_id, k, *mv);
+            }
+        }
+        None => s.proto.set_node_param(&mut s.client, node_id, key, v),
+    }
+}
+
+/// The knobs of the blend this node plays: one for each parameter any of its models was captured
+/// at, or none for another effect or a blend played by its sweep.
+pub fn blend_knobs(s: &AppState, node: &GraphNode) -> Vec<BlendKnob> {
+    let id = crate::layouts::node_blend_id(node);
+    let Some(b) = s.client.ext.blends.iter().find(|b| !id.is_empty() && b.id == id) else {
+        return Vec::new();
+    };
+    let mode = node.config.get("blendModeOverride").filter(|m| !m.is_empty());
+    let snap = mode.unwrap_or(&b.mode) == "snap";
+    let snap_to = if snap { b.model_mappings.clone() } else { Vec::new() };
+    let mut keys: Vec<&str> = ui_shared::BLEND_PARAM_SPECS.iter().map(|spec| spec.id).collect();
+    let mut others: Vec<&str> = b
+        .model_mappings
+        .iter()
+        .flat_map(|m| m.parameters.keys().map(String::as_str))
+        .filter(|k| !keys.contains(k))
+        .collect();
+    others.sort_unstable();
+    others.dedup();
+    keys.extend(others);
+    keys.into_iter()
+        .filter_map(|key| {
+            let mut captured: Vec<f64> = b
+                .model_mappings
+                .iter()
+                .filter_map(|m| m.parameters.get(key).copied())
+                .collect();
+            captured.sort_by(f64::total_cmp);
+            let spec = ui_shared::BLEND_PARAM_SPECS.iter().find(|spec| spec.id == key);
+            let (min, max) = spec.map_or((0.0, 1.0), |spec| (spec.min, spec.max));
+            let shown = |v: f64| blend_shown_value(v, min, max);
+            let show = |v: f64| format!("{:.1}", shown(v));
+            let (low, high, middle) = blend_knob_range(&captured.iter().map(|v| shown(*v)).collect::<Vec<_>>())?;
+            captured.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+            let value = node.param(key, blend_stored_value(middle, min, max));
+            let norm = move |at: f64| ((at - low) / (high - low)).clamp(0.0, 1.0) as f32;
+            let (nid, k, maps) = (node.id.clone(), key.to_string(), snap_to.clone());
+            let (nid_t, k_t, maps_t) = (node.id.clone(), key.to_string(), snap_to.clone());
+            Some(BlendKnob {
+                key: key.to_string(),
+                label: spec.map_or(key, |spec| tr_text(spec.label)).to_string(),
+                value,
+                norm: norm(shown(value)),
+                default_norm: norm(middle),
+                shown: show(value),
+                ticks: captured
+                    .iter()
+                    .take(5)
+                    .map(|t| show(*t))
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+                set: std::rc::Rc::new(move |s, norm| {
+                    let at = low + norm as f64 * (high - low);
+                    set_blend_param(s, &nid, &k, blend_stored_value(at, min, max), &maps);
+                }),
+                typed: std::rc::Rc::new(move |s, typed| {
+                    let v = blend_stored_value(typed.clamp(low, high), min, max);
+                    set_blend_param(s, &nid_t, &k_t, v, &maps_t);
+                }),
+            })
+        })
+        .collect()
+}
+
+/// The blend a node plays, how its models are mixed, and (`with_knobs`) its knobs.
+pub(super) fn build_nam_blend_panel(s: &AppState, node: &GraphNode, with_knobs: bool, theme: &Theme) -> El {
     let blend_id = node.config.get("blendId").cloned().unwrap_or_default();
     let blend = s.client.ext.blends.iter().find(|b| b.id == blend_id).cloned();
     let override_mode = node.config.get("blendModeOverride").cloned().unwrap_or_default();
@@ -120,13 +275,6 @@ pub(super) fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Them
 
     // Dynamic mapped parameter knobs (respecting actual min/max + Snap-mode cross-knob snapping)
     if let Some(b) = &blend {
-        let effective_mode = if !override_mode.is_empty() {
-            override_mode.as_str()
-        } else {
-            b.mode.as_str()
-        };
-        let is_snap = effective_mode == "snap";
-
         // Calibration mismatch notice across blend models
         let mut cal_vals: Vec<f64> = Vec::new();
 
@@ -154,104 +302,25 @@ pub(super) fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Them
             }
         }
 
-        let mut active_params: Vec<(&str, &str, Vec<f64>)> = Vec::new();
+        let knobs = blend_knobs(s, node);
 
-        for spec in ui_shared::BLEND_PARAM_SPECS {
-            let (pk, plbl) = (spec.id, tr_text(spec.label));
-            let mut ticks: Vec<f64> = b
-                .model_mappings
-                .iter()
-                .filter_map(|m| m.parameters.get(pk).copied())
-                .collect();
-
-            if !ticks.is_empty() {
-                ticks.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                ticks.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
-                active_params.push((pk, plbl, ticks));
-            }
-        }
-
-        if !active_params.is_empty() {
-            let mut knobs = row().w_full().gap(14.0).flex_wrap();
-
-            for (pk, plbl, ticks) in active_params {
-                let pmin = ticks.first().copied().unwrap_or(0.0).min(0.0);
-                let pmax = ticks.last().copied().unwrap_or(1.0).max(1.0);
-                let span = (pmax - pmin).max(1e-4);
-                let cur = node.param(pk, 0.5).clamp(pmin, pmax);
-                let norm_cur = ((cur - pmin) / span).clamp(0.0, 1.0) as f32;
-                let nid_k = node.id.clone();
-                let nid_kt = node.id.clone();
-                let pk_s = pk.to_string();
-                let pk_st = pk.to_string();
-                let mappings_snap = b.model_mappings.clone();
-                let mappings_snap_t = b.model_mappings.clone();
-                let tick_str = ticks
-                    .iter()
-                    .take(5)
-                    .map(|t| format!("{:.1}", t * 10.0))
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-
-                let apply_blend_val =
-                    move |s: &mut AppState, nid_ref: &str, key_ref: &str, v: f64, maps: &[BlendModelMapping]| {
-                        if is_snap && !maps.is_empty() {
-                            // Snap to nearest model mapping on this axis and sync all its other mapped axes
-                            if let Some(best) = maps
-                                .iter()
-                                .filter_map(|m| m.parameters.get(key_ref).map(|&mv| (m, (mv - v).abs())))
-                                .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-                                .map(|(m, _)| m)
-                            {
-                                for (mk, &mv) in &best.parameters {
-                                    s.proto.set_node_param(&mut s.client, nid_ref, mk, mv);
-                                }
-
-                                return;
-                            }
-                        }
-
-                        s.proto.set_node_param(&mut s.client, nid_ref, key_ref, v);
-                    };
-
-                let apply_t = apply_blend_val;
-                knobs = knobs.child(
-                    col()
-                        .items_center()
-                        .gap(3.0)
-                        .child(with_midi_learn(
-                            rotary_knob_editable(
-                                s,
-                                &format!("nb-k/{}/{pk}", node.id),
-                                theme,
-                                46.0,
-                                norm_cur,
-                                0.5,
-                                plbl,
-                                &format!("{:.1}", cur * 10.0),
-                                format!("{:.1}", cur * 10.0),
-                                None,
-                                move |s, norm| {
-                                    let v = pmin + (norm as f64) * span;
-                                    apply_blend_val(s, &nid_k, &pk_s, v, &mappings_snap);
-                                },
-                                move |s, typed| {
-                                    let v = if pmax <= 1.0 {
-                                        (typed / 10.0).clamp(pmin, pmax)
-                                    } else {
-                                        typed.clamp(pmin, pmax)
-                                    };
-                                    apply_t(s, &nid_kt, &pk_st, v, &mappings_snap_t);
-                                },
-                            ),
-                            crate::ui::widgets::node_param_midi_target(s, &node.id, pk),
-                            tr_args("common.namBlend2", &[("category", &plbl)]),
-                        ))
-                        .child(text(tick_str).font(theme.ui_font(8.5, 500.0)).color(theme.text_muted())),
-                );
-            }
-
-            card = card.child(knobs);
+        if with_knobs && !knobs.is_empty() {
+            card = card.child(
+                row()
+                    .w_full()
+                    .gap(14.0)
+                    .flex_wrap()
+                    .children(knobs.into_iter().map(|k| {
+                        let ticks = text(k.ticks.clone())
+                            .font(theme.ui_font(8.5, 500.0))
+                            .color(theme.text_muted());
+                        col()
+                            .items_center()
+                            .gap(3.0)
+                            .child(k.knob(s, node, 46.0, None, theme))
+                            .child(ticks)
+                    })),
+            );
         }
     }
 
@@ -478,3 +547,26 @@ pub(super) fn build_pickup_match_panel(s: &AppState, node: &GraphNode, info: &Ef
 }
 
 // ── 12. Pitch Shift Dynamic Range Reconciliation (`pitchShiftRange.ts`) ────────
+
+#[cfg(test)]
+mod tests {
+    use super::{blend_shown_value, blend_stored_value};
+
+    #[test]
+    fn a_blend_value_goes_to_its_scale_and_back() {
+        for (stored, shown) in [(0.0, 0.0), (0.45, 4.5), (1.0, 10.0), (-0.3, -3.0)] {
+            assert!((blend_shown_value(stored, 0.0, 10.0) - shown).abs() < 1e-9);
+            assert!((blend_stored_value(shown, 0.0, 10.0) - stored).abs() < 1e-9);
+        }
+
+        assert_eq!(blend_stored_value(25.0, 0.0, 10.0), 1.0);
+    }
+
+    #[test]
+    fn a_blend_knob_spans_the_captured_settings() {
+        assert_eq!(super::blend_knob_range(&[0.0, 1.0, 2.0, 3.0]), Some((0.0, 3.0, 1.5)));
+        assert_eq!(super::blend_knob_range(&[2.0, 5.0, 10.0]), Some((2.0, 10.0, 5.0)));
+        assert_eq!(super::blend_knob_range(&[4.0]), Some((3.5, 4.5, 4.0)));
+        assert_eq!(super::blend_knob_range(&[]), None);
+    }
+}

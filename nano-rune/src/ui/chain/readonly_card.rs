@@ -148,20 +148,12 @@ pub(crate) fn build_readonly_node_card(
 
     let equip_img = if !is_boundary {
         node.and_then(|n| {
-            let disp = s.client.node_display_name(n);
-            let resolved_thumb = resolve_layout_for_node(
-                &s.client.ext.layout_library,
-                pref_rules,
-                n,
-                effect_info,
-                &disp,
-                opts.preset_id,
-            )
-            .filter(|e| !e.layout.thumbnail_data_url.is_empty())
-            .and_then(|e| {
-                s.assets
-                    .image_data_url(&e.layout_id, &e.layout.thumbnail_data_url, 128.0)
-            });
+            let resolved_thumb = resolve_layout_for_node(&s.client, pref_rules, n, opts.preset_id)
+                .filter(|e| !e.layout.thumbnail_data_url.is_empty())
+                .and_then(|e| {
+                    s.assets
+                        .image_data_url(&e.layout_id, &e.layout.thumbnail_data_url, 128.0)
+                });
             resolved_thumb.or_else(|| {
                 s.assets
                     .presentation

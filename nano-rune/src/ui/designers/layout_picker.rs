@@ -19,9 +19,10 @@ pub(super) fn build_layout_add_and_img_picker(s: &AppState, theme: &Theme) -> (E
             9.0,
             false,
             |s| {
+                push_ld_undo(s);
                 let n = s.layout_designer.text_labels.len();
                 s.layout_designer.text_labels.push(LayoutTextLabel {
-                    id: format!("lbl-{n}"),
+                    id: crate::layout_rules::new_id("label"),
                     text: tr("common.title").to_string(),
                     x: 24.0,
                     y: 20.0 + (n as f32 * 22.0),
@@ -29,6 +30,7 @@ pub(super) fn build_layout_add_and_img_picker(s: &AppState, theme: &Theme) -> (E
                     bold: true,
                     color: "#ffffff".to_string(),
                     align: "left".to_string(),
+                    font_family: String::new(),
                 });
                 s.layout_designer.selected_kind = "label".to_string();
                 s.layout_designer.selected_idx = Some(n);
@@ -47,9 +49,10 @@ pub(super) fn build_layout_add_and_img_picker(s: &AppState, theme: &Theme) -> (E
             9.0,
             false,
             |s| {
+                push_ld_undo(s);
                 let n = s.layout_designer.overlays.len();
                 s.layout_designer.overlays.push(LayoutOverlay {
-                    id: format!("ov-{n}"),
+                    id: crate::layout_rules::new_id("overlay"),
                     x: 24.0,
                     y: 24.0,
                     width: 140.0,
@@ -80,9 +83,10 @@ pub(super) fn build_layout_add_and_img_picker(s: &AppState, theme: &Theme) -> (E
             9.0,
             false,
             |s| {
+                push_ld_undo(s);
                 let n = s.layout_designer.overlays.len();
                 s.layout_designer.overlays.push(LayoutOverlay {
-                    id: format!("bypass-{n}"),
+                    id: crate::layout_rules::new_id("overlay"),
                     x: (s.layout_designer.w * 0.5 - 32.0).max(8.0),
                     y: (s.layout_designer.h - 72.0).max(8.0),
                     width: 64.0,
@@ -102,42 +106,46 @@ pub(super) fn build_layout_add_and_img_picker(s: &AppState, theme: &Theme) -> (E
             },
         ));
 
-    if let Some(info) = s.client.find_effect_type(&s.layout_designer.effect_type) {
-        if info.requires_resource || !info.resource_type.is_empty() {
-            let rkey = format!(
-                "__resource__:{}",
-                if info.resource_type.is_empty() {
-                    "nam"
-                } else {
-                    info.resource_type.as_str()
-                }
-            );
-
-            if !s.layout_designer.controls.iter().any(|c| c.0 == rkey) {
-                add_bar = add_bar.child(skinned_button(
-                    "ld/add-res",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-plus"),
-                    Some(tr("app.resourcePicker")),
-                    None,
-                    20.0,
-                    9.0,
-                    false,
-                    move |s| {
-                        push_ld_undo(s);
-                        s.layout_designer
-                            .controls
-                            .push((rkey.clone(), 24.0, 16.0, "resource".to_string()));
-                    },
-                ));
-            }
+    for (i, slot) in s.layout_designer.resource_slots.iter().enumerate() {
+        if s.layout_designer.controls.iter().any(|c| c.0 == slot.key) {
+            continue;
         }
 
+        let key = slot.key.clone();
+        let title = if s.layout_designer.resource_slots.len() == 1 {
+            tr("app.resourcePicker").to_string()
+        } else {
+            slot.name.clone()
+        };
+        add_bar = add_bar.child(skinned_button(
+            &format!("ld/add-res/{i}"),
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            Some("ui-plus"),
+            Some(&title),
+            None,
+            20.0,
+            9.0,
+            false,
+            move |s| {
+                push_ld_undo(s);
+                s.layout_designer
+                    .controls
+                    .push((key.clone(), 24.0, 16.0 + i as f32 * 48.0, "dropdown".to_string()));
+            },
+        ));
+    }
+
+    if let Some(info) = s.client.find_effect_type(&s.layout_designer.effect_type) {
         for p in &info.parameters {
             if !s.layout_designer.controls.iter().any(|c| c.0 == p.key) {
                 let pk = p.key.clone();
+                let kind = if crate::model::is_switch_param(p) {
+                    "toggle"
+                } else {
+                    "knob"
+                };
                 add_bar = add_bar.child(skinned_button(
                     &format!("ld/add/{pk}"),
                     theme,
@@ -152,11 +160,12 @@ pub(super) fn build_layout_add_and_img_picker(s: &AppState, theme: &Theme) -> (E
                     move |s| {
                         push_ld_undo(s);
                         let n = s.layout_designer.controls.len() as f32;
+                        let (w, h) = (s.layout_designer.w, s.layout_designer.h);
                         s.layout_designer.controls.push((
                             pk.clone(),
-                            40.0 + (n % 5.0) * 96.0,
-                            48.0 + (n / 5.0).floor() * 96.0,
-                            "knob".to_string(),
+                            (40.0 + (n % 5.0) * 96.0).min(w - 80.0),
+                            (48.0 + (n / 5.0).floor() * 96.0).min(h - 72.0),
+                            kind.to_string(),
                         ));
                     },
                 ));
@@ -223,6 +232,7 @@ pub(super) fn build_layout_add_and_img_picker(s: &AppState, theme: &Theme) -> (E
                 9.0,
                 s.layout_designer.bg_image_id.is_empty(),
                 |s| {
+                    push_ld_undo(s);
                     s.layout_designer.bg_image_id.clear();
                 },
             ));
@@ -260,6 +270,8 @@ pub(super) fn build_layout_add_and_img_picker(s: &AppState, theme: &Theme) -> (E
                 .border(1.0, if active { theme.accent() } else { theme.modal_border() })
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
+                    push_ld_undo(s);
+
                     if s.layout_designer.img_target == "overlay" && s.layout_designer.selected_kind == "overlay" {
                         if let Some(oi) = s.layout_designer.selected_idx
                             && let Some(ov) = s.layout_designer.overlays.get_mut(oi)

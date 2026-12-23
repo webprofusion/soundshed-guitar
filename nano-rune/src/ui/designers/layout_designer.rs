@@ -1,4 +1,5 @@
 use super::*;
+use crate::layouts::{LAYOUT_HEIGHT_RANGE, LAYOUT_WIDTH_RANGE};
 
 pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     if !s.layout_designer.open {
@@ -6,8 +7,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let zoom = s.layout_designer.zoom.clamp(0.5, 1.5);
-    let raw_w = s.layout_designer.w.clamp(280.0, 900.0);
-    let cw = (raw_w * zoom).clamp(200.0, 680.0);
+    let cw = s.layout_designer.w * layout_stage::stage_scale(&s.layout_designer);
     let snap_grid = s.layout_designer.snap_grid;
     let (stage_box, align_bar) = layout_stage::build_layout_stage_and_align(s, theme);
     let inspector = layout_inspector::build_layout_inspector(s, theme, align_bar, snap_grid);
@@ -95,10 +95,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             9.5,
             s.layout_designer.undo.is_empty(),
             |s| {
-                if let Some(prev) = s.layout_designer.undo.pop() {
-                    s.layout_designer.redo.push(s.layout_designer.controls.clone());
-                    s.layout_designer.controls = prev;
-                }
+                step_ld_undo(&mut s.layout_designer, false);
             },
         ))
         .child(skinned_button(
@@ -113,10 +110,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             9.5,
             s.layout_designer.redo.is_empty(),
             |s| {
-                if let Some(next) = s.layout_designer.redo.pop() {
-                    s.layout_designer.undo.push(s.layout_designer.controls.clone());
-                    s.layout_designer.controls = next;
-                }
+                step_ld_undo(&mut s.layout_designer, true);
             },
         ))
         .child(spacer())
@@ -132,15 +126,9 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
             9.5,
             false,
             |s| {
-                let ts = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs())
-                    .unwrap_or(1);
-                s.layout_designer.id = format!("layout-{ts}");
-                s.layout_designer.name = TextEdit::new(tr_args(
-                    "common.copy",
-                    &[("forkedFrom", &s.layout_designer.name.text.trim())],
-                ));
+                // Named and numbered as new, so saving it cannot replace the layout it came from.
+                s.layout_designer.name = TextEdit::new(draft_copy_name(s));
+                s.layout_designer.id = crate::layout_rules::new_id("layout");
                 s.client.set_toast(tr("app.duplicatedDraftAsNewLayout").to_string());
             },
         ))
@@ -190,17 +178,12 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     };
     let modal_w = s.fit_w(1160.0);
     let three_pane = modal_w >= 860.0;
-    let eff_info = s.client.find_effect_type(&s.layout_designer.effect_type);
-
     // Right pane: Layers list (every control, overlay, and label) + Properties inspector (A2-62)
     let mut layers_list = col().w_full().gap(3.0);
 
     for (idx, (pk, _, _, kind)) in s.layout_designer.controls.iter().enumerate() {
         let sel = s.layout_designer.selected_kind == "control" && s.layout_designer.selected_idx == Some(idx);
-        let disp = eff_info
-            .and_then(|e| e.find_param(pk))
-            .map(|p| p.name.clone())
-            .unwrap_or_else(|| pk.trim_start_matches("__resource__:").to_string());
+        let disp = control_title(s, pk);
         layers_list = layers_list.child(
             row()
                 .key(format!("ld/layer/c/{idx}"))
@@ -284,6 +267,10 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .on_press(move |s: &mut AppState| {
                     s.layout_designer.selected_kind = "label".to_string();
                     s.layout_designer.selected_idx = Some(li);
+
+                    if let Some(l) = s.layout_designer.text_labels.get(li) {
+                        s.layout_designer.label_text_edit = TextEdit::new(&l.text);
+                    }
                 })
                 .child(
                     text(tl.text.as_str())
@@ -296,482 +283,505 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    let card = col()
-        .key("ld/card")
-        .w(modal_w)
-        .h(s.fit_h((s.viewport[1] - 32.0).clamp(520.0, 760.0)))
-        .padding(14.0)
-        .gap(8.0)
-        .radius(12.0)
-        .fill(theme.modal_bg())
-        .border(1.0, theme.modal_border())
-        .shadow(14.0, 36.0, argb(0x99000000))
-        .on_press(|_: &mut AppState| {})
-        .child(header)
-        .child(
-            row()
-                .w_full()
-                .min_w(0.0)
-                .flex_wrap()
-                .gap(6.0)
-                .center_y()
-                .child(
-                    row()
-                        .w(150.0)
-                        .h(26.0)
-                        .px(8.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.input())
-                        .border(1.0, theme.modal_border())
-                        .child(
-                            text_input(&s.layout_designer.name, theme.ui_font(11.0, 600.0))
-                                .single_line()
-                                .label(tr("common.layoutName"))
-                                .color(theme.modal_text())
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.layout_designer.name),
-                        ),
-                )
-                .child(
-                    row()
-                        .w(78.0)
-                        .h(26.0)
-                        .px(6.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.input())
-                        .border(1.0, theme.modal_border())
-                        .child(
-                            text_input(&s.layout_designer.bg_hex, theme.ui_font(10.5, 500.0))
-                                .single_line()
-                                .label(tr("app.bgHex"))
-                                .color(theme.modal_text())
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.layout_designer.bg_hex),
-                        ),
-                )
-                .child(
-                    row()
-                        .w(120.0)
-                        .h(26.0)
-                        .px(6.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.input())
-                        .border(1.0, theme.modal_border())
-                        .child(
-                            text_input(&s.layout_designer.bg_grad, theme.ui_font(10.0, 400.0))
-                                .single_line()
-                                .label(tr("common.gradient"))
-                                .placeholder(tr("app.gradient111333"), theme.modal_text_muted())
-                                .color(theme.modal_text())
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.layout_designer.bg_grad),
-                        ),
-                )
-                .child(skinned_button(
-                    "ld/img-lib",
-                    theme,
-                    &s.assets,
-                    if s.layout_designer.img_picker_open {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    Some("ui-folder"),
-                    Some(tr("app.images")),
-                    None,
-                    24.0,
-                    9.5,
-                    false,
-                    |s| {
-                        s.layout_designer.img_picker_open = !s.layout_designer.img_picker_open;
-                        s.proto.request_layout_images();
-                    },
-                ))
-                .child(skinned_button(
-                    "ld/shadow",
-                    theme,
-                    &s.assets,
-                    if s.layout_designer.shadow_enabled {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("common.shadow")),
-                    None,
-                    24.0,
-                    9.5,
-                    false,
-                    |s| {
-                        s.layout_designer.shadow_enabled = !s.layout_designer.shadow_enabled;
-                    },
-                ))
-                .child(skinned_button(
-                    "ld/scale-m",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(&s.layout_designer.scaling_mode),
-                    None,
-                    24.0,
-                    9.0,
-                    false,
-                    |s| {
-                        s.layout_designer.scaling_mode = match s.layout_designer.scaling_mode.as_str() {
-                            "fit-width" => "fit".to_string(),
-                            "fit" => "fixed".to_string(),
-                            _ => "fit-width".to_string(),
-                        };
-                    },
-                ))
-                .child(
-                    row()
-                        .gap(4.0)
-                        .center_y()
-                        .child(toggle_switch(
-                            "ld/def-ctrl",
-                            theme,
-                            s.layout_designer.use_default,
-                            false,
-                            |s| {
-                                s.layout_designer.use_default = !s.layout_designer.use_default;
-                            },
-                        ))
-                        .child(
-                            text(tr("app.defaultCtrls"))
-                                .font(theme.ui_font(9.5, 500.0))
-                                .color(theme.modal_text_secondary()),
-                        ),
-                )
-                .child(skinned_button(
-                    "ld/snap",
-                    theme,
-                    &s.assets,
-                    if snap_grid {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("layouts.grid")),
-                    None,
-                    24.0,
-                    9.0,
-                    false,
-                    |s| {
-                        s.layout_designer.snap_grid = !s.layout_designer.snap_grid;
-                    },
-                ))
-                .child(
-                    text(format!("{:.0}×{:.0}", s.layout_designer.w, s.layout_designer.h))
-                        .font(theme.ui_font(9.5, 600.0))
-                        .color(theme.modal_text_muted()),
-                )
-                .child(skinned_button(
-                    "ld/w-",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some("W-"),
-                    None,
-                    20.0,
-                    8.5,
-                    s.layout_designer.w <= 280.0,
-                    |s| s.layout_designer.w = (s.layout_designer.w - 40.0).max(280.0),
-                ))
-                .child(skinned_button(
-                    "ld/w+",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some("W+"),
-                    None,
-                    20.0,
-                    8.5,
-                    s.layout_designer.w >= 880.0,
-                    |s| s.layout_designer.w = (s.layout_designer.w + 40.0).min(880.0),
-                ))
-                .child(skinned_button(
-                    "ld/h-",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some("H-"),
-                    None,
-                    20.0,
-                    8.5,
-                    s.layout_designer.h <= 180.0,
-                    |s| s.layout_designer.h = (s.layout_designer.h - 20.0).max(180.0),
-                ))
-                .child(skinned_button(
-                    "ld/h+",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some("H+"),
-                    None,
-                    20.0,
-                    8.5,
-                    s.layout_designer.h >= 520.0,
-                    |s| s.layout_designer.h = (s.layout_designer.h + 20.0).min(520.0),
-                )),
-        )
-        .child(img_picker)
-        .child(if three_pane {
-            let left_rail = col()
-                .w(164.0)
-                .h_full()
-                .min_h(0.0)
-                .padding(8.0)
-                .gap(6.0)
-                .radius(8.0)
-                .fill(theme.modal_bg_raised())
-                .border(1.0, theme.modal_border())
-                .scroll(ScrollSpec::default())
-                .child(
-                    text(tr_upper("layouts.add"))
-                        .font(theme.ui_font(9.0, 700.0).tracking(0.8))
-                        .color(theme.modal_text_muted()),
-                )
-                .child(add_bar);
-            let center_canvas = col()
-                .grow(1.0)
-                .min_w(0.0)
-                .h_full()
-                .min_h(0.0)
-                .center()
-                .radius(8.0)
-                .fill(theme.surface())
-                .border(1.0, theme.modal_border())
-                .scroll(ScrollSpec::default())
-                .child(stage_box);
-            let right_panel = col()
-                .w(260.0)
-                .h_full()
-                .min_h(0.0)
-                .padding(8.0)
-                .gap(8.0)
-                .radius(8.0)
-                .fill(theme.modal_bg_raised())
-                .border(1.0, theme.modal_border())
-                .child(
-                    text(tr_upper("common.layers"))
-                        .font(theme.ui_font(9.0, 700.0).tracking(0.8))
-                        .color(theme.modal_text_muted()),
-                )
-                .child(
-                    col()
-                        .w_full()
-                        .grow(1.0)
-                        .min_h(90.0)
-                        .scroll(ScrollSpec::default())
-                        .child(layers_list),
-                )
-                .child(el().w_full().h(1.0).fill(theme.modal_border()))
-                .child(
-                    text(tr_upper("common.properties"))
-                        .font(theme.ui_font(9.0, 700.0).tracking(0.8))
-                        .color(theme.modal_text_muted()),
-                )
-                .child(
-                    col()
-                        .w_full()
-                        .max_h(210.0)
-                        .scroll(ScrollSpec::default())
-                        .child(inspector),
-                );
-            row()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .gap(10.0)
-                .child(left_rail)
-                .child(center_canvas)
-                .child(right_panel)
-        } else {
-            col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .gap(8.0)
-                .scroll(ScrollSpec::default())
-                .child(if cw > modal_w - 32.0 {
-                    row()
-                        .key("ld/stage-scroll")
-                        .w_full()
-                        .min_w(0.0)
-                        .scroll_x()
-                        .child(stage_box)
-                } else {
-                    el().w_full().center().child(stage_box)
-                })
-                .child(inspector)
-                .child(add_bar)
-        })
-        .child(if !s.layout_designer.save_error.is_empty() {
-            el().w_full()
-                .px(8.0)
-                .py(5.0)
-                .radius(6.0)
-                .fill(set_alpha(theme.error(), 0.14))
-                .border(1.0, theme.error())
-                .child(
-                    text(tr_args(
-                        "common.saveFailed",
-                        &[("message", &s.layout_designer.save_error)],
-                    ))
-                    .font(theme.ui_font(10.5, 600.0))
-                    .color(theme.error()),
-                )
-        } else {
-            el()
-        })
-        .child(fit_row(s, "ld/foot", || {
-            row()
-                .gap(8.0)
-                .child(skinned_button(
-                    "ld/export",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-save"),
-                    Some(tr("app.exportZip")),
-                    None,
-                    28.0,
-                    10.5,
-                    false,
-                    |s| {
-                        let lj = build_designer_layout_json(s);
-                        let safe: String = s
-                            .layout_designer
-                            .name
-                            .text
-                            .trim()
-                            .chars()
-                            .map(|c| {
-                                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                                    c
-                                } else {
-                                    '_'
-                                }
-                            })
-                            .collect();
-                        let stem = if safe.is_empty() { "layout" } else { safe.as_str() };
-                        let fname = format!("{stem}.sgfxlayout.zip");
-                        s.proto.export_effect_layout(&fname, lj);
-                    },
-                ))
-                .child(skinned_button(
-                    "ld/import",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-folder"),
-                    Some(tr("common.import")),
-                    None,
-                    28.0,
-                    10.5,
-                    false,
-                    |s| {
-                        let lid = s.layout_designer.id.clone();
-                        s.proto.import_effect_layout(&lid);
-                    },
-                ))
-                .child({
-                    let del_et = s.layout_designer.effect_type.clone();
-                    let del_lid = s.layout_designer.id.clone();
-                    let del_bid = s.layout_designer.blend_id.clone();
-                    let del_nm = s.layout_designer.name.text.clone();
-                    let exists_saved = !del_lid.is_empty()
-                        && s.client
-                            .ext
-                            .layout_library
-                            .by_effect_type
-                            .values()
-                            .any(|entries| entries.iter().any(|e| !e.is_factory && e.layout.layout_id == del_lid));
-                    skinned_button(
-                        "ld/del-lay",
+    let card =
+        col()
+            .key("ld/card")
+            .w(modal_w)
+            .h(s.fit_h((s.viewport[1] - 32.0).clamp(520.0, 760.0)))
+            .padding(14.0)
+            .gap(8.0)
+            .radius(12.0)
+            .fill(theme.modal_bg())
+            .border(1.0, theme.modal_border())
+            .shadow(14.0, 36.0, argb(0x99000000))
+            .on_press(|_: &mut AppState| {})
+            .child(header)
+            .child(
+                row()
+                    .w_full()
+                    .min_w(0.0)
+                    .flex_wrap()
+                    .gap(6.0)
+                    .center_y()
+                    .child(
+                        row()
+                            .w(150.0)
+                            .h(26.0)
+                            .px(8.0)
+                            .center_y()
+                            .radius(6.0)
+                            .fill(theme.input())
+                            .border(1.0, theme.modal_border())
+                            .child(
+                                text_input(&s.layout_designer.name, theme.ui_font(11.0, 600.0))
+                                    .single_line()
+                                    .label(tr("common.layoutName"))
+                                    .color(theme.modal_text())
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .on_edit(|s: &mut AppState| &mut s.layout_designer.name),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .w(78.0)
+                            .h(26.0)
+                            .px(6.0)
+                            .center_y()
+                            .radius(6.0)
+                            .fill(theme.input())
+                            .border(1.0, theme.modal_border())
+                            .child(
+                                text_input(&s.layout_designer.bg_hex, theme.ui_font(10.5, 500.0))
+                                    .single_line()
+                                    .label(tr("app.bgHex"))
+                                    .color(theme.modal_text())
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .on_edit(|s: &mut AppState| &mut s.layout_designer.bg_hex),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .w(120.0)
+                            .h(26.0)
+                            .px(6.0)
+                            .center_y()
+                            .radius(6.0)
+                            .fill(theme.input())
+                            .border(1.0, theme.modal_border())
+                            .child(
+                                text_input(&s.layout_designer.bg_grad, theme.ui_font(10.0, 400.0))
+                                    .single_line()
+                                    .label(tr("common.gradient"))
+                                    .placeholder(tr("app.gradient111333"), theme.modal_text_muted())
+                                    .color(theme.modal_text())
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .on_edit(|s: &mut AppState| &mut s.layout_designer.bg_grad),
+                            ),
+                    )
+                    .child(skinned_button(
+                        "ld/img-lib",
                         theme,
                         &s.assets,
-                        ButtonLook::Danger,
-                        Some("ui-trash"),
-                        Some(tr("common.delete")),
+                        if s.layout_designer.img_picker_open {
+                            ButtonLook::Active
+                        } else {
+                            ButtonLook::Edged
+                        },
+                        Some("ui-folder"),
+                        Some(tr("app.images")),
+                        None,
+                        24.0,
+                        9.5,
+                        false,
+                        |s| {
+                            s.layout_designer.img_picker_open = !s.layout_designer.img_picker_open;
+                            s.proto.request_layout_images();
+                        },
+                    ))
+                    .child(skinned_button(
+                        "ld/shadow",
+                        theme,
+                        &s.assets,
+                        if s.layout_designer.shadow_enabled {
+                            ButtonLook::Active
+                        } else {
+                            ButtonLook::Edged
+                        },
+                        None,
+                        Some(tr("common.shadow")),
+                        None,
+                        24.0,
+                        9.5,
+                        false,
+                        |s| {
+                            push_ld_undo(s);
+                            s.layout_designer.shadow_enabled = !s.layout_designer.shadow_enabled;
+                        },
+                    ))
+                    .child(skinned_button(
+                        "ld/scale-m",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        None,
+                        Some(&s.layout_designer.scaling_mode),
+                        None,
+                        24.0,
+                        9.0,
+                        false,
+                        |s| {
+                            push_ld_undo(s);
+                            s.layout_designer.scaling_mode = match s.layout_designer.scaling_mode.as_str() {
+                                "fit-width" => "fit".to_string(),
+                                "fit" => "fixed".to_string(),
+                                _ => "fit-width".to_string(),
+                            };
+                        },
+                    ))
+                    .child(
+                        row()
+                            .gap(4.0)
+                            .center_y()
+                            .child(toggle_switch(
+                                "ld/def-ctrl",
+                                theme,
+                                s.layout_designer.use_default,
+                                false,
+                                |s| {
+                                    push_ld_undo(s);
+                                    s.layout_designer.use_default = !s.layout_designer.use_default;
+                                },
+                            ))
+                            .child(
+                                text(tr("app.defaultCtrls"))
+                                    .font(theme.ui_font(9.5, 500.0))
+                                    .color(theme.modal_text_secondary()),
+                            ),
+                    )
+                    .child(skinned_button(
+                        "ld/snap",
+                        theme,
+                        &s.assets,
+                        if snap_grid {
+                            ButtonLook::Active
+                        } else {
+                            ButtonLook::Edged
+                        },
+                        None,
+                        Some(tr("layouts.grid")),
+                        None,
+                        24.0,
+                        9.0,
+                        false,
+                        |s| {
+                            s.layout_designer.snap_grid = !s.layout_designer.snap_grid;
+                        },
+                    ))
+                    .child(
+                        text(format!("{:.0}×{:.0}", s.layout_designer.w, s.layout_designer.h))
+                            .font(theme.ui_font(9.5, 600.0))
+                            .color(theme.modal_text_muted()),
+                    )
+                    .child(skinned_button(
+                        "ld/w-",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        None,
+                        Some("W-"),
+                        None,
+                        20.0,
+                        8.5,
+                        s.layout_designer.w <= LAYOUT_WIDTH_RANGE.0,
+                        |s| {
+                            push_ld_undo(s);
+                            s.layout_designer.w = (s.layout_designer.w - 40.0).max(LAYOUT_WIDTH_RANGE.0);
+                        },
+                    ))
+                    .child(skinned_button(
+                        "ld/w+",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        None,
+                        Some("W+"),
+                        None,
+                        20.0,
+                        8.5,
+                        s.layout_designer.w >= LAYOUT_WIDTH_RANGE.1,
+                        |s| {
+                            push_ld_undo(s);
+                            s.layout_designer.w = (s.layout_designer.w + 40.0).min(LAYOUT_WIDTH_RANGE.1);
+                        },
+                    ))
+                    .child(skinned_button(
+                        "ld/h-",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        None,
+                        Some("H-"),
+                        None,
+                        20.0,
+                        8.5,
+                        s.layout_designer.h <= LAYOUT_HEIGHT_RANGE.0,
+                        |s| {
+                            push_ld_undo(s);
+                            s.layout_designer.h = (s.layout_designer.h - 20.0).max(LAYOUT_HEIGHT_RANGE.0);
+                        },
+                    ))
+                    .child(skinned_button(
+                        "ld/h+",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        None,
+                        Some("H+"),
+                        None,
+                        20.0,
+                        8.5,
+                        s.layout_designer.h >= LAYOUT_HEIGHT_RANGE.1,
+                        |s| {
+                            push_ld_undo(s);
+                            s.layout_designer.h = (s.layout_designer.h + 20.0).min(LAYOUT_HEIGHT_RANGE.1);
+                        },
+                    )),
+            )
+            .child(img_picker)
+            .child(if three_pane {
+                let left_rail = col()
+                    .w(164.0)
+                    .h_full()
+                    .min_h(0.0)
+                    .padding(8.0)
+                    .gap(6.0)
+                    .radius(8.0)
+                    .fill(theme.modal_bg_raised())
+                    .border(1.0, theme.modal_border())
+                    .scroll(ScrollSpec::default())
+                    .child(
+                        text(tr_upper("layouts.add"))
+                            .font(theme.ui_font(9.0, 700.0).tracking(0.8))
+                            .color(theme.modal_text_muted()),
+                    )
+                    .child(add_bar);
+                let center_canvas = col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h_full()
+                    .min_h(0.0)
+                    .center()
+                    .radius(8.0)
+                    .fill(theme.surface())
+                    .border(1.0, theme.modal_border())
+                    .scroll(ScrollSpec::default())
+                    .child(if cw > modal_w - 460.0 {
+                        row()
+                            .key("ld/stage-wide")
+                            .w_full()
+                            .min_w(0.0)
+                            .scroll_x()
+                            .child(stage_box)
+                    } else {
+                        stage_box
+                    });
+                let right_panel = col()
+                    .w(260.0)
+                    .h_full()
+                    .min_h(0.0)
+                    .padding(8.0)
+                    .gap(8.0)
+                    .radius(8.0)
+                    .fill(theme.modal_bg_raised())
+                    .border(1.0, theme.modal_border())
+                    .child(
+                        text(tr_upper("common.layers"))
+                            .font(theme.ui_font(9.0, 700.0).tracking(0.8))
+                            .color(theme.modal_text_muted()),
+                    )
+                    .child(
+                        col()
+                            .w_full()
+                            .grow(1.0)
+                            .min_h(90.0)
+                            .scroll(ScrollSpec::default())
+                            .child(layers_list),
+                    )
+                    .child(el().w_full().h(1.0).fill(theme.modal_border()))
+                    .child(
+                        text(tr_upper("common.properties"))
+                            .font(theme.ui_font(9.0, 700.0).tracking(0.8))
+                            .color(theme.modal_text_muted()),
+                    )
+                    .child(
+                        col()
+                            .w_full()
+                            .max_h(210.0)
+                            .scroll(ScrollSpec::default())
+                            .child(inspector),
+                    );
+                row()
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .gap(10.0)
+                    .child(left_rail)
+                    .child(center_canvas)
+                    .child(right_panel)
+            } else {
+                col()
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .gap(8.0)
+                    .scroll(ScrollSpec::default())
+                    .child(if cw > modal_w - 32.0 {
+                        row()
+                            .key("ld/stage-scroll")
+                            .w_full()
+                            .min_w(0.0)
+                            .scroll_x()
+                            .child(stage_box)
+                    } else {
+                        el().w_full().center().child(stage_box)
+                    })
+                    .child(inspector)
+                    .child(add_bar)
+            })
+            .child(if !s.layout_designer.save_error.is_empty() {
+                el().w_full()
+                    .px(8.0)
+                    .py(5.0)
+                    .radius(6.0)
+                    .fill(set_alpha(theme.error(), 0.14))
+                    .border(1.0, theme.error())
+                    .child(
+                        text(tr_args(
+                            "common.saveFailed",
+                            &[("message", &s.layout_designer.save_error)],
+                        ))
+                        .font(theme.ui_font(10.5, 600.0))
+                        .color(theme.error()),
+                    )
+            } else {
+                el()
+            })
+            .child(fit_row(s, "ld/foot", || {
+                row()
+                    .gap(8.0)
+                    .child(skinned_button(
+                        "ld/export",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        Some("ui-save"),
+                        Some(tr("app.exportZip")),
                         None,
                         28.0,
                         10.5,
-                        !exists_saved,
-                        move |s| {
-                            s.layout_designer.open = false;
-                            s.ask_confirm(
-                                tr("app.deleteCustomLayout"),
-                                tr_args("common.deleteLayout2", &[("name", &del_nm)]),
-                                tr("common.delete"),
-                                crate::app_state::ConfirmAction::DeleteLayout(
-                                    del_et.clone(),
-                                    del_lid.clone(),
-                                    del_bid.clone(),
-                                ),
+                        false,
+                        |s| {
+                            let lj = designer_layout_json(&s.layout_designer);
+                            let safe: String = s
+                                .layout_designer
+                                .name
+                                .text
+                                .trim()
+                                .chars()
+                                .map(|c| {
+                                    if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                                        c
+                                    } else {
+                                        '_'
+                                    }
+                                })
+                                .collect();
+                            let stem = if safe.is_empty() { "layout" } else { safe.as_str() };
+                            let fname = format!("{stem}.sgfxlayout.zip");
+                            s.proto.export_effect_layout(&fname, lj);
+                        },
+                    ))
+                    .child(skinned_button(
+                        "ld/import",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        Some("ui-folder"),
+                        Some(tr("common.import")),
+                        None,
+                        28.0,
+                        10.5,
+                        false,
+                        |s| {
+                            // A new id: the import must not replace the layout being edited.
+                            s.proto.import_effect_layout(&crate::layout_rules::new_id("layout"));
+                        },
+                    ))
+                    .child({
+                        let del_et = s.layout_designer.effect_type.clone();
+                        let del_lid = s.layout_designer.id.clone();
+                        let del_bid = s.layout_designer.blend_id.clone();
+                        let del_nm = s.layout_designer.name.text.clone();
+                        let exists_saved =
+                            !del_lid.is_empty()
+                                && s.client.ext.layout_library.by_effect_type.values().any(|entries| {
+                                    entries.iter().any(|e| !e.is_factory && e.layout.layout_id == del_lid)
+                                });
+                        skinned_button(
+                            "ld/del-lay",
+                            theme,
+                            &s.assets,
+                            ButtonLook::Danger,
+                            Some("ui-trash"),
+                            Some(tr("common.delete")),
+                            None,
+                            28.0,
+                            10.5,
+                            !exists_saved,
+                            move |s| {
+                                s.layout_designer.open = false;
+                                s.ask_confirm(
+                                    tr("app.deleteCustomLayout"),
+                                    tr_args("common.deleteLayout2", &[("name", &del_nm)]),
+                                    tr("common.delete"),
+                                    crate::app_state::ConfirmAction::DeleteLayout(
+                                        del_et.clone(),
+                                        del_lid.clone(),
+                                        del_bid.clone(),
+                                    ),
+                                );
+                            },
+                        )
+                    })
+                    .child(spacer())
+                    .child(skinned_button(
+                        "ld/cancel",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        None,
+                        Some(tr("common.close")),
+                        None,
+                        28.0,
+                        11.0,
+                        false,
+                        |s| {
+                            request_close_layout_designer(s);
+                        },
+                    ))
+                    .child(skinned_button(
+                        "ld/save",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Primary,
+                        Some("ui-save"),
+                        Some(if s.layout_designer.saving {
+                            tr("common.saving")
+                        } else {
+                            tr("common.saveLayout")
+                        }),
+                        None,
+                        28.0,
+                        11.0,
+                        s.layout_designer.saving || s.layout_designer.name.text.trim().is_empty(),
+                        |s| {
+                            let lj = stamped(designer_layout_json(&s.layout_designer), &iso_now());
+                            s.layout_designer.save_error.clear();
+                            s.layout_designer.saving = true;
+                            s.client.ext.layout_save_status = None;
+                            // Saved whole: a patch would keep what was removed from the layout.
+                            s.proto.save_effect_layout(
+                                &s.layout_designer.effect_type,
+                                &s.layout_designer.blend_id,
+                                &s.layout_designer.id,
+                                lj,
                             );
                         },
-                    )
-                })
-                .child(spacer())
-                .child(skinned_button(
-                    "ld/cancel",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("common.close")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| {
-                        request_close_layout_designer(s);
-                    },
-                ))
-                .child(skinned_button(
-                    "ld/save",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Primary,
-                    Some("ui-save"),
-                    Some(if s.layout_designer.saving {
-                        tr("common.saving")
-                    } else {
-                        tr("common.saveLayout")
-                    }),
-                    None,
-                    28.0,
-                    11.0,
-                    s.layout_designer.saving || s.layout_designer.name.text.trim().is_empty(),
-                    |s| {
-                        let lj = build_designer_layout_json(s);
-                        let bid_opt = if s.layout_designer.blend_id.is_empty() {
-                            None
-                        } else {
-                            Some(s.layout_designer.blend_id.as_str())
-                        };
-                        s.layout_designer.save_error.clear();
-                        s.layout_designer.saving = true;
-                        s.client.ext.layout_save_status = None;
-                        s.proto
-                            .patch_effect_layout(&s.layout_designer.effect_type, &s.layout_designer.id, bid_opt, lj);
-                    },
-                ))
-        }));
+                    ))
+            }));
 
     el().key("ld/backdrop")
         .absolute(0.0, 0.0)

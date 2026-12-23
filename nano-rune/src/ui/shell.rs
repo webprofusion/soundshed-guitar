@@ -297,7 +297,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
 
     if s.layout_picker_open {
-        root = root.child(effect_panel::build_layout_picker_overlay(s, &theme));
+        root = root.child(crate::ui::layout_choice::build_layout_picker_overlay(s, &theme));
     }
 
     if s.pending_preset_action.is_some() {

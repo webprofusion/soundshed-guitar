@@ -459,6 +459,7 @@ pub struct AppState {
     pub last_seen_preset_saved_seq: u64,
     pub ts_auth_checked_sid: String,
     pub dynamic_widths: std::collections::HashMap<String, f32>,
+    pub layout_fit: crate::ui::layout_view::LayoutFit,
     pub knob_edit_dummy: TextEdit,
     pub gate_learn_preset_id: String,
     pub last_spectrum_watch_key: String,

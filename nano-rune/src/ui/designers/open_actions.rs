@@ -64,7 +64,7 @@ pub fn request_close_layout_designer(s: &mut AppState) {
         return;
     }
 
-    if !s.layout_designer.undo.is_empty() {
+    if draft_changed(&s.layout_designer) {
         s.ask_confirm(
             tr("common.unsavedChanges"),
             tr("layouts.closeTheLayoutDesignerAnd"),
@@ -80,36 +80,75 @@ pub fn request_close_layout_designer(s: &mut AppState) {
 /// and pushing the previous arrangement onto the undo stack.
 pub fn reset_layout_designer_in_place(s: &mut AppState) {
     push_ld_undo(s);
-    s.layout_designer.controls.clear();
     s.layout_designer.selected_idx = None;
-    let et = s.layout_designer.effect_type.clone();
+    s.layout_designer.controls = default_control_grid(s, [40.0, 56.0], [96.0, 108.0]);
+}
 
-    if let Some(info) = s.client.find_effect_type(&et) {
-        let mut next = Vec::new();
-
-        for (i, p) in info.parameters.iter().filter(|p| !p.advanced).take(10).enumerate() {
-            let col_i = (i % 5) as f32;
-            let row_i = (i / 5) as f32;
+/// The effect's first ten main parameters in rows of five.
+fn default_control_grid(s: &AppState, from: [f32; 2], step: [f32; 2]) -> Vec<(String, f32, f32, String)> {
+    let Some(info) = s.client.find_effect_type(&s.layout_designer.effect_type) else {
+        return Vec::new();
+    };
+    info.parameters
+        .iter()
+        .filter(|p| !p.advanced)
+        .take(10)
+        .enumerate()
+        .map(|(i, p)| {
             let kind = if crate::model::is_switch_param(p) {
                 "toggle"
-            } else if crate::model::is_enum_param(p) {
-                "dropdown"
             } else {
                 "knob"
             };
-            next.push((
+            (
                 p.key.clone(),
-                40.0 + col_i * 96.0,
-                56.0 + row_i * 108.0,
+                from[0] + (i % 5) as f32 * step[0],
+                from[1] + (i / 5) as f32 * step[1],
                 kind.to_string(),
-            ));
-        }
-
-        s.layout_designer.controls = next;
-    }
+            )
+        })
+        .collect()
 }
 
-/// Opens the Custom Layout Designer pre-populated for an effect type (optionally loading an existing layout).
+/// `name` as a copy's name, apart from every name in `taken` (`duplicateLayout`): "X (copy)",
+/// "X (copy 2)".
+fn copy_name(name: &str, taken: &[String]) -> String {
+    let trimmed = name.trim();
+    let base = trimmed
+        .strip_suffix(')')
+        .and_then(|s| s.rsplit_once("(copy"))
+        .filter(|(_, n)| n.is_empty() || (n.starts_with(' ') && n[1..].bytes().all(|b| b.is_ascii_digit())))
+        .map(|(b, _)| b.trim())
+        .unwrap_or(trimmed);
+    let base = if base.is_empty() { tr("common.layout") } else { base };
+    let mut out = tr_args("common.copy", &[("forkedFrom", &base)]);
+    let mut n = 2;
+
+    while taken.iter().any(|t| t.trim() == out) {
+        out = tr_args("layouts.copy", &[("base", &base), ("value", &n)]);
+        n += 1;
+    }
+
+    out
+}
+
+/// A copy's name for the draft in the designer, apart from the effect's other layouts.
+pub(super) fn draft_copy_name(s: &AppState) -> String {
+    let et = s.layout_designer.effect_type.to_lowercase();
+    let taken: Vec<String> = s
+        .client
+        .ext
+        .layout_library
+        .by_effect_type
+        .iter()
+        .filter(|(key, _)| key.split("::").next() == Some(et.as_str()))
+        .flat_map(|(_, entries)| entries.iter().map(|e| e.layout.name.clone()))
+        .collect();
+    copy_name(&s.layout_designer.name.text, &taken)
+}
+
+/// Opens the layout designer on an effect's layout, or on a new one when `layout_id` is empty or
+/// unknown. A factory layout opens as a copy, as it cannot be changed.
 pub fn open_layout_designer_for(
     s: &mut AppState,
     effect_type: &str,
@@ -117,158 +156,83 @@ pub fn open_layout_designer_for(
     layout_id: &str,
     default_name: &str,
 ) {
-    s.layout_designer.effect_type = effect_type.to_string();
-    s.layout_designer.blend_id = blend_id.to_string();
-    s.layout_designer.selected_idx = None;
+    open_layout_designer(s, effect_type, blend_id, layout_id, default_name, false);
+}
 
-    let lk = if blend_id.is_empty() {
-        effect_type.to_lowercase()
-    } else {
-        format!("{}::{}", effect_type.to_lowercase(), blend_id.to_lowercase())
-    };
+/// Opens the layout designer on a copy of a layout.
+pub fn open_layout_copy(s: &mut AppState, effect_type: &str, blend_id: &str, layout_id: &str) {
+    open_layout_designer(s, effect_type, blend_id, layout_id, "", true);
+}
+
+fn open_layout_designer(
+    s: &mut AppState,
+    effect_type: &str,
+    blend_id: &str,
+    layout_id: &str,
+    default_name: &str,
+    as_copy: bool,
+) {
+    // Under the blend first, then the effect: a blend can show either's layouts.
+    let et = effect_type.to_lowercase();
+    let keys = [format!("{et}::{}", blend_id.to_lowercase()), et];
+    let entry = keys
+        .iter()
+        .filter(|_| !layout_id.is_empty())
+        .filter_map(|k| s.client.ext.layout_library.by_effect_type.get(k))
+        .flatten()
+        .find(|e| e.layout_id == layout_id)
+        .cloned();
     s.layout_designer.undo.clear();
     s.layout_designer.redo.clear();
 
-    if !layout_id.is_empty()
-        && let Some(entry) = s
-            .client
-            .ext
-            .layout_library
-            .by_effect_type
-            .get(&lk)
-            .or_else(|| {
-                s.client
-                    .ext
-                    .layout_library
-                    .by_effect_type
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case(&lk))
-                    .map(|(_, v)| v)
-            })
-            .and_then(|v| v.iter().find(|e| e.layout.layout_id == layout_id))
-    {
-        let l = &entry.layout;
-        s.layout_designer.id = if entry.is_factory {
-            format!("{}-copy", l.layout_id)
-        } else {
-            l.layout_id.clone()
-        };
-        s.layout_designer.name = TextEdit::new(&if entry.is_factory {
-            tr_args("common.copy", &[("forkedFrom", &l.name)])
-        } else {
-            l.name.clone()
-        });
-        s.layout_designer.w = l.width.clamp(280.0, 900.0);
-        s.layout_designer.h = l.height.clamp(180.0, 520.0);
-        s.layout_designer.use_default = l.use_default_controls;
-        s.layout_designer.bg_image_id = l
-            .backgrounds
-            .iter()
-            .find_map(|b| {
-                if b.bg_type == "image" && !b.value.is_empty() {
-                    Some(b.value.clone())
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_default();
-        s.layout_designer.bg_hex = TextEdit::new(
-            l.backgrounds
-                .iter()
-                .find_map(|b| {
-                    if b.bg_type == "color" && !b.value.is_empty() {
-                        Some(b.value.as_str())
-                    } else {
-                        None
-                    }
-                })
-                .unwrap_or("#181B22"),
-        );
-        s.layout_designer.bg_grad = TextEdit::new(
-            l.backgrounds
-                .iter()
-                .find_map(|b| {
-                    if b.bg_type == "gradient" && !b.value.is_empty() {
-                        Some(b.value.as_str())
-                    } else {
-                        None
-                    }
-                })
-                .unwrap_or(""),
-        );
-        s.layout_designer.controls = l
-            .controls
-            .iter()
-            .map(|c| (c.param_key.clone(), c.x, c.y, c.control_type.clone()))
-            .collect();
-        s.layout_designer.overlays = l.overlays.clone();
-        s.layout_designer.text_labels = l.text_labels.clone();
-        s.layout_designer.shadow_enabled = l.control_shadow.as_ref().is_some_and(|sh| sh.enabled);
-        s.layout_designer.scaling_mode = l.scaling.mode.clone();
-        s.layout_designer.preview = false;
-        s.layout_designer.zoom = 1.0;
+    if let Some(entry) = entry {
+        load_layout_into(&mut s.layout_designer, &entry.layout);
+
+        if s.layout_designer.effect_type.is_empty() {
+            s.layout_designer.effect_type = effect_type.to_string();
+        }
+
+        if as_copy || entry.is_factory {
+            s.layout_designer.id = crate::layout_rules::new_id("layout");
+            s.layout_designer.name = TextEdit::new(&draft_copy_name(s));
+
+            if let Some(obj) = s.layout_designer.base_json.as_mut().and_then(|v| v.as_object_mut()) {
+                obj.insert("createdAt".into(), json!(crate::layout_rules::iso_now()));
+                obj.remove("modifiedAt");
+            }
+        }
+    } else {
+        s.layout_designer.base_json = None;
+        s.layout_designer.effect_type = effect_type.to_string();
+        s.layout_designer.blend_id = blend_id.to_string();
+        s.layout_designer.id = crate::layout_rules::new_id("layout");
+        s.layout_designer.name = TextEdit::new(default_name);
+        s.layout_designer.w = 560.0;
+        s.layout_designer.h = 300.0;
+        s.layout_designer.bg_hex = TextEdit::new("#181B22");
+        s.layout_designer.bg_grad = TextEdit::new("");
+        s.layout_designer.bg_image_id.clear();
+        s.layout_designer.use_default = false;
+        s.layout_designer.shadow_enabled = false;
+        s.layout_designer.scaling_mode = "fit-width".to_string();
+        s.layout_designer.overlays.clear();
+        s.layout_designer.text_labels.clear();
         s.layout_designer.selected_kind = "control".to_string();
-        s.layout_designer.img_picker_open = false;
-        s.layout_designer.saving = false;
-        s.layout_designer.save_error.clear();
-        s.layout_designer.base_json = if l.raw_json.is_object() {
-            Some(l.raw_json.clone())
-        } else {
-            None
-        };
-        s.layout_designer.open = true;
-        s.proto.request_layout_images();
-        return;
+        s.layout_designer.selected_idx = None;
+        s.layout_designer.controls = default_control_grid(s, [48.0, 54.0], [102.0, 114.0]);
     }
 
-    s.layout_designer.base_json = None;
-
-    s.layout_designer.id = format!(
-        "layout-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(1)
-    );
-    s.layout_designer.name = TextEdit::new(default_name);
-    s.layout_designer.w = 560.0;
-    s.layout_designer.h = 300.0;
-    s.layout_designer.bg_hex = TextEdit::new("#181B22");
-    s.layout_designer.bg_grad = TextEdit::new("");
-    s.layout_designer.bg_image_id.clear();
-    s.layout_designer.use_default = false;
+    s.layout_designer.resource_slots = s
+        .client
+        .find_effect_type(&s.layout_designer.effect_type)
+        .map(crate::layouts::layout_resource_slots)
+        .unwrap_or_default();
+    s.layout_designer.saved_json = Some(designer_layout_json(&s.layout_designer));
     s.layout_designer.preview = false;
     s.layout_designer.zoom = 1.0;
-    s.layout_designer.shadow_enabled = false;
-    s.layout_designer.scaling_mode = "fit-width".to_string();
-    s.layout_designer.controls.clear();
-    s.layout_designer.overlays.clear();
-    s.layout_designer.text_labels.clear();
-    s.layout_designer.selected_kind = "control".to_string();
     s.layout_designer.img_picker_open = false;
     s.layout_designer.saving = false;
     s.layout_designer.save_error.clear();
-
-    if let Some(info) = s.client.find_effect_type(effect_type) {
-        for (i, p) in info.parameters.iter().filter(|p| !p.advanced).take(10).enumerate() {
-            let col_i = (i % 5) as f32;
-            let row_i = (i / 5) as f32;
-            let kind = if crate::model::is_switch_param(p) {
-                "toggle"
-            } else if crate::model::is_enum_param(p) {
-                "dropdown"
-            } else {
-                "knob"
-            };
-            s.layout_designer.controls.push((
-                p.key.clone(),
-                48.0 + col_i * 102.0,
-                54.0 + row_i * 114.0,
-                kind.to_string(),
-            ));
-        }
-    }
-
     s.layout_designer.open = true;
     s.proto.request_layout_images();
 }
@@ -512,4 +476,24 @@ pub(super) fn export_blend_as_namz(s: &mut AppState) {
         })
         .collect();
     s.proto.save_blend_archive(&format!("{safe_name}.namz"), &zip_bytes);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::copy_name;
+
+    #[test]
+    fn a_copy_of_a_copy_counts_up_instead_of_nesting() {
+        let first = copy_name("Crow", &[]);
+        assert_ne!(first, "Crow");
+        let second = copy_name("Crow", &[first.clone()]);
+        assert_ne!(second, first);
+        assert_eq!(copy_name(&first, &["Crow".into(), first.clone()]), second);
+        assert_eq!(
+            copy_name(&second, &[first.clone(), second.clone()])
+                .matches("(copy")
+                .count(),
+            1
+        );
+    }
 }
