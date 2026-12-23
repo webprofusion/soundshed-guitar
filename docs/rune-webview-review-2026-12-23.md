@@ -4,7 +4,44 @@ What still differs between the Rune UI (`nano-rune/`) and the WebView UI (`core/
 `b923e3fb`, with a separate check of custom effect layouts. It follows the
 [parity catalog of 2026-12-20](rune-webview-parity-catalog-2026-12-20.md), whose rows (A1-01 to A7-44) are re-checked here.
 
-**The review itself changed no source file.** The custom layout faults (section 1) were fixed later the same day.
+**The review itself changed no source file.** The findings were fixed later the same day: see the next section.
+
+## Outcome of the fix pass
+
+> **Fixed the same day.** The sections below describe the state *before* it. A row not named here was
+> fixed. Sections 2 to 8 were worked through row by row.
+
+**Not a listed finding, fixed with them:**
+
+- **Blurred theme pictures.** Rune shrank theme artwork (Stage's floor, the studio themes' wood and metal) as it loaded and then
+  stretched it to fill the panel. Theme artwork now keeps its own size.
+- **One place for settings.** Rune and Nano Q kept their own copies of zoom, window bounds, collapsed bars, favourites, recents and the open page.
+  All three UIs now read and write the same `uiSettings` and `uiViewState` keys and send only what changed (`{patch}`); the
+  engine holds the state. Nothing reads the old Rune-only or Nano-only entries, and the WebView no longer keeps the
+  collapsed bars in `localStorage`. So the first start after this shows the WebView's zoom, bars and page.
+
+**Found in the last side-by-side and fixed:**
+
+- Rune: footer tool names on wide windows; the compact, centred model box over a layout; setlist pads; rating stars in the accent colour; the
+  favourite heart in the display's ink in the Studio themes.
+- Rune and Nano Q: a layout's default labels were the page's text colour, so black on black in light themes. They use
+  `--text-dark-secondary`, as the WebView does (new theme token `textOnDarkSecondary`).
+- WebView: the composite list stayed empty if the page was drawn before the list arrived; the favourite heart had no colour in Light.
+
+**Left as they are:**
+
+| ID | Why |
+|---|---|
+| L-23 | The engine does not tell a second open UI that a setting changed. It only shows in the debug comparison window. |
+| A6-02 | Not possible: the Rune toolkit has no sticky scrolling. |
+| A4-33 | Partly fixed: WAV only, and no Play for the chosen snippet. |
+| A5-83 | Partly fixed: the rest depends on what the engine reports. |
+| A5-81 | The YouTube and sync tools stay in the WebView only. |
+| A2-31 | Load time was not measured. |
+| A4-27, A5-10, A6-90, A6-93, A3-13 | Rune extras or choices kept on purpose. |
+
+**Not checked live:** anything that writes to a server (publishing, packs, profile), dragging files in from the desktop, a
+finished recording, Rune in a DAW, macOS and Linux. These are covered by unit tests or by reading the code only.
 
 ## How it was done
 
